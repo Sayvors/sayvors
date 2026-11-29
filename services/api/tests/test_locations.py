@@ -574,6 +574,50 @@ async def test_search_google_locations_maps_matches(monkeypatch, db, user_id):
 
 
 @pytest.mark.asyncio
+async def test_location_create_config_errors_are_safe(monkeypatch):
+    from app.config import settings
+    from app.modules.locations import router as locations_router
+
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_ID", "")
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_SECRET", "")
+    monkeypatch.setattr(settings, "ENVIRONMENT", "production")
+    assert locations_router._google_create_config_error() == (
+        "Location creation is temporarily unavailable. Try again shortly."
+    )
+
+    monkeypatch.setattr(settings, "ENVIRONMENT", "development")
+    assert locations_router._google_create_config_error() == (
+        "Google API secrets not found (temporary)."
+    )
+
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_ID", "client")
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_SECRET", "secret")
+    assert locations_router._google_create_config_error() is None
+
+
+async def test_create_endpoint_rate_limits_per_tenant(client, monkeypatch):
+    from app.config import settings
+    from app.modules.locations import router as locations_router
+
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_ID", "client")
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_SECRET", "secret")
+
+    async def denied(*_args, **_kwargs):
+        return False
+
+    monkeypatch.setattr(locations_router, "rate_limit", denied)
+
+    resp = client.post("/api/v1/locations", json={
+        "name": "New Place", "category": "Software company",
+        "street": "1 Test Road", "city": "Riyadh", "country": "SA",
+        "phone": "+966500000000",
+    })
+
+    assert resp.status_code == 429
+    assert "Too many location creation attempts" in resp.text
+
+
+@pytest.mark.asyncio
 async def test_create_google_location_persists_a_native_channel(monkeypatch, db, user_id):
     await _google_account_connection(db, user_id)
     captured = {}

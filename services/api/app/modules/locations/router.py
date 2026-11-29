@@ -9,12 +9,18 @@ GET    /api/v1/locations/{listing_id}    merged profile (Google snapshot + local
 GET    /api/v1/locations/{listing_id}/google-status  Google edit lifecycle (cached, polled)
 PUT    /api/v1/locations/{listing_id}    update (description pushes to Google)
 """
+from __future__ import annotations
+
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, UploadFile, File
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ...config import settings
 from ...core.deps import get_current_user, get_db
 from ...core.upstream_errors import upstream_http_error
+from ..auth.rate_limit import rate_limit
 from ..users.models import User
 from . import service
 from . import bulk as bulk_service
@@ -35,6 +41,23 @@ from .schemas import (
 from ..team.context import tenant_id_of, require_perm, TenantContext
 
 router = APIRouter(prefix="/api/v1/locations", tags=["locations"])
+logger = logging.getLogger(__name__)
+
+CREATE_RATE_LIMIT_PER_HOUR = 5
+
+
+def _google_create_config_error() -> str | None:
+    """Return a tenant-safe message when Google OAuth app secrets are absent.
+
+    The detailed reason is for logs/development only. Production tenants must
+    never see a secret name or "secrets not found".
+    """
+    if settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET:
+        return None
+    logger.error("Google location creation: OAuth API secrets not found (temporary)")
+    if settings.ENVIRONMENT in {"development", "test"}:
+        return "Google API secrets not found (temporary)."
+    return "Location creation is temporarily unavailable. Try again shortly."
 
 
 @router.get("", response_model=list[LocationSummary])
@@ -264,6 +287,16 @@ async def create_location(
         raise entitlement_403(
             f"Location limit reached for plan '{ent.plan_slug}' (max {ent.max_locations}). Upgrade to add more.",
             "quota",
+        )
+    config_error = _google_create_config_error()
+    if config_error:
+        raise HTTPException(status_code=503, detail=config_error)
+    if not await rate_limit(
+        f"loc:create:{tid}", CREATE_RATE_LIMIT_PER_HOUR, 3600, fail_closed=False
+    ):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many location creation attempts. Try again later.",
         )
     try:
         return await service.create_google_location(

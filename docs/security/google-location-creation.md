@@ -13,6 +13,20 @@ Location creation follows Google's duplicate-check workflow:
 5. Sayvors resolves the category through `categories.list` with `languageCode=en` and the address's `regionCode`, then calls `accounts.locations.create` with `validateOnly=true`.
 6. The real create call uses a client idempotency `requestId`; only after Google returns the new resource does Sayvors persist the `google_reviews` channel.
 
+## Failure handling and abuse bounds
+
+- Creation attempts are rate-limited to five per tenant per hour. The limit
+  fails open if Redis is unavailable; the plan location quota still applies.
+- Missing Google OAuth app secrets are logged as
+  `Google location creation: OAuth API secrets not found (temporary)`.
+  Development/test receive that temporary diagnostic; deployed tenants receive
+  only `Location creation is temporarily unavailable. Try again shortly.`
+- Google provider errors are normalized. Secret names, raw payloads, tokens and
+  internal paths never reach the tenant response.
+- Places being unavailable does not block creation: service areas are skipped
+  and the location is created with its region. The merchant UI should continue
+  to treat service areas as optional.
+
 ## Security invariants
 
 - A connected Google channel supplies the Business Profile account and OAuth tokens; the tenant cannot select an arbitrary account.
