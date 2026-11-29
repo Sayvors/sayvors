@@ -573,6 +573,43 @@ export async function fetchConfigHealth(): Promise<ConfigHealth> {
   return adminFetch<ConfigHealth>("/api/v1/admin/config-health");
 }
 
+export interface GoogleReadinessAlert {
+  level: "critical" | "warning" | "info";
+  key: string;
+  message: string;
+}
+
+export interface GoogleReadiness {
+  checked_at: string;
+  config: {
+    oauth_configured: boolean;
+    redirect_configured: boolean;
+    places_key_configured: boolean;
+  };
+  channels: {
+    total: number;
+    active: number;
+    inactive: number;
+    with_tokens: number;
+    active_without_tokens: number;
+    accounts: number;
+    missing_verification_record: number;
+    by_status: Record<string, number>;
+  };
+  verifications: {
+    by_status: Record<string, number>;
+    awaiting: number;
+    verified: number;
+    failed: number;
+    stale_pending: number;
+  };
+  alerts: GoogleReadinessAlert[];
+}
+
+export async function fetchGoogleReadiness(): Promise<GoogleReadiness> {
+  return adminFetch<GoogleReadiness>("/api/v1/admin/google-readiness");
+}
+
 export interface BudgetAlarm {
   tenant_id: string;
   email: string | null;

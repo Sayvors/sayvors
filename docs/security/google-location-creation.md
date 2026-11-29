@@ -1,6 +1,6 @@
 # Google location creation
 
-Last updated: 2026-11-07.
+Last updated: 2026-11-29.
 
 ## Implementation
 
@@ -58,6 +58,22 @@ New locations store an optional IANA `timezone` in channel metadata, defaulted
 from the merchant's browser. Google post scheduling prefers that value and
 falls back to `GOOGLE_POST_TIMEZONE` when absent or invalid. This removes the
 need for a global Saudi offset while keeping old locations compatible.
+
+## Operational readiness
+
+`GET /api/v1/admin/google-readiness` (platform admin only) returns fixed-size
+aggregates for the admin console at `/google-readiness`:
+
+- channel totals by status, OAuth-token coverage, and distinct account count;
+- verification coverage (locations with no record), awaiting/verified/failed
+  counts, and requests pending longer than seven days;
+- presence-only flags for the OAuth client, redirect URI and Places key.
+
+The response never includes tenant ids, names, tokens, or secret values. Every
+query is an aggregate with a bounded result and no per-tenant listing, so the
+screen stays cheap as the fleet grows. It reads only Postgres and settings; it
+never calls Google. Places stays informational: a missing key is reported as
+degraded service-area/map enrichment, not as a blocked create.
 
 ## Security invariants
 

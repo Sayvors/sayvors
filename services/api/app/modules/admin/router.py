@@ -4,7 +4,7 @@ POST   /api/v1/admin/login   exchange the admin password for a short token
 GET    /api/v1/admin/me      session check (also proves the gate works)
 """
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Literal
 
 import jwt
@@ -74,6 +74,22 @@ def _stored_key_works(row) -> bool:
     except Exception:
         return False
 
+
+def _secret_ok(value: str) -> bool:
+    """True when a value is present and is not an obvious placeholder."""
+    v = (value or "").strip()
+    if not v:
+        return False
+    low = v.lower()
+    return not any(tok in low for tok in (
+        "change-me", "changeme", "your-", "replace", "xxx", "<", "placeholder"
+    ))
+
+
+# A verification older than this that is still waiting is an ops signal: the
+# merchant may have abandoned the flow or Google may be stuck. The reminder
+# worker already nudges weekly, so this threshold matches its cadence.
+STALE_VERIFICATION_DAYS = 7
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
 
@@ -2697,10 +2713,7 @@ async def admin_config_health(_admin=Depends(require_admin)):
         v = (value or "").strip()
         if not v:
             return False, "missing"
-        low = v.lower()
-        if any(tok in low for tok in (
-            "change-me", "changeme", "your-", "replace", "xxx", "<", "placeholder"
-        )):
+        if not _secret_ok(v):
             return False, "placeholder"
         return True, f"set(len={len(v)})"
 
@@ -2775,6 +2788,205 @@ async def admin_config_health(_admin=Depends(require_admin)):
     return {
         "checked_at": datetime.now(timezone.utc).isoformat(),
         "groups": env_groups + [{"group": "Database", "items": db_checks}],
+    }
+
+
+@router.get("/google-readiness")
+async def admin_google_readiness(
+    _admin=Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Aggregate Google Business Profile readiness for operators.
+
+    Carries counts only: no tenant ids, names, tokens, or secret values. Each
+    query returns a fixed-size aggregate, so the screen stays cheap as the
+    fleet grows. The join is coverage-only — how many locations have a
+    verification record — not a per-tenant listing.
+    """
+    from sqlalchemy import func, or_
+
+    from ..channels.models import Channel, VerificationRecord
+
+    google = Channel.platform == "google_reviews"
+    has_token = or_(
+        Channel.access_token.is_not(None),
+        Channel.refresh_token.is_not(None),
+    ).label("has_token")
+
+    channel_status: dict[str, int] = {}
+    with_tokens = active_with_tokens = 0
+    for row_status, token_present, count in (
+        await db.execute(
+            select(Channel.status, has_token, func.count())
+            .where(google)
+            .group_by(Channel.status, has_token)
+        )
+    ).all():
+        name = str(row_status)
+        channel_status[name] = channel_status.get(name, 0) + int(count)
+        if token_present:
+            with_tokens += int(count)
+            if name == "active":
+                active_with_tokens += int(count)
+    total_channels = sum(channel_status.values())
+    active_channels = channel_status.get("active", 0)
+    active_without_tokens = active_channels - active_with_tokens
+
+    accounts = int(
+        (
+            await db.execute(
+                select(func.count(func.distinct(Channel.platform_user_id)))
+                .where(google)
+            )
+        ).scalar()
+        or 0
+    )
+    missing_verification = int(
+        (
+            await db.execute(
+                select(func.count())
+                .select_from(Channel)
+                .outerjoin(
+                    VerificationRecord,
+                    VerificationRecord.channel_id == Channel.id,
+                )
+                .where(google, VerificationRecord.id.is_(None))
+            )
+        ).scalar()
+        or 0
+    )
+
+    verification_status = {
+        str(row_status or "unstarted"): int(count)
+        for row_status, count in (
+            await db.execute(
+                select(VerificationRecord.status, func.count())
+                .join(Channel, Channel.id == VerificationRecord.channel_id)
+                .where(google)
+                .group_by(VerificationRecord.status)
+            )
+        ).all()
+    }
+    awaiting = sum(
+        count
+        for row_status, count in verification_status.items()
+        if row_status in {
+            "unstarted", "pending", "requested", "required",
+            "under_review", "guidelines", "ownership_conflict",
+        }
+    )
+
+    stale_cutoff = datetime.now(timezone.utc) - timedelta(
+        days=STALE_VERIFICATION_DAYS
+    )
+    stale_pending = int(
+        (
+            await db.execute(
+                select(func.count())
+                .select_from(VerificationRecord)
+                .join(Channel, Channel.id == VerificationRecord.channel_id)
+                .where(
+                    google,
+                    VerificationRecord.status.in_(("pending", "requested")),
+                    VerificationRecord.updated_at < stale_cutoff,
+                )
+            )
+        ).scalar()
+        or 0
+    )
+
+    config = {
+        "oauth_configured": (
+            _secret_ok(settings.GOOGLE_CLIENT_ID)
+            and _secret_ok(settings.GOOGLE_CLIENT_SECRET)
+        ),
+        "redirect_configured": _secret_ok(settings.GOOGLE_REVIEWS_REDIRECT_URI),
+        "places_key_configured": _secret_ok(settings.GOOGLE_PLACES_API_KEY),
+    }
+
+    alerts: list[dict] = []
+    if not config["oauth_configured"]:
+        alerts.append({
+            "level": "critical",
+            "key": "google_oauth",
+            "message": (
+                "Google OAuth client is not configured; connect, create, and "
+                "sync are unavailable."
+            ),
+        })
+    if not config["redirect_configured"]:
+        alerts.append({
+            "level": "warning",
+            "key": "google_redirect",
+            "message": (
+                "GOOGLE_REVIEWS_REDIRECT_URI is missing; the OAuth callback "
+                "cannot complete."
+            ),
+        })
+    if not config["places_key_configured"]:
+        alerts.append({
+            "level": "info",
+            "key": "places_key",
+            "message": (
+                "Places API key is missing; service-area lookup and map "
+                "enrichment are skipped. Location creation is unaffected."
+            ),
+        })
+    if total_channels == 0:
+        alerts.append({
+            "level": "info",
+            "key": "no_locations",
+            "message": "No Google Business Profile locations are connected yet.",
+        })
+    if active_without_tokens > 0:
+        alerts.append({
+            "level": "warning",
+            "key": "missing_tokens",
+            "message": (
+                f"{active_without_tokens} active Google location(s) have no "
+                "stored OAuth token and cannot call Google."
+            ),
+        })
+    if missing_verification > 0:
+        alerts.append({
+            "level": "warning",
+            "key": "verification_coverage",
+            "message": (
+                f"{missing_verification} Google location(s) have no "
+                "verification record; reminders will not reach them."
+            ),
+        })
+    if stale_pending > 0:
+        alerts.append({
+            "level": "warning",
+            "key": "stale_verification",
+            "message": (
+                f"{stale_pending} verification request(s) have been pending "
+                f"for more than {STALE_VERIFICATION_DAYS} days."
+            ),
+        })
+
+    return {
+        "checked_at": datetime.now(timezone.utc).isoformat(),
+        "config": config,
+        "channels": {
+            "total": total_channels,
+            "active": active_channels,
+            "inactive": total_channels - active_channels,
+            "with_tokens": with_tokens,
+            "active_without_tokens": active_without_tokens,
+            "accounts": accounts,
+            "missing_verification_record": missing_verification,
+            "by_status": channel_status,
+        },
+        "verifications": {
+            "by_status": verification_status,
+            "awaiting": awaiting,
+            "verified": int(verification_status.get("verified", 0)),
+            "failed": int(verification_status.get("failed", 0)),
+            "stale_pending": stale_pending,
+        },
+        "alerts": alerts,
     }
 
 
