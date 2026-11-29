@@ -105,16 +105,23 @@ export default function TourProvider({ children }: { children: React.ReactNode }
    * hanging the tour.
    */
   const waitForOnScreen = useCallback(
-    async (selector: string | null, timeoutMs = 1500): Promise<Element | null> => {
+    async (selector: string | null, timeoutMs = 6000): Promise<Element | null> => {
       if (!selector) return null;
       const started = Date.now();
       for (;;) {
         const el = resolveTourElement(selector);
         if (el) {
           const r = el.getBoundingClientRect();
-          if (r.width > 0 && r.left >= -1 && r.right <= window.innerWidth + 1) return el;
+          if (
+            r.width > 0 &&
+            r.height > 0 &&
+            r.left >= -1 &&
+            r.right <= window.innerWidth + 1
+          ) {
+            return el;
+          }
         }
-        if (Date.now() - started > timeoutMs) return el;
+        if (Date.now() - started > timeoutMs) return null;
         await delay(60);
       }
     },
@@ -125,23 +132,6 @@ export default function TourProvider({ children }: { children: React.ReactNode }
     for (const id of timersRef.current) window.clearTimeout(id);
     timersRef.current = [];
   }, []);
-
-  /** Wait (up to ~3s) for a cross-page element to appear after navigation. */
-  const waitFor = useCallback(
-    (selector: string | null): Promise<Element | null> =>
-      new Promise((resolve) => {
-        if (!selector) return resolve(null);
-        const started = Date.now();
-        const tick = () => {
-          const el = resolveTourElement(selector);
-          if (el) return resolve(el);
-          if (Date.now() - started > 3000) return resolve(null);
-          later(tick, 120);
-        };
-        tick();
-      }),
-    [later]
-  );
 
   const persist = useCallback((state: "done" | "skipped") => {
     try {
@@ -191,9 +181,7 @@ export default function TourProvider({ children }: { children: React.ReactNode }
         // Nav steps wait for the anchor to be genuinely on-screen, which means
         // after the drawer has finished sliding in. Everything else keeps the
         // original wait, so no step gets slower than it was.
-        const el = navStep
-          ? await waitForOnScreen(step.selector)
-          : await waitFor(step.selector);
+        const el = await waitForOnScreen(step.selector);
         if (!driverRef.current) {
           driverRef.current = driver({
             popoverClass: "sayvors-tour-popover",
@@ -225,7 +213,7 @@ export default function TourProvider({ children }: { children: React.ReactNode }
       };
       void go();
     },
-    [router, waitFor, waitForOnScreen, endTour]
+    [router, waitForOnScreen, endTour]
   );
   showStepRef.current = showStep;
 

@@ -34,25 +34,19 @@ function pageTour(
 export const GETTING_STARTED_TOUR: TourStep[] = [
   {
     route: "/dashboard",
-    selector: '[data-tour="nav-connect"]',
+    selector: '[data-tour="nav-channels-connect"]',
     title: "Connect — link your business",
-    body: "This is Connect, where Sayvors links to your Google Business Profile. Everything starts here.",
-  },
-  {
-    route: "/dashboard/channels",
-    selector: '[data-tour="connect-location"]',
-    title: "Connect your Google location",
-    body: "Link the listing so Sayvors can read and reply to its reviews. Use the Google account that owns or manages the location.",
+    body: "Start with Connect. On a phone the tour opens the menu for you. Link Google Business Profile with the account that owns or manages the location.",
   },
   {
     route: "/dashboard/locations",
     selector: '[data-tour="add-location"]',
     title: "Locations — your business hub",
-    body: "Profile, hours, services, phone, website and verification live here. Switch locations above to manage each one.",
+    body: "Profile, hours, services, phone, website and verification live here. Create a location or switch between connected branches.",
   },
   {
     route: "/dashboard/verification",
-    selector: "main h1",
+    selector: '[data-tour="page-guide"]',
     title: "Verification — Google decides",
     body: "Google offers the eligible method: Instant, SMS, email, phone or postcard. If only Instant appears, that is Google's only method; if it fails, refresh or continue in Google Business Profile. Video is only inside Business Profile.",
   },
@@ -64,9 +58,15 @@ export const GETTING_STARTED_TOUR: TourStep[] = [
   },
   {
     route: "/dashboard",
-    selector: '[data-tour="attention"]',
+    selector: null,
     title: "Needs attention",
     body: "The dashboard pins exactly what needs you: replies waiting for approval and anything that failed. When this says All clear, you're done.",
+  },
+  {
+    route: "/dashboard",
+    selector: '[data-tour="page-guide"]',
+    title: "Need more help?",
+    body: "Every page has a page guide with a one-line reminder, the full guide, and Ask Sayvors.",
   },
 ];
 
