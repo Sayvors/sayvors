@@ -764,6 +764,70 @@ def _verification_status(
     return "unstarted", latest, None
 
 
+# Google's enum also carries TRUSTED_PARTNER, but that path is only for
+# vetted partners with a token. Sayvors is not one, so exposing it would render
+# a card that can never start.
+SUPPORTED_VERIFICATION_METHODS = frozenset({
+    "ADDRESS", "EMAIL", "PHONE_CALL", "SMS", "AUTO",
+})
+
+
+def _supported_verification_options(options: list[dict]) -> list[dict]:
+    """Drop placeholder and partner-only options Google may return."""
+    return [
+        option for option in options
+        if str(option.get("verificationMethod") or "").upper()
+        in SUPPORTED_VERIFICATION_METHODS
+    ]
+
+
+def _verification_provider_error(
+    status: str,
+    latest: dict | None,
+    options: list[dict],
+    state: dict,
+) -> tuple[str | None, str | None]:
+    """(code, message) explaining why Google offered no verification method.
+
+    The English message is the fallback; the code lets the SPA localize. The
+    difference matters: "instant failed, use Business Profile" is a different
+    action from "Google is still reviewing" or "no business authority".
+    """
+    if options or status == "verified":
+        return None, None
+    latest_state = str(latest.get("state") or "").upper() if latest else ""
+    latest_method = str(latest.get("method") or "").upper() if latest else ""
+    if status == "under_review":
+        return "under_review", (
+            "Google is reviewing this location. No verification methods are "
+            "offered while the review is in progress; refresh later."
+        )
+    if latest_state == "FAILED" and latest_method == "AUTO":
+        return "instant_failed", (
+            "Google's instant verification attempt failed. Google is not "
+            "offering another verification method through the API for this "
+            "location. Complete verification in Google Business Profile "
+            "(video verification is common), then refresh."
+        )
+    if latest_state == "FAILED":
+        return "attempt_failed", (
+            "Google's last verification attempt failed and no new method is "
+            "currently eligible through the API. Try again from Google "
+            "Business Profile or contact Google support."
+        )
+    if state.get("hasBusinessAuthority") is False:
+        return "no_business_authority", (
+            "Google has not granted business authority for this location yet, "
+            "so the API cannot offer a verification method. If Google Business "
+            "Profile says you do not have access, ask the profile owner to "
+            "grant owner or manager access."
+        )
+    return "no_method", (
+        "Google did not return an eligible verification method for this "
+        "location. Complete verification in Google Business Profile, then refresh."
+    )
+
+
 def _verification_contact(latest: dict | None, options: list[dict]) -> tuple[str | None, str | None]:
     """(method, contact target) from the latest request or eligible option."""
     if latest:
@@ -797,46 +861,31 @@ async def _verification_snapshot(
     options: list[dict] = []
     verifications: list[dict] = []
     provider_error: str | None = None
+    provider_error_code: str | None = None
     try:
         options = await client.fetch_verification_options(location_id, language_code)
     except GoogleReviewsError:
         provider_error = "Google did not return verification options."
+        provider_error_code = "options_error"
     try:
         verifications = await client.list_verifications(location_id)
     except GoogleReviewsError:
-        provider_error = provider_error or "Google did not return verification history."
+        if provider_error is None:
+            provider_error = "Google did not return verification history."
+            provider_error_code = "history_error"
 
     # Google sometimes returns a placeholder option (`{}`) when the caller is
-    # not eligible to verify. It is not a method and must never reach the UI as
-    # a blank card.
-    options = [
-        option for option in options if option.get("verificationMethod")
-    ]
+    # not eligible to verify, and TRUSTED_PARTNER is only for vetted partners.
+    # Neither may reach the UI as a selectable method.
+    options = _supported_verification_options(options)
 
     status, latest, _ = _verification_status(state, verifications)
     method, contact = _verification_contact(latest, options)
 
-    if provider_error is None and not options and status != "verified":
-        if state.get("hasBusinessAuthority") is False:
-            provider_error = (
-                "Google reports this account does not have business authority "
-                "for this location yet, so the API cannot offer a verification "
-                "method. Some locations require video verification, which Google "
-                "only exposes in Google Business Profile. Complete verification "
-                "there, then refresh. If Google says you do not have access, ask "
-                "the profile owner to grant owner or manager access."
-            )
-        elif latest and str(latest.get("state") or "").upper() == "FAILED":
-            provider_error = (
-                "Google's last verification attempt failed and no new method is "
-                "currently eligible through the API. Try again from Google "
-                "Business Profile or contact Google support."
-            )
-        else:
-            provider_error = (
-                "Google did not return an eligible verification method for this "
-                "location."
-            )
+    if provider_error is None:
+        provider_error_code, provider_error = _verification_provider_error(
+            status, latest, options, state
+        )
 
     result = await db.execute(
         select(VerificationRecord).where(VerificationRecord.channel_id == channel.id)
@@ -928,6 +977,7 @@ async def _verification_snapshot(
         verifications=verifications,
         provider_name=record.provider_name if record else None,
         provider_error=provider_error,
+        provider_error_code=provider_error_code,
     )
 
 
@@ -991,8 +1041,19 @@ async def request_verification(
     # Verification is a plan feature; deny before any provider work.
     from ..billing.entitlements import check_feature
 
-    await check_feature(tenant_id_of(ctx.user), "verifications")
+    tid = tenant_id_of(ctx.user)
+    await check_feature(tid, "verifications")
     channel = await _google_channel(channel_id, ctx.user, db)
+    # Starting a verification can send an SMS or a postcard. Cap attempts per
+    # tenant/channel so a compromised session cannot spam the merchant's phone
+    # or Google's quota. Fail closed: verification is a security-sensitive path.
+    if not await rate_limit(
+        f"verif:start:{tid}:{channel_id}", 5, 3600, fail_closed=True
+    ):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many verification attempts. Try again later.",
+        )
     client, location_id = await _verification_client(channel, db)
     try:
         verification = await client.verify_location(
@@ -1002,7 +1063,6 @@ async def request_verification(
             phone_number=body.phone_number,
             email_address=body.email_address,
             mailer_contact=body.mailer_contact,
-            trusted_partner_token=body.trusted_partner_token,
         )
         result = await db.execute(
             select(VerificationRecord).where(VerificationRecord.channel_id == channel_id)
@@ -1072,6 +1132,16 @@ async def complete_verification(
         raise HTTPException(
             status_code=409,
             detail="Start a verification request before submitting a PIN.",
+        )
+    # A 6-digit PIN must not be brute-forceable. Five tries per 15 minutes per
+    # tenant/channel, failing closed if Redis is unavailable.
+    tid = tenant_id_of(ctx.user)
+    if not await rate_limit(
+        f"verif:pin:{tid}:{channel_id}", 5, 900, fail_closed=True
+    ):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many PIN attempts. Wait a few minutes and try again.",
         )
     client, location_id = await _verification_client(channel, db)
     try:

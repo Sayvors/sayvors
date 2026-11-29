@@ -278,7 +278,8 @@ async def test_empty_placeholder_option_is_filtered_and_explained(
     )
     assert out.options == []
     assert out.status == "failed"
-    assert "business authority" in (out.provider_error or "")
+    assert out.provider_error_code == "attempt_failed"
+    assert "verification attempt failed" in (out.provider_error or "")
 
 
 @pytest.mark.asyncio

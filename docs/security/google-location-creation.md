@@ -43,6 +43,28 @@ calls Google:
 - The verification page remains the live Google-state refresher; the worker
   only reminds from stored state.
 
+## Verification methods
+
+Sayvors supports the five methods Google exposes to merchants: `ADDRESS`
+(postcard), `EMAIL`, `PHONE_CALL`, `SMS`, and `AUTO` (instant).
+
+- `TRUSTED_PARTNER` is filtered out of the options and rejected by the request
+  schema. It requires a Google-vetted partner token and is not available here.
+- Video verification has no API method. When Google offers no eligible method
+  (for example after a failed `AUTO` attempt), Sayvors directs the merchant to
+  Google Business Profile and mirrors the state after refresh.
+- The SPA sends the tenant language (`ar` or `en`) to
+  `fetchVerificationOptions` and `verify`; Google's eligible methods can differ
+  by language.
+- Starting verification is limited to five attempts per tenant/channel/hour.
+  PIN completion is limited to five attempts per tenant/channel/15 minutes.
+  Both fail closed when Redis is unavailable, so SMS/postcard spam and PIN
+  brute force cannot bypass the limiter.
+- No-method responses carry a stable `provider_error_code` so the UI can
+  localize instant-failed, under-review, attempt-failed, no-authority, and
+  no-method states instead of showing one misleading message.
+- Postcard options include Google's expected delivery window in the UI.
+
 ## Account selection
 
 A connected login can expose more than one Business Profile account. Sayvors
