@@ -5,6 +5,7 @@ import Link from "next/link";
 import { apiFetch } from "@/lib/api-rag";
 import { fetchOverview } from "@/lib/api-analytics";
 import { fetchLeads } from "@/lib/api-leads";
+import { connectedMessagingPlatforms } from "@/lib/glance-platforms";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 interface ChannelRow {
@@ -23,6 +24,8 @@ interface BizRow {
 
 const platformConfig = [
   { key: "whatsapp", label: "WhatsApp", bg: "bg-emerald-500/10", text: "text-emerald-400", border: "border-emerald-500/20" },
+  { key: "instagram", label: "Instagram", bg: "bg-violet-500/10", text: "text-violet-400", border: "border-violet-500/20" },
+  { key: "facebook", label: "Facebook", bg: "bg-blue-500/10", text: "text-blue-400", border: "border-blue-500/20" },
 ] as const;
 
 function PlatformIcon({ name }: { name: string }) {
@@ -185,13 +188,20 @@ export default function GlanceStrip() {
     };
   }, []);
 
-  const totalMsgs = platformConfig.reduce((sum, p) => sum + (platformMsgs[p.key] ?? 0), 0);
+  const connectedMessaging = connectedMessagingPlatforms(channels);
+  const visiblePlatforms = platformConfig.filter((p) =>
+    connectedMessaging.includes(p.key),
+  );
+  const hasMessaging = visiblePlatforms.length > 0;
+  const totalMsgs = visiblePlatforms.reduce(
+    (sum, p) => sum + (platformMsgs[p.key] ?? 0),
+    0,
+  );
 
   return (
     <section aria-label="Glance" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
-      {/* Messages card. Distinguishes "connected, nothing received yet" from
-          "not connected" — a bare 0 next to a channel icon reads as the second
-          when it is usually the first. */}
+      {/* Messages card — hidden until a messaging channel is connected. */}
+      {hasMessaging && (
       <div className="rounded-[8px] border border-ink/[0.06] bg-white p-4 dark:border-fog/[0.06] dark:bg-[#1d1636]">
         <div className="flex items-center justify-between">
           <p className="text-[10px] font-bold uppercase tracking-wide text-ink/40 dark:text-fog/40">{t.dashboard.glance.messages}</p>
@@ -199,7 +209,7 @@ export default function GlanceStrip() {
         </div>
         <p className="mt-1 text-[22px] font-bold text-ink dark:text-fog">{totalMsgs}</p>
         <div className="mt-3 space-y-2">
-          {platformConfig.map(({ key, label, bg, text, border }) => {
+          {visiblePlatforms.map(({ key, label, bg, text, border }) => {
             const linked = channels.filter((c) => c.platform === key);
             const count = platformMsgs[key] ?? 0;
             return (
@@ -222,10 +232,10 @@ export default function GlanceStrip() {
           })}
         </div>
       </div>
+      )}
 
-      {/* Leads card — live from /api/v1/leads, all channels. Leads are captured
-          from inbound messages, so a zero with no messages is an explanation,
-          not a failure. */}
+      {/* Leads card — hidden until a messaging channel is connected. */}
+      {hasMessaging && (
       <Link href="/dashboard/leads" aria-label="Open leads">
         <div className="h-full rounded-[8px] border border-ink/[0.06] bg-white p-4 transition hover:border-deep-violet/30 dark:border-fog/[0.06] dark:bg-[#1d1636] dark:hover:border-violet-soft/30">
           <div className="flex items-center justify-between">
@@ -251,13 +261,14 @@ export default function GlanceStrip() {
           ) : (
             <p className="mt-2 text-[11px] text-ink/40 dark:text-fog/40">{t.dashboard.glance.allChannels}</p>
           )}
-          {leadStats && leadStats.total === 0 && totalMsgs === 0 ? (
+          {leadStats && leadStats.total === 0 ? (
             <p className="mt-2 text-[11px] leading-snug text-ink/45 dark:text-fog/45">
-              Captured from inbound messages. Nothing has come in yet, so there are no leads to
+              {t.dashboard.glance.capturedFromMessages}
             </p>
           ) : null}
         </div>
       </Link>
+      )}
 
       <Link href="/dashboard/reviews" aria-label="Open reviews">
         <div className="h-full rounded-[8px] border border-ink/[0.06] bg-white p-4 transition hover:border-deep-violet/30 dark:border-fog/[0.06] dark:bg-[#1d1636] dark:hover:border-violet-soft/30">
