@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { barValues, chartSlices, metricValue } from "./dashboard-charts";
+import { barValues, chartSlices, metricValue, niceMax } from "./dashboard-charts";
 
 const rows = [
   { id: "1", name: "Makkah", reviews: 10, rating: 4.7 },
@@ -9,6 +9,13 @@ const rows = [
 ];
 
 describe("dashboard charts", () => {
+  it("rounds chart ceilings to readable values", () => {
+    expect(niceMax(0)).toBe(5);
+    expect(niceMax(4)).toBe(5);
+    expect(niceMax(10)).toBe(10);
+    expect(niceMax(22)).toBe(25);
+  });
+
   it("handles null and negative values", () => {
     expect(metricValue({ id: "x", name: "X", reviews: null, rating: null }, "reviews")).toBe(0);
     expect(metricValue({ id: "x", name: "X", reviews: -4, rating: -1 }, "rating")).toBe(0);

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { apiFetch } from "@/lib/api-rag";
 import { fetchOverview } from "@/lib/api-analytics";
 import { fetchLeads } from "@/lib/api-leads";
-import { barValues, chartSlices, type ChartMetric } from "@/lib/dashboard-charts";
+import { barValues, chartSlices, CHART_COLORS, type ChartMetric } from "@/lib/dashboard-charts";
 import { connectedMessagingPlatforms } from "@/lib/glance-platforms";
 import { Donut, VerticalBars } from "@/components/dashboard/MiniCharts";
 import { useI18n } from "@/lib/i18n/I18nProvider";
@@ -202,6 +202,7 @@ export default function GlanceStrip() {
   );
 
   return (
+    <div className="space-y-3">
     <section aria-label="Glance" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
       {/* Messages card — hidden until a messaging channel is connected. */}
       {hasMessaging && (
@@ -280,12 +281,9 @@ export default function GlanceStrip() {
             <Image src="/google-review.png" alt="Google Reviews" width={32} height={32} />
           </div>
           <p className="mt-1 text-[22px] font-bold text-ink dark:text-fog">{totalReviews ?? "-"}</p>
-          <VerticalBars
-            items={barValues(biz, "reviews")}
-            color="#3D1D6E"
-            ariaLabel={t.dashboard.glance.reviews}
-            emptyLabel={t.dashboard.glance.noData}
-          />
+          <p className="mt-2 text-[11px] text-ink/45 dark:text-fog/45">
+            {t.dashboard.glance.branches.replace("{count}", String(biz.length))}
+          </p>
         </div>
       </Link>
 
@@ -295,45 +293,9 @@ export default function GlanceStrip() {
           <Image src="/google-business.png" alt="Google Business" width={32} height={32} />
         </div>
         <p className="mt-1 text-[22px] font-bold text-amber-500">{avgRating != null ? avgRating.toFixed(1) : "-"}</p>
-        <div className="mt-2 flex gap-1" role="group" aria-label={t.dashboard.glance.avgRating}>
-          {(["rating", "reviews"] as const).map((metric) => (
-            <button
-              key={metric}
-              type="button"
-              aria-pressed={chartMetric === metric}
-              onClick={() => setChartMetric(metric)}
-              className={`rounded-full px-2 py-1 text-[10px] font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-deep-violet ${
-                chartMetric === metric
-                  ? "bg-deep-violet text-white"
-                  : "bg-ink/[0.05] text-ink/55 dark:bg-fog/[0.08] dark:text-fog/55"
-              }`}
-            >
-              {metric === "rating"
-                ? t.dashboard.glance.byRating
-                : t.dashboard.glance.byReviews}
-            </button>
-          ))}
-        </div>
-        <Donut
-          slices={chartSlices(biz, chartMetric)}
-          centerValue={
-            chartMetric === "rating"
-              ? avgRating != null
-                ? avgRating.toFixed(1)
-                : "-"
-              : String(totalReviews ?? "-")
-          }
-          centerLabel={
-            chartMetric === "rating"
-              ? t.dashboard.glance.avgRating
-              : t.dashboard.glance.reviews
-          }
-          ariaLabel={`${t.dashboard.glance.avgRating} — ${
-            chartMetric === "rating"
-              ? t.dashboard.glance.byRating
-              : t.dashboard.glance.byReviews
-          }`}
-        />
+        <p className="mt-2 text-[11px] text-ink/45 dark:text-fog/45">
+          {t.dashboard.glance.branches.replace("{count}", String(biz.length))}
+        </p>
       </div>
 
       {/* Posts card — everything in one view */}
@@ -348,22 +310,108 @@ export default function GlanceStrip() {
           </div>
           <p className="mt-1 text-[22px] font-bold text-ink dark:text-fog">{postStats ? postStats.total : "-"}</p>
           {postStats ? (
-            <VerticalBars
-              items={[
-                { id: "published", name: t.dashboard.glance.published, value: postStats.published },
-                { id: "scheduled", name: t.dashboard.glance.scheduled, value: postStats.scheduled },
-                { id: "draft", name: t.dashboard.glance.draft, value: postStats.draft },
-              ]}
-              color="#B0338A"
-              colors={["#059669", "#B0338A", "#D97706"]}
-              ariaLabel={t.dashboard.glance.posts}
-              emptyLabel={t.dashboard.glance.noData}
-            />
+            <div className="mt-3 space-y-1.5">
+              <div className="flex items-center justify-between text-[12px]">
+                <span className="text-ink/55 dark:text-fog/55">{t.dashboard.glance.published}</span>
+                <span className="font-bold text-ink dark:text-fog">{postStats.published}</span>
+              </div>
+              <div className="flex items-center justify-between text-[12px]">
+                <span className="text-ink/55 dark:text-fog/55">{t.dashboard.glance.scheduled}</span>
+                <span className="font-bold text-deep-violet dark:text-violet-soft">{postStats.scheduled}</span>
+              </div>
+              <div className="flex items-center justify-between text-[12px]">
+                <span className="text-ink/55 dark:text-fog/55">{t.dashboard.glance.draft}</span>
+                <span className="font-bold text-ink/60 dark:text-fog/60">{postStats.draft}</span>
+              </div>
+            </div>
           ) : (
             <p className="mt-2 text-[11px] text-ink/40 dark:text-fog/40">Loading…</p>
           )}
         </div>
       </Link>
     </section>
+
+    <section aria-label="Charts" className="grid grid-cols-1 gap-3 lg:grid-cols-2 xl:grid-cols-3">
+      <div className="rounded-[8px] border border-ink/[0.06] bg-white p-4 dark:border-fog/[0.06] dark:bg-[#1d1636]">
+        <div className="flex items-center justify-between">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-ink/40 dark:text-fog/40">
+            {t.dashboard.glance.reviewsByLocation}
+          </p>
+          <Image src="/google-review.png" alt="" width={24} height={24} />
+        </div>
+        <VerticalBars
+          items={barValues(biz, "reviews")}
+          title={t.dashboard.glance.reviewsByLocation}
+          emptyLabel={t.dashboard.glance.noData}
+          colors={CHART_COLORS}
+        />
+      </div>
+
+      <div className="rounded-[8px] border border-ink/[0.06] bg-white p-4 dark:border-fog/[0.06] dark:bg-[#1d1636]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-ink/40 dark:text-fog/40">
+            {t.dashboard.glance.locationShare}
+          </p>
+          <div className="flex gap-1" role="group" aria-label={t.dashboard.glance.locationShare}>
+            {(["rating", "reviews"] as const).map((metric) => (
+              <button
+                key={metric}
+                type="button"
+                aria-pressed={chartMetric === metric}
+                onClick={() => setChartMetric(metric)}
+                className={`rounded-full px-2 py-1 text-[10px] font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-deep-violet ${
+                  chartMetric === metric
+                    ? "bg-deep-violet text-white"
+                    : "bg-ink/[0.05] text-ink/55 dark:bg-fog/[0.08] dark:text-fog/55"
+                }`}
+              >
+                {metric === "rating"
+                  ? t.dashboard.glance.byRating
+                  : t.dashboard.glance.byReviews}
+              </button>
+            ))}
+          </div>
+        </div>
+        <Donut
+          slices={chartSlices(biz, chartMetric)}
+          title={t.dashboard.glance.locationShare}
+          centerValue={
+            chartMetric === "rating"
+              ? avgRating != null
+                ? avgRating.toFixed(1)
+                : "-"
+              : String(totalReviews ?? "-")
+          }
+          centerLabel={
+            chartMetric === "rating"
+              ? t.dashboard.glance.avgRating
+              : t.dashboard.glance.reviews
+          }
+        />
+      </div>
+
+      <div className="rounded-[8px] border border-ink/[0.06] bg-white p-4 dark:border-fog/[0.06] dark:bg-[#1d1636]">
+        <div className="flex items-center justify-between">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-ink/40 dark:text-fog/40">
+            {t.dashboard.glance.postsByStatus}
+          </p>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-5 w-5 text-deep-violet/70 dark:text-violet-soft/70" aria-hidden>
+            <rect x="3" y="4" width="18" height="17" rx="2" />
+            <path d="M3 9h18M8 2v4M16 2v4" />
+          </svg>
+        </div>
+        <VerticalBars
+          items={postStats ? [
+            { id: "published", name: t.dashboard.glance.published, value: postStats.published },
+            { id: "scheduled", name: t.dashboard.glance.scheduled, value: postStats.scheduled },
+            { id: "draft", name: t.dashboard.glance.draft, value: postStats.draft },
+          ] : []}
+          title={t.dashboard.glance.postsByStatus}
+          emptyLabel={t.dashboard.glance.noData}
+          colors={["#059669", "#B0338A", "#D97706"]}
+        />
+      </div>
+    </section>
+    </div>
   );
 }

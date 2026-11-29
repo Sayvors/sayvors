@@ -1,6 +1,7 @@
 "use client";
 
 import type { ChartSlice } from "@/lib/dashboard-charts";
+import { niceMax } from "@/lib/dashboard-charts";
 
 export interface BarItem {
   id: string;
@@ -26,66 +27,138 @@ function donutArcs(slices: ChartSlice[], circumference: number): Arc[] {
     });
 }
 
+function formatTick(value: number): string {
+  if (value >= 1000) return `${Math.round(value / 1000)}k`;
+  return String(Math.round(value * 10) / 10);
+}
+
+function shortLabel(name: string): string {
+  return name.length > 10 ? `${name.slice(0, 9)}…` : name;
+}
+
+/** Vertical bar chart with a real axis, ticks and value labels. */
 export function VerticalBars({
   items,
-  color,
-  colors,
-  ariaLabel,
+  title,
   emptyLabel,
-  max,
+  colors,
+  color = "#3D1D6E",
 }: {
   items: BarItem[];
-  color: string;
-  colors?: readonly string[];
-  ariaLabel: string;
+  title: string;
   emptyLabel: string;
-  max?: number;
+  colors?: readonly string[];
+  color?: string;
 }) {
-  if (items.length === 0) {
+  const bars = [...items].sort((a, b) => b.value - a.value).slice(0, 6);
+  if (bars.length === 0) {
     return <p className="mt-3 text-[11px] text-ink/40 dark:text-fog/40">{emptyLabel}</p>;
   }
-  const ceiling = max ?? Math.max(...items.map((item) => item.value), 1);
+
+  const width = 340;
+  const height = 180;
+  const left = 36;
+  const right = 10;
+  const top = 26;
+  const bottom = 46;
+  const plotWidth = width - left - right;
+  const plotHeight = height - top - bottom;
+  const ceiling = niceMax(Math.max(...bars.map((bar) => bar.value), 0));
+  const step = plotWidth / bars.length;
+  const barWidth = Math.min(34, step * 0.62);
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((ratio) => ratio * ceiling);
+  const rotate = bars.length > 4;
+
   return (
-    <div className="mt-3 flex h-28 items-end gap-2" role="img" aria-label={ariaLabel}>
-      {items.slice(0, 5).map((item, index) => (
-        <div
-          key={item.id}
-          className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1"
-        >
-          <span className="text-[9px] font-bold tabular-nums text-ink/65 dark:text-fog/65">
-            {item.value}
-          </span>
-          <div className="flex h-14 w-full items-end rounded-[3px] bg-ink/[0.05] dark:bg-fog/[0.07]">
-            <div
-              className="w-full rounded-t-[3px]"
-              style={{
-                height: `${Math.max(4, (item.value / ceiling) * 100)}%`,
-                backgroundColor: colors?.[index] ?? color,
-              }}
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      className="mt-2 h-44 w-full"
+      role="img"
+      aria-label={`${title}: ${bars.map((bar) => `${bar.name} ${bar.value}`).join(", ")}`}
+    >
+      <title>{title}</title>
+      {ticks.map((tick) => {
+        const y = top + plotHeight - (tick / ceiling) * plotHeight;
+        return (
+          <g key={tick}>
+            <line
+              x1={left}
+              x2={width - right}
+              y1={y}
+              y2={y}
+              stroke="currentColor"
+              strokeOpacity={tick === 0 ? 0.35 : 0.1}
+              className="text-ink dark:text-fog"
             />
-          </div>
-          <span
-            className="w-full truncate text-center text-[9px] text-ink/45 dark:text-fog/45"
-            title={item.name}
-          >
-            {item.name}
-          </span>
-        </div>
-      ))}
-    </div>
+            <text
+              x={left - 6}
+              y={y + 3}
+              textAnchor="end"
+              fill="currentColor"
+              className="text-[9px] text-ink/45 dark:text-fog/45"
+            >
+              {formatTick(tick)}
+            </text>
+          </g>
+        );
+      })}
+      {bars.map((bar, index) => {
+        const barHeight = Math.max(1, (bar.value / ceiling) * plotHeight);
+        const x = left + index * step + (step - barWidth) / 2;
+        const y = top + plotHeight - barHeight;
+        const cx = x + barWidth / 2;
+        return (
+          <g key={bar.id}>
+            <title>{`${bar.name}: ${bar.value}`}</title>
+            <rect
+              x={x}
+              y={y}
+              width={barWidth}
+              height={barHeight}
+              rx={2}
+              fill={colors?.[index] ?? color}
+              stroke="currentColor"
+              strokeOpacity={0.45}
+              strokeWidth={0.8}
+              className="text-ink dark:text-fog"
+            />
+            <text
+              x={cx}
+              y={y - 5}
+              textAnchor="middle"
+              fill="currentColor"
+              className="text-[10px] font-bold text-ink/70 dark:text-fog/70"
+            >
+              {bar.value}
+            </text>
+            <text
+              x={cx}
+              y={height - 14}
+              textAnchor={rotate ? "end" : "middle"}
+              transform={rotate ? `rotate(-30 ${cx} ${height - 14})` : undefined}
+              fill="currentColor"
+              className="text-[9px] text-ink/50 dark:text-fog/50"
+            >
+              {shortLabel(bar.name)}
+            </text>
+          </g>
+        );
+      })}
+    </svg>
   );
 }
 
+/** Donut with a readable legend and percentages. */
 export function Donut({
   slices,
+  title,
   centerValue,
   centerLabel,
-  ariaLabel,
 }: {
   slices: ChartSlice[];
+  title: string;
   centerValue: string;
   centerLabel: string;
-  ariaLabel: string;
 }) {
   const radius = 42;
   const circumference = 2 * Math.PI * radius;
@@ -97,7 +170,7 @@ export function Donut({
       r={radius}
       fill="none"
       stroke={slice.color}
-      strokeWidth={16}
+      strokeWidth={18}
       strokeDasharray={`${length} ${circumference - length}`}
       strokeDashoffset={-offset}
       transform="rotate(-90 60 60)"
@@ -105,20 +178,16 @@ export function Donut({
   ));
 
   return (
-    <div className="mt-2 flex items-center gap-3">
-      <svg
-        viewBox="0 0 120 120"
-        className="h-24 w-24 shrink-0"
-        role="img"
-        aria-label={ariaLabel}
-      >
+    <div className="mt-2 flex items-center gap-4" role="img" aria-label={title}>
+      <svg viewBox="0 0 120 120" className="h-32 w-32 shrink-0">
+        <title>{title}</title>
         <circle
           cx={60}
           cy={60}
           r={radius}
           fill="none"
           stroke="currentColor"
-          strokeWidth={16}
+          strokeWidth={18}
           className="text-ink/[0.06] dark:text-fog/[0.08]"
         />
         {arcs}
@@ -141,28 +210,126 @@ export function Donut({
           {centerLabel}
         </text>
       </svg>
-      <ul className="min-w-0 flex-1 space-y-1">
-        {slices.slice(0, 5).map((slice) => (
-          <li key={slice.id} className="flex items-center gap-1.5 text-[10px]">
+      <ul className="min-w-0 flex-1 space-y-1.5">
+        {slices.slice(0, 6).map((slice) => (
+          <li key={slice.id} className="flex items-center gap-2 text-[10.5px]">
             <span
-              className="h-2 w-2 shrink-0 rounded-full"
+              className="h-2.5 w-2.5 shrink-0 rounded-full"
               style={{ backgroundColor: slice.color }}
             />
             <span
-              className="min-w-0 flex-1 truncate text-ink/55 dark:text-fog/55"
+              className="min-w-0 flex-1 truncate text-ink/60 dark:text-fog/60"
               title={slice.name}
             >
               {slice.name}
             </span>
-            <span className="font-semibold tabular-nums text-ink/70 dark:text-fog/70">
+            <span className="font-semibold tabular-nums text-ink/75 dark:text-fog/75">
               {slice.value}
             </span>
-            <span className="tabular-nums text-ink/35 dark:text-fog/35">
+            <span className="w-9 text-end tabular-nums text-ink/40 dark:text-fog/40">
               {Math.round(slice.share)}%
             </span>
           </li>
         ))}
       </ul>
     </div>
+  );
+}
+
+/** Line chart with ordered points, gridlines and axis labels. */
+export function LineChart({
+  points,
+  title,
+  color,
+  max,
+}: {
+  points: { label: string; value: number }[];
+  title: string;
+  color: string;
+  max?: number;
+}) {
+  if (points.length === 0) {
+    return <p className="mt-3 text-[11px] text-ink/40 dark:text-fog/40">{title}</p>;
+  }
+  const width = 340;
+  const height = 140;
+  const left = 30;
+  const right = 8;
+  const top = 14;
+  const bottom = 26;
+  const plotWidth = width - left - right;
+  const plotHeight = height - top - bottom;
+  const ceiling = niceMax(max ?? Math.max(...points.map((point) => point.value), 0));
+  const x = (index: number) =>
+    left + (points.length === 1 ? plotWidth / 2 : (index / (points.length - 1)) * plotWidth);
+  const y = (value: number) => top + plotHeight - (value / ceiling) * plotHeight;
+  const line = points
+    .map((point, index) => `${index === 0 ? "M" : "L"}${x(index).toFixed(1)} ${y(point.value).toFixed(1)}`)
+    .join(" ");
+  const area = `${line} L${x(points.length - 1).toFixed(1)} ${top + plotHeight} L${x(0).toFixed(1)} ${top + plotHeight} Z`;
+  const ticks = [0, ceiling / 2, ceiling];
+
+  return (
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      className="mt-2 h-32 w-full"
+      role="img"
+      aria-label={`${title}: ${points.length} points, last ${points[points.length - 1].value}`}
+    >
+      <title>{title}</title>
+      {ticks.map((tick) => {
+        const ty = y(tick);
+        return (
+          <g key={tick}>
+            <line
+              x1={left}
+              x2={width - right}
+              y1={ty}
+              y2={ty}
+              stroke="currentColor"
+              strokeOpacity={tick === 0 ? 0.35 : 0.1}
+              className="text-ink dark:text-fog"
+            />
+            <text
+              x={left - 6}
+              y={ty + 3}
+              textAnchor="end"
+              fill="currentColor"
+              className="text-[9px] text-ink/45 dark:text-fog/45"
+            >
+              {formatTick(tick)}
+            </text>
+          </g>
+        );
+      })}
+      <path d={area} fill={color} opacity={0.12} />
+      <path d={line} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" />
+      {points.map((point, index) => (
+        <circle
+          key={`${point.label}-${index}`}
+          cx={x(index)}
+          cy={y(point.value)}
+          r={2.5}
+          fill={color}
+        />
+      ))}
+      <text
+        x={left}
+        y={height - 8}
+        fill="currentColor"
+        className="text-[9px] text-ink/45 dark:text-fog/45"
+      >
+        {points[0].label}
+      </text>
+      <text
+        x={width - right}
+        y={height - 8}
+        textAnchor="end"
+        fill="currentColor"
+        className="text-[9px] text-ink/45 dark:text-fog/45"
+      >
+        {points[points.length - 1].label}
+      </text>
+    </svg>
   );
 }

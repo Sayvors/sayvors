@@ -26,6 +26,15 @@ export const CHART_COLORS = [
   "#0284C7", // Sky
 ] as const;
 
+/** Round a chart ceiling up to a readable tick boundary. */
+export function niceMax(value: number): number {
+  const v = Math.max(0, value);
+  if (v <= 5) return 5;
+  const magnitude = Math.pow(10, Math.floor(Math.log10(v)));
+  const step = magnitude / 2;
+  return Math.ceil(v / step) * step;
+}
+
 export function metricValue(row: LocationDatum, metric: ChartMetric): number {
   const value = metric === "rating" ? row.rating : row.reviews;
   return Number.isFinite(value) ? Math.max(0, Number(value)) : 0;
