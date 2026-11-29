@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useState } from "react";
 
 import { apiFetch } from "@/lib/api-rag";
@@ -91,6 +92,40 @@ export default function MapPinFallback({
       >
         No map key needed. The pin is only used to place this location.
       </p>
+
+      <details
+        open
+        className="mt-3 rounded-[6px] border border-ink/[0.08] bg-ink/[0.015] p-2.5 dark:border-fog/[0.08] dark:bg-fog/[0.03]"
+      >
+        <summary className="cursor-pointer text-[11px] font-semibold text-ink/70 dark:text-fog/70">
+          Where do I copy the URL from?
+        </summary>
+        <div className="relative mt-2 overflow-hidden rounded-[4px] border border-ink/[0.08] dark:border-fog/[0.08]">
+          <Image
+            src="/locations/google-maps-url-guide.png"
+            alt="Google Maps page with the browser address bar highlighted"
+            width={1668}
+            height={600}
+            className="h-auto w-full"
+          />
+          <span
+            aria-hidden
+            className="pointer-events-none absolute rounded-[3px] border-2 border-[#FF4F6E]"
+            style={{ left: "3.6%", top: "1.2%", width: "96%", height: "4.2%" }}
+          />
+          <span
+            className="absolute rounded-full bg-[#FF4F6E] px-2 py-0.5 text-[9px] font-bold text-white shadow-sm"
+            style={{ left: "3.6%", top: "6.2%" }}
+          >
+            1. Copy this URL
+          </span>
+        </div>
+        <p className="mt-2 text-[10.5px] leading-relaxed text-ink/45 dark:text-fog/45">
+          Open your business on Google Maps, copy the full URL from the address
+          bar (highlighted), and paste it above. On mobile, use Share → Copy
+          link.
+        </p>
+      </details>
 
       {error && (
         <p

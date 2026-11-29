@@ -104,8 +104,11 @@ fallbacks:
 - type coordinates (`24.7136, 46.6753`).
 
 `POST /api/v1/locations/map-pin` turns either into `latitude`/`longitude` for
-the create payload. Long links and coordinates are parsed in-process with no
-network call. Short links (`maps.app.goo.gl`, `goo.gl`) are resolved through
+the create payload. The address step also shows a screenshot guide with the
+browser address bar highlighted, so a tenant can see exactly which URL to copy;
+mobile users get a “Share → Copy link” note. Long links and coordinates are
+parsed in-process with no network call. Short links (`maps.app.goo.gl`,
+`goo.gl`) are resolved through
 `fetch_pinned_final_url`, which applies the same SSRF guard and DNS pinning as
 other user-supplied fetches, and additionally requires every redirect hop to be
 in an exact Google-host allowlist. It uses HEAD, reads no page body, caps the
