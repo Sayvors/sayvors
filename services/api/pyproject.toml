@@ -45,7 +45,7 @@ dependencies = [
     # zoneinfo has no system database on Windows; IANA zones for Google
     # EVENT/OFFER wall-clock times need this data package there.
     "tzdata>=2024.1",
-    "sentry-sdk>=2.0",
+    "sentry-sdk>=2.0,<3",
     # Stateful orchestration for the review -> ticket -> handoff pipeline
     # (app/modules/review_engine/graph.py). Kept deliberately small: the graph
     # wraps existing sync/async helpers rather than reimplementing them.
