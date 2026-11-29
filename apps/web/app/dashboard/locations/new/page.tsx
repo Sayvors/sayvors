@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 
 import CategoryPicker from "@/components/locations/CategoryPicker";
 import LocationPinMap, { type LatLng } from "@/components/locations/LocationPinMap";
+import MapPinFallback from "@/components/locations/MapPinFallback";
 import LogoLoader from "@/components/LogoLoader";
 import { apiFetch } from "@/lib/api-rag";
 import { useAuth } from "@/lib/auth-context";
@@ -868,6 +869,10 @@ export default function NewLocationPage() {
                       <LocationPinMap
                         apiKey={MAPS_KEY}
                         address={fullAddress}
+                        value={draft.pin}
+                        onChange={(pin) => update({ pin })}
+                      />
+                      <MapPinFallback
                         value={draft.pin}
                         onChange={(pin) => update({ pin })}
                       />

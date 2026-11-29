@@ -116,6 +116,18 @@ class LocationCreateIn(BaseModel):
         return self
 
 
+class MapPinResolveIn(BaseModel):
+    """A Google Maps link or plain ``lat,lng`` from the no-map fallback."""
+
+    value: str = Field(..., min_length=3, max_length=2048)
+
+
+class MapPinOut(BaseModel):
+    latitude: float
+    longitude: float
+    source: str
+
+
 class GoogleAccountOut(BaseModel):
     account_id: str
     account_name: str

@@ -59,6 +59,29 @@ from the merchant's browser. Google post scheduling prefers that value and
 falls back to `GOOGLE_POST_TIMEZONE` when absent or invalid. This removes the
 need for a global Saudi offset while keeping old locations compatible.
 
+## Map pin without the Maps key
+
+The draggable map needs `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`. When that key is
+missing, or when the address is ambiguous, the address step offers two
+fallbacks:
+
+- paste a Google Maps link (short share link or full URL), or
+- type coordinates (`24.7136, 46.6753`).
+
+`POST /api/v1/locations/map-pin` turns either into `latitude`/`longitude` for
+the create payload. Long links and coordinates are parsed in-process with no
+network call. Short links (`maps.app.goo.gl`, `goo.gl`) are resolved through
+`fetch_pinned_final_url`, which applies the same SSRF guard and DNS pinning as
+other user-supplied fetches, and additionally requires every redirect hop to be
+in an exact Google-host allowlist. It uses HEAD, reads no page body, caps the
+chain at three redirects, and times out after five seconds. The endpoint is
+tenant-authenticated, rate-limited to 30 lookups per tenant per hour, and
+returns coordinates only.
+
+The pin is optional for precise addresses: Google geocodes the structured
+address when no `latlng` is sent. The fallback exists for the cases where Google
+returns `PIN_DROP_REQUIRED`.
+
 ## Operational readiness
 
 `GET /api/v1/admin/google-readiness` (platform admin only) returns fixed-size

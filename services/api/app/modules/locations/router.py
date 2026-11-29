@@ -11,6 +11,7 @@ PUT    /api/v1/locations/{listing_id}    update (description pushes to Google)
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, UploadFile, File
@@ -24,6 +25,7 @@ from ..auth.rate_limit import rate_limit
 from ..users.models import User
 from . import service
 from . import bulk as bulk_service
+from . import map_links
 from .schemas import (
     GoogleAccountOut,
     GoogleLocationMatchOut,
@@ -38,6 +40,8 @@ from .schemas import (
     LocationSearchIn,
     LocationSummary,
     LocationUpdate,
+    MapPinOut,
+    MapPinResolveIn,
 )
 from ..team.context import tenant_id_of, require_perm, TenantContext
 
@@ -317,6 +321,46 @@ async def google_accounts(
 ):
     """Connected Business Profile accounts available to target on create."""
     return await service.google_accounts(db, tenant_id_of(user))
+
+
+@router.post("/map-pin", response_model=MapPinOut)
+async def resolve_map_pin(
+    body: MapPinResolveIn,
+    ctx: TenantContext = Depends(require_perm("locations.view")),
+    user: User = Depends(get_current_user),
+):
+    """Resolve a Google Maps link or coordinates for the no-map pin fallback.
+
+    The lookup can make one outbound request for a short share link, so it is
+    rate-limited per tenant and confined to the Google-host allowlist by
+    ``map_links``. Long links and plain coordinates never touch the network.
+    """
+    tid = tenant_id_of(user)
+    if not await rate_limit(
+        f"loc:map-pin:{tid}", 30, 3600, fail_closed=False
+    ):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many map link lookups. Try again later.",
+        )
+    try:
+        latitude, longitude, source = await asyncio.to_thread(
+            map_links.resolve_map_pin, body.value
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
+    except Exception:
+        logger.warning("Map pin resolution failed", exc_info=True)
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "That link could not be resolved. Paste the full Google Maps "
+                "URL or the coordinates."
+            ),
+        ) from None
+    return MapPinOut(
+        latitude=latitude, longitude=longitude, source=source
+    )
 
 
 @router.get("/{listing_id}", response_model=LocationProfileOut)
