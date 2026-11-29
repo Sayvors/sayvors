@@ -33,6 +33,12 @@ MAX_ERROR_LEN = 500
 MAX_AUTO_REPLACES = 3
 AUTO_REPLACE_COOLDOWN_HOURS = 12
 
+# Raw provider/driver exceptions (e.g. "coroutine object has no attribute
+# list_media") belong in logs, never in a tenant-facing card. The detail stays
+# in the row for diagnosis; only this sentence reaches the UI.
+COVER_CHECK_ERROR = "We couldn't check your cover photo right now. We'll try again soon."
+DISCONNECTED_ERROR = "Your Google Business Profile is no longer connected."
+
 
 async def record_publish(
     db: AsyncSession,
@@ -98,8 +104,16 @@ def _current_cover(payload: dict[str, Any]) -> dict[str, Any] | None:
 async def check_one(
     db: AsyncSession, row: CoverMonitor, client: Any
 ) -> dict[str, Any]:
-    """Compare the expected cover with what Google reports now."""
+    """Compare the expected cover with what Google reports now.
+
+    ``client`` may be a not-yet-awaited factory result when a caller forgets
+    to await it. Awaiting here as well keeps a coroutine from being mistaken
+    for a client — the exact failure that produced a stale tenant-facing
+    "'coroutine' object has no attribute 'list_media'" error.
+    """
     try:
+        if inspect.isawaitable(client):
+            client = await client
         payload = await client.list_media(
             row.account_id, row.location_id, category="COVER"
         )
@@ -264,6 +278,14 @@ async def check_due(
             if inspect.isawaitable(client):
                 client = await client
             if client is None:
+                # A disconnected channel must not leave an ancient provider
+                # error frozen on the tenant's card. Refresh the attempt so
+                # the card is truthful and a later pass can recover if the
+                # channel is reconnected.
+                if row.status == "error" or row.last_checked_at is None:
+                    row.error = DISCONNECTED_ERROR
+                    row.last_checked_at = datetime.now(timezone.utc)
+                    await db.commit()
                 continue
             result = await check_one(db, row, client)
         except Exception as exc:
@@ -364,7 +386,7 @@ def serialize(row: CoverMonitor) -> dict[str, Any]:
         "message": (
             (row.error or "Google replaced your cover photo. Replace it again.")
             if row.status == "changed"
-            else (row.error or "")
+            else (COVER_CHECK_ERROR if row.error else "")
         ),
         "drift_count": row.drift_count or 0,
         "auto_replace": bool(row.auto_replace),
