@@ -229,6 +229,13 @@ async def test_request_verification_calls_google_and_stores_pending_name(
     async def _fake_client(channel, db_):
         return fake, "841"
 
+    # This test covers the Google calls and local mirror, not the Redis
+    # limiter. The shared dev/CI key can survive across runs; the 429 path is
+    # covered in test_verification_methods.
+    async def _allow_rate_limit(*args, **kwargs):
+        return True
+
+    monkeypatch.setattr(channels_router, "rate_limit", _allow_rate_limit)
     monkeypatch.setattr(channels_router, "_verification_client", _fake_client)
     body = channels_router.VerificationRequest(
         method="SMS", phone_number="+966500000000"

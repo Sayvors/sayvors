@@ -76,6 +76,13 @@ async def test_request_verification_allowed_with_feature(client, db, channel_id,
     async def fake_client(channel, db):
         return fake, "loc-1"
 
+    # This test covers the feature gate, not the Redis limiter. The shared
+    # dev/CI Redis key can survive across test runs, so allow explicitly;
+    # test_verification_methods covers the 429 path.
+    async def allow_rate_limit(*args, **kwargs):
+        return True
+
+    monkeypatch.setattr("app.modules.channels.router.rate_limit", allow_rate_limit)
     monkeypatch.setattr("app.modules.channels.router._verification_client", fake_client)
     resp = client.post(f"/api/v1/channels/{CHANNEL}/verification", json={"method": "SMS"})
     assert resp.status_code == 200
