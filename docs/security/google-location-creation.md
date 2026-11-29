@@ -27,6 +27,22 @@ Location creation follows Google's duplicate-check workflow:
   and the location is created with its region. The merchant UI should continue
   to treat service areas as optional.
 
+## Verification reminders
+
+New locations get a `channel_verifications` row with status `pending` at
+creation. The `location-verification-reminders` worker runs daily and never
+calls Google:
+
+- Keyset-scans at most 200 active Google channels per page.
+- Sends only for pending, required, failed, under-review, guidelines,
+  ownership-conflict, or unstarted states.
+- Uses one Redis claim per channel/status with a seven-day TTL, so replicas
+  cannot double-send.
+- If Redis is unavailable it sends nothing and retries the next pass rather
+  than risking notification spam.
+- The verification page remains the live Google-state refresher; the worker
+  only reminds from stored state.
+
 ## Security invariants
 
 - A connected Google channel supplies the Business Profile account and OAuth tokens; the tenant cannot select an arbitrary account.

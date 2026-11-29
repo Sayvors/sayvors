@@ -4,15 +4,28 @@ import sys
 from pathlib import Path
 
 import pytest
+from sqlalchemy import select
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from app.modules.channels.google_reviews import GoogleReviewsError
-from app.modules.channels.models import Channel
+from app.modules.channels.models import Channel, VerificationRecord
 from app.modules.channels.service import encrypt_token
 from app.modules.locations import service as locations
+
+
+@pytest.fixture(autouse=True)
+async def _clear_location_create_rate_limit(user_id):
+    """Rate-limit keys outlive tests; isolate them like the DB does."""
+    try:
+        from app.modules.redis.client import get_redis
+
+        redis = await get_redis()
+        await redis.delete(f"loc:create:{user_id}")
+    except Exception:
+        pass
 
 
 async def _google_account_connection(db, user_id):
@@ -689,6 +702,14 @@ async def test_create_google_location_persists_a_native_channel(monkeypatch, db,
 
     channel = await locations.channel_for_listing(db, user_id, "loc-new")
     assert channel is not None
+    record = (
+        await db.execute(
+            select(VerificationRecord).where(
+                VerificationRecord.channel_id == channel.id
+            )
+        )
+    ).scalar_one()
+    assert record.status == "pending"
     assert channel.display_name == "New Place"
     assert channel.platform_user_id == "acc-1"
     meta = locations.channel_meta(channel)

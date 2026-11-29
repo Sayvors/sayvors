@@ -1326,6 +1326,9 @@ async def create_google_location(
         listing_key=location_id,
     )
     db.add(channel)
+    from ..channels.models import VerificationRecord
+
+    db.add(VerificationRecord(channel_id=channel.id, status="pending"))
     try:
         await db.commit()
     except IntegrityError:
