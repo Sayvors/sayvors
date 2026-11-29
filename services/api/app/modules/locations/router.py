@@ -102,6 +102,9 @@ async def list_locations(
         }
 
     out: list[LocationSummary] = []
+    verification = await service.verification_states(
+        db, [channel.id for channel in channels]
+    )
     for channel in channels:
         meta = service.channel_meta(channel)
         rating, reviews = stats.get(channel.id, (None, 0))
@@ -113,7 +116,10 @@ async def list_locations(
             website=meta.get("website"),
             maps_url=meta.get("maps_url"),
             status=channel.status,
-            is_verified=service.channel_is_verified(channel),
+            is_verified=verification.get(
+                channel.id,
+                service.channel_has_published_listing(channel),
+            ),
             rating=rating,
             reviews=reviews,
             source="google",

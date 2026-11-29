@@ -35,6 +35,21 @@ export function supportedVerificationOptions<T extends VerificationOptionLike>(
   );
 }
 
+export function nextVerificationMethod(
+  current: string | null,
+  options: VerificationOptionLike[],
+): string | null {
+  const available = options.filter((option) => option.verificationMethod);
+  if (available.length === 0) return null;
+  if (
+    current &&
+    available.some((option) => option.verificationMethod === current)
+  ) {
+    return current;
+  }
+  return available[0].verificationMethod ?? null;
+}
+
 export function defaultVerificationEmail(
   option?: VerificationOptionLike | null,
 ): string {

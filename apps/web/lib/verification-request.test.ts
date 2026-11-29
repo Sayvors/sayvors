@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildVerificationRequest,
   defaultVerificationEmail,
+  nextVerificationMethod,
   supportedVerificationOptions,
   verificationContactReady,
   verificationLanguage,
@@ -127,6 +128,23 @@ describe("verification request helpers", () => {
         },
       }),
     ).toBe(true);
+  });
+
+  it("moves selection to a newly offered method after Instant disappears", () => {
+    expect(nextVerificationMethod("AUTO", [])).toBeNull();
+    expect(
+      nextVerificationMethod("AUTO", [
+        { verificationMethod: "SMS" },
+        { verificationMethod: "EMAIL" },
+      ]),
+    ).toBe("SMS");
+    expect(
+      nextVerificationMethod("EMAIL", [
+        { verificationMethod: "SMS" },
+        { verificationMethod: "EMAIL" },
+      ]),
+    ).toBe("EMAIL");
+    expect(nextVerificationMethod(null, [])).toBeNull();
   });
 
   it("rejects partner methods", () => {

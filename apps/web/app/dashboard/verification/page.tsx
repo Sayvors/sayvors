@@ -8,6 +8,7 @@ import { queryKeys } from "@/lib/query-keys";
 import { apiFetch } from "@/lib/api-rag";
 import {
   buildVerificationRequest,
+  nextVerificationMethod,
   supportedVerificationOptions,
   verificationContactReady,
   verificationLanguage,
@@ -179,10 +180,11 @@ function VerificationPageContent() {
   }, [selectedId]);
 
   useEffect(() => {
-    if (!activeMethod && options.length > 0) {
-      setActiveMethod(options[0].verificationMethod ?? null);
-    }
-  }, [activeMethod, options]);
+    // Google can replace Instant with SMS/email after a failed attempt. Move
+    // the selection to the first currently offered method instead of leaving a
+    // dead Instant card selected.
+    setActiveMethod((current) => nextVerificationMethod(current, options));
+  }, [options]);
 
   const selectedOption = options.find((option) => option.verificationMethod === activeMethod);
   const verified = verification?.status === "verified";
@@ -221,6 +223,11 @@ function VerificationPageContent() {
           ? vf.verifiedOk
           : vf.sentPin,
       );
+      if (next.status === "verified") {
+        // The Locations page reads the mirrored verification record; refresh
+        // its cached list so it cannot show "Unverified" after this success.
+        void queryClient.invalidateQueries({ queryKey: ["locations"] });
+      }
     },
     onError: (error) => {
       setMessage(error instanceof Error ? error.message : vf.startFail);
@@ -237,6 +244,9 @@ function VerificationPageContent() {
       queryClient.setQueryData(verificationKey, next);
       setPin("");
       setMessage(next.status === "verified" ? vf.pinOk : vf.pinReview);
+      if (next.status === "verified") {
+        void queryClient.invalidateQueries({ queryKey: ["locations"] });
+      }
     },
     onError: (error) => {
       setMessage(error instanceof Error ? error.message : vf.pinFail);

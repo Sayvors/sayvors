@@ -11,9 +11,8 @@ class LocationSummary(BaseModel):
     website: str | None = None
     maps_url: str | None = None
     status: str
-    # Published Google listings have a stable Place ID / Maps URL; a drafted
-    # location awaiting verification has neither. Derived from synced metadata
-    # so the list endpoint makes no extra upstream calls.
+    # Verified means the mirrored Google verification record says verified;
+    # a published Place ID / Maps URL is the fallback for older imports.
     is_verified: bool = False
     rating: float | None = None
     reviews: int = 0

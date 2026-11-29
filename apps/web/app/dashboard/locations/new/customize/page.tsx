@@ -193,8 +193,9 @@ export default function CustomizeLocationPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-5xl p-3 sm:p-6">
-      <div className="grid gap-5 lg:grid-cols-[230px_minmax(0,1fr)]">
+    <div className="h-full overflow-y-auto">
+      <div className="mx-auto w-full max-w-5xl p-3 sm:p-6">
+        <div className="grid gap-5 lg:grid-cols-[230px_minmax(0,1fr)]">
         <aside className="lg:sticky lg:top-6 lg:self-start">
           <Link
             href="/dashboard/locations"
@@ -471,6 +472,7 @@ export default function CustomizeLocationPage() {
             )}
           </div>
         </main>
+      </div>
       </div>
     </div>
   );
