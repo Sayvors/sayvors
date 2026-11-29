@@ -60,6 +60,7 @@ const en = {
     aiVisibility: "AI Visibility",
     profile: "Profile",
     settings: "Settings",
+    helpGuides: "Help & guides",
   },
   account: {
     menu: "Account menu",
@@ -619,6 +620,7 @@ const en = {
     locations: {
       title: "Locations",
       subtitle: "Manage your business locations on Google.",
+      helpVerified: "What does Verified mean?",
       allBranches: "All branches ({count})",
       noLocations: "No locations",
       googleConnected: "Google connected",
@@ -3673,6 +3675,7 @@ const en = {
     setupWhile: "Set up hours, description and photos while Google reviews →",
     methodTitle: "Choose a verification method",
     methodSub: "These are the methods Google currently offers for this location.",
+    helpMethods: "How verification methods work",
     needGbpTitle: "Verification needs Google Business Profile",
     needGbpBody: "Google has not granted business authority for this location yet, or it needs a method that is only available in Google Business Profile. Complete verification there, then refresh. If Google says you do not have access, ask the profile owner to grant owner or manager access.",
     openGbp: "Open Google Business Profile",

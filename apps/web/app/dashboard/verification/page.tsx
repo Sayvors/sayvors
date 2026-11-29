@@ -276,6 +276,12 @@ function VerificationPageContent() {
             <p className="mt-1 max-w-2xl text-[12px] leading-relaxed text-[var(--ui-ink-2)] sm:text-[13px]">
               {vf.sub}
             </p>
+            <Link
+              href="/dashboard/help#verification"
+              className="mt-1.5 inline-flex text-[11px] font-semibold text-deep-violet underline underline-offset-2"
+            >
+              {vf.helpMethods}
+            </Link>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <span className={`rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wide ${channels.length ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200" : "bg-amber-50 text-amber-700 ring-1 ring-amber-200"}`}>

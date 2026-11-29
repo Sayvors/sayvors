@@ -62,6 +62,7 @@ const ar: Dict = {
     issues: "المشكلات",
     profile: "الملف الشخصي",
     settings: "الإعدادات",
+    helpGuides: "المساعدة والأدلة",
   },
   account: {
     menu: "قائمة الحساب",
@@ -621,6 +622,7 @@ const ar: Dict = {
     locations: {
       title: "الفروع",
       subtitle: "أدر فروع نشاطك التجاري على Google.",
+      helpVerified: "ماذا يعني «تم التحقق»؟",
       allBranches: "جميع الفروع ({count})",
       noLocations: "لا توجد فروع",
       googleConnected: "مترابط مع Google",
@@ -3679,6 +3681,7 @@ const ar: Dict = {
     setupWhile: "أعد الساعات والوصف والصور أثناء مراجعة Google ←",
     methodTitle: "اختر طريقة التحقق",
     methodSub: "هذه هي الطرق التي تقدمها Google حالياً لهذا الموقع.",
+    helpMethods: "كيف تعمل طرق التحقق",
     needGbpTitle: "التحقق يحتاج Google Business Profile",
     needGbpBody: "تفيد Google بأن هذا الحساب ليست له صلاحية النشاط لهذا الموقع بعد، لذا لا تستطيع Sayvors تقديم طريقة تحقق. بعض المواقع تتطلب التحقق بالفيديو، الذي تعرضه Google فقط في Google Business Profile. أكمل التحقق هناك، ثم حدّث. إذا قالت Google إنك لا تملك الوصول، اطلب من مالك الملف منح وصول المالك أو المدير.",
     openGbp: "فتح Google Business Profile",
