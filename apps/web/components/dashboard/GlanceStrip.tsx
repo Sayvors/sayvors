@@ -5,7 +5,9 @@ import Link from "next/link";
 import { apiFetch } from "@/lib/api-rag";
 import { fetchOverview } from "@/lib/api-analytics";
 import { fetchLeads } from "@/lib/api-leads";
+import { barValues, chartSlices, type ChartMetric } from "@/lib/dashboard-charts";
 import { connectedMessagingPlatforms } from "@/lib/glance-platforms";
+import { Donut, VerticalBars } from "@/components/dashboard/MiniCharts";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 interface ChannelRow {
@@ -58,6 +60,7 @@ export default function GlanceStrip() {
   const [totalReviews, setTotalReviews] = useState<number | null>(null);
   const [avgRating, setAvgRating] = useState<number | null>(null);
   const [postStats, setPostStats] = useState<{ total: number; published: number; scheduled: number; draft: number } | null>(null);
+  const [chartMetric, setChartMetric] = useState<ChartMetric>("rating");
   const [leadStats, setLeadStats] = useState<{ total: number; new: number; followUp: number; converted: number } | null>(null);
 
   useEffect(() => {
@@ -199,7 +202,7 @@ export default function GlanceStrip() {
   );
 
   return (
-    <section aria-label="Glance" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+    <section aria-label="Glance" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
       {/* Messages card — hidden until a messaging channel is connected. */}
       {hasMessaging && (
       <div className="rounded-[8px] border border-ink/[0.06] bg-white p-4 dark:border-fog/[0.06] dark:bg-[#1d1636]">
@@ -277,19 +280,12 @@ export default function GlanceStrip() {
             <Image src="/google-review.png" alt="Google Reviews" width={32} height={32} />
           </div>
           <p className="mt-1 text-[22px] font-bold text-ink dark:text-fog">{totalReviews ?? "-"}</p>
-          <div className="mt-3 space-y-2">
-            {biz.slice(0, 4).map((b) => (
-              <div key={b.id} className="flex items-center gap-2 rounded-[8px] border border-amber-500/20 bg-amber-500/10 px-2.5 py-1.5">
-                <span className="text-amber-400">
-                  <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4">
-                    <path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8l-6.2 4.5 2.4-7.4L2 9.4h7.6z" />
-                  </svg>
-                </span>
-                <span className="flex-1 truncate text-[12px] font-medium text-ink/70 dark:text-fog/70">{b.name}</span>
-                <span className="text-[12px] font-bold text-ink dark:text-fog">{b.reviews ?? 0}</span>
-              </div>
-            ))}
-          </div>
+          <VerticalBars
+            items={barValues(biz, "reviews")}
+            color="#3D1D6E"
+            ariaLabel={t.dashboard.glance.reviews}
+            emptyLabel={t.dashboard.glance.noData}
+          />
         </div>
       </Link>
 
@@ -299,19 +295,45 @@ export default function GlanceStrip() {
           <Image src="/google-business.png" alt="Google Business" width={32} height={32} />
         </div>
         <p className="mt-1 text-[22px] font-bold text-amber-500">{avgRating != null ? avgRating.toFixed(1) : "-"}</p>
-        <div className="mt-3 space-y-2">
-          {biz.slice(0, 4).map((b) => (
-            <div key={b.id} className="flex items-center gap-2 rounded-[8px] border border-amber-500/20 bg-amber-500/10 px-2.5 py-1.5">
-              <span className="text-amber-400">
-                <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4">
-                  <path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8l-6.2 4.5 2.4-7.4L2 9.4h7.6z" />
-                </svg>
-              </span>
-              <span className="flex-1 truncate text-[12px] font-medium text-ink/70 dark:text-fog/70">{b.name}</span>
-              <span className="text-[12px] font-bold text-ink dark:text-fog">{b.rating != null ? b.rating.toFixed(1) : "-"}</span>
-            </div>
+        <div className="mt-2 flex gap-1" role="group" aria-label={t.dashboard.glance.avgRating}>
+          {(["rating", "reviews"] as const).map((metric) => (
+            <button
+              key={metric}
+              type="button"
+              aria-pressed={chartMetric === metric}
+              onClick={() => setChartMetric(metric)}
+              className={`rounded-full px-2 py-1 text-[10px] font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-deep-violet ${
+                chartMetric === metric
+                  ? "bg-deep-violet text-white"
+                  : "bg-ink/[0.05] text-ink/55 dark:bg-fog/[0.08] dark:text-fog/55"
+              }`}
+            >
+              {metric === "rating"
+                ? t.dashboard.glance.byRating
+                : t.dashboard.glance.byReviews}
+            </button>
           ))}
         </div>
+        <Donut
+          slices={chartSlices(biz, chartMetric)}
+          centerValue={
+            chartMetric === "rating"
+              ? avgRating != null
+                ? avgRating.toFixed(1)
+                : "-"
+              : String(totalReviews ?? "-")
+          }
+          centerLabel={
+            chartMetric === "rating"
+              ? t.dashboard.glance.avgRating
+              : t.dashboard.glance.reviews
+          }
+          ariaLabel={`${t.dashboard.glance.avgRating} — ${
+            chartMetric === "rating"
+              ? t.dashboard.glance.byRating
+              : t.dashboard.glance.byReviews
+          }`}
+        />
       </div>
 
       {/* Posts card — everything in one view */}
@@ -326,20 +348,17 @@ export default function GlanceStrip() {
           </div>
           <p className="mt-1 text-[22px] font-bold text-ink dark:text-fog">{postStats ? postStats.total : "-"}</p>
           {postStats ? (
-            <div className="mt-3 space-y-1.5">
-              <div className="flex items-center justify-between text-[12px]">
-                <span className="text-ink/55 dark:text-fog/55">{t.dashboard.glance.published}</span>
-                <span className="font-bold text-ink dark:text-fog">{postStats.published}</span>
-              </div>
-              <div className="flex items-center justify-between text-[12px]">
-                <span className="text-ink/55 dark:text-fog/55">{t.dashboard.glance.scheduled}</span>
-                <span className="font-bold text-deep-violet dark:text-violet-soft">{postStats.scheduled}</span>
-              </div>
-              <div className="flex items-center justify-between text-[12px]">
-                <span className="text-ink/55 dark:text-fog/55">{t.dashboard.glance.draft}</span>
-                <span className="font-bold text-ink/60 dark:text-fog/60">{postStats.draft}</span>
-              </div>
-            </div>
+            <VerticalBars
+              items={[
+                { id: "published", name: t.dashboard.glance.published, value: postStats.published },
+                { id: "scheduled", name: t.dashboard.glance.scheduled, value: postStats.scheduled },
+                { id: "draft", name: t.dashboard.glance.draft, value: postStats.draft },
+              ]}
+              color="#B0338A"
+              colors={["#059669", "#B0338A", "#D97706"]}
+              ariaLabel={t.dashboard.glance.posts}
+              emptyLabel={t.dashboard.glance.noData}
+            />
           ) : (
             <p className="mt-2 text-[11px] text-ink/40 dark:text-fog/40">Loading…</p>
           )}
