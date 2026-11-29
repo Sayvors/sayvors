@@ -8,6 +8,8 @@ import { fetchLeads } from "@/lib/api-leads";
 import { barValues, chartSlices, CHART_COLORS, type ChartMetric } from "@/lib/dashboard-charts";
 import { connectedMessagingPlatforms } from "@/lib/glance-platforms";
 import { Donut, VerticalBars } from "@/components/dashboard/MiniCharts";
+import ExpandChartButton from "@/components/dashboard/ExpandChartButton";
+import ChartModal from "@/components/dashboard/ChartModal";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 interface ChannelRow {
@@ -61,6 +63,7 @@ export default function GlanceStrip() {
   const [avgRating, setAvgRating] = useState<number | null>(null);
   const [postStats, setPostStats] = useState<{ total: number; published: number; scheduled: number; draft: number } | null>(null);
   const [chartMetric, setChartMetric] = useState<ChartMetric>("rating");
+  const [activeChart, setActiveChart] = useState<"reviews" | "share" | "posts" | null>(null);
   const [leadStats, setLeadStats] = useState<{ total: number; new: number; followUp: number; converted: number } | null>(null);
 
   useEffect(() => {
@@ -337,7 +340,13 @@ export default function GlanceStrip() {
           <p className="text-[10px] font-bold uppercase tracking-wide text-ink/40 dark:text-fog/40">
             {t.dashboard.glance.reviewsByLocation}
           </p>
-          <Image src="/google-review.png" alt="" width={24} height={24} />
+          <div className="flex items-center gap-2">
+            <Image src="/google-review.png" alt="" width={24} height={24} />
+            <ExpandChartButton
+              label={t.dashboard.glance.expandChart}
+              onClick={() => setActiveChart("reviews")}
+            />
+          </div>
         </div>
         <VerticalBars
           items={barValues(biz, "reviews")}
@@ -371,6 +380,10 @@ export default function GlanceStrip() {
               </button>
             ))}
           </div>
+          <ExpandChartButton
+            label={t.dashboard.glance.expandChart}
+            onClick={() => setActiveChart("share")}
+          />
         </div>
         <Donut
           slices={chartSlices(biz, chartMetric)}
@@ -395,10 +408,16 @@ export default function GlanceStrip() {
           <p className="text-[10px] font-bold uppercase tracking-wide text-ink/40 dark:text-fog/40">
             {t.dashboard.glance.postsByStatus}
           </p>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-5 w-5 text-deep-violet/70 dark:text-violet-soft/70" aria-hidden>
-            <rect x="3" y="4" width="18" height="17" rx="2" />
-            <path d="M3 9h18M8 2v4M16 2v4" />
-          </svg>
+          <div className="flex items-center gap-2">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-5 w-5 text-deep-violet/70 dark:text-violet-soft/70" aria-hidden>
+              <rect x="3" y="4" width="18" height="17" rx="2" />
+              <path d="M3 9h18M8 2v4M16 2v4" />
+            </svg>
+            <ExpandChartButton
+              label={t.dashboard.glance.expandChart}
+              onClick={() => setActiveChart("posts")}
+            />
+          </div>
         </div>
         <VerticalBars
           items={postStats ? [
@@ -412,6 +431,90 @@ export default function GlanceStrip() {
         />
       </div>
     </section>
+
+    {activeChart === "reviews" && (
+      <ChartModal
+        title={t.dashboard.glance.reviewsByLocation}
+        description={t.dashboard.glance.reviewsChartHelp}
+        closeLabel={t.dashboard.glance.closeChart}
+        onClose={() => setActiveChart(null)}
+      >
+        <VerticalBars
+          items={barValues(biz, "reviews")}
+          title={t.dashboard.glance.reviewsByLocation}
+          emptyLabel={t.dashboard.glance.noData}
+          colors={CHART_COLORS}
+          large
+        />
+      </ChartModal>
+    )}
+
+    {activeChart === "share" && (
+      <ChartModal
+        title={t.dashboard.glance.locationShare}
+        description={t.dashboard.glance.shareChartHelp}
+        closeLabel={t.dashboard.glance.closeChart}
+        onClose={() => setActiveChart(null)}
+      >
+        <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label={t.dashboard.glance.locationShare}>
+          {(["rating", "reviews"] as const).map((metric) => (
+            <button
+              key={metric}
+              type="button"
+              aria-pressed={chartMetric === metric}
+              onClick={() => setChartMetric(metric)}
+              className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-deep-violet ${
+                chartMetric === metric
+                  ? "bg-deep-violet text-white"
+                  : "bg-ink/[0.05] text-ink/55 dark:bg-fog/[0.08] dark:text-fog/55"
+              }`}
+            >
+              {metric === "rating"
+                ? t.dashboard.glance.byRating
+                : t.dashboard.glance.byReviews}
+            </button>
+          ))}
+        </div>
+        <Donut
+          slices={chartSlices(biz, chartMetric)}
+          title={t.dashboard.glance.locationShare}
+          centerValue={
+            chartMetric === "rating"
+              ? avgRating != null
+                ? avgRating.toFixed(1)
+                : "-"
+              : String(totalReviews ?? "-")
+          }
+          centerLabel={
+            chartMetric === "rating"
+              ? t.dashboard.glance.avgRating
+              : t.dashboard.glance.reviews
+          }
+          large
+        />
+      </ChartModal>
+    )}
+
+    {activeChart === "posts" && (
+      <ChartModal
+        title={t.dashboard.glance.postsByStatus}
+        description={t.dashboard.glance.postsChartHelp}
+        closeLabel={t.dashboard.glance.closeChart}
+        onClose={() => setActiveChart(null)}
+      >
+        <VerticalBars
+          items={postStats ? [
+            { id: "published", name: t.dashboard.glance.published, value: postStats.published },
+            { id: "scheduled", name: t.dashboard.glance.scheduled, value: postStats.scheduled },
+            { id: "draft", name: t.dashboard.glance.draft, value: postStats.draft },
+          ] : []}
+          title={t.dashboard.glance.postsByStatus}
+          emptyLabel={t.dashboard.glance.noData}
+          colors={["#059669", "#B0338A", "#D97706"]}
+          large
+        />
+      </ChartModal>
+    )}
     </div>
   );
 }

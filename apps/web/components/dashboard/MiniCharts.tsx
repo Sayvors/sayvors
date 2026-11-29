@@ -43,12 +43,14 @@ export function VerticalBars({
   emptyLabel,
   colors,
   color = "#3D1D6E",
+  large = false,
 }: {
   items: BarItem[];
   title: string;
   emptyLabel: string;
   colors?: readonly string[];
   color?: string;
+  large?: boolean;
 }) {
   const bars = [...items].sort((a, b) => b.value - a.value).slice(0, 6);
   if (bars.length === 0) {
@@ -72,7 +74,7 @@ export function VerticalBars({
   return (
     <svg
       viewBox={`0 0 ${width} ${height}`}
-      className="mt-2 h-44 w-full"
+      className={`mt-2 w-full ${large ? "h-80" : "h-44"}`}
       role="img"
       aria-label={`${title}: ${bars.map((bar) => `${bar.name} ${bar.value}`).join(", ")}`}
     >
@@ -154,11 +156,13 @@ export function Donut({
   title,
   centerValue,
   centerLabel,
+  large = false,
 }: {
   slices: ChartSlice[];
   title: string;
   centerValue: string;
   centerLabel: string;
+  large?: boolean;
 }) {
   const radius = 42;
   const circumference = 2 * Math.PI * radius;
@@ -178,8 +182,8 @@ export function Donut({
   ));
 
   return (
-    <div className="mt-2 flex items-center gap-4" role="img" aria-label={title}>
-      <svg viewBox="0 0 120 120" className="h-32 w-32 shrink-0">
+    <div className={`mt-2 flex items-center ${large ? "gap-10" : "gap-4"}`} role="img" aria-label={title}>
+      <svg viewBox="0 0 120 120" className={large ? "h-64 w-64 shrink-0" : "h-32 w-32 shrink-0"}>
         <title>{title}</title>
         <circle
           cx={60}
@@ -212,7 +216,7 @@ export function Donut({
       </svg>
       <ul className="min-w-0 flex-1 space-y-1.5">
         {slices.slice(0, 6).map((slice) => (
-          <li key={slice.id} className="flex items-center gap-2 text-[10.5px]">
+          <li key={slice.id} className={`flex items-center gap-2 ${large ? "text-[13px]" : "text-[10.5px]"}`}>
             <span
               className="h-2.5 w-2.5 shrink-0 rounded-full"
               style={{ backgroundColor: slice.color }}
@@ -242,11 +246,13 @@ export function LineChart({
   title,
   color,
   max,
+  large = false,
 }: {
   points: { label: string; value: number }[];
   title: string;
   color: string;
   max?: number;
+  large?: boolean;
 }) {
   if (points.length === 0) {
     return <p className="mt-3 text-[11px] text-ink/40 dark:text-fog/40">{title}</p>;
@@ -272,7 +278,7 @@ export function LineChart({
   return (
     <svg
       viewBox={`0 0 ${width} ${height}`}
-      className="mt-2 h-32 w-full"
+      className={`mt-2 w-full ${large ? "h-72" : "h-32"}`}
       role="img"
       aria-label={`${title}: ${points.length} points, last ${points[points.length - 1].value}`}
     >

@@ -5,6 +5,8 @@ import { apiFetch } from "@/lib/api-rag";
 import { fetchTimeseries, type TimeseriesPoint } from "@/lib/api-analytics";
 import { connectedMessagingPlatforms } from "@/lib/glance-platforms";
 import { LineChart } from "@/components/dashboard/MiniCharts";
+import ExpandChartButton from "@/components/dashboard/ExpandChartButton";
+import ChartModal from "@/components/dashboard/ChartModal";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 function fmtDay(iso: string): string {
@@ -15,6 +17,7 @@ export default function GlanceCharts() {
   const { t } = useI18n();
   const [points, setPoints] = useState<TimeseriesPoint[]>([]);
   const [channels, setChannels] = useState<{ platform?: string | null }[]>([]);
+  const [activeChart, setActiveChart] = useState<"messages" | "reviews" | "rating" | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -61,12 +64,19 @@ export default function GlanceCharts() {
   ].filter((s) => s.key !== "messages" || hasMessaging);
 
   return (
+    <div className="space-y-3">
     <section aria-label="Messages, reviews and ratings charts" className={`grid grid-cols-1 gap-3 ${series.length === 2 ? "sm:grid-cols-2" : "sm:grid-cols-3"}`}>
       {series.map((s) => (
         <div key={s.title} className="rounded-[8px] border border-ink/[0.06] bg-white p-4 dark:border-fog/[0.06] dark:bg-[#1d1636]">
-          <div className="flex items-baseline justify-between">
+          <div className="flex items-baseline justify-between gap-2">
             <p className="text-[10px] font-bold uppercase tracking-wide text-ink/40 dark:text-fog/40">{s.title}</p>
-            <p className="text-[11px] text-ink/40 dark:text-fog/40">{s.sub}</p>
+            <div className="flex items-center gap-2">
+              <p className="text-[11px] text-ink/40 dark:text-fog/40">{s.sub}</p>
+              <ExpandChartButton
+                label={t.dashboard.glance.expandChart}
+                onClick={() => setActiveChart(s.key)}
+              />
+            </div>
           </div>
           <p className="mt-1 text-[22px] font-bold text-ink dark:text-fog">{s.value}</p>
           <LineChart
@@ -81,5 +91,36 @@ export default function GlanceCharts() {
         </div>
       ))}
     </section>
+
+    {activeChart && (() => {
+      const selected = series.find((item) => item.key === activeChart);
+      if (!selected) return null;
+      return (
+        <ChartModal
+          title={selected.title}
+          description={
+            activeChart === "messages"
+              ? t.dashboard.glance.messagesTrendHelp
+              : activeChart === "reviews"
+                ? t.dashboard.glance.reviewsTrendHelp
+                : t.dashboard.glance.ratingTrendHelp
+          }
+          closeLabel={t.dashboard.glance.closeChart}
+          onClose={() => setActiveChart(null)}
+        >
+          <LineChart
+            points={selected.values.map((value, index) => ({
+              label: fmtDay(points[index]?.date ?? ""),
+              value,
+            }))}
+            title={selected.title}
+            color={selected.color}
+            max={selected.key === "rating" ? 5 : undefined}
+            large
+          />
+        </ChartModal>
+      );
+    })()}
+    </div>
   );
 }
