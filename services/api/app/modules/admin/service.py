@@ -4,7 +4,7 @@ import logging
 import time
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, or_, select, text
+from sqlalchemy import delete, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..analytics.models import ReviewInsight
@@ -20,6 +20,13 @@ from .models import PlatformConfig
 logger = logging.getLogger(__name__)
 
 _booted_at = datetime.now(timezone.utc)
+
+# Repeated informational events (e.g. a script re-requesting the same plan)
+# must not bury actionable alerts under a 99+ badge. Warnings and critical
+# notifications are never collapsed — only identical info rows inside the
+# window. Cleanup is bounded so one request cannot delete an unbounded table.
+NOTIFICATION_DEDUPE_WINDOW = timedelta(hours=6)
+NOTIFICATION_CLEANUP_LIMIT = 500
 
 
 async def get_platform_config(db: AsyncSession) -> "PlatformConfig":
@@ -1100,15 +1107,78 @@ async def create_admin_notification(
 ) -> None:
     from .models import AdminNotification
 
+    clean_title = title[:200]
+    if severity == "info":
+        cutoff = datetime.now(timezone.utc) - NOTIFICATION_DEDUPE_WINDOW
+        scope = or_(
+            AdminNotification.operator_id.is_(None),
+            AdminNotification.operator_id == operator_id,
+        )
+        duplicate = (
+            await db.execute(
+                select(AdminNotification.id)
+                .where(
+                    scope,
+                    AdminNotification.kind == kind,
+                    AdminNotification.title == clean_title,
+                    AdminNotification.body == body,
+                    AdminNotification.href == href,
+                    AdminNotification.created_at >= cutoff,
+                )
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if duplicate is not None:
+            return
+
     db.add(AdminNotification(
         operator_id=operator_id,
         kind=kind,
         severity=severity,
-        title=title[:200],
+        title=clean_title,
         body=body,
         href=href,
     ))
     await db.commit()
+
+
+async def deduplicate_admin_notifications(
+    db: AsyncSession, operator_id: str
+) -> int:
+    """Delete older copies of identical notifications, keeping the newest.
+
+    Returns the number removed. Bounded to ``NOTIFICATION_CLEANUP_LIMIT`` rows
+    per call so an operator action cannot turn into an unbounded delete; run
+    again if more duplicates remain.
+    """
+    from .models import AdminNotification
+
+    scope = or_(
+        AdminNotification.operator_id.is_(None),
+        AdminNotification.operator_id == operator_id,
+    )
+    rows = (
+        await db.execute(
+            select(AdminNotification)
+            .where(scope)
+            .order_by(AdminNotification.created_at.desc(), AdminNotification.id.desc())
+            .limit(NOTIFICATION_CLEANUP_LIMIT)
+        )
+    ).scalars().all()
+    seen: set[tuple[str, str, str | None, str | None]] = set()
+    stale: list[str] = []
+    for row in rows:
+        key = (row.kind, row.title, row.body, row.href)
+        if key in seen:
+            stale.append(row.id)
+        else:
+            seen.add(key)
+    if stale:
+        await db.execute(
+            delete(AdminNotification).where(AdminNotification.id.in_(stale))
+        )
+        await db.commit()
+    return len(stale)
 
 
 async def list_admin_notifications(

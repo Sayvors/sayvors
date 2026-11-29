@@ -226,21 +226,27 @@ async def get_live_stats(db: AsyncSession, minutes: int = 30) -> dict:
     ).all()
     top = max(volume_rows, key=lambda row: row[1]) if volume_rows else None
 
-    # Connection state is "right now", not windowed: healthy Google channels
-    # vs expired/disconnected ones.
-    total_businesses = await _count(
-        db,
-        select(func.count(func.distinct(Channel.user_id))).where(
-            Channel.platform == "google_reviews"
-        ),
+    # Connection state is "right now", not windowed. Both counts are distinct
+    # *users*: subtracting a count of channel rows from a count of users can
+    # go negative when one tenant owns several locations. A user with at least
+    # one usable channel is connected; only a user whose every Google channel
+    # is expired/disconnected counts as disconnected.
+    google_channels = select(Channel.user_id).where(
+        Channel.platform == "google_reviews"
     )
-    businesses_down = await _count(
+    down_channels = google_channels.where(
+        Channel.status.in_(("expired", "disconnected"))
+    )
+    all_businesses = await _count(
         db,
-        select(func.count())
-        .select_from(Channel)
-        .where(
-            Channel.platform == "google_reviews",
-            Channel.status.in_(("expired", "disconnected")),
+        select(func.count()).select_from(google_channels.distinct().subquery()),
+    )
+    connected_businesses = await _count(
+        db,
+        select(func.count()).select_from(
+            google_channels.where(
+                Channel.status.notin_(("expired", "disconnected"))
+            ).distinct().subquery()
         ),
     )
 
@@ -260,8 +266,8 @@ async def get_live_stats(db: AsyncSession, minutes: int = 30) -> dict:
             .select_from(ReviewInsight)
             .where(ReviewInsight.created_at >= since),
         ),
-        "businesses_connected": total_businesses - businesses_down,
-        "businesses_disconnected": businesses_down,
+        "businesses_connected": connected_businesses,
+        "businesses_disconnected": max(0, all_businesses - connected_businesses),
         "active_platforms": len(volume_rows),
         "top_platform": top[0] if top else None,
     }

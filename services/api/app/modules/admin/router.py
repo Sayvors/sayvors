@@ -2662,6 +2662,25 @@ async def admin_notifications_read_all(
     return {"marked": marked}
 
 
+@router.post("/notifications/cleanup")
+async def admin_notifications_cleanup(
+    _admin: dict = Depends(require_admin),
+    _rate_limit: None = Depends(admin_rate_limit),
+    db: AsyncSession = Depends(get_db),
+):
+    """Remove older copies of identical notifications, keeping the newest."""
+    from .models import PlatformOperator
+    from .service import deduplicate_admin_notifications
+
+    op = (
+        await db.execute(
+            _select(PlatformOperator).where(PlatformOperator.username == _admin.get("username"))
+        )
+    ).scalar_one_or_none()
+    removed = await deduplicate_admin_notifications(db, op.id if op else "")
+    return {"removed": removed}
+
+
 @router.post("/notifications/{notification_id}/read")
 async def admin_notification_read(
     notification_id: str,

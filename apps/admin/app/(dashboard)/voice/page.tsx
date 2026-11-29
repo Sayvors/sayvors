@@ -397,7 +397,7 @@ export default function AdminVoicePage() {
       {voiceError && <p className="mt-2 text-[11px] text-coral">{voiceError}</p>}
       <ul className="mt-2 max-h-64 space-y-1.5 overflow-y-auto pr-1">
         {filteredVoices.map((v) => (
-          <li key={v.id} className="flex items-center gap-2 rounded-[2px] bg-[var(--ui-surface)]px-2.5 py-1.5">
+          <li key={v.id} className="flex items-center gap-2 rounded-[2px] bg-[var(--ui-surface)] px-2.5 py-1.5">
             <div className="min-w-0 flex-1">
               <p className="truncate text-[12px] font-semibold text-ink">{v.title}</p>
               <p className="truncate text-[10px] text-ink/45">
@@ -457,7 +457,7 @@ export default function AdminVoicePage() {
       </div>
 
       {notice && (
-        <div role="status" className="rounded-[2px] border border-deep-violet/20 bg-[var(--ui-surface)]px-4 py-2.5 text-[12px] font-medium text-ink/70">
+        <div role="status" className="rounded-[2px] border border-deep-violet/20 bg-[var(--ui-surface)] px-4 py-2.5 text-[12px] font-medium text-ink/70">
           {notice}
         </div>
       )}
@@ -721,7 +721,7 @@ export default function AdminVoicePage() {
                     disabled={isBusy}
                     onChange={(e) => void toggleEnabled(engine, e.target.value === "enabled")}
                     aria-label={`${engine.label} status`}
-                    className={`ml-auto shrink-0 cursor-pointer rounded-[2px] border border-ink/[0.08] bg-[var(--ui-surface)]px-2 py-1.5 text-[11px] font-bold outline-none transition focus:border-deep-violet/30 disabled:opacity-50 ${
+                    className={`ml-auto shrink-0 cursor-pointer rounded-[2px] border border-ink/[0.08] bg-[var(--ui-surface)] px-2 py-1.5 text-[11px] font-bold outline-none transition focus:border-deep-violet/30 disabled:opacity-50 ${
                       engine.enabled ? "text-emerald-600" : "text-ink/40"
                     }`}
                   >

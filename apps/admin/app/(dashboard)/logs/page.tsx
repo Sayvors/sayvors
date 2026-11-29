@@ -162,7 +162,7 @@ export default function AdminLogsPage() {
               )}
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              <button onClick={() => void load(false)} disabled={loading} className="rounded-[2px] bg-[var(--ui-surface)]px-3 py-2 text-[12px] font-semibold text-ink/60 ring-1 ring-ink/[0.08] transition hover:bg-ink/[0.03] hover:text-ink disabled:opacity-50">
+              <button onClick={() => void load(false)} disabled={loading} className="rounded-[2px] bg-[var(--ui-surface)] px-3 py-2 text-[12px] font-semibold text-ink/60 ring-1 ring-ink/[0.08] transition hover:bg-ink/[0.03] hover:text-ink disabled:opacity-50">
                 {loading ? "Checking…" : "Refresh"}
               </button>
               <button onClick={() => {
@@ -189,7 +189,7 @@ export default function AdminLogsPage() {
                 { label: "Infra failing", value: String(insights?.failingInfra ?? 0), sub: insights?.failingInfra ? "needs triage" : "all clear", tone: insights?.failingInfra ? "text-red-600" : "text-emerald-600" },
                 { label: "Recent failures", value: String(health.recent_failures.length), sub: health.recent_failures.length ? "last 20" : "no recent" },
               ].map((c) => (
-                <div key={c.label} className="rounded-[2px] bg-[var(--ui-surface)]px-3.5 py-3 ring-1 ring-ink/[0.06]">
+                <div key={c.label} className="rounded-[2px] bg-[var(--ui-surface)] px-3.5 py-3 ring-1 ring-ink/[0.06]">
                   <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/40">{c.label}</p>
                   <p className={`mt-1 text-[15px] font-bold leading-none tabular-nums ${c.tone ?? "text-ink"}`}>{c.value}</p>
                   <p className="mt-1 text-[11px] leading-none text-ink/40">{c.sub}</p>
@@ -221,7 +221,7 @@ export default function AdminLogsPage() {
                   key={f.key}
                   onClick={() => setFilter(f.key)}
                   aria-pressed={filter === f.key}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold transition ${filter === f.key ? "bg-deep-violet text-white" : "bg-[var(--ui-surface)]text-ink/60 ring-1 ring-ink/[0.06] hover:bg-ink/[0.03] hover:text-ink"}`}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold transition ${filter === f.key ? "bg-deep-violet text-white" : "bg-[var(--ui-surface)] text-ink/60 ring-1 ring-ink/[0.06] hover:bg-ink/[0.03] hover:text-ink"}`}
                 >
                   {f.label} <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${filter === f.key ? "bg-white/20 text-white" : "bg-ink/[0.06] text-ink/50"}`}>{f.n}</span>
                 </button>
@@ -229,7 +229,7 @@ export default function AdminLogsPage() {
             </div>
             <div className="relative">
               <svg aria-hidden width="14" height="14" viewBox="0 0 24 24" fill="none" className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink/30"><circle cx="11" cy="11" r="6.5" stroke="currentColor" strokeWidth="1.6"/><path d="M15.5 15.5L19 19" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/></svg>
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter services…" className="w-48 rounded-[2px] border border-ink/[0.08] bg-[var(--ui-surface)]py-1.5 pl-8 pr-3 text-[11px] text-ink placeholder:text-ink/35 outline-none focus:border-[var(--ui-ink)] sm:w-56"/>
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter services…" className="w-48 rounded-[2px] border border-ink/[0.08] bg-[var(--ui-surface)] py-1.5 pl-8 pr-3 text-[11px] text-ink placeholder:text-ink/35 outline-none focus:border-[var(--ui-ink)] sm:w-56"/>
             </div>
           </div>
 
@@ -237,7 +237,7 @@ export default function AdminLogsPage() {
           {infra.length > 0 && (
             <section>
               <h2 className="mb-2 flex items-center gap-2 px-1 text-[11px] font-bold uppercase tracking-[0.12em] text-ink/40">
-                Infrastructure <span className="rounded-full bg-[var(--ui-surface)]px-2 py-0.5 text-[11px] font-bold tabular-nums text-ink/50 ring-1 ring-ink/10">{infra.length}</span>
+                Infrastructure <span className="rounded-full bg-[var(--ui-surface)] px-2 py-0.5 text-[11px] font-bold tabular-nums text-ink/50 ring-1 ring-ink/10">{infra.length}</span>
               </h2>
               <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
                 {infra.map((s) => (
@@ -264,7 +264,7 @@ export default function AdminLogsPage() {
           {ai.length > 0 && (
             <section>
               <h2 className="mb-2 flex items-center gap-2 px-1 text-[11px] font-bold uppercase tracking-[0.12em] text-ink/40">
-                AI providers <span className="rounded-full bg-[var(--ui-surface)]px-2 py-0.5 text-[11px] font-bold tabular-nums text-ink/50 ring-1 ring-ink/10">{ai.length}</span>
+                AI providers <span className="rounded-full bg-[var(--ui-surface)] px-2 py-0.5 text-[11px] font-bold tabular-nums text-ink/50 ring-1 ring-ink/10">{ai.length}</span>
                 <span className="hidden text-[11px] font-normal normal-case tracking-normal text-ink/30 sm:inline">· keys in DB = ready for tenants</span>
               </h2>
               <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -323,7 +323,7 @@ export default function AdminLogsPage() {
                       <p className="flex flex-wrap items-center gap-2 text-[12px] font-semibold text-ink">
                         <span className={`rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wide ring-1 ${f.source==="outbox"?"bg-amber-50 text-amber-700 ring-amber-200":"bg-sky-50 text-sky-700 ring-sky-200"}`}>{f.source}</span>
                         <span className="truncate">{f.type}</span>
-                        <span className="ml-auto shrink-0 rounded-full bg-[var(--ui-surface)]px-2 py-1 text-[10px] font-medium tabular-nums text-ink/40 ring-1 ring-ink/10">{f.at ? fmtRelative(f.at) : "—"}</span>
+                        <span className="ml-auto shrink-0 rounded-full bg-[var(--ui-surface)] px-2 py-1 text-[10px] font-medium tabular-nums text-ink/40 ring-1 ring-ink/10">{f.at ? fmtRelative(f.at) : "—"}</span>
                       </p>
                       {f.message && <p className="mt-1 break-words text-[11px] leading-relaxed text-ink/55">{f.message}</p>}
                       {f.at && <p className="mt-1 text-[10px] text-ink/30" title={f.at}>{new Date(f.at).toLocaleString()}</p>}

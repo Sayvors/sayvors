@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as Sentry from "@sentry/nextjs";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-rag";
 import LogoLoader from "@/components/LogoLoader";
@@ -1549,6 +1550,12 @@ const bulk: BulkScope | null = isBulk
             </span>
           </div>
           <p className="text-[13px] text-ink/45 dark:text-fog/45">{copy.subtitle}</p>
+          <Link
+            href="/dashboard/help#verification"
+            className="inline-flex text-[11px] font-semibold text-deep-violet underline underline-offset-2"
+          >
+            {copy.helpVerified}
+          </Link>
           {hasExpired && (
             <p className="rounded-[8px] border border-amber-500/20 bg-amber-50 px-3.5 py-2 text-[12px] text-amber-800 dark:border-amber-400/20 dark:bg-amber-900/20 dark:text-amber-200">
               {copy.reconnectGoogle}

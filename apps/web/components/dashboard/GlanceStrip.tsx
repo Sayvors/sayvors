@@ -5,6 +5,11 @@ import Link from "next/link";
 import { apiFetch } from "@/lib/api-rag";
 import { fetchOverview } from "@/lib/api-analytics";
 import { fetchLeads } from "@/lib/api-leads";
+import { barValues, chartSlices, CHART_COLORS, type ChartMetric } from "@/lib/dashboard-charts";
+import { connectedMessagingPlatforms } from "@/lib/glance-platforms";
+import { Donut, VerticalBars } from "@/components/dashboard/MiniCharts";
+import ExpandChartButton from "@/components/dashboard/ExpandChartButton";
+import ChartModal from "@/components/dashboard/ChartModal";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 interface ChannelRow {
@@ -23,6 +28,8 @@ interface BizRow {
 
 const platformConfig = [
   { key: "whatsapp", label: "WhatsApp", bg: "bg-emerald-500/10", text: "text-emerald-400", border: "border-emerald-500/20" },
+  { key: "instagram", label: "Instagram", bg: "bg-violet-500/10", text: "text-violet-400", border: "border-violet-500/20" },
+  { key: "facebook", label: "Facebook", bg: "bg-blue-500/10", text: "text-blue-400", border: "border-blue-500/20" },
 ] as const;
 
 function PlatformIcon({ name }: { name: string }) {
@@ -55,6 +62,8 @@ export default function GlanceStrip() {
   const [totalReviews, setTotalReviews] = useState<number | null>(null);
   const [avgRating, setAvgRating] = useState<number | null>(null);
   const [postStats, setPostStats] = useState<{ total: number; published: number; scheduled: number; draft: number } | null>(null);
+  const [chartMetric, setChartMetric] = useState<ChartMetric>("rating");
+  const [activeChart, setActiveChart] = useState<"reviews" | "share" | "posts" | null>(null);
   const [leadStats, setLeadStats] = useState<{ total: number; new: number; followUp: number; converted: number } | null>(null);
 
   useEffect(() => {
@@ -185,13 +194,21 @@ export default function GlanceStrip() {
     };
   }, []);
 
-  const totalMsgs = platformConfig.reduce((sum, p) => sum + (platformMsgs[p.key] ?? 0), 0);
+  const connectedMessaging = connectedMessagingPlatforms(channels);
+  const visiblePlatforms = platformConfig.filter((p) =>
+    connectedMessaging.includes(p.key),
+  );
+  const hasMessaging = visiblePlatforms.length > 0;
+  const totalMsgs = visiblePlatforms.reduce(
+    (sum, p) => sum + (platformMsgs[p.key] ?? 0),
+    0,
+  );
 
   return (
-    <section aria-label="Glance" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
-      {/* Messages card. Distinguishes "connected, nothing received yet" from
-          "not connected" — a bare 0 next to a channel icon reads as the second
-          when it is usually the first. */}
+    <div className="space-y-3">
+    <section aria-label="Glance" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      {/* Messages card — hidden until a messaging channel is connected. */}
+      {hasMessaging && (
       <div className="rounded-[8px] border border-ink/[0.06] bg-white p-4 dark:border-fog/[0.06] dark:bg-[#1d1636]">
         <div className="flex items-center justify-between">
           <p className="text-[10px] font-bold uppercase tracking-wide text-ink/40 dark:text-fog/40">{t.dashboard.glance.messages}</p>
@@ -199,7 +216,7 @@ export default function GlanceStrip() {
         </div>
         <p className="mt-1 text-[22px] font-bold text-ink dark:text-fog">{totalMsgs}</p>
         <div className="mt-3 space-y-2">
-          {platformConfig.map(({ key, label, bg, text, border }) => {
+          {visiblePlatforms.map(({ key, label, bg, text, border }) => {
             const linked = channels.filter((c) => c.platform === key);
             const count = platformMsgs[key] ?? 0;
             return (
@@ -222,10 +239,10 @@ export default function GlanceStrip() {
           })}
         </div>
       </div>
+      )}
 
-      {/* Leads card — live from /api/v1/leads, all channels. Leads are captured
-          from inbound messages, so a zero with no messages is an explanation,
-          not a failure. */}
+      {/* Leads card — hidden until a messaging channel is connected. */}
+      {hasMessaging && (
       <Link href="/dashboard/leads" aria-label="Open leads">
         <div className="h-full rounded-[8px] border border-ink/[0.06] bg-white p-4 transition hover:border-deep-violet/30 dark:border-fog/[0.06] dark:bg-[#1d1636] dark:hover:border-violet-soft/30">
           <div className="flex items-center justify-between">
@@ -251,13 +268,14 @@ export default function GlanceStrip() {
           ) : (
             <p className="mt-2 text-[11px] text-ink/40 dark:text-fog/40">{t.dashboard.glance.allChannels}</p>
           )}
-          {leadStats && leadStats.total === 0 && totalMsgs === 0 ? (
+          {leadStats && leadStats.total === 0 ? (
             <p className="mt-2 text-[11px] leading-snug text-ink/45 dark:text-fog/45">
-              Captured from inbound messages. Nothing has come in yet, so there are no leads to
+              {t.dashboard.glance.capturedFromMessages}
             </p>
           ) : null}
         </div>
       </Link>
+      )}
 
       <Link href="/dashboard/reviews" aria-label="Open reviews">
         <div className="h-full rounded-[8px] border border-ink/[0.06] bg-white p-4 transition hover:border-deep-violet/30 dark:border-fog/[0.06] dark:bg-[#1d1636] dark:hover:border-violet-soft/30">
@@ -266,19 +284,9 @@ export default function GlanceStrip() {
             <Image src="/google-review.png" alt="Google Reviews" width={32} height={32} />
           </div>
           <p className="mt-1 text-[22px] font-bold text-ink dark:text-fog">{totalReviews ?? "-"}</p>
-          <div className="mt-3 space-y-2">
-            {biz.slice(0, 4).map((b) => (
-              <div key={b.id} className="flex items-center gap-2 rounded-[8px] border border-amber-500/20 bg-amber-500/10 px-2.5 py-1.5">
-                <span className="text-amber-400">
-                  <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4">
-                    <path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8l-6.2 4.5 2.4-7.4L2 9.4h7.6z" />
-                  </svg>
-                </span>
-                <span className="flex-1 truncate text-[12px] font-medium text-ink/70 dark:text-fog/70">{b.name}</span>
-                <span className="text-[12px] font-bold text-ink dark:text-fog">{b.reviews ?? 0}</span>
-              </div>
-            ))}
-          </div>
+          <p className="mt-2 text-[11px] text-ink/45 dark:text-fog/45">
+            {t.dashboard.glance.branches.replace("{count}", String(biz.length))}
+          </p>
         </div>
       </Link>
 
@@ -288,19 +296,9 @@ export default function GlanceStrip() {
           <Image src="/google-business.png" alt="Google Business" width={32} height={32} />
         </div>
         <p className="mt-1 text-[22px] font-bold text-amber-500">{avgRating != null ? avgRating.toFixed(1) : "-"}</p>
-        <div className="mt-3 space-y-2">
-          {biz.slice(0, 4).map((b) => (
-            <div key={b.id} className="flex items-center gap-2 rounded-[8px] border border-amber-500/20 bg-amber-500/10 px-2.5 py-1.5">
-              <span className="text-amber-400">
-                <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4">
-                  <path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8l-6.2 4.5 2.4-7.4L2 9.4h7.6z" />
-                </svg>
-              </span>
-              <span className="flex-1 truncate text-[12px] font-medium text-ink/70 dark:text-fog/70">{b.name}</span>
-              <span className="text-[12px] font-bold text-ink dark:text-fog">{b.rating != null ? b.rating.toFixed(1) : "-"}</span>
-            </div>
-          ))}
-        </div>
+        <p className="mt-2 text-[11px] text-ink/45 dark:text-fog/45">
+          {t.dashboard.glance.branches.replace("{count}", String(biz.length))}
+        </p>
       </div>
 
       {/* Posts card — everything in one view */}
@@ -335,5 +333,188 @@ export default function GlanceStrip() {
         </div>
       </Link>
     </section>
+
+    <section aria-label="Charts" className="grid grid-cols-1 gap-3 lg:grid-cols-2 xl:grid-cols-3">
+      <div className="rounded-[8px] border border-ink/[0.06] bg-white p-4 dark:border-fog/[0.06] dark:bg-[#1d1636]">
+        <div className="flex items-center justify-between">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-ink/40 dark:text-fog/40">
+            {t.dashboard.glance.reviewsByLocation}
+          </p>
+          <div className="flex items-center gap-2">
+            <Image src="/google-review.png" alt="" width={24} height={24} />
+            <ExpandChartButton
+              label={t.dashboard.glance.expandChart}
+              onClick={() => setActiveChart("reviews")}
+            />
+          </div>
+        </div>
+        <VerticalBars
+          items={barValues(biz, "reviews")}
+          title={t.dashboard.glance.reviewsByLocation}
+          emptyLabel={t.dashboard.glance.noData}
+          colors={CHART_COLORS}
+        />
+      </div>
+
+      <div className="rounded-[8px] border border-ink/[0.06] bg-white p-4 dark:border-fog/[0.06] dark:bg-[#1d1636]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-ink/40 dark:text-fog/40">
+            {t.dashboard.glance.locationShare}
+          </p>
+          <div className="flex gap-1" role="group" aria-label={t.dashboard.glance.locationShare}>
+            {(["rating", "reviews"] as const).map((metric) => (
+              <button
+                key={metric}
+                type="button"
+                aria-pressed={chartMetric === metric}
+                onClick={() => setChartMetric(metric)}
+                className={`rounded-full px-2 py-1 text-[10px] font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-deep-violet ${
+                  chartMetric === metric
+                    ? "bg-deep-violet text-white"
+                    : "bg-ink/[0.05] text-ink/55 dark:bg-fog/[0.08] dark:text-fog/55"
+                }`}
+              >
+                {metric === "rating"
+                  ? t.dashboard.glance.byRating
+                  : t.dashboard.glance.byReviews}
+              </button>
+            ))}
+          </div>
+          <ExpandChartButton
+            label={t.dashboard.glance.expandChart}
+            onClick={() => setActiveChart("share")}
+          />
+        </div>
+        <Donut
+          slices={chartSlices(biz, chartMetric)}
+          title={t.dashboard.glance.locationShare}
+          centerValue={
+            chartMetric === "rating"
+              ? avgRating != null
+                ? avgRating.toFixed(1)
+                : "-"
+              : String(totalReviews ?? "-")
+          }
+          centerLabel={
+            chartMetric === "rating"
+              ? t.dashboard.glance.avgRating
+              : t.dashboard.glance.reviews
+          }
+        />
+      </div>
+
+      <div className="rounded-[8px] border border-ink/[0.06] bg-white p-4 dark:border-fog/[0.06] dark:bg-[#1d1636]">
+        <div className="flex items-center justify-between">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-ink/40 dark:text-fog/40">
+            {t.dashboard.glance.postsByStatus}
+          </p>
+          <div className="flex items-center gap-2">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-5 w-5 text-deep-violet/70 dark:text-violet-soft/70" aria-hidden>
+              <rect x="3" y="4" width="18" height="17" rx="2" />
+              <path d="M3 9h18M8 2v4M16 2v4" />
+            </svg>
+            <ExpandChartButton
+              label={t.dashboard.glance.expandChart}
+              onClick={() => setActiveChart("posts")}
+            />
+          </div>
+        </div>
+        <VerticalBars
+          items={postStats ? [
+            { id: "published", name: t.dashboard.glance.published, value: postStats.published },
+            { id: "scheduled", name: t.dashboard.glance.scheduled, value: postStats.scheduled },
+            { id: "draft", name: t.dashboard.glance.draft, value: postStats.draft },
+          ] : []}
+          title={t.dashboard.glance.postsByStatus}
+          emptyLabel={t.dashboard.glance.noData}
+          colors={["#059669", "#B0338A", "#D97706"]}
+        />
+      </div>
+    </section>
+
+    {activeChart === "reviews" && (
+      <ChartModal
+        title={t.dashboard.glance.reviewsByLocation}
+        description={t.dashboard.glance.reviewsChartHelp}
+        closeLabel={t.dashboard.glance.closeChart}
+        onClose={() => setActiveChart(null)}
+      >
+        <VerticalBars
+          items={barValues(biz, "reviews")}
+          title={t.dashboard.glance.reviewsByLocation}
+          emptyLabel={t.dashboard.glance.noData}
+          colors={CHART_COLORS}
+          large
+        />
+      </ChartModal>
+    )}
+
+    {activeChart === "share" && (
+      <ChartModal
+        title={t.dashboard.glance.locationShare}
+        description={t.dashboard.glance.shareChartHelp}
+        closeLabel={t.dashboard.glance.closeChart}
+        onClose={() => setActiveChart(null)}
+      >
+        <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label={t.dashboard.glance.locationShare}>
+          {(["rating", "reviews"] as const).map((metric) => (
+            <button
+              key={metric}
+              type="button"
+              aria-pressed={chartMetric === metric}
+              onClick={() => setChartMetric(metric)}
+              className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-deep-violet ${
+                chartMetric === metric
+                  ? "bg-deep-violet text-white"
+                  : "bg-ink/[0.05] text-ink/55 dark:bg-fog/[0.08] dark:text-fog/55"
+              }`}
+            >
+              {metric === "rating"
+                ? t.dashboard.glance.byRating
+                : t.dashboard.glance.byReviews}
+            </button>
+          ))}
+        </div>
+        <Donut
+          slices={chartSlices(biz, chartMetric)}
+          title={t.dashboard.glance.locationShare}
+          centerValue={
+            chartMetric === "rating"
+              ? avgRating != null
+                ? avgRating.toFixed(1)
+                : "-"
+              : String(totalReviews ?? "-")
+          }
+          centerLabel={
+            chartMetric === "rating"
+              ? t.dashboard.glance.avgRating
+              : t.dashboard.glance.reviews
+          }
+          large
+        />
+      </ChartModal>
+    )}
+
+    {activeChart === "posts" && (
+      <ChartModal
+        title={t.dashboard.glance.postsByStatus}
+        description={t.dashboard.glance.postsChartHelp}
+        closeLabel={t.dashboard.glance.closeChart}
+        onClose={() => setActiveChart(null)}
+      >
+        <VerticalBars
+          items={postStats ? [
+            { id: "published", name: t.dashboard.glance.published, value: postStats.published },
+            { id: "scheduled", name: t.dashboard.glance.scheduled, value: postStats.scheduled },
+            { id: "draft", name: t.dashboard.glance.draft, value: postStats.draft },
+          ] : []}
+          title={t.dashboard.glance.postsByStatus}
+          emptyLabel={t.dashboard.glance.noData}
+          colors={["#059669", "#B0338A", "#D97706"]}
+          large
+        />
+      </ChartModal>
+    )}
+    </div>
   );
 }

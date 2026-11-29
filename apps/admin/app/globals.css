@@ -24,22 +24,22 @@
   --foreground: var(--ui-ink);
 }
 
-/* Dark is the same roles inverted: white ink on a black page, surfaces at
- * low alpha so the hue never shifts. Utilities follow because Tailwind v4
- * emits var() references — re-pointing the vars here flips the whole app. */
+/* Dark is the same roles inverted: white ink on a black page, solid raised
+ * surfaces. Utilities follow because Tailwind v4 emits var() references —
+ * re-pointing the vars here flips the whole app. */
 .dark {
   --ui-ink: #ffffff;
   --ui-on-ink: #14101f;
   --ui-ink-2: rgba(255, 255, 255, 0.66);
   --ui-line: rgba(255, 255, 255, 0.14);
   --ui-line-strong: rgba(255, 255, 255, 0.26);
-  --ui-surface: rgba(255, 255, 255, 0.06);
-  /* Sticky chrome cannot be translucent: the nav/page scrolls underneath it.
-   * Matches the effective 6%-white surface over the black page. */
+  --ui-surface: #1b1a22;
+  /* Sticky chrome is a step darker than cards so it reads as chrome, not
+   * as another panel when the page scrolls underneath it. */
   --ui-surface-solid: #0f0f0f;
   /* A scrim must darken in both themes; the ink token flips to white in dark. */
   --ui-scrim: rgba(0, 0, 0, 0.68);
-  --ui-sunken: rgba(255, 255, 255, 0.03);
+  --ui-sunken: #14131a;
   --ui-page: #000000;
 
   --background: var(--ui-page);

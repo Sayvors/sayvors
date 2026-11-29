@@ -33,24 +33,24 @@ interface TestResult {
 
 const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-deep-violet";
 
-const BRAND: Record<string, { gradient: string; initial: string; icon?: string }> = {
-  gemini: { gradient: "from-[#4285F4] to-[#9b72cb]", initial: "G", icon: "googlegemini" },
-  openai: { gradient: "from-zinc-800 to-black", initial: "O", icon: "openai" },
-  ollama: { gradient: "from-pink-500 to-violet-600", initial: "O", icon: "ollama" },
-  openrouter: { gradient: "from-[#6366F1] to-[#8B5CF6]", initial: "R", icon: "openrouter" },
-  nvidia: { gradient: "from-[#76B900] to-[#5A8F00]", initial: "N", icon: "nvidia" },
+const BRAND: Record<string, { color: string; initial: string; icon?: string }> = {
+  gemini: { color: "bg-[#4285F4]", initial: "G", icon: "googlegemini" },
+  openai: { color: "bg-zinc-800", initial: "O", icon: "openai" },
+  ollama: { color: "bg-violet-600", initial: "O", icon: "ollama" },
+  openrouter: { color: "bg-[#6366F1]", initial: "R", icon: "openrouter" },
+  nvidia: { color: "bg-[#76B900]", initial: "N", icon: "nvidia" },
 };
 
 function ProviderLogo({ provider }: { provider: string }) {
   const [failed, setFailed] = useState(false);
   const brand = BRAND[provider] ?? {
-    gradient: "from-deep-violet to-magenta",
+    color: "bg-deep-violet",
     initial: provider.slice(0, 1).toUpperCase(),
   };
   return (
     <span
       aria-hidden
-      className={`flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-[2px] bg-gradient-to-br text-[18px] font-bold text-white ${brand.gradient}`}
+      className={`flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-[2px] text-[18px] font-bold text-white ${brand.color}`}
     >
       {!failed && brand.icon ? (
         <Image

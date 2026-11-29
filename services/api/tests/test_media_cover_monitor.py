@@ -224,3 +224,57 @@ async def test_check_due_only_checks_rows_older_than_the_interval(db):
     assert result["checked"] == 1
     assert len(clients[CHANNEL].calls) == 1
     assert clients["google:other"].calls == []
+
+
+async def test_check_one_awaits_an_awaitable_client(db):
+    """A caller passing an un-awaited factory must not recreate the old
+    "'coroutine' object has no attribute 'list_media'" failure."""
+    row = await cover_monitor.record_publish(
+        db, tenant_id=TENANT, channel_id=CHANNEL, user_id=TENANT,
+        account_id="accounts/1", location_id="locations/9",
+        expected_name="locations/9/media/cover-a",
+        image_url="https://example.com/a.jpg",
+    )
+
+    async def make_client():
+        return _FakeClient([_item("locations/9/media/cover-a")])
+
+    result = await cover_monitor.check_one(db, row, make_client())
+
+    assert result["status"] == "ok"
+    assert row.error is None
+
+
+def test_serialize_hides_raw_provider_error_detail():
+    """Internal exception text is for logs only, never for the tenant card."""
+    row = cover_monitor.CoverMonitor(
+        status="error", error="'coroutine' object has no attribute 'list_media'"
+    )
+
+    message = cover_monitor.serialize(row)["message"]
+
+    assert "coroutine" not in message
+    assert "try again" in message.lower()
+
+
+async def test_check_due_refreshes_stale_error_when_channel_is_missing(db):
+    """A disconnected channel must not freeze an ancient error on screen."""
+    row = await cover_monitor.record_publish(
+        db, tenant_id=TENANT, channel_id=CHANNEL, user_id=TENANT,
+        account_id="accounts/1", location_id="locations/9",
+        expected_name="locations/9/media/cover-a",
+        image_url="https://example.com/a.jpg",
+    )
+    stale_error = "'coroutine' object has no attribute 'list_media'"
+    row.status = "error"
+    row.error = stale_error
+    row.last_checked_at = datetime.now(timezone.utc) - timedelta(hours=2)
+    await db.commit()
+
+    result = await cover_monitor.check_due(
+        db, lambda channel_id: None, min_interval_hours=1
+    )
+
+    assert result == {"checked": 0, "changed": 0, "errors": 0}
+    assert row.last_checked_at > datetime.now(timezone.utc) - timedelta(minutes=1)
+    assert cover_monitor.serialize(row)["message"] != stale_error

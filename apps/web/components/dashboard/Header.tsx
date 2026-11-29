@@ -436,6 +436,12 @@ export default function Header() {
                 <p className="px-3 pb-1 pt-1.5 text-[10.5px] font-semibold text-ink/35 dark:text-fog/35">
                   {t.account.help}
                 </p>
+                <MenuItem
+                  href="/dashboard/help"
+                  label={t.header.helpDocs}
+                  onNavigate={closeMenu}
+                  icon={<BookIcon />}
+                />
                 <button
                   onClick={() => {
                     setProfileOpen(false);
@@ -561,6 +567,24 @@ function CompassIcon() {
     >
       <circle cx="12" cy="12" r="9" />
       <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
+    </svg>
+  );
+}
+
+function BookIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-4 w-4"
+      aria-hidden
+    >
+      <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5V5.5Z" />
+      <path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20" />
     </svg>
   );
 }

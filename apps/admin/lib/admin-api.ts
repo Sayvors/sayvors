@@ -166,8 +166,10 @@ export async function fetchLiveStats(minutes: 30 | 60): Promise<LiveStats> {
   return adminFetch<LiveStats>(`/api/v1/admin/overview/stats/live?minutes=${minutes}`);
 }
 
-export async function fetchAdminHealth(): Promise<AdminHealth> {
-  return adminFetch<AdminHealth>("/api/v1/admin/health");
+export async function fetchAdminHealth(probe = false): Promise<AdminHealth> {
+  return adminFetch<AdminHealth>(
+    `/api/v1/admin/health${probe ? "?probe=true" : ""}`,
+  );
 }
 
 export interface EmailStats {
@@ -396,6 +398,8 @@ export interface AdminOverview {
   reviews_total: number;
   posts_total: number;
   posts_by_status: Record<string, number>;
+  replies_by_status: Record<string, number>;
+  media_by_status: Record<string, number>;
   databanks_total: number;
   documents_total: number;
   outbox_pending: number;
@@ -711,6 +715,13 @@ export async function markAdminNotificationRead(id: string): Promise<{ marked: n
 
 export async function markAllAdminNotificationsRead(): Promise<{ marked: number }> {
   return adminFetch<{ marked: number }>("/api/v1/admin/notifications/read-all", { method: "POST" });
+}
+
+/** Collapse repeated identical notifications, keeping the newest of each. */
+export async function cleanAdminNotifications(): Promise<{ removed: number }> {
+  return adminFetch<{ removed: number }>("/api/v1/admin/notifications/cleanup", {
+    method: "POST",
+  });
 }
 
 export interface PlatformStats {

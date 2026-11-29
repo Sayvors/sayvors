@@ -48,6 +48,12 @@ const ADVANCED_ITEMS: NavItem[] = [
   { key: "plans", icon: <CardIcon />, href: "/dashboard/plans" },
 ];
 
+const HELP_ITEM: NavItem = {
+  key: "helpGuides",
+  icon: <HelpIcon />,
+  href: "/dashboard/help",
+};
+
 function isActive(pathname: string, item: NavItem) {
   const { href } = item;
   if (href === "/dashboard") return pathname === "/dashboard";
@@ -314,6 +320,16 @@ export default function Sidebar() {
                 ))}
               </div>
             )}
+          </div>
+
+          <div className="mt-2 border-t border-ink/[0.06] pt-2 dark:border-fog/[0.06]">
+            <NavRow
+              item={HELP_ITEM}
+              active={isActive(pathname, HELP_ITEM)}
+              rail={rail}
+              label={labelFor(HELP_ITEM)}
+              hint={lockHint(HELP_ITEM)}
+            />
           </div>
         </nav>
 
@@ -824,6 +840,16 @@ function ShieldCheckIcon() {
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">
       <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
       <path d="M9 12l2 2 4-4" />
+    </svg>
+  );
+}
+
+function HelpIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.2 9.2a3 3 0 1 1 4.8 2.4c-.9.7-2 1.2-2 2.6" />
+      <circle cx="12" cy="17.4" r=".7" fill="currentColor" stroke="none" />
     </svg>
   );
 }
