@@ -48,18 +48,18 @@ const SOURCE_LABEL: Record<LlmStatus["key_source"], { text: string; cls: string 
   disabled: { text: "disabled", cls: "bg-red-100 text-red-700" },
 };
 
-const BRAND: Record<string, { gradient: string; initial: string; icon?: string }> = {
-  groq: { gradient: "from-[#f55036] to-[#b91c1c]", initial: "G" },
-  openai: { gradient: "from-zinc-800 to-black", initial: "O", icon: "openai" },
-  gemini: { gradient: "from-[#4285F4] to-[#9b72cb]", initial: "G", icon: "googlegemini" },
-  grok: { gradient: "from-zinc-800 to-black", initial: "X" },
-  kimi: { gradient: "from-zinc-700 to-black", initial: "K" },
-  deepseek: { gradient: "from-[#4D6BFE] to-[#1e40af]", initial: "D", icon: "deepseek" },
-  openrouter: { gradient: "from-[#6467F2] to-[#3b3f9e]", initial: "O" },
-  zhipu: { gradient: "from-zinc-800 to-black", initial: "Z" },
-  "zhipu-coding": { gradient: "from-zinc-700 to-black", initial: "C" },
-  ollama: { gradient: "from-pink-500 to-violet-600", initial: "O", icon: "ollama" },
-  qwen: { gradient: "from-[#6D28D9] to-[#1e3a8a]", initial: "Q" },
+const BRAND: Record<string, { color: string; initial: string; icon?: string }> = {
+  groq: { color: "bg-[#b91c1c]", initial: "G" },
+  openai: { color: "bg-zinc-800", initial: "O", icon: "openai" },
+  gemini: { color: "bg-[#4285F4]", initial: "G", icon: "googlegemini" },
+  grok: { color: "bg-zinc-800", initial: "X" },
+  kimi: { color: "bg-zinc-700", initial: "K" },
+  deepseek: { color: "bg-[#4D6BFE]", initial: "D", icon: "deepseek" },
+  openrouter: { color: "bg-[#6467F2]", initial: "O" },
+  zhipu: { color: "bg-zinc-800", initial: "Z" },
+  "zhipu-coding": { color: "bg-zinc-700", initial: "C" },
+  ollama: { color: "bg-violet-600", initial: "O", icon: "ollama" },
+  qwen: { color: "bg-[#6D28D9]", initial: "Q" },
 };
 
 const ADD_PROVIDERS = [
@@ -108,11 +108,11 @@ function expiryLabel(value: string | number | null | undefined): { text: string;
 
 function ProviderLogo({ provider }: { provider: string }) {
   const [failed, setFailed] = useState(false);
-  const brand = BRAND[provider] ?? { gradient: "from-deep-violet to-magenta", initial: provider.slice(0, 1).toUpperCase() };
+  const brand = BRAND[provider] ?? { color: "bg-deep-violet", initial: provider.slice(0, 1).toUpperCase() };
   return (
     <span
       aria-hidden
-      className={`flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-[2px] bg-gradient-to-br text-[18px] font-bold text-white ${brand.gradient}`}
+      className={`flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-[2px] text-[18px] font-bold text-white ${brand.color}`}
     >
       {!failed && brand.icon ? (
         <Image

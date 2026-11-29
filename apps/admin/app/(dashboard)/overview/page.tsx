@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   adminFetch,
   fetchAdminHealth,
@@ -41,6 +41,14 @@ function fmtRelative(iso: string | null): string {
   if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h ago`;
   if (diff < 604_800_000) return `${Math.floor(diff / 86_400_000)}d ago`;
   return d.toLocaleDateString();
+}
+function fmtDuration(seconds: number | undefined): string {
+  if (!seconds || seconds < 0) return "—";
+  const days = Math.floor(seconds / 86_400);
+  const hours = Math.floor((seconds % 86_400) / 3_600);
+  if (days) return `${days}d ${hours}h`;
+  const minutes = Math.floor((seconds % 3_600) / 60);
+  return hours ? `${hours}h ${minutes}m` : `${minutes}m`;
 }
 
 const STATUS_DOT: Record<string, string> = {
@@ -93,9 +101,9 @@ function SkeletonOverview() {
       <div className="h-10 w-64 animate-pulse rounded-[2px] bg-[var(--ui-surface)]" />
       <div className="h-24 animate-pulse rounded-[2px] bg-[var(--ui-surface)]" />
       <div className="h-52 animate-pulse rounded-[2px] bg-ink/10" />
-      <div className="grid gap-3 lg:grid-cols-5">
-        <div className="h-56 animate-pulse rounded-[2px] bg-[var(--ui-surface)] lg:col-span-3" />
+      <div className="grid gap-3 lg:grid-cols-3">
         <div className="h-56 animate-pulse rounded-[2px] bg-[var(--ui-surface)] lg:col-span-2" />
+        <div className="h-56 animate-pulse rounded-[2px] bg-[var(--ui-surface)]" />
       </div>
     </div>
   );
@@ -110,16 +118,6 @@ const WINDOWS: { value: string; label: string }[] = [
   { value: "1y", label: "1y" },
 ];
 
-const PLATFORM_ROWS: { slug: string; label: string }[] = [
-  { slug: "whatsapp", label: "WhatsApp" },
-  { slug: "facebook", label: "Facebook" },
-  { slug: "instagram", label: "Instagram" },
-  { slug: "x", label: "X" },
-  { slug: "telegram", label: "Telegram" },
-  { slug: "linkedin", label: "LinkedIn" },
-  { slug: "google_reviews", label: "Google Reviews" },
-];
-
 // ─── attention card ────────────────────────────────────────────────────────
 function AttentionCard({
   service,
@@ -132,10 +130,10 @@ function AttentionCard({
   return (
     <Link
       href={href}
-      className="flex items-center gap-3 rounded-[2px] border border-red-500/80 bg-red-50 px-4 py-3.5 transition hover:bg-red-100/50 shadow-[0_0_22px_-2px_rgba(239,68,68,0.7)] animate-pulse"
+      className="flex items-center gap-3 rounded-[2px] border border-red-500/80 bg-red-50 px-4 py-3.5 transition hover:bg-red-100/50 shadow-[0_0_22px_-2px_rgba(239,68,68,0.7)] animate-pulse motion-reduce:animate-none"
     >
       <span className="relative flex h-6 w-6 shrink-0 items-center justify-center">
-        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-60" />
+        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-60 motion-reduce:animate-none" />
         <span className="relative flex h-6 w-6 items-center justify-center rounded-full bg-red-500 text-white text-[10px]">
           !
         </span>
@@ -163,33 +161,85 @@ export default function AdminOverviewPage() {
   const [liveUpdatedAt, setLiveUpdatedAt] = useState<Date | null>(null);
   const [liveFails, setLiveFails] = useState(0);
   const [health, setHealth] = useState<AdminHealth | null>(null);
+  const [probeRan, setProbeRan] = useState(false);
+  const [probing, setProbing] = useState(false);
   const [data, setData] = useState<AdminOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [barsIn, setBarsIn] = useState(false);
-
-
+  const [messageScope, setMessageScope] = useState<"window" | "24h" | "live">("window");
+  const [showAllPlatforms, setShowAllPlatforms] = useState(false);
 
   // ── derived ─────────────────────────────────────────────────────────────
+  const loading = !data && !stats && !error && !statsError;
   const statsStale = stats !== null && stats.window !== statWindow;
 
   const total = data?.users_total ?? 0;
+  const verified = data?.users_verified ?? 0;
+  const connected = data?.connections ?? 0;
+  const neverVerified = Math.max(0, total - verified);
+  const neverConnected = Math.max(0, verified - connected);
+  const stuck = neverVerified + neverConnected;
+
   const problems = (data?.outbox_failed ?? 0) + (data?.ingest_failed ?? 0);
-  const isHealthy = problems === 0 && (data?.outbox_pending ?? 0) < 25;
-  const isDegraded = problems > 0;
+  const failingServices = health?.services.filter((s) => s.enabled && !s.ok) ?? [];
+  const recentFailures = health?.recent_failures ?? [];
+  // Service health is authoritative; queue pressure is a secondary warning.
+  // Previously the badge ignored health entirely and could say HEALTHY with a
+  // down database.
+  const serviceDown = health?.status === "down" || failingServices.length > 0;
+  const serviceDegraded = health?.status === "degraded";
+  const isHealthy = !serviceDown && !serviceDegraded && problems === 0 && (data?.outbox_pending ?? 0) < 25;
+  const isDegraded = serviceDown || serviceDegraded || problems > 0;
+  const verdict = serviceDown
+    ? "down"
+    : isDegraded
+      ? "needs attention"
+      : isHealthy
+        ? "healthy"
+        : "watch";
+
   const avgReviews = total ? (data?.reviews_total ?? 0) / total : 0;
   const avgPosts = total ? (data?.posts_total ?? 0) / total : 0;
   const docsPerBank = data?.databanks_total ? (data?.documents_total ?? 0) / data.databanks_total : 0;
   const postsEntries = Object.entries(data?.posts_by_status ?? {}).sort((a, b) => b[1] - a[1]);
   const postsTotal = postsEntries.reduce((s, [, v]) => s + v, 0) || (data?.posts_total ?? 0) || 1;
   const topPost: [string, number] | null = postsEntries[0] ?? null;
+  const replyEntries = Object.entries(data?.replies_by_status ?? {}).sort((a, b) => b[1] - a[1]);
+  const mediaEntries = Object.entries(data?.media_by_status ?? {}).sort((a, b) => b[1] - a[1]);
 
-  const verdict = isHealthy ? "healthy" : isDegraded ? "needs attention" : "watch";
+  const messageView = messageScope === "window"
+    ? {
+        label: statWindow.toUpperCase(),
+        total: stats?.window_delta?.messages ?? 0,
+        inbound: stats?.window_delta?.messages_in ?? 0,
+        outbound: stats?.window_delta?.messages_out ?? 0,
+        ai: stats?.window_delta?.ai_replies ?? 0,
+      }
+    : messageScope === "24h"
+      ? {
+          label: "LAST 24H",
+          total: stats?.last_24h?.messages ?? 0,
+          inbound: stats?.last_24h?.messages_in ?? 0,
+          outbound: stats?.last_24h?.messages_out ?? 0,
+          ai: stats?.last_24h?.ai_replies ?? 0,
+        }
+      : {
+          label: `${liveMinutes}M LIVE`,
+          total: live?.messages ?? 0,
+          inbound: live?.messages_in ?? 0,
+          outbound: live?.messages_out ?? 0,
+          ai: live?.ai_replies ?? 0,
+        };
 
-  const failingServices = health?.services.filter((s) => s.enabled && !s.ok) ?? [];
-  const recentFailures = health?.recent_failures ?? [];
+  const platformRows = useMemo(() => {
+    if (!stats) return [];
+    const maxMessages = Math.max(...stats.platforms.map((p) => p.messages), 1);
+    return stats.platforms
+      .map((p) => ({ ...p, width: (p.messages / maxMessages) * 100 }))
+      .filter((p) => showAllPlatforms || p.connected_total > 0 || p.messages > 0);
+  }, [stats, showAllPlatforms]);
 
   // ── fetches ─────────────────────────────────────────────────────────────
   const fetchOverview = useCallback(async () => {
@@ -224,14 +274,21 @@ export default function AdminOverviewPage() {
     }
   }, []);
 
-  const fetchHealth = useCallback(async () => {
+  const fetchHealth = useCallback(async (probe = false) => {
     try {
-      const h = await fetchAdminHealth();
+      const h = await fetchAdminHealth(probe);
       setHealth(h);
     } catch {
-      /* health is best-effort */
+      /* health is best-effort — keep the last known state */
     }
   }, []);
+
+  const runProbe = useCallback(async () => {
+    setProbing(true);
+    await fetchHealth(true);
+    setProbeRan(true);
+    setProbing(false);
+  }, [fetchHealth]);
 
   const doRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -239,42 +296,43 @@ export default function AdminOverviewPage() {
       fetchOverview(),
       fetchStats(statWindow),
       fetchLive(liveMinutes),
-      fetchHealth(),
+      fetchHealth(false),
     ]);
     setRefreshing(false);
   }, [statWindow, liveMinutes, fetchOverview, fetchStats, fetchLive, fetchHealth]);
 
   // ── effects ─────────────────────────────────────────────────────────────
+  // Each input owns its own effect. Previously one bootstrap effect depended
+  // on the window pill and live toggle, so changing either re-fetched all four
+  // endpoints and blanked the masthead.
+  // Each input owns its own effect; calls are deferred to a microtask so the
+  // effect body itself never sets state synchronously.
   useEffect(() => {
-    let cancelled = false;
-    void (async () => {
+    void Promise.resolve().then(async () => {
       await fetchOverview();
-      await fetchStats(statWindow);
-      await fetchLive(liveMinutes);
-      await fetchHealth();
-      if (!cancelled) setLoading(false);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [statWindow, liveMinutes, fetchOverview, fetchStats, fetchLive, fetchHealth]);
+      await fetchHealth(false);
+    });
+  }, [fetchOverview, fetchHealth]);
 
-  // Live poll — 15s, skip when document.hidden. Its own interval: sharing one
-  // ref with the health poll meant the second effect cleared the first, so the
-  // live card only refreshed on load or a manual refresh.
   useEffect(() => {
+    void Promise.resolve().then(() => fetchStats(statWindow));
+  }, [statWindow, fetchStats]);
+
+  useEffect(() => {
+    void Promise.resolve().then(() => fetchLive(liveMinutes));
     const id = setInterval(() => {
       if (document.hidden) return;
-      void fetchLive(liveMinutes);
+      void Promise.resolve().then(() => fetchLive(liveMinutes));
     }, 15_000);
     return () => clearInterval(id);
   }, [liveMinutes, fetchLive]);
 
-  // Health poll — its own 15s cycle, independent of the live card.
+  // Metadata-only poll. Provider probes are explicit (runProbe) so a live
+  // check is never repeated every 15 seconds.
   useEffect(() => {
     const id = setInterval(() => {
       if (document.hidden) return;
-      void fetchHealth();
+      void Promise.resolve().then(() => fetchHealth(false));
     }, 15_000);
     return () => clearInterval(id);
   }, [fetchHealth]);
@@ -300,7 +358,6 @@ export default function AdminOverviewPage() {
         {error && <p className="mt-1 text-[12px] text-ink/50">{error}</p>}
         <button
           onClick={() => {
-            setLoading(true);
             setError(null);
             void doRefresh();
           }}
@@ -348,17 +405,20 @@ export default function AdminOverviewPage() {
             {data?.last_synced_at
               ? `Last listing sync ${fmtRelative(data.last_synced_at)}`
               : "No listing sync yet"}
-            {updatedAt && <span> · Updated {updatedAt.toLocaleTimeString()} · read-only</span>}
+            {health?.uptime_seconds != null && <span> · Up {fmtDuration(health.uptime_seconds)}</span>}
+            {updatedAt && <span> · Updated {updatedAt.toLocaleTimeString()}</span>}
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           {/* Window segmented pill */}
           <div className="flex items-center gap-1 rounded-[2px] border border-ink/[0.12] bg-[var(--ui-surface)] px-1">
             {WINDOWS.map((w) => (
               <button
                 key={w.value}
+                type="button"
+                aria-pressed={statWindow === w.value}
                 onClick={() => setStatWindow(w.value)}
-                className={`px-3 py-1.5 text-[11px] font-semibold transition ${
+                className={`px-3 py-1.5 text-[11px] font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-deep-violet ${
                   statWindow === w.value
                     ? "bg-deep-violet text-white"
                     : "text-ink/50 hover:text-ink"
@@ -370,7 +430,7 @@ export default function AdminOverviewPage() {
           </div>
           <Link
             href="/tenants"
-            className="hidden rounded-[2px] border border-ink/[0.08] bg-[var(--ui-surface)]px-3 py-2 text-[12px] font-semibold text-ink/70 transition hover:bg-ink/[0.02] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-deep-violet sm:inline-flex"
+            className="hidden rounded-[2px] border border-ink/[0.08] bg-[var(--ui-surface)] px-3 py-2 text-[12px] font-semibold text-ink/70 transition hover:bg-ink/[0.02] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-deep-violet sm:inline-flex"
           >
             View tenants →
           </Link>
@@ -404,12 +464,12 @@ export default function AdminOverviewPage() {
           </h2>
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-3">
             <div className="flex items-center gap-1.5 text-[12px] font-bold text-red-800">
-              <span className={`h-1.5 w-1.5 rounded-full bg-red-500 ${
-                typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
-                  ? "animate-none"
-                  : "animate-pulse"
-              }`}></span>
-              {failingServices.length} service{failingServices.length > 1 ? "s" : ""} degraded
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-red-500 motion-reduce:animate-none" />
+              {failingServices.length > 0
+                ? `${failingServices.length} service${failingServices.length > 1 ? "s" : ""} degraded`
+                : health?.status === "down"
+                  ? "Platform health is down"
+                  : "Stats request failed"}
             </div>
             {recentFailures.length > 0 && (
               <span className="text-[11px] text-red-600">
@@ -417,6 +477,18 @@ export default function AdminOverviewPage() {
               </span>
             )}
           </div>
+          {statsError && (
+            <p role="alert" className="mb-3 rounded-[2px] bg-white/60 px-3 py-2 text-[11px] leading-relaxed text-red-800">
+              {statsError}
+              <button
+                type="button"
+                onClick={() => void fetchStats(statWindow)}
+                className="ml-2 font-bold underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
+              >
+                Retry
+              </button>
+            </p>
+          )}
           <div className="space-y-1.5 max-h-[240px] overflow-y-auto">
             {failingServices.slice(0, 6).map((svc) => {
               const failure = recentFailures.find((f) => f.source === svc.name) || null;
@@ -433,6 +505,48 @@ export default function AdminOverviewPage() {
         </section>
       )}
 
+      {/* ── Tenant funnel ───────────────────────────────────────────────── */}
+      {data && (
+        <section
+          aria-labelledby="funnel-heading"
+          className="admin-rise panel px-4 py-4"
+          style={{ animationDelay: "140ms" }}
+        >
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 id="funnel-heading" className="text-[11px] font-bold uppercase tracking-[0.16em] text-ink/40">
+              Tenant funnel
+            </h2>
+            <Link
+              href="/tenants"
+              className="text-[11px] font-bold text-deep-violet hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-deep-violet"
+            >
+              Review tenants →
+            </Link>
+          </div>
+          <dl className="grid grid-cols-2 gap-x-5 gap-y-4 sm:grid-cols-4 sm:divide-x sm:divide-ink/[0.07]">
+            {[
+              { label: "Total tenants", value: fmtNum(total), note: `+${fmtNum(data.signups_last_7d)} in 7d` },
+              { label: "Verified", value: `${pct(verified, total)}%`, note: `${fmtNum(verified)} accounts` },
+              { label: "Connected", value: `${pct(connected, total)}%`, note: `${fmtNum(connected)} listings` },
+              {
+                label: "Stuck in funnel",
+                value: fmtNum(stuck),
+                note: stuck > 0 ? "need a nudge" : "funnel is clear",
+                alert: stuck > 0,
+              },
+            ].map((step, index) => (
+              <div key={step.label} className={index > 0 ? "sm:pl-5" : ""}>
+                <dt className="text-[10px] font-bold uppercase tracking-[0.14em] text-ink/40">{step.label}</dt>
+                <dd className={`mt-0.5 text-[24px] font-bold tabular-nums leading-none ${step.alert ? "text-amber-600" : "text-ink"}`}>
+                  {step.value}
+                </dd>
+                <dd className="mt-1 text-[11px] text-ink/45">{step.note}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
+
       {/* ── Main facts band ── */}
       <section
         aria-labelledby="facts-heading"
@@ -442,11 +556,10 @@ export default function AdminOverviewPage() {
         <h2 id="facts-heading" className="text-[11px] font-bold uppercase tracking-[0.16em] text-ink/40 mb-4">
           Platform facts
         </h2>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {/* Row 1 */}
-          <div className="panel p-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+          <div className="panel p-3 sm:p-4">
             <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-ink/40">Users</p>
-            <p className="mt-1 text-[30px] font-bold tabular-nums leading-none text-ink">
+            <p className="mt-1 text-[24px] font-bold tabular-nums leading-none text-ink sm:text-[30px]">
               {fmtNum(stats?.totals.users)}
             </p>
             {stats?.window_delta && (
@@ -455,9 +568,9 @@ export default function AdminOverviewPage() {
               </p>
             )}
           </div>
-          <div className="panel p-4">
+          <div className="panel p-3 sm:p-4">
             <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-ink/40">Tenants</p>
-            <p className="mt-1 text-[30px] font-bold tabular-nums leading-none text-ink">
+            <p className="mt-1 text-[24px] font-bold tabular-nums leading-none text-ink sm:text-[30px]">
               {fmtNum(stats?.totals.tenants)}
             </p>
             {stats?.window_delta && (
@@ -466,9 +579,9 @@ export default function AdminOverviewPage() {
               </p>
             )}
           </div>
-          <div className="panel p-4">
+          <div className="panel p-3 sm:p-4">
             <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-ink/40">Businesses</p>
-            <p className="mt-1 text-[30px] font-bold tabular-nums leading-none text-ink">
+            <p className="mt-1 text-[24px] font-bold tabular-nums leading-none text-ink sm:text-[30px]">
               {fmtNum(stats?.totals.businesses)}
             </p>
             {stats?.window_delta && (
@@ -477,9 +590,9 @@ export default function AdminOverviewPage() {
               </p>
             )}
           </div>
-          <div className="panel p-4">
+          <div className="panel p-3 sm:p-4">
             <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-ink/40">Reviews</p>
-            <p className="mt-1 text-[30px] font-bold tabular-nums leading-none text-ink">
+            <p className="mt-1 text-[24px] font-bold tabular-nums leading-none text-ink sm:text-[30px]">
               {fmtNum(stats?.totals.reviews)}
             </p>
             {stats?.window_delta && (
@@ -488,26 +601,67 @@ export default function AdminOverviewPage() {
               </p>
             )}
           </div>
-          {/* Row 2 */}
-          <div className="panel p-4">
-            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-ink/40">Messages</p>
-            <p className="mt-1 text-[30px] font-bold tabular-nums leading-none text-ink">
-              {fmtNum(stats?.totals.messages)}
+          {/* One messaging card replaces three overlapping ones. */}
+          <div className="panel p-3 sm:p-4">
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-ink/40">Messages</p>
+              <div className="flex gap-0.5" role="group" aria-label="Message window">
+                {([
+                  ["window", statWindow.toUpperCase()],
+                  ["24h", "24H"],
+                  ["live", "LIVE"],
+                ] as const).map(([scope, label]) => (
+                  <button
+                    key={scope}
+                    type="button"
+                    aria-pressed={messageScope === scope}
+                    onClick={() => {
+                      setMessageScope(scope);
+                      if (scope === "live") setLiveMinutes(30);
+                    }}
+                    className={`rounded-full px-1.5 py-0.5 text-[9.5px] font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-deep-violet ${
+                      messageScope === scope
+                        ? "bg-deep-violet text-white"
+                        : "text-ink/40 hover:text-ink"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <p className="mt-1 text-[24px] font-bold tabular-nums leading-none text-ink sm:text-[30px]">
+              {fmtNum(messageView.total)}
             </p>
-            {stats?.last_24h && (
-              <p className="mt-0.5 text-[11px] tabular-nums text-ink/40">
-                {fmtNum(stats.last_24h.messages_in)} in · {fmtNum(stats.last_24h.messages_out)} out
-              </p>
-            )}
-            {stats?.last_24h && (
-              <p className="mt-0 text-[11px] tabular-nums text-ink/40">
-                {fmtNum(stats.last_24h.ai_replies)} AI
-              </p>
-            )}
+            <p className="mt-0.5 text-[11px] tabular-nums text-ink/40">
+              {fmtNum(messageView.inbound)} in · {fmtNum(messageView.outbound)} out · {fmtNum(messageView.ai)} AI
+            </p>
+            <p className="mt-0.5 text-[10px] text-ink/35">
+              {messageScope === "live" ? (
+                <>
+                  {([30, 60] as const).map((minutes) => (
+                    <button
+                      key={minutes}
+                      type="button"
+                      aria-pressed={liveMinutes === minutes}
+                      onClick={() => setLiveMinutes(minutes)}
+                      className={`mr-1 rounded-full px-1.5 py-0.5 text-[9.5px] font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-deep-violet ${
+                        liveMinutes === minutes ? "bg-deep-violet text-white" : "text-ink/40 hover:text-ink"
+                      }`}
+                    >
+                      {minutes}m
+                    </button>
+                  ))}
+                  · {liveUpdatedAt ? liveUpdatedAt.toLocaleTimeString() : liveFails >= 2 ? "retrying…" : "—"}
+                </>
+              ) : (
+                messageView.label
+              )}
+            </p>
           </div>
-          <div className="panel p-4">
+          <div className="panel p-3 sm:p-4">
             <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-ink/40">Posts</p>
-            <p className="mt-1 text-[30px] font-bold tabular-nums leading-none text-ink">
+            <p className="mt-1 text-[24px] font-bold tabular-nums leading-none text-ink sm:text-[30px]">
               {fmtNum(stats?.totals.posts)}
             </p>
             {stats?.window_delta && (
@@ -516,122 +670,57 @@ export default function AdminOverviewPage() {
               </p>
             )}
           </div>
-          {/* Last 24h — fixed card, immune to the pill */}
-          <div className="panel p-4 border-l-2 border-l-deep-violet">
-            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-ink/40">Last 24h</p>
-            <p className="mt-1 text-[30px] font-bold tabular-nums leading-none text-ink">
-              {fmtNum(stats?.last_24h.messages)}
-            </p>
-            <p className="mt-0.5 text-[11px] tabular-nums text-ink/40">
-              {fmtNum(stats?.last_24h.messages_in)} in · {fmtNum(stats?.last_24h.messages_out)} out ·{" "}
-              {fmtNum(stats?.last_24h.ai_replies)} AI
-            </p>
-          </div>
-          {/* Live */}
-          <div className="panel p-4 border-l-2 border-l-violet-500 bg-violet/5">
-            <div className="flex items-center justify-between mb-2">
-              <div className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse motion-reduce:animate-none"></span>
-                <p className="text-[11px] font-bold uppercase tracking-widest text-violet-800">Live</p>
-              </div>
-              <div className="flex gap-0.5">
-                <button
-                  type="button"
-                  onClick={() => setLiveMinutes(30)}
-                  aria-pressed={liveMinutes === 30}
-                  className={`text-[10px] font-bold px-1.5 py-0.5 rounded transition ${
-                    liveMinutes === 30
-                      ? "bg-deep-violet text-white"
-                      : "text-ink/40 hover:text-ink"
-                  }`}
-                >
-                  30m
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLiveMinutes(60)}
-                  aria-pressed={liveMinutes === 60}
-                  className={`text-[10px] font-bold px-1.5 py-0.5 rounded transition ${
-                    liveMinutes === 60
-                      ? "bg-deep-violet text-white"
-                      : "text-ink/40 hover:text-ink"
-                  }`}
-                >
-                  60m
-                </button>
-              </div>
-            </div>
-            <p className="mt-0.5 text-[30px] font-bold tabular-nums leading-none text-ink">
-              {fmtNum(live?.messages_in)}
-            </p>
-            <p className="mt-0.5 text-[11px] tabular-nums text-ink/40">
-              {fmtNum(live?.messages_out)} sent · {fmtNum(live?.ai_replies)} AI
-            </p>
-            <p className="mt-0 text-[11px] tabular-nums text-ink/40">
-              +{fmtNum(live?.new_reviews)} reviews · +{fmtNum(live?.new_users)} users
-            </p>
-            <p className="mt-0.5 text-[11px]">
-              <span className={`font-bold ${(live?.businesses_connected ?? 0) > 0 ? "text-emerald-700" : "text-amber-700"}`}>
-                {fmtNum(live?.businesses_connected)}
-              </span>{" "}
-              listings connected /{" "}
-              <span className={`font-bold ${(live?.businesses_disconnected ?? 0) > 0 ? "text-amber-700" : "text-emerald-700"}`}>
-                {fmtNum(live?.businesses_disconnected)}
-              </span>{" "}
-              disconnected
-            </p>
-            <p className="mt-0.5 text-[11px] text-ink/40">
-              Top:{" "}
-              {PLATFORM_ROWS.find((p) => p.slug === live?.top_platform)?.label ??
-                live?.top_platform ??
-                "—"}
-            </p>
-            <p className="mt-1 text-[10px] text-ink/30">
-              {liveUpdatedAt
-                ? liveUpdatedAt.toLocaleTimeString()
-                : liveFails >= 2
-                  ? "retrying…"
-                  : "—"}
-            </p>
-          </div>
         </div>
       </section>
 
       {/* ── Connected platforms panel ── */}
       {stats && (
         <section className="admin-rise overflow-hidden rounded-[2px] border border-ink/[0.08] bg-[var(--ui-surface)] p-4">
-          <h2 className="text-[11px] font-bold uppercase tracking-[0.16em] text-ink/40 mb-3">
-            Connected platforms
-          </h2>
-          <div className="space-y-2">
-            {PLATFORM_ROWS.map((prow) => {
-              const found = stats.platforms.find((p) => p.platform === prow.slug);
-              const connected = found?.connected ?? 0;
-              const total = found?.connected_total ?? 0;
-              const messages = found?.messages ?? 0;
-              const maxMessages = Math.max(...stats.platforms.map((p) => p.messages), 1);
-              const barWidth = maxMessages > 0 ? (messages / maxMessages) * 100 : 0;
-              return (
-                <div key={prow.slug} className="flex items-center gap-3">
-                  <span className="w-24 shrink-0 text-[12px] font-medium text-ink/60">
-                    {prow.label}
-                  </span>
-                  <span className={`w-16 shrink-0 text-[12px] font-bold tabular-nums ${connected === 0 ? "text-amber-500" : "text-ink"}`}>
-                    {connected} / {total}
-                  </span>
-                  <span className="w-16 shrink-0 text-[12px] font-bold tabular-nums text-ink/60">
-                    {fmtNum(messages)}
-                  </span>
-                  <div className="flex-1 h-1.5 overflow-hidden rounded-full bg-ink/[0.06]">
-                    <div
-                      className="h-full rounded-full bg-deep-violet transition-[width] duration-700 ease-out"
-                      style={{ width: barsIn ? `${barWidth}%` : "0%" }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-[11px] font-bold uppercase tracking-[0.16em] text-ink/40">
+              Connected platforms
+            </h2>
+            <button
+              type="button"
+              aria-pressed={showAllPlatforms}
+              onClick={() => setShowAllPlatforms((v) => !v)}
+              className="rounded-full px-2 py-1 text-[10px] font-bold text-deep-violet transition hover:bg-deep-violet/[0.06] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-deep-violet"
+            >
+              {showAllPlatforms ? "Hide empty" : "Show all"}
+            </button>
           </div>
+          <div className="space-y-2">
+            {platformRows.map((row) => (
+              <div key={row.platform} className="flex items-center gap-3">
+                <span className="w-24 shrink-0 truncate text-[12px] font-medium text-ink/60" title={row.label}>
+                  {row.label}
+                </span>
+                <span className={`w-16 shrink-0 text-[12px] font-bold tabular-nums ${row.connected === 0 ? "text-amber-500" : "text-ink"}`}>
+                  {row.connected} / {row.connected_total}
+                </span>
+                <span className="w-16 shrink-0 text-[12px] font-bold tabular-nums text-ink/60">
+                  {fmtNum(row.messages)}
+                </span>
+                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-ink/[0.06]">
+                  <div
+                    className="h-full rounded-full bg-deep-violet transition-[width] duration-700 ease-out"
+                    style={{ width: barsIn ? `${row.width}%` : "0%" }}
+                  />
+                </div>
+              </div>
+            ))}
+            {platformRows.length === 0 && (
+              <p className="py-3 text-center text-[12px] text-ink/40">No platforms connected yet.</p>
+            )}
+          </div>
+          <p className="mt-3 border-t border-ink/[0.06] pt-3 text-[11px] text-ink/45">
+            <span className="font-semibold text-ink/60">
+              {fmtNum(live?.businesses_connected ?? 0)} connected / {fmtNum(live?.businesses_disconnected ?? 0)} disconnected
+            </span>{" "}
+            Google businesses · Top:{" "}
+            {stats.platforms.find((p) => p.platform === live?.top_platform)?.label ?? live?.top_platform ?? "—"}
+            {live?.new_reviews ? ` · +${fmtNum(live.new_reviews)} reviews / +${fmtNum(live.new_users)} users` : ""}
+          </p>
         </section>
       )}
 
@@ -645,8 +734,8 @@ export default function AdminOverviewPage() {
         ) : (
           <>
             <b className="font-bold text-deep-violet">{fmtNum(total)} tenants</b>,{" "}
-            <b className="font-bold text-deep-violet">{fmtNum(data?.users_verified ?? 0)} verified</b>,{" "}
-            <b className="font-bold text-deep-violet">{fmtNum(data?.connections ?? 0)} connected</b>
+            <b className="font-bold text-deep-violet">{fmtNum(verified)} verified</b>,{" "}
+            <b className="font-bold text-deep-violet">{fmtNum(connected)} connected</b>
             {" — "}
             {fmtNum(data?.reviews_total ?? 0)} reviews and {fmtNum(data?.posts_total ?? 0)} posts indexed.{" "}
             {isHealthy ? (
@@ -707,9 +796,9 @@ export default function AdminOverviewPage() {
           <h2 id="content-heading" className="text-[11px] font-bold uppercase tracking-[0.16em] text-ink/40">
             Content engine
           </h2>
-          <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-4">
+          <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-3">
             <div>
-              <p className="text-[30px] font-bold tabular-nums leading-none text-ink">
+              <p className="text-[24px] font-bold tabular-nums leading-none text-ink sm:text-[30px]">
                 <HeroNumeral value={data?.reviews_total ?? 0} />
               </p>
               <p className="mt-1 text-[11px] font-semibold text-ink/60">reviews indexed</p>
@@ -718,7 +807,7 @@ export default function AdminOverviewPage() {
               </p>
             </div>
             <div>
-              <p className="text-[30px] font-bold tabular-nums leading-none text-ink">
+              <p className="text-[24px] font-bold tabular-nums leading-none text-ink sm:text-[30px]">
                 <HeroNumeral value={data?.posts_total ?? 0} />
               </p>
               <p className="mt-1 text-[11px] font-semibold text-ink/60">posts created</p>
@@ -727,22 +816,41 @@ export default function AdminOverviewPage() {
               </p>
             </div>
             <div>
-              <p className="text-[30px] font-bold tabular-nums leading-none text-ink">
+              <p className="text-[24px] font-bold tabular-nums leading-none text-ink sm:text-[30px]">
                 <HeroNumeral value={data?.databanks_total ?? 0} />
               </p>
               <p className="mt-1 text-[11px] font-semibold text-ink/60">databanks</p>
               <p className="mt-0.5 text-[11px] tabular-nums text-ink/40">
-                {fmtNum(data?.documents_total)} docs ·{" "}
-                {docsPerBank >= 10 ? docsPerBank.toFixed(0) : docsPerBank.toFixed(1)}/bank
+                {(data?.documents_total ?? 0) > 0
+                  ? `${fmtNum(data?.documents_total)} docs · ${docsPerBank >= 10 ? docsPerBank.toFixed(0) : docsPerBank.toFixed(1)}/bank`
+                  : "No documents yet"}
               </p>
             </div>
             <div>
-              <p className="text-[30px] font-bold tabular-nums leading-none text-ink">
+              <p className="text-[24px] font-bold tabular-nums leading-none text-ink sm:text-[30px]">
                 <HeroNumeral value={data?.outbox_pending ?? 0} />
               </p>
               <p className="mt-1 text-[11px] font-semibold text-ink/60">queued to send</p>
               <p className="mt-0.5 text-[11px] tabular-nums text-ink/40">
                 {problems > 0 ? `${problems} failed` : "nothing failing"}
+              </p>
+            </div>
+            <div>
+              <p className="text-[24px] font-bold tabular-nums leading-none text-ink sm:text-[30px]">
+                <HeroNumeral value={replyEntries.reduce((n, [, v]) => n + v, 0)} />
+              </p>
+              <p className="mt-1 text-[11px] font-semibold text-ink/60">review replies</p>
+              <p className="mt-0.5 truncate text-[11px] tabular-nums text-ink/40" title={replyEntries.map(([s, n]) => `${s}: ${n}`).join(", ")}>
+                {replyEntries.length ? replyEntries.slice(0, 2).map(([s, n]) => `${n} ${s}`).join(" · ") : "none yet"}
+              </p>
+            </div>
+            <div>
+              <p className="text-[24px] font-bold tabular-nums leading-none text-ink sm:text-[30px]">
+                <HeroNumeral value={mediaEntries.reduce((n, [, v]) => n + v, 0)} />
+              </p>
+              <p className="mt-1 text-[11px] font-semibold text-ink/60">media items</p>
+              <p className="mt-0.5 truncate text-[11px] tabular-nums text-ink/40" title={mediaEntries.map(([s, n]) => `${s}: ${n}`).join(", ")}>
+                {mediaEntries.length ? mediaEntries.slice(0, 2).map(([s, n]) => `${n} ${s}`).join(" · ") : "none yet"}
               </p>
             </div>
           </div>
@@ -818,6 +926,12 @@ export default function AdminOverviewPage() {
                 {problems > 0 ? `${fmtNum(problems)} — act now` : "none — clear"}
               </dd>
             </div>
+            <div className="flex items-baseline justify-between gap-2 border-b border-ink/[0.06] pb-3">
+              <dt className="text-[12px] font-medium text-ink/55">Service health</dt>
+              <dd className={`text-right text-[13px] font-bold capitalize ${health && health.status !== "ok" ? "text-red-600" : "text-emerald-600"}`}>
+                {health?.status ?? "—"}
+              </dd>
+            </div>
             <div className="flex items-baseline justify-between gap-2">
               <dt className="text-[12px] font-medium text-ink/55">Listing sync</dt>
               <dd className="text-right text-[13px] font-bold text-ink" title={fmtDate(data?.last_synced_at ?? null)}>
@@ -825,18 +939,36 @@ export default function AdminOverviewPage() {
               </dd>
             </div>
           </dl>
+          <button
+            type="button"
+            onClick={() => void runProbe()}
+            disabled={probing}
+            className="mt-3 w-full rounded-[2px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-3 py-2 text-[11px] font-bold text-ink/70 transition hover:border-deep-violet hover:text-deep-violet disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-deep-violet"
+          >
+            {probing ? "Checking providers…" : "Run live AI check"}
+          </button>
+          {probeRan && health && (
+            <p className="mt-1.5 text-[10.5px] leading-relaxed text-ink/45">
+              {health.services
+                .filter((s) => s.kind === "llm")
+                .map((s) => `${s.name}: ${s.ok ? "ok" : s.detail}`)
+                .join(" · ") || "No AI providers configured."}
+            </p>
+          )}
           <p className="mt-3 rounded-[2px] bg-ink/[0.03] px-3 py-2.5 text-[11px] leading-relaxed text-ink/55 ring-1 ring-ink/[0.05]">
             {problems > 0 ? (
               <>Failures are losing tenant value every hour — open the logs, oldest first.</>
             ) : (data?.outbox_pending ?? 0) >= 25 ? (
               <>Queue is filling faster than it drains — check worker throughput before it becomes failures.</>
+            ) : serviceDown || serviceDegraded ? (
+              <>A service is unhealthy — check the red panel above before acting on tenant data.</>
             ) : (
-              <>All quiet. The next thing to watch is the 7-day sign-up line in the funnel above.</>
+              <>All quiet. The tenant funnel above shows who still needs a nudge.</>
             )}
           </p>
           <Link
             href="/logs"
-            className="mt-3 inline-flex w-full items-center justify-center rounded-[2px] border border-ink/[0.08] bg-[var(--ui-surface)]px-3 py-2 text-[12px] font-semibold text-ink/70 transition hover:bg-ink/[0.02] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-deep-violet"
+            className="mt-3 inline-flex w-full items-center justify-center rounded-[2px] border border-ink/[0.08] bg-[var(--ui-surface)] px-3 py-2 text-[12px] font-semibold text-ink/70 transition hover:bg-ink/[0.02] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-deep-violet"
           >
             Open logs →
           </Link>
@@ -845,7 +977,7 @@ export default function AdminOverviewPage() {
 
       {/* footer */}
       <p className="pb-2 text-center text-[11px] text-ink/30">
-        All counts live from PostgreSQL · No caching · Live card polls every 15s · Read-only admin.
+        All counts live from PostgreSQL · No caching · Live metrics poll every 15s while this tab is visible.
       </p>
     </div>
   );

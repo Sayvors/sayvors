@@ -26,6 +26,7 @@ export const SECTIONS: { title: string; items: NavItem[] }[] = [
       { href: "/overview", label: "Overview", desc: "Funnel & health", icon: "overview" },
       { href: "/search", label: "Search", desc: "Tenants, models, jobs", icon: "search" },
       { href: "/tenants", label: "Tenants", desc: "Accounts & listings", icon: "tenants" },
+      { href: "/feedback", label: "Feedback", desc: "Emoji ratings & notes", icon: "overview" },
       { href: "/special", label: "Special list", desc: "Custom feature overrides", icon: "special" },
     ],
   },
