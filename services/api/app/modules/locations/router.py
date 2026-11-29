@@ -25,6 +25,7 @@ from ..users.models import User
 from . import service
 from . import bulk as bulk_service
 from .schemas import (
+    GoogleAccountOut,
     GoogleLocationMatchOut,
     LocationCategoryOut,
     LocationCreateIn,
@@ -306,6 +307,16 @@ async def create_location(
         raise HTTPException(status_code=400, detail=str(e))
     except RuntimeError as e:
         raise upstream_http_error(e, context="Google location create failed") from None
+
+
+@router.get("/google-accounts", response_model=list[GoogleAccountOut])
+async def google_accounts(
+    ctx: TenantContext = Depends(require_perm("locations.view")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Connected Business Profile accounts available to target on create."""
+    return await service.google_accounts(db, tenant_id_of(user))
 
 
 @router.get("/{listing_id}", response_model=LocationProfileOut)

@@ -756,9 +756,16 @@ def _dedupe(listing_ids: list[str]) -> list[str]:
 
 # ── Create a Google location ─────────────────────────────────────────
 
-def _source_channel_for_google(channels: list[Channel]) -> Channel | None:
+def _source_channel_for_google(
+    channels: list[Channel], account_id: str | None = None
+) -> Channel | None:
     """A connected Google channel supplies the account id and OAuth tokens."""
     with_tokens = [c for c in channels if c.access_token or c.refresh_token]
+    if account_id:
+        with_tokens = [
+            c for c in with_tokens
+            if str(c.platform_user_id or "").split("/")[-1] == account_id
+        ]
     if not with_tokens:
         return None
     active = [c for c in with_tokens if c.status == "active"]
@@ -936,6 +943,45 @@ async def _google_client(
     return client
 
 
+async def google_accounts(db: AsyncSession, user_id: str) -> list[dict]:
+    """Distinct connected Business Profile accounts for this tenant.
+
+    No Google call: accounts are already mirrored on the OAuth channels. This
+    keeps the selector cheap and lets a tenant target the right portfolio when
+    the same login manages more than one.
+    """
+    channels = list(
+        (
+            await db.execute(
+                select(Channel)
+                .where(
+                    Channel.user_id == user_id,
+                    Channel.platform == "google_reviews",
+                )
+                .order_by(Channel.created_at)
+            )
+        ).scalars().all()
+    )
+    accounts: dict[str, dict] = {}
+    for channel in channels:
+        account_id = str(channel.platform_user_id or "").split("/")[-1]
+        if not account_id:
+            continue
+        item = accounts.setdefault(account_id, {
+            "account_id": account_id,
+            "account_name": channel_meta(channel).get("account_name")
+            or "Google Business Profile",
+            "location_count": 0,
+            "active": False,
+        })
+        item["location_count"] += 1
+        item["active"] = item["active"] or channel.status == "active"
+    return sorted(
+        accounts.values(),
+        key=lambda item: (not item["active"], item["account_name"].lower()),
+    )
+
+
 async def search_google_locations(
     db: AsyncSession, user_id: str, body: dict
 ) -> list[dict]:
@@ -956,8 +1002,13 @@ async def search_google_locations(
             )
         ).scalars().all()
     )
-    source = _source_channel_for_google(channels)
+    source = _source_channel_for_google(channels, body.get("account_id"))
     if source is None:
+        if body.get("account_id"):
+            raise ValueError(
+                "The selected Google Business Profile account is not connected. "
+                "Reconnect Google or choose another account."
+            )
         raise ValueError("Connect Google Business Profile first.")
     client = await _google_client(db, source)
     payload = _search_payload(body)
@@ -1097,8 +1148,13 @@ async def create_google_location(
             )
         ).scalars().all()
     )
-    source = _source_channel_for_google(channels)
+    source = _source_channel_for_google(channels, body.get("account_id"))
     if source is None:
+        if body.get("account_id"):
+            raise ValueError(
+                "The selected Google Business Profile account is not connected. "
+                "Reconnect Google or choose another account."
+            )
         raise ValueError("Connect Google Business Profile first.")
     account_id = str(source.platform_user_id or "").split("/")[-1]
     if not account_id:

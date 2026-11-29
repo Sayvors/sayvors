@@ -630,6 +630,27 @@ async def test_create_endpoint_rate_limits_per_tenant(client, monkeypatch):
     assert "Too many location creation attempts" in resp.text
 
 
+async def test_google_accounts_lists_distinct_targets(client, db, user_id):
+    await _google_account_connection(db, user_id)
+    db.add(Channel(
+        id="ch-account-2", user_id=user_id, platform="google_reviews",
+        platform_user_id="acc-2", display_name="Second Place",
+        access_token=encrypt_token("at2"), status="active",
+        listing_key="loc-second",
+        metadata_json=json.dumps({"account_name": "Second Portfolio"}),
+    ))
+    await db.commit()
+
+    resp = client.get("/api/v1/locations/google-accounts")
+
+    assert resp.status_code == 200
+    rows = resp.json()
+    assert {row["account_id"] for row in rows} == {"acc-1", "acc-2"}
+    second = next(row for row in rows if row["account_id"] == "acc-2")
+    assert second["account_name"] == "Second Portfolio"
+    assert second["location_count"] == 1
+
+
 @pytest.mark.asyncio
 async def test_create_google_location_persists_a_native_channel(monkeypatch, db, user_id):
     await _google_account_connection(db, user_id)

@@ -43,6 +43,15 @@ calls Google:
 - The verification page remains the live Google-state refresher; the worker
   only reminds from stored state.
 
+## Account selection
+
+A connected login can expose more than one Business Profile account. Sayvors
+lists the distinct accounts from the tenant-owned Google channels at
+`GET /api/v1/locations/google-accounts` and lets the create/search request carry
+`account_id`. If no account is supplied, the previous behavior (first active
+connected account) is unchanged. The endpoint makes no Google call and is
+tenant-scoped.
+
 ## Security invariants
 
 - A connected Google channel supplies the Business Profile account and OAuth tokens; the tenant cannot select an arbitrary account.

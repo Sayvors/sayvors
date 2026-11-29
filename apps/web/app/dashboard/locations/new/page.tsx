@@ -28,6 +28,7 @@ const MAX_SERVICE_AREAS = 20;
 interface Draft {
   name: string;
   category: string;
+  accountId: string;
   hasStorefront: boolean;
   delivers: boolean;
   street: string;
@@ -45,6 +46,7 @@ interface Draft {
 const EMPTY_DRAFT: Draft = {
   name: "",
   category: "",
+  accountId: "",
   hasStorefront: true,
   delivers: false,
   street: "",
@@ -74,6 +76,13 @@ interface CreatedLocation {
   address: string | null;
   status: string;
   created: boolean;
+}
+
+interface GoogleAccount {
+  account_id: string;
+  account_name: string;
+  location_count: number;
+  active: boolean;
 }
 
 function loadDraft(): Draft {
@@ -149,6 +158,7 @@ export default function NewLocationPage() {
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [created, setCreated] = useState<CreatedLocation | null>(null);
+  const [accounts, setAccounts] = useState<GoogleAccount[]>([]);
   const requestIdRef = useRef("");
 
   useEffect(() => {
@@ -188,6 +198,27 @@ export default function NewLocationPage() {
       })
       .catch(() => {
         if (!cancelled) setConnection("no");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    apiFetch("/api/v1/locations/google-accounts")
+      .then((rows) => {
+        if (cancelled || !Array.isArray(rows)) return;
+        const next = rows as GoogleAccount[];
+        setAccounts(next);
+        setDraft((current) =>
+          current.accountId || next.length === 0
+            ? current
+            : { ...current, accountId: next[0].account_id },
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setAccounts([]);
       });
     return () => {
       cancelled = true;
@@ -325,6 +356,7 @@ export default function NewLocationPage() {
   const basePayload = () => ({
     name: draft.name.trim(),
     category: draft.category.trim(),
+    account_id: draft.accountId || null,
     has_storefront: draft.hasStorefront,
     street: draft.hasStorefront ? draft.street.trim() : null,
     city: draft.hasStorefront ? draft.city.trim() : null,
@@ -560,6 +592,26 @@ export default function NewLocationPage() {
 
             {step === 0 && (
               <div className="space-y-5">
+                {accounts.length > 1 && (
+                  <Field
+                    label="Google Business Profile account"
+                    hint="Choose which connected portfolio this new location belongs to."
+                  >
+                    <select
+                      value={draft.accountId}
+                      onChange={(event) => update({ accountId: event.target.value })}
+                      className="input-field"
+                    >
+                      {accounts.map((account) => (
+                        <option key={account.account_id} value={account.account_id}>
+                          {account.account_name}
+                          {account.active ? "" : " (inactive)"}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                )}
+
                 <div className="relative">
                   <Field
                     label="Business name"
