@@ -92,16 +92,47 @@ def listing_id_of(channel: Channel) -> str:
     )
 
 
-def channel_is_verified(channel: Channel) -> bool:
-    """Whether this is a published Google listing rather than a draft.
+def channel_has_published_listing(channel: Channel) -> bool:
+    """Whether Google has published this listing (Place ID / Maps URL).
 
-    Google assigns a Place ID / Maps URL once a listing is live. A newly
-    created location awaiting verification has a location id but neither.
-    Both are already stored on the channel at connect/sync time, so this
-    check adds no Google API call to the locations page.
+    This is only a fallback for older imports that predate verification
+    records. It is not the authoritative verification state: Google can
+    consider a location verified before those metadata fields are synced, and
+    a fresh verification can leave them empty. ``verified_channel_ids`` is the
+    source the verification page uses.
     """
     meta = channel_meta(channel)
     return bool(meta.get("place_id") or meta.get("maps_url"))
+
+
+async def verification_states(
+    db: AsyncSession, channel_ids: list[str]
+) -> dict[str, bool]:
+    """Channel id -> verified, from the mirrored verification record.
+
+    The verification page refreshes this record from Google's live
+    VoiceOfMerchantState. The locations list must use the same source, or a
+    location can show "Verified" on one page and "Unverified" on the other.
+    Channels with no record at all return no entry, so callers can fall back to
+    the published-listing check for older imports.
+    """
+    if not channel_ids:
+        return {}
+    from ..channels.models import VerificationRecord
+
+    rows = await db.execute(
+        select(
+            VerificationRecord.channel_id,
+            VerificationRecord.status,
+            VerificationRecord.verified_at,
+        ).where(VerificationRecord.channel_id.in_(channel_ids))
+    )
+    return {
+        channel_id: (
+            str(status or "").lower() == "verified" or verified_at is not None
+        )
+        for channel_id, status, verified_at in rows.all()
+    }
 
 
 def is_native_google(
@@ -249,6 +280,9 @@ async def get_profile(
     channel = await channel_for_listing(
         db, user_id, listing_id, statuses=("active", "expired")
     )
+    verified = await verification_states(
+        db, [channel.id] if channel is not None else []
+    )
     meta = channel_meta(channel) if channel is not None else {}
     stored_skipped = meta.get("google_failed") or meta.get("google_skipped")
     # Per-section edit lifecycle from Google (PENDING / REJECTED / ACCEPTED) and
@@ -342,7 +376,9 @@ async def get_profile(
             "website": meta.get("website"),
             "maps_url": meta.get("maps_url"),
             "status": _status_of(channel),
-            "is_verified": channel_is_verified(channel),
+            "is_verified": verified.get(
+                channel.id, channel_has_published_listing(channel)
+            ),
             # Google's own description fills the gap until the merchant
             # saves a local override, which always wins.
             "description": profile.description

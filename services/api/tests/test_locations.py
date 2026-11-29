@@ -1,6 +1,7 @@
 """Locations profile CRUD (no network â€” Google push is monkeypatched)."""
 import json
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -96,6 +97,54 @@ async def test_unpublished_google_location_is_unverified(client, db, user_id):
     profile = client.get("/api/v1/locations/loc-existing")
     assert profile.status_code == 200, profile.text
     assert profile.json()["is_verified"] is False
+
+
+@pytest.mark.asyncio
+async def test_verification_record_marks_location_verified(client, db, user_id):
+    """A verified Google record wins even when no Place ID was synced yet."""
+    await _google_account_connection(db, user_id)
+    db.add(VerificationRecord(
+        channel_id="ch-account",
+        status="verified",
+        verified_at=datetime.now(timezone.utc),
+    ))
+    await db.commit()
+
+    listed = client.get("/api/v1/locations")
+    assert listed.status_code == 200, listed.text
+    row = next(r for r in listed.json() if r["listing_id"] == "loc-existing")
+    assert row["is_verified"] is True
+
+    profile = client.get("/api/v1/locations/loc-existing")
+    assert profile.status_code == 200, profile.text
+    assert profile.json()["is_verified"] is True
+
+
+@pytest.mark.asyncio
+async def test_failed_verification_record_stays_unverified(client, db, user_id):
+    await _google_account_connection(db, user_id)
+    db.add(VerificationRecord(channel_id="ch-account", status="failed"))
+    await db.commit()
+
+    listed = client.get("/api/v1/locations")
+    assert listed.status_code == 200, listed.text
+    row = next(r for r in listed.json() if r["listing_id"] == "loc-existing")
+    assert row["is_verified"] is False
+
+
+@pytest.mark.asyncio
+async def test_failed_verification_record_beats_published_listing(
+    client, db, user_id
+):
+    """A record exists, so it wins over the older Place ID / Maps URL fallback."""
+    await _connection(db, user_id)
+    db.add(VerificationRecord(channel_id="ch-loc-1", status="failed"))
+    await db.commit()
+
+    listed = client.get("/api/v1/locations")
+    assert listed.status_code == 200, listed.text
+    row = next(r for r in listed.json() if r["listing_id"] == "loc-1")
+    assert row["is_verified"] is False
 
 
 @pytest.mark.asyncio

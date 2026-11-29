@@ -65,6 +65,19 @@ Sayvors supports the five methods Google exposes to merchants: `ADDRESS`
   no-method states instead of showing one misleading message.
 - Postcard options include Google's expected delivery window in the UI.
 
+## Verification status alignment
+
+The Verification page and the Locations page read the same source of truth:
+the mirrored `channel_verifications` row. A row with `status = verified` or a
+non-null `verified_at` marks the location verified. The Places ID / Maps URL is
+only a fallback for older imports that predate verification records; when a
+record exists, the record wins even if Google has since failed a re-check.
+
+The list endpoint fetches the records for the page in one bounded query and
+makes no Google call. The profile endpoint does the same for one channel. When
+verification completes in the SPA, it invalidates the Locations query so a
+cached row cannot stay “Unverified.”
+
 ## Account selection
 
 A connected login can expose more than one Business Profile account. Sayvors

@@ -221,6 +221,11 @@ function VerificationPageContent() {
           ? vf.verifiedOk
           : vf.sentPin,
       );
+      if (next.status === "verified") {
+        // The Locations page reads the mirrored verification record; refresh
+        // its cached list so it cannot show "Unverified" after this success.
+        void queryClient.invalidateQueries({ queryKey: ["locations"] });
+      }
     },
     onError: (error) => {
       setMessage(error instanceof Error ? error.message : vf.startFail);
@@ -237,6 +242,9 @@ function VerificationPageContent() {
       queryClient.setQueryData(verificationKey, next);
       setPin("");
       setMessage(next.status === "verified" ? vf.pinOk : vf.pinReview);
+      if (next.status === "verified") {
+        void queryClient.invalidateQueries({ queryKey: ["locations"] });
+      }
     },
     onError: (error) => {
       setMessage(error instanceof Error ? error.message : vf.pinFail);

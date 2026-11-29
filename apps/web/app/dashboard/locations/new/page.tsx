@@ -514,8 +514,9 @@ export default function NewLocationPage() {
     : "/dashboard/locations";
 
   return (
-    <div className="mx-auto w-full max-w-6xl p-3 sm:p-6">
-      <div className="grid gap-5 lg:grid-cols-[250px_minmax(0,1fr)]">
+    <div className="h-full overflow-y-auto">
+      <div className="mx-auto w-full max-w-6xl p-3 sm:p-6">
+        <div className="grid gap-5 lg:grid-cols-[250px_minmax(0,1fr)]">
         <aside className="lg:sticky lg:top-6 lg:self-start">
           <Link
             href="/dashboard/locations"
@@ -1216,6 +1217,7 @@ export default function NewLocationPage() {
             )}
           </div>
         </main>
+      </div>
       </div>
     </div>
   );
