@@ -3,7 +3,9 @@
 import Link from "next/link";
 
 import { useTour } from "@/components/tour/TourProvider";
+import { setChatOpen } from "@/lib/chat-store";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import { PAGE_GUIDES, pageGuideCopy } from "@/lib/page-guides";
 
 interface QuickAction {
   title: string;
@@ -28,6 +30,13 @@ interface Copy {
   quickTitle: string;
   quick: QuickAction[];
   guides: Guide[];
+  pagesTitle: string;
+  pagesSubtitle: string;
+  openPage: string;
+  askTitle: string;
+  askBody: string;
+  askExamples: string[];
+  askButton: string;
   stillTitle: string;
   stillBody: string;
 }
@@ -37,7 +46,7 @@ const COPY: Record<"en" | "ar", Copy> = {
     title: "Help & guides",
     subtitle:
       "Short answers for the places people get stuck. For anything else, ask Sayvors in the header.",
-    tour: "Take the tour",
+    tour: "Take the full tour",
     quickTitle: "Quick actions",
     quick: [
       {
@@ -126,6 +135,21 @@ const COPY: Record<"en" | "ar", Copy> = {
         cta: "Open Billing",
       },
     ],
+    pagesTitle: "Page-by-page guide",
+    pagesSubtitle:
+      "What each page is for and where to go next. Every dashboard page also shows a short guide bar at the top.",
+    openPage: "Open page",
+    askTitle: "Ask Sayvors",
+    askBody:
+      "Ask Sayvors is the assistant in the top bar. It answers from your live reviews, locations, posts, analytics, and billing data — and can explain what a page or setting does.",
+    askExamples: [
+      "Why does this location show Unverified?",
+      "Which reviews still need a reply?",
+      "How many reviews did we get this month?",
+      "What changed in my leads this week?",
+      "How do Google verification methods work?",
+    ],
+    askButton: "Ask Sayvors now",
     stillTitle: "Still stuck?",
     stillBody:
       "Ask Sayvors in the top bar, or replay the guided tour. The tour points at the same pages and controls.",
@@ -134,7 +158,7 @@ const COPY: Record<"en" | "ar", Copy> = {
     title: "المساعدة والأدلة",
     subtitle:
       "إجابات قصيرة للمواضع التي يتعثر فيها المستخدمون. لأي شيء آخر، اسأل Sayvors من الشريط العلوي.",
-    tour: "ابدأ الجولة",
+    tour: "ابدأ الجولة الكاملة",
     quickTitle: "إجراءات سريعة",
     quick: [
       {
@@ -223,6 +247,21 @@ const COPY: Record<"en" | "ar", Copy> = {
         cta: "فتح الفوترة",
       },
     ],
+    pagesTitle: "دليل الصفحات",
+    pagesSubtitle:
+      "ما الغرض من كل صفحة وأين تذهب بعدها. لكل صفحة في لوحة التحكم شريط دليل قصير في الأعلى.",
+    openPage: "فتح الصفحة",
+    askTitle: "اسأل Sayvors",
+    askBody:
+      "Sayvors هو المساعد في الشريط العلوي. يجيب من بياناتك الحية: التقييمات والمواقع والمنشورات والتحليلات والفوترة — ويشرح وظيفة أي صفحة أو إعداد.",
+    askExamples: [
+      "لماذا يظهر هذا الموقع غير متحقق؟",
+      "أي التقييمات ما تزال تحتاج رداً؟",
+      "كم تقييماً استلمنا هذا الشهر؟",
+      "ماذا تغيّر في العملاء المحتملين هذا الأسبوع؟",
+      "كيف تعمل طرق التحقق من Google؟",
+    ],
+    askButton: "اسأل Sayvors الآن",
     stillTitle: "ما زلت متعثراً؟",
     stillBody:
       "اسأل Sayvors من الشريط العلوي، أو أعد الجولة الإرشادية. تشير الجولة إلى الصفحات والأدوات نفسها.",
@@ -317,6 +356,69 @@ export default function HelpPage() {
               </article>
             ))}
           </div>
+        </section>
+
+        <section id="pages" className="scroll-mt-24 space-y-3">
+          <div>
+            <h2 className="text-[16px] font-bold text-ink">
+              {copy.pagesTitle}
+            </h2>
+            <p className="mt-1 max-w-2xl text-[12px] leading-relaxed text-ink/55">
+              {copy.pagesSubtitle}
+            </p>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {PAGE_GUIDES.map((entry) => {
+              const guide = pageGuideCopy(entry, locale);
+              return (
+                <article
+                  key={entry.anchor}
+                  id={entry.anchor}
+                  className="scroll-mt-24 rounded-[8px] border border-ink/[0.08] bg-white p-3 shadow-sm"
+                >
+                  <h3 className="text-[12.5px] font-bold text-ink">
+                    {guide.title}
+                  </h3>
+                  <p className="mt-0.5 text-[11.5px] leading-relaxed text-ink/50">
+                    {guide.body}
+                  </p>
+                  <Link
+                    href={entry.path}
+                    className={`mt-2 inline-flex text-[11px] font-bold text-deep-violet underline underline-offset-2 ${FOCUS_RING}`}
+                  >
+                    {copy.openPage} →
+                  </Link>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+
+        <section
+          id="ask"
+          className="scroll-mt-24 rounded-[8px] border border-ink/[0.08] bg-white p-4 shadow-sm"
+        >
+          <h2 className="text-[14px] font-bold text-ink">{copy.askTitle}</h2>
+          <p className="mt-1 max-w-2xl text-[12px] leading-relaxed text-ink/55">
+            {copy.askBody}
+          </p>
+          <ul className="mt-3 grid gap-1.5 sm:grid-cols-2">
+            {copy.askExamples.map((example) => (
+              <li
+                key={example}
+                className="rounded-[6px] bg-ink/[0.03] px-2.5 py-1.5 text-[11.5px] leading-relaxed text-ink/60 dark:bg-fog/[0.04] dark:text-fog/60"
+              >
+                “{example}”
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            onClick={() => setChatOpen(true)}
+            className={`mt-3 rounded-[8px] bg-deep-violet px-4 py-2 text-[11.5px] font-bold text-white shadow-sm transition hover:bg-deep-violet/90 ${FOCUS_RING}`}
+          >
+            {copy.askButton}
+          </button>
         </section>
 
         <section className="rounded-[8px] border border-ink/[0.08] bg-white p-4 shadow-sm">

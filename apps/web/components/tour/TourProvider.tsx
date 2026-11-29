@@ -12,7 +12,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { TOUR_STEPS } from "@/lib/tour/steps";
+import { GETTING_STARTED_TOUR, pageTourFor, type TourStep } from "@/lib/tour/steps";
 import { closeNavDrawer, openNavDrawer, targetsNav } from "@/lib/tour/nav-drawer";
 
 const STORAGE_KEY = "sayvors.tour";
@@ -20,11 +20,19 @@ const STORAGE_KEY = "sayvors.tour";
 type TourPhase = "idle" | "welcome" | "active";
 
 interface TourContextValue {
-  /** Start the guided tour from the first step (skips the welcome modal). */
+  /** Start the getting-started tour from the first step. */
   startTour: () => void;
+  /** Start the tour for the page currently on screen, if one exists. */
+  startPageTour: () => void;
+  /** Whether the current page has its own tour. */
+  hasPageTour: boolean;
 }
 
-const TourContext = createContext<TourContextValue>({ startTour: () => {} });
+const TourContext = createContext<TourContextValue>({
+  startTour: () => {},
+  startPageTour: () => {},
+  hasPageTour: false,
+});
 
 export function useTour() {
   return useContext(TourContext);
@@ -36,6 +44,7 @@ export default function TourProvider({ children }: { children: React.ReactNode }
   const [phase, setPhase] = useState<TourPhase>("idle");
   const driverRef = useRef<Driver | null>(null);
   const stepRef = useRef(0);
+  const stepsRef = useRef<TourStep[]>(GETTING_STARTED_TOUR);
   const timersRef = useRef<number[]>([]);
   const pathnameRef = useRef(pathname);
   pathnameRef.current = pathname;
@@ -134,12 +143,13 @@ export default function TourProvider({ children }: { children: React.ReactNode }
 
   const showStep = useCallback(
     (index: number) => {
-      if (index >= TOUR_STEPS.length) {
+      const steps = stepsRef.current;
+      if (index >= steps.length) {
         endTour("done");
         return;
       }
       stepRef.current = index;
-      const step = TOUR_STEPS[index];
+      const step = steps[index];
       const go = async () => {
         if (step.route !== pathnameRef.current) {
           router.push(step.route);
@@ -168,7 +178,7 @@ export default function TourProvider({ children }: { children: React.ReactNode }
               // Leaving a nav step: shut the drawer so it does not sit over
               // the next step's content.
               if (navStep) closeNavDrawer();
-              if (stepRef.current + 1 >= TOUR_STEPS.length) endTour("done");
+              if (stepRef.current + 1 >= stepsRef.current.length) endTour("done");
               else showStepRef.current(stepRef.current + 1);
             },
             onPrevClick: () => endTour("skipped"),
@@ -177,7 +187,7 @@ export default function TourProvider({ children }: { children: React.ReactNode }
         driverRef.current.highlight({
           ...(el ? { element: el } : {}),
           popover: {
-            title: `${index + 1}/${TOUR_STEPS.length} · ${step.title}`,
+            title: `${index + 1}/${steps.length} · ${step.title}`,
             description: step.body,
             // NOTE: driver.js `highlight()` forces showButtons: [] — the
             // global config is ignored on this path, so repeat it here.
@@ -191,18 +201,35 @@ export default function TourProvider({ children }: { children: React.ReactNode }
   );
   showStepRef.current = showStep;
 
-  const startTour = useCallback(() => {
-    clearTimers();
-    try {
-      if (driverRef.current?.isActive()) driverRef.current.destroy();
-    } catch {
-      /* already gone */
-    }
-    driverRef.current = null;
-    setPhase("active");
-    // Let the welcome modal unmount before spotlighting.
-    later(() => showStepRef.current(0), 60);
-  }, [clearTimers, later]);
+  const startTourSteps = useCallback(
+    (steps: TourStep[]) => {
+      clearTimers();
+      try {
+        if (driverRef.current?.isActive()) driverRef.current.destroy();
+      } catch {
+        /* already gone */
+      }
+      driverRef.current = null;
+      stepsRef.current = steps;
+      setPhase("active");
+      // Let the welcome modal unmount before spotlighting.
+      later(() => showStepRef.current(0), 60);
+    },
+    [clearTimers, later],
+  );
+
+  const startTour = useCallback(
+    () => startTourSteps(GETTING_STARTED_TOUR),
+    [startTourSteps],
+  );
+
+  const pageTour = pageTourFor(pathname);
+  const hasPageTour = Boolean(pageTour);
+
+  const startPageTour = useCallback(() => {
+    const steps = pageTourFor(pathnameRef.current);
+    if (steps) startTourSteps(steps);
+  }, [startTourSteps]);
 
   /* First visit: offer the tour once. Defer the state change to a tracked
      timer so the effect does not synchronously cascade a render. */
@@ -232,7 +259,7 @@ export default function TourProvider({ children }: { children: React.ReactNode }
   const skip = () => endTour("skipped");
 
   return (
-    <TourContext.Provider value={{ startTour }}>
+    <TourContext.Provider value={{ startTour, startPageTour, hasPageTour }}>
       {children}
 
       {/* Welcome (first visit) */}
@@ -258,7 +285,7 @@ export default function TourProvider({ children }: { children: React.ReactNode }
             </div>
             <h2 className="mt-3 text-[17px] font-bold text-ink dark:text-fog">Welcome to Sayvors 👋</h2>
             <p className="mt-1.5 text-[13px] leading-relaxed text-ink/55 dark:text-fog/55">
-              Take a 1-minute tour: connect your Google location, sync reviews,
+              Take a 1-minute tour: connect Google, create or verify a location,
               and see where AI replies wait for your approval.
             </p>
             <div className="mt-5 flex items-center justify-center gap-2">
