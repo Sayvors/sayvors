@@ -6,6 +6,12 @@ import { useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@/lib/query-keys";
 import { apiFetch } from "@/lib/api-rag";
+import {
+  buildVerificationRequest,
+  supportedVerificationOptions,
+  verificationContactReady,
+  verificationLanguage,
+} from "@/lib/verification-request";
 import { GBP_DASHBOARD_URL } from "@/lib/google-links";
 import LogoLoader from "@/components/LogoLoader";
 import GoogleBusinessLogo from "@/components/channels/GoogleBusinessLogo";
@@ -73,6 +79,7 @@ type Verification = {
   verifications: VerificationItem[];
   provider_name: string | null;
   provider_error: string | null;
+  provider_error_code?: string | null;
 };
 
 function optionTarget(option: VerificationOption): string {
@@ -116,8 +123,13 @@ function VerificationPageContent() {
   const [message, setMessage] = useState<string | null>(null);
   const { t, locale } = useI18n();
   const vf: VerificationDict = t.verification;
+  const language = verificationLanguage(locale);
   const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
+  const verificationKey = useMemo(
+    () => [...queryKeys.verification.detail(selectedId), language],
+    [selectedId, language],
+  );
 
   const channelsQuery = useQuery({
     queryKey: queryKeys.verification.channels(),
@@ -139,12 +151,23 @@ function VerificationPageContent() {
   }, [channels, requestedChannel, selectedId]);
 
   const verificationQuery = useQuery({
-    queryKey: queryKeys.verification.detail(selectedId),
-    queryFn: () => apiFetch(`/api/v1/channels/${selectedId}/verification`),
+    queryKey: verificationKey,
+    queryFn: () =>
+      apiFetch(
+        `/api/v1/channels/${selectedId}/verification?language=${language}`,
+      ),
     enabled: !!selectedId,
   });
   const verification = (verificationQuery.data ?? null) as Verification | null;
-  const options = useMemo(() => verification?.options ?? [], [verification?.options]);
+  const options = useMemo(
+    () => supportedVerificationOptions(verification?.options ?? []),
+    [verification?.options],
+  );
+  const providerError = verification?.provider_error_code
+    ? ((vf.errors as Record<string, string> | undefined)?.[
+        verification.provider_error_code
+      ] ?? verification.provider_error)
+    : verification?.provider_error;
 
   useEffect(() => {
     setActiveMethod(null);
@@ -164,41 +187,34 @@ function VerificationPageContent() {
   const selectedOption = options.find((option) => option.verificationMethod === activeMethod);
   const verified = verification?.status === "verified";
   const pending = verification?.status === "pending" && !!verification?.provider_name;
-  const contactReady =
-    activeMethod === "AUTO" ||
-    (activeMethod === "ADDRESS" && mailerContact.trim().length > 0) ||
-    ((activeMethod === "SMS" || activeMethod === "PHONE_CALL") &&
-      Boolean(phoneNumber.trim() || selectedOption?.phoneNumber)) ||
-    (activeMethod === "EMAIL" &&
-      Boolean(
-        emailAddress.trim() ||
-          (selectedOption?.emailData?.user && selectedOption?.emailData?.domain),
-      ));
+  const contactReady = verificationContactReady(activeMethod, {
+    phoneNumber,
+    emailAddress,
+    mailerContact,
+    option: selectedOption,
+  });
 
   const refresh = useCallback(async () => {
-    await queryClient.invalidateQueries({ queryKey: queryKeys.verification.detail(selectedId) });
-  }, [queryClient, selectedId]);
+    await queryClient.invalidateQueries({ queryKey: verificationKey });
+  }, [queryClient, verificationKey]);
 
   const requestVerification = useMutation({
     mutationFn: async () => {
       if (!activeMethod) throw new Error(vf.chooseMethodFirst);
-      const body: Record<string, string> = { method: activeMethod, language_code: "en" };
-      if (activeMethod === "SMS" || activeMethod === "PHONE_CALL") {
-        body.phone_number = phoneNumber.trim() || selectedOption?.phoneNumber || "";
-      }
-      if (activeMethod === "EMAIL") {
-        body.email_address = emailAddress.trim();
-      }
-      if (activeMethod === "ADDRESS") {
-        body.mailer_contact = mailerContact.trim();
-      }
+      const body = buildVerificationRequest(activeMethod, {
+        locale,
+        phoneNumber,
+        emailAddress,
+        mailerContact,
+        option: selectedOption,
+      });
       return (await apiFetch(`/api/v1/channels/${selectedId}/verification`, {
         method: "POST",
         body: JSON.stringify(body),
       })) as Verification;
     },
     onSuccess: (next) => {
-      queryClient.setQueryData(queryKeys.verification.detail(selectedId), next);
+      queryClient.setQueryData(verificationKey, next);
       setPin("");
       setMessage(
         next.status === "verified"
@@ -218,7 +234,7 @@ function VerificationPageContent() {
         body: JSON.stringify({ pin: pin.trim() }),
       })) as Verification,
     onSuccess: (next) => {
-      queryClient.setQueryData(queryKeys.verification.detail(selectedId), next);
+      queryClient.setQueryData(verificationKey, next);
       setPin("");
       setMessage(next.status === "verified" ? vf.pinOk : vf.pinReview);
     },
@@ -367,9 +383,9 @@ function VerificationPageContent() {
                     : vf.loadStatusFail}
                 </p>
               )}
-              {verification?.provider_error && (
+              {providerError && options.length > 0 && (
                 <p className="mt-4 rounded-[8px] bg-amber-50 px-3 py-2 text-[12px] text-amber-800">
-                  {verification.provider_error}
+                  {providerError}
                 </p>
               )}
 
@@ -471,7 +487,7 @@ function VerificationPageContent() {
               <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-5 sm:p-6">
                 <h2 className="text-[16px] font-bold text-ink">{vf.needGbpTitle}</h2>
                 <p className="mt-2 max-w-2xl text-[12.5px] leading-relaxed text-ink/55">
-                  {vf.needGbpBody}
+                  {providerError ?? vf.needGbpBody}
                 </p>
                 <a
                   href={GBP_DASHBOARD_URL}
@@ -521,6 +537,15 @@ function VerificationPageContent() {
                     />
                   ) : null}
                 </div>
+
+                {activeMethod === "ADDRESS" &&
+                selectedOption?.addressData?.expectedDeliveryDaysRegion ? (
+                  <p className="mt-3 text-[11px] leading-relaxed text-ink/45">
+                    {fill(vf.postcardEta, {
+                      days: selectedOption.addressData.expectedDeliveryDaysRegion,
+                    })}
+                  </p>
+                ) : null}
 
                 <button
                   type="button"

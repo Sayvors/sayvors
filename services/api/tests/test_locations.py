@@ -4,15 +4,28 @@ import sys
 from pathlib import Path
 
 import pytest
+from sqlalchemy import select
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from app.modules.channels.google_reviews import GoogleReviewsError
-from app.modules.channels.models import Channel
+from app.modules.channels.models import Channel, VerificationRecord
 from app.modules.channels.service import encrypt_token
 from app.modules.locations import service as locations
+
+
+@pytest.fixture(autouse=True)
+async def _clear_location_create_rate_limit(user_id):
+    """Rate-limit keys outlive tests; isolate them like the DB does."""
+    try:
+        from app.modules.redis.client import get_redis
+
+        redis = await get_redis()
+        await redis.delete(f"loc:create:{user_id}")
+    except Exception:
+        pass
 
 
 async def _google_account_connection(db, user_id):
@@ -574,6 +587,71 @@ async def test_search_google_locations_maps_matches(monkeypatch, db, user_id):
 
 
 @pytest.mark.asyncio
+async def test_location_create_config_errors_are_safe(monkeypatch):
+    from app.config import settings
+    from app.modules.locations import router as locations_router
+
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_ID", "")
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_SECRET", "")
+    monkeypatch.setattr(settings, "ENVIRONMENT", "production")
+    assert locations_router._google_create_config_error() == (
+        "Location creation is temporarily unavailable. Try again shortly."
+    )
+
+    monkeypatch.setattr(settings, "ENVIRONMENT", "development")
+    assert locations_router._google_create_config_error() == (
+        "Google API secrets not found (temporary)."
+    )
+
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_ID", "client")
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_SECRET", "secret")
+    assert locations_router._google_create_config_error() is None
+
+
+async def test_create_endpoint_rate_limits_per_tenant(client, monkeypatch):
+    from app.config import settings
+    from app.modules.locations import router as locations_router
+
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_ID", "client")
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_SECRET", "secret")
+
+    async def denied(*_args, **_kwargs):
+        return False
+
+    monkeypatch.setattr(locations_router, "rate_limit", denied)
+
+    resp = client.post("/api/v1/locations", json={
+        "name": "New Place", "category": "Software company",
+        "street": "1 Test Road", "city": "Riyadh", "country": "SA",
+        "phone": "+966500000000",
+    })
+
+    assert resp.status_code == 429
+    assert "Too many location creation attempts" in resp.text
+
+
+async def test_google_accounts_lists_distinct_targets(client, db, user_id):
+    await _google_account_connection(db, user_id)
+    db.add(Channel(
+        id="ch-account-2", user_id=user_id, platform="google_reviews",
+        platform_user_id="acc-2", display_name="Second Place",
+        access_token=encrypt_token("at2"), status="active",
+        listing_key="loc-second",
+        metadata_json=json.dumps({"account_name": "Second Portfolio"}),
+    ))
+    await db.commit()
+
+    resp = client.get("/api/v1/locations/google-accounts")
+
+    assert resp.status_code == 200
+    rows = resp.json()
+    assert {row["account_id"] for row in rows} == {"acc-1", "acc-2"}
+    second = next(row for row in rows if row["account_id"] == "acc-2")
+    assert second["account_name"] == "Second Portfolio"
+    assert second["location_count"] == 1
+
+
+@pytest.mark.asyncio
 async def test_create_google_location_persists_a_native_channel(monkeypatch, db, user_id):
     await _google_account_connection(db, user_id)
     captured = {}
@@ -629,6 +707,7 @@ async def test_create_google_location_persists_a_native_channel(monkeypatch, db,
             "street": "1 Test Road", "city": "Riyadh", "postal_code": "12213",
             "country": "sa", "phone": "+966500000000",
             "website": "https://new.test", "request_id": "req-123",
+            "timezone": "Asia/Riyadh",
         },
     )
     assert out["created"] is True
@@ -645,6 +724,14 @@ async def test_create_google_location_persists_a_native_channel(monkeypatch, db,
 
     channel = await locations.channel_for_listing(db, user_id, "loc-new")
     assert channel is not None
+    record = (
+        await db.execute(
+            select(VerificationRecord).where(
+                VerificationRecord.channel_id == channel.id
+            )
+        )
+    ).scalar_one()
+    assert record.status == "pending"
     assert channel.display_name == "New Place"
     assert channel.platform_user_id == "acc-1"
     meta = locations.channel_meta(channel)
@@ -652,6 +739,7 @@ async def test_create_google_location_persists_a_native_channel(monkeypatch, db,
     # v1 returns mapsUri, not mapsUrl.
     assert meta["maps_url"] == "https://maps.google.com/?cid=123"
     assert meta["place_id"] == "ChIJtest"
+    assert meta["timezone"] == "Asia/Riyadh"
 
 
 @pytest.mark.asyncio

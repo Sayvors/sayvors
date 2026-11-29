@@ -9,16 +9,25 @@ GET    /api/v1/locations/{listing_id}    merged profile (Google snapshot + local
 GET    /api/v1/locations/{listing_id}/google-status  Google edit lifecycle (cached, polled)
 PUT    /api/v1/locations/{listing_id}    update (description pushes to Google)
 """
+from __future__ import annotations
+
+import asyncio
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, UploadFile, File
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ...config import settings
 from ...core.deps import get_current_user, get_db
 from ...core.upstream_errors import upstream_http_error
+from ..auth.rate_limit import rate_limit
 from ..users.models import User
 from . import service
 from . import bulk as bulk_service
+from . import map_links
 from .schemas import (
+    GoogleAccountOut,
     GoogleLocationMatchOut,
     LocationCategoryOut,
     LocationCreateIn,
@@ -31,10 +40,29 @@ from .schemas import (
     LocationSearchIn,
     LocationSummary,
     LocationUpdate,
+    MapPinOut,
+    MapPinResolveIn,
 )
 from ..team.context import tenant_id_of, require_perm, TenantContext
 
 router = APIRouter(prefix="/api/v1/locations", tags=["locations"])
+logger = logging.getLogger(__name__)
+
+CREATE_RATE_LIMIT_PER_HOUR = 5
+
+
+def _google_create_config_error() -> str | None:
+    """Return a tenant-safe message when Google OAuth app secrets are absent.
+
+    The detailed reason is for logs/development only. Production tenants must
+    never see a secret name or "secrets not found".
+    """
+    if settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET:
+        return None
+    logger.error("Google location creation: OAuth API secrets not found (temporary)")
+    if settings.ENVIRONMENT in {"development", "test"}:
+        return "Google API secrets not found (temporary)."
+    return "Location creation is temporarily unavailable. Try again shortly."
 
 
 @router.get("", response_model=list[LocationSummary])
@@ -265,6 +293,16 @@ async def create_location(
             f"Location limit reached for plan '{ent.plan_slug}' (max {ent.max_locations}). Upgrade to add more.",
             "quota",
         )
+    config_error = _google_create_config_error()
+    if config_error:
+        raise HTTPException(status_code=503, detail=config_error)
+    if not await rate_limit(
+        f"loc:create:{tid}", CREATE_RATE_LIMIT_PER_HOUR, 3600, fail_closed=False
+    ):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many location creation attempts. Try again later.",
+        )
     try:
         return await service.create_google_location(
             db, tid, body.model_dump()
@@ -273,6 +311,56 @@ async def create_location(
         raise HTTPException(status_code=400, detail=str(e))
     except RuntimeError as e:
         raise upstream_http_error(e, context="Google location create failed") from None
+
+
+@router.get("/google-accounts", response_model=list[GoogleAccountOut])
+async def google_accounts(
+    ctx: TenantContext = Depends(require_perm("locations.view")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Connected Business Profile accounts available to target on create."""
+    return await service.google_accounts(db, tenant_id_of(user))
+
+
+@router.post("/map-pin", response_model=MapPinOut)
+async def resolve_map_pin(
+    body: MapPinResolveIn,
+    ctx: TenantContext = Depends(require_perm("locations.view")),
+    user: User = Depends(get_current_user),
+):
+    """Resolve a Google Maps link or coordinates for the no-map pin fallback.
+
+    The lookup can make one outbound request for a short share link, so it is
+    rate-limited per tenant and confined to the Google-host allowlist by
+    ``map_links``. Long links and plain coordinates never touch the network.
+    """
+    tid = tenant_id_of(user)
+    if not await rate_limit(
+        f"loc:map-pin:{tid}", 30, 3600, fail_closed=False
+    ):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many map link lookups. Try again later.",
+        )
+    try:
+        latitude, longitude, source = await asyncio.to_thread(
+            map_links.resolve_map_pin, body.value
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
+    except Exception:
+        logger.warning("Map pin resolution failed", exc_info=True)
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "That link could not be resolved. Paste the full Google Maps "
+                "URL or the coordinates."
+            ),
+        ) from None
+    return MapPinOut(
+        latitude=latitude, longitude=longitude, source=source
+    )
 
 
 @router.get("/{listing_id}", response_model=LocationProfileOut)

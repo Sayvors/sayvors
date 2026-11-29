@@ -62,6 +62,21 @@ def _draft(listing_id="loc-1", **over):
     return data
 
 
+def test_google_timezone_prefers_location_metadata(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "GOOGLE_POST_TIMEZONE", "UTC")
+    assert posts._google_timezone(
+        SimpleNamespace(metadata_json='{"timezone":"Asia/Riyadh"}')
+    ) == "Asia/Riyadh"
+    assert posts._google_timezone(
+        SimpleNamespace(metadata_json='{"timezone":"Not/AZone"}')
+    ) == "UTC"
+    assert posts._google_timezone(SimpleNamespace(metadata_json="{}")) == "UTC"
+
+
 @pytest.mark.asyncio
 async def test_create_draft_and_list(db, user_id):
     res = await posts.create_post(db, user_id, _draft())

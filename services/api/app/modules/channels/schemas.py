@@ -44,12 +44,10 @@ class ChannelListResponse(BaseModel):
 
 
 class VerificationRequest(BaseModel):
-    # Google's own method enum. The Verifications API does not support the
-    # old video/live-video options; only the methods returned by
-    # fetchVerificationOptions are accepted.
-    method: str = Field(
-        ..., pattern="^(PHONE_CALL|SMS|EMAIL|ADDRESS|AUTO|TRUSTED_PARTNER)$"
-    )
+    # Only the methods Google exposes to normal merchants. Video verification
+    # is a Business Profile UI flow with no API method, and TRUSTED_PARTNER is
+    # reserved for Google-vetted partners, so neither can be started here.
+    method: str = Field(..., pattern="^(PHONE_CALL|SMS|EMAIL|ADDRESS|AUTO)$")
     language_code: str = Field("en", min_length=2, max_length=20)
     # PHONE_CALL/SMS: one of the phone numbers Google returned.
     phone_number: str | None = Field(None, max_length=40)
@@ -57,8 +55,6 @@ class VerificationRequest(BaseModel):
     email_address: str | None = Field(None, max_length=255)
     # ADDRESS: contact name for the postcard.
     mailer_contact: str | None = Field(None, max_length=255)
-    # TRUSTED_PARTNER: token from the partner integration.
-    trusted_partner_token: str | None = Field(None, max_length=500)
 
 
 class VerificationCompleteRequest(BaseModel):
@@ -89,6 +85,9 @@ class VerificationResponse(BaseModel):
     verifications: list[dict] = Field(default_factory=list)
     provider_name: str | None = None
     provider_error: str | None = None
+    # Stable code for the UI to localize; provider_error remains the English
+    # fallback for older clients.
+    provider_error_code: str | None = None
 
 
 class ConnectImportItemOut(BaseModel):

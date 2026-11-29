@@ -98,6 +98,87 @@ def fetch_pinned_status(url: str, *, timeout: float = 10.0) -> int:
     raise ValueError("too many redirects")
 
 
+def fetch_pinned_final_url(
+    url: str,
+    *,
+    allowed_hosts: frozenset[str],
+    timeout: float = 10.0,
+) -> str:
+    """Return the final URL after a short redirect chain, host-restricted.
+
+    This exists for share links (Google Maps' ``maps.app.goo.gl``) whose
+    coordinates are not in the link itself. It uses the same SSRF validation
+    and DNS pinning as ``fetch_pinned_status``, but every hop must also be in
+    ``allowed_hosts``. That allowlist is what stops an attacker from using a
+    public short-link host as an open redirect into their own server.
+
+    HEAD only; no body is read; at most ``MAX_REDIRECT_HOPS`` redirects.
+    """
+    if not allowed_hosts:
+        raise ValueError("allowed_hosts must not be empty")
+
+    def host_of(candidate: str) -> str:
+        return (urlparse(candidate).hostname or "").strip().rstrip(".").lower()
+
+    def validate(candidate: str) -> str:
+        cleaned = assert_public_http_url(candidate)
+        parts = urlparse(cleaned)
+        host = host_of(cleaned)
+        if host not in allowed_hosts:
+            raise UnsafeUrlError(f"host {host!r} is not an allowed maps host")
+        try:
+            port = parts.port
+        except ValueError as exc:
+            raise UnsafeUrlError("invalid URL port") from exc
+        if parts.scheme == "https" and port not in (None, 443):
+            raise UnsafeUrlError("non-standard https port")
+        if parts.scheme == "http" and port not in (None, 80):
+            raise UnsafeUrlError("non-standard http port")
+        return cleaned
+
+    timeouts = {"connect": min(5.0, timeout), "read": timeout, "write": 5.0, "pool": 5.0}
+    current = validate(url)
+    for _ in range(MAX_REDIRECT_HOPS + 1):
+        parts = urlparse(current)
+        host = host_of(current)
+        ips = resolve_public_ips(host)
+        if not ips:
+            raise UnsafeUrlError(f"host {host!r} resolves to no public IP")
+        host_header = host
+        port = parts.port or (443 if parts.scheme == "https" else 80)
+        if (parts.scheme == "https" and port != 443) or (parts.scheme == "http" and port != 80):
+            host_header = f"{host}:{port}"
+        pool = httpcore.ConnectionPool(network_backend=_PinnedBackend(ips[0]))
+        try:
+            req = httpcore.Request(
+                "HEAD",
+                current,
+                headers=[
+                    (b"user-agent", b"SayvorsBot/1.0"),
+                    (b"host", host_header.encode("utf-8")),
+                    (b"accept", b"*/*"),
+                ],
+                extensions={"timeout": timeouts},
+            )
+            resp = pool.handle_request(req)
+            if resp.status in _REDIRECTS:
+                location = None
+                for name, value in resp.headers:
+                    if name.decode("latin-1").lower() == "location":
+                        location = value.decode("latin-1")
+                        break
+                if not location:
+                    raise ValueError("redirect without location")
+                current = validate(urljoin(current, location))
+                continue
+            if resp.status >= 400:
+                raise ValueError(f"fetch failed with status {resp.status}")
+            return current
+        finally:
+            pool.close()
+    raise ValueError("too many redirects")
+
+
 def _read_text(resp: httpcore.Response) -> str:
     ctype = ""
     length = None

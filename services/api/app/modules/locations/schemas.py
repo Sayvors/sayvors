@@ -79,6 +79,7 @@ class LocationSearchIn(BaseModel):
     country: str | None = Field(None, min_length=2, max_length=2)
     phone: str | None = Field(None, max_length=40)
     has_storefront: bool = True
+    account_id: str | None = Field(None, max_length=100)
 
 
 class LocationCreateIn(BaseModel):
@@ -98,8 +99,12 @@ class LocationCreateIn(BaseModel):
     website: str | None = Field(None, max_length=255)
     description: str | None = Field(None, max_length=750)
     language_code: str = Field("en", min_length=2, max_length=10)
+    # IANA timezone for post scheduling; falls back to GOOGLE_POST_TIMEZONE.
+    timezone: str | None = Field(None, max_length=64)
     # Free-text areas; resolved to Google place IDs server-side.
     service_area: list[str] | None = None
+    # Target Business Profile account when the connected login manages several.
+    account_id: str | None = Field(None, max_length=100)
     request_id: str | None = Field(None, max_length=50)
 
     @model_validator(mode="after")
@@ -109,6 +114,25 @@ class LocationCreateIn(BaseModel):
         if (self.latitude is None) != (self.longitude is None):
             raise ValueError("latitude and longitude must be provided together.")
         return self
+
+
+class MapPinResolveIn(BaseModel):
+    """A Google Maps link or plain ``lat,lng`` from the no-map fallback."""
+
+    value: str = Field(..., min_length=3, max_length=2048)
+
+
+class MapPinOut(BaseModel):
+    latitude: float
+    longitude: float
+    source: str
+
+
+class GoogleAccountOut(BaseModel):
+    account_id: str
+    account_name: str
+    location_count: int
+    active: bool
 
 
 class GoogleLocationMatchOut(BaseModel):

@@ -106,6 +106,7 @@ async def _amain() -> None:
     from ..modules.channels.meta.lead_action_worker import run_lead_action_worker
     from ..modules.channels.meta.digest_worker import run_lead_digest_sweeps
     from ..modules.channels.meta.escalation_worker import run_escalation_sweeps
+    from ..modules.locations.verification_reminders import run_location_verification_reminders
     from ..modules.channels.meta.spend_worker import run_whatsapp_spend_worker
     from ..modules.billing.ledger import run_hold_reaper
     from ..modules.email.campaigns import run_campaign_worker
@@ -199,6 +200,9 @@ async def _amain() -> None:
     # Daily pending-leads summary, hourly poll, one send per tenant per
     # local day. Opt-in per tenant, so it is inert until enabled.
     loops["lead-digest"] = run_lead_digest_sweeps
+    # One reminder per channel/status per week; bounded keyset scan, no Google
+    # calls, and the verification page remains the live state refresher.
+    loops["location-verification-reminders"] = run_location_verification_reminders
     # Deployment-only split by role, no code changes: WORKER_LOOPS is a
     # comma-separated allowlist of loop names ("meta-events-ai-replies,
     # lead-actions" -> an AI-only container on the same image). Unknown
