@@ -163,7 +163,7 @@ export const PAGE_TOURS: Record<string, TourStep[]> = {
     "/dashboard/reviews",
     "Reviews",
     "Read reviews, draft AI replies and publish approved responses to Google.",
-    '[data-tour="reviews-header"]',
+    "main",
     "Reply workflow",
     "AI drafts are editable. Approve to publish, regenerate for a different tone, or send a complaint to the issue queue.",
   ),

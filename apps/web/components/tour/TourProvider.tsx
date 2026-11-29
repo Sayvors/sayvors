@@ -17,6 +17,34 @@ import { closeNavDrawer, openNavDrawer, targetsNav } from "@/lib/tour/nav-drawer
 
 const STORAGE_KEY = "sayvors.tour";
 
+function resolveTourElement(selector: string | null): Element | null {
+  if (!selector) return null;
+  if (selector !== "main") return document.querySelector(selector);
+  const main = document.querySelector("main");
+  if (!main) return null;
+
+  // A page may declare its own spotlight target. Otherwise prefer a real
+  // content card over the whole pane, a thin header strip, or a giant
+  // page wrapper that merely holds every card.
+  const explicit = main.querySelector('[data-tour="page-primary"]');
+  if (explicit) return explicit;
+
+  const maxHeight = Math.min(700, Math.max(240, window.innerHeight * 0.75));
+  for (const group of ["section, article, .ui-card, form", "div"]) {
+    for (const el of Array.from(main.querySelectorAll(group))) {
+      const r = el.getBoundingClientRect();
+      if (
+        r.height >= 80 &&
+        r.height <= maxHeight &&
+        r.width <= main.clientWidth + 4
+      ) {
+        return el;
+      }
+    }
+  }
+  return main.firstElementChild ?? main;
+}
+
 type TourPhase = "idle" | "welcome" | "active";
 
 interface TourContextValue {
@@ -81,7 +109,7 @@ export default function TourProvider({ children }: { children: React.ReactNode }
       if (!selector) return null;
       const started = Date.now();
       for (;;) {
-        const el = document.querySelector(selector);
+        const el = resolveTourElement(selector);
         if (el) {
           const r = el.getBoundingClientRect();
           if (r.width > 0 && r.left >= -1 && r.right <= window.innerWidth + 1) return el;
@@ -105,7 +133,7 @@ export default function TourProvider({ children }: { children: React.ReactNode }
         if (!selector) return resolve(null);
         const started = Date.now();
         const tick = () => {
-          const el = document.querySelector(selector);
+          const el = resolveTourElement(selector);
           if (el) return resolve(el);
           if (Date.now() - started > 3000) return resolve(null);
           later(tick, 120);
