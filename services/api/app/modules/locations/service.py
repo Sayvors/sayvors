@@ -1324,6 +1324,16 @@ async def create_google_location(
             body.get("postal_code"), body.get("country"),
         ] if part
     )
+    timezone_name = None
+    raw_timezone = str(body.get("timezone") or "").strip()
+    if raw_timezone:
+        try:
+            from zoneinfo import ZoneInfo
+
+            ZoneInfo(raw_timezone)
+            timezone_name = raw_timezone
+        except Exception:
+            logger.info("Ignoring invalid location timezone: %s", raw_timezone[:64])
     metadata = {
         "location_id": location_id,
         "account_name": channel_meta(source).get("account_name"),
@@ -1339,6 +1349,7 @@ async def create_google_location(
         "service_area": service_area_names,
         "country": country,
         "language_code": language,
+        "timezone": timezone_name,
         "profile_fields_checked": False,
         "created_via": "sayvors",
     }

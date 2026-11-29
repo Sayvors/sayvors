@@ -707,6 +707,7 @@ async def test_create_google_location_persists_a_native_channel(monkeypatch, db,
             "street": "1 Test Road", "city": "Riyadh", "postal_code": "12213",
             "country": "sa", "phone": "+966500000000",
             "website": "https://new.test", "request_id": "req-123",
+            "timezone": "Asia/Riyadh",
         },
     )
     assert out["created"] is True
@@ -738,6 +739,7 @@ async def test_create_google_location_persists_a_native_channel(monkeypatch, db,
     # v1 returns mapsUri, not mapsUrl.
     assert meta["maps_url"] == "https://maps.google.com/?cid=123"
     assert meta["place_id"] == "ChIJtest"
+    assert meta["timezone"] == "Asia/Riyadh"
 
 
 @pytest.mark.asyncio

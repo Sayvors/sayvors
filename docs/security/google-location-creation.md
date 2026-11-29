@@ -52,6 +52,13 @@ lists the distinct accounts from the tenant-owned Google channels at
 connected account) is unchanged. The endpoint makes no Google call and is
 tenant-scoped.
 
+## Per-location timezone
+
+New locations store an optional IANA `timezone` in channel metadata, defaulted
+from the merchant's browser. Google post scheduling prefers that value and
+falls back to `GOOGLE_POST_TIMEZONE` when absent or invalid. This removes the
+need for a global Saudi offset while keeping old locations compatible.
+
 ## Security invariants
 
 - A connected Google channel supplies the Business Profile account and OAuth tokens; the tenant cannot select an arbitrary account.

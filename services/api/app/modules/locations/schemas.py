@@ -99,6 +99,8 @@ class LocationCreateIn(BaseModel):
     website: str | None = Field(None, max_length=255)
     description: str | None = Field(None, max_length=750)
     language_code: str = Field("en", min_length=2, max_length=10)
+    # IANA timezone for post scheduling; falls back to GOOGLE_POST_TIMEZONE.
+    timezone: str | None = Field(None, max_length=64)
     # Free-text areas; resolved to Google place IDs server-side.
     service_area: list[str] | None = None
     # Target Business Profile account when the connected login manages several.

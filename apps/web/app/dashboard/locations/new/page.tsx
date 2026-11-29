@@ -29,6 +29,7 @@ interface Draft {
   name: string;
   category: string;
   accountId: string;
+  timezone: string;
   hasStorefront: boolean;
   delivers: boolean;
   street: string;
@@ -47,6 +48,7 @@ const EMPTY_DRAFT: Draft = {
   name: "",
   category: "",
   accountId: "",
+  timezone: "",
   hasStorefront: true,
   delivers: false,
   street: "",
@@ -86,12 +88,17 @@ interface GoogleAccount {
 }
 
 function loadDraft(): Draft {
+  const browserTimezone =
+    typeof Intl !== "undefined"
+      ? Intl.DateTimeFormat().resolvedOptions().timeZone || ""
+      : "";
   try {
     const raw = sessionStorage.getItem(DRAFT_KEY);
-    if (!raw) return { ...EMPTY_DRAFT };
+    if (!raw) return { ...EMPTY_DRAFT, timezone: browserTimezone };
     const parsed = JSON.parse(raw) as Partial<Draft>;
     return {
       ...EMPTY_DRAFT,
+      timezone: browserTimezone,
       ...parsed,
       serviceAreas: Array.isArray(parsed.serviceAreas) ? parsed.serviceAreas : [],
       pin:
@@ -102,7 +109,7 @@ function loadDraft(): Draft {
           : null,
     };
   } catch {
-    return { ...EMPTY_DRAFT };
+    return { ...EMPTY_DRAFT, timezone: browserTimezone };
   }
 }
 
@@ -357,6 +364,7 @@ export default function NewLocationPage() {
     name: draft.name.trim(),
     category: draft.category.trim(),
     account_id: draft.accountId || null,
+    timezone: draft.timezone || null,
     has_storefront: draft.hasStorefront,
     street: draft.hasStorefront ? draft.street.trim() : null,
     city: draft.hasStorefront ? draft.city.trim() : null,

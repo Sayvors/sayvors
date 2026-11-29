@@ -5,6 +5,7 @@ right away (publish now) or when its time comes (background worker over due
 scheduled rows). One row is one post; editing/deleting updates our copy, and
 the Google-side copy follows its own lifecycle.
 """
+import json
 import logging
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -528,6 +529,24 @@ async def publish_post(
             await _release_post_lock(db, post_id)
 
 
+def _google_timezone(channel) -> str:
+    """Per-location IANA timezone, falling back to the deployment default."""
+    try:
+        meta = json.loads(channel.metadata_json or "{}")
+    except (TypeError, ValueError):
+        meta = {}
+    value = str(meta.get("timezone") or "").strip() if isinstance(meta, dict) else ""
+    if value:
+        try:
+            from zoneinfo import ZoneInfo
+
+            ZoneInfo(value)
+            return value
+        except Exception:
+            logger.warning("Ignoring invalid stored location timezone: %s", value[:64])
+    return settings.GOOGLE_POST_TIMEZONE
+
+
 async def _publish_post_inner(
     db: AsyncSession, user_id: str, post_id: str, notify_user: bool = True
 ) -> dict:
@@ -586,7 +605,7 @@ async def _publish_post_inner(
             terms_conditions=post.terms_conditions,
             tenant_id=user_id,
             event_title=post.title or None,
-            timezone_name=settings.GOOGLE_POST_TIMEZONE,
+            timezone_name=_google_timezone(channel),
         )
     except Exception as e:
         _register_publish_failure(post, str(e)[:500])
