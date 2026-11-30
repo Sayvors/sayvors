@@ -4370,6 +4370,8 @@ const en = {
         loading: "Loading review keywords…",
         refreshing: "Refreshing…",
         empty: "No repeated keywords in this period.",
+        chartLabel: "Sentiment by keyword",
+        sentimentShare: "Share of reviews with each sentiment",
         noReviews: "No reviews in this period.",
         noKeywords: "No repeated keywords in this period.",
         pendingEmpty: "Keywords will appear as each business's reviews finish analysis.",

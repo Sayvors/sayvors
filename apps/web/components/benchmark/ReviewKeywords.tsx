@@ -237,46 +237,85 @@ export default function ReviewKeywords({
                         </p>
                       ) : (
                         <>
-                          <ul className="mt-1 divide-y divide-[var(--ui-line)]">
-                            {visible.map(({ row, cell }) => {
-                              const share = barShare(cell);
-                              const aria = `${row.label}: ${share.positive}% ${k.positive}, ${share.neutral}% ${k.neutral}, ${share.negative}% ${k.negative}`;
-                              return (
-                                <li key={row.key} className="py-2.5">
-                                  <p dir="auto" className="text-[12px] font-semibold text-[#14101F]">
-                                    {row.label}
-                                  </p>
+                          <div
+                            role="group"
+                            aria-label={`${k.chartLabel}: ${subject.name ?? subject.key}`}
+                            className="mt-3"
+                          >
+                            <div className="space-y-2.5">
+                              {visible.map(({ row, cell }) => {
+                                const share = barShare(cell);
+                                const aria = `${row.label}: ${share.positive}% ${k.positive}, ${share.neutral}% ${k.neutral}, ${share.negative}% ${k.negative}`;
+                                return (
                                   <div
-                                    role="img"
-                                    aria-label={aria}
-                                    className="mt-1.5 flex h-2.5 w-full overflow-hidden rounded-full bg-[#EFEDF2]"
+                                    key={row.key}
+                                    className="grid grid-cols-[minmax(90px,1fr)_minmax(140px,2fr)] items-center gap-2"
                                   >
-                                    {share.positive > 0 ? (
-                                      <span
-                                        data-segment="positive"
-                                        className={`h-full ${BAR_COLORS.positive}`}
-                                        style={{ width: `${share.positive}%` }}
-                                      />
-                                    ) : null}
-                                    {share.neutral > 0 ? (
-                                      <span
-                                        data-segment="neutral"
-                                        className={`h-full ${BAR_COLORS.neutral}`}
-                                        style={{ width: `${share.neutral}%` }}
-                                      />
-                                    ) : null}
-                                    {share.negative > 0 ? (
-                                      <span
-                                        data-segment="negative"
-                                        className={`h-full ${BAR_COLORS.negative}`}
-                                        style={{ width: `${share.negative}%` }}
-                                      />
-                                    ) : null}
+                                    <p
+                                      dir="auto"
+                                      title={row.label}
+                                      className="truncate text-[11px] font-semibold text-[#14101F]"
+                                    >
+                                      {row.label}
+                                    </p>
+                                    <div
+                                      role="img"
+                                      aria-label={aria}
+                                      className="relative h-5 overflow-hidden rounded-[6px] bg-[#F1F2F5]"
+                                    >
+                                      <div className="absolute inset-0 flex">
+                                        {share.positive > 0 ? (
+                                          <span
+                                            data-segment="positive"
+                                            className={`h-full ${BAR_COLORS.positive}`}
+                                            style={{ width: `${share.positive}%` }}
+                                          />
+                                        ) : null}
+                                        {share.neutral > 0 ? (
+                                          <span
+                                            data-segment="neutral"
+                                            className={`h-full ${BAR_COLORS.neutral}`}
+                                            style={{ width: `${share.neutral}%` }}
+                                          />
+                                        ) : null}
+                                        {share.negative > 0 ? (
+                                          <span
+                                            data-segment="negative"
+                                            className={`h-full ${BAR_COLORS.negative}`}
+                                            style={{ width: `${share.negative}%` }}
+                                          />
+                                        ) : null}
+                                      </div>
+                                      <div className="pointer-events-none absolute inset-0" aria-hidden>
+                                        {[25, 50, 75].map((position) => (
+                                          <span
+                                            key={position}
+                                            className="absolute top-0 h-full w-px bg-white/70"
+                                            style={{ left: `${position}%` }}
+                                          />
+                                        ))}
+                                      </div>
+                                    </div>
                                   </div>
-                                </li>
-                              );
-                            })}
-                          </ul>
+                                );
+                              })}
+                            </div>
+
+                            <div className="mt-2 grid grid-cols-[minmax(90px,1fr)_minmax(140px,2fr)] gap-2">
+                              <span className="sr-only">{k.sentimentShare}</span>
+                              <div
+                                className="flex justify-between font-mono text-[8px] font-semibold text-[#6F6685]"
+                                aria-hidden
+                              >
+                                <span>0%</span>
+                                <span>25%</span>
+                                <span>50%</span>
+                                <span>75%</span>
+                                <span>100%</span>
+                              </div>
+                            </div>
+                          </div>
+
                           {entries.length > VISIBLE_KEYWORDS ? (
                             <button
                               type="button"

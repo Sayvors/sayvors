@@ -109,6 +109,8 @@ describe("ReviewKeywords per location", () => {
     expect(bar.querySelector('[data-segment="positive"]')).toHaveStyle({ width: "50%" });
     expect(bar.querySelector('[data-segment="neutral"]')).toHaveStyle({ width: "25%" });
     expect(bar.querySelector('[data-segment="negative"]')).toHaveStyle({ width: "25%" });
+    expect(within(card("My Branch")).getByText("0%")).toBeInTheDocument();
+    expect(within(card("My Branch")).getByText("100%")).toBeInTheDocument();
   });
 
   it("does not render review text or a review-examples action", () => {
