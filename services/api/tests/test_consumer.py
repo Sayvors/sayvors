@@ -143,8 +143,9 @@ async def test_discovered_backfill_is_not_an_edit(db, user_id, channel_id, monke
 
 @pytest.mark.asyncio
 async def test_replied_keeps_edit_flag_until_posted(db, user_id, channel_id, monkeypatch):
-    """A queued (pending_approval) reply keeps the edit flag; only a posted
-    reply — generated from the fresh content — clears it."""
+    """A queued draft is not "replied" and keeps the edit flag; only a posted
+    reply — generated from the fresh content — marks the review replied and
+    clears the edit state."""
     from datetime import datetime, timezone
 
     from app.modules.analytics.models import ReviewInsight
@@ -172,7 +173,7 @@ async def test_replied_keeps_edit_flag_until_posted(db, user_id, channel_id, mon
     row = (await db.execute(
         select(ReviewInsight).where(ReviewInsight.review_id == "gg-clear-1")
     )).scalar_one()
-    assert row.replied is True
+    assert row.replied is False, "a queued draft is not a reply on Google"
     assert row.edited is True
     assert row.previous_review_text == "Great!"
 
@@ -181,6 +182,7 @@ async def test_replied_keeps_edit_flag_until_posted(db, user_id, channel_id, mon
     row = (await db.execute(
         select(ReviewInsight).where(ReviewInsight.review_id == "gg-clear-1")
     )).scalar_one()
+    assert row.replied is True
     assert row.edited is False
     assert row.edited_at is None
     assert row.previous_rating is None

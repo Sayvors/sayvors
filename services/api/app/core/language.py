@@ -33,6 +33,43 @@ class LanguageVerdict:
         return self.confidence >= 0.6
 
 
+# Google Business returns a single `comment` for reviews it translated: the
+# machine translation, a blank line, "(Original)", then the customer's own
+# words. A mixed blob reads as English to the detector even when the customer
+# wrote Urdu, which makes the reply generator answer in the wrong language.
+# Callers that decide language or write customer-facing copy must use the
+# original half, never the wrapper.
+_GOOGLE_TRANSLATED_MARKER = "(Translated by Google)"
+_GOOGLE_ORIGINAL_MARKER = "(Original)"
+
+
+def split_google_translation(text: str | None) -> tuple[str | None, str]:
+    """Return ``(translation, customer_text)`` for Google's bilingual comment.
+
+    Splits only when both markers are present, so an ordinary review that
+    happens to mention "(Original)" is left alone. Falls back to the full
+    text when the wrapper is absent or the original half is empty.
+    """
+    if not text:
+        return None, ""
+    raw = str(text)
+    marker = raw.find(_GOOGLE_TRANSLATED_MARKER)
+    if marker < 0:
+        return None, raw.strip()
+    after = raw[marker + len(_GOOGLE_TRANSLATED_MARKER):]
+    original_at = after.find(_GOOGLE_ORIGINAL_MARKER)
+    if original_at < 0:
+        return None, raw.strip()
+    translated = after[:original_at].strip() or None
+    original = after[original_at + len(_GOOGLE_ORIGINAL_MARKER):].strip()
+    return translated, original or raw.strip()
+
+
+def customer_review_text(text: str | None) -> str:
+    """The words the customer actually wrote, for detection and generation."""
+    return split_google_translation(text)[1]
+
+
 # ---------------------------------------------------------------------------
 # Character-level markers
 # ---------------------------------------------------------------------------

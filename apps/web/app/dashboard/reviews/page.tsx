@@ -21,6 +21,7 @@ import GoogleQuestionsCard from "@/components/dashboard/GoogleQuestionsCard";
 import ReviewRequestLog from "@/components/dashboard/ReviewRequestLog";
 import QRCodeGenerator from "@/components/dashboard/QRCodeGenerator";
 import { ALL_BRANCHES, groupValue, parseGroupValue, useLocationGroups } from "@/lib/location-groups";
+import { isReplyLive } from "@/lib/reply-status";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import type { Dict } from "@/lib/i18n/en";
 
@@ -2246,6 +2247,9 @@ function mapInsights(raw: unknown, channelNames: Record<string, string>, fallbac
   return raw.map((it: unknown, i: number) => {
     const r = (it ?? {}) as Record<string, unknown>;
     const channelId = String(r.channel_id ?? "");
+    const replyId = typeof r.reply_id === "string" ? r.reply_id : undefined;
+    const replyStatus = typeof r.reply_status === "string" ? r.reply_status : undefined;
+    const publishedReplyId = typeof r.published_reply_id === "string" ? r.published_reply_id : undefined;
     return {
       id: String(r.id ?? r.review_id ?? `insight_${i}`),
       review_id: String(r.review_id ?? r.id ?? ""),
@@ -2256,7 +2260,7 @@ function mapInsights(raw: unknown, channelNames: Record<string, string>, fallbac
       rating: Number(r.rating ?? 0),
       comment: String(r.review_text ?? "(star rating only)"),
       createdAt: String(r.review_updated_at ?? r.created_at ?? "").slice(0, 10),
-      replied: r.replied === true,
+      replied: isReplyLive(r.replied === true, replyId, replyStatus, publishedReplyId),
       skipped: r.skipped === true,
       edited: r.edited === true,
       editedAt: typeof r.edited_at === "string" ? r.edited_at : null,
@@ -2274,14 +2278,14 @@ function mapInsights(raw: unknown, channelNames: Record<string, string>, fallbac
       abuseReported: typeof r.abuse_reported_at === "string",
       reply_text: typeof r.reply_text === "string" ? r.reply_text : undefined,
       repliedAt: typeof r.replied_at === "string" ? r.replied_at : undefined,
-      publishedReplyId: typeof r.published_reply_id === "string" ? r.published_reply_id : undefined,
+      publishedReplyId,
       publishedReplyText: typeof r.published_reply_text === "string" ? r.published_reply_text : undefined,
       publishedReplyAt: typeof r.published_reply_at === "string" ? r.published_reply_at : undefined,
       // The API sends the response row's state as `reply_status`; reading
       // `status` always yielded undefined, so the badge and the
       // "sends this back for approval" hint never rendered.
-      status: typeof r.reply_status === "string" ? r.reply_status : undefined,
-      replyId: typeof r.reply_id === "string" ? r.reply_id : undefined,
+      status: replyStatus,
+      replyId,
       google_reply_state: typeof r.reply_state === "string" ? r.reply_state : null,
     };
   });
