@@ -4260,7 +4260,7 @@ const en = {
       providerDeltaBasis: "Since period start",
       storedRowsBasis: "Stored reviews",
       customerVoiceTitle: "Customer voice",
-      customerVoiceDesc: (label: string) => `Responses, reviews and themes from ${label.toLowerCase()} only.`,
+      customerVoiceDesc: (label: string) => `Responses and reviews from ${label.toLowerCase()} only.`,
       responsesTab: "Responses",
       reviewsTab: "Reviews",
       themesTab: "Keywords",

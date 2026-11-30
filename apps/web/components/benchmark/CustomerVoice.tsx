@@ -2,11 +2,7 @@
 
 import { useId, useMemo, useState, type KeyboardEvent } from "react";
 import { useI18n } from "@/lib/i18n/I18nProvider";
-import type {
-  ReviewThemesResponse,
-  SubjectReviews,
-} from "@/lib/api-benchmark";
-import ReviewKeywords from "@/components/benchmark/ReviewKeywords";
+import type { SubjectReviews } from "@/lib/api-benchmark";
 import ReviewResponseTable from "@/components/benchmark/ReviewResponseTable";
 
 const FOCUS =
@@ -14,7 +10,7 @@ const FOCUS =
 const INITIAL_REVIEWS = 40;
 const REVIEW_STEP = 40;
 
-type TabKey = "responses" | "reviews" | "themes";
+type TabKey = "responses" | "reviews";
 type ReviewFilter = "all" | "positive" | "neutral" | "negative";
 
 function ratingLabel(value: number | null): string {
@@ -158,33 +154,21 @@ function ReviewList({ subjects }: { subjects: SubjectReviews[] }) {
 /**
  * Customer evidence for the same admin window as the period table. Tabs are a
  * real ARIA tablist: one tab stop, arrow keys move inside, and each panel is
- * labelled by its tab. Responses, reviews and themes never resurrect lifetime
- * figures that belong in the hero.
+ * labelled by its tab. Keywords live in their own section because the chart
+ * needs more room and should not be hidden behind a tab.
  */
 export default function CustomerVoice({
   subjects,
-  themes,
-  mainKey,
   windowLabel,
   reviewsLoading,
   reviewsError,
   onRetryReviews,
-  themesLoading,
-  themesFetching,
-  themesError,
-  onRetryThemes,
 }: {
   subjects: SubjectReviews[];
-  themes: ReviewThemesResponse | undefined;
-  mainKey: string | null;
   windowLabel: string;
   reviewsLoading: boolean;
   reviewsError: unknown;
   onRetryReviews: () => void;
-  themesLoading: boolean;
-  themesFetching: boolean;
-  themesError: unknown;
-  onRetryThemes: () => void;
 }) {
   const { t } = useI18n();
   const c = t.benchmark.compare;
@@ -193,7 +177,6 @@ export default function CustomerVoice({
   const tabs: Array<{ key: TabKey; label: string }> = [
     { key: "responses", label: c.responsesTab },
     { key: "reviews", label: c.reviewsTab },
-    { key: "themes", label: c.themesTab },
   ];
 
   function onKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
@@ -293,24 +276,6 @@ export default function CustomerVoice({
         ) : (
           <ReviewList subjects={subjects} />
         )}
-      </div>
-
-      <div
-        id="voice-panel-themes"
-        role="tabpanel"
-        aria-labelledby="voice-tab-themes"
-        tabIndex={0}
-        hidden={active !== "themes"}
-        className="mt-1"
-      >
-        <ReviewKeywords
-          data={themes}
-          mainKey={mainKey}
-          loading={themesLoading}
-          fetching={themesFetching}
-          error={themesError}
-          onRetry={onRetryThemes}
-        />
       </div>
     </section>
   );

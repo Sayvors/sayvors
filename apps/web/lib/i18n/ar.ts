@@ -4266,7 +4266,7 @@ const ar: Dict = {
       providerDeltaBasis: "منذ بداية الفترة",
       storedRowsBasis: "مراجعات مخزنة",
       customerVoiceTitle: "صوت العملاء",
-      customerVoiceDesc: (label: string) => `الردود والمراجعات والموضوعات من ${label} فقط.`,
+      customerVoiceDesc: (label: string) => `الردود والمراجعات من ${label} فقط.`,
       responsesTab: "الردود",
       reviewsTab: "المراجعات",
       themesTab: "الكلمات المفتاحية",

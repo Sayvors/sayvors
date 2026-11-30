@@ -149,7 +149,10 @@ export default function ReviewKeywords({
   const pendingCount = subjects.filter((subject) => subject.status === "pending").length;
 
   return (
-    <section aria-labelledby={titleId} className="mt-6">
+    <section
+      aria-labelledby={titleId}
+      className="mt-4 rounded-[8px] border border-[var(--ui-line)] bg-white p-4 sm:p-5"
+    >
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 id={titleId} className="text-[16px] font-bold text-[#14101F]">{k.title}</h2>

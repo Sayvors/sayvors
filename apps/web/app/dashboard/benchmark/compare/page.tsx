@@ -25,6 +25,7 @@ import LifetimeHero from "@/components/benchmark/LifetimeHero";
 import PeriodTable from "@/components/benchmark/PeriodTable";
 import TrendChart from "@/components/benchmark/TrendChart";
 import CustomerVoice from "@/components/benchmark/CustomerVoice";
+import ReviewKeywords from "@/components/benchmark/ReviewKeywords";
 import AiSummaryCard from "@/components/benchmark/AiSummaryCard";
 import { queryKeys } from "@/lib/query-keys";
 import {
@@ -292,16 +293,20 @@ export default function ComparePage() {
           <CustomerVoice
             key={keys.join("|")}
             subjects={reviewSubjects}
-            themes={reviewThemesQuery.data}
-            mainKey={selection.main}
             windowLabel={windowLabel}
             reviewsLoading={reviewsQuery.isPending}
             reviewsError={reviewsQuery.error}
             onRetryReviews={() => void reviewsQuery.refetch()}
-            themesLoading={reviewThemesQuery.isPending}
-            themesFetching={reviewThemesQuery.isFetching}
-            themesError={reviewThemesQuery.error}
-            onRetryThemes={() => void retryReviewKeywords()}
+          />
+
+          <ReviewKeywords
+            key={`keywords-${keys.join("|")}`}
+            data={reviewThemesQuery.data}
+            mainKey={selection.main}
+            loading={reviewThemesQuery.isPending}
+            fetching={reviewThemesQuery.isFetching}
+            error={reviewThemesQuery.error}
+            onRetry={() => void retryReviewKeywords()}
           />
 
           {methodNotes.length > 0 ? (
