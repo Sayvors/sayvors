@@ -84,7 +84,7 @@ async def test_saved_sample_is_scoped_bounded_and_hash_stable(db, user_id, other
     assert subject is not None
     assert subject["subject_id"] == saved.id
     assert subject["name"] == "Mine"
-    assert len(subject["reviews"]) == 50
+    assert len(subject["reviews"]) == 55
     assert all(len(review["text"]) <= 600 for review in subject["reviews"])
     assert subject["reviews"][0]["review_id"] == "saved-0"
     assert subject["reviews"][0]["review_url"].endswith("/0")
@@ -101,7 +101,7 @@ async def test_own_sample_is_scoped_bounded_and_missing_ids_are_deterministic(
     subject = await theme_service.build_subject_sample(db, TENANT, f"own:{channel_id}")
     assert subject is not None
     assert subject["subject_id"] == channel_id
-    assert len(subject["reviews"]) == 50
+    assert len(subject["reviews"]) == 55
     assert subject["reviews"][0]["review_id"] == "own-review-0"
     assert await theme_service.build_subject_sample(db, OTHER_TENANT, f"own:{channel_id}") is None
 

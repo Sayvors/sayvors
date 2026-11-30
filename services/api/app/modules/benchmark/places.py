@@ -8,11 +8,13 @@ from __future__ import annotations
 
 import json
 import logging
+from datetime import datetime, timedelta, timezone
 
 import httpx
 
 from ...config import settings
 from ..redis.service import cache_get, cache_set
+from . import limits
 
 logger = logging.getLogger(__name__)
 
@@ -112,12 +114,29 @@ def _map_search(place: dict) -> dict:
     }
 
 
-def _map_details(place: dict, *, reviews_limit: int = MAX_REVIEWS) -> dict:
+def _published_at(value: object) -> datetime | None:
+    """Parse a Places ``publishTime``; ``None`` when it is missing or malformed."""
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def _map_details(place: dict, *, reviews_limit: int = MAX_REVIEWS,
+                 cutoff: datetime | None = None) -> dict:
     base = _map_search(place)
     reviews = []
     limit = max(1, min(int(reviews_limit), MAX_REVIEWS))
     for review in (place.get("reviews") or [])[:limit]:
         if not isinstance(review, dict):
+            continue
+        # Places ignores date filters, so the window is enforced here. A review
+        # without a publishTime is kept: we cannot prove it is old.
+        published = _published_at(review.get("publishTime"))
+        if cutoff is not None and published is not None and published < cutoff:
             continue
         text_value = review.get("text")
         if isinstance(text_value, dict):
@@ -190,14 +209,24 @@ async def search_places(
 
 
 async def get_place(
-    place_id: str, *, language: str = "en", reviews_limit: int = 10, start: int | None = None, cutoff: int | None = None
+    place_id: str, *, language: str = "en", reviews_limit: int = 10,
+    start: int | None = None, cutoff: int | None = None,
+    days: int | None = limits.DEFAULT_REVIEW_WINDOW_DAYS,
 ) -> dict:
-    """Details for one place."""
+    """Details for one place, with reviews bounded to the benchmark window.
+
+    ``cutoff`` is accepted for signature parity and ignored: the window is
+    expressed in ``days`` so every provider shares one definition.
+    """
     pid = _place_id(place_id)
     if not pid:
         raise PlacesError("Unknown place")
     reviews_limit = max(1, min(int(reviews_limit), 10))
-    cache_key = f"bm:place:google:{language or 'en'}:{pid}:{reviews_limit}:{start or 0}:{cutoff or 0}"
+    window = limits.normalize_window(days)
+    cache_key = (
+        f"bm:place:google:{language or 'en'}:{pid}:{reviews_limit}:"
+        f"{start or 0}:{window}"
+    )
     cached = await _cache_get_json(cache_key)
     if isinstance(cached, dict) and cached.get("place_id"):
         return cached
@@ -218,7 +247,10 @@ async def get_place(
         logger.error("Places details failed status=%s", resp.status_code)
         raise PlacesError("Place details are temporarily unavailable", resp.status_code)
     try:
-        result = _map_details(resp.json() or {}, reviews_limit=reviews_limit)
+        cutoff_at = datetime.now(timezone.utc) - timedelta(days=window)
+        result = _map_details(
+            resp.json() or {}, reviews_limit=reviews_limit, cutoff=cutoff_at
+        )
     except ValueError:
         raise PlacesError("Place details returned an invalid response")
     await _cache_set_json(cache_key, result, DETAILS_CACHE_TTL_SECONDS)

@@ -26,21 +26,18 @@ from ..analytics.models import LocationDailyMetric, ReviewInsight
 from ..analytics.service import get_overview
 from ..analytics.staff_mentions import listing_id_for_channel, staff_summary
 from ..channels.models import BusinessService, Channel, VerificationRecord
-from . import boq, outscraper, places, service
+from . import boq, limits, outscraper, places, service
 from .models import BenchmarkSnapshot
 
 logger = logging.getLogger(__name__)
 
 MAX_SUBJECTS = 6
-# Newest-first sample of a saved place's reviews for the reviews table.
-REVIEW_SAMPLE_LIMIT = 250
+# One shared cap for the review evidence on both sides. A place with 500 reviews
+# inside the window contributes the newest 250 and is labelled 250+ reviews.
+REVIEW_SAMPLE_LIMIT = limits.MAX_REVIEWS_PER_PLACE
 # How many reviews each subject returns for the reviews table.
 MAX_REVIEWS_PER_SUBJECT = 50
 REVIEW_TEXT_MAX = 600
-# Period filter on the comparison page. "live" reads Google/analytics now; the
-# others ask for the same facts restricted to a window, computed from the
-# scraper's snapshot history plus the current live values.
-RANGES: dict[str, int | None] = {"live": None, "30d": 30, "90d": 90, "365d": 365}
 # Provider samples are bounded; keep our own sample the same size so both sides
 # of the comparison describe the same kind of evidence.
 WINDOW_DAYS = {
@@ -97,17 +94,18 @@ def _blank_metrics() -> dict[str, Any]:
         "star_share_base": None,
         "impressions": None,
         "calls": None,
-        # Period-only facts; null when the filter is "live".
+        # Window-only facts. The window comes from the admin config, never from
+        # a per-request range: every column must describe the same period.
         "period_reviews": None,
-        "period_avg_rating": None,
+        # "provider_delta" (snapshot difference) or "sampled" (bounded sample).
+        "period_reviews_basis": None,
         "rating_change": None,
         "period_impressions": None,
         "period_calls": None,
-        # Previous equivalent window for delta/waterfall visuals. Null when unknown.
-        "prev_period_reviews": None,
-        "prev_period_avg_rating": None,
-        "period_reviews_delta": None,
-        "period_avg_rating_delta": None,
+        # Review evidence actually scanned for sentiment/keywords, and whether
+        # the 250 cap was reached. `sample_capped` means "at least this many".
+        "sample_size": None,
+        "sample_capped": False,
     }
 
 
@@ -252,24 +250,33 @@ def _nonnegative_int(value: Any) -> int | None:
     return number if number >= 0 else None
 
 
-def _sample_period_rating(reviews: list[dict], days: int) -> float | None:
-    """Average rating of the sampled reviews published inside the window.
+def _reviews_in_window(
+    reviews: list[dict], days: int, *, limit: int = REVIEW_SAMPLE_LIMIT
+) -> list[dict]:
+    """Newest ``limit`` reviews published inside the window.
 
-    Google only returns the most recent reviews, so this is a sample average,
-    not the listing's official period rating. It is null rather than 0 when the
-    sample holds nothing from the window.
+    A review without a parseable timestamp is kept: the provider may simply
+    omit it, and dropping it would understate the sample. Everything provably
+    older than the window is excluded, so a stale cache cannot leak an old
+    review into "last N days".
     """
-    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
-    ratings: list[int] = []
+    cutoff = datetime.now(timezone.utc) - timedelta(days=max(1, int(days)))
+    epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
+    kept = []
     for review in reviews:
-        try:
-            rating = int(review.get("rating"))
-        except (TypeError, ValueError):
+        if not isinstance(review, dict):
             continue
         published = _publish_time(review.get("publish_time") or review.get("created_at"))
-        if published and published >= cutoff and 1 <= rating <= 5:
-            ratings.append(rating)
-    return round(sum(ratings) / len(ratings), 2) if ratings else None
+        if published is not None and published < cutoff:
+            continue
+        kept.append(review)
+    kept.sort(
+        key=lambda review: _publish_time(
+            review.get("publish_time") or review.get("created_at")
+        ) or epoch,
+        reverse=True,
+    )
+    return kept[:limit]
 
 
 async def _baseline_snapshot(
@@ -354,7 +361,9 @@ async def _provider_details(
             raise last_error
         raise places.PlacesError("Google Places is not configured", 503)
     try:
-        return await places.get_place(place_id, reviews_limit=10, cutoff=cutoff)
+        return await places.get_place(
+            place_id, reviews_limit=10, cutoff=cutoff, days=review_days
+        )
     except places.PlacesError:
         if last_error is not None:
             raise last_error
@@ -363,7 +372,7 @@ async def _provider_details(
 
 async def _saved_subject(db: AsyncSession, tenant_id: str, raw: str,
                          place_id: str, *,
-                         days: int | None = None,
+                         days: int,
                          max_age_hours: int | None = None,
                          cache_enabled: bool = True,
                          source: str = "google_places") -> dict[str, Any]:
@@ -387,7 +396,7 @@ async def _saved_subject(db: AsyncSession, tenant_id: str, raw: str,
     # paging reviews inside a read handler would hold the DB session for seconds.
     use_cache = bool(
         not can_fetch_live(source) or (
-            cache_enabled and days is not None and max_age_hours
+            cache_enabled and max_age_hours
             and cached_at and now - cached_at <= timedelta(hours=max_age_hours)
         )
     )
@@ -399,14 +408,15 @@ async def _saved_subject(db: AsyncSession, tenant_id: str, raw: str,
             "types": saved.types,
             "rating": saved.rating,
             "review_count": saved.review_count,
-            "reviews": saved.reviews,
+            "reviews": _reviews_in_window(list(saved.reviews or []), days),
         }
     else:
-        cutoff_ts = int(now.timestamp()) - 7 * 24 * 3600
+        cutoff_ts = int((now - timedelta(days=days)).timestamp())
         try:
             details = await _provider_details(
                 source, saved.place_id,
-                reviews_limit=250, maps_url=saved.maps_url, cutoff=cutoff_ts,
+                reviews_limit=REVIEW_SAMPLE_LIMIT, maps_url=saved.maps_url,
+                cutoff=cutoff_ts, review_days=days,
             )
         except (places.PlacesError, boq.BoqError, outscraper.OutscraperError) as exc:
             logger.warning(
@@ -425,7 +435,9 @@ async def _saved_subject(db: AsyncSession, tenant_id: str, raw: str,
         )
 
     name = str(details.get("name") or saved.name or saved.label or "").strip()
-    reviews = list(details.get("reviews") or saved.reviews or [])[:REVIEW_SAMPLE_LIMIT]
+    reviews = _reviews_in_window(
+        list(details.get("reviews") or saved.reviews or []), days
+    )
     scan = _scan_reviews(reviews)
     total = details.get("review_count")
     if total is None:
@@ -467,6 +479,8 @@ async def _saved_subject(db: AsyncSession, tenant_id: str, raw: str,
         "four_star": scan["stars"].get(4, 0) if scan["sample_size"] else None,
         "one_star": one_star,
         "star_share_base": star_share_base,
+        "sample_size": scan["sample_size"],
+        "sample_capped": scan["sample_size"] >= REVIEW_SAMPLE_LIMIT,
     })
     facts = _blank_facts()
     facts.update({
@@ -481,25 +495,39 @@ async def _saved_subject(db: AsyncSession, tenant_id: str, raw: str,
         notes.append(
             "Google could not be reached just now, so this column shows the last known values."
         )
-    if days is not None:
-        baseline = await _baseline_snapshot(db, tenant_id, saved.id, days)
-        metrics["period_avg_rating"] = _sample_period_rating(reviews, days)
-        if baseline is None:
-            metrics["period_reviews"] = None
-            metrics["rating_change"] = None
+    baseline = await _baseline_snapshot(db, tenant_id, saved.id, days)
+    sample_count = scan["sample_size"]
+    if baseline is not None and total is not None and baseline.review_count is not None:
+        metrics["period_reviews"] = max(0, int(total) - int(baseline.review_count))
+        metrics["period_reviews_basis"] = "provider_delta"
+        notes.insert(0, (
+            "Reviews added and the rating change compare the latest values "
+            "with the start of this period."
+        ))
+    else:
+        # No snapshot from the window start: show what we could actually read,
+        # never a lifetime delta relabelled as a window count.
+        metrics["period_reviews"] = sample_count or None
+        metrics["period_reviews_basis"] = "sampled" if sample_count else None
+        if sample_count:
+            notes.insert(0, (
+                "There is no saved snapshot from the start of this period yet, "
+                "so reviews added counts the newest reviews Google returned for "
+                "the period, not the complete number."
+            ))
+        else:
             notes.insert(0, (
                 "There is not enough data for this period yet, so reviews added "
                 "and the rating change are blank."
             ))
-        else:
-            if total is not None and baseline.review_count is not None:
-                metrics["period_reviews"] = max(0, int(total) - int(baseline.review_count))
-            if rating is not None and baseline.rating is not None:
-                metrics["rating_change"] = round(float(rating) - float(baseline.rating), 2)
-            notes.insert(0, (
-                "Reviews added and the rating change compare the latest values "
-                "with the start of this period."
-            ))
+    if baseline is not None and rating is not None and baseline.rating is not None:
+        metrics["rating_change"] = round(float(rating) - float(baseline.rating), 2)
+    if metrics["sample_capped"]:
+        notes.append(
+            f"This business has {REVIEW_SAMPLE_LIMIT} or more reviews in this "
+            "period; sentiment and keyword figures describe the newest "
+            f"{REVIEW_SAMPLE_LIMIT}."
+        )
     if full_distribution:
         notes.append(
             "5-star and 1-star counts come from the provider's full rating distribution."
@@ -509,8 +537,8 @@ async def _saved_subject(db: AsyncSession, tenant_id: str, raw: str,
         if not full_distribution:
             evidence += " and star counts"
         notes.append(
-            f"{evidence} come from the {scan['sample_size']} most recent reviews "
-            f"Google returns (max {REVIEW_SAMPLE_LIMIT}), not the lifetime total."
+            f"{evidence} come from the {scan['sample_size']} newest reviews inside "
+            f"the last {days} days (max {REVIEW_SAMPLE_LIMIT}), not the lifetime total."
         )
     elif not full_distribution:
         notes.append(
@@ -549,7 +577,7 @@ async def _saved_subject(db: AsyncSession, tenant_id: str, raw: str,
 
 async def _own_subject(db: AsyncSession, tenant_id: str, raw: str,
                        channel_id: str, *,
-                       days: int | None = None) -> dict[str, Any]:
+                       days: int) -> dict[str, Any]:
     channel = (
         await db.execute(
             select(Channel).where(Channel.id == channel_id, Channel.user_id == tenant_id)
@@ -582,13 +610,14 @@ async def _own_subject(db: AsyncSession, tenant_id: str, raw: str,
         key: int(window_row[i] or 0) for i, key in enumerate(WINDOW_DAYS)
     }
 
+    window_start = now - timedelta(days=days)
     sample_rows = (
         await db.execute(
             select(
                 ReviewInsight.review_text, ReviewInsight.rating,
                 ReviewInsight.topics, ReviewInsight.problems,
             )
-            .where(*base)
+            .where(*base, bucket >= window_start)
             .order_by(bucket.desc())
             .limit(REVIEW_SAMPLE_LIMIT)
         )
@@ -615,7 +644,8 @@ async def _own_subject(db: AsyncSession, tenant_id: str, raw: str,
     services = [str(name)[:120] for name in service_rows]
 
     listing_id = await listing_id_for_channel(db, channel_id)
-    named = await staff_summary(db, user_id=tenant_id, listing_id=listing_id, days=365)
+    # Staff mentions are a period figure: the admin window bounds them too.
+    named = await staff_summary(db, user_id=tenant_id, listing_id=listing_id, days=days)
     named_team = [
         {"name": item["name"], "mentions": item["mentions"], "positive": item["positive"]}
         for item in named if item.get("mentions")
@@ -633,13 +663,13 @@ async def _own_subject(db: AsyncSession, tenant_id: str, raw: str,
 
     distribution = overview.get("rating_distribution") or {}
     google_perf = overview.get("google_performance") or {}
-    sentiment = overview.get("sentiment") or {}
     distribution = {str(k): int(v or 0) for k, v in distribution.items()}
 
     metrics = _blank_metrics()
     metrics.update({
         "total_reviews": overview.get("total_reviews"),
         **windows,
+        # Lifetime overall rating: never a window average.
         "avg_rating": overview.get("avg_rating"),
         "total_ratings": overview.get("total_reviews"),
         "five_star": distribution.get("5"),
@@ -648,11 +678,15 @@ async def _own_subject(db: AsyncSession, tenant_id: str, raw: str,
         "star_share_base": overview.get("total_reviews"),
         "impressions": google_perf.get("impressions_maps"),
         "calls": google_perf.get("call_clicks"),
+        "sample_size": scan["sample_size"],
+        "sample_capped": scan["sample_size"] >= REVIEW_SAMPLE_LIMIT,
     })
     facts = _blank_facts()
     facts.update({
-        "positive_pct": sentiment.get("positive_pct"),
-        "negative_pct": sentiment.get("negative_pct"),
+        # Sentiment is computed from the same window sample as the competitor
+        # side; the lifetime sentiment split would compare two different periods.
+        "positive_pct": scan["positive_pct"],
+        "negative_pct": scan["negative_pct"],
         "branch": channel.display_name,
         "services": services,
         "top_problems": [name for name, _ in problems.most_common(5)],
@@ -661,89 +695,73 @@ async def _own_subject(db: AsyncSession, tenant_id: str, raw: str,
 
     notes = [
         f"Counts come from your connected Google location. Top problems are counted "
-        f"from the {scan['sample_size']} most recent stored reviews "
-        f"(max {REVIEW_SAMPLE_LIMIT}).",
+        f"from the {scan['sample_size']} newest stored reviews inside the last "
+        f"{days} days (max {REVIEW_SAMPLE_LIMIT}).",
         "Views and calls are from the last 12 months of Google Business Profile data.",
     ]
-    if days is not None:
-        cutoff = now - timedelta(days=days)
-        # Review facts come from the review rows themselves: a review published
-        # inside the window is a fact, not an estimate. The rating change is the
-        # lifetime average now against the lifetime average on the day the
-        # window opened — the same definition used for a saved competitor.
-        prev_cutoff = cutoff - timedelta(days=days)
-        period_row = (
-            await db.execute(
-                select(
-                    func.sum(case((bucket >= cutoff, 1), else_=0)),
-                    func.avg(case((bucket >= cutoff, ReviewInsight.rating))),
-                    func.avg(case((bucket < cutoff, ReviewInsight.rating))),
-                    func.sum(case(((bucket >= prev_cutoff) & (bucket < cutoff), 1), else_=0)),
-                    func.avg(case(((bucket >= prev_cutoff) & (bucket < cutoff), ReviewInsight.rating))),
-                ).where(*base)
-            )
-        ).one()
-        period_reviews = int(period_row[0] or 0)
-        period_avg = (
-            round(float(period_row[1]), 2) if period_row[1] is not None else None
+    if scan["sample_size"] >= REVIEW_SAMPLE_LIMIT:
+        notes.append(
+            f"This location has {REVIEW_SAMPLE_LIMIT} or more reviews in this "
+            "period; sentiment and keyword figures describe the newest "
+            f"{REVIEW_SAMPLE_LIMIT}."
         )
-        before_avg = (
-            round(float(period_row[2]), 2) if period_row[2] is not None else None
+    cutoff = now - timedelta(days=days)
+    # Review facts come from the review rows themselves: a review published
+    # inside the window is a fact, not an estimate. The rating change is the
+    # lifetime average now against the lifetime average on the day the window
+    # opened — the same definition used for a saved competitor.
+    period_row = (
+        await db.execute(
+            select(
+                func.sum(case((bucket >= cutoff, 1), else_=0)),
+                func.avg(case((bucket < cutoff, ReviewInsight.rating))),
+            ).where(*base)
         )
-        prev_period_reviews = int(period_row[3] or 0)
-        prev_period_avg = (
-            round(float(period_row[4]), 2) if period_row[4] is not None else None
-        )
-        current_avg = overview.get("avg_rating")
-        rating_change = None
-        if (
-            int(overview.get("total_reviews") or 0) > 0
-            and current_avg is not None
-            and before_avg is not None
-        ):
-            rating_change = round(float(current_avg) - before_avg, 2)
-        period_reviews_delta = period_reviews - prev_period_reviews
-        period_avg_rating_delta = (
-            round(period_avg - prev_period_avg, 2)
-            if period_avg is not None and prev_period_avg is not None
-            else None
-        )
+    ).one()
+    period_reviews = int(period_row[0] or 0)
+    before_avg = (
+        round(float(period_row[1]), 2) if period_row[1] is not None else None
+    )
+    current_avg = overview.get("avg_rating")
+    rating_change = None
+    if (
+        int(overview.get("total_reviews") or 0) > 0
+        and current_avg is not None
+        and before_avg is not None
+    ):
+        rating_change = round(float(current_avg) - before_avg, 2)
 
-        # No rows means Google has not synced performance for this window yet.
-        # A zero would claim the location was never seen, which we do not know.
-        perf_row = (
-            await db.execute(
-                select(
-                    func.count(),
-                    func.sum(LocationDailyMetric.impressions_maps_desktop),
-                    func.sum(LocationDailyMetric.impressions_maps_mobile),
-                    func.sum(LocationDailyMetric.call_clicks),
-                ).where(
-                    LocationDailyMetric.user_id == tenant_id,
-                    LocationDailyMetric.channel_id == channel_id,
-                    LocationDailyMetric.date >= cutoff.date(),
-                )
+    # No rows means Google has not synced performance for this window yet.
+    # A zero would claim the location was never seen, which we do not know.
+    perf_row = (
+        await db.execute(
+            select(
+                func.count(),
+                func.sum(LocationDailyMetric.impressions_maps_desktop),
+                func.sum(LocationDailyMetric.impressions_maps_mobile),
+                func.sum(LocationDailyMetric.call_clicks),
+            ).where(
+                LocationDailyMetric.user_id == tenant_id,
+                LocationDailyMetric.channel_id == channel_id,
+                LocationDailyMetric.date >= cutoff.date(),
             )
-        ).one()
-        has_perf = int(perf_row[0] or 0) > 0
-        metrics.update({
-            "period_reviews": period_reviews,
-            "period_avg_rating": period_avg,
-            "rating_change": rating_change,
-            "period_impressions": (
-                int(perf_row[1] or 0) + int(perf_row[2] or 0) if has_perf else None
-            ),
-            "period_calls": int(perf_row[3] or 0) if has_perf else None,
-            "prev_period_reviews": prev_period_reviews,
-            "prev_period_avg_rating": prev_period_avg,
-            "period_reviews_delta": period_reviews_delta,
-            "period_avg_rating_delta": period_avg_rating_delta,
-        })
-        notes.insert(
-            0,
-            f"Reviews added, average rating, views and calls cover the last "
-            f"{days} days of your connected location.",
         )
+    ).one()
+    has_perf = int(perf_row[0] or 0) > 0
+    metrics.update({
+        "period_reviews": period_reviews,
+        "period_reviews_basis": "stored_rows",
+        "rating_change": rating_change,
+        "period_impressions": (
+            int(perf_row[1] or 0) + int(perf_row[2] or 0) if has_perf else None
+        ),
+        "period_calls": int(perf_row[3] or 0) if has_perf else None,
+    })
+    notes.insert(
+        0,
+        f"Reviews added, rating change, views and calls cover the last "
+        f"{days} days of your connected location.",
+    )
 
     meta: dict[str, Any] = {}
     try:
@@ -781,9 +799,11 @@ async def compare_subjects(db: AsyncSession, tenant_id: str,
                            days: int | None = None) -> list[dict[str, Any]]:
     """Return one normalized record per requested subject, in request order.
 
-    `days` switches the period facts from null to a window: saved places get
-    them from snapshot history, own locations from their review and performance
-    rows. `None` means "live" — only the current values.
+    ``days`` is the comparison window. ``None`` resolves to the admin-owned
+    ``review_window_days`` — the page never sends a range, so every column is
+    guaranteed to describe the same period. A saved place computes period facts
+    from snapshot history plus the bounded live sample; an own location computes
+    them from its stored review rows. Lifetime rating and total stay lifetime.
 
     A bad or inaccessible side is returned as an unavailable record instead of
     failing the whole comparison, so the other side still renders.
@@ -791,6 +811,11 @@ async def compare_subjects(db: AsyncSession, tenant_id: str,
     if not raw_subjects or len(raw_subjects) > MAX_SUBJECTS:
         raise CompareError(f"Compare between one and {MAX_SUBJECTS} subjects.")
     config = await service.get_config(db)
+    window = (
+        limits.review_window_days(config)
+        if days is None
+        else limits.normalize_window(days)
+    )
     out = []
     for raw in raw_subjects:
         try:
@@ -798,13 +823,13 @@ async def compare_subjects(db: AsyncSession, tenant_id: str,
             if kind == "saved":
                 out.append(await _saved_subject(
                     db, tenant_id, raw, ident,
-                    days=days,
+                    days=window,
                     max_age_hours=config.refresh_hours,
                     cache_enabled=config.place_cache_enabled,
                     source=config.source,
                 ))
             else:
-                out.append(await _own_subject(db, tenant_id, raw, ident, days=days))
+                out.append(await _own_subject(db, tenant_id, raw, ident, days=window))
         except CompareError as exc:
             out.append(_subject(str(raw), "unknown", "", available=False, reason=str(exc)))
         except Exception:
@@ -967,9 +992,9 @@ def _sentiment_label(rating: Any) -> str:
 
 async def _saved_reviews(
     db: AsyncSession, tenant_id: str, place_id: str, *, limit: int,
-    source: str = "google_places",
+    days: int, source: str = "google_places",
 ) -> tuple[str | None, list[dict[str, Any]], dict[str, Any]]:
-    """Newest cached review sample for a saved place.
+    """Newest cached review sample for a saved place, inside the window.
 
     The cached sample wins so the reviews table costs nothing per page load;
     a live provider call fills it when empty (bounded, and honest).
@@ -977,24 +1002,31 @@ async def _saved_reviews(
     saved = await service.get_saved(db, tenant_id, place_id)
     if saved is None:
         return None, [], {
-            "total": None, "sampled": 0, "answered": 0,
-            "unanswered": 0, "response_rate": None,
+            "total": None, "sampled": 0, "window_total": 0, "answered": 0,
+            "unanswered": 0, "response_rate": None, "sample_capped": False,
             "evidence_basis": "unavailable",
         }
     name = saved.name or saved.label
-    reviews = list(saved.reviews or [])
+    reviews = _reviews_in_window(
+        list(saved.reviews or []), days, limit=REVIEW_SAMPLE_LIMIT
+    )
     # The free provider never scrapes inside a read handler. The worker /
     # explicit refresh fills the cache; paid providers may fill an empty sample.
     if not reviews and can_fetch_live(source):
-        cutoff_ts = int(datetime.now(timezone.utc).timestamp()) - 7 * 24 * 3600
+        cutoff_ts = int(
+            (datetime.now(timezone.utc) - timedelta(days=days)).timestamp()
+        )
         try:
             details = await _provider_details(
                 source, saved.place_id,
                 reviews_limit=50, maps_url=saved.maps_url, cutoff=cutoff_ts,
+                review_days=days,
             )
         except (places.PlacesError, boq.BoqError, outscraper.OutscraperError):
             details = {}
-        reviews = list(details.get("reviews") or [])
+        reviews = _reviews_in_window(
+            list(details.get("reviews") or []), days, limit=REVIEW_SAMPLE_LIMIT
+        )
     sample = reviews[:limit]
     out = []
     for review in sample:
@@ -1015,23 +1047,29 @@ async def _saved_reviews(
             # Places-sourced reviews carry no complaint themes.
             "problems": [],
         })
-    answered = sum(1 for review in out if review["answered"])
+    answered = sum(
+        1 for review in reviews if str(review.get("owner_answer") or "").strip()
+    )
     sampled = len(out)
     summary = {
         "total": saved.review_count if saved.review_count is not None else len(reviews),
         "sampled": sampled,
+        "window_total": len(reviews),
         "answered": answered,
-        "unanswered": sampled - answered,
-        "response_rate": round(answered / sampled * 100, 1) if sampled else None,
+        "unanswered": len(reviews) - answered,
+        "response_rate": (
+            round(answered / len(reviews) * 100, 1) if reviews else None
+        ),
+        "sample_capped": len(reviews) >= REVIEW_SAMPLE_LIMIT,
         "evidence_basis": "cached_sample",
     }
     return name, out, summary
 
 
 async def _own_reviews(
-    db: AsyncSession, tenant_id: str, channel_id: str, *, limit: int
+    db: AsyncSession, tenant_id: str, channel_id: str, *, limit: int, days: int
 ) -> tuple[str | None, list[dict[str, Any]], dict[str, Any]]:
-    """Newest stored reviews of one of the tenant's own locations, from analytics."""
+    """Newest stored reviews of one of the tenant's own locations, inside the window."""
     channel = (
         await db.execute(
             select(Channel).where(Channel.id == channel_id, Channel.user_id == tenant_id)
@@ -1039,11 +1077,12 @@ async def _own_reviews(
     ).scalar_one_or_none()
     if channel is None:
         return None, [], {
-            "total": None, "sampled": 0, "answered": 0,
-            "unanswered": 0, "response_rate": None,
+            "total": None, "sampled": 0, "window_total": 0, "answered": 0,
+            "unanswered": 0, "response_rate": None, "sample_capped": False,
             "evidence_basis": "unavailable",
         }
     bucket = func.coalesce(ReviewInsight.review_updated_at, ReviewInsight.created_at)
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
     rows = (
         await db.execute(
             select(
@@ -1059,11 +1098,12 @@ async def _own_reviews(
                 ReviewInsight.user_id == tenant_id,
                 ReviewInsight.channel_id == channel_id,
                 ReviewInsight.removed_at.is_(None),
-            ).order_by(bucket.desc()).limit(limit)
+                bucket >= cutoff,
+            ).order_by(bucket.desc()).limit(REVIEW_SAMPLE_LIMIT)
         )
     ).all()
     out = []
-    for rating, text, sentiment, problems, reviewer, photo, replied, published in rows:
+    for rating, text, sentiment, problems, reviewer, photo, replied, published in rows[:limit]:
         stored = (
             sentiment if sentiment in ("positive", "neutral", "negative")
             else None
@@ -1085,7 +1125,7 @@ async def _own_reviews(
         await db.execute(
             select(
                 func.count(),
-                func.sum(case((ReviewInsight.replied.is_(True), 1), else_=0)),
+                func.sum(case((bucket >= cutoff, 1), else_=0)),
             ).where(
                 ReviewInsight.user_id == tenant_id,
                 ReviewInsight.channel_id == channel_id,
@@ -1094,14 +1134,19 @@ async def _own_reviews(
         )
     ).one()
     total = int(totals[0] or 0)
-    answered = int(totals[1] or 0)
+    period_total = int(totals[1] or 0)
+    sample_answered = sum(1 for row in rows if row[6])
     summary = {
         "total": total,
         "sampled": len(out),
-        "answered": answered,
-        "unanswered": total - answered,
-        "response_rate": round(answered / total * 100, 1) if total else None,
-        "evidence_basis": "stored_lifetime",
+        "window_total": period_total,
+        "answered": sample_answered,
+        "unanswered": len(rows) - sample_answered,
+        "response_rate": (
+            round(sample_answered / len(rows) * 100, 1) if rows else None
+        ),
+        "sample_capped": period_total >= REVIEW_SAMPLE_LIMIT,
+        "evidence_basis": "stored_window",
     }
     return channel.display_name, out, summary
 
@@ -1122,25 +1167,33 @@ async def reviews_for(
         raise CompareError(f"Ask for reviews of one to {MAX_SUBJECTS} subjects.")
     limit = max(1, min(int(limit), MAX_REVIEWS_PER_SUBJECT))
     config = await service.get_config(db)
+    window = limits.review_window_days(config)
     out = []
     for raw in raw_subjects:
         summary = {
-            "total": None, "sampled": 0, "answered": 0,
-            "unanswered": 0, "response_rate": None,
+            "total": None, "sampled": 0, "window_total": 0, "answered": 0,
+            "unanswered": 0, "response_rate": None, "sample_capped": False,
             "evidence_basis": "unavailable",
         }
         try:
             kind, ident = parse_subject(raw)
             if kind == "saved":
                 name, reviews, summary = await _saved_reviews(
-                    db, tenant_id, ident, limit=limit, source=config.source
+                    db, tenant_id, ident, limit=limit, days=window,
+                    source=config.source,
                 )
             else:
-                name, reviews, summary = await _own_reviews(db, tenant_id, ident, limit=limit)
+                name, reviews, summary = await _own_reviews(
+                    db, tenant_id, ident, limit=limit, days=window
+                )
         except CompareError:
             name, reviews = None, []
         except Exception:
             logger.exception("Reviews failed for subject: %s", raw)
             name, reviews = None, []
         out.append({"key": str(raw), "name": name, "reviews": reviews, "summary": summary})
-    return {"subjects": out}
+    return {
+        "window_days": window,
+        "window_label": limits.window_label(window),
+        "subjects": out,
+    }

@@ -267,10 +267,9 @@ async def test_get_place_composes_metadata_and_deep_reviews(monkeypatch):
             "photos": [], "reviews_per_score": None, "source": "placedetail",
         }
 
-    async def fake_reviews(feature, *, max_reviews, days, full_history=False, client=None):
+    async def fake_reviews(feature, *, max_reviews, days, client=None):
         called["reviews"] = {
-            "feature": feature, "max_reviews": max_reviews,
-            "days": days, "full_history": full_history,
+            "feature": feature, "max_reviews": max_reviews, "days": days,
         }
         return deep
 
@@ -282,7 +281,7 @@ async def test_get_place_composes_metadata_and_deep_reviews(monkeypatch):
     assert called["detail"] == FTID
     assert called["reviews"] == {
         "feature": FTID, "max_reviews": 250,
-        "days": boq.DEFAULT_REVIEW_WINDOW_DAYS, "full_history": False,
+        "days": boq.DEFAULT_REVIEW_WINDOW_DAYS,
     }
     assert place["name"] == "Wahmy Burger"
     assert place["rating"] == 4.4

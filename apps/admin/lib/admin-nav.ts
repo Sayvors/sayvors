@@ -46,6 +46,7 @@ export const SECTIONS: { title: string; items: NavItem[] }[] = [
     title: "Operations",
     items: [
       { href: "/jobs", label: "Jobs", desc: "Queue & workers", icon: "jobs" },
+      { href: "/benchmark", label: "Benchmark", desc: "Review window & scrape cadence", icon: "usage" },
       { href: "/logs", label: "Logs", desc: "Services & failures", icon: "logs" },
       { href: "/config-health", label: "Config health", desc: "API keys & env flags", icon: "logs" },
       { href: "/google-readiness", label: "Google readiness", desc: "GBP health & verification", icon: "tenants" },

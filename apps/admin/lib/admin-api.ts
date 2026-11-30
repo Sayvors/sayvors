@@ -945,3 +945,33 @@ export async function downloadBackup(key: string, versionId?: string): Promise<s
   const data = await adminFetch<{ url: string }>(`/api/v1/admin/backups/download?${params.toString()}`);
   return data.url;
 }
+
+export type BenchmarkWindowDays = 30 | 60 | 90 | 365;
+
+export interface BenchmarkConfig {
+  refresh_hours: number;
+  retention_days: number;
+  place_cache_enabled: boolean;
+  max_saved_places: number;
+  review_window_days: BenchmarkWindowDays;
+  review_window_options: BenchmarkWindowDays[];
+  max_reviews_per_place: number;
+  /** Retired full-history controls; read-only context, no longer change fetches. */
+  review_history_mode: string;
+  full_history_batch: number;
+  updated_at: string | null;
+  capacity_warning?: string | null;
+}
+
+export async function fetchBenchmarkConfig(): Promise<BenchmarkConfig> {
+  return adminFetch<BenchmarkConfig>("/api/v1/admin/benchmark/config");
+}
+
+export async function saveBenchmarkConfig(
+  input: Partial<Pick<BenchmarkConfig, "refresh_hours" | "retention_days" | "place_cache_enabled" | "max_reviews_per_place" | "review_window_days">>,
+): Promise<BenchmarkConfig> {
+  return adminFetch<BenchmarkConfig>("/api/v1/admin/benchmark/config", {
+    method: "PUT",
+    body: JSON.stringify(input),
+  });
+}

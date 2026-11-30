@@ -5,6 +5,10 @@ BOQ supplies deep review history from the canonical Maps feature ID and acts as
 the complete fallback when Places is unavailable. BOQ is cache-only in read
 handlers; the bounded worker owns the paged call.
 
+Every provider receives the same review window and the same 250-review ceiling:
+the comparison must describe one period for every column, and an unbounded read
+is never a valid provider option.
+
 Proxy routing is optional and lives in :mod:`benchmark.net`: with no
 ``GOOGLE_SCRAPER_PROXIES`` the request goes direct, otherwise one sticky route
 is kept for the whole BOQ paging sequence and a blocked route is rested.
@@ -14,7 +18,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from . import boq, outscraper, places
+from . import boq, limits, outscraper, places
 
 logger = logging.getLogger(__name__)
 
@@ -32,14 +36,14 @@ def _wants_deep(reviews_limit: int) -> bool:
 
 async def _deep_reviews(
     place_id: str, *, reviews_limit: int, maps_url: str | None,
-    review_days: int | None, full_history: bool,
+    review_days: int,
 ) -> dict | None:
     """Paged BOQ reviews, only when a canonical feature ID is available."""
     if not boq.feature_id(maps_url) or not _wants_deep(reviews_limit):
         return None
     return await boq.get_place(
         place_id, reviews_limit=reviews_limit, maps_url=maps_url,
-        days=review_days, full_history=full_history,
+        days=review_days,
     )
 
 
@@ -59,7 +63,7 @@ def _merge_official_with_deep(official: dict, deep: dict, maps_url: str | None) 
 
 async def _official_then_boq(
     place_id: str, *, reviews_limit: int, maps_url: str | None,
-    cutoff: int | None, review_days: int | None, full_history: bool,
+    cutoff: int | None, review_days: int,
 ) -> dict:
     official: dict | None = None
     places_error: Exception | None = None
@@ -67,7 +71,7 @@ async def _official_then_boq(
         try:
             official = await places.get_place(
                 place_id, reviews_limit=min(reviews_limit, PLACES_REVIEW_LIMIT),
-                cutoff=cutoff,
+                cutoff=cutoff, days=review_days,
             )
         except places.PlacesError as exc:
             places_error = exc
@@ -80,7 +84,6 @@ async def _official_then_boq(
             deep = await _deep_reviews(
                 place_id, reviews_limit=reviews_limit,
                 maps_url=maps_url, review_days=review_days,
-                full_history=full_history,
             )
         except boq.BoqError as exc:
             deep_error = exc
@@ -107,14 +110,14 @@ async def get_details(
     maps_url: str | None = None,
     cutoff: int | None = None,
     review_days: int | None = None,
-    full_history: bool = False,
 ) -> dict:
     """Provider-routed details with official-first order and BOQ fallback."""
     source = str(source or "").strip()
+    window = limits.normalize_window(review_days)
+    limit = max(1, min(int(reviews_limit), limits.MAX_REVIEWS_PER_PLACE))
     if source in {"boq", "gosom"}:
         return await boq.get_place(
-            place_id, reviews_limit=reviews_limit, maps_url=maps_url,
-            days=review_days, full_history=full_history,
+            place_id, reviews_limit=limit, maps_url=maps_url, days=window,
         )
     if source == "outscraper":
         try:
@@ -125,9 +128,10 @@ async def get_details(
             if not places.configured():
                 raise
             logger.warning("Outscraper details failed for %s: %s", place_id, exc)
-            return await places.get_place(place_id, reviews_limit=10, cutoff=cutoff)
+            return await places.get_place(
+                place_id, reviews_limit=10, cutoff=cutoff, days=window
+            )
     return await _official_then_boq(
-        place_id, reviews_limit=reviews_limit, maps_url=maps_url,
-        cutoff=cutoff, review_days=review_days,
-        full_history=full_history,
+        place_id, reviews_limit=limit, maps_url=maps_url,
+        cutoff=cutoff, review_days=window,
     )

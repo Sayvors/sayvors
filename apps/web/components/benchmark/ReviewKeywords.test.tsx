@@ -80,7 +80,7 @@ beforeEach(() => {
 });
 
 describe("ReviewKeywords grid", () => {
-  it("renders sampled counts, percentages, sentiment, bars and computed peer comparison", () => {
+  it("renders review counts, percentages, sentiment, bars and computed peer comparison", () => {
     renderKeywords();
 
     expect(screen.getByRole("heading", { name: "Review keywords" })).toBeInTheDocument();
@@ -89,7 +89,7 @@ describe("ReviewKeywords grid", () => {
     expect(screen.getAllByText("Positive").length).toBeGreaterThan(0);
     expect(screen.getByText("Peer median: 35%")).toBeInTheDocument();
     expect(screen.getByText("Selected: 15 pts below peer median")).toBeInTheDocument();
-    expect(screen.getByText("10 reviews analyzed")).toBeInTheDocument();
+    expect(screen.getByText("10 reviews considered")).toBeInTheDocument();
     expect(screen.getByLabelText("Friendly service mention share for My Branch").style.width).toBe("20%");
   });
 
@@ -166,7 +166,7 @@ describe("ReviewKeywords grid", () => {
     });
 
     expect(screen.getByText("0 of 10 reviews mention this (0%)")).toBeInTheDocument();
-    expect(screen.queryByText("No cached sample")).not.toBeInTheDocument();
+    expect(screen.queryByText("No reviews in this period")).not.toBeInTheDocument();
   });
 
   it("shows a filter-specific empty state when no theme matches", () => {
@@ -175,11 +175,11 @@ describe("ReviewKeywords grid", () => {
     });
 
     fireEvent.click(screen.getByRole("button", { name: "Negative" }));
-    expect(screen.getByText("No negative themes in this sample.")).toBeInTheDocument();
+    expect(screen.getByText("No negative themes in this period.")).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 
-  it("labels samples below five reviews as low sample", () => {
+  it("labels fewer than five reviews as few reviews", () => {
     renderKeywords({
       data: {
         subjects: [{ key: "own:mine", name: "My Branch", kind: "own", status: "ready", sample_size: 4, sample_hash: "a", analyzed_at: null, retry_after_seconds: 0 }],
@@ -187,8 +187,8 @@ describe("ReviewKeywords grid", () => {
       },
     });
 
-    expect(screen.getByText("Low sample")).toBeInTheDocument();
-    expect(screen.getByText("4 reviews analyzed")).toBeInTheDocument();
+    expect(screen.getByText("Few reviews")).toBeInTheDocument();
+    expect(screen.getByText("4 reviews considered")).toBeInTheDocument();
   });
 });
 
@@ -200,12 +200,12 @@ describe("ReviewKeywords states", () => {
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 
-  it("distinguishes ready zero themes from an unavailable cached sample", () => {
+  it("distinguishes ready zero themes from an unavailable review period", () => {
     const { rerender } = renderKeywords({
       data: { subjects: [readyData.subjects[0]], rows: [] },
     });
-    expect(screen.getByText("No repeated themes in this sample.")).toBeInTheDocument();
-    expect(screen.queryByText("No cached sample")).not.toBeInTheDocument();
+    expect(screen.getByText("No repeated themes in this period.")).toBeInTheDocument();
+    expect(screen.queryByText("No reviews in this period")).not.toBeInTheDocument();
 
     rerender(
       <ReviewKeywords
@@ -220,8 +220,8 @@ describe("ReviewKeywords states", () => {
         onRetry={vi.fn()}
       />,
     );
-    expect(screen.getByText("No cached sample")).toBeInTheDocument();
-    expect(screen.queryByText("No repeated themes in this sample.")).not.toBeInTheDocument();
+    expect(screen.getByText("No reviews in this period")).toBeInTheDocument();
+    expect(screen.queryByText("No repeated themes in this period.")).not.toBeInTheDocument();
   });
 
   it("does not claim a finished empty result while another sample is pending", () => {
@@ -232,8 +232,8 @@ describe("ReviewKeywords states", () => {
       },
     });
 
-    expect(screen.getByText("Themes will appear as each review sample finishes analysis.")).toBeInTheDocument();
-    expect(screen.queryByText("No repeated themes in this sample.")).not.toBeInTheDocument();
+    expect(screen.getByText("Themes will appear as each business's reviews finish analysis.")).toBeInTheDocument();
+    expect(screen.queryByText("No repeated themes in this period.")).not.toBeInTheDocument();
     expect(screen.getByText("Analyzing…")).toBeInTheDocument();
   });
 
@@ -245,8 +245,8 @@ describe("ReviewKeywords states", () => {
       },
     });
 
-    expect(screen.getByText("No repeated themes in this sample.")).toBeInTheDocument();
-    expect(screen.getByText("No cached sample")).toBeInTheDocument();
+    expect(screen.getByText("No repeated themes in this period.")).toBeInTheDocument();
+    expect(screen.getByText("No reviews in this period")).toBeInTheDocument();
   });
 
   it("keeps ready rows visible while a peer is pending", () => {

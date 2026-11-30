@@ -178,12 +178,19 @@ export interface ComparisonSubject {
     star_share_base: number | null;
     impressions: number | null;
     calls: number | null;
-    /* Period-only facts; null when the range is "live". */
+    /* Window-only facts; the window comes from the admin config. */
     period_reviews: number | null;
-    period_avg_rating: number | null;
+    /** How the period count was derived: snapshot delta, stored rows or sample. */
+    period_reviews_basis?: "provider_delta" | "sampled" | "stored_rows" | null;
     rating_change: number | null;
     period_impressions: number | null;
     period_calls: number | null;
+    /** Review evidence actually scanned, capped at 250 per place. */
+    sample_size?: number | null;
+    sample_capped?: boolean;
+    /** @deprecated Never emitted by the window-based API; legacy components only. */
+    period_avg_rating?: number | null;
+    /** @deprecated Never emitted by the window-based API; legacy components only. */
     prev_period_reviews?: number | null;
     prev_period_avg_rating?: number | null;
     period_reviews_delta?: number | null;
@@ -214,27 +221,20 @@ export interface ComparisonSubject {
   tags: string[];
 }
 
-/** Period filter: live reads now; the others compute a window from history. */
-export type CompareRange = "live" | "30d" | "90d" | "365d";
-
-export const RANGE_DAYS: Record<CompareRange, number | null> = {
-  live: null,
-  "30d": 30,
-  "90d": 90,
-  "365d": 365,
-};
-
-/** Keep shared URLs valid while falling back safely for unsupported values. */
-export function normalizeCompareRange(value: string | null): CompareRange {
-  return value === "30d" || value === "90d" || value === "365d" ? value : "live";
+export function fetchComparison(subjects: string[]): Promise<ComparisonResponse> {
+  const q = subjects.map((s) => `subjects=${encodeURIComponent(s)}`).join("&");
+  return apiFetch(`/api/v1/benchmark/compare?${q}`);
 }
 
-export function fetchComparison(
-  subjects: string[],
-  range: CompareRange = "live"
-): Promise<{ range: CompareRange; days: number | null; subjects: ComparisonSubject[]; summary: CompareSummary | null; distribution: CompareDistribution; pressure?: PressureRow[] }> {
-  const q = subjects.map((s) => `subjects=${encodeURIComponent(s)}`).join("&");
-  return apiFetch(`/api/v1/benchmark/compare?${q}&range=${range}`);
+export interface ComparisonResponse {
+  /** Admin-owned window, resolved server-side; the UI never hardcodes 90. */
+  window_days: number;
+  window_label: string;
+  days: number;
+  subjects: ComparisonSubject[];
+  summary: CompareSummary | null;
+  distribution: CompareDistribution;
+  pressure?: PressureRow[];
 }
 
 /* ── North-star summary + distribution (computed server-side) ────────── */
@@ -289,11 +289,12 @@ export interface SubjectHistory {
 
 export function fetchHistory(
   subjects: string[],
-  days: number,
+  days?: number,
   points = 12
-): Promise<{ days: number; points: number; subjects: SubjectHistory[] }> {
+): Promise<{ days: number; window_days: number; window_label: string; points: number; subjects: SubjectHistory[] }> {
   const q = subjects.map((s) => `subjects=${encodeURIComponent(s)}`).join("&");
-  return apiFetch(`/api/v1/benchmark/history?${q}&days=${days}&points=${points}`);
+  const window = days == null ? "" : `&days=${days}`;
+  return apiFetch(`/api/v1/benchmark/history?${q}${window}&points=${points}`);
 }
 
 /* ── Reviews table ─────────────────────────────────────────────────────── */
@@ -303,11 +304,15 @@ export interface SubjectReviews {
   name: string | null;
   summary: {
     total: number | null;
+    /** Number of rows returned by this page request. */
     sampled: number;
+    /** Reviews inside the admin window, before the 250 cap where applicable. */
+    window_total: number;
     answered: number;
     unanswered: number;
     response_rate: number | null;
-    evidence_basis: "cached_sample" | "stored_lifetime" | "unavailable";
+    sample_capped: boolean;
+    evidence_basis: "cached_sample" | "stored_window" | "stored_lifetime" | "unavailable";
   };
   reviews: {
     rating: number | null;
@@ -323,9 +328,13 @@ export interface SubjectReviews {
   }[];
 }
 
-export function fetchReviews(subjects: string[]): Promise<{ subjects: SubjectReviews[] }> {
+export function fetchReviews(subjects: string[], limit = 50): Promise<{
+  window_days: number;
+  window_label: string;
+  subjects: SubjectReviews[];
+}> {
   const q = subjects.map((s) => `subjects=${encodeURIComponent(s)}`).join("&");
-  return apiFetch(`/api/v1/benchmark/reviews?${q}`);
+  return apiFetch(`/api/v1/benchmark/reviews?${q}&limit=${limit}`);
 }
 
 /* ── Dynamic review themes ─────────────────────────────────────────────── */
@@ -380,6 +389,9 @@ export interface ReviewThemeRow {
 }
 
 export interface ReviewThemesResponse {
+  /** Present in API responses; optional for local component fixtures. */
+  window_days?: number;
+  window_label?: string;
   subjects: ReviewThemeSubject[];
   rows: ReviewThemeRow[];
 }

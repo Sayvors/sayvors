@@ -28,7 +28,7 @@ from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...database import async_session
-from . import boq, outscraper, places, provider, service
+from . import boq, limits, outscraper, places, provider, service
 from .models import BenchmarkPlace, BenchmarkSnapshot
 
 logger = logging.getLogger(__name__)
@@ -43,12 +43,12 @@ CALL_PACING_SECONDS = 0.25
 MAX_ERROR_LEN = 300
 TICKS_PER_HOUR = 3600 // TICK_SECONDS
 
-# The worker asks for deep history; provider.get_details caps the official
-# Places call at 10 and sources the remainder from BOQ. Outscraper stays bounded
-# because it bills per review.
+# The worker asks for deep history inside the admin window; provider.get_details
+# caps the official Places call at 10 and sources the remainder from BOQ.
+# Outscraper stays bounded because it bills per review.
 PROVIDER_REVIEWS_LIMIT = {
-    "google_places": 250,
-    "boq": 250,
+    "google_places": limits.MAX_REVIEWS_PER_PLACE,
+    "boq": limits.MAX_REVIEWS_PER_PLACE,
     "outscraper": 10,
 }
 
@@ -167,16 +167,10 @@ async def refresh_due_places(
             return {"scraped": 0, "failed": 0, "pruned": 0, "reason": "scraping disabled"}
 
         source = str(getattr(config, "source", "") or "").strip()
-        full_history = str(getattr(config, "review_history_mode", "recent")) == "full"
-        if full_history:
-            # One deep place per pass keeps a 22k-review listing from occupying
-            # the shared worker; admin ceiling stays reachable over later ticks.
-            limit = min(limit, max(1, int(config.full_history_batch)))
-            reviews_limit = min(
-                max(10, int(config.max_reviews_per_place)), boq.MAX_REVIEWS_FULL
-            )
-        else:
-            reviews_limit = PROVIDER_REVIEWS_LIMIT.get(source, 250)
+        reviews_limit = PROVIDER_REVIEWS_LIMIT.get(source, limits.MAX_REVIEWS_PER_PLACE)
+        # One window for every source. The 250 cap and the window are the only
+        # limits: the retired full-history mode cannot widen either one.
+        review_days = limits.review_window_days(config)
         # Official Places supplies facts; BOQ supplies deep reviews and is the
         # complete fallback. A row without a canonical Maps feature id can only
         # be refreshed when a non-BOQ primary can answer on its own.
@@ -203,7 +197,7 @@ async def refresh_due_places(
             grouped.setdefault(google_place_id, []).append((place_pk, tenant_id))
             group_maps_url.setdefault(google_place_id, maps_url)
 
-        cutoff_ts = int((moment - timedelta(days=7)).timestamp())
+        cutoff_ts = int((moment - timedelta(days=review_days)).timestamp())
         for google_place_id, targets in grouped.items():
             maps_url = group_maps_url.get(google_place_id)
             try:
@@ -213,7 +207,7 @@ async def refresh_due_places(
                     reviews_limit=reviews_limit,
                     maps_url=maps_url,
                     cutoff=cutoff_ts,
-                    full_history=full_history,
+                    review_days=review_days,
                 )
             except (places.PlacesError, boq.BoqError, outscraper.OutscraperError) as exc:
                 if getattr(exc, "status_code", None) == 503:

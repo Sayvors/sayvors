@@ -5,7 +5,7 @@ import hashlib
 import json
 import math
 from functools import lru_cache
-from typing import Annotated, Literal
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from pydantic import BaseModel, Field, StringConstraints
@@ -15,7 +15,7 @@ from ...core.deps import get_db
 from ..billing.entitlements import check_feature
 from ..redis.service import cache_get, cache_set
 from ..team.context import TenantContext, require_perm, tenant_id_of
-from . import ai, boq, compare, mapsearch, outscraper, places, service, theme_service
+from . import ai, boq, compare, limits, mapsearch, outscraper, places, service, theme_service
 from .summary import distribution as metric_distribution, north_star, pressure_scores
 
 router = APIRouter(prefix="/api/v1/benchmark", tags=["benchmark"])
@@ -290,7 +290,6 @@ async def get_heatmap(
 @router.get("/compare", response_model=dict)
 async def compare_places(
     subjects: list[str] = Query(..., min_length=1, max_length=MAX_COMPARE_SUBJECTS),
-    period: Literal["live", "30d", "90d", "365d"] = Query("live", alias="range"),
     ctx: TenantContext = Depends(require_benchmark("benchmark.view")),
     db: AsyncSession = Depends(get_db),
 ):
@@ -301,14 +300,18 @@ async def compare_places(
     scoped to the tenant; an inaccessible side comes back as an unavailable
     record rather than failing the whole request.
 
-    ``range`` selects the period table: ``live`` leaves the period facts null,
-    the others ask for a window that saved places compute from snapshot history
-    and own locations compute from their review and performance rows.
+    The review window is admin-owned (``review_window_days``) and returned in
+    the payload so the page labels it instead of hardcoding "90 days". There is
+    no per-request range: both sides must describe the same period.
     """
     tenant_id = tenant_id_of(ctx.user)
     await _require_external_subjects(ctx, subjects)
+    config = await service.get_config(db)
+    window = limits.review_window_days(config)
     key = "bm:compare:" + hashlib.sha1(
-        json.dumps({"t": tenant_id, "s": subjects, "r": period}, sort_keys=True).encode()
+        json.dumps(
+            {"t": tenant_id, "s": subjects, "w": window}, sort_keys=True
+        ).encode()
     ).hexdigest()
     try:
         cached = await cache_get(key)
@@ -317,15 +320,15 @@ async def compare_places(
     except Exception:
         pass
 
-    days = compare.RANGES[period]
     subject_records = await compare.compare_subjects(
-        db, tenant_id, subjects, days=days
+        db, tenant_id, subjects, days=window
     )
     # Query params may carry stray spaces; match own keys on the stripped form.
     own_keys = [s.strip() for s in subjects if s.strip().startswith("own:")]
     payload = {
-        "range": period,
-        "days": days,
+        "window_days": window,
+        "window_label": limits.window_label(window),
+        "days": window,
         "subjects": subject_records,
         "distribution": metric_distribution(subject_records),
         "summary": north_star(subject_records, own_keys),
@@ -394,21 +397,29 @@ async def post_ai_summary(
 @router.get("/history", response_model=dict)
 async def benchmark_history(
     subjects: list[str] = Query(..., min_length=1, max_length=MAX_COMPARE_SUBJECTS),
-    days: int = Query(90, ge=1, le=3650),
+    days: int | None = Query(None, ge=1, le=3650),
     points: int = Query(12, ge=2, le=compare.MAX_HISTORY_POINTS),
     ctx: TenantContext = Depends(require_benchmark("benchmark.view")),
     db: AsyncSession = Depends(get_db),
 ):
-    """Dated history behind the period filter.
+    """Dated history for the comparison window (defaults to the admin window).
 
     Saved places return their scraped snapshots; own locations return cumulative
     review counts and average ratings sampled across the window. Each series is
     bounded to `points` rows and always tenant-scoped.
     """
     await _require_external_subjects(ctx, subjects)
-    return await compare.subject_history(
+    if days is None:
+        config = await service.get_config(db)
+        days = limits.review_window_days(config)
+    result = await compare.subject_history(
         db, tenant_id_of(ctx.user), subjects, days=days, points=points
     )
+    return {
+        **result,
+        "window_days": days,
+        "window_label": limits.window_label(days),
+    }
 
 
 @router.get("/reviews", response_model=dict)
@@ -549,8 +560,8 @@ async def refresh_place(
 ):
     """Fetch one place now so its card is ready without waiting for the worker.
 
-    The free provider gets a bounded 100-review sample here; the scheduled
-    collector later fills the full 30-day set (up to 250 reviews).
+    The free provider gets a bounded sample here; the scheduled collector later
+    fills the admin window (up to 250 reviews).
     """
     await check_feature(ctx.tenant_id, "benchmark_external")
     import time as _time
@@ -559,6 +570,7 @@ async def refresh_place(
     if saved is None:
         raise HTTPException(status_code=404, detail="Saved place not found")
     config = await service.get_config(db)
+    window = limits.review_window_days(config)
     # Release the read transaction before the network call. A paged scrape must
     # never leave an idle Postgres connection open.
     await db.commit()
@@ -566,11 +578,12 @@ async def refresh_place(
     if source not in compare.CACHE_ONLY_SOURCES and not compare.can_fetch_live(source):
         source = "boq"
     now_ts = int(_time.time())
-    cutoff_ts = now_ts - 7 * 24 * 3600
+    cutoff_ts = now_ts - window * 24 * 3600
     try:
         details = await compare._provider_details(
             source, saved.place_id,
-            reviews_limit=REFRESH_REVIEWS_LIMIT, maps_url=saved.maps_url, cutoff=cutoff_ts,
+            reviews_limit=REFRESH_REVIEWS_LIMIT, maps_url=saved.maps_url,
+            cutoff=cutoff_ts, review_days=window,
         )
     except (places.PlacesError, boq.BoqError, outscraper.OutscraperError) as exc:
         saved.last_scrape_error = str(exc)[:500]

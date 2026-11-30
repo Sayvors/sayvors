@@ -1,0 +1,214 @@
+"use client";
+
+import { useI18n } from "@/lib/i18n/I18nProvider";
+import type { ComparisonSubject, SubjectReviews } from "@/lib/api-benchmark";
+import { formatPercent } from "@/lib/benchmark-format";
+
+function signed(value: number | null | undefined): string {
+  if (value == null) return "—";
+  if (value === 0) return "0.00";
+  return `${value > 0 ? "+" : ""}${value.toFixed(2)}`;
+}
+
+type RowKey = "reviews" | "rating" | "response" | "positive";
+
+/**
+ * One table for the admin-selected window. It deliberately has no average
+ * rating row: the only rating below the lifetime hero is movement, because a
+ * competitor's window average and our lifetime rating are not comparable.
+ */
+export default function PeriodTable({
+  subjects,
+  reviews,
+  mainKey,
+  windowLabel,
+  reviewsLoading,
+}: {
+  subjects: ComparisonSubject[];
+  reviews: SubjectReviews[];
+  mainKey: string | null;
+  windowLabel: string;
+  reviewsLoading: boolean;
+}) {
+  const { t } = useI18n();
+  const c = t.benchmark.compare;
+  const reviewsByKey = new Map(reviews.map((subject) => [subject.key, subject]));
+
+  function windowValue(subject: ComparisonSubject): { value: string; note: string | null } {
+    const metrics = subject.metrics;
+    if (metrics.period_reviews == null) return { value: "—", note: null };
+    if (metrics.period_reviews_basis === "sampled") {
+      return metrics.sample_capped
+        ? { value: c.sampleCapped, note: c.sampleBasis }
+        : { value: String(metrics.period_reviews), note: c.availableBasis };
+    }
+    const note =
+      metrics.period_reviews_basis === "provider_delta"
+        ? c.providerDeltaBasis
+        : metrics.period_reviews_basis === "stored_rows"
+          ? c.storedRowsBasis
+          : metrics.sample_capped
+            ? c.sampleBasis
+            : null;
+    return { value: String(metrics.period_reviews), note };
+  }
+
+  const rows: Array<{
+    key: RowKey;
+    label: string;
+    cell: (subject: ComparisonSubject) => { value: string; note: string | null; tone?: "good" | "bad" };
+  }> = [
+    {
+      key: "reviews",
+      label: c.reviewsAdded,
+      cell: windowValue,
+    },
+    {
+      key: "rating",
+      label: c.ratingChange,
+      cell: (subject) => ({
+        value: signed(subject.metrics.rating_change),
+        note: subject.metrics.rating_change == null ? null : windowLabel,
+        tone:
+          subject.metrics.rating_change == null || subject.metrics.rating_change === 0
+            ? undefined
+            : subject.metrics.rating_change > 0
+              ? "good"
+              : "bad",
+      }),
+    },
+    {
+      key: "response",
+      label: c.responseRate,
+      cell: (subject) => {
+        const summary = reviewsByKey.get(subject.key)?.summary;
+        if (!summary) {
+          return {
+            value: reviewsLoading ? "…" : "—",
+            note: reviewsLoading ? t.common.loading : null,
+          };
+        }
+        if (summary.response_rate == null) {
+          return { value: "—", note: c.noResponseSample };
+        }
+        return {
+          value: `${summary.response_rate}%`,
+          note: summary.sample_capped ? c.sampleCapped : null,
+        };
+      },
+    },
+    {
+      key: "positive",
+      label: c.positiveSentiment,
+      cell: (subject) => {
+        const metrics = subject.metrics;
+        const pct = subject.facts.positive_pct;
+        return {
+          value: pct == null ? "—" : formatPercent(pct),
+          note:
+            metrics.sample_capped
+              ? c.sampleCapped
+              : metrics.sample_size
+                ? c.sampleEvidenceNote(metrics.sample_size)
+                : null,
+        };
+      },
+    },
+  ];
+
+  return (
+    <section
+      aria-labelledby="period-title"
+      className="mt-4 rounded-[8px] border border-[var(--ui-line)] bg-white p-4 sm:p-5"
+    >
+      <header className="max-w-3xl">
+        <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#B0338A]">
+          {windowLabel}
+        </p>
+        <h2 id="period-title" className="mt-1 text-[18px] font-bold text-[#14101F]">
+          {c.periodTitle(windowLabel)}
+        </h2>
+        <p className="mt-1 text-[11px] leading-relaxed text-[#3B2D5E]">{c.periodDesc}</p>
+      </header>
+
+      <div className="mt-4 overflow-x-auto">
+        <table className="w-full border-collapse text-left" style={{ minWidth: 620 }}>
+          <caption className="sr-only">{c.periodTitle(windowLabel)}</caption>
+          <thead>
+            <tr>
+              <th
+                scope="col"
+                className="sticky left-0 z-10 w-[160px] border-b border-r border-[var(--ui-line)] bg-[#FAFAFB] px-3 py-2 text-[10px] font-bold uppercase tracking-wide text-[#3B2D5E]"
+              >
+                {c.business}
+              </th>
+              {subjects.map((subject) => (
+                <th
+                  key={subject.key}
+                  scope="col"
+                  className={`min-w-[140px] border-b border-r border-[var(--ui-line)] px-3 py-2 align-bottom last:border-r-0 ${
+                    subject.key === mainKey ? "bg-[#F3EEFB]" : "bg-[#FAFAFB]"
+                  }`}
+                >
+                  <span className="block truncate text-[11px] font-bold text-[#14101F]" title={subject.name ?? undefined}>
+                    {subject.name || "—"}
+                  </span>
+                  <span className="mt-0.5 block text-[9px] font-semibold text-[#6F6685]">
+                    {subject.kind === "own" ? c.yourLocation : c.googleListing}
+                  </span>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.key}>
+                <th
+                  scope="row"
+                  className="sticky left-0 z-10 border-b border-r border-[var(--ui-line)] bg-white px-3 py-3 text-[11px] font-semibold text-[#14101F]"
+                >
+                  {row.label}
+                </th>
+                {subjects.map((subject) => {
+                  const cell = row.cell(subject);
+                  const toneClass =
+                    cell.tone === "good"
+                      ? "text-[#116631]"
+                      : cell.tone === "bad"
+                        ? "text-[#B3123A]"
+                        : "text-[#14101F]";
+                  return (
+                    <td
+                      key={subject.key}
+                      className={`border-b border-r border-[var(--ui-line)] px-3 py-3 last:border-r-0 ${
+                        subject.key === mainKey ? "bg-[#FBF9FE]" : ""
+                      }`}
+                    >
+                      <span className={`block font-mono text-[18px] font-bold leading-tight tabular-nums ${toneClass}`}>
+                        {cell.value}
+                      </span>
+                      {cell.note ? (
+                        <span className="mt-1 block text-[9px] leading-snug text-[#6F6685]">{cell.note}</span>
+                      ) : null}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <p className="mt-3 text-[10px] leading-relaxed text-[#6F6685]">{c.periodEvidenceNote}</p>
+      {subjects.some((subject) => !subject.available) ? (
+        <ul className="mt-2 space-y-1">
+          {subjects.filter((subject) => !subject.available).map((subject) => (
+            <li key={subject.key} className="text-[10px] text-[#B3123A]">
+              <span className="font-semibold">{subject.name || subject.key}:</span> {subject.reason}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
+  );
+}

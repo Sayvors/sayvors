@@ -14,6 +14,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from . import limits
 from .models import BenchmarkConfig, BenchmarkPlace, BenchmarkSnapshot, BenchmarkThemeAnalysis
 
 MAX_LABEL = 120
@@ -107,8 +108,10 @@ def serialize_config(row: BenchmarkConfig) -> dict:
         "retention_days": row.retention_days,
         "place_cache_enabled": row.place_cache_enabled,
         "max_saved_places": row.max_saved_places,
-        "review_history_mode": row.review_history_mode,
+        "review_window_days": limits.review_window_days(row),
+        "review_window_options": list(limits.ALLOWED_REVIEW_WINDOWS),
         "max_reviews_per_place": row.max_reviews_per_place,
+        "review_history_mode": row.review_history_mode,
         "full_history_batch": row.full_history_batch,
         "updated_at": row.updated_at.isoformat() if row.updated_at else None,
     }
@@ -377,12 +380,14 @@ async def delete_saved(db: AsyncSession, tenant_id: str, place_id: str) -> bool:
 
 # Admin-editable settings. Bounds are deliberately wide but finite: an interval
 # of 0 would scrape on every tick, and a retention of 0 would delete the
-# history the comparison page reads.
+# history the comparison page reads. The review window is validated against
+# `limits.ALLOWED_REVIEW_WINDOWS` below, and the per-place review cap cannot
+# exceed the shared 250 ceiling.
 CONFIG_BOUNDS: dict[str, tuple[int, int]] = {
     "refresh_hours": (1, 168),
     "retention_days": (7, 3650),
     "max_saved_places": (1, 500),
-    "max_reviews_per_place": (10, 20_000),
+    "max_reviews_per_place": (10, limits.MAX_REVIEWS_PER_PLACE),
     "full_history_batch": (1, 10),
 }
 
@@ -392,6 +397,9 @@ async def update_config(db: AsyncSession, **values: object) -> BenchmarkConfig:
 
     Unknown keys are rejected rather than ignored: a typo'd field must not look
     like it saved. `place_cache_enabled` doubles as the scraper switch.
+    `review_history_mode` and `full_history_batch` are still accepted for older
+    admin clients, but they no longer widen the review window: the window and
+    the 250 cap are the only knobs that change fetch volume.
     """
     row = await get_config(db)
     for key, value in values.items():
@@ -402,6 +410,16 @@ async def update_config(db: AsyncSession, **values: object) -> BenchmarkConfig:
             if value not in {"recent", "full"}:
                 raise BenchError("review_history_mode must be recent or full.")
             row.review_history_mode = str(value)
+            continue
+        if key == "review_window_days":
+            try:
+                window = int(value)  # type: ignore[arg-type]
+            except (TypeError, ValueError) as exc:
+                raise BenchError("review_window_days must be a whole number.") from exc
+            if window not in limits.ALLOWED_REVIEW_WINDOWS:
+                allowed = ", ".join(str(item) for item in limits.ALLOWED_REVIEW_WINDOWS)
+                raise BenchError(f"review_window_days must be one of {allowed}.")
+            row.review_window_days = window
             continue
         if key not in CONFIG_BOUNDS:
             raise BenchError(f"Unknown benchmark setting: {key}")

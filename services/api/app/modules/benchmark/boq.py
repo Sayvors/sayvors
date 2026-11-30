@@ -17,9 +17,12 @@ Scope rules that keep this cheap and honest:
 - **Newest-first with an early stop.** Reviews are requested sorted newest and
   paging stops as soon as a page crosses the window cutoff, so a normal business
   costs one page and even a very busy one costs a few.
-- **The 30-day window is enforced twice**: paging stops at the cutoff *and* the
-  result is filtered again, so a provider that ignored the sort cannot leak old
-  reviews into "this month".
+- **The window is enforced twice**: paging stops at the cutoff *and* the result
+  is filtered again, so a provider that ignored the sort cannot leak old reviews
+  into the comparison window.
+- **The window and the cap are one policy.** ``days`` is always a positive
+  number resolved through :mod:`benchmark.limits`; ``None`` means the default,
+  never "all history". ``max_reviews`` is capped at 250.
 - **Failures propagate.** A blocked or changed endpoint raises ``BoqError`` and
   the caller records it on the row; it never silently stores "no reviews".
 - **Proxy routing is shared.** One route stays bound to the whole paging
@@ -43,7 +46,7 @@ from typing import Any
 import httpx
 
 from ...config import settings
-from . import net, placedetail
+from . import limits, net, placedetail
 
 logger = logging.getLogger(__name__)
 
@@ -60,18 +63,14 @@ PAGE_DELAY_SECONDS = 0.35
 # The first page holds ten reviews and every page after it holds twenty.
 FIRST_PAGE_SIZE = 10
 PAGE_SIZE = 20
-# Hard bound: 30 pages is 590 reviews, past any 30-day window this product asks
-# for. Without a bound a busy listing pages forever.
+# Hard bound: 30 pages is 590 reviews. The row cap (250) normally stops paging
+# far earlier; this ceiling exists so a provider bug cannot page forever.
 MAX_PAGES = 30
 
-# How much review history we keep per place: recent momentum, bounded so one
-# very busy listing cannot monopolize the worker.
-DEFAULT_REVIEW_WINDOW_DAYS = 30
-DEFAULT_MAX_REVIEWS = 250
-# Opt-in full-history mode: still bounded, because a 22k-review business must
-# not be able to run forever or dominate a shared worker.
-MAX_PAGES_FULL = 1000
-MAX_REVIEWS_FULL = 20_000
+# Review-window defaults live in limits.py so the worker, read handlers and
+# theme samples cannot drift apart. Kept as module aliases for callers/tests.
+DEFAULT_REVIEW_WINDOW_DAYS = limits.DEFAULT_REVIEW_WINDOW_DAYS
+DEFAULT_MAX_REVIEWS = limits.MAX_REVIEWS_PER_PLACE
 
 REVIEW_TEXT_LIMIT = 4000
 AUTHOR_LIMIT = 255
@@ -279,23 +278,21 @@ def _map_reviews(raw_reviews: list[Any], *, cutoff: datetime | None,
     return oldest
 
 
-def _pages_for(max_reviews: int, *, full_history: bool = False) -> int:
-    """Pages needed to reach ``max_reviews``, bounded by the selected ceiling."""
+def _pages_for(max_reviews: int) -> int:
+    """Pages needed to reach ``max_reviews``, bounded by the hard page ceiling."""
     if max_reviews <= FIRST_PAGE_SIZE:
         return 1
     remaining = max_reviews - FIRST_PAGE_SIZE
-    cap = MAX_PAGES_FULL if full_history else MAX_PAGES
-    return max(1, min(cap, 1 + math.ceil(remaining / PAGE_SIZE)))
+    return max(1, min(MAX_PAGES, 1 + math.ceil(remaining / PAGE_SIZE)))
 
 
 async def _fetch_reviews_on_client(
-    key: str, *, limit: int, cutoff: datetime | None, session: Any,
-    full_history: bool = False,
+    key: str, *, limit: int, cutoff: datetime, session: Any,
 ) -> list[dict[str, Any]]:
     reviews: list[dict[str, Any]] = []
     seen: set[str] = set()
     token = ""
-    pages = _pages_for(limit, full_history=full_history)
+    pages = _pages_for(limit)
     for page in range(pages):
         try:
             response = await session.get(
@@ -328,7 +325,7 @@ async def _fetch_reviews_on_client(
             raise net.Blocked("Review depth endpoint served a consent page")
         raw_reviews, token = _parse_page(response.text)
         oldest = _map_reviews(raw_reviews, cutoff=cutoff, seen=seen, out=reviews)
-        if oldest is not None and cutoff is not None and oldest < cutoff:
+        if oldest is not None and oldest < cutoff:
             break  # sorted newest: every later page is older still
         if not token or len(reviews) >= limit:
             break
@@ -343,35 +340,32 @@ async def fetch_reviews(
     *,
     max_reviews: int = DEFAULT_MAX_REVIEWS,
     days: int | None = DEFAULT_REVIEW_WINDOW_DAYS,
-    full_history: bool = False,
     client: Any | None = None,
 ) -> list[dict[str, Any]]:
     """Read up to ``max_reviews`` reviews, newest first, stopping at the window.
 
     Paging stops when the requested depth is reached, when the provider runs out
     of pages, or when a page's oldest review crosses ``days`` — the last one is
-    what keeps a 22k-review business from costing 20 requests for a 30-day view.
+    what keeps a 22k-review business from costing 20 requests for a 90-day view.
     One proxy route stays bound to the whole sequence, because a pagination
     token belongs to the session that started it.
+
+    ``days=None`` resolves to the default window. It never means "all history":
+    an unbounded read is the exact cost this product must not have.
     """
     key = str(feature or "").strip()
     if not key:
         raise BoqError("Place has no Google feature id", 422)
     try:
-        limit = max(1, min(int(max_reviews), MAX_REVIEWS_FULL))
+        limit = max(1, min(int(max_reviews), limits.MAX_REVIEWS_PER_PLACE))
     except (TypeError, ValueError):
         limit = DEFAULT_MAX_REVIEWS
-    cutoff = (
-        None if full_history else (
-            datetime.now(timezone.utc) - timedelta(days=days)
-            if days and days > 0 else None
-        )
-    )
+    window = limits.normalize_window(days)
+    cutoff = datetime.now(timezone.utc) - timedelta(days=window)
     if client is not None:
         try:
             return await _fetch_reviews_on_client(
                 key, limit=limit, cutoff=cutoff, session=client,
-                full_history=full_history,
             )
         except net.Blocked as exc:
             raise BoqError(str(exc), exc.status_code) from exc
@@ -382,7 +376,6 @@ async def fetch_reviews(
             try:
                 reviews = await _fetch_reviews_on_client(
                     key, limit=limit, cutoff=cutoff, session=session,
-                    full_history=full_history,
                 )
             except net.Blocked as exc:
                 net.note_result(route, ok=False)
@@ -400,7 +393,6 @@ async def reviews_for_place(
     maps_url: str | None = None,
     max_reviews: int = DEFAULT_MAX_REVIEWS,
     days: int | None = DEFAULT_REVIEW_WINDOW_DAYS,
-    full_history: bool = False,
 ) -> list[dict[str, Any]]:
     """Reviews for a saved place, using its canonical Maps URL for identity.
 
@@ -411,9 +403,7 @@ async def reviews_for_place(
     if not feature:
         logger.debug("No BOQ feature id for place %s", place_id)
         return []
-    return await fetch_reviews(
-        feature, max_reviews=max_reviews, days=days, full_history=full_history
-    )
+    return await fetch_reviews(feature, max_reviews=max_reviews, days=days)
 
 
 async def get_place(
@@ -423,9 +413,8 @@ async def get_place(
     cutoff: Any = None,
     maps_url: str | None = None,
     days: int | None = DEFAULT_REVIEW_WINDOW_DAYS,
-    full_history: bool = False,
 ) -> dict[str, Any]:
-    """Fetch one place's public facts and recent reviews.
+    """Fetch one place's public facts and reviews inside the review window.
 
     Has the same contract as the former browser scraper, so the worker, compare
     and refresh routes can swap providers without knowing how either endpoint
@@ -452,7 +441,6 @@ async def get_place(
     if reviews_limit != 0 and bool(getattr(settings, "BOQ_REVIEWS_ENABLED", True)):
         details["reviews"] = await fetch_reviews(
             feature, max_reviews=reviews_limit, days=days,
-            full_history=full_history,
         )
     details["source"] = "boq"
     return details

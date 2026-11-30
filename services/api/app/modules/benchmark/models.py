@@ -28,8 +28,13 @@ class BenchmarkConfig(Base):
     # Public Google endpoints are the fallback; official Places is the default.
     # Full-history mode is opt-in and bounded for 1M+ tenant scale.
     source: Mapped[str] = mapped_column(String(20), default="google_places")
+    # Comparison window for every review read (worker, compare, themes, UI).
+    # Admin-owned and restricted to limits.ALLOWED_REVIEW_WINDOWS.
+    review_window_days: Mapped[int] = mapped_column(Integer, default=90)
+    # Retired full-history controls, kept so old rows and admin clients do not
+    # break. They no longer change fetch behaviour: the window + 250 cap wins.
     review_history_mode: Mapped[str] = mapped_column(String(16), default="recent")
-    max_reviews_per_place: Mapped[int] = mapped_column(Integer, default=2000)
+    max_reviews_per_place: Mapped[int] = mapped_column(Integer, default=250)
     full_history_batch: Mapped[int] = mapped_column(Integer, default=1)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

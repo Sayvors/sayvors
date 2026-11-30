@@ -427,7 +427,8 @@ async def test_saved_subject_period_from_snapshot_delta(db, monkeypatch):
 
     metrics = result["metrics"]
     assert metrics["period_reviews"] == 100          # 900 now - 800 at baseline
-    assert metrics["period_avg_rating"] == 5.0       # sample average in window
+    assert metrics["period_reviews_basis"] == "provider_delta"
+    assert "period_avg_rating" not in metrics        # no period average, ever
     assert metrics["rating_change"] == 0.4           # 4.4 now - 4.0 at baseline
     assert metrics["period_impressions"] is None     # never exposed for competitors
     assert any("start of this period" in note for note in result["notes"])
@@ -493,7 +494,8 @@ async def test_own_subject_period_uses_review_and_performance_rows(
 
     assert metrics["total_reviews"] == 2             # live totals untouched
     assert metrics["period_reviews"] == 1
-    assert metrics["period_avg_rating"] == 5.0
+    assert metrics["period_reviews_basis"] == "stored_rows"
+    assert "period_avg_rating" not in metrics        # no period average, ever
     assert metrics["rating_change"] == 1.0           # 4.0 now vs 3.0 before window
     assert metrics["period_impressions"] == 100      # 40-day row is outside
     assert metrics["period_calls"] == 4
@@ -744,9 +746,9 @@ async def test_reviews_endpoint_own_rows(client, db, channel_id, user_id):
     assert newest["text"] == "staff were great"
     assert newest["answered"] is True
     assert subj["summary"] == {
-        "total": 2, "sampled": 2, "answered": 1,
+        "total": 2, "sampled": 2, "window_total": 2, "answered": 1,
         "unanswered": 1, "response_rate": 50.0,
-        "evidence_basis": "stored_lifetime",
+        "sample_capped": False, "evidence_basis": "stored_window",
     }
     oldest = subj["reviews"][1]
     assert oldest["rating"] == 1
@@ -766,9 +768,9 @@ async def test_reviews_endpoint_saved_place_cached_sample(client, db, user_id):
     assert res.json()["subjects"][0]["name"] == "Rev Rival"
     assert res.json()["subjects"][0]["reviews"] == []
     assert res.json()["subjects"][0]["summary"] == {
-        "total": 5, "sampled": 0, "answered": 0,
+        "total": 5, "sampled": 0, "window_total": 0, "answered": 0,
         "unanswered": 0, "response_rate": None,
-        "evidence_basis": "cached_sample",
+        "sample_capped": False, "evidence_basis": "cached_sample",
     }
 
 
@@ -818,8 +820,9 @@ async def test_compare_cache_preserves_request_order(client, monkeypatch):
     assert len(cache) == 2
 
 
-async def test_compare_endpoint_accepts_range(client, monkeypatch):
+async def test_compare_endpoint_uses_admin_window(client, db, monkeypatch):
     from app.modules.benchmark import places as places_module
+    from app.modules.benchmark import service as bench_service
 
     created = client.post(
         "/api/v1/benchmark/places", json={"place_id": "http-range", "label": "Range Rival"}
@@ -830,19 +833,29 @@ async def test_compare_endpoint_accepts_range(client, monkeypatch):
         return await _fake_details(place_id, rating=4.2, review_count=42)
 
     monkeypatch.setattr(places_module, "get_place", _fake_get_place)
-    res = client.get(
-        "/api/v1/benchmark/compare?subjects=saved%3Ahttp-range&range=90d"
-    )
+
+    default = client.get("/api/v1/benchmark/compare?subjects=saved%3Ahttp-range")
+    assert default.status_code == 200, default.text
+    assert default.json()["window_days"] == 90
+    assert default.json()["window_label"] == "Last 90 days"
+
+    await bench_service.update_config(db, review_window_days=30)
+    res = client.get("/api/v1/benchmark/compare?subjects=saved%3Ahttp-range")
     assert res.status_code == 200, res.text
     body = res.json()
-    assert body["range"] == "90d"
-    assert body["days"] == 90
+    # The tenant page has no range selector; a stray `range` is ignored and the
+    # admin window is the only period the payload describes.
+    assert "range" not in body
+    assert body["window_days"] == 30
+    assert body["days"] == 30
+    assert body["window_label"] == "Last 30 days"
     assert body["subjects"][0]["metrics"]["period_reviews"] is None
 
-    bad = client.get(
+    stray = client.get(
         "/api/v1/benchmark/compare?subjects=saved%3Ahttp-range&range=week"
     )
-    assert bad.status_code == 422
+    assert stray.status_code == 200
+    assert stray.json()["window_days"] == 30
 
 
 async def test_history_endpoint_is_bounded_and_tenant_scoped(client):

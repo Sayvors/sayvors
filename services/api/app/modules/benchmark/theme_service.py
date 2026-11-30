@@ -5,7 +5,7 @@ import hashlib
 import json
 import math
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from sqlalchemy import func, select
@@ -17,14 +17,13 @@ from ..channels.models import Channel
 from ..jobs.models import Job, JobStatus
 from ..jobs.service import submit_job
 from ..jobs.types import JobType
-from . import compare, service
+from . import compare, limits, service
 from .models import BenchmarkThemeAnalysis
 from .theme_extraction import THEME_EXTRACTOR_VERSION, extract_local_themes, group_theme_comparison, normalize_theme_key
 
-MAX_SAMPLE_REVIEWS = 50
-# Opt-in full-history mode: still bounded so one analysis row cannot grow
-# without limit at 1M+ tenant scale.
-MAX_SAMPLE_REVIEWS_FULL = 2000
+# Evidence cap shared with the comparison sample. The LLM still sees at most 50
+# reviews (theme_jobs), while local extraction can use the whole bounded sample.
+MAX_SAMPLE_REVIEWS = limits.MAX_REVIEWS_PER_PLACE
 MAX_REVIEW_TEXT = 600
 VALID_SENTIMENTS = {"positive", "neutral", "negative"}
 RETRY_COOLDOWN_SECONDS = 300
@@ -131,13 +130,14 @@ def hash_sample(reviews: list[dict[str, Any]]) -> str:
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
-async def _sample_limit(db: AsyncSession) -> int:
-    """Recent mode stays at 50; full-history mode uses the admin ceiling."""
+async def _sample_limit(db: AsyncSession) -> tuple[int, int]:
+    """Evidence cap and active window for one theme sample.
+
+    The retired full-history mode cannot widen either value: a 22k-review
+    listing still contributes the newest 250 reviews inside the admin window.
+    """
     config = await service.get_config(db)
-    if getattr(config, "review_history_mode", "recent") != "full":
-        return MAX_SAMPLE_REVIEWS
-    configured = getattr(config, "max_reviews_per_place", MAX_SAMPLE_REVIEWS)
-    return max(MAX_SAMPLE_REVIEWS, min(int(configured), MAX_SAMPLE_REVIEWS_FULL))
+    return limits.MAX_REVIEWS_PER_PLACE, limits.review_window_days(config)
 
 
 async def build_subject_sample(
@@ -149,13 +149,18 @@ async def build_subject_sample(
     except compare.CompareError:
         return None
 
-    limit = await _sample_limit(db)
+    limit, window_days = await _sample_limit(db)
 
     if kind == "saved":
         saved = await service.get_saved(db, tenant_id, external_id)
         if saved is None:
             return None
-        reviews = normalize_reviews(list(saved.reviews or []), limit=limit)
+        reviews = normalize_reviews(
+            compare._reviews_in_window(
+                list(saved.reviews or []), window_days, limit=limit
+            ),
+            limit=limit,
+        )
         return {
             "key": str(raw_subject),
             "kind": kind,
@@ -172,6 +177,7 @@ async def build_subject_sample(
     ).scalar_one_or_none()
     if channel is None or channel.platform != "google_reviews":
         return None
+    cutoff = datetime.now(timezone.utc) - timedelta(days=window_days)
     published = func.coalesce(ReviewInsight.review_updated_at, ReviewInsight.created_at).label("published")
     rows = (
         await db.execute(
@@ -188,6 +194,7 @@ async def build_subject_sample(
                 ReviewInsight.user_id == tenant_id,
                 ReviewInsight.channel_id == external_id,
                 ReviewInsight.removed_at.is_(None),
+                published >= cutoff,
             ).order_by(published.desc(), ReviewInsight.id.desc()).limit(limit)
         )
     ).all()
@@ -548,4 +555,10 @@ async def theme_response(
             record["error_code"] = "analysis_failed"
             record["error_message"] = analysis.error or "Theme analysis failed."
         records.append(record)
-    return assemble_theme_response(records, own_key=main_key)
+    config = await service.get_config(db)
+    window = limits.review_window_days(config)
+    return {
+        **assemble_theme_response(records, own_key=main_key),
+        "window_days": window,
+        "window_label": limits.window_label(window),
+    }
