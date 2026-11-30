@@ -5,6 +5,7 @@ import LogoLoader from "@/components/LogoLoader";
 import type {
   ReviewThemeCell,
   ReviewThemeRow,
+  ReviewThemeSentiment,
   ReviewThemeSubject,
   ReviewThemesResponse,
 } from "@/lib/api-benchmark";
@@ -31,11 +32,31 @@ interface KeywordEntry {
   cell: ReviewThemeCell;
 }
 
+const SENTIMENT_LABEL_CLASS: Record<ReviewThemeSentiment, string> = {
+  positive: "bg-[#E7F6EC] text-[#116631]",
+  neutral: "bg-[#F1F2F5] text-[#5B5565]",
+  negative: "bg-[#FDE8EC] text-[#B3123A]",
+  mixed: "bg-[#FFF3D6] text-[#8A6100]",
+};
+
 const BAR_COLORS = {
-  positive: "#116631",
-  neutral: "#8C8794",
-  negative: "#B3123A",
+  positive: "#8FC9A9",
+  neutral: "#C7C2D0",
+  negative: "#E2A1B2",
 } as const;
+
+function dominantSentiment(cell: ReviewThemeCell): ReviewThemeSentiment {
+  const positive = Math.max(0, cell.positive ?? 0);
+  const neutral = Math.max(0, cell.neutral ?? 0);
+  const negative = Math.max(0, cell.negative ?? 0);
+  const total = positive + neutral + negative;
+  if (total <= 0) return "neutral";
+  if (positive > 0 && negative > 0 && positive / total < 0.6 && negative / total < 0.6) {
+    return "mixed";
+  }
+  if (positive + negative === 0) return "neutral";
+  return positive >= negative ? "positive" : "negative";
+}
 
 function subjectRole(subject: ReviewThemeSubject, mainKey: string | null, k: ReviewKeywordCopy): string {
   if (subject.key !== mainKey) return subject.kind === "own" ? k.yourLocation : k.googleListing;
@@ -244,23 +265,29 @@ export default function ReviewKeywords({
                           >
                             {visible.map(({ row, cell }) => {
                               const share = barShare(cell);
+                              const sentiment = dominantSentiment(cell);
                               const aria = `${row.label}: ${share.positive}% ${k.positive}, ${share.neutral}% ${k.neutral}, ${share.negative}% ${k.negative}`;
                               return (
                                 <div key={row.key}>
-                                  <p dir="auto" className="break-words text-[12px] font-semibold leading-snug text-[#14101F]">
-                                    {row.label}
-                                  </p>
+                                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                    <p dir="auto" className="break-words text-[12px] font-semibold leading-snug text-[#14101F]">
+                                      {row.label}
+                                    </p>
+                                    <span className={`rounded-full px-2 py-0.5 text-[9px] font-bold ${SENTIMENT_LABEL_CLASS[sentiment]}`}>
+                                      {k[sentiment]}
+                                    </span>
+                                  </div>
                                   <div
                                     role="img"
                                     aria-label={aria}
                                     style={{
                                       display: "flex",
-                                      height: 8,
-                                      gap: 2,
-                                      marginTop: 6,
+                                      height: 6,
+                                      gap: 1,
+                                      marginTop: 7,
                                       overflow: "hidden",
                                       borderRadius: 999,
-                                      background: "#F1F2F5",
+                                      background: "#F7F6FA",
                                     }}
                                   >
                                     {share.positive > 0 ? (
