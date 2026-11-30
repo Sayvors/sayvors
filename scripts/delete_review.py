@@ -1,43 +1,30 @@
-#!/usr/bin/env python
-"""Delete one review's local Sayvors records so the next poll re-fetches it.
+#!/usr/bin/env python3
+"""Delete one review's cached Sayvors rows so the next poll re-fetches it.
 
-Dry-run by default. Nothing is deleted until ``--apply`` is passed, and the
-delete is scoped to one review id + one channel (optionally one tenant), so it
-cannot touch another branch or another customer's review.
+Safe by default: dry-run unless --apply is passed. Every statement is scoped
+to one review id + one channel (and optionally one tenant), so it cannot touch
+another branch or another customer's review.
 
-Why this exists: Google sometimes hides a review from the Business Profile API
-(404 on get_review) while Maps still displays it. The review then cannot be
-replied to through the API. Removing our cached copy lets a later poll rebuild
-it cleanly if Google restores it, instead of leaving a failed draft and a stale
-"replied" flag on the board.
+On --apply the matched rows are written to a JSON backup first (default
+/tmp/review_backup_<uuid>.json), so the delete is reversible by hand.
 
-Usage (from the repo root, with the project venv):
-
-    # Preview only — prints what would be deleted
-    .venv\\Scripts\\python.exe scripts/delete_review.py \\
-        --review-id "accounts/.../locations/.../reviews/..." \\
-        --channel-id "1f5a504f-..." \\
-        --tenant-id "c21cb58b-..."
-
-    # Execute
-    .venv\\Scripts\\python.exe scripts/delete_review.py ... --apply
-
-Connection: reads DATABASE_URL from the environment, or pass --database-url.
-Set it to the staging Postgres URL, e.g.
-
-    $env:DATABASE_URL = "postgresql://user:pass@host:5432/sayvors?sslmode=require"
-
-The script does not touch Google. A reply already published on Google stays
-published; use the Business Profile UI to delete that.
-
-What is deleted (all matched by the exact review id):
+Deleted:
     review_staff_mentions, review_response_logs, review_replies,
     review_issues, review_insights
 
-What is intentionally kept:
-    review_requests  (campaign history that produced this review)
-    connect_import_items (historical import session record)
-Both are reported in the summary so the operator can decide separately.
+Kept (reported, not deleted):
+    review_requests, connect_import_items
+
+Usage:
+    $env:DATABASE_URL = "postgresql://user:pass@host:5432/sayvors?sslmode=require"
+
+    # preview
+    python delete_review.py --review-id "accounts/.../reviews/..." \
+        --channel-id "1f5a..." --tenant-id "c21c..."
+
+    # execute (backup is automatic)
+    python delete_review.py --review-id "accounts/.../reviews/..." \
+        --channel-id "1f5a..." --tenant-id "c21c..." --apply
 """
 from __future__ import annotations
 
@@ -46,17 +33,25 @@ import asyncio
 import json
 import os
 import sys
+import time
 
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import create_async_engine
 
-# review_response_logs.review_id is String(120); the real Google review
-# resource name is longer, and the writer truncates it. Match the prefix too.
 LOG_REVIEW_ID_LEN = 120
 
+# Deleted in dependency-safe order: dependants first, the insight last.
+DELETE_TABLES = (
+    "review_staff_mentions",
+    "review_response_logs",
+    "review_replies",
+    "review_issues",
+    "review_insights",
+)
 
-def _async_engine(raw_url: str):
+
+def _engine(raw_url: str):
     url = make_url(raw_url)
     if url.drivername in ("postgres", "postgresql"):
         url = url.set(drivername="postgresql+asyncpg")
@@ -66,8 +61,7 @@ def _async_engine(raw_url: str):
             "expected postgresql:// or postgresql+asyncpg://"
         )
 
-    # asyncpg does not understand libpq's ?sslmode= query parameter, so pull it
-    # out and translate it to asyncpg's ssl flag.
+    # asyncpg does not understand libpq's ?sslmode=; translate it.
     query = dict(url.query)
     sslmode = query.pop("sslmode", None)
     url = url.set(query=query)
@@ -76,85 +70,62 @@ def _async_engine(raw_url: str):
         connect_args["ssl"] = True
     elif sslmode == "disable":
         connect_args["ssl"] = False
-
     return create_async_engine(url, connect_args=connect_args)
 
 
-def _queries(tenant: bool) -> dict[str, str]:
-    # `prefix` covers review_response_logs' 120-char truncation; `full` covers
-    # every table that stores the complete resource name.
-    review_match = "(review_id = :full OR left(review_id, :prefix_len) = :prefix)"
+def _where(tenant: bool) -> dict[str, str]:
+    """WHERE clause per table, keyed by table name (deleted tables only)."""
+    m = "(review_id = :full OR left(review_id, :prefix_len) = :prefix)"
     return {
         "review_staff_mentions": (
-            f"SELECT count(*) FROM review_staff_mentions "
-            f"WHERE channel_id = :channel AND {review_match}"
+            f"channel_id = :channel AND {m}"
             + (" AND user_id = :tenant" if tenant else "")
         ),
         "review_response_logs": (
-            f"SELECT count(*) FROM review_response_logs "
-            f"WHERE (channel_id = :channel OR channel_id IS NULL) "
-            f"AND {review_match}"
+            f"(channel_id = :channel OR channel_id IS NULL) AND {m}"
             + (" AND tenant_id = :tenant" if tenant else "")
         ),
-        "review_replies": (
-            f"SELECT count(*) FROM review_replies "
-            f"WHERE channel_id = :channel AND {review_match}"
-        ),
+        "review_replies": f"channel_id = :channel AND {m}",
         "review_issues": (
-            f"SELECT count(*) FROM review_issues "
-            f"WHERE channel_id = :channel AND {review_match}"
+            f"channel_id = :channel AND {m}"
             + (" AND tenant_id = :tenant" if tenant else "")
         ),
         "review_insights": (
-            f"SELECT count(*) FROM review_insights "
-            f"WHERE channel_id = :channel AND {review_match}"
+            f"channel_id = :channel AND {m}"
             + (" AND user_id = :tenant" if tenant else "")
-        ),
-        # Reported, never deleted.
-        "review_requests (kept)": (
-            f"SELECT count(*) FROM review_requests WHERE {review_match}"
-            + (" AND user_id = :tenant" if tenant else "")
-        ),
-        "connect_import_items (kept)": (
-            f"SELECT count(*) FROM connect_import_items "
-            f"WHERE channel_id = :channel AND {review_match}"
         ),
     }
 
 
-def _delete_sql(tenant: bool) -> list[tuple[str, str]]:
-    review_match = "(review_id = :full OR left(review_id, :prefix_len) = :prefix)"
-    return [
-        (
-            "review_staff_mentions",
-            f"DELETE FROM review_staff_mentions WHERE channel_id = :channel "
-            f"AND {review_match}" + (" AND user_id = :tenant" if tenant else ""),
-        ),
-        (
-            "review_response_logs",
-            f"DELETE FROM review_response_logs "
-            f"WHERE (channel_id = :channel OR channel_id IS NULL) "
-            f"AND {review_match}" + (" AND tenant_id = :tenant" if tenant else ""),
-        ),
-        (
-            "review_replies",
-            f"DELETE FROM review_replies WHERE channel_id = :channel "
-            f"AND {review_match}",
-        ),
-        (
-            "review_issues",
-            f"DELETE FROM review_issues WHERE channel_id = :channel "
-            f"AND {review_match}" + (" AND tenant_id = :tenant" if tenant else ""),
-        ),
-        (
-            "review_insights",
-            f"DELETE FROM review_insights WHERE channel_id = :channel "
-            f"AND {review_match}" + (" AND user_id = :tenant" if tenant else ""),
-        ),
-    ]
+def _count_sql(tenant: bool) -> dict[str, str]:
+    m = "(review_id = :full OR left(review_id, :prefix_len) = :prefix)"
+    out = {
+        table: f"SELECT count(*) FROM {table} WHERE {where}"
+        for table, where in _where(tenant).items()
+    }
+    # Reported, never deleted.
+    out["review_requests (kept)"] = (
+        f"SELECT count(*) FROM review_requests WHERE {m}"
+        + (" AND user_id = :tenant" if tenant else "")
+    )
+    out["connect_import_items (kept)"] = (
+        f"SELECT count(*) FROM connect_import_items "
+        f"WHERE channel_id = :channel AND {m}"
+    )
+    return out
 
 
-def _params(args: argparse.Namespace) -> dict:
+def _backup_sql(tenant: bool) -> dict[str, str]:
+    return {
+        table: (
+            f"SELECT row_to_json(t)::text FROM "
+            f"(SELECT * FROM {table} WHERE {where}) t"
+        )
+        for table, where in _where(tenant).items()
+    }
+
+
+def _params(args) -> dict:
     return {
         "full": args.review_id,
         "prefix": args.review_id[:LOG_REVIEW_ID_LEN],
@@ -164,7 +135,7 @@ def _params(args: argparse.Namespace) -> dict:
     }
 
 
-def _validate(args: argparse.Namespace) -> None:
+def _validate(args) -> None:
     if "/reviews/" not in args.review_id or len(args.review_id) < 30:
         raise SystemExit("--review-id does not look like a Google review resource name.")
     if len(args.channel_id) != 36:
@@ -173,34 +144,60 @@ def _validate(args: argparse.Namespace) -> None:
         raise SystemExit("--tenant-id must be the 36-character tenant UUID.")
 
 
-async def _run(args: argparse.Namespace) -> int:
+async def _backup(conn, tenant: bool, params: dict, path: str) -> dict[str, int]:
+    payload = {}
+    counts = {}
+    for table, sql in _backup_sql(tenant).items():
+        rows = (await conn.execute(text(sql), params)).scalars().all()
+        payload[table] = [json.loads(row) for row in rows]
+        counts[table] = len(rows)
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(payload, fh, indent=2, default=str)
+    return counts
+
+
+async def _run(args) -> int:
     params = _params(args)
-    has_tenant = bool(args.tenant_id)
-    engine = _async_engine(args.database_url or os.environ.get("DATABASE_URL", ""))
+    tenant = bool(args.tenant_id)
+    engine = _engine(args.database_url or os.environ.get("DATABASE_URL", ""))
 
     async with engine.connect() as conn:
-        before = {}
-        for name, sql in _queries(has_tenant).items():
-            before[name] = int((await conn.execute(text(sql), params)).scalar_one())
+        matched = {}
+        for name, sql in _count_sql(tenant).items():
+            matched[name] = int((await conn.execute(text(sql), params)).scalar_one())
 
-        summary: dict = {
+        summary = {
             "database": f"{conn.engine.url.host}/{conn.engine.url.database}",
             "review_id": args.review_id,
             "channel_id": args.channel_id,
             "tenant_id": args.tenant_id,
             "mode": "apply" if args.apply else "dry-run",
-            "matched": before,
+            "matched": matched,
         }
 
         if not args.apply:
             summary["next"] = "Re-run with --apply to delete the rows above."
-        else:
-            deleted = {}
-            async with engine.begin() as tx:
-                for name, sql in _delete_sql(has_tenant):
-                    result = await tx.execute(text(sql), params)
-                    deleted[name] = int(result.rowcount or 0)
-            summary["deleted"] = deleted
+            await engine.dispose()
+            print(json.dumps(summary, indent=2))
+            return 0
+
+        backup_path = args.backup or os.path.join(
+            "/tmp", f"review_backup_{time.strftime('%Y%m%d_%H%M%S')}.json"
+        )
+        summary["backup"] = {
+            "path": backup_path,
+            "rows": await _backup(conn, tenant, params, backup_path),
+        }
+
+        deleted = {}
+        async with engine.begin() as tx:
+            for table in DELETE_TABLES:
+                where = _where(tenant)[table]
+                result = await tx.execute(
+                    text(f"DELETE FROM {table} WHERE {where}"), params
+                )
+                deleted[table] = int(result.rowcount or 0)
+        summary["deleted"] = deleted
 
     await engine.dispose()
     print(json.dumps(summary, indent=2))
@@ -208,25 +205,22 @@ async def _run(args: argparse.Namespace) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(
+    p = argparse.ArgumentParser(
         description="Delete one review's cached rows so the next poll re-fetches it."
     )
-    parser.add_argument("--review-id", required=True,
-                        help="Full Google review resource name")
-    parser.add_argument("--channel-id", required=True,
-                        help="Channel UUID the review belongs to")
-    parser.add_argument("--tenant-id", default=None,
-                        help="Optional tenant UUID; narrows every statement")
-    parser.add_argument("--database-url", default=None,
-                        help="Override DATABASE_URL (defaults to the environment)")
-    parser.add_argument("--apply", action="store_true",
-                        help="Actually delete. Without this the script is a dry run.")
-    args = parser.parse_args()
+    p.add_argument("--review-id", required=True)
+    p.add_argument("--channel-id", required=True)
+    p.add_argument("--tenant-id", default=None)
+    p.add_argument("--database-url", default=None)
+    p.add_argument("--backup", default=None,
+                   help="Backup JSON path (default /tmp/review_backup_<time>.json)")
+    p.add_argument("--apply", action="store_true",
+                   help="Actually delete. Without this the script is a dry run.")
+    args = p.parse_args()
 
     _validate(args)
     if not (args.database_url or os.environ.get("DATABASE_URL")):
         raise SystemExit("Set DATABASE_URL or pass --database-url.")
-
     return asyncio.run(_run(args))
 
 
