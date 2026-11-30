@@ -340,7 +340,7 @@ export function fetchReviews(subjects: string[], limit = 50): Promise<{
 /* ── Dynamic review themes ─────────────────────────────────────────────── */
 
 export type ReviewThemeStatus = "ready" | "pending" | "unavailable" | "error";
-export type ReviewThemeSentiment = "positive" | "negative" | "mixed";
+export type ReviewThemeSentiment = "positive" | "negative" | "mixed" | "neutral";
 
 export interface ReviewThemeSubject {
   key: string;
@@ -372,6 +372,7 @@ export interface ReviewThemeCell {
   sample_size: number;
   percentage: number;
   positive: number;
+  neutral: number;
   negative: number;
   quotes: ReviewThemeQuote[];
 }

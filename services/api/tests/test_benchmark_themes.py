@@ -181,7 +181,7 @@ async def test_retry_replaces_terminal_error_and_stale_ready_jobs(db, user_id, c
     assert await db.scalar(select(func.count(Job.id))) == 3
 
 
-def test_response_mapping_quotes_sentiment_and_neutral_omission():
+def test_response_mapping_quotes_sentiment_and_neutral_keyword():
     reviews = [
         {"review_id": "r1", "text": "Helpful staff were great", "rating": 5,
          "author": "A", "author_photo": "https://example.com/a.jpg",
@@ -218,7 +218,8 @@ def test_response_mapping_quotes_sentiment_and_neutral_omission():
         ],
     }])
     rows = {row["key"]: row for row in payload["rows"]}
-    assert "calm ambiance" not in rows
+    assert rows["calm ambiance"]["sentiment"] == "neutral"
+    assert rows["calm ambiance"]["cells"]["own:mine"]["neutral"] == 2
     assert rows["helpful staff"]["sentiment"] == "mixed"
     assert rows["fast service"]["sentiment"] == "positive"
     quote = rows["helpful staff"]["cells"]["own:mine"]["quotes"][0]
@@ -629,6 +630,41 @@ def test_group_theme_comparison_counts_missing_ready_cells_as_zero():
     row = group_theme_comparison(subjects, own_key="own:mine")[0]
     assert row["peer_median_pct"] == 0.0
     assert row["gap_pct"] == 50.0
+
+
+def test_normalize_reviews_strips_google_translation_boilerplate():
+    from app.modules.benchmark.theme_service import normalize_reviews
+
+    reviews = normalize_reviews([{
+        "review_id": "r1",
+        "text": (
+            "(Translated by Google) Thank you for contacting me.\n\n"
+            "(Original)\n???? ???????? ???"
+        ),
+        "rating": 5,
+    }])
+
+    assert reviews[0]["text"] == "???? ???????? ???"
+
+
+def test_local_extraction_drops_names_greetings_and_brand():
+    from app.modules.benchmark.theme_extraction import extract_local_themes
+
+    reviews = [
+        {"text": "الدكتوره نانسي ممتازه وسريعه", "rating": 5},
+        {"text": "السلام عليكم شكرا جزيلا", "rating": 5},
+        {"text": "الشاورما لذيذه جدا", "rating": 5},
+        {"text": "احب الشاورما عندهم", "rating": 4},
+    ]
+
+    themes = extract_local_themes(reviews, exclude_terms={"ماما", "نوره"})
+    normalized = [theme["normalized"] for theme in themes]
+    labels = [theme["label"] for theme in themes]
+
+    assert "شاورما" in normalized
+    assert not any("نانسي" in label for label in labels)
+    assert not any("سلام" in label for label in labels)
+    assert not any("ماما" in label for label in labels)
 
 
 def test_normalize_reviews_deduplicates_explicit_ids():

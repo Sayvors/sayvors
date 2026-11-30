@@ -15,18 +15,45 @@ from typing import Any
 MAX_THEMES = 12
 MIN_MENTIONS = 2
 MIN_SAMPLE_SHARE = 0.02
-MIN_THEME_WORDS = 2
+MIN_THEME_WORDS = 1
 MAX_NGRAM = 3
 MAX_LABEL_LEN = 80
 # Bump when extraction/normalization rules change so cached analyses rebuild.
-THEME_EXTRACTOR_VERSION = 2
+THEME_EXTRACTOR_VERSION = 3
 
 _EN_STOPWORDS = set(
-    "a an and are as at be been being but by can could did do does for from had has have he her hers him his how i if in into is it its just me more most my no not of on or our ours out over really she should so some than that the their them then there these they this those through to too under up us very was we were what when where which who why will with would you your yours".split()
+    "a an and are as at be been being but by can could did do does for from had has have he her hers him his how i if in into is it its just me more most my no not of on or our ours out over really she should so some than that the their them then there these they this those through to too under up us very was we were what when where which who why will with would you your yours "
+    "translated translation google original review reviews rating ratings star stars recommend recommended overall experience good great nice bad excellent amazing delicious friendly helpful professional clean fast slow "
+    "business company location locations best run ran work works working use used using like also get got make makes made one two three much many thing things way people feels feel time".split()
 )
 _AR_STOPWORDS = set(
-    "من في على علي عن الى إلى أن إن ان مع هذا هذه ذلك تلك كان كانت يكون تكون قد لقد لم لن ما لا هل و أو ثم لكن أيضا أيضًا جدا جداً غير ليس ليست عند لدى هناك هنا الله له شركة شركه افضل أفضل ممتاز ممتازه ممتازة جديد جديده جديدا كل شيء شي".split()
+    "من في على علي عن الى إلى أن إن ان مع هذا هذه ذلك تلك كان كانت يكون تكون قد لقد لم لن ما لا هل و أو ثم لكن أيضا أيضًا جدا جداً غير ليس ليست عند لدى هناك هنا الله له شركة شركه افضل أفضل ممتاز ممتازه ممتازة جديد جديده جديدا كل شيء شي "
+    "السلام سلام عليكم ورحمه ورحمة وبركاته شكرا شكرًا جزاك جزاكم جزيلا تبارك شاء الدكتور الدكتوره الدكتوراه الاستاذ الاستاذه المهندس المهندسه الاخ الاخت ابو ام ابن بنت ترجمه مترجم جوجل قوقل خرائط خريطه تقييم تقييمات مراجعه مراجعات نجوم اصلي الاصليه الرياض السعوديه جده الدمام مكه جيد جيده ممتاز رائع رائعه سيء سيئه لذيذ لذيذه سريع سريعه بطيء بطيئه نظيف نظيفه لطيف لطيفه محترم محترمين احترافي "
+    "ال و ب ل ك ف اي أي الي الى عندهم عندها فيها فيه بس مو وكل الذ التي الذي جميع الجميع اكثر أكثر اشكر أشكر الشكر شكر رقي راقي جميل جميله سويت تجربتي بعد قبل خلال هو هي هم انا أنا نحن انتم كنت "
+    "والله لله بارك يبارك يرحم حفظ انصح نصيحه أجمل اجمل أحلى احلى أروع اروع رائع رائعه ممتاز ممتازه افضل افضله ابداع محترم محترمين لطيف لطيفه سريع سريعه بطيء بطيئه نظيف نظيفه او أو "
+    "كثير صراحه بصراحه للاسف خير الجزاء حسن بيت ماما بابا نوره".split()
 )
+
+# Tokens that introduce a person's name. The token after one of these is a
+# name, not a review theme, so both are skipped together.
+_HONORIFICS = {
+    "دكتور", "دكتوره", "دكتوراه", "استاذ", "استاذه", "مهندس", "مهندسه",
+    "اخ", "اخي", "اخت", "ابو", "ام", "ابن", "بنت", "شيخ", "شيخه",
+    "للاخ", "للاستاذ", "للدكتور", "للمهندس", "د", "dr", "doctor",
+    "professor", "mr", "mrs", "ms",
+}
+_GENERIC_SINGLE_TOKENS = {
+    "مكان", "شي", "وقت", "مره", "شركه", "شركات", "مطعم", "مطاعم", "برنامج",
+    "تطبيق", "منتج", "منتجات", "تجربه", "زياره", "فرع",
+}
+_HARD_NOISE_TOKENS = {
+    "translated", "translation", "google", "original", "review", "reviews",
+    "rating", "ratings", "star", "stars",
+    "ترجمه", "مترجم", "جوجل", "قوقل", "خرائط", "خريطه", "تقييم", "تقييمات",
+    "مراجعه", "مراجعات", "نجوم", "اصلي", "الاصليه", "السلام", "سلام",
+    "عليكم", "ورحمه", "ورحمة", "وبركاته", "شكرا", "شكرًا", "جزاك", "جزاكم",
+    "جزيلا", "تبارك",
+}
 
 
 def _strip_arabic_marks(value: str) -> str:
@@ -57,18 +84,45 @@ def _normalize_token(token: str) -> str:
     return token
 
 
-def _token_pairs(value: str) -> list[tuple[str, str]]:
+def _token_pairs(value: str, exclude_terms: set[str] | None = None) -> list[tuple[str, str]]:
     raw = re.findall(r"[^\W_]+", str(value or "").lower(), flags=re.UNICODE)
     pairs: list[tuple[str, str]] = []
+    exclude = exclude_terms or set()
+    skip_next = False
     for surface in raw:
         normalized = _normalize_token(surface)
-        if len(normalized) > 1 and normalized not in _EN_STOPWORDS and normalized not in _AR_STOPWORDS:
+        if skip_next:
+            skip_next = False
+            continue
+        if normalized in _HONORIFICS:
+            # "دكتوره نانسي عجوه" is a person, not a product or service theme.
+            # Skip the first and last name that follow the honorific.
+            skip_next = 2
+            continue
+        if normalized in exclude:
+            continue
+        if (
+            len(normalized) > 1
+            and not normalized.isdigit()
+            and normalized not in _EN_STOPWORDS
+            and normalized not in _AR_STOPWORDS
+        ):
             pairs.append((surface, normalized))
     return pairs
 
 
 def _tokens(value: str) -> list[str]:
     return [normalized for _surface, normalized in _token_pairs(value)]
+
+
+def _all_tokens(value: str) -> list[str]:
+    """Every normalized token, including stopwords, for evidence matching."""
+    raw = re.findall(r"[^\W_]+", str(value or "").lower(), flags=re.UNICODE)
+    return [
+        _normalize_token(token)
+        for token in raw
+        if len(_normalize_token(token)) > 1
+    ]
 
 
 def _review_sentiment(review: dict[str, Any]) -> str:
@@ -130,22 +184,54 @@ def _build_theme(
     }
 
 
-def extract_local_themes(reviews: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Extract repeated 2–3 word phrases from review text.
+def _detect_name_tokens(reviews: list[dict[str, Any]]) -> set[str]:
+    """Collect tokens that follow an honorific anywhere in the sample.
 
-    Candidate vocabulary is entirely data-driven. Only function words are
-    removed; there is no restaurant/software/etc. keyword list.
+    A name is often repeated bare in other reviews ("عجوه"), so skipping only
+    the occurrence after "دكتوره" is not enough. The whole sample votes on
+    which tokens are names.
+    """
+    names: set[str] = set()
+    for review in reviews:
+        raw = re.findall(r"[^\W_]+", str(review.get("text") or "").lower(), flags=re.UNICODE)
+        skip_next = 0
+        for surface in raw:
+            normalized = _normalize_token(surface)
+            if skip_next > 0:
+                if len(normalized) > 1:
+                    names.add(normalized)
+                skip_next -= 1
+                continue
+            if normalized in _HONORIFICS:
+                skip_next = 2
+    return names
+
+
+def extract_local_themes(
+    reviews: list[dict[str, Any]],
+    *,
+    exclude_terms: set[str] | None = None,
+) -> list[dict[str, Any]]:
+    """Extract repeated 1–3 word phrases from review text.
+
+    Candidate vocabulary is entirely data-driven. Function words, greetings,
+    Google translation boilerplate and person names (tokens following an
+    honorific anywhere in the sample) are removed. ``exclude_terms`` carries
+    the business name so a location does not report its own brand as a
+    customer keyword.
     """
     sample = [review for review in reviews if str(review.get("text") or "").strip()]
     sample_size = len(sample)
     if sample_size < MIN_MENTIONS:
         return []
 
+    excluded = set(exclude_terms or set()) | _detect_name_tokens(sample)
+
     document_frequency: Counter[str] = Counter()
     surfaces: dict[str, Counter[str]] = defaultdict(Counter)
     evidence: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for review in sample:
-        pairs = _token_pairs(review.get("text"))
+        pairs = _token_pairs(review.get("text"), exclude_terms=excluded)
         if not pairs:
             continue
         tokens = [normalized for _surface, normalized in pairs]
@@ -157,6 +243,8 @@ def extract_local_themes(reviews: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 surface = " ".join(surface_tokens[start : start + size])
                 normalized = normalize_theme_key(" ".join(sorted(phrase)) if size > 1 else phrase[0])
                 if not normalized or normalized in seen_in_review:
+                    continue
+                if size == 1 and normalized in _GENERIC_SINGLE_TOKENS:
                     continue
                 seen_in_review.add(normalized)
                 document_frequency[normalized] += 1
@@ -198,10 +286,10 @@ def extract_local_themes(reviews: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def _label_evidence_overlap(label: str, review_text: str) -> bool:
-    label_tokens = set(_tokens(label))
+    label_tokens = set(_all_tokens(label))
     if not label_tokens:
         return False
-    review_tokens = set(_tokens(review_text))
+    review_tokens = set(_all_tokens(review_text))
     return label_tokens.issubset(review_tokens)
 
 
@@ -228,12 +316,23 @@ def validate_llm_themes(
         normalized = normalize_theme_key(label)
         mentions = item.get("mentions")
         indices = item.get("review_indices")
+        label_words = normalized.split()
         if (
             not normalized
             or len(label) > MAX_LABEL_LEN
-            or len(normalized.split()) < MIN_THEME_WORDS
-            or len(normalized.split()) > MAX_NGRAM
+            or len(label_words) < MIN_THEME_WORDS
+            or len(label_words) > MAX_NGRAM
         ):
+            return None
+        if any(
+            word in _HARD_NOISE_TOKENS or word in _HONORIFICS
+            for word in label_words
+        ):
+            # Greetings, names and translation chrome are not customer keywords,
+            # even when the model proposes them. Reject the payload and let the
+            # deterministic extractor produce evidence instead.
+            return None
+        if len(label_words) == 1 and normalized in _GENERIC_SINGLE_TOKENS:
             return None
         if not isinstance(mentions, int) or isinstance(mentions, bool):
             return None

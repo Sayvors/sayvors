@@ -41,6 +41,30 @@ def _bounded(value: Any, limit: int) -> str | None:
     return text or None
 
 
+_TRANSLATED_MARKER = re.compile(r"\(\s*translated by google\s*\)", re.IGNORECASE)
+_ORIGINAL_MARKER = re.compile(r"\(\s*(?:original|الأصل|الاصل)\s*\)", re.IGNORECASE)
+_TRANSLATED_TAIL = re.compile(r"translated by google", re.IGNORECASE)
+_ARABIC_TRANSLATED_TAIL = re.compile(r"تمت الترجمة بواسطة\s*google", re.IGNORECASE)
+
+
+def _clean_review_text(value: Any) -> str:
+    """Drop Google translate boilerplate before keyword extraction.
+
+    BOQ/Places review bodies often contain ``(Translated by Google) ...`` and a
+    following ``(Original)`` section. Keyword extraction must see the original
+    customer words, not the translation chrome — otherwise "translated google"
+    becomes a top keyword.
+    """
+    text = str(value or "")
+    original = _ORIGINAL_MARKER.search(text)
+    if original is not None and text[original.end():].strip():
+        text = text[original.end():]
+    text = _TRANSLATED_MARKER.sub("", text)
+    text = _TRANSLATED_TAIL.sub("", text)
+    text = _ARABIC_TRANSLATED_TAIL.sub("", text)
+    return " ".join(text.split())
+
+
 def _rating(value: Any) -> int | float | None:
     try:
         number = float(value)
@@ -80,7 +104,7 @@ def normalize_reviews(
     for raw in reviews:
         if not isinstance(raw, dict):
             continue
-        text = _bounded(raw.get("text", raw.get("review_text")), MAX_REVIEW_TEXT)
+        text = _bounded(_clean_review_text(raw.get("text", raw.get("review_text"))), MAX_REVIEW_TEXT)
         if not text:
             continue
         rating = _rating(raw.get("rating"))
@@ -379,8 +403,10 @@ def _row_sentiment(cells: dict[str, dict[str, Any]]) -> str | None:
     mentions = sum(int(cell.get("mentions") or 0) for cell in cells.values())
     positive = sum(int(cell.get("positive") or 0) for cell in cells.values())
     negative = sum(int(cell.get("negative") or 0) for cell in cells.values())
-    if positive + negative == 0 or mentions <= 0:
+    if mentions <= 0:
         return None
+    if positive + negative == 0:
+        return "neutral"
     if (
         positive > 0
         and negative > 0
@@ -420,9 +446,28 @@ def _cell(theme: dict[str, Any], reviews: dict[str, dict[str, Any]]) -> dict[str
         "sample_size": int(theme.get("sample_size") or 0),
         "percentage": theme.get("pct", 0.0),
         "positive": int(theme.get("positive_mentions") or 0),
+        "neutral": int(theme.get("neutral_mentions") or 0),
         "negative": int(theme.get("negative_mentions") or 0),
         "quotes": quotes,
     }
+
+
+def _name_terms(name: str | None) -> set[str]:
+    """Normalized tokens of a business name, used to reject brand-only themes."""
+    return {
+        token
+        for token in normalize_theme_key(name or "").split()
+        if len(token) > 1
+    }
+
+
+def _is_name_theme(theme: dict[str, Any], name: str | None) -> bool:
+    """True when every token in a theme is part of the business name."""
+    theme_tokens = set(
+        normalize_theme_key(theme.get("normalized") or theme.get("label") or "").split()
+    )
+    name_tokens = _name_terms(name)
+    return bool(theme_tokens and name_tokens and theme_tokens <= name_tokens)
 
 
 def assemble_theme_response(
@@ -446,7 +491,12 @@ def assemble_theme_response(
         if record.get("status") == "ready" or (
             record.get("status") == "pending" and record.get("themes")
         ):
-            ready.append({"key": record["key"], "themes": record.get("themes") or []})
+            themes = [
+                theme
+                for theme in (record.get("themes") or [])
+                if not _is_name_theme(theme, record.get("name"))
+            ]
+            ready.append({"key": record["key"], "themes": themes})
 
     own_key = own_key or next(
         (record["key"] for record in records if record.get("kind") == "own"), None
@@ -529,7 +579,10 @@ async def theme_response(
             # Local extraction is deterministic and fast (~30ms for 50 reviews).
             # Show useful evidence immediately while the LLM refinement runs in
             # the background; the worker replaces these themes when it finishes.
-            analysis.themes = extract_local_themes(analysis.sample_json or [])
+            analysis.themes = extract_local_themes(
+                analysis.sample_json or [],
+                exclude_terms=_name_terms(sample["name"]),
+            )
             analysis.source = "local"
             analysis.updated_at = datetime.now(timezone.utc)
             await db.commit()

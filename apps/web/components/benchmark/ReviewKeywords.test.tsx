@@ -13,13 +13,20 @@ vi.mock("@/lib/i18n/I18nProvider", async () => {
   return { ...actual, useI18n: vi.fn(actual.useI18n) };
 });
 
-function cell(mentions: number, sampleSize: number): ReviewThemeCell {
+function cell(
+  mentions: number,
+  sampleSize: number,
+  positive = mentions,
+  neutral = 0,
+  negative = 0,
+): ReviewThemeCell {
   return {
     mentions,
     sample_size: sampleSize,
     percentage: sampleSize ? (mentions / sampleSize) * 100 : 0,
-    positive: mentions,
-    negative: 0,
+    positive,
+    neutral,
+    negative,
     quotes: [],
   };
 }
@@ -85,6 +92,25 @@ describe("ReviewKeywords per location", () => {
     expect(screen.queryByText(/reviews considered/)).not.toBeInTheDocument();
   });
 
+  it("draws positive, neutral and negative segments in each keyword bar", () => {
+    renderKeywords({
+      data: {
+        subjects: [readyData.subjects[0]],
+        rows: [{
+          key: "mix", label: "Mixed topic", sentiment: "mixed",
+          cells: { "own:mine": cell(4, 10, 2, 1, 1) },
+        }],
+      },
+    });
+
+    const bar = within(card("My Branch")).getByRole("img", {
+      name: "Mixed topic: 50% Positive, 25% Neutral, 25% Negative",
+    });
+    expect(bar.querySelector('[data-segment="positive"]')).toHaveStyle({ width: "50%" });
+    expect(bar.querySelector('[data-segment="neutral"]')).toHaveStyle({ width: "25%" });
+    expect(bar.querySelector('[data-segment="negative"]')).toHaveStyle({ width: "25%" });
+  });
+
   it("does not render review text or a review-examples action", () => {
     renderKeywords();
 
@@ -93,7 +119,7 @@ describe("ReviewKeywords per location", () => {
   });
 
   it("uses each location's own sentiment for the same keyword", () => {
-    const negativePeer = { ...cell(4, 20), positive: 0, negative: 4 };
+    const negativePeer = cell(4, 20, 0, 0, 4);
     renderKeywords({
       data: {
         ...readyData,
@@ -104,8 +130,12 @@ describe("ReviewKeywords per location", () => {
       },
     });
 
-    expect(within(card("My Branch")).getByText("Positive")).toBeInTheDocument();
-    expect(within(card("Peer One")).getByText("Negative")).toBeInTheDocument();
+    expect(
+      within(card("My Branch")).getByRole("img", { name: /Friendly service: 100% Positive, 0% Neutral, 0% Negative/ }),
+    ).toBeInTheDocument();
+    expect(
+      within(card("Peer One")).getByRole("img", { name: /Friendly service: 0% Positive, 0% Neutral, 100% Negative/ }),
+    ).toBeInTheDocument();
   });
 
   it("marks a saved main selection as Selected business rather than Your branch", () => {
@@ -256,6 +286,10 @@ describe("ReviewKeywords states", () => {
     });
 
     expect(within(card("فرعي")).getByText("خدمة ممتازة")).toBeInTheDocument();
-    expect(within(card("فرعي")).getByText("إيجابي")).toBeInTheDocument();
+    expect(
+      within(card("فرعي")).getByRole("img", {
+        name: /خدمة ممتازة: 100% إيجابي, 0% محايد, 0% سلبي/,
+      }),
+    ).toBeInTheDocument();
   });
 });

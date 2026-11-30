@@ -5,7 +5,6 @@ import LogoLoader from "@/components/LogoLoader";
 import type {
   ReviewThemeCell,
   ReviewThemeRow,
-  ReviewThemeSentiment,
   ReviewThemeSubject,
   ReviewThemesResponse,
 } from "@/lib/api-benchmark";
@@ -30,33 +29,13 @@ interface ReviewKeywordsProps {
 interface KeywordEntry {
   row: ReviewThemeRow;
   cell: ReviewThemeCell;
-  sentiment: ReviewThemeSentiment;
 }
 
-const SENTIMENT_LABEL_CLASS: Record<ReviewThemeSentiment, string> = {
-  positive: "bg-[#E7F6EC] text-[#116631]",
-  negative: "bg-[#FDE8EC] text-[#B3123A]",
-  mixed: "bg-[#FFF3D6] text-[#8A6100]",
-};
-
-function sentimentOf(cell: ReviewThemeCell, fallback: ReviewThemeSentiment): ReviewThemeSentiment {
-  const total = cell.positive + cell.negative;
-  if (total <= 0) return fallback;
-  if (cell.positive > 0 && cell.negative > 0 && cell.positive / total < 0.6 && cell.negative / total < 0.6) {
-    return "mixed";
-  }
-  return cell.positive >= cell.negative ? "positive" : "negative";
-}
-
-function SentimentLabel({ sentiment }: { sentiment: ReviewThemeSentiment }) {
-  const { t } = useI18n();
-  const k = t.benchmark.compare.reviewKeywords;
-  return (
-    <span className={`inline-flex rounded-full px-2 py-0.5 text-[9px] font-bold ${SENTIMENT_LABEL_CLASS[sentiment]}`}>
-      {k[sentiment]}
-    </span>
-  );
-}
+const BAR_COLORS = {
+  positive: "bg-[#116631]",
+  neutral: "bg-[#8C8794]",
+  negative: "bg-[#B3123A]",
+} as const;
 
 function subjectRole(subject: ReviewThemeSubject, mainKey: string | null, k: ReviewKeywordCopy): string {
   if (subject.key !== mainKey) return subject.kind === "own" ? k.yourLocation : k.googleListing;
@@ -67,8 +46,22 @@ function keywordsForSubject(rows: ReviewThemeRow[], subjectKey: string): Keyword
   return rows
     .map((row) => ({ row, cell: row.cells[subjectKey] }))
     .filter((entry): entry is { row: ReviewThemeRow; cell: ReviewThemeCell } => Boolean(entry.cell && entry.cell.mentions > 0))
-    .map(({ row, cell }) => ({ row, cell, sentiment: sentimentOf(cell, row.sentiment) }))
     .sort((a, b) => b.cell.mentions - a.cell.mentions || a.row.label.localeCompare(b.row.label));
+}
+
+function barShare(cell: ReviewThemeCell): { positive: number; neutral: number; negative: number } {
+  const positive = Math.max(0, cell.positive ?? 0);
+  const neutral = Math.max(0, cell.neutral ?? 0);
+  const negative = Math.max(0, cell.negative ?? 0);
+  const total = positive + neutral + negative;
+  if (total > 0) {
+    return {
+      positive: Math.round((positive / total) * 100),
+      neutral: Math.round((neutral / total) * 100),
+      negative: Math.round((negative / total) * 100),
+    };
+  }
+  return { positive: cell.mentions > 0 ? 100 : 0, neutral: 0, negative: 0 };
 }
 
 function SubjectStatus({ subject, onRetry }: { subject: ReviewThemeSubject; onRetry: () => void }) {
@@ -178,85 +171,131 @@ export default function ReviewKeywords({
               {k.noReady}
             </p>
           ) : (
-            <div className="mt-3 grid gap-3 lg:grid-cols-2">
-              {subjects.map((subject) => {
-                const entries = keywordsForSubject(data.rows, subject.key);
-                const isExpanded = expanded[subject.key] === true;
-                const visible = isExpanded ? entries : entries.slice(0, VISIBLE_KEYWORDS);
-                const ready = subject.status === "ready";
-                const pendingWithKeywords = subject.status === "pending" && entries.length > 0;
+            <>
+              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[10px] font-semibold text-[#3B2D5E]">
+                <span className="inline-flex items-center gap-1.5">
+                  <span aria-hidden className={`h-2 w-2 rounded-full ${BAR_COLORS.positive}`} />
+                  {k.positive}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span aria-hidden className={`h-2 w-2 rounded-full ${BAR_COLORS.neutral}`} />
+                  {k.neutral}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span aria-hidden className={`h-2 w-2 rounded-full ${BAR_COLORS.negative}`} />
+                  {k.negative}
+                </span>
+              </div>
+              <div className="mt-3 grid gap-3 lg:grid-cols-2">
+                {subjects.map((subject) => {
+                  const entries = keywordsForSubject(data.rows, subject.key);
+                  const isExpanded = expanded[subject.key] === true;
+                  const visible = isExpanded ? entries : entries.slice(0, VISIBLE_KEYWORDS);
+                  const ready = subject.status === "ready";
+                  const pendingWithKeywords = subject.status === "pending" && entries.length > 0;
 
-                return (
-                  <article
-                    key={subject.key}
-                    aria-labelledby={`keyword-location-${subject.key}`}
-                    className={`rounded-[8px] border bg-white p-4 ${
-                      subject.key === mainKey ? "border-[#3D1D6E]/35" : "border-[var(--ui-line)]"
-                    }`}
-                  >
-                    <header className="flex flex-wrap items-start justify-between gap-2 border-b border-[var(--ui-line)] pb-3">
-                      <div className="min-w-0">
-                        <h3
-                          id={`keyword-location-${subject.key}`}
-                          dir="auto"
-                          className="truncate text-[13px] font-bold text-[#14101F]"
-                          title={subject.name ?? undefined}
-                        >
-                          {subject.name ?? subject.key}
-                        </h3>
-                        <p className="mt-0.5 text-[9px] font-semibold text-[#6F6685]">
-                          {subjectRole(subject, mainKey, k)}
-                        </p>
-                      </div>
-                      {pendingWithKeywords ? (
-                        <span role="status" className="rounded-full bg-[#F4F2F7] px-2 py-0.5 text-[9px] font-semibold text-[#6F6685]">
-                          {k.analyzing}
-                        </span>
-                      ) : null}
-                    </header>
-
-                    {!ready && !pendingWithKeywords ? (
-                      <div className="mt-3">
-                        <SubjectStatus
-                          key={`${subject.key}:${subject.retry_after_seconds}`}
-                          subject={subject}
-                          onRetry={onRetry}
-                        />
-                      </div>
-                    ) : entries.length === 0 ? (
-                      <p className="mt-3 text-[11px] leading-relaxed text-[#6F6685]">
-                        {subject.sample_size === 0 ? k.noReviews : k.noKeywords}
-                      </p>
-                    ) : (
-                      <>
-                        <ul className="mt-1 divide-y divide-[var(--ui-line)]">
-                          {visible.map(({ row, sentiment }) => (
-                            <li key={row.key} className="flex flex-wrap items-center gap-2 py-2.5">
-                              <span dir="auto" className="text-[12px] font-semibold text-[#14101F]">
-                                {row.label}
-                              </span>
-                              <SentimentLabel sentiment={sentiment} />
-                            </li>
-                          ))}
-                        </ul>
-                        {entries.length > VISIBLE_KEYWORDS ? (
-                          <button
-                            type="button"
-                            aria-expanded={isExpanded}
-                            onClick={() =>
-                              setExpanded((current) => ({ ...current, [subject.key]: !isExpanded }))
-                            }
-                            className={`mt-2 inline-flex min-h-9 items-center text-[10px] font-bold text-[#3D1D6E] underline underline-offset-2 ${FOCUS}`}
+                  return (
+                    <article
+                      key={subject.key}
+                      aria-labelledby={`keyword-location-${subject.key}`}
+                      className={`rounded-[8px] border bg-white p-4 ${
+                        subject.key === mainKey ? "border-[#3D1D6E]/35" : "border-[var(--ui-line)]"
+                      }`}
+                    >
+                      <header className="flex flex-wrap items-start justify-between gap-2 border-b border-[var(--ui-line)] pb-3">
+                        <div className="min-w-0">
+                          <h3
+                            id={`keyword-location-${subject.key}`}
+                            dir="auto"
+                            className="truncate text-[13px] font-bold text-[#14101F]"
+                            title={subject.name ?? undefined}
                           >
-                            {isExpanded ? k.showFewerKeywords : k.showAllKeywords}
-                          </button>
+                            {subject.name ?? subject.key}
+                          </h3>
+                          <p className="mt-0.5 text-[9px] font-semibold text-[#6F6685]">
+                            {subjectRole(subject, mainKey, k)}
+                          </p>
+                        </div>
+                        {pendingWithKeywords ? (
+                          <span role="status" className="rounded-full bg-[#F4F2F7] px-2 py-0.5 text-[9px] font-semibold text-[#6F6685]">
+                            {k.analyzing}
+                          </span>
                         ) : null}
-                      </>
-                    )}
-                  </article>
-                );
-              })}
-            </div>
+                      </header>
+
+                      {!ready && !pendingWithKeywords ? (
+                        <div className="mt-3">
+                          <SubjectStatus
+                            key={`${subject.key}:${subject.retry_after_seconds}`}
+                            subject={subject}
+                            onRetry={onRetry}
+                          />
+                        </div>
+                      ) : entries.length === 0 ? (
+                        <p className="mt-3 text-[11px] leading-relaxed text-[#6F6685]">
+                          {subject.sample_size === 0 ? k.noReviews : k.noKeywords}
+                        </p>
+                      ) : (
+                        <>
+                          <ul className="mt-1 divide-y divide-[var(--ui-line)]">
+                            {visible.map(({ row, cell }) => {
+                              const share = barShare(cell);
+                              const aria = `${row.label}: ${share.positive}% ${k.positive}, ${share.neutral}% ${k.neutral}, ${share.negative}% ${k.negative}`;
+                              return (
+                                <li key={row.key} className="py-2.5">
+                                  <p dir="auto" className="text-[12px] font-semibold text-[#14101F]">
+                                    {row.label}
+                                  </p>
+                                  <div
+                                    role="img"
+                                    aria-label={aria}
+                                    className="mt-1.5 flex h-2.5 w-full overflow-hidden rounded-full bg-[#EFEDF2]"
+                                  >
+                                    {share.positive > 0 ? (
+                                      <span
+                                        data-segment="positive"
+                                        className={`h-full ${BAR_COLORS.positive}`}
+                                        style={{ width: `${share.positive}%` }}
+                                      />
+                                    ) : null}
+                                    {share.neutral > 0 ? (
+                                      <span
+                                        data-segment="neutral"
+                                        className={`h-full ${BAR_COLORS.neutral}`}
+                                        style={{ width: `${share.neutral}%` }}
+                                      />
+                                    ) : null}
+                                    {share.negative > 0 ? (
+                                      <span
+                                        data-segment="negative"
+                                        className={`h-full ${BAR_COLORS.negative}`}
+                                        style={{ width: `${share.negative}%` }}
+                                      />
+                                    ) : null}
+                                  </div>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                          {entries.length > VISIBLE_KEYWORDS ? (
+                            <button
+                              type="button"
+                              aria-expanded={isExpanded}
+                              onClick={() =>
+                                setExpanded((current) => ({ ...current, [subject.key]: !isExpanded }))
+                              }
+                              className={`mt-2 inline-flex min-h-9 items-center text-[10px] font-bold text-[#3D1D6E] underline underline-offset-2 ${FOCUS}`}
+                            >
+                              {isExpanded ? k.showFewerKeywords : k.showAllKeywords}
+                            </button>
+                          ) : null}
+                        </>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            </>
           )}
         </>
       ) : !error ? (
