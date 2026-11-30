@@ -4329,7 +4329,7 @@ const en = {
       reviewKeywords: {
         title: "Review keywords",
         description:
-          "Keywords are found separately for each location from its own reviews in this period. Each bar shows how the reviews that mention that keyword feel: positive, neutral or negative.",
+          "Keywords are found separately for each location from its own reviews in this period. Each bar shows the sentiment mix for reviews that mention that keyword.",
         filterLabel: "Filter keywords",
         all: "All",
         positive: "Positive",

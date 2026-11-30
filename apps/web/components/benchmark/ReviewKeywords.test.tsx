@@ -92,7 +92,7 @@ describe("ReviewKeywords per location", () => {
     expect(screen.queryByText(/reviews considered/)).not.toBeInTheDocument();
   });
 
-  it("draws positive, neutral and negative segments in each keyword bar", () => {
+  it("draws positive, neutral and negative sentiment bars", () => {
     renderKeywords({
       data: {
         subjects: [readyData.subjects[0]],
@@ -103,14 +103,14 @@ describe("ReviewKeywords per location", () => {
       },
     });
 
-    const bar = within(card("My Branch")).getByRole("img", {
+    const chart = within(card("My Branch")).getByRole("img", {
       name: "Mixed topic: 50% Positive, 25% Neutral, 25% Negative",
     });
-    expect(bar.querySelector('[data-segment="positive"]')).toHaveStyle({ width: "50%" });
-    expect(bar.querySelector('[data-segment="neutral"]')).toHaveStyle({ width: "25%" });
-    expect(bar.querySelector('[data-segment="negative"]')).toHaveStyle({ width: "25%" });
-    expect(within(card("My Branch")).getByText("0%")).toBeInTheDocument();
-    expect(within(card("My Branch")).getByText("100%")).toBeInTheDocument();
+    expect(chart.querySelector('[data-segment="positive"]')).toHaveStyle({ width: "50%" });
+    expect(chart.querySelector('[data-segment="neutral"]')).toHaveStyle({ width: "25%" });
+    expect(chart.querySelector('[data-segment="negative"]')).toHaveStyle({ width: "25%" });
+    expect(within(card("My Branch")).queryByText("0%")).not.toBeInTheDocument();
+    expect(within(card("My Branch")).queryByText("100%")).not.toBeInTheDocument();
   });
 
   it("does not render review text or a review-examples action", () => {
