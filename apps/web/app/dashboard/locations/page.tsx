@@ -18,7 +18,11 @@ import {
 } from "@/lib/hours-templates";
 import BulkEditSheet from "@/components/locations/BulkEditSheet";
 import CategoryPicker from "@/components/locations/CategoryPicker";
-import LocationsMap from "@/components/locations/LocationsMap";
+import dynamic from "next/dynamic";
+
+const HQNetworkMap = dynamic(() => import("@/components/locations/HQNetworkMap"), {
+  ssr: false,
+});
 import ServicesPanel from "@/app/dashboard/services/page";
 import { preferredLocationId } from "@/lib/location-selection";
 
@@ -1532,6 +1536,8 @@ const bulk: BulkScope | null = isBulk
           rating: snap?.rating ?? null,
           reviews: snap?.reviews ?? null,
           is_verified: snap?.is_verified ?? false,
+          mapsUrl: snap?.maps_url ?? null,
+          status: l.status,
         };
       }),
     [locations, snapshots]
@@ -2042,10 +2048,20 @@ const bulk: BulkScope | null = isBulk
           </div>
 
           <div className="mt-6">
-            <LocationsMap
-              apiKey={process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? ""}
+            <HQNetworkMap
               locations={mapLocations}
-              labels={{ verified: copy.verified, unverified: copy.unverified }}
+              labels={{
+                title: copy.networkTitle,
+                subtitle: copy.networkSubtitle,
+                hq: copy.networkHq,
+                hqDetail: copy.networkHqDetail,
+                approximate: copy.networkApproximate,
+                empty: copy.networkEmpty,
+                verified: copy.verified,
+                unverified: copy.unverified,
+                satellite: copy.networkSatellite,
+                streets: copy.networkStreets,
+              }}
             />
           </div>
 
