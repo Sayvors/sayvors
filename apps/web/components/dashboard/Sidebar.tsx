@@ -30,7 +30,6 @@ const MAIN_ITEMS: NavItem[] = [
   { key: "dashboard", icon: <DashboardIcon />, href: "/dashboard" },
   { key: "analytics", icon: <AnalyticsIcon />, href: "/dashboard/analytics" },
   { key: "benchmark", icon: <BenchmarkIcon />, href: "/dashboard/benchmark" },
-  { key: "aiVisibility", icon: <VisibilityIcon />, href: "/dashboard/ai-visibility" },
   { key: "locations", icon: <PinIcon />, href: "/dashboard/locations" },
   { key: "postsMedia", icon: <PhotoIcon />, href: "/dashboard/posts-media" },
   { key: "customers", icon: <UsersIcon />, href: "/dashboard/customers" },
@@ -709,17 +708,6 @@ function BenchmarkIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">
       <path d="M9 20V9h6v11M3 20v-6h6v6M15 20v-8h6v8M2 20h20" />
-    </svg>
-  );
-}
-
-function VisibilityIcon() {
-  // Search wrapped in a signal arc: grounded answers, not analytics bars.
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">
-      <circle cx="10.5" cy="10.5" r="6.5" />
-      <path d="M15.5 15.5L21 21" />
-      <path d="M7.5 11.5h2l1.5-3 2 5 1.5-2h2" />
     </svg>
   );
 }
