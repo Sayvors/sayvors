@@ -96,6 +96,27 @@ _TOPIC_SYNONYMS: dict[str, set[str]] = {
     "view": {"اطلاله", "منظر"},
     "kids": {"اطفال"},
     "children": {"اطفال"},
+    "pie": {"فطيره", "فطاير", "pies"},
+    "pies": {"فطيره", "فطاير", "pie"},
+    "cheese": {"جبن", "جبنه"},
+    "juice": {"عصير", "عصائر", "juices"},
+    "juices": {"عصير", "عصائر", "juice"},
+    "shish": {"شيش", "شيش طاووق"},
+    "tawook": {"طاووق", "طاوق"},
+    "taouk": {"طاووق", "طاوق"},
+    "kebab": {"كباب"},
+    "kabob": {"كباب"},
+    "lamb": {"لحم", "خروف", "غنم"},
+    "fries": {"بطاطس", "فرايز"},
+    "potato": {"بطاطس"},
+    "baked": {"مخبوز", "مشوي"},
+    "bread": {"خبز"},
+    "sauce": {"صوص", "صلصه"},
+    "garlic": {"ثوم"},
+    "spicy": {"حار", "سبايسي"},
+    "crispy": {"مقرمش"},
+    "portion": {"حجم", "كميه", "portions", "حصه"},
+    "portions": {"حجم", "كميه", "portion", "حصه"},
 }
 
 
@@ -165,14 +186,18 @@ def _review_matches(topic_groups: list[set[str]], review: dict[str, Any]) -> boo
     text = _review_text(review)
     haystack = _tokens(text)
     norm_text = _normalize(text)
+    hits = 0
     for group in topic_groups:
         if haystack.intersection(group):
+            hits += 1
             continue
         # Fallback: substring for multi-char tokens that tokenization splits oddly.
         if any(len(member) > 2 and member in norm_text for member in group):
-            continue
-        return False
-    return True
+            hits += 1
+    # Require at least one group, and all groups for single-group topics;
+    # for multi-group topics allow a strong partial match (>= half).
+    needed = 1 if len(topic_groups) == 1 else max(1, (len(topic_groups) + 1) // 2)
+    return hits >= needed
 
 
 def _review_sentiment(review: dict[str, Any]) -> str:
