@@ -7,7 +7,8 @@ import { useI18n } from "@/lib/i18n/I18nProvider";
 import OverviewPanel from "@/components/analytics/OverviewPanel";
 import InsightsPanel from "@/components/analytics/InsightsPanel";
 import StaffPanel from "@/components/analytics/StaffPanel";
-import GrowthPage from "../growth/page";
+import GrowthPanel from "@/components/analytics/GrowthPanel";
+import PlanGate from "@/components/billing/PlanGate";
 
 /* Analytics shell: header, tab bar, tab switch. The tab panels live in
  * components/analytics/ (OverviewPanel) and their own route files.
@@ -74,7 +75,11 @@ function AnalyticsShell() {
       <div className="mt-3 min-h-0 flex-1 overflow-hidden">
         {tab === "overview" && <OverviewPanel />}
         {tab === "insights" && <InsightsPanel embedded />}
-        {tab === "growth" && <GrowthPage />}
+        {tab === "growth" && (
+          <PlanGate surface="/dashboard/growth">
+            <GrowthPanel />
+          </PlanGate>
+        )}
         {tab === "staff" && <StaffPanel />}
       </div>
     </div>

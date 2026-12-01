@@ -130,8 +130,6 @@ export default function Header() {
     ["/dashboard/reviews", navLabels.reviews],
     ["/dashboard/databank", navLabels.databank],
     ["/dashboard/outbox", navLabels.outbox],
-    ["/dashboard/insights", navLabels.insights],
-    ["/dashboard/growth", navLabels.growth],
     ["/dashboard/benchmark", navLabels.benchmark],
     ["/dashboard/issues", navLabels.issues],
     ["/dashboard/verification", navLabels.verification],

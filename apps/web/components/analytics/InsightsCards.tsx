@@ -74,7 +74,6 @@ export default function InsightsCardsSection({
   const changed = cards.what_changed;
   const summary = cards.summary;
   const themes = cards.top_themes ?? [];
-  const locations = cards.sentiment_by_location ?? [];
   const actions = cards.action_plan ?? [];
   const bullets = summary?.bullets ?? [];
   const analyzedAgo = timeAgo(summary?.analyzed_at);
@@ -87,16 +86,14 @@ export default function InsightsCardsSection({
     Boolean(changed?.theme) ||
     Boolean(changed?.example);
   const hasThemes = themes.length > 0;
-  const hasLocations = locations.length > 0;
   const hasSummary = bullets.length > 0;
   const hasActions = actions.length > 0;
 
-  if (!hasChanged && !hasThemes && !hasLocations && !hasSummary && !hasActions) {
+  if (!hasChanged && !hasThemes && !hasSummary && !hasActions) {
     return null;
   }
 
   const topBoth = hasThemes && hasChanged;
-  const midBoth = hasLocations && hasSummary;
 
   return (
     <div className="space-y-4 sm:space-y-5">
@@ -193,120 +190,41 @@ export default function InsightsCardsSection({
         </div>
       )}
 
-      {(hasLocations || hasSummary) && (
-        <div
-          className={
-            midBoth
-              ? "grid gap-4 sm:gap-5 lg:grid-cols-3"
-              : "space-y-4 sm:space-y-5"
-          }
-        >
-          {hasLocations && (
-            <section
-              aria-label="Sentiment by location"
-              className={`ui-card p-5 ${midBoth ? "lg:col-span-2" : ""}`}
-            >
-              <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">
-                Sentiment by location
-              </h3>
-              <p className="text-[11px] text-[var(--ui-ink-2)]">
-                Rating trend (90d), top complaint, response rate, and
-                outstanding replies.
-              </p>
-              <ul className="mt-2 divide-y divide-[var(--ui-line)]">
-                {locations.map((location) => (
-                  <li
-                    key={location.channel_id}
-                    className="flex flex-wrap items-center gap-2 py-2.5 first:pt-1 last:pb-1"
-                  >
-                    <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-[var(--ui-ink)]">
-                      {location.name}
-                    </span>
-                    <span className="shrink-0 text-[11px] font-bold tabular-nums text-[var(--ui-ink)]">
-                      {location.avg_rating !== null
-                        ? location.avg_rating.toFixed(1)
-                        : "-"}
-                      &#9733;
-                    </span>
-                    <span
-                      className={`w-12 shrink-0 text-right text-[10px] font-semibold tabular-nums ${
-                        (location.rating_trend ?? 0) < 0
-                          ? "text-[var(--ui-ink)]"
-                          : "text-[var(--ui-ink-2)]"
-                      }`}
-                    >
-                      {location.rating_trend === null
-                        ? "new"
-                        : `${location.rating_trend > 0 ? "+" : ""}${
-                            location.rating_trend
-                          }`}
-                    </span>
-                    <span className="w-28 shrink-0 truncate text-[10px] text-[var(--ui-ink-2)]">
-                      {location.top_negative_theme
-                        ? themeLabel(location.top_negative_theme)
-                        : "no complaint"}
-                    </span>
-                    <span className="w-12 shrink-0 text-right text-[10px] tabular-nums text-[var(--ui-ink-2)]">
-                      {location.response_rate}%
-                    </span>
-                    <span
-                      className={`w-16 shrink-0 text-right text-[10px] tabular-nums ${
-                        location.unanswered > 0
-                          ? "font-bold text-[var(--ui-ink)]"
-                          : "text-[var(--ui-ink-2)]"
-                      }`}
-                    >
-                      {location.unanswered} waiting
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              <FactSource
-                source="Connected review ratings"
-                detail="90-day rating trend"
-                href={googleConnected ? GBP_DASHBOARD_URL : null}
-                linkLabel={t.analytics.pulse.openGbpDashboard}
-              />
-            </section>
-          )}
-
-          {hasSummary && (
-            <section aria-label="Summary with receipts" className="ui-card p-5">
-              <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">
-                Summary with receipts
-              </h3>
-              <p className="text-[11px] text-[var(--ui-ink-2)]">
-                Generated from {summary.review_count} reviews · confidence:{" "}
-                {summary.confidence}.
-              </p>
-              <ul className="mt-3 space-y-2">
-                {bullets.map((bullet, index) => (
-                  <li
-                    key={index}
-                    className="flex items-start gap-2 text-[12px] text-[var(--ui-ink)]"
-                  >
-                    <span className="mt-0.5 shrink-0 rounded-[8px] bg-[var(--ui-sunken)] px-1.5 py-0.5 text-[9px] font-bold tabular-nums text-[var(--ui-ink)]">
-                      n={bullet.n}
-                    </span>
-                    <span>{bullet.text}</span>
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-3 text-[10px] text-[var(--ui-ink-2)]">
-                Data-derived, not a model narrative. Every bullet shows its
-                count.
-              </p>
-              <FactSource
-                source="Connected review text"
-                detail={`${summary.review_count} reviews${
-                  analyzedAgo ? ` · computed ${analyzedAgo}` : ""
-                }`}
-                href={googleConnected ? GBP_DASHBOARD_URL : null}
-                linkLabel={t.analytics.pulse.openGbpDashboard}
-              />
-            </section>
-          )}
-        </div>
+      {hasSummary && (
+        <section aria-label="Summary with receipts" className="ui-card p-5">
+          <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">
+            Summary with receipts
+          </h3>
+          <p className="text-[11px] text-[var(--ui-ink-2)]">
+            Generated from {summary.review_count} reviews · confidence:{" "}
+            {summary.confidence}. Per-location response and rating health lives in Overview.
+          </p>
+          <ul className="mt-3 space-y-2">
+            {bullets.map((bullet, index) => (
+              <li
+                key={index}
+                className="flex items-start gap-2 text-[12px] text-[var(--ui-ink)]"
+              >
+                <span className="mt-0.5 shrink-0 rounded-[8px] bg-[var(--ui-sunken)] px-1.5 py-0.5 text-[9px] font-bold tabular-nums text-[var(--ui-ink)]">
+                  n={bullet.n}
+                </span>
+                <span>{bullet.text}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-[10px] text-[var(--ui-ink-2)]">
+            Data-derived, not a model narrative. Every bullet shows its
+            count.
+          </p>
+          <FactSource
+            source="Connected review text"
+            detail={`${summary.review_count} reviews${
+              analyzedAgo ? ` · computed ${analyzedAgo}` : ""
+            }`}
+            href={googleConnected ? GBP_DASHBOARD_URL : null}
+            linkLabel={t.analytics.pulse.openGbpDashboard}
+          />
+        </section>
       )}
 
       {hasActions && (

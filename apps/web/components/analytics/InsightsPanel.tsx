@@ -292,7 +292,6 @@ export default function InsightsPanel({ embedded = false }: { embedded?: boolean
   const hasCards = Boolean(
     cards &&
       ((cards.top_themes?.length ?? 0) > 0 ||
-        (cards.sentiment_by_location?.length ?? 0) > 0 ||
         (cards.summary?.bullets?.length ?? 0) > 0 ||
         (cards.action_plan?.length ?? 0) > 0 ||
         (cards.what_changed?.low_reviews ?? 0) > 0 ||
