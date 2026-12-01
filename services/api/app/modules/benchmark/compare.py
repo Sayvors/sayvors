@@ -862,15 +862,67 @@ async def compare_subjects(db: AsyncSession, tenant_id: str,
 MAX_HISTORY_POINTS = 24
 
 
+def _saved_review_history(
+    reviews: list[dict[str, Any]], *, days: int, points: int
+) -> list[dict[str, Any]]:
+    """Reconstruct cumulative trend from stored review timestamps."""
+    dated: list[tuple[datetime, float | None]] = []
+    for raw in reviews or []:
+        if not isinstance(raw, dict):
+            continue
+        published = _publish_time(raw.get("publish_time") or raw.get("time") or raw.get("created_at"))
+        if published is None:
+            continue
+        try:
+            rating = float(raw["rating"]) if raw.get("rating") is not None else None
+        except (TypeError, ValueError):
+            rating = None
+        dated.append((published, rating))
+    if len(dated) < 2:
+        return []
+    dated.sort(key=lambda item: item[0])
+
+    count = max(2, points)
+    now = datetime.now(timezone.utc)
+    step = timedelta(days=max(1, days)) / count
+    checkpoints = [now - step * (count - index - 1) for index in range(count)]
+    rows: list[dict[str, Any]] = []
+    for when in checkpoints:
+        total = 0
+        rating_sum = 0.0
+        rating_n = 0
+        for published, rating in dated:
+            if published > when:
+                break
+            total += 1
+            if rating is not None:
+                rating_sum += rating
+                rating_n += 1
+        if total == 0:
+            continue
+        rows.append({
+            "at": when.isoformat(),
+            "rating": round(rating_sum / rating_n, 2) if rating_n else None,
+            "reviews": total,
+        })
+    return rows
+
+
 async def _saved_history(
     db: AsyncSession, tenant_id: str, raw: str, place_id: str,
     *, days: int, points: int,
 ) -> dict[str, Any]:
-    """Snapshot history of one bench place. Empty until the scraper has run."""
+    """History for one saved place.
+
+    Prefer reconstructing from stored review timestamps (we already have them),
+    fall back to point-in-time snapshots when reviews lack dates.
+    """
     saved = await service.get_saved(db, tenant_id, place_id)
     if saved is None:
         return {"key": raw, "kind": "saved", "name": None, "points": []}
-    rows = await service.history_points(db, tenant_id, saved, days=days, points=points)
+    rows = _saved_review_history(list(saved.reviews or []), days=days, points=points)
+    if len(rows) < 2:
+        rows = await service.history_points(db, tenant_id, saved, days=days, points=points)
     return {
         "key": raw,
         "kind": "saved",
