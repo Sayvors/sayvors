@@ -109,7 +109,7 @@ export default function LocationTopics({
               {c.noDataAvailable}
             </p>
           ) : (
-            <div className="mt-3 grid gap-3 lg:grid-cols-2">
+            <div className="mt-3 grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(280px,1fr))]">
               {subjects.map((subject) => {
                 const isExpanded = expanded[subject.key] === true;
                 const visible = isExpanded

@@ -141,7 +141,7 @@ export default function SentimentMixChart({
       {available.length === 0 ? (
         <p className="mt-4 text-[11px] text-[#6F6685]">{c.noDataAvailable}</p>
       ) : (
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="mt-4 grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(260px,1fr))]">
           {available.map((subject) => {
             const shares = sentimentShares(subject);
             const name = subject.name || subject.key;
