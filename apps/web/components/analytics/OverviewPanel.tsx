@@ -354,52 +354,48 @@ export default function OverviewPanel() {
             </section>
           )}
           {hasData && (
-          <>
-          {/* Charts row */}
-          <div className="grid grid-cols-1 gap-5 sm:gap-6 lg:grid-cols-3">
-            <div className="lg:col-span-2">
-              {loading ? (
-                <div className="h-48 animate-pulse rounded-[8px] bg-[var(--ui-sunken)] sm:h-72" aria-hidden />
-              ) : (
-                <MetricChart
-                  points={points}
-                  source="Connected review channels"
-                  sourceDetail={`last ${days} days`}
-                  sourceHref={channels.length > 0 ? GBP_DASHBOARD_URL : undefined}
-                  sourceLinkLabel={t.analytics.pulse.openGbpDashboard}
-                />
-              )}
-            </div>
-            <div className="space-y-5 sm:space-y-6">
-              <div className="ui-card p-4 sm:p-5">
-                <h3 className="mb-3 text-[13px] font-bold text-[var(--ui-ink)]">{t.analytics.charts.ratingDistribution}</h3>
-                {loading ? (
-                  <div className="flex items-center gap-4" aria-hidden>
-                    <div className="h-36 w-36 shrink-0 animate-pulse rounded-full bg-[var(--ui-sunken)]" />
-                    <div className="w-full space-y-2">
-                      {[0, 1, 2, 3, 4].map((i) => (
-                        <div key={i} className="h-2.5 animate-pulse rounded-full bg-[var(--ui-sunken)]" style={{ width: `${90 - i * 12}%` }} />
-                      ))}
-                    </div>
-                  </div>
-                ) : (
-                  overview && (
-                    <RatingDistribution
-                      distribution={overview.rating_distribution}
-                      total={overview.total_reviews}
-                      averageRating={overview.avg_rating}
+            <section aria-label={t.analytics.charts.activityOverTime}>
+              <div className="grid grid-cols-1 gap-5 sm:gap-6 lg:grid-cols-3">
+                <div className="lg:col-span-2">
+                  {loading ? (
+                    <div className="h-48 animate-pulse rounded-[8px] bg-[var(--ui-sunken)] sm:h-72" aria-hidden />
+                  ) : (
+                    <MetricChart
+                      points={points}
                       source="Connected review channels"
                       sourceDetail={`last ${days} days`}
                       sourceHref={channels.length > 0 ? GBP_DASHBOARD_URL : undefined}
                       sourceLinkLabel={t.analytics.pulse.openGbpDashboard}
                     />
-                  )
-                )}
+                  )}
+                </div>
+                <div className="ui-card p-4 sm:p-5">
+                  <h3 className="mb-3 text-[13px] font-bold text-[var(--ui-ink)]">{t.analytics.charts.ratingDistribution}</h3>
+                  {loading ? (
+                    <div className="flex items-center gap-4" aria-hidden>
+                      <div className="h-36 w-36 shrink-0 animate-pulse rounded-full bg-[var(--ui-sunken)]" />
+                      <div className="w-full space-y-2">
+                        {[0, 1, 2, 3, 4].map((i) => (
+                          <div key={i} className="h-2.5 animate-pulse rounded-full bg-[var(--ui-sunken)]" style={{ width: `${90 - i * 12}%` }} />
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    overview && (
+                      <RatingDistribution
+                        distribution={overview.rating_distribution}
+                        total={overview.total_reviews}
+                        averageRating={overview.avg_rating}
+                        source="Connected review channels"
+                        sourceDetail={`last ${days} days`}
+                        sourceHref={channels.length > 0 ? GBP_DASHBOARD_URL : undefined}
+                        sourceLinkLabel={t.analytics.pulse.openGbpDashboard}
+                      />
+                    )
+                  )}
+                </div>
               </div>
-
-            </div>
-          </div>
-          </>
+            </section>
           )}
         </div>
       )}
