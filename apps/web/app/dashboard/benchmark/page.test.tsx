@@ -192,3 +192,32 @@ describe("benchmark readiness progress", () => {
     ).toBe(false);
   });
 });
+
+describe("benchmark save concurrency", () => {
+  it("frees the save button before the detail refresh finishes", async () => {
+    const second = { ...searchResult, place_id: "peer-2", name: "Second Cafe" };
+    api.searchPlaces.mockResolvedValueOnce({
+      query: "cafe",
+      location: {},
+      nearby: [searchResult, second],
+      other: [],
+    });
+    api.saveBenchmarkPlace.mockResolvedValue(undefined);
+    // Keep the background detail fetch pending: the save button must not wait.
+    api.refreshBenchmarkPlace.mockReturnValue(new Promise(() => {}));
+
+    render(<BenchmarkPage />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Search businesses" }), { target: { value: "cafe" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search businesses" }));
+
+    const buttons = await screen.findAllByRole("button", { name: "Save" });
+    expect(buttons).toHaveLength(2);
+    fireEvent.click(buttons[0]);
+
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: "Save" })).toHaveLength(1),
+    );
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+    expect(api.refreshBenchmarkPlace).toHaveBeenCalledWith("peer-1");
+  });
+});

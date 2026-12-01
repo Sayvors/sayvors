@@ -34,6 +34,7 @@ export default function BenchmarkPage() {
   // Showing "No businesses found" for a timeout hides the real problem.
   const [searchError, setSearchError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [savingIds, setSavingIds] = useState<string[]>([]);
   const [menuId, setMenuId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -96,8 +97,9 @@ export default function BenchmarkPage() {
   }, [query, b.searchFailed]);
 
   async function save(place: PlaceResult) {
-    setBusyId(place.place_id);
+    setSavingIds((ids) => (ids.includes(place.place_id) ? ids : [...ids, place.place_id]));
     setActionError(null);
+    let saved = false;
     try {
       await saveBenchmarkPlace({
         place_id: place.place_id,
@@ -111,21 +113,28 @@ export default function BenchmarkPage() {
         maps_url: place.maps_url,
         thumbnail: place.thumbnail,
       });
+      saved = true;
       await queryClient.invalidateQueries({ queryKey: ["benchmark", "saved"] });
       setSearchRes((prev) => prev ? {
         ...prev,
         nearby: prev.nearby.filter((p) => p.place_id !== place.place_id),
         other: prev.other.filter((p) => p.place_id !== place.place_id),
       } : prev);
-      // Fetch last-week details (cost-capped) so the card becomes ready to compare.
-      await refreshBenchmarkPlace(place.place_id);
-      await queryClient.invalidateQueries({ queryKey: ["benchmark", "saved"] });
     } catch (error) {
       // Keep the result visible so the tenant can retry; saved card may be not ready.
       reportActionError(error);
       await resyncSavedPlaces();
     } finally {
-      setBusyId(null);
+      setSavingIds((ids) => ids.filter((id) => id !== place.place_id));
+    }
+    if (saved) {
+      // Fetch details in the background so the save button is free for the next
+      // business immediately; the card shows its own readiness stage meanwhile.
+      void refreshBenchmarkPlace(place.place_id)
+        .catch((error) => reportActionError(error))
+        .finally(() => {
+          void resyncSavedPlaces();
+        });
     }
   }
 
@@ -280,13 +289,13 @@ export default function BenchmarkPage() {
                         <p className="truncate text-[11px] text-[#3B2D5E]">{place.address}</p>
                         <p className="mt-0.5 text-[10px] text-[#3B2D5E]/80">{place.rating != null ? `${place.rating.toFixed(1)}★` : "—"} · {place.review_count ?? "—"} {b.reviews}</p>
                       </div>
-                      {busyId === place.place_id ? (
+                      {savingIds.includes(place.place_id) ? (
                         <div className="w-32 shrink-0">
                           <p className="text-[10px] font-semibold text-[#3D1D6E]">{b.fetchingDetails}</p>
                           <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#E9E3F3]"><div className="h-full w-2/3 animate-pulse rounded-full bg-[#3D1D6E]" /></div>
                         </div>
                       ) : (
-                        <button type="button" onClick={() => void save(place)} disabled={!!busyId} className={`shrink-0 rounded-[8px] bg-[#3D1D6E] px-3 py-1.5 text-[11px] font-bold text-white disabled:opacity-50 ${FOCUS}`}>{b.save}</button>
+                        <button type="button" onClick={() => void save(place)} className={`shrink-0 rounded-[8px] bg-[#3D1D6E] px-3 py-1.5 text-[11px] font-bold text-white ${FOCUS}`}>{b.save}</button>
                       )}
                     </li>
                   ))}

@@ -153,7 +153,20 @@ export default function SentimentMixChart({
                   <p dir="auto" className="truncate text-[13px] font-bold text-[#14101F]" title={name}>
                     {name}
                   </p>
-                  <p className="mt-0.5 text-[9px] font-semibold text-[#6F6685]">{role}</p>
+                  <div className="mt-0.5 flex flex-wrap items-center justify-between gap-1">
+                    <p className="text-[9px] font-semibold text-[#6F6685]">{role}</p>
+                    {subject.maps_url ? (
+                      <a
+                        href={subject.maps_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={`inline-flex items-center gap-0.5 text-[9px] font-semibold text-[#3D1D6E] underline underline-offset-2 transition hover:text-[#B0338A] ${FOCUS}`}
+                      >
+                        {b.openInGoogleMaps}
+                        <span aria-hidden>↗</span>
+                      </a>
+                    ) : null}
+                  </div>
                 </header>
                 {shares ? (
                   <VerticalBars

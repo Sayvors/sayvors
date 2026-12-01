@@ -149,6 +149,7 @@ async def test_saved_subject_uses_places_and_flags_hidden_facts(db, monkeypatch)
 
     assert result["available"] is True
     assert result["name"] == "Rival Cafe"
+    assert result["maps_url"] == "https://www.google.com/maps/place/?q=place_id:cmp-1"
     assert result["metrics"]["total_reviews"] == 900
     assert result["metrics"]["avg_rating"] == 4.4
     assert result["metrics"]["reviews_last_week"] == 2

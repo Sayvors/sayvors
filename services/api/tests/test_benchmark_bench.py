@@ -1,4 +1,6 @@
 """Bench service: tenant scoping, idempotency and hard caps."""
+from datetime import datetime, timezone
+
 import pytest
 
 from app.modules.benchmark import service
@@ -519,6 +521,9 @@ async def test_serialize_reports_per_card_readiness_stage(db):
 
     row.rating = 4.5
     row.review_count = 10
+    assert service.serialize(row)["readiness_stage"] == "details"
+
+    row.fetched_at = datetime.now(timezone.utc)
     assert service.serialize(row)["readiness_stage"] == "ready"
 
     row.reviews = [{"text": "great"}]

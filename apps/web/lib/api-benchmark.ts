@@ -195,6 +195,7 @@ export interface ComparisonSubject {
   reason: string | null;
   name: string | null;
   address: string | null;
+  maps_url?: string | null;
   verified: boolean;
   data_source: "google_places" | "sayvors_analytics";
   metrics: {

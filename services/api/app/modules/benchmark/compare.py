@@ -165,6 +165,7 @@ def _subject(raw: str, kind: str, ident: str, *, available: bool,
         "reason": reason,
         "name": None,
         "address": None,
+        "maps_url": None,
         "verified": False,
         "data_source": "sayvors_analytics" if kind == "own" else "google_places",
         "tags": [],
@@ -175,6 +176,12 @@ def _subject(raw: str, kind: str, ident: str, *, available: bool,
         "notes": [],
         **fields,
     }
+
+
+def _maps_url_for_place_id(place_id: Any) -> str | None:
+    """Canonical Maps URL when a saved place has no captured maps_url."""
+    pid = str(place_id or "").strip()
+    return f"https://www.google.com/maps/place/?q=place_id:{pid}" if pid else None
 
 
 def _publish_time(value: Any) -> datetime | None:
@@ -563,6 +570,7 @@ async def _saved_subject(db: AsyncSession, tenant_id: str, raw: str,
         raw, "saved", place_id, available=True,
         name=name or "Saved business",
         address=details.get("address"),
+        maps_url=saved.maps_url or _maps_url_for_place_id(saved.place_id),
         location={"latitude": lat, "longitude": lng, "distance_km": None, "category": category},
         freshness={
             "fetched_at": fetched_iso,
@@ -781,10 +789,15 @@ async def _own_subject(db: AsyncSession, tenant_id: str, raw: str,
     category = (
         str(meta.get("primary_category") or meta.get("category") or "").strip() or None
     )
+    maps_url = (
+        str(meta.get("maps_url") or meta.get("mapsUrl") or "").strip()
+        or _maps_url_for_place_id(meta.get("place_id") or meta.get("placeId"))
+    )
     return _subject(
         raw, "own", channel_id, available=True,
         name=channel.display_name,
         address=address,
+        maps_url=maps_url,
         verified=verified,
         tags=_channel_tags(channel),
         location={"latitude": lat, "longitude": lng, "distance_km": None, "category": category},

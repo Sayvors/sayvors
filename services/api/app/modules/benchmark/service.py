@@ -85,17 +85,17 @@ def serialize(place: BenchmarkPlace) -> dict:
     )
     topics_classified = _topics_classified(place)
     benchmark_ready = (
-        details_ready
+        bool(place.fetched_at)
         and not place.last_scrape_error
         and (not reviews or topics_classified)
     )
     # The saved-business cards show one honest stage instead of a generic
-    # "not ready": details → reviews → topic sentiment. "sentiment" means
-    # details and reviews are cached but the local classifier has not finished.
+    # "not ready": details → reviews → topic sentiment. Search metadata alone
+    # is not enough; the first provider refresh must have written fetched_at.
     readiness_stage = (
         "ready" if benchmark_ready
         else "failed" if place.last_scrape_error
-        else "details" if not details_ready
+        else "details" if not place.fetched_at
         else "sentiment" if reviews and not topics_classified
         else "unknown"
     )
