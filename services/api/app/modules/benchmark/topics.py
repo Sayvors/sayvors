@@ -32,6 +32,10 @@ logger = logging.getLogger(__name__)
 
 MAX_TOPICS = 12
 TOPIC_CACHE_TTL_SECONDS = 24 * 60 * 60
+# Google intermittently omits the topic block while still returning a valid
+# place payload. A fresh session usually gets it, so retry a few times before
+# treating the place as having no topics.
+TOPIC_FETCH_ATTEMPTS = 3
 _REVIEW_SENTIMENTS = {"positive", "neutral", "negative"}
 
 # Arabic alternates that Google topic chips and review text commonly mix.
@@ -412,28 +416,42 @@ async def _cached_topic_names(feature_id: str) -> list[dict[str, Any]]:
         if cached:
             parsed = json.loads(cached)
             if isinstance(parsed, list):
-                return [item for item in parsed if isinstance(item, dict)]
+                items = [item for item in parsed if isinstance(item, dict)]
+                # Never serve a cached empty list: Google can transiently return
+                # no topics (blocked/consent page), and caching that for 24h
+                # strands the place in "topic sentiment pending" forever.
+                if items:
+                    return items
     except Exception:
         logger.warning("Benchmark topic cache read failed", exc_info=True)
 
-    details = await placedetail.get_place(feature_id)
-    topics = details.get("review_topics") or []
-    normalized = [
-        {
-            "id": str(item.get("id") or "")[:64],
-            "keyword": str(item.get("keyword") or "")[:120],
-            "total": int(item.get("total") or 0),
-            "positive": int(item.get("positive") or 0),
-            "neutral": int(item.get("neutral") or 0),
-            "negative": int(item.get("negative") or 0),
-        }
-        for item in topics
-        if isinstance(item, dict) and item.get("id") and item.get("keyword")
-    ]
-    try:
-        await cache_set(key, json.dumps(normalized, ensure_ascii=False), TOPIC_CACHE_TTL_SECONDS)
-    except Exception:
-        logger.warning("Benchmark topic cache write failed", exc_info=True)
+    normalized: list[dict[str, Any]] = []
+    for attempt in range(TOPIC_FETCH_ATTEMPTS):
+        details = await placedetail.get_place(feature_id)
+        topics = details.get("review_topics") or []
+        normalized = [
+            {
+                "id": str(item.get("id") or "")[:64],
+                "keyword": str(item.get("keyword") or "")[:120],
+                "total": int(item.get("total") or 0),
+                "positive": int(item.get("positive") or 0),
+                "neutral": int(item.get("neutral") or 0),
+                "negative": int(item.get("negative") or 0),
+            }
+            for item in topics
+            if isinstance(item, dict) and item.get("id") and item.get("keyword")
+        ]
+        if normalized:
+            break
+        if attempt + 1 < TOPIC_FETCH_ATTEMPTS:
+            # A fresh session is used on the next attempt; a short backoff
+            # avoids hammering Google when it is genuinely refusing.
+            await asyncio.sleep(0.4 * (attempt + 1))
+    if normalized:
+        try:
+            await cache_set(key, json.dumps(normalized, ensure_ascii=False), TOPIC_CACHE_TTL_SECONDS)
+        except Exception:
+            logger.warning("Benchmark topic cache write failed", exc_info=True)
     return normalized
 
 

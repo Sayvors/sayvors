@@ -14,7 +14,8 @@ def test_recount_uses_only_reviews_containing_google_topic():
     reviews = [
         {"text": "The beef burger was excellent", "rating": 5},
         {"text": "Staff was friendly", "rating": 4},
-        {"text": "The beef burger was cold and staff was rude", "rating": 1},
+        {"text": "The beef burger was cold", "rating": 1},
+        {"text": "The fries were cold", "rating": 1},
     ]
 
     result = topics._recount(google_topics, reviews)
@@ -29,6 +30,90 @@ def test_recount_uses_only_reviews_containing_google_topic():
         "negative": 1,
     }
     assert result[1]["total"] == 1
+
+
+async def test_cached_empty_topic_list_is_ignored(monkeypatch):
+    """An empty cached list from a transient Google failure must be refetched."""
+    writes: list[str] = []
+
+    async def fake_get(key):
+        return "[]"
+
+    async def fake_set(key, value, ttl=None):
+        writes.append(value)
+
+    async def fake_place(feature_id):
+        return {
+            "review_topics": [
+                {"id": "1", "keyword": "Burger", "total": 12},
+            ]
+        }
+
+    monkeypatch.setattr(topics, "cache_get", fake_get)
+    monkeypatch.setattr(topics, "cache_set", fake_set)
+    monkeypatch.setattr(topics.placedetail, "get_place", fake_place)
+
+    result = await topics._cached_topic_names("0x1:0x2")
+
+    assert [item["keyword"] for item in result] == ["Burger"]
+    assert len(writes) == 1
+
+
+async def test_topic_fetch_retries_when_google_omits_topics(monkeypatch):
+    """A valid place payload without the topic block is retried."""
+    calls = {"n": 0}
+
+    async def fake_get(key):
+        return None
+
+    async def fake_set(key, value, ttl=None):
+        pass
+
+    async def fake_place(feature_id):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return {"review_topics": []}
+        return {
+            "review_topics": [
+                {"id": "1", "keyword": "Burger", "total": 12},
+            ]
+        }
+
+    async def fake_sleep(_):
+        pass
+
+    monkeypatch.setattr(topics, "cache_get", fake_get)
+    monkeypatch.setattr(topics, "cache_set", fake_set)
+    monkeypatch.setattr(topics.placedetail, "get_place", fake_place)
+    monkeypatch.setattr(topics.asyncio, "sleep", fake_sleep)
+
+    result = await topics._cached_topic_names("0x1:0x2")
+
+    assert calls["n"] == 2
+    assert [item["keyword"] for item in result] == ["Burger"]
+
+
+async def test_empty_topic_fetch_is_not_cached(monkeypatch):
+    """Google returning no topics must not poison the cache for 24 hours."""
+    writes: list[str] = []
+
+    async def fake_get(key):
+        return None
+
+    async def fake_set(key, value, ttl=None):
+        writes.append(value)
+
+    async def fake_place(feature_id):
+        return {"review_topics": []}
+
+    monkeypatch.setattr(topics, "cache_get", fake_get)
+    monkeypatch.setattr(topics, "cache_set", fake_set)
+    monkeypatch.setattr(topics.placedetail, "get_place", fake_place)
+
+    result = await topics._cached_topic_names("0x1:0x2")
+
+    assert result == []
+    assert writes == []
 
 
 def test_recount_ignores_lifetime_counts_and_arabic_inflection_noise():
