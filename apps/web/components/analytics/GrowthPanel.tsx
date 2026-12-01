@@ -137,24 +137,37 @@ function TrendChart({ points, metric, granularity }: {
   const ticks = buckets.filter((_, i) => i % Math.max(1, Math.ceil(buckets.length / 6)) === 0);
   return (
     <div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-36 w-full" role="img" aria-label={fill(pg.trendAria, { metric: metricLabel })}>
-        {[0.25, 0.5, 0.75].map((f) => (
-          <line key={f} x1={PAD} x2={W - PAD} y1={H * f} y2={H * f} className="stroke-[var(--ui-line)]" />
-        ))}
-        <path d={path} fill="none" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" className="stroke-[var(--ui-ink)]" />
-        {buckets.map((b, i) => (
-          <circle
-            key={i}
-            cx={PAD + i * step}
-            cy={H - PAD - (b.value / max) * (H - PAD * 2)}
-            r="3"
-            className="fill-[var(--ui-ink)]"
-          >
-            <title>{`${b.label}: ${fmt(b.value)}`}</title>
-          </circle>
-        ))}
-      </svg>
-      <div className="mt-1 flex justify-between text-[10px] tabular-nums text-[var(--ui-ink-2)]">
+      <div className="relative pl-8">
+        <div className="pointer-events-none absolute left-0 top-0 h-36 w-7 text-[9px] font-medium text-[var(--ui-ink-2)]" aria-hidden>
+          {[1, 0.75, 0.5, 0.25, 0].map((f) => {
+            const top = `${((H - PAD - f * (H - PAD * 2)) / H) * 100}%`;
+            return (
+              <span key={f} className="absolute right-0 -translate-y-1/2" style={{ top }}>
+                {fmt(f === 0 ? 0 : Math.round(max * f))}
+              </span>
+            );
+          })}
+        </div>
+        <svg viewBox={`0 0 ${W} ${H}`} className="h-36 w-full" role="img" aria-label={fill(pg.trendAria, { metric: metricLabel })}>
+          {[0, 0.25, 0.5, 0.75, 1].map((f) => {
+            const y = H - PAD - f * (H - PAD * 2);
+            return <line key={f} x1={PAD} x2={W - PAD} y1={y} y2={y} className="stroke-[var(--ui-line)]" />;
+          })}
+          <path d={path} fill="none" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" className="stroke-[var(--ui-ink)]" />
+          {buckets.map((b, i) => (
+            <circle
+              key={i}
+              cx={PAD + i * step}
+              cy={H - PAD - (b.value / max) * (H - PAD * 2)}
+              r="3"
+              className="fill-[var(--ui-ink)]"
+            >
+              <title>{`${b.label}: ${fmt(b.value)}`}</title>
+            </circle>
+          ))}
+        </svg>
+      </div>
+      <div className="mt-1 flex justify-between pl-8 text-[10px] tabular-nums text-[var(--ui-ink-2)]">
         {ticks.map((t, i) => (
           <span key={i}>{t.label}</span>
         ))}
