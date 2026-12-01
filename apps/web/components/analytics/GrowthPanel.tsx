@@ -16,6 +16,8 @@ import {
 import { RangeChannelControls, useGoogleChannels } from "@/components/analytics/Controls";
 import { StatCard } from "@/components/analytics/StatCard";
 import { FactSource } from "@/components/analytics/FactSource";
+import { axisTicks, niceMax } from "@/lib/chart-scale";
+import { ChartEmpty, ChartYAxis, SvgGridLines } from "@/components/charts/ChartPrimitives";
 import { GBP_DASHBOARD_URL } from "@/lib/google-links";
 import GrowthCardsSection from "@/components/analytics/GrowthCards";
 import CampaignsSection from "@/components/analytics/CampaignsSection";
@@ -123,36 +125,34 @@ function TrendChart({ points, metric, granularity }: {
         label: new Date(`${p.date}T00:00:00`).toLocaleDateString(dateLocale, { day: "numeric", month: "short" }),
         value: trendValue(p, metric),
       }));
-  const max = Math.max(1, ...buckets.map((b) => b.value));
+  const max = niceMax(Math.max(1, ...buckets.map((b) => b.value)));
   const W = 600;
   const H = 150;
   const PAD = 12;
   if (buckets.length === 0) {
-    return <div className="flex h-36 items-center justify-center text-[12px] text-[var(--ui-ink-2)]">{pg.noActivity}</div>;
+    return <ChartEmpty label={pg.noActivity} className="h-36" />;
   }
   const step = buckets.length > 1 ? (W - PAD * 2) / (buckets.length - 1) : 0;
   const path = buckets
     .map((b, i) => `${i === 0 ? "M" : "L"}${(PAD + i * step).toFixed(1)},${(H - PAD - (b.value / max) * (H - PAD * 2)).toFixed(1)}`)
     .join(" ");
-  const ticks = buckets.filter((_, i) => i % Math.max(1, Math.ceil(buckets.length / 6)) === 0);
+  const xTicks = buckets.filter((_, i) => i % Math.max(1, Math.ceil(buckets.length / 6)) === 0);
+  const axis = axisTicks(max, 4).map((tick) => ({
+    value: tick.value,
+    y: H - PAD - tick.ratio * (H - PAD * 2),
+  }));
   return (
     <div>
       <div className="relative pl-8">
-        <div className="pointer-events-none absolute left-0 top-0 h-36 w-7 text-[9px] font-medium text-[var(--ui-ink-2)]" aria-hidden>
-          {[1, 0.75, 0.5, 0.25, 0].map((f) => {
-            const top = `${((H - PAD - f * (H - PAD * 2)) / H) * 100}%`;
-            return (
-              <span key={f} className="absolute right-0 -translate-y-1/2" style={{ top }}>
-                {fmt(f === 0 ? 0 : Math.round(max * f))}
-              </span>
-            );
-          })}
-        </div>
+        <ChartYAxis
+          ticks={axisTicks(max, 4)}
+          className="h-36"
+          top={(PAD / H) * 100}
+          bottom={(PAD / H) * 100}
+          format={(value) => fmt(Math.round(value))}
+        />
         <svg viewBox={`0 0 ${W} ${H}`} className="h-36 w-full" role="img" aria-label={fill(pg.trendAria, { metric: metricLabel })}>
-          {[0, 0.25, 0.5, 0.75, 1].map((f) => {
-            const y = H - PAD - f * (H - PAD * 2);
-            return <line key={f} x1={PAD} x2={W - PAD} y1={y} y2={y} className="stroke-[var(--ui-line)]" />;
-          })}
+          <SvgGridLines ticks={axis} x1={PAD} x2={W - PAD} />
           <path d={path} fill="none" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" className="stroke-[var(--ui-ink)]" />
           {buckets.map((b, i) => (
             <circle
@@ -168,7 +168,7 @@ function TrendChart({ points, metric, granularity }: {
         </svg>
       </div>
       <div className="mt-1 flex justify-between pl-8 text-[10px] tabular-nums text-[var(--ui-ink-2)]">
-        {ticks.map((t, i) => (
+        {xTicks.map((t, i) => (
           <span key={i}>{t.label}</span>
         ))}
       </div>

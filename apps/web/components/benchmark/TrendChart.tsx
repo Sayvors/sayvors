@@ -2,6 +2,8 @@
 
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import type { SubjectHistory } from "@/lib/api-benchmark";
+import { axisTicks } from "@/lib/chart-scale";
+import { ChartEmpty, SvgGridLines, SvgYAxis } from "@/components/charts/ChartPrimitives";
 import {
   buildTrendSeries,
   seriesDelta,
@@ -70,7 +72,10 @@ function TrendPanel({
   const spanY = Math.max(max - min, 0.0001);
   const x = (at: number) => PAD + ((at - domain.start) / spanX) * (PLOT_RIGHT - PAD);
   const y = (value: number) => H - PAD - ((value - min) / spanY) * (H - 2 * PAD);
-  const ticks = metric === "rating" ? [1, 2, 3, 4, 5] : [0, 0.25, 0.5, 0.75, 1].map((t) => min + (max - min) * t);
+  const axis = axisTicks(max, 4, min).map((tick) => ({
+    value: tick.value,
+    y: y(tick.value),
+  }));
 
   // Direct labels share the right gutter. Resolve vertical collisions so five
   // businesses remain readable instead of drawing five names over one line.
@@ -100,9 +105,7 @@ function TrendPanel({
       </figcaption>
 
       {series.length === 0 ? (
-        <p className="flex h-[180px] items-center justify-center text-center text-[11px] text-[#3B2D5E]">
-          {noDataLabel}
-        </p>
+        <ChartEmpty label={noDataLabel} className="mt-2 h-[180px]" />
       ) : (
         <>
           <svg
@@ -117,21 +120,8 @@ function TrendPanel({
                 .map((row) => `${row.name}: ${formatValue(row.points[0].value)} to ${formatValue(row.points[row.points.length - 1].value)}`)
                 .join("; ")}`}
             </desc>
-            {ticks.map((tick) => (
-              <g key={tick}>
-                <line
-                  x1={PAD}
-                  x2={PLOT_RIGHT}
-                  y1={y(tick)}
-                  y2={y(tick)}
-                  stroke="var(--ui-line)"
-                  strokeWidth="1"
-                />
-                <text x={PAD - 6} y={y(tick) + 3} textAnchor="end" fontSize="9" fill="#6F6685">
-                  {formatValue(tick)}
-                </text>
-              </g>
-            ))}
+            <SvgGridLines ticks={axis} x1={PAD} x2={PLOT_RIGHT} />
+            <SvgYAxis ticks={axis} x={PAD - 6} format={formatValue} />
             <line
               x1={PAD}
               x2={PLOT_RIGHT}

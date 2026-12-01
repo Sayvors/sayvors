@@ -2,8 +2,10 @@
 
 import { useMemo, useState } from "react";
 import type { TimeseriesPoint } from "@/lib/api-analytics";
+import { axisTicks, chartTooltipLeft } from "@/lib/chart-scale";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { FactSource } from "@/components/analytics/FactSource";
+import { ChartEmpty, ChartLegend, ChartTooltip, ChartYAxis } from "@/components/charts/ChartPrimitives";
 import { CHART_COLORS, DonutChart } from "@/components/analytics/ReputationCharts";
 
 /* ── Metric switcher + area chart ─────────────────────────────────── */
@@ -167,33 +169,22 @@ export function MetricChart({
       </div>
 
       {!hasData ? (
-        <div className="flex h-40 items-center justify-center text-[12px] text-[var(--ui-ink-2)]">
-          {chartLabels.noActivity}
-        </div>
+        <ChartEmpty label={chartLabels.noActivity} className="h-40" />
       ) : (
         <div className="relative">
-          {/* legend */}
-          <div className="mb-2 flex flex-wrap gap-3">
-            {series.map((s) => (
-              <span key={s.key} className="flex items-center gap-1.5 text-[11px] text-[var(--ui-ink-2)]">
-                <span className="h-2 w-2 rounded-full" style={{ background: s.color }} aria-hidden />
-                {s.label}
-              </span>
-            ))}
-          </div>
+          <ChartLegend
+            items={series.map((s) => ({ label: s.label, color: s.color }))}
+            className="mb-2"
+          />
 
           <div className="relative pl-8" onMouseLeave={() => setHover(null)}>
-            <div className="pointer-events-none absolute left-0 top-0 h-40 w-7 text-[9px] font-medium text-[var(--ui-ink-2)]" aria-hidden>
-              {[1, 0.75, 0.5, 0.25, 0].map((f) => {
-                const top = `${((H - PAD - f * (H - PAD * 2)) / H) * 100}%`;
-                const v = f === 0 ? 0 : Math.round(max * f);
-                return (
-                  <span key={f} className="absolute right-0 -translate-y-1/2" style={{ top }}>
-                    {fmtNum(v, locale)}
-                  </span>
-                );
-              })}
-            </div>
+            <ChartYAxis
+              ticks={axisTicks(max, 4)}
+              className="h-40"
+              top={(PAD / H) * 100}
+              bottom={(PAD / H) * 100}
+              format={(value) => fmtNum(value, locale)}
+            />
             <svg
               viewBox={`0 0 ${W} ${H}`}
               preserveAspectRatio="none"
@@ -282,23 +273,13 @@ export function MetricChart({
 
 
 
-            {/* tooltip */}
             {hoverInfo && (
-              <div
-                className="pointer-events-none absolute top-1 z-10 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 py-1.5"
-                style={{
-                  left: `min(max(${(hover! / Math.max(1, seriesPoints.length - 1)) * 100}%, 60px), calc(100% - 60px))`,
-                  transform: "translateX(-50%)",
-                }}
-              >
-                <p className="text-[10px] font-semibold text-[var(--ui-ink)]">{hoverInfo.date}</p>
-                {hoverInfo.rows.map((r) => (
-                  <p key={r.label} className="flex items-center gap-1.5 text-[10px] text-[var(--ui-ink-2)]">
-                    <span className="h-1.5 w-1.5 rounded-full" style={{ background: r.color }} aria-hidden />
-                    {r.label}: <span className="font-semibold text-[var(--ui-ink)]">{fmtNum(r.value, locale)}</span>
-                  </p>
-                ))}
-              </div>
+              <ChartTooltip
+                left={chartTooltipLeft(hover! / Math.max(1, seriesPoints.length - 1))}
+                title={hoverInfo.date}
+                rows={hoverInfo.rows}
+                formatValue={(value) => fmtNum(value, locale)}
+              />
             )}
           </div>
 
@@ -368,6 +349,7 @@ export function RatingDistribution({
   total,
   averageRating = null,
   labels,
+  size = 156,
   source,
   sourceDetail,
   sourceHref,
@@ -377,6 +359,7 @@ export function RatingDistribution({
   total: number;
   averageRating?: number | null;
   labels?: { ariaLabel: string; reviewsTooltip: string };
+  size?: number;
   source?: string;
   sourceDetail?: string;
   sourceHref?: string;
@@ -391,7 +374,7 @@ export function RatingDistribution({
     color: STAR_COLORS[star],
   }));
   if (total <= 0 || segments.every((segment) => segment.value === 0)) {
-    return <p className="py-6 text-center text-[12px] text-[var(--ui-ink-2,#3B2D5E)]">{c.noRatings}</p>;
+    return <ChartEmpty label={c.noRatings} className="h-40" />;
   }
   return (
     <div className="space-y-3">
@@ -402,7 +385,7 @@ export function RatingDistribution({
         emptyLabel={c.noRatings}
         segmentAttribute="star-segment"
         segments={segments}
-        size={156}
+        size={size}
         thickness={16}
       />
       <p className="text-center font-mono text-[10px] text-[var(--ui-ink-2,#3B2D5E)]">
