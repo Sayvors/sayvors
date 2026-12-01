@@ -266,34 +266,43 @@ async def _refresh_saved(db: AsyncSession, saved: BenchmarkPlace, window_days: i
     return True
 
 
+def _is_classified(saved: BenchmarkPlace) -> bool:
+    topics = saved.review_topics or []
+    return bool(topics) and any(
+        isinstance(t, dict) and t.get("classified") == "model" for t in topics
+    )
+
+
 async def refresh_due_topic_sentiment(
     db: AsyncSession, *, limit: int, now=None
 ) -> dict[str, int]:
-    """Recompute topic sentiment for up to ``limit`` saved places."""
+    """Recompute topic sentiment for up to ``limit`` unclassified saved places."""
     rows = (
-        await db.execute(select(BenchmarkPlace).limit(max(1, int(limit))))
+        await db.execute(select(BenchmarkPlace).limit(max(1, int(limit) * 4)))
     ).scalars().all()
+    pending = [p for p in rows if not _is_classified(p)][: max(1, int(limit))]
     refreshed = 0
-    for saved in rows:
+    for saved in pending:
         try:
             if await _refresh_saved(db, saved, limits.DEFAULT_REVIEW_WINDOW_DAYS):
                 refreshed += 1
         except Exception:
             logger.exception("topic sentiment refresh failed for %s", saved.id)
     await db.commit()
-    return {"places": len(rows), "refreshed": refreshed}
+    return {"places": len(pending), "refreshed": refreshed}
 
 
 async def run_topic_sentiment_worker() -> None:
     """Periodic bounded worker: one place at a time, model loaded once."""
     from ...database import async_session
 
-    interval_seconds = 6 * 60 * 60
+    interval_seconds = 15 * 60
     while True:
         try:
             async with async_session() as db:
                 result = await refresh_due_topic_sentiment(db, limit=25)
-            logger.info("Topic sentiment refreshed: %s", result)
+            if result.get("places"):
+                logger.info("Topic sentiment refreshed: %s", result)
         except Exception:
             logger.exception("topic sentiment worker failed")
         await asyncio.sleep(interval_seconds)
