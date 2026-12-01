@@ -126,7 +126,10 @@ async def test_saved_subject_uses_places_and_flags_hidden_facts(db, monkeypatch)
     from app.modules.benchmark import places as places_module
     from app.modules.benchmark import service as bench_service
 
-    await bench_service.save_place(db, TENANT, place_id="cmp-1", label="Rival Cafe")
+    await bench_service.save_place(
+        db, TENANT, place_id="cmp-1", label="Rival Cafe",
+        maps_url="https://maps.google.com/?cid=999",
+    )
 
     async def _fake_get_place(place_id, **kwargs):
         assert place_id == "cmp-1"

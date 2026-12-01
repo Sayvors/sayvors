@@ -570,7 +570,9 @@ async def _saved_subject(db: AsyncSession, tenant_id: str, raw: str,
         raw, "saved", place_id, available=True,
         name=name or "Saved business",
         address=details.get("address"),
-        maps_url=saved.maps_url or _maps_url_for_place_id(saved.place_id),
+        # The place id is canonical. A captured maps_url can be a search result
+        # or an old branch URL, so prefer the place-id link when we have one.
+        maps_url=_maps_url_for_place_id(saved.place_id) or saved.maps_url,
         location={"latitude": lat, "longitude": lng, "distance_km": None, "category": category},
         freshness={
             "fetched_at": fetched_iso,
@@ -790,8 +792,9 @@ async def _own_subject(db: AsyncSession, tenant_id: str, raw: str,
         str(meta.get("primary_category") or meta.get("category") or "").strip() or None
     )
     maps_url = (
-        str(meta.get("maps_url") or meta.get("mapsUrl") or "").strip()
-        or _maps_url_for_place_id(meta.get("place_id") or meta.get("placeId"))
+        _maps_url_for_place_id(meta.get("place_id") or meta.get("placeId"))
+        or str(meta.get("maps_url") or meta.get("mapsUrl") or "").strip()
+        or None
     )
     return _subject(
         raw, "own", channel_id, available=True,

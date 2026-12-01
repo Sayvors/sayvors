@@ -31,6 +31,24 @@ MAX_REVIEWS_PER_PLACE = 20000
 _SHORT_LABELS = {30: "30 days", 60: "60 days", 90: "90 days", 365: "1 year"}
 
 
+def reviews_per_place_limit(config: Any = None, source: str = "") -> int:
+    """Resolve the admin's per-place review cap for one fetch.
+
+    The admin value is authoritative up to the safety ceiling. Outscraper is
+    billed per review, so it keeps its own much lower cap regardless of the
+    admin setting.
+    """
+    raw = getattr(config, "max_reviews_per_place", MAX_REVIEWS_PER_PLACE) if config is not None else MAX_REVIEWS_PER_PLACE
+    try:
+        cap = int(raw)
+    except (TypeError, ValueError):
+        cap = MAX_REVIEWS_PER_PLACE
+    cap = max(1, min(cap, MAX_REVIEWS_PER_PLACE))
+    if str(source or "").strip().lower() == "outscraper":
+        return min(cap, 10)
+    return cap
+
+
 def review_window_days(config: Any = None) -> int:
     """Resolve the configured window, clamped to an allowed value.
 

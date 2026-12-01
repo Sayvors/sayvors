@@ -24,9 +24,6 @@ MAX_COMPARE_SUBJECTS = 6
 # AI summaries are stable over slowly-moving numbers; 10 min also rate-limits
 # the one paid LLM call per comparison set without an extra throttle layer.
 AI_SUMMARY_CACHE_TTL = 600
-# A synchronous refresh after Save stays short: ~100 reviews is enough to make
-# the card ready immediately; the worker deepens the 30-day set later.
-REFRESH_REVIEWS_LIMIT = 100
 # Search results are stable for a few minutes; cache misses make a slow first
 # attempt look like "no matches" on retry.
 SEARCH_CACHE_TTL_SECONDS = 300
@@ -595,8 +592,8 @@ async def refresh_place(
 ):
     """Fetch one place now so its card is ready without waiting for the worker.
 
-    The free provider gets a bounded sample here; the scheduled collector later
-    fills the admin window (up to 250 reviews).
+    Uses the same admin-owned per-place review cap as the scheduled collector,
+    so a manual Sync and a background refresh describe the same sample.
     """
     await check_feature(ctx.tenant_id, "benchmark_external")
     import time as _time
@@ -612,12 +609,13 @@ async def refresh_place(
     source = str(config.source or "").strip()
     if source not in compare.CACHE_ONLY_SOURCES and not compare.can_fetch_live(source):
         source = "boq"
+    reviews_limit = limits.reviews_per_place_limit(config, source)
     now_ts = int(_time.time())
     cutoff_ts = now_ts - window * 24 * 3600
     try:
         details = await compare._provider_details(
             source, saved.place_id,
-            reviews_limit=REFRESH_REVIEWS_LIMIT, maps_url=saved.maps_url,
+            reviews_limit=reviews_limit, maps_url=saved.maps_url,
             cutoff=cutoff_ts, review_days=window,
         )
     except (places.PlacesError, boq.BoqError, outscraper.OutscraperError) as exc:

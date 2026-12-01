@@ -43,16 +43,6 @@ CALL_PACING_SECONDS = 0.25
 MAX_ERROR_LEN = 300
 TICKS_PER_HOUR = 3600 // TICK_SECONDS
 
-# The worker asks for deep history inside the admin window; provider.get_details
-# caps the official Places call at 10 and sources the remainder from BOQ.
-# Outscraper stays bounded because it bills per review.
-PROVIDER_REVIEWS_LIMIT = {
-    "google_places": limits.MAX_REVIEWS_PER_PLACE,
-    "boq": limits.MAX_REVIEWS_PER_PLACE,
-    "outscraper": 10,
-}
-
-
 def _resolve_provider(config: Any) -> Any:
     """Pick the provider; legacy ``gosom`` rows now use the free endpoints."""
     source = str(getattr(config, "source", "") or "").strip()
@@ -176,9 +166,9 @@ async def refresh_due_places(
             return {"scraped": 0, "failed": 0, "pruned": 0, "reason": "scraping disabled"}
 
         source = str(getattr(config, "source", "") or "").strip()
-        reviews_limit = PROVIDER_REVIEWS_LIMIT.get(source, limits.MAX_REVIEWS_PER_PLACE)
-        # One window for every source. The 250 cap and the window are the only
-        # limits: the retired full-history mode cannot widen either one.
+        reviews_limit = limits.reviews_per_place_limit(config, source)
+        # One window and one admin-owned cap for every source: the retired
+        # full-history mode cannot widen either one.
         review_days = limits.review_window_days(config)
         # Official Places supplies facts; BOQ supplies deep reviews and is the
         # complete fallback. A row without a canonical Maps feature id can only
