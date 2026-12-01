@@ -46,6 +46,7 @@ export default function LocationTopics({
   fetching,
   error,
   onRetry,
+  cumulative,
   embedded = false,
 }: {
   data: ReviewTopicsResponse | undefined;
@@ -54,6 +55,7 @@ export default function LocationTopics({
   fetching: boolean;
   error: unknown;
   onRetry: () => void;
+  cumulative?: Record<string, { positive: number; neutral: number; negative: number } | null>;
   embedded?: boolean;
 }) {
   const { t } = useI18n();
@@ -135,6 +137,42 @@ export default function LocationTopics({
                       </p>
                     </header>
 
+                    {(() => {
+                      const overall = cumulative?.[subject.key];
+                      if (!overall) return null;
+                      const pos = Math.round(overall.positive);
+                      const neu = Math.round(overall.neutral);
+                      const neg = Math.round(overall.negative);
+                      const aria = `${subject.name ?? subject.key}: ${pos}% ${b.sentimentPositive}, ${neu}% ${b.sentimentNeutral}, ${neg}% ${b.sentimentNegative}`;
+                      return (
+                        <div className="mt-3">
+                          <div className="flex flex-wrap gap-x-3 gap-y-1 text-[10px] font-semibold text-[#3B2D5E]">
+                            <span>{b.sentimentPositive} {pos}%</span>
+                            <span>{b.sentimentNeutral} {neu}%</span>
+                            <span>{b.sentimentNegative} {neg}%</span>
+                          </div>
+                          <div
+                            role="img"
+                            aria-label={aria}
+                            style={{
+                              display: "flex",
+                              height: 22,
+                              gap: 1,
+                              marginTop: 8,
+                              overflow: "hidden",
+                              borderRadius: 999,
+                              background: "#F1F2F5",
+                            }}
+                          >
+                            {pos > 0 ? <span data-segment="positive" style={{ width: `${overall.positive}%`, background: COLORS.positive }} /> : null}
+                            {neu > 0 ? <span data-segment="neutral" style={{ width: `${overall.neutral}%`, background: COLORS.neutral }} /> : null}
+                            {neg > 0 ? <span data-segment="negative" style={{ width: `${overall.negative}%`, background: COLORS.negative }} /> : null}
+                          </div>
+                          <hr className="mt-4 border-0 border-t border-[var(--ui-line)]" />
+                        </div>
+                      );
+                    })()}
+
                     {subject.status === "unavailable" ? (
                       <p className="mt-3 text-[11px] text-[#6F6685]">{c.googleTopicsUnavailable}</p>
                     ) : subject.topics.length === 0 ? (
@@ -157,7 +195,7 @@ export default function LocationTopics({
                                   aria-label={aria}
                                   style={{
                                     display: "flex",
-                                    height: 6,
+                                    height: 12,
                                     gap: 1,
                                     marginTop: 7,
                                     overflow: "hidden",

@@ -193,6 +193,9 @@ export default function SentimentMixChart({
             fetching={topicsFetching ?? false}
             error={topicsError}
             onRetry={onRetryTopics ?? (() => {})}
+            cumulative={Object.fromEntries(
+              subjects.map((s) => [s.key, sentimentShares(s)]),
+            )}
             embedded
           />
         </div>
