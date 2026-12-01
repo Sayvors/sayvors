@@ -78,6 +78,7 @@ async def test_provider_caps_boq_at_safety_ceiling_and_forwards_the_window(monke
 async def test_scraper_forwards_admin_window_and_cap(db, monkeypatch):
     config = await service.get_config(db)
     config.review_window_days = 30
+    config.max_reviews_per_place = 500
     await db.commit()
     for index in range(3):
         db.add(BenchmarkPlace(
@@ -97,7 +98,7 @@ async def test_scraper_forwards_admin_window_and_cap(db, monkeypatch):
 
     assert result["scraped"] == 3
     for _place_id, kwargs in called:
-        assert kwargs["reviews_limit"] == limits.MAX_REVIEWS_PER_PLACE
+        assert kwargs["reviews_limit"] == 500
         assert kwargs["review_days"] == 30
         # The provider cutoff follows the same window, not a fixed 7 days.
         cutoff = datetime.fromtimestamp(kwargs["cutoff"], timezone.utc)

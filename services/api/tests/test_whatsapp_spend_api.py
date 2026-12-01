@@ -1,5 +1,5 @@
 """Tenant/admin WhatsApp usage and spend APIs enforce scope and funding boundaries."""
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
@@ -15,7 +15,7 @@ from app.modules.users.models import User
 
 def _point(**changes):
     point = {
-        "spend_date": date(2026, 11, 5), "phone": "966500000001",
+        "spend_date": date.today() - timedelta(days=1), "phone": "966500000001",
         "country": "SA", "pricing_category": "UTILITY",
         "pricing_type": "REGULAR", "tier": "0:MAX",
         "volume": 2, "cost": Decimal("10.00"), "cost_status": "available",
@@ -37,7 +37,7 @@ async def _seed(db, uid, *, funding="direct_client", cost=Decimal("10.00")):
     await db.flush()
     db.add(TenantSubscription(tenant_id=uid, plan_id=plan.id, message_bonus=2))
     db.add(WhatsAppMonthlyUsage(
-        tenant_id=uid, month=date(2026, 11, 1), used_count=3,
+        tenant_id=uid, month=date.today().replace(day=1), used_count=3,
     ))
     await db.flush()
     await upsert_spend_result(db, uid, "waba-1", {

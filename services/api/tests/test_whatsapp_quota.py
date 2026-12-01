@@ -2,7 +2,7 @@
 import asyncio
 import os
 import uuid
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from fastapi import HTTPException
@@ -74,7 +74,8 @@ async def test_plan_allowance_plus_bonus_and_month_reset(db, monkeypatch):
     with pytest.raises(HTTPException) as error:
         await quota.reserve_whatsapp_send(db, uid, "pn-1", "over-limit")
     assert error.value.status_code == 429
-    monkeypatch.setattr(quota, "current_month", lambda: date(2026, 12, 1))
+    next_month = (date.today().replace(day=1) + timedelta(days=32)).replace(day=1)
+    monkeypatch.setattr(quota, "current_month", lambda: next_month)
     await quota.reserve_whatsapp_send(db, uid, "pn-1", "next-month")
     rows = (await db.execute(
         select(WhatsAppMonthlyUsage).where(WhatsAppMonthlyUsage.tenant_id == uid)
