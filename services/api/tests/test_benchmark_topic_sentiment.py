@@ -3,26 +3,22 @@ from datetime import datetime, timezone
 
 import pytest
 
-from app.modules.benchmark import limits, service, topic_sentiment, topics
+from app.modules.benchmark import service, topic_sentiment, topics
 
 
-class _FakeAgent:
-    """Returns positive for text containing 'good', else negative."""
-
-    def predict(self, state, questions):
-        label = "positive" if "good" in str(state).lower() else "negative"
-        return {"answers": {"sentiment": {"label": label}}}
+def _fake_classify(_agent, texts):
+    return ["positive" if "good" in str(t).lower() else "negative" for t in texts]
 
 
 def test_classify_batches_and_maps_labels(monkeypatch):
-    monkeypatch.setattr(topic_sentiment, "_load_agent", lambda: _FakeAgent())
+    monkeypatch.setattr(topic_sentiment, "_classify", _fake_classify)
     out = topic_sentiment._recount_with_model(
         [{"id": "t1", "keyword": "service"}],
         [
             {"text": "good service", "rating": 5},
             {"text": "bad service", "rating": 1},
         ],
-        _FakeAgent(),
+        object(),
     )
     assert out[0]["positive"] == 1
     assert out[0]["negative"] == 1
@@ -39,7 +35,8 @@ def test_arabic_keyword_matches_arabic_review():
 
 
 async def test_refresh_saved_uses_model_and_persists(db, monkeypatch):
-    monkeypatch.setattr(topic_sentiment, "_load_agent", lambda: _FakeAgent())
+    monkeypatch.setattr(topic_sentiment, "_load_agent", lambda: object())
+    monkeypatch.setattr(topic_sentiment, "_classify", _fake_classify)
     saved = await service.save_place(
         db,
         "11111111-1111-1111-1111-111111111111",

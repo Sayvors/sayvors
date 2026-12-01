@@ -51,11 +51,13 @@ dependencies = [
     # wraps existing sync/async helpers rather than reimplementing them.
     "langgraph>=1.0",
     "faster-whisper>=1.0",
-    # Local multilingual decision model for per-location topic sentiment
-    # (app/modules/benchmark/topic_sentiment.py). Apache-2.0, CPU-only; the
-    # worker loads it once per process. Optional at runtime: the read path and
-    # the rule-based fallback work without it.
-    "laya>=0.5.10",
+    # Local multilingual sentiment model for per-location topic sentiment
+    # (app/modules/benchmark/topic_sentiment.py). DistilBERT int8 ONNX,
+    # ~136 MB, CPU-only; the worker loads it once per process. The read path
+    # and the rating-based fallback work without the model file.
+    "onnxruntime>=1.20",
+    "tokenizers>=0.20",
+    "numpy>=1.26",
 ]
 
 [project.optional-dependencies]

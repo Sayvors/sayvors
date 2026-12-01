@@ -194,12 +194,12 @@ async def refresh_recent_months(
     return {"channels": len(channels), "summaries": refreshed}
 
 
-async def run_review_monthly_summary_worker(stop_event) -> None:
+async def run_review_monthly_summary_worker() -> None:
     """Daily bounded worker loop for monthly review summaries."""
     from ...database import async_session
 
     interval_seconds = 24 * 60 * 60
-    while not stop_event.is_set():
+    while True:
         try:
             async with async_session() as db:
                 result = await refresh_recent_months(db)
@@ -210,8 +210,4 @@ async def run_review_monthly_summary_worker(stop_event) -> None:
             )
         except Exception:
             logger.exception("Monthly review summary worker failed")
-        try:
-            await stop_event.wait(interval_seconds)
-        except Exception:
-            logger.exception("Monthly review summary worker wait failed")
-            return
+        await asyncio.sleep(interval_seconds)
