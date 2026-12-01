@@ -39,6 +39,7 @@ export default function BenchmarkPage() {
 
   const savedQuery = useQuery({ queryKey: ["benchmark", "saved"], queryFn: fetchSavedPlaces });
   const saved = savedQuery.data ?? [];
+  const benchReadyCount = saved.filter(isSavedPlaceBenchmarkReady).length;
   const benchSetCount = saved.filter((p) => p.in_bench_set).length;
 
   // Search is explicit (button/Enter), never search-as-you-type. The ref guards
@@ -312,9 +313,22 @@ export default function BenchmarkPage() {
         <h2 className="mb-1 text-[14px] font-bold text-[var(--ui-ink)]">
           {b.savedBusinesses.replace("{n}", String(saved.length))}
         </h2>
-        <p className="mb-3 text-[11px] text-[#3B2D5E]">
+        <p className="mb-1 text-[11px] text-[#3B2D5E]">
           {b.benchSetCount.replace("{n}", String(benchSetCount)).replace("{max}", "5")}
         </p>
+        {saved.length > 0 ? (
+          <div className="mb-3 flex flex-wrap items-center gap-2 text-[11px] text-[#3B2D5E]">
+            <span className="font-semibold text-[#14101F]">
+              {benchReadyCount}/{saved.length} ready for benchmarking
+            </span>
+            <div className="h-1.5 w-32 overflow-hidden rounded-full bg-[#E9E3F3]" aria-hidden="true">
+              <div
+                className="h-full rounded-full bg-[#3D1D6E] transition-[width]"
+                style={{ width: `${saved.length > 0 ? (benchReadyCount / saved.length) * 100 : 0}%` }}
+              />
+            </div>
+          </div>
+        ) : null}
         {actionError ? (
           <div role="alert" className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-[#FF4F6E]/35 bg-white px-3 py-2">
             <p className="text-[12px] font-semibold text-[#B32442]">{actionError}</p>

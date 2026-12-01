@@ -252,6 +252,24 @@ export default function ComparePage() {
       ) : reviewTopicsQuery.isPending || !topicsReady ? (
         <div className="mt-8 flex flex-col items-center justify-center gap-3 rounded-[8px] border border-[var(--ui-line)] bg-white px-5 py-14">
           <LogoLoader size={44} label="Preparing benchmark data" showText />
+          {(() => {
+            const subjects = reviewTopicsQuery.data?.subjects ?? [];
+            const pending = subjects.filter((s) => s.kind === "saved" && s.status === "ready" && s.topics_ready === false);
+            const ready = subjects.length - pending.length;
+            return subjects.length > 0 ? (
+              <div className="flex flex-col items-center gap-2">
+                <p className="text-[11px] font-semibold text-[#14101F]">
+                  {ready}/{subjects.length} locations ready
+                </p>
+                <div className="h-1.5 w-40 overflow-hidden rounded-full bg-[#E9E3F3]" aria-hidden="true">
+                  <div
+                    className="h-full rounded-full bg-[#3D1D6E] transition-[width]"
+                    style={{ width: `${(ready / subjects.length) * 100}%` }}
+                  />
+                </div>
+              </div>
+            ) : null;
+          })()}
           <p className="text-[11px] text-[#7C7392]">
             Topic sentiment is being computed. Comparison cards will appear when ready.
           </p>
