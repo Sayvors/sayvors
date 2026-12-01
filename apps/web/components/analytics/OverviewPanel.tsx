@@ -273,7 +273,7 @@ export default function OverviewPanel() {
           </Link>
         </div>
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-4 sm:space-y-5">
           {/* Reputation pulse + who is waiting: the two decision cards. */}
           <PulseCards days={days} channelId={channelId} />
           {overview?.response_time && (
@@ -386,10 +386,7 @@ export default function OverviewPanel() {
                         distribution={overview.rating_distribution}
                         total={overview.total_reviews}
                         averageRating={overview.avg_rating}
-                        source="Connected review channels"
-                        sourceDetail={`last ${days} days`}
-                        sourceHref={channels.length > 0 ? GBP_DASHBOARD_URL : undefined}
-                        sourceLinkLabel={t.analytics.pulse.openGbpDashboard}
+                        size={132}
                       />
                     )
                   )}

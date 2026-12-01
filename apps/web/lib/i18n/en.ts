@@ -4733,6 +4733,9 @@ const en = {
       timeRange: "Time range",
       googleReviewer: "Google reviewer",
       noWrittenComment: "No written comment",
+      snapshotTitle: "Today at a glance",
+      snapshotHint: "Operational snapshot. Full trends and reputation analytics live in Analytics.",
+      openAnalytics: "Open analytics",
     },
     attention: {
       allClear: "All clear",

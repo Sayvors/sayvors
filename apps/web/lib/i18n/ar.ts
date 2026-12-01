@@ -4740,6 +4740,9 @@ const ar: Dict = {
       timeRange: "النطاق الزمني",
       googleReviewer: "مراجع Google",
       noWrittenComment: "لا يوجد تعليق مكتوب",
+      snapshotTitle: "نظرة سريعة اليوم",
+      snapshotHint: "ملخص تشغيلي. الاتجاهات الكاملة وتحليلات السمعة في صفحة التحليلات.",
+      openAnalytics: "فتح التحليلات",
     },
     attention: {
       allClear: "كل شيء بخير",

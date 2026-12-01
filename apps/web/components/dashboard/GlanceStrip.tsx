@@ -213,6 +213,18 @@ export default function GlanceStrip() {
 
   return (
     <div className="space-y-3">
+    <div className="flex flex-wrap items-start justify-between gap-2">
+      <div>
+        <h2 className="text-[13px] font-bold text-ink dark:text-fog">{t.dashboard.glance.snapshotTitle}</h2>
+        <p className="text-[11px] text-ink/45 dark:text-fog/45">{t.dashboard.glance.snapshotHint}</p>
+      </div>
+      <Link
+        href="/dashboard/analytics"
+        className="inline-flex min-h-8 items-center rounded-[8px] border border-ink/10 px-3 text-[11px] font-bold text-deep-violet transition hover:border-deep-violet/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-deep-violet dark:border-fog/10 dark:text-violet-soft"
+      >
+        {t.dashboard.glance.openAnalytics}
+      </Link>
+    </div>
     <section aria-label="Glance" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
       {/* Messages card — hidden until a messaging channel is connected. */}
       {hasMessaging && (
@@ -361,6 +373,7 @@ export default function GlanceStrip() {
             value: p.reviews_count,
           }))}
           title={t.dashboard.glance.reviews}
+          emptyLabel={t.dashboard.glance.noData}
           color="#059669"
         />
       </div>
@@ -397,6 +410,7 @@ export default function GlanceStrip() {
         <Donut
           slices={chartSlices(biz, chartMetric)}
           title={t.dashboard.glance.locationShare}
+          emptyLabel={t.dashboard.glance.noData}
           centerValue={
             chartMetric === "rating"
               ? avgRating != null
@@ -422,6 +436,7 @@ export default function GlanceStrip() {
             value: p.reviews_count,
           }))}
           title={t.dashboard.glance.reviews}
+          emptyLabel={t.dashboard.glance.noData}
           color="#059669"
           large
         />
@@ -455,6 +470,7 @@ export default function GlanceStrip() {
         <Donut
           slices={chartSlices(biz, chartMetric)}
           title={t.dashboard.glance.locationShare}
+          emptyLabel={t.dashboard.glance.noData}
           centerValue={
             chartMetric === "rating"
               ? avgRating != null
