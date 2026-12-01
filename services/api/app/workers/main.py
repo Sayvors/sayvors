@@ -101,6 +101,7 @@ async def _amain() -> None:
     from ..modules.analytics.insights_worker import run_conversation_insights_worker
     from ..modules.analytics.market_benchmarks_worker import run_market_benchmarks_worker
     from ..modules.analytics.monthly_summaries import run_review_monthly_summary_worker
+    from ..modules.benchmark.topic_sentiment import run_topic_sentiment_worker
     from ..modules.analytics.follower_snapshot_worker import run_follower_snapshot_worker
     from ..modules.channels.meta.meta_events_worker import run_meta_events_worker
     from ..modules.channels.meta.token_rotation import run_token_rotation_worker
@@ -153,6 +154,7 @@ async def _amain() -> None:
         "conversation-insights": run_conversation_insights_worker,
         "market-benchmarks": run_market_benchmarks_worker,
         "review-monthly-summary": run_review_monthly_summary_worker,
+        "benchmark-topic-sentiment": run_topic_sentiment_worker,
         "follower-snapshot": run_follower_snapshot_worker,
         "meta-events-ai-replies": run_meta_events_worker,
         "meta-token-rotation": run_token_rotation_worker,

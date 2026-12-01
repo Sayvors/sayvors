@@ -51,6 +51,11 @@ dependencies = [
     # wraps existing sync/async helpers rather than reimplementing them.
     "langgraph>=1.0",
     "faster-whisper>=1.0",
+    # Local multilingual decision model for per-location topic sentiment
+    # (app/modules/benchmark/topic_sentiment.py). Apache-2.0, CPU-only; the
+    # worker loads it once per process. Optional at runtime: the read path and
+    # the rule-based fallback work without it.
+    "laya>=0.5.10",
 ]
 
 [project.optional-dependencies]
