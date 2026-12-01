@@ -5,8 +5,9 @@ import Link from "next/link";
 import { apiFetch } from "@/lib/api-rag";
 import { fetchOverview, fetchTimeseries, type TimeseriesPoint } from "@/lib/api-analytics";
 import { fetchLeads } from "@/lib/api-leads";
+import { chartSlices, type ChartMetric } from "@/lib/dashboard-charts";
 import { connectedMessagingPlatforms } from "@/lib/glance-platforms";
-import { LineChart } from "@/components/dashboard/MiniCharts";
+import { Donut, LineChart } from "@/components/dashboard/MiniCharts";
 import ExpandChartButton from "@/components/dashboard/ExpandChartButton";
 import ChartModal from "@/components/dashboard/ChartModal";
 import { useI18n } from "@/lib/i18n/I18nProvider";
@@ -62,7 +63,8 @@ export default function GlanceStrip() {
   const [avgRating, setAvgRating] = useState<number | null>(null);
   const [postStats, setPostStats] = useState<{ total: number; published: number; scheduled: number; draft: number } | null>(null);
   const [reviewPoints, setReviewPoints] = useState<TimeseriesPoint[]>([]);
-  const [activeChart, setActiveChart] = useState<"reviews" | null>(null);
+  const [chartMetric, setChartMetric] = useState<ChartMetric>("rating");
+  const [activeChart, setActiveChart] = useState<"reviews" | "share" | null>(null);
   const [leadStats, setLeadStats] = useState<{ total: number; new: number; followUp: number; converted: number } | null>(null);
 
   useEffect(() => {
@@ -362,6 +364,49 @@ export default function GlanceStrip() {
           color="#059669"
         />
       </div>
+
+      <div className="rounded-[8px] border border-ink/[0.06] bg-white p-4 dark:border-fog/[0.06] dark:bg-[#1d1636]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-ink/40 dark:text-fog/40">
+            {t.dashboard.glance.locationShare}
+          </p>
+          <div className="flex items-center gap-2">
+            <div className="flex gap-1" role="group" aria-label={t.dashboard.glance.locationShare}>
+              {(["rating", "reviews"] as const).map((metric) => (
+                <button
+                  key={metric}
+                  type="button"
+                  aria-pressed={chartMetric === metric}
+                  onClick={() => setChartMetric(metric)}
+                  className={`rounded-full px-2 py-1 text-[10px] font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-deep-violet ${
+                    chartMetric === metric
+                      ? "bg-deep-violet text-white"
+                      : "bg-ink/[0.05] text-ink/55 dark:bg-fog/[0.08] dark:text-fog/55"
+                  }`}
+                >
+                  {metric === "rating" ? t.dashboard.glance.byRating : t.dashboard.glance.byReviews}
+                </button>
+              ))}
+            </div>
+            <ExpandChartButton
+              label={t.dashboard.glance.expandChart}
+              onClick={() => setActiveChart("share")}
+            />
+          </div>
+        </div>
+        <Donut
+          slices={chartSlices(biz, chartMetric)}
+          title={t.dashboard.glance.locationShare}
+          centerValue={
+            chartMetric === "rating"
+              ? avgRating != null
+                ? avgRating.toFixed(1)
+                : "-"
+              : String(totalReviews ?? "-")
+          }
+          centerLabel={chartMetric === "rating" ? t.dashboard.glance.avgRating : t.dashboard.glance.reviews}
+        />
+      </div>
     </section>
 
     {activeChart === "reviews" && (
@@ -378,6 +423,46 @@ export default function GlanceStrip() {
           }))}
           title={t.dashboard.glance.reviews}
           color="#059669"
+          large
+        />
+      </ChartModal>
+    )}
+
+    {activeChart === "share" && (
+      <ChartModal
+        title={t.dashboard.glance.locationShare}
+        description={t.dashboard.glance.shareChartHelp}
+        closeLabel={t.dashboard.glance.closeChart}
+        onClose={() => setActiveChart(null)}
+      >
+        <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label={t.dashboard.glance.locationShare}>
+          {(["rating", "reviews"] as const).map((metric) => (
+            <button
+              key={metric}
+              type="button"
+              aria-pressed={chartMetric === metric}
+              onClick={() => setChartMetric(metric)}
+              className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-deep-violet ${
+                chartMetric === metric
+                  ? "bg-deep-violet text-white"
+                  : "bg-ink/[0.05] text-ink/55 dark:bg-fog/[0.08] dark:text-fog/55"
+              }`}
+            >
+              {metric === "rating" ? t.dashboard.glance.byRating : t.dashboard.glance.byReviews}
+            </button>
+          ))}
+        </div>
+        <Donut
+          slices={chartSlices(biz, chartMetric)}
+          title={t.dashboard.glance.locationShare}
+          centerValue={
+            chartMetric === "rating"
+              ? avgRating != null
+                ? avgRating.toFixed(1)
+                : "-"
+              : String(totalReviews ?? "-")
+          }
+          centerLabel={chartMetric === "rating" ? t.dashboard.glance.avgRating : t.dashboard.glance.reviews}
           large
         />
       </ChartModal>
