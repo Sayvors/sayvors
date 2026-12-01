@@ -29,7 +29,8 @@ export default function BenchmarkOperationsPage() {
     setBusy("load");
     setMessage(null);
     try {
-      setConfig(await fetchBenchmarkConfig());
+      const next = await fetchBenchmarkConfig();
+      setConfig({ ...next, max_reviews_per_place: Math.min(250, Math.max(10, next.max_reviews_per_place || 250)) });
     } catch (error) {
       setMessage({ ok: false, text: String(error) });
     } finally {
@@ -53,7 +54,7 @@ export default function BenchmarkOperationsPage() {
         retention_days: config.retention_days,
         place_cache_enabled: config.place_cache_enabled,
       });
-      setConfig(saved);
+      setConfig({ ...saved, max_reviews_per_place: Math.min(250, Math.max(10, saved.max_reviews_per_place || 250)) });
       setMessage({ ok: true, text: "Benchmark settings saved. The next scrape and page load use the new review window." });
     } catch (error) {
       setMessage({ ok: false, text: String(error) });
@@ -139,10 +140,12 @@ export default function BenchmarkOperationsPage() {
                   type="number"
                   min={10}
                   max={250}
-                  value={config.max_reviews_per_place}
-                  onChange={(event) =>
-                    setConfig({ ...config, max_reviews_per_place: Number(event.target.value) })
-                  }
+                  value={Math.min(250, Math.max(10, config.max_reviews_per_place || 250))}
+                  onChange={(event) => {
+                    const raw = Number(event.target.value);
+                    const next = Number.isFinite(raw) ? Math.min(250, Math.max(10, raw)) : 250;
+                    setConfig({ ...config, max_reviews_per_place: next });
+                  }}
                   className={`mt-1 min-h-10 w-full rounded-[2px] border border-[var(--ui-line)] px-2 py-1.5 text-[12px] text-ink ${FOCUS}`}
                 />
                 <span className="mt-1 block font-normal text-ink/45">
