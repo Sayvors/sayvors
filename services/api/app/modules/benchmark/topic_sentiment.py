@@ -209,7 +209,7 @@ def _recount_with_model(
             continue
         positive = neutral = negative = 0
         for review, sentiment in zip(reviews, sentiments):
-            if not isinstance(review, dict) or not topics._review_matches(tokens, review):
+            if not isinstance(review, dict) or not topics._review_matches(tokens, review, keyword):
                 continue
             if sentiment == "positive":
                 positive += 1
@@ -251,6 +251,15 @@ async def _refresh_saved(db: AsyncSession, saved: BenchmarkPlace, window_days: i
         ]
     if not topic_list or not reviews:
         return False
+
+    # Fast, cached LLM expansion: translate topic keywords to bilingual
+    # match terms once so Arabic reviews match English Google topics.
+    try:
+        await topics.expand_topic_keywords_with_llm(
+            db, str(saved.tenant_id), [str(t.get("keyword") or "") for t in topic_list]
+        )
+    except Exception as exc:
+        logger.warning("topic synonym expansion skipped: %s", exc)
 
     try:
         agent = await asyncio.to_thread(_load_agent)

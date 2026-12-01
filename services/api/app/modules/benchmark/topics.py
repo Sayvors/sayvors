@@ -12,6 +12,7 @@ already cached or stored locally.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -119,6 +120,125 @@ _TOPIC_SYNONYMS: dict[str, set[str]] = {
     "portions": {"حجم", "كميه", "portion", "حصه"},
 }
 
+# Dynamic synonyms filled by LLM gateway (cached). Key: normalized keyword.
+_DYNAMIC_SYNONYMS: dict[str, set[str]] = {}
+_DYNAMIC_SYNONYMS_LOCK = __import__("threading").Lock()
+_LLM_SYNONYM_CACHE_TTL = 7 * 24 * 60 * 60
+
+
+def _merge_dynamic_synonyms(keyword: str, synonyms: list[str]) -> None:
+    norm_key = _normalize(keyword)
+    values = {_normalize_token(s) for s in synonyms if isinstance(s, str)}
+    values = {v for v in values if len(v) > 1}
+    if not norm_key or not values:
+        return
+    with _DYNAMIC_SYNONYMS_LOCK:
+        bucket = _DYNAMIC_SYNONYMS.setdefault(norm_key, set())
+        bucket.update(values)
+
+
+async def expand_topic_keywords_with_llm(
+    db, tenant_id: str, keywords: list[str]
+) -> dict[str, list[str]]:
+    """Translate/expand topic keywords into short bilingual match terms.
+
+    One small LLM call for a batch, cached per keyword in Redis for 7 days.
+    """
+    from ..llm.gateway import LLMMessage, complete, resolve_tenant_model
+
+    cleaned = []
+    seen: set[str] = set()
+    for kw in keywords[:MAX_TOPICS]:
+        k = str(kw or "").strip()
+        nk = _normalize(k)
+        if not k or not nk or nk in seen:
+            continue
+        seen.add(nk)
+        cleaned.append(k)
+    if not cleaned:
+        return {}
+
+    # Serve from Redis cache first.
+    out: dict[str, list[str]] = {}
+    missing: list[str] = []
+    for kw in cleaned:
+        key = f"bm:topic-syn:{_normalize(kw)}"
+        try:
+            cached = await cache_get(key)
+            if cached:
+                vals = json.loads(cached)
+                if isinstance(vals, list):
+                    out[kw] = [str(v) for v in vals if isinstance(v, str)]
+                    _merge_dynamic_synonyms(kw, out[kw])
+                    continue
+        except Exception:
+            pass
+        missing.append(kw)
+
+    if not missing:
+        return out
+
+    prompt = (
+        "Return JSON only. For each Google review topic keyword, give 2-5 short "
+        "Arabic or English words/phrases that appear in reviews about that topic. "
+        "No explanations.\nKeywords: " + json.dumps(missing, ensure_ascii=False)
+    )
+    try:
+        model = await resolve_tenant_model(db)
+        resp = await asyncio.wait_for(
+            complete(
+                model=model,
+                messages=[LLMMessage(role="user", content=prompt)],
+                system_prompt="You return strict JSON: {\"keyword\":[\"synonym\",...]}",
+                temperature=0.1,
+                max_tokens=300,
+                tenant_id=tenant_id,
+                purpose="benchmark.topic_synonyms",
+            ),
+            timeout=8.0,
+        )
+        text = (resp.content or "").strip()
+        # be tolerant of fenced json
+        if text.startswith("```"):
+            text = text.strip("`")
+            if text.lower().startswith("json"):
+                text = text[4:].strip()
+        data = json.loads(text)
+        if isinstance(data, dict):
+            for kw in missing:
+                vals = data.get(kw) or data.get(_normalize(kw)) or []
+                if isinstance(vals, list):
+                    clean_vals = [str(v).strip()[:40] for v in vals if str(v).strip()][:6]
+                    out[kw] = clean_vals
+                    _merge_dynamic_synonyms(kw, clean_vals)
+                    try:
+                        await cache_set(f"bm:topic-syn:{_normalize(kw)}", json.dumps(clean_vals, ensure_ascii=False), _LLM_SYNONYM_CACHE_TTL)
+                    except Exception:
+                        pass
+    except Exception as exc:
+        logger.warning("Topic synonym expansion failed: %s", exc)
+
+    return out
+
+
+async def load_cached_topic_synonyms(keywords: list[str]) -> None:
+    """Warm the in-memory synonym cache from Redis (no LLM call)."""
+    for kw in keywords[:MAX_TOPICS]:
+        nk = _normalize(kw)
+        if not nk:
+            continue
+        with _DYNAMIC_SYNONYMS_LOCK:
+            if nk in _DYNAMIC_SYNONYMS:
+                continue
+        try:
+            cached = await cache_get(f"bm:topic-syn:{nk}")
+            if cached:
+                vals = json.loads(cached)
+                if isinstance(vals, list):
+                    _merge_dynamic_synonyms(kw, vals)
+        except Exception:
+            pass
+
 
 def _strip_arabic_marks(value: str) -> str:
     value = unicodedata.normalize("NFKC", str(value or ""))
@@ -180,12 +300,21 @@ def _review_text(review: dict[str, Any]) -> str:
     return str(review.get("text") or review.get("review_text") or "")
 
 
-def _review_matches(topic_groups: list[set[str]], review: dict[str, Any]) -> bool:
+def _review_matches(topic_groups: list[set[str]], review: dict[str, Any], keyword: str = "") -> bool:
     if not topic_groups:
         return False
     text = _review_text(review)
     haystack = _tokens(text)
     norm_text = _normalize(text)
+
+    # Dynamic LLM-expanded whole-keyword synonyms (cached).
+    if keyword:
+        nk = _normalize(keyword)
+        with _DYNAMIC_SYNONYMS_LOCK:
+            dyn = set(_DYNAMIC_SYNONYMS.get(nk, ()))
+        if dyn and any((m in haystack) or (len(m) > 2 and m in norm_text) for m in dyn):
+            return True
+
     hits = 0
     for group in topic_groups:
         if haystack.intersection(group):
@@ -251,7 +380,7 @@ def _recount(topics: list[dict[str, Any]], reviews: list[dict[str, Any]]) -> lis
 
         positive = neutral = negative = 0
         for review in reviews:
-            if not isinstance(review, dict) or not _review_matches(tokens, review):
+            if not isinstance(review, dict) or not _review_matches(tokens, review, keyword):
                 continue
             sentiment = _review_sentiment(review)
             if sentiment == "positive":
@@ -350,6 +479,7 @@ async def _subject_topics(
         classified = bool(raw_topics) and any(
             isinstance(t, dict) and t.get("classified") == "model" for t in raw_topics
         )
+        await load_cached_topic_synonyms([str(t.get("keyword") or "") for t in topics])
         return {
             "key": str(raw_subject),
             "name": saved.name or saved.label,
@@ -402,6 +532,7 @@ async def _subject_topics(
         except Exception as exc:
             logger.warning("Google review topics failed for own %s: %s", feature, exc)
 
+    await load_cached_topic_synonyms([str(t.get("keyword") or "") for t in topics])
     return {
         "key": str(raw_subject),
         "name": channel.display_name,
