@@ -29,7 +29,7 @@ describe("ReviewResponseTable", () => {
     render(<ReviewResponseTable subjects={subjects} loading={false} />);
 
     expect(screen.getByRole("table", { name: "Review responses" })).toBeInTheDocument();
-    expect(screen.getByText("250+ reviews")).toBeInTheDocument();
+    expect(screen.getByText("At review cap")).toBeInTheDocument();
     expect(screen.getByText("33.3%").closest("td")).toHaveAttribute("data-tone", "weak");
     expect(screen.getByText("Answered")).toBeInTheDocument();
     expect(screen.getByText("Not answered")).toBeInTheDocument();

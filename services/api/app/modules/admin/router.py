@@ -337,9 +337,9 @@ class BenchmarkConfigIn(BaseModel):
     # value decides the period for every column, on both sides.
     review_window_days: Literal[30, 60, 90, 365] | None = None
     # Retired full-history controls: still accepted so older admin clients do
-    # not break, but they no longer widen the window or the 250-review cap.
+    # not break, but they no longer widen the window.
     review_history_mode: Literal["recent", "full"] | None = None
-    max_reviews_per_place: int | None = Field(default=None, ge=10, le=250)
+    max_reviews_per_place: int | None = Field(default=None, ge=10, le=20000)
     full_history_batch: int | None = Field(default=None, ge=1, le=10)
 
 

@@ -38,7 +38,9 @@ async def test_admin_can_set_only_allowed_windows(db):
     with pytest.raises(service.BenchError):
         await service.update_config(db, review_window_days=7)
     with pytest.raises(service.BenchError):
-        await service.update_config(db, max_reviews_per_place=251)
+        await service.update_config(db, max_reviews_per_place=20001)
+    row = await service.update_config(db, max_reviews_per_place=500)
+    assert row.max_reviews_per_place == 500
 
 
 def test_window_is_bounded_even_when_unset_or_stale():
@@ -54,7 +56,7 @@ def test_window_is_bounded_even_when_unset_or_stale():
     assert boq._pages_for(50_000) <= boq.MAX_PAGES
 
 
-async def test_provider_caps_boq_at_250_and_forwards_the_window(monkeypatch):
+async def test_provider_caps_boq_at_safety_ceiling_and_forwards_the_window(monkeypatch):
     monkeypatch.setattr(provider.places, "configured", lambda: False)
     called: dict = {}
 
@@ -65,11 +67,11 @@ async def test_provider_caps_boq_at_250_and_forwards_the_window(monkeypatch):
     monkeypatch.setattr(provider.boq, "get_place", boq_get)
 
     await provider.get_details(
-        "google_places", "p1", reviews_limit=2000, maps_url=MAPS_URL,
+        "google_places", "p1", reviews_limit=50000, maps_url=MAPS_URL,
         review_days=30,
     )
 
-    assert called["reviews_limit"] == 250
+    assert called["reviews_limit"] == limits.MAX_REVIEWS_PER_PLACE
     assert called["days"] == 30
 
 

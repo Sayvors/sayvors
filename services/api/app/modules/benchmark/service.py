@@ -394,7 +394,7 @@ async def delete_saved(db: AsyncSession, tenant_id: str, place_id: str) -> bool:
 # of 0 would scrape on every tick, and a retention of 0 would delete the
 # history the comparison page reads. The review window is validated against
 # `limits.ALLOWED_REVIEW_WINDOWS` below, and the per-place review cap cannot
-# exceed the shared 250 ceiling.
+# exceed the shared safety ceiling.
 CONFIG_BOUNDS: dict[str, tuple[int, int]] = {
     "refresh_hours": (1, 168),
     "retention_days": (7, 3650),
@@ -410,8 +410,7 @@ async def update_config(db: AsyncSession, **values: object) -> BenchmarkConfig:
     Unknown keys are rejected rather than ignored: a typo'd field must not look
     like it saved. `place_cache_enabled` doubles as the scraper switch.
     `review_history_mode` and `full_history_batch` are still accepted for older
-    admin clients, but they no longer widen the review window: the window and
-    the 250 cap are the only knobs that change fetch volume.
+    admin clients, but they no longer widen the review window.
     """
     row = await get_config(db)
     for key, value in values.items():

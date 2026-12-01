@@ -30,7 +30,7 @@ export default function BenchmarkOperationsPage() {
     setMessage(null);
     try {
       const next = await fetchBenchmarkConfig();
-      setConfig({ ...next, max_reviews_per_place: Math.min(250, Math.max(10, next.max_reviews_per_place || 250)) });
+      setConfig({ ...next, max_reviews_per_place: Math.min(20000, Math.max(10, next.max_reviews_per_place || 250)) });
     } catch (error) {
       setMessage({ ok: false, text: String(error) });
     } finally {
@@ -54,7 +54,7 @@ export default function BenchmarkOperationsPage() {
         retention_days: config.retention_days,
         place_cache_enabled: config.place_cache_enabled,
       });
-      setConfig({ ...saved, max_reviews_per_place: Math.min(250, Math.max(10, saved.max_reviews_per_place || 250)) });
+      setConfig({ ...saved, max_reviews_per_place: Math.min(20000, Math.max(10, saved.max_reviews_per_place || 250)) });
       setMessage({ ok: true, text: "Benchmark settings saved. The next scrape and page load use the new review window." });
     } catch (error) {
       setMessage({ ok: false, text: String(error) });
@@ -106,8 +106,8 @@ export default function BenchmarkOperationsPage() {
           <section className="mt-6 rounded-[2px] border border-[var(--ui-line)] bg-white p-5">
             <h2 className="text-[13px] font-bold text-ink">Comparison window</h2>
             <p className="mt-1 max-w-2xl text-[11px] leading-relaxed text-ink/55">
-              Applies to saved competitors and your own connected locations. A place with 250 or
-              more reviews inside the window contributes the newest 250 and is labelled 250+ reviews.
+              Applies to saved competitors and your own connected locations. The max reviews per
+              place cap controls how many newest reviews each place contributes in the window.
             </p>
 
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -139,17 +139,17 @@ export default function BenchmarkOperationsPage() {
                 <input
                   type="number"
                   min={10}
-                  max={250}
-                  value={Math.min(250, Math.max(10, config.max_reviews_per_place || 250))}
+                  max={20000}
+                  value={Math.min(20000, Math.max(10, config.max_reviews_per_place || 250))}
                   onChange={(event) => {
                     const raw = Number(event.target.value);
-                    const next = Number.isFinite(raw) ? Math.min(250, Math.max(10, raw)) : 250;
+                    const next = Number.isFinite(raw) ? Math.min(20000, Math.max(10, raw)) : 250;
                     setConfig({ ...config, max_reviews_per_place: next });
                   }}
                   className={`mt-1 min-h-10 w-full rounded-[2px] border border-[var(--ui-line)] px-2 py-1.5 text-[12px] text-ink ${FOCUS}`}
                 />
                 <span className="mt-1 block font-normal text-ink/45">
-                  Hard ceiling 250. Higher values are rejected, not clamped silently.
+                  Upper safety limit 20,000. Admin controls the actual cap.
                 </span>
               </label>
             </div>
@@ -205,8 +205,8 @@ export default function BenchmarkOperationsPage() {
             </label>
 
             <p className="mt-4 text-[10.5px] leading-relaxed text-ink/45">
-              Retired full-history mode is no longer applied: review reads cannot exceed the window
-              or the 250-review cap.
+              Retired full-history mode is no longer applied: review reads follow the selected window
+              and the configured max reviews per place.
             </p>
           </section>
 

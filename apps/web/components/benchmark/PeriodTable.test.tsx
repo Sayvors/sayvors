@@ -77,7 +77,7 @@ function reviewSummary(
 }
 
 describe("PeriodTable", () => {
-  it("labels a capped competitor as 250+ reviews and never shows a period average rating", () => {
+  it("labels a capped competitor at the review cap and never shows a period average rating", () => {
     const subjects = [
       subject("own:mine", "own", {
         period_reviews: 12,
@@ -103,7 +103,7 @@ describe("PeriodTable", () => {
       />,
     );
 
-    expect(screen.getAllByText("250+ reviews").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("At review cap").length).toBeGreaterThan(0);
     expect(screen.getByText("12")).toBeInTheDocument();
     expect(screen.getByText("+0.20")).toBeInTheDocument();
     expect(screen.queryByText("Average rating in period")).not.toBeInTheDocument();

@@ -11,8 +11,9 @@ Rules:
 - The window is always one of ``ALLOWED_REVIEW_WINDOWS``. A stale or malformed
   DB value falls back to ``DEFAULT_REVIEW_WINDOW_DAYS`` instead of becoming an
   unbounded fetch.
-- ``MAX_REVIEWS_PER_PLACE`` is a hard ceiling on how many reviews one place may
-  contribute. A listing with 10k reviews in the window still costs 250.
+- ``MAX_REVIEWS_PER_PLACE`` is the upper safety ceiling for reviews one place
+  may contribute. Admin sets the actual cap in benchmark config; this constant
+  is the maximum allowed value.
 - ``None`` never means "all history". Every caller resolves it through
   :func:`review_window_days`.
 """
@@ -24,8 +25,8 @@ from typing import Any
 # enough that a 22k-review listing stays a bounded scrape.
 DEFAULT_REVIEW_WINDOW_DAYS = 90
 ALLOWED_REVIEW_WINDOWS: tuple[int, ...] = (30, 60, 90, 365)
-# Hard cost cap shared by BOQ paging, Places filtering and theme samples.
-MAX_REVIEWS_PER_PLACE = 250
+# Upper safety ceiling; admin-controlled config can set any value up to this.
+MAX_REVIEWS_PER_PLACE = 20000
 
 _SHORT_LABELS = {30: "30 days", 60: "60 days", 90: "90 days", 365: "1 year"}
 
