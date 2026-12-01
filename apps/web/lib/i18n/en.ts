@@ -4266,6 +4266,8 @@ const en = {
       sentimentMixTitle: "Sentiment mix",
       sentimentMixDesc: (label: string) => `Positive, neutral and negative review sentiment for each business in ${label.toLowerCase()}.`,
       sentimentMixNoData: "No sentiment data in this period.",
+      showSentimentDetails: "Show details",
+      hideSentimentDetails: "Hide details",
       googleTopicsTitle: "Google review topics",
       googleTopicsDesc: "Google supplies the topic names; Sayvors measures sentiment only from reviews in the selected period.",
       googleTopicsLoading: "Loading Google review topics…",

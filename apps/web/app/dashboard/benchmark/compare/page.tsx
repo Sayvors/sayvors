@@ -24,7 +24,6 @@ import LifetimeHero from "@/components/benchmark/LifetimeHero";
 import PeriodTable from "@/components/benchmark/PeriodTable";
 import TrendChart from "@/components/benchmark/TrendChart";
 import CustomerVoice from "@/components/benchmark/CustomerVoice";
-import LocationTopics from "@/components/benchmark/LocationTopics";
 import SentimentMixChart from "@/components/benchmark/SentimentMixChart";
 import AiSummaryCard from "@/components/benchmark/AiSummaryCard";
 import {
@@ -310,6 +309,11 @@ export default function ComparePage() {
             subjects={subjects}
             mainKey={selection.main}
             windowLabel={windowLabel}
+            topicsData={reviewTopicsQuery.data}
+            topicsLoading={reviewTopicsQuery.isPending}
+            topicsFetching={reviewTopicsQuery.isFetching}
+            topicsError={reviewTopicsQuery.error}
+            onRetryTopics={() => void reviewTopicsQuery.refetch()}
           />
 
           <TrendChart
@@ -328,16 +332,6 @@ export default function ComparePage() {
             reviewsLoading={reviewsQuery.isPending}
             reviewsError={reviewsQuery.error}
             onRetryReviews={() => void reviewsQuery.refetch()}
-          />
-
-          <LocationTopics
-            key={`topics-${keys.join("|")}`}
-            data={reviewTopicsQuery.data}
-            mainKey={selection.main}
-            loading={reviewTopicsQuery.isPending}
-            fetching={reviewTopicsQuery.isFetching}
-            error={reviewTopicsQuery.error}
-            onRetry={() => void reviewTopicsQuery.refetch()}
           />
 
           {methodNotes.length > 0 ? (

@@ -46,6 +46,7 @@ export default function LocationTopics({
   fetching,
   error,
   onRetry,
+  embedded = false,
 }: {
   data: ReviewTopicsResponse | undefined;
   mainKey: string | null;
@@ -53,6 +54,7 @@ export default function LocationTopics({
   fetching: boolean;
   error: unknown;
   onRetry: () => void;
+  embedded?: boolean;
 }) {
   const { t } = useI18n();
   const b = t.benchmark;
@@ -62,30 +64,8 @@ export default function LocationTopics({
   const subjects = data?.subjects ?? [];
   const windowLabel = data?.window_label ?? "";
 
-  return (
-    <section
-      aria-labelledby={titleId}
-      className="mt-4 rounded-[8px] border border-[var(--ui-line)] bg-white p-4 sm:p-5"
-    >
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="max-w-3xl">
-          <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#B0338A]">
-            {windowLabel || c.period}
-          </p>
-          <h2 id={titleId} className="mt-1 text-[18px] font-bold text-[#14101F]">
-            {c.googleTopicsTitle}
-          </h2>
-          <p className="mt-1 text-[11px] leading-relaxed text-[#3B2D5E]">
-            {c.googleTopicsDesc}
-          </p>
-        </div>
-        {fetching && !loading ? (
-          <span role="status" className="rounded-full bg-[#F4F2F7] px-2.5 py-1 text-[10px] font-semibold text-[#6F6685]">
-            {c.refreshing}
-          </span>
-        ) : null}
-      </header>
-
+  const content = (
+    <>
       {error ? (
         <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[#FF4F6E]/35 bg-white px-3 py-2">
           <p className="text-[11px] font-semibold text-[#B3123A]">{c.googleTopicsError}</p>
@@ -105,20 +85,22 @@ export default function LocationTopics({
         </div>
       ) : data ? (
         <>
-          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[10px] font-semibold text-[#3B2D5E]">
-            <span className="inline-flex items-center gap-1.5">
-              <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: COLORS.positive }} />
-              {b.sentimentPositive}
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: COLORS.neutral }} />
-              {b.sentimentNeutral}
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: COLORS.negative }} />
-              {b.sentimentNegative}
-            </span>
-          </div>
+          {!embedded ? (
+            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[10px] font-semibold text-[#3B2D5E]">
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: COLORS.positive }} />
+                {b.sentimentPositive}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: COLORS.neutral }} />
+                {b.sentimentNeutral}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: COLORS.negative }} />
+                {b.sentimentNegative}
+              </span>
+            </div>
+          ) : null}
 
           {subjects.length === 0 ? (
             <p className="mt-3 rounded-[8px] border border-dashed border-[var(--ui-line)] bg-white px-4 py-6 text-center text-[12px] text-[#3B2D5E]">
@@ -227,6 +209,35 @@ export default function LocationTopics({
           )}
         </>
       ) : null}
+    </>
+  );
+
+  if (embedded) return content;
+
+  return (
+    <section
+      aria-labelledby={titleId}
+      className="mt-4 rounded-[8px] border border-[var(--ui-line)] bg-white p-4 sm:p-5"
+    >
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="max-w-3xl">
+          <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#B0338A]">
+            {windowLabel || c.period}
+          </p>
+          <h2 id={titleId} className="mt-1 text-[18px] font-bold text-[#14101F]">
+            {c.googleTopicsTitle}
+          </h2>
+          <p className="mt-1 text-[11px] leading-relaxed text-[#3B2D5E]">
+            {c.googleTopicsDesc}
+          </p>
+        </div>
+        {fetching && !loading ? (
+          <span role="status" className="rounded-full bg-[#F4F2F7] px-2.5 py-1 text-[10px] font-semibold text-[#6F6685]">
+            {c.refreshing}
+          </span>
+        ) : null}
+      </header>
+      {content}
     </section>
   );
 }

@@ -4272,6 +4272,8 @@ const ar: Dict = {
       sentimentMixTitle: "مزيج المشاعر",
       sentimentMixDesc: (label: string) => `المشاعر الإيجابية والمحايدة والسلبية لكل نشاط تجاري في ${label}.`,
       sentimentMixNoData: "لا توجد بيانات مشاعر في هذه الفترة.",
+      showSentimentDetails: "عرض التفاصيل",
+      hideSentimentDetails: "إخفاء التفاصيل",
       googleTopicsTitle: "مواضيع مراجعات Google",
       googleTopicsDesc: "توفر Google أسماء المواضيع، بينما يقيس سيفورس المشاعر فقط من مراجعات الفترة المحددة.",
       googleTopicsLoading: "جارٍ تحميل مواضيع مراجعات Google…",
