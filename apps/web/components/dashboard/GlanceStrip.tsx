@@ -3,10 +3,10 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api-rag";
-import { fetchOverview } from "@/lib/api-analytics";
+import { fetchOverview, fetchTimeseries, type TimeseriesPoint } from "@/lib/api-analytics";
 import { fetchLeads } from "@/lib/api-leads";
 import { connectedMessagingPlatforms } from "@/lib/glance-platforms";
-import { VerticalBars } from "@/components/dashboard/MiniCharts";
+import { LineChart } from "@/components/dashboard/MiniCharts";
 import ExpandChartButton from "@/components/dashboard/ExpandChartButton";
 import ChartModal from "@/components/dashboard/ChartModal";
 import { useI18n } from "@/lib/i18n/I18nProvider";
@@ -61,7 +61,8 @@ export default function GlanceStrip() {
   const [totalReviews, setTotalReviews] = useState<number | null>(null);
   const [avgRating, setAvgRating] = useState<number | null>(null);
   const [postStats, setPostStats] = useState<{ total: number; published: number; scheduled: number; draft: number } | null>(null);
-  const [activeChart, setActiveChart] = useState<"posts" | null>(null);
+  const [reviewPoints, setReviewPoints] = useState<TimeseriesPoint[]>([]);
+  const [activeChart, setActiveChart] = useState<"reviews" | null>(null);
   const [leadStats, setLeadStats] = useState<{ total: number; new: number; followUp: number; converted: number } | null>(null);
 
   useEffect(() => {
@@ -108,6 +109,12 @@ export default function GlanceStrip() {
             setTotalReviews(overall.total_reviews);
             setAvgRating(overall.avg_rating);
           }
+        } catch {
+          /* leave */
+        }
+        try {
+          const ts = await fetchTimeseries(30, null);
+          if (!cancelled) setReviewPoints(ts ?? []);
         } catch {
           /* leave */
         }
@@ -336,48 +343,41 @@ export default function GlanceStrip() {
       <div className="rounded-[8px] border border-ink/[0.06] bg-white p-4 dark:border-fog/[0.06] dark:bg-[#1d1636]">
         <div className="flex items-center justify-between">
           <p className="text-[10px] font-bold uppercase tracking-wide text-ink/40 dark:text-fog/40">
-            {t.dashboard.glance.postsByStatus}
+            {t.dashboard.glance.reviews}
           </p>
           <div className="flex items-center gap-2">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-5 w-5 text-deep-violet/70 dark:text-violet-soft/70" aria-hidden>
-              <rect x="3" y="4" width="18" height="17" rx="2" />
-              <path d="M3 9h18M8 2v4M16 2v4" />
-            </svg>
+            <span className="text-[11px] text-ink/40 dark:text-fog/40">{t.dashboard.glance.last30days}</span>
             <ExpandChartButton
               label={t.dashboard.glance.expandChart}
-              onClick={() => setActiveChart("posts")}
+              onClick={() => setActiveChart("reviews")}
             />
           </div>
         </div>
-        <VerticalBars
-          items={postStats ? [
-            { id: "published", name: t.dashboard.glance.published, value: postStats.published },
-            { id: "scheduled", name: t.dashboard.glance.scheduled, value: postStats.scheduled },
-            { id: "draft", name: t.dashboard.glance.draft, value: postStats.draft },
-          ] : []}
-          title={t.dashboard.glance.postsByStatus}
-          emptyLabel={t.dashboard.glance.noData}
-          colors={["#059669", "#B0338A", "#D97706"]}
+        <LineChart
+          points={reviewPoints.map((p) => ({
+            label: new Date(`${p.date}T00:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+            value: p.reviews_count,
+          }))}
+          title={t.dashboard.glance.reviews}
+          color="#059669"
         />
       </div>
     </section>
 
-    {activeChart === "posts" && (
+    {activeChart === "reviews" && (
       <ChartModal
-        title={t.dashboard.glance.postsByStatus}
-        description={t.dashboard.glance.postsChartHelp}
+        title={t.dashboard.glance.reviews}
+        description={t.dashboard.glance.reviewsTrendHelp}
         closeLabel={t.dashboard.glance.closeChart}
         onClose={() => setActiveChart(null)}
       >
-        <VerticalBars
-          items={postStats ? [
-            { id: "published", name: t.dashboard.glance.published, value: postStats.published },
-            { id: "scheduled", name: t.dashboard.glance.scheduled, value: postStats.scheduled },
-            { id: "draft", name: t.dashboard.glance.draft, value: postStats.draft },
-          ] : []}
-          title={t.dashboard.glance.postsByStatus}
-          emptyLabel={t.dashboard.glance.noData}
-          colors={["#059669", "#B0338A", "#D97706"]}
+        <LineChart
+          points={reviewPoints.map((p) => ({
+            label: new Date(`${p.date}T00:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+            value: p.reviews_count,
+          }))}
+          title={t.dashboard.glance.reviews}
+          color="#059669"
           large
         />
       </ChartModal>
