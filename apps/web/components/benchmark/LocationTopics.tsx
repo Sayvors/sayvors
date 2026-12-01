@@ -160,7 +160,7 @@ export default function LocationTopics({
                               gap: 1,
                               marginTop: 8,
                               overflow: "hidden",
-                              borderRadius: 999,
+                              borderRadius: 2,
                               background: "#F1F2F5",
                             }}
                           >
@@ -199,7 +199,7 @@ export default function LocationTopics({
                                     gap: 1,
                                     marginTop: 7,
                                     overflow: "hidden",
-                                    borderRadius: 999,
+                                    borderRadius: 2,
                                     background: "#F7F6FA",
                                   }}
                                 >
