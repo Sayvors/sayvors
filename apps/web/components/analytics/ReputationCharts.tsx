@@ -271,20 +271,27 @@ export function RatingTrend({
         role="img"
         aria-label={`${ariaLabel}: ${summary}`}
       >
-        {[1, 2, 3, 4, 5].map((rating) => (
-          <line
-            key={rating}
-            x1="6"
-            x2="294"
-            y1={96 - (rating - 1) * 20}
-            y2={96 - (rating - 1) * 20}
-            stroke={CHART_COLORS.grid}
-            strokeWidth="1"
-          />
-        ))}
+        {[1, 2, 3, 4, 5].map((rating) => {
+          const y = 96 - (rating - 1) * 20;
+          return (
+            <g key={rating}>
+              <line
+                x1="16"
+                x2="294"
+                y1={y}
+                y2={y}
+                stroke={CHART_COLORS.grid}
+                strokeWidth="1"
+              />
+              <text x="14" y={y + 3} textAnchor="end" fontSize="8" fill="#6F6685">
+                {rating}
+              </text>
+            </g>
+          );
+        })}
         <line
           data-average-line
-          x1="6"
+          x1="16"
           x2="294"
           y1={averageY}
           y2={averageY}
@@ -294,7 +301,7 @@ export function RatingTrend({
           opacity="0.65"
         />
         {points.map((point, index) => {
-          const x = 8 + (index / Math.max(1, points.length - 1)) * 284;
+          const x = 18 + (index / Math.max(1, points.length - 1)) * 276;
           const y = 96 - (point.rating - 1) * 20;
           return (
             <circle
