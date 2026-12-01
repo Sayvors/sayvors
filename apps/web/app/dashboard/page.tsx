@@ -8,7 +8,6 @@ import { apiFetch } from "@/lib/api-rag";
 import { approveReply, editReply, fetchOverview, generateReply, regenerateReply, retryReply, type ReviewReplyDTO } from "@/lib/api-analytics";
 import { dedupeBusinesses } from "@/lib/channel-identity";
 import GlanceStrip from "@/components/dashboard/GlanceStrip";
-import GlanceCharts from "@/components/dashboard/GlanceCharts";
 import ReviewTicketsCard from "@/components/dashboard/ReviewTicketsCard";
 // import ReviewPipelineTester from "@/components/dashboard/ReviewPipelineTester";
 import { useI18n } from "@/lib/i18n/I18nProvider";
@@ -1435,8 +1434,6 @@ export default function DashboardPage() {
       {/* <ReviewPipelineTester /> */}
 
       <GlanceStrip />
-
-      <GlanceCharts />
 
     </div>
   );
