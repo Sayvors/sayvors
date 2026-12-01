@@ -863,6 +863,8 @@ const ar: Dict = {
     presence: {
       title: "الظهور على Google",
       viaGoogle: "عبر Google Business Profile",
+      acquisitionSummary: "تظهر بيانات الاكتشاف وإجراءات العملاء في النمو للحصول على عرض أوضح للاكتساب.",
+      viewGrowthDetails: "عرض تفاصيل النمو",
       last30Days: "آخر 30 يوماً",
       searchViews: "مرات الظهور في البحث",
       mapViews: "مرات الظهور على الخرائط",

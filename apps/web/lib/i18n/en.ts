@@ -862,6 +862,8 @@ const en = {
     presence: {
       title: "Google presence",
       viaGoogle: "via Google Business Profile",
+      acquisitionSummary: "Discovery and customer actions live in Growth for a clearer acquisition view.",
+      viewGrowthDetails: "View growth details",
       last30Days: "Last 30 days",
       searchViews: "Search views",
       mapViews: "Map views",

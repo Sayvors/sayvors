@@ -16,9 +16,7 @@ import {
 import MessagingSection from "@/components/analytics/MessagingSection";
 import { MetricChart, RatingDistribution } from "@/components/analytics/Charts";
 import PulseCards from "@/components/analytics/PulseCards";
-import PresenceSection, {
-  type PresenceData,
-} from "@/components/analytics/PresenceSection";
+import type { PresenceData } from "@/components/analytics/PresenceSection";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 /* The Overview tab: controls + messaging rollup cards + Google reviews KPIs,
@@ -336,16 +334,24 @@ export default function OverviewPanel() {
             </div>
           )}
 
-          {/* Google presence — daily trends charted, window totals as tiles */}
           {presence && (
-            <PresenceSection
-              presence={presence}
-              points={points}
-              channelLabels={channelLabels}
-              scopeLabel={t.dashboard.pulse.allBusinesses}
-              locale={locale}
-              loading={loading}
-            />
+            <section className="ui-card flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
+              <div className="min-w-0">
+                <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">{t.analytics.presence.title}</h3>
+                <p className="mt-0.5 text-[11px] text-[var(--ui-ink-2)]">
+                  {t.analytics.presence.acquisitionSummary}
+                </p>
+                <p className="mt-2 text-[11px] text-[var(--ui-ink-2)]">
+                  {presence.searchViews.toLocaleString(locale)} {t.analytics.presence.searchViews.toLowerCase()} · {presence.mapViews.toLocaleString(locale)} {t.analytics.presence.mapViews.toLowerCase()} · {presence.websiteClicks.toLocaleString(locale)} {t.analytics.presence.websiteClicks.toLowerCase()}
+                </p>
+              </div>
+              <Link
+                href="/dashboard/analytics?tab=growth"
+                className="ui-btn shrink-0 rounded-[8px] bg-[var(--ui-ink)] px-3 py-2 text-[11px] font-bold text-[var(--ui-on-ink)]"
+              >
+                {t.analytics.presence.viewGrowthDetails}
+              </Link>
+            </section>
           )}
           {hasData && (
           <>
