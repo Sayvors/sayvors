@@ -39,6 +39,65 @@ _ARABIC_NORMALS = {
     "ؤ": "و", "ئ": "ي",
 }
 
+# Bilingual hints for common Google Maps topic keywords. Keys and values are
+# normalized (post-_normalize_token) so matching is cheap and local.
+_TOPIC_SYNONYMS: dict[str, set[str]] = {
+    "shawarma": {"شاورما", "شاورمه"},
+    "beef": {"لحم", "لحمه", "بقري"},
+    "chicken": {"دجاج", "فراخ"},
+    "broasted": {"بروستد", "بروست"},
+    "grill": {"مشويات", "مشوي", "شوايه", "grills"},
+    "grills": {"مشويات", "مشوي", "شوايه", "grill"},
+    "kibbeh": {"كبه", "كبيبه"},
+    "falafel": {"فلافل", "طعميه"},
+    "crowded": {"زحمه", "مزدحم", "ازدحام"},
+    "parking": {"مواقف", "موقف", "باركنج"},
+    "service": {"خدمه"},
+    "staff": {"موظفين", "موظف", "عاملين"},
+    "price": {"سعر", "اسعار", "prices"},
+    "prices": {"سعر", "اسعار", "price"},
+    "clean": {"نظيف", "نظافه", "cleanliness"},
+    "cleanliness": {"نظيف", "نظافه", "clean"},
+    "seating": {"جلوس", "جلسات", "قعدات"},
+    "outdoor": {"خارجي", "خارجيه", "outdoors"},
+    "family": {"عائلي", "عائلات", "عائله"},
+    "variety": {"تنوع", "متنوع"},
+    "menu": {"منيو", "قائمه"},
+    "burger": {"برجر", "برغر"},
+    "pizza": {"بيتزا"},
+    "coffee": {"قهوه"},
+    "tea": {"شاي"},
+    "juice": {"عصير", "عصائر"},
+    "dessert": {"حلويات", "حلى"},
+    "breakfast": {"فطور", "افطار"},
+    "delivery": {"توصيل", "دليفري"},
+    "atmosphere": {"اجواء", "جو", "ambiance"},
+    "ambiance": {"اجواء", "جو", "atmosphere"},
+    "waiting": {"انتظار", "wait"},
+    "wait": {"انتظار", "waiting"},
+    "portion": {"حجم", "كميه", "portions"},
+    "portions": {"حجم", "كميه", "portion"},
+    "fresh": {"طازج", "طازجه"},
+    "taste": {"طعم", "مذاق", "flavor"},
+    "flavor": {"طعم", "نكهه", "taste"},
+    "quality": {"جوده"},
+    "rice": {"رز", "ارز"},
+    "meat": {"لحم", "لحوم"},
+    "sandwich": {"ساندويش", "ساندوتش", "sandwiches"},
+    "sandwiches": {"ساندويش", "ساندوتش", "sandwich"},
+    "hummus": {"حمص"},
+    "salad": {"سلطه"},
+    "arabic": {"عربي", "عربيه"},
+    "section": {"قسم", "اقسام"},
+    "area": {"منطقه", "قسم"},
+    "items": {"اصناف", "عناصر", "اغراض"},
+    "item": {"صنف", "عنصر"},
+    "music": {"موسيقي", "اغاني"},
+    "view": {"اطلاله", "منظر"},
+    "kids": {"اطفال"},
+    "children": {"اطفال"},
+}
+
 
 def _strip_arabic_marks(value: str) -> str:
     value = unicodedata.normalize("NFKC", str(value or ""))
@@ -70,19 +129,50 @@ def _tokens(value: Any) -> set[str]:
     }
 
 
-def _topic_tokens(keyword: str) -> set[str]:
-    return _tokens(keyword)
+def _topic_groups(keyword: str) -> list[set[str]]:
+    """Return one synonym group per meaningful keyword token.
+
+    A review matches when every group has at least one representative in the
+    review. Groups include bilingual synonyms so English Google topic names can
+    match Arabic reviews.
+    """
+    groups: list[set[str]] = []
+    for raw in re.findall(r"[^\W_]+", _normalize(keyword), flags=re.UNICODE):
+        token = _normalize_token(raw)
+        if len(token) <= 1:
+            continue
+        group = {token}
+        for alt in _TOPIC_SYNONYMS.get(token, ()):  # normalized keys
+            norm_alt = _normalize_token(alt)
+            if len(norm_alt) > 1:
+                group.add(norm_alt)
+        groups.append(group)
+    return groups
+
+
+# Backward-compatible name used by topic_sentiment worker.
+def _topic_tokens(keyword: str) -> list[set[str]]:
+    return _topic_groups(keyword)
 
 
 def _review_text(review: dict[str, Any]) -> str:
     return str(review.get("text") or review.get("review_text") or "")
 
 
-def _review_matches(topic: set[str], review: dict[str, Any]) -> bool:
-    if not topic:
+def _review_matches(topic_groups: list[set[str]], review: dict[str, Any]) -> bool:
+    if not topic_groups:
         return False
-    haystack = _tokens(_review_text(review))
-    return topic.issubset(haystack)
+    text = _review_text(review)
+    haystack = _tokens(text)
+    norm_text = _normalize(text)
+    for group in topic_groups:
+        if haystack.intersection(group):
+            continue
+        # Fallback: substring for multi-char tokens that tokenization splits oddly.
+        if any(len(member) > 2 and member in norm_text for member in group):
+            continue
+        return False
+    return True
 
 
 def _review_sentiment(review: dict[str, Any]) -> str:

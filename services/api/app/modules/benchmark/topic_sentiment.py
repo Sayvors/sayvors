@@ -234,16 +234,21 @@ def _recount_with_model(
 
 async def _refresh_saved(db: AsyncSession, saved: BenchmarkPlace, window_days: int) -> bool:
     reviews = compare._reviews_in_window(list(saved.reviews or []), window_days)
-    topic_list = topics._saved_topics(saved)
-    if not topic_list:
-        feature = compare.boq.feature_id(saved.maps_url)
-        if not feature:
-            return False
+    # Always prefer the full Google topic vocabulary; classified saved topics
+    # may be a subset (only matched ones) and must not shrink the vocabulary.
+    topic_list: list[dict[str, Any]] = []
+    feature = compare.boq.feature_id(saved.maps_url)
+    if feature:
         try:
             topic_list = await topics._cached_topic_names(feature)
         except Exception as exc:
             logger.warning("topics fetch failed for %s: %s", feature, exc)
-            return False
+    if not topic_list:
+        # Fallback to saved topics, ignoring the no-matches sentinel.
+        topic_list = [
+            t for t in topics._saved_topics(saved)
+            if isinstance(t, dict) and not t.get("_sentinel")
+        ]
     if not topic_list or not reviews:
         return False
 
