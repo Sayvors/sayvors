@@ -14,7 +14,7 @@ import {
   type Overview,
 } from "@/lib/api-analytics";
 import MessagingSection from "@/components/analytics/MessagingSection";
-import { MetricChart, RatingDistribution, SentimentSplitBar } from "@/components/analytics/Charts";
+import { MetricChart, RatingDistribution } from "@/components/analytics/Charts";
 import PulseCards from "@/components/analytics/PulseCards";
 import PresenceSection, {
   type PresenceData,
@@ -390,31 +390,7 @@ export default function OverviewPanel() {
                   )
                 )}
               </div>
-              <div className="ui-card p-4 sm:p-5">
-                <h3 className="mb-3 text-[13px] font-bold text-[var(--ui-ink)]">{t.analytics.charts.sentiment}</h3>
-                {loading ? (
-                  <div className="flex items-center gap-4" aria-hidden>
-                    <div className="h-36 w-36 shrink-0 animate-pulse rounded-full bg-[var(--ui-sunken)]" />
-                    <div className="w-full space-y-2">
-                      {[0, 1, 2].map((i) => (
-                        <div key={i} className="h-2.5 animate-pulse rounded-full bg-[var(--ui-sunken)]" style={{ width: `${90 - i * 18}%` }} />
-                      ))}
-                    </div>
-                  </div>
-                ) : (
-                  overview && (
-                    <SentimentSplitBar
-                      positive={overview.sentiment.positive}
-                      neutral={overview.sentiment.neutral}
-                      negative={overview.sentiment.negative}
-                      source="Sayvors sentiment model"
-                      sourceDetail={`connected review text · last ${days} days`}
-                      sourceHref={channels.length > 0 ? GBP_DASHBOARD_URL : undefined}
-                      sourceLinkLabel={t.analytics.pulse.openGbpDashboard}
-                    />
-                  )
-                )}
-              </div>
+
             </div>
           </div>
           </>
