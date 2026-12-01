@@ -55,6 +55,8 @@ export interface SavedPlace {
   fetched_at: string | null;
   /** Search metadata is enough to open a card before reviews finish loading. */
   details_ready?: boolean;
+  /** True when details and topic sentiment are ready for benchmarking. */
+  benchmark_ready?: boolean;
   last_scrape_error: string | null;
   created_at: string | null;
   maps_url?: string | null;
@@ -73,6 +75,15 @@ export function isSavedPlaceReady(
   if (place.last_scrape_error) return false;
   if (typeof place.details_ready === "boolean") return place.details_ready;
   return Boolean(place.fetched_at);
+}
+
+/** Benchmarking requires details plus computed topic sentiment. */
+export function isSavedPlaceBenchmarkReady(
+  place: Pick<SavedPlace, "details_ready" | "fetched_at" | "last_scrape_error" | "benchmark_ready">,
+): boolean {
+  if (!isSavedPlaceReady(place)) return false;
+  if (typeof place.benchmark_ready === "boolean") return place.benchmark_ready;
+  return true;
 }
 
 export async function searchPlaces(query: string): Promise<BenchmarkSearchResponse> {
@@ -355,6 +366,7 @@ export interface ReviewTopicSubject {
   status: "ready" | "unavailable";
   sample_size: number;
   topics: ReviewTopic[];
+  topics_ready?: boolean;
   error_code?: string | null;
 }
 

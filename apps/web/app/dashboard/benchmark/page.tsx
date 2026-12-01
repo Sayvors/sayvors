@@ -9,6 +9,7 @@ import OwnLocations from "@/components/benchmark/OwnLocations";
 import {
   deleteBenchmarkPlace,
   fetchSavedPlaces,
+  isSavedPlaceBenchmarkReady,
   isSavedPlaceReady,
   refreshBenchmarkPlace,
   saveBenchmarkPlace,
@@ -346,18 +347,19 @@ export default function BenchmarkPage() {
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {saved.map((place) => {
-              const ready = isSavedPlaceReady(place);
+              const detailsReady = isSavedPlaceReady(place);
+              const benchReady = isSavedPlaceBenchmarkReady(place);
               const fetching = busyId === place.place_id;
               const name = place.label || place.name || b.savedBusiness;
               // Two-letter monogram keeps the avatar legible even for long business names.
               const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]).join("").toUpperCase() || "?";
               const reviewCount = place.review_count != null ? place.review_count.toLocaleString("en-US") : "—";
-              const statusClass = ready
+              const statusClass = benchReady
                 ? "bg-[#E6F4EA] text-[#1B7A43]"
                 : fetching
                   ? "bg-[#EDE6F7] text-[#3D1D6E]"
                   : "bg-[#F4F2F7] text-[#7C7392]";
-              const statusDot = ready ? "bg-[#2E9E5B]" : fetching ? "bg-[#3D1D6E]" : "bg-[#9C94AE]";
+              const statusDot = benchReady ? "bg-[#2E9E5B]" : fetching ? "bg-[#3D1D6E]" : "bg-[#9C94AE]";
               return (
               <article key={place.id} className="relative flex h-full flex-col rounded-[8px] border border-[var(--ui-line)] bg-white p-4 shadow-[0_2px_6px_rgba(20,16,31,0.05)]">
                 <div className="flex items-start gap-3">
@@ -387,7 +389,7 @@ export default function BenchmarkPage() {
                     </span>
                   </div>
                   <div className="min-w-0 flex-1">
-                    {ready ? (
+                    {benchReady ? (
                       <Link
                         href={`/dashboard/benchmark/compare?vs=${encodeURIComponent(`saved:${place.place_id}`)}`}
                         className={`block truncate text-[13px] font-bold text-[#14101F] transition hover:text-[#3D1D6E] active:translate-y-[2px] active:scale-[0.98] ${FOCUS}`}
@@ -409,7 +411,7 @@ export default function BenchmarkPage() {
                     <div className="mt-2">
                       <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold ${statusClass}`}>
                         <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${statusDot}`} />
-                        {ready ? b.readyToCompare : fetching ? b.fetchingDetails : b.detailsNotReady}
+                        {benchReady ? b.readyForBenchmarking : fetching ? b.fetchingDetails : b.notReadyForBenchmarking}
                       </span>
                     </div>
                   </div>
@@ -425,7 +427,7 @@ export default function BenchmarkPage() {
                     </button>
                     {menuId === place.id ? (
                       <div className="absolute right-0 top-full z-20 mt-1 w-44 rounded-[8px] border border-[var(--ui-line)] bg-white p-1 shadow-[0_2px_8px_rgba(20,16,31,0.10)]">
-                        {ready ? (
+                        {benchReady ? (
                           <Link
                             href={`/dashboard/benchmark/compare?vs=${encodeURIComponent(`saved:${place.place_id}`)}`}
                             onClick={() => setMenuId(null)}
@@ -434,7 +436,7 @@ export default function BenchmarkPage() {
                             {b.compareAction}
                           </Link>
                         ) : (
-                          <button type="button" disabled className="w-full rounded-[8px] px-2.5 py-2 text-left text-[11px] font-semibold text-[#7C7392]">{b.compareNotReady}</button>
+                          <button type="button" disabled className="w-full rounded-[8px] px-2.5 py-2 text-left text-[11px] font-semibold text-[#7C7392]">{b.notReadyForBenchmarking}</button>
                         )}
                         <button
                           type="button"
@@ -444,7 +446,7 @@ export default function BenchmarkPage() {
                         >
                           {place.in_heatmap ? b.removeFromHeatmap : b.addToHeatmap}
                         </button>
-                        {!ready && !fetching ? (
+                        {!detailsReady && !fetching ? (
                           <button
                             type="button"
                             onClick={() => { setMenuId(null); void refresh(place); }}
@@ -472,7 +474,7 @@ export default function BenchmarkPage() {
                   </div>
                 ) : (
                   <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-[var(--ui-line)] pt-3">
-                    {ready ? (
+                    {benchReady ? (
                       <Link
                         href={`/dashboard/benchmark/compare?main=${encodeURIComponent(`saved:${place.place_id}`)}`}
                         className={`rounded-[8px] bg-[#3D1D6E] px-3 py-1.5 text-[11px] font-bold text-white shadow-[0_1px_2px_rgba(61,29,110,0.25)] transition hover:bg-[#4A2A80] active:translate-y-[2px] active:scale-[0.98] ${FOCUS}`}

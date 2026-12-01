@@ -20,6 +20,8 @@ vi.mock("@/lib/api-benchmark", () => ({
   ...api,
   isSavedPlaceReady: (place: { details_ready?: boolean; fetched_at: string | null; last_scrape_error: string | null }) =>
     !place.last_scrape_error && (place.details_ready ?? Boolean(place.fetched_at)),
+  isSavedPlaceBenchmarkReady: (place: { details_ready?: boolean; fetched_at: string | null; last_scrape_error: string | null; benchmark_ready?: boolean }) =>
+    !place.last_scrape_error && (place.details_ready ?? Boolean(place.fetched_at)) && (place.benchmark_ready ?? true),
 }));
 
 vi.mock("@tanstack/react-query", () => ({

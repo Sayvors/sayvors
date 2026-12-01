@@ -254,7 +254,10 @@ async def _refresh_saved(db: AsyncSession, saved: BenchmarkPlace, window_days: i
         # Rule fallback computed from rating; keep existing counts.
         counted = topics._recount(topic_list, reviews)
 
-    saved.review_topics = counted
+    # Empty classified list means "processed, no topics matched in window".
+    # Keep an explicit sentinel so the API/UI can distinguish "not yet
+    # processed" from "processed with no matches" without blocking forever.
+    saved.review_topics = counted if counted else [{"classified": "model", "_sentinel": "no_matches"}]
     return True
 
 

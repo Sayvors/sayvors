@@ -96,6 +96,18 @@ def serialize(place: BenchmarkPlace) -> dict:
             place.fetched_at
             or (place.rating is not None and place.review_count is not None)
         ),
+        "benchmark_ready": (
+            bool(place.fetched_at or (place.rating is not None and place.review_count is not None))
+            and not place.last_scrape_error
+            and (
+                not (place.reviews or [])
+                or bool(place.review_topics)
+                and any(
+                    isinstance(t, dict) and t.get("classified") == "model"
+                    for t in (place.review_topics or [])
+                )
+            )
+        ),
         "last_scrape_error": place.last_scrape_error,
         "created_at": place.created_at.isoformat() if place.created_at else None,
         "updated_at": place.updated_at.isoformat() if place.updated_at else None,

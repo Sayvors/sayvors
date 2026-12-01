@@ -217,12 +217,13 @@ async def _subject_topics(
             return {
                 "key": str(raw_subject), "name": None, "kind": kind,
                 "status": "unavailable", "sample_size": 0, "topics": [],
-                "error_code": "not_found",
+                "topics_ready": False, "error_code": "not_found",
             }
         reviews = compare._reviews_in_window(
             list(saved.reviews or []), window_days,
         )
-        topics = _saved_topics(saved)
+        raw_topics = _saved_topics(saved)
+        topics = raw_topics
         if not topics:
             feature = compare.boq.feature_id(saved.maps_url)
             if feature:
@@ -231,6 +232,9 @@ async def _subject_topics(
                 except Exception as exc:
                     logger.warning("Google review topics failed for %s: %s", feature, exc)
                     topics = []
+        classified = bool(raw_topics) and any(
+            isinstance(t, dict) and t.get("classified") == "model" for t in raw_topics
+        )
         return {
             "key": str(raw_subject),
             "name": saved.name or saved.label,
@@ -238,6 +242,7 @@ async def _subject_topics(
             "status": "ready",
             "sample_size": len(reviews),
             "topics": _recount(topics, reviews),
+            "topics_ready": classified or len(reviews) == 0,
         }
 
     channel = (
@@ -249,7 +254,7 @@ async def _subject_topics(
         return {
             "key": str(raw_subject), "name": None, "kind": kind,
             "status": "unavailable", "sample_size": 0, "topics": [],
-            "error_code": "not_found",
+            "topics_ready": False, "error_code": "not_found",
         }
 
     from ..analytics.models import ReviewInsight
@@ -289,6 +294,7 @@ async def _subject_topics(
         "status": "ready",
         "sample_size": len(reviews),
         "topics": _recount(topics, reviews),
+        "topics_ready": True,
     }
 
 
@@ -310,14 +316,14 @@ async def fetch_subject_topics(
             subjects.append({
                 "key": str(raw), "name": None, "kind": "unknown",
                 "status": "unavailable", "sample_size": 0, "topics": [],
-                "error_code": "invalid_subject",
+                "topics_ready": False, "error_code": "invalid_subject",
             })
         except Exception:
             logger.exception("Google review topics failed for subject: %s", raw)
             subjects.append({
                 "key": str(raw), "name": None, "kind": "unknown",
                 "status": "unavailable", "sample_size": 0, "topics": [],
-                "error_code": "topic_failure",
+                "topics_ready": False, "error_code": "topic_failure",
             })
     return {
         "window_days": window,

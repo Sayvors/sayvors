@@ -118,7 +118,7 @@ export default function ComparePage() {
       const data = query.state.data;
       if (!data) return false;
       const pending = data.subjects.some(
-        (s) => s.kind === "saved" && s.status === "ready" && s.sample_size > 0 && s.topics.length === 0,
+        (s) => s.kind === "saved" && s.status === "ready" && s.topics_ready === false,
       );
       return pending ? 15000 : false;
     },
@@ -126,7 +126,7 @@ export default function ComparePage() {
   const topicsReady =
     reviewTopicsQuery.isSuccess &&
     !reviewTopicsQuery.data.subjects.some(
-      (s) => s.kind === "saved" && s.status === "ready" && s.sample_size > 0 && s.topics.length === 0,
+      (s) => s.kind === "saved" && s.status === "ready" && s.topics_ready === false,
     );
 
   function update(next: CompareSelection) {
