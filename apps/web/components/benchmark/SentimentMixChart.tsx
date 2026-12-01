@@ -182,7 +182,7 @@ export default function SentimentMixChart({
       {showDetails ? (
         <div className="mt-5 border-t border-[var(--ui-line)] pt-4">
           <div className="mb-2">
-            <p className="text-[13px] font-bold text-[#14101F]">{c.googleTopicsTitle}</p>
+            <p className="text-[14px] font-bold text-[#14101F]">{c.googleTopicsTitle}</p>
             <p className="mt-0.5 text-[11px] leading-relaxed text-[#3B2D5E]">{c.googleTopicsDesc}</p>
           </div>
           <LocationTopics

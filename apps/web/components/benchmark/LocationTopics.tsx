@@ -156,7 +156,7 @@ export default function LocationTopics({
                             aria-label={aria}
                             style={{
                               display: "flex",
-                              height: 22,
+                              height: 28,
                               gap: 1,
                               marginTop: 8,
                               overflow: "hidden",
@@ -164,9 +164,21 @@ export default function LocationTopics({
                               background: "#F1F2F5",
                             }}
                           >
-                            {pos > 0 ? <span data-segment="positive" style={{ width: `${overall.positive}%`, background: COLORS.positive }} /> : null}
-                            {neu > 0 ? <span data-segment="neutral" style={{ width: `${overall.neutral}%`, background: COLORS.neutral }} /> : null}
-                            {neg > 0 ? <span data-segment="negative" style={{ width: `${overall.negative}%`, background: COLORS.negative }} /> : null}
+                            {pos > 0 ? (
+                              <span data-segment="positive" style={{ width: `${overall.positive}%`, background: COLORS.positive, display: "flex", alignItems: "center", justifyContent: "center", minWidth: 0 }}>
+                                {pos >= 8 ? <span style={{ fontSize: 10, fontWeight: 700, color: "#14101F", lineHeight: 1 }}>{pos}%</span> : null}
+                              </span>
+                            ) : null}
+                            {neu > 0 ? (
+                              <span data-segment="neutral" style={{ width: `${overall.neutral}%`, background: COLORS.neutral, display: "flex", alignItems: "center", justifyContent: "center", minWidth: 0 }}>
+                                {neu >= 8 ? <span style={{ fontSize: 10, fontWeight: 700, color: "#14101F", lineHeight: 1 }}>{neu}%</span> : null}
+                              </span>
+                            ) : null}
+                            {neg > 0 ? (
+                              <span data-segment="negative" style={{ width: `${overall.negative}%`, background: COLORS.negative, display: "flex", alignItems: "center", justifyContent: "center", minWidth: 0 }}>
+                                {neg >= 8 ? <span style={{ fontSize: 10, fontWeight: 700, color: "#14101F", lineHeight: 1 }}>{neg}%</span> : null}
+                              </span>
+                            ) : null}
                           </div>
                           <hr className="mt-4 border-0 border-t border-[var(--ui-line)]" />
                         </div>
@@ -187,7 +199,7 @@ export default function LocationTopics({
                             const aria = `${topic.keyword}: ${share.positive}% ${b.sentimentPositive}, ${share.neutral}% ${b.sentimentNeutral}, ${share.negative}% ${b.sentimentNegative}`;
                             return (
                               <div key={topic.id}>
-                                <p dir="auto" className="break-words text-[12px] font-semibold leading-snug text-[#14101F]">
+                                <p dir="auto" className="break-words text-[13px] font-semibold leading-snug text-[#14101F]">
                                   {topic.keyword}
                                 </p>
                                 <div
@@ -195,7 +207,7 @@ export default function LocationTopics({
                                   aria-label={aria}
                                   style={{
                                     display: "flex",
-                                    height: 12,
+                                    height: 16,
                                     gap: 1,
                                     marginTop: 7,
                                     overflow: "hidden",
@@ -206,20 +218,26 @@ export default function LocationTopics({
                                   {share.positive > 0 ? (
                                     <span
                                       data-segment="positive"
-                                      style={{ width: `${share.positive}%`, background: COLORS.positive }}
-                                    />
+                                      style={{ width: `${share.positive}%`, background: COLORS.positive, display: "flex", alignItems: "center", justifyContent: "center", minWidth: 0 }}
+                                    >
+                                      {share.positive >= 10 ? <span style={{ fontSize: 9, fontWeight: 700, color: "#14101F", lineHeight: 1 }}>{share.positive}%</span> : null}
+                                    </span>
                                   ) : null}
                                   {share.neutral > 0 ? (
                                     <span
                                       data-segment="neutral"
-                                      style={{ width: `${share.neutral}%`, background: COLORS.neutral }}
-                                    />
+                                      style={{ width: `${share.neutral}%`, background: COLORS.neutral, display: "flex", alignItems: "center", justifyContent: "center", minWidth: 0 }}
+                                    >
+                                      {share.neutral >= 10 ? <span style={{ fontSize: 9, fontWeight: 700, color: "#14101F", lineHeight: 1 }}>{share.neutral}%</span> : null}
+                                    </span>
                                   ) : null}
                                   {share.negative > 0 ? (
                                     <span
                                       data-segment="negative"
-                                      style={{ width: `${share.negative}%`, background: COLORS.negative }}
-                                    />
+                                      style={{ width: `${share.negative}%`, background: COLORS.negative, display: "flex", alignItems: "center", justifyContent: "center", minWidth: 0 }}
+                                    >
+                                      {share.negative >= 10 ? <span style={{ fontSize: 9, fontWeight: 700, color: "#14101F", lineHeight: 1 }}>{share.negative}%</span> : null}
+                                    </span>
                                   ) : null}
                                 </div>
                               </div>
