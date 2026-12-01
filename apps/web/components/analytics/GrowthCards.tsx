@@ -60,7 +60,8 @@ export default function GrowthCardsSection({
   const gc: CardsDict = t.growth.cards;
   const gbp = t.bench.fact.gbp;
   const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
-  const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
+  const fmt = (n: number | null | undefined) =>
+    n === null || n === undefined || Number.isNaN(n) ? "—" : new Intl.NumberFormat(dateLocale).format(n);
   if (loading || !cards) {
     return (
       <div className="grid gap-4 sm:gap-5 lg:grid-cols-2">
@@ -113,7 +114,11 @@ export default function GrowthCardsSection({
           <FunnelStep
             label={gc.stepAttributed}
             value={fmt(f.reviews_via_request)}
-            sub={fill(gc.attrSub, { n: fmt(f.attribution_window_days) })}
+            sub={
+              f.attribution_window_days == null
+                ? gc.notTracked
+                : fill(gc.attrSub, { n: fmt(f.attribution_window_days) })
+            }
           />
           <FunnelStep
             label={gc.stepConversion}
@@ -161,13 +166,19 @@ export default function GrowthCardsSection({
           </div>
         </div>
         <p className="mt-3 text-[10px] text-[var(--ui-ink-2)]">
-          {fill(gc.attrNote, { n: fmt(f.attribution_window_days) })}
+          {f.attribution_window_days == null
+            ? gc.noTracking
+            : fill(gc.attrNote, { n: fmt(f.attribution_window_days) })}
           {f.failed > 0 ? ` ${f.failed === 1 ? fill(gc.failedOne, {}) : fill(gc.failedN, { n: fmt(f.failed) })}` : ""}
           {!f.delivery_tracked && !f.click_tracked ? ` ${gc.noTracking}` : ""}
         </p>
         <FactSource
           source={googleConnected ? gc.funnelSource : gc.funnelSourcePlain}
-          detail={fill(gc.funnelDetail, { n: fmt(cards.days), m: fmt(f.attribution_window_days) })}
+          detail={
+            f.attribution_window_days == null
+              ? fill(gc.funnelDetail, { n: fmt(cards.days), m: "—" })
+              : fill(gc.funnelDetail, { n: fmt(cards.days), m: fmt(f.attribution_window_days) })
+          }
           href={googleConnected ? GBP_DASHBOARD_URL : null}
           linkLabel={gbp}
         />

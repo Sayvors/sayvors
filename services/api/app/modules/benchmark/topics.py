@@ -1,0 +1,302 @@
+"""Google's own review topics, recounted inside the admin review window.
+
+Google Maps exposes topic chips on its public place payload, but those counts
+are lifetime totals. The benchmark page must still describe the same selected
+window as every other metric, so this module uses Google's topic names and
+applies them to the reviews Sayvors already holds for the window.
+
+This deliberately does not scrape one page per topic: ten topics would multiply
+the request count and the chance of Google blocking the server. The cached
+place payload gives the topic vocabulary in one request; the window reviews are
+already cached or stored locally.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import re
+import unicodedata
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ..channels.models import Channel
+from ..redis.service import cache_get, cache_set
+from . import compare, limits, placedetail, service
+from .models import BenchmarkPlace
+
+logger = logging.getLogger(__name__)
+
+MAX_TOPICS = 12
+TOPIC_CACHE_TTL_SECONDS = 24 * 60 * 60
+_REVIEW_SENTIMENTS = {"positive", "neutral", "negative"}
+
+# Arabic alternates that Google topic chips and review text commonly mix.
+_ARABIC_NORMALS = {
+    "أ": "ا", "إ": "ا", "آ": "ا", "ى": "ي", "ة": "ه",
+    "ؤ": "و", "ئ": "ي",
+}
+
+
+def _strip_arabic_marks(value: str) -> str:
+    value = unicodedata.normalize("NFKC", str(value or ""))
+    value = re.sub(r"[\u064B-\u065F\u0670\u0640]", "", value)
+    for source, target in _ARABIC_NORMALS.items():
+        value = value.replace(source, target)
+    return value
+
+
+def _normalize(value: Any) -> str:
+    return " ".join(_strip_arabic_marks(value).lower().split())
+
+
+def _normalize_token(value: str) -> str:
+    token = _strip_arabic_marks(value)
+    if len(token) > 3 and token.startswith("ال"):
+        token = token[2:]
+    return token
+
+
+def _tokens(value: Any) -> set[str]:
+    return {
+        token
+        for token in (
+            _normalize_token(raw)
+            for raw in re.findall(r"[^\W_]+", _normalize(value), flags=re.UNICODE)
+        )
+        if len(token) > 1
+    }
+
+
+def _topic_tokens(keyword: str) -> set[str]:
+    return _tokens(keyword)
+
+
+def _review_text(review: dict[str, Any]) -> str:
+    return str(review.get("text") or review.get("review_text") or "")
+
+
+def _review_matches(topic: set[str], review: dict[str, Any]) -> bool:
+    if not topic:
+        return False
+    haystack = _tokens(_review_text(review))
+    return topic.issubset(haystack)
+
+
+def _review_sentiment(review: dict[str, Any]) -> str:
+    stored = str(review.get("sentiment") or "").lower()
+    if stored in _REVIEW_SENTIMENTS:
+        return stored
+    try:
+        rating = int(review.get("rating"))
+    except (TypeError, ValueError):
+        return "neutral"
+    if rating >= 4:
+        return "positive"
+    if rating <= 2:
+        return "negative"
+    return "neutral"
+
+
+def _recount(topics: list[dict[str, Any]], reviews: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Keep only Google topics that occur in the bounded window sample."""
+    counted: list[dict[str, Any]] = []
+    for topic in topics[:MAX_TOPICS]:
+        keyword = str(topic.get("keyword") or "").strip()
+        topic_id = str(topic.get("id") or "").strip()
+        tokens = _topic_tokens(keyword)
+        if not keyword or not topic_id or not tokens:
+            continue
+
+        positive = neutral = negative = 0
+        for review in reviews:
+            if not isinstance(review, dict) or not _review_matches(tokens, review):
+                continue
+            sentiment = _review_sentiment(review)
+            if sentiment == "positive":
+                positive += 1
+            elif sentiment == "negative":
+                negative += 1
+            else:
+                neutral += 1
+
+        total = positive + neutral + negative
+        if total <= 0:
+            continue
+        counted.append({
+            "id": topic_id,
+            "keyword": keyword,
+            "total": total,
+            "positive": positive,
+            "neutral": neutral,
+            "negative": negative,
+        })
+    return sorted(counted, key=lambda item: (-int(item["total"]), item["keyword"].casefold()))
+
+
+async def _cached_topic_names(feature_id: str) -> list[dict[str, Any]]:
+    """Fetch/cache Google's lifetime topic chips for one Maps feature id."""
+    key = f"bm:topics:{feature_id}"
+    try:
+        cached = await cache_get(key)
+        if cached:
+            parsed = json.loads(cached)
+            if isinstance(parsed, list):
+                return [item for item in parsed if isinstance(item, dict)]
+    except Exception:
+        logger.warning("Benchmark topic cache read failed", exc_info=True)
+
+    details = await placedetail.get_place(feature_id)
+    topics = details.get("review_topics") or []
+    normalized = [
+        {
+            "id": str(item.get("id") or "")[:64],
+            "keyword": str(item.get("keyword") or "")[:120],
+            "total": int(item.get("total") or 0),
+            "positive": int(item.get("positive") or 0),
+            "neutral": int(item.get("neutral") or 0),
+            "negative": int(item.get("negative") or 0),
+        }
+        for item in topics
+        if isinstance(item, dict) and item.get("id") and item.get("keyword")
+    ]
+    try:
+        await cache_set(key, json.dumps(normalized, ensure_ascii=False), TOPIC_CACHE_TTL_SECONDS)
+    except Exception:
+        logger.warning("Benchmark topic cache write failed", exc_info=True)
+    return normalized
+
+
+def _saved_topics(saved: BenchmarkPlace) -> list[dict[str, Any]]:
+    topics = saved.review_topics or []
+    return [item for item in topics if isinstance(item, dict)]
+
+
+def _own_maps_url(channel: Channel) -> str | None:
+    try:
+        meta = json.loads(channel.metadata_json or "{}")
+    except (TypeError, ValueError):
+        return None
+    value = meta.get("maps_url") or meta.get("mapsUrl")
+    return str(value).strip() if value else None
+
+
+async def _subject_topics(
+    db: AsyncSession, tenant_id: str, raw_subject: str, *, window_days: int,
+) -> dict[str, Any]:
+    kind, ident = compare.parse_subject(raw_subject)
+    if kind == "saved":
+        saved = await service.get_saved(db, tenant_id, ident)
+        if saved is None:
+            return {
+                "key": str(raw_subject), "name": None, "kind": kind,
+                "status": "unavailable", "sample_size": 0, "topics": [],
+                "error_code": "not_found",
+            }
+        reviews = compare._reviews_in_window(
+            list(saved.reviews or []), window_days,
+        )
+        topics = _saved_topics(saved)
+        if not topics:
+            feature = compare.boq.feature_id(saved.maps_url)
+            if feature:
+                try:
+                    topics = await _cached_topic_names(feature)
+                except Exception as exc:
+                    logger.warning("Google review topics failed for %s: %s", feature, exc)
+                    topics = []
+        return {
+            "key": str(raw_subject),
+            "name": saved.name or saved.label,
+            "kind": kind,
+            "status": "ready",
+            "sample_size": len(reviews),
+            "topics": _recount(topics, reviews),
+        }
+
+    channel = (
+        await db.execute(
+            select(Channel).where(Channel.id == ident, Channel.user_id == tenant_id)
+        )
+    ).scalar_one_or_none()
+    if channel is None or channel.platform != "google_reviews":
+        return {
+            "key": str(raw_subject), "name": None, "kind": kind,
+            "status": "unavailable", "sample_size": 0, "topics": [],
+            "error_code": "not_found",
+        }
+
+    from ..analytics.models import ReviewInsight
+
+    bucket = func.coalesce(ReviewInsight.review_updated_at, ReviewInsight.created_at)
+    cutoff = datetime.now(timezone.utc) - timedelta(days=window_days)
+    rows = (
+        await db.execute(
+            select(ReviewInsight.review_text, ReviewInsight.rating, ReviewInsight.sentiment)
+            .where(
+                ReviewInsight.user_id == tenant_id,
+                ReviewInsight.channel_id == channel.id,
+                ReviewInsight.removed_at.is_(None),
+                bucket >= cutoff,
+            )
+            .order_by(bucket.desc())
+            .limit(limits.MAX_REVIEWS_PER_PLACE)
+        )
+    ).all()
+    reviews = [
+        {"text": text, "rating": rating, "sentiment": sentiment}
+        for text, rating, sentiment in rows
+    ]
+
+    topics: list[dict[str, Any]] = []
+    feature = compare.boq.feature_id(_own_maps_url(channel))
+    if feature:
+        try:
+            topics = await _cached_topic_names(feature)
+        except Exception as exc:
+            logger.warning("Google review topics failed for own %s: %s", feature, exc)
+
+    return {
+        "key": str(raw_subject),
+        "name": channel.display_name,
+        "kind": kind,
+        "status": "ready",
+        "sample_size": len(reviews),
+        "topics": _recount(topics, reviews),
+    }
+
+
+async def fetch_subject_topics(
+    db: AsyncSession, tenant_id: str, raw_subjects: list[str],
+) -> dict[str, Any]:
+    """Return Google topic chips recounted for the admin review window."""
+    if not raw_subjects or len(raw_subjects) > compare.MAX_SUBJECTS:
+        raise compare.CompareError(
+            f"Ask for topics of one to {compare.MAX_SUBJECTS} subjects."
+        )
+    config = await service.get_config(db)
+    window = limits.review_window_days(config)
+    subjects = []
+    for raw in raw_subjects:
+        try:
+            subjects.append(await _subject_topics(db, tenant_id, raw, window_days=window))
+        except compare.CompareError:
+            subjects.append({
+                "key": str(raw), "name": None, "kind": "unknown",
+                "status": "unavailable", "sample_size": 0, "topics": [],
+                "error_code": "invalid_subject",
+            })
+        except Exception:
+            logger.exception("Google review topics failed for subject: %s", raw)
+            subjects.append({
+                "key": str(raw), "name": None, "kind": "unknown",
+                "status": "unavailable", "sample_size": 0, "topics": [],
+                "error_code": "topic_failure",
+            })
+    return {
+        "window_days": window,
+        "window_label": limits.window_label(window),
+        "subjects": subjects,
+    }

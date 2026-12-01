@@ -482,6 +482,9 @@ async def store_place_details(
     place.review_count = review_count if review_count is not None else place.review_count
     place.reviews = details.get("reviews") or place.reviews
     place.reviews_per_score = details.get("reviews_per_score") or place.reviews_per_score
+    topics = details.get("review_topics")
+    if isinstance(topics, list) and topics:
+        place.review_topics = topics
     place.maps_url = details.get("maps_url") or place.maps_url
     place.thumbnail = details.get("thumbnail") or place.thumbnail
     place.fetched_at = moment

@@ -56,6 +56,8 @@ def _merge_official_with_deep(official: dict, deep: dict, maps_url: str | None) 
         merged["maps_url"] = maps_url
     if not merged.get("reviews_per_score") and deep.get("reviews_per_score"):
         merged["reviews_per_score"] = deep["reviews_per_score"]
+    if not merged.get("review_topics") and deep.get("review_topics"):
+        merged["review_topics"] = deep["review_topics"]
     merged["reviews_source"] = "boq"
     merged["facts_source"] = "google_places"
     return merged

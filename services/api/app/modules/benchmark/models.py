@@ -79,6 +79,9 @@ class BenchmarkPlace(Base):
     thumbnail: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     # Star distribution (e.g. {"1": n, ... "5": n}) from the provider.
     reviews_per_score: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Google's own review topic chips (lifetime counts). The compare page
+    # recounts them against the bounded review window before showing sentiment.
+    review_topics: Mapped[list | None] = mapped_column(JSON, nullable=True)
     fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Last scraper failure, so an outage is visible to the admin instead of
     # silently freezing the history at an old date.

@@ -15,7 +15,7 @@ from ...core.deps import get_db
 from ..billing.entitlements import check_feature
 from ..redis.service import cache_get, cache_set
 from ..team.context import TenantContext, require_perm, tenant_id_of
-from . import ai, boq, compare, limits, mapsearch, outscraper, places, service, theme_service
+from . import ai, boq, compare, limits, mapsearch, outscraper, places, service, theme_service, topics
 from .summary import distribution as metric_distribution, north_star, pressure_scores
 
 router = APIRouter(prefix="/api/v1/benchmark", tags=["benchmark"])
@@ -467,6 +467,27 @@ async def benchmark_themes(
     try:
         return await theme_service.theme_response(
             db, tenant_id_of(ctx.user), subjects, main_key=main
+        )
+    except compare.CompareError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@router.get("/topics", response_model=dict)
+async def benchmark_topics(
+    subjects: list[SubjectKey] = Query(..., min_length=1, max_length=MAX_COMPARE_SUBJECTS),
+    ctx: TenantContext = Depends(require_benchmark("benchmark.view")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Google Maps review topics, recounted inside the admin review window.
+
+    Google supplies the topic vocabulary; Sayvors supplies the bounded window
+    reviews used to calculate sentiment. This endpoint never fetches a full
+    year and never shows lifetime topic counts as period metrics.
+    """
+    await _require_external_subjects(ctx, subjects)
+    try:
+        return await topics.fetch_subject_topics(
+            db, tenant_id_of(ctx.user), subjects
         )
     except compare.CompareError as exc:
         raise HTTPException(status_code=422, detail=str(exc))

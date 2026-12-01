@@ -16,7 +16,12 @@ COVER = "https://lh3.googleusercontent.com/grass-cs/AABkmLeIMBj_cover"
 GALLERY = "https://lh3.googleusercontent.com/grass-cs/AABkmLdAbrp_gallery"
 
 
-def _darray(*, cover: str | None = COVER, gallery: str | None = GALLERY) -> list:
+def _darray(
+    *,
+    cover: str | None = COVER,
+    gallery: str | None = GALLERY,
+    topics: list | None = None,
+) -> list:
     da = [None] * 260
     da[4] = [None, None, None, [None, "6,633 reviews"], None, None, None, 4.4, 6633]
     da[9] = [None, None, 24.8152487, 46.7774083]
@@ -30,6 +35,8 @@ def _darray(*, cover: str | None = COVER, gallery: str | None = GALLERY) -> list
     da[37] = [[[[None, None, None, None, None, None, [cover] if cover else None]]]]
     # da[51] is the gallery: jd[6][51][0][i][6][0].
     da[51] = [[[[[None] * 6 + [[gallery] if gallery else None]]]]]
+    if topics is not None:
+        da[153] = [topics]
     return da
 
 
@@ -85,6 +92,34 @@ def test_parse_maps_rating_count_address_and_category():
     assert place["latitude"] == pytest.approx(24.8152487)
     assert place["longitude"] == pytest.approx(46.7774083)
     assert place["place_id"] == "ChIJbX3jKQD_Lj4RCQzYIquZgfE"
+
+
+def test_parse_extracts_google_review_topic_chips():
+    topics = [
+        [["abc123"], "Beef shawarma", None, [None, None, None, None, 285, 21, None, 224, 40, 21]],
+        [["def456"], "Crowded", None, [None, None, None, None, 293, 0, None, 6, 218, 69]],
+    ]
+
+    place = placedetail.parse(_body(_darray(topics=topics)))
+
+    assert place["review_topics"] == [
+        {
+            "id": "abc123",
+            "keyword": "Beef shawarma",
+            "total": 285,
+            "positive": 224,
+            "neutral": 40,
+            "negative": 21,
+        },
+        {
+            "id": "def456",
+            "keyword": "Crowded",
+            "total": 293,
+            "positive": 6,
+            "neutral": 218,
+            "negative": 69,
+        },
+    ]
 
 
 def test_parse_uses_the_cover_photo_for_the_card():

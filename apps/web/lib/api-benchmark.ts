@@ -337,6 +337,44 @@ export function fetchReviews(subjects: string[], limit = 50): Promise<{
   return apiFetch(`/api/v1/benchmark/reviews?${q}&limit=${limit}`);
 }
 
+/* ── Google Maps review topics ───────────────────────────────────────── */
+
+export interface ReviewTopic {
+  id: string;
+  keyword: string;
+  total: number;
+  positive: number;
+  neutral: number;
+  negative: number;
+}
+
+export interface ReviewTopicSubject {
+  key: string;
+  name: string | null;
+  kind: CompareKind | "unknown";
+  status: "ready" | "unavailable";
+  sample_size: number;
+  topics: ReviewTopic[];
+  error_code?: string | null;
+}
+
+export interface ReviewTopicsResponse {
+  window_days: number;
+  window_label: string;
+  subjects: ReviewTopicSubject[];
+}
+
+export function fetchReviewTopics(
+  subjects: string[],
+  signal?: AbortSignal,
+): Promise<ReviewTopicsResponse> {
+  const q = subjects.map((s) => `subjects=${encodeURIComponent(s)}`).join("&");
+  return apiFetch(`/api/v1/benchmark/topics?${q}`, {
+    signal,
+    headers: { "X-Requested-With": "XMLHttpRequest" },
+  });
+}
+
 /* ── Dynamic review themes ─────────────────────────────────────────────── */
 
 export type ReviewThemeStatus = "ready" | "pending" | "unavailable" | "error";

@@ -3,16 +3,15 @@
 import { useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import LogoLoader from "@/components/LogoLoader";
 import { apiFetch } from "@/lib/api-rag";
 import {
   fetchComparison,
   fetchHistory,
-  fetchReviewThemes,
+  fetchReviewTopics,
   fetchReviews,
   fetchSavedPlaces,
-  retryReviewThemes,
   subjectKey,
   type SavedPlace,
   type SubjectReviews,
@@ -25,9 +24,9 @@ import LifetimeHero from "@/components/benchmark/LifetimeHero";
 import PeriodTable from "@/components/benchmark/PeriodTable";
 import TrendChart from "@/components/benchmark/TrendChart";
 import CustomerVoice from "@/components/benchmark/CustomerVoice";
-import ReviewKeywords from "@/components/benchmark/ReviewKeywords";
+import LocationTopics from "@/components/benchmark/LocationTopics";
+import SentimentMixChart from "@/components/benchmark/SentimentMixChart";
 import AiSummaryCard from "@/components/benchmark/AiSummaryCard";
-import { queryKeys } from "@/lib/query-keys";
 import {
   defaultCompareMain,
   sortCompareChannels,
@@ -37,7 +36,6 @@ import { useI18n } from "@/lib/i18n/I18nProvider";
 
 const FOCUS =
   "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#3D1D6E]";
-const REVIEW_THEME_POLL_MS = 3000;
 const MAX_METHOD_NOTES = 12;
 
 function readSelection(params: URLSearchParams): CompareSelection {
@@ -67,7 +65,6 @@ export default function ComparePage() {
   const c = t.benchmark.compare;
   const router = useRouter();
   const params = useSearchParams();
-  const queryClient = useQueryClient();
 
   const savedQuery = useQuery({ queryKey: ["benchmark", "saved"], queryFn: fetchSavedPlaces });
   const saved: SavedPlace[] = savedQuery.data ?? [];
@@ -89,7 +86,6 @@ export default function ComparePage() {
   const keys = [selection.main, ...selection.competitors].filter(
     (key): key is string => Boolean(key),
   );
-  const reviewThemeQueryKey = queryKeys.benchmark.reviewThemes(keys);
 
   const compareQuery = useQuery({
     queryKey: ["benchmark", "compare", keys.join("|")],
@@ -114,29 +110,11 @@ export default function ComparePage() {
   });
   const reviewSubjects: SubjectReviews[] = reviewsQuery.data?.subjects ?? [];
 
-  const reviewThemesQuery = useQuery({
-    queryKey: reviewThemeQueryKey,
-    queryFn: ({ signal }) => fetchReviewThemes(keys, selection.main, signal),
+  const reviewTopicsQuery = useQuery({
+    queryKey: ["benchmark", "topics", keys.join("|")],
+    queryFn: ({ signal }) => fetchReviewTopics(keys, signal),
     enabled: keys.length > 0,
-    refetchInterval: (query) => {
-      if (typeof document === "undefined" || document.visibilityState !== "visible") return false;
-      return query.state.data?.subjects.some((subject) => subject.status === "pending")
-        ? REVIEW_THEME_POLL_MS
-        : false;
-    },
-    refetchIntervalInBackground: false,
   });
-
-  async function retryReviewKeywords() {
-    await queryClient.cancelQueries({ queryKey: reviewThemeQueryKey });
-    try {
-      await retryReviewThemes(keys, selection.main);
-    } catch (cause) {
-      console.error("Could not retry benchmark review theme analysis", cause);
-    } finally {
-      await queryClient.invalidateQueries({ queryKey: reviewThemeQueryKey });
-    }
-  }
 
   function update(next: CompareSelection) {
     const query = new URLSearchParams();
@@ -281,6 +259,12 @@ export default function ComparePage() {
             reviewsLoading={reviewsQuery.isPending}
           />
 
+          <SentimentMixChart
+            subjects={subjects}
+            mainKey={selection.main}
+            windowLabel={windowLabel}
+          />
+
           <TrendChart
             history={historyQuery.data?.subjects ?? []}
             title={b.trendTitle}
@@ -299,14 +283,14 @@ export default function ComparePage() {
             onRetryReviews={() => void reviewsQuery.refetch()}
           />
 
-          <ReviewKeywords
-            key={`keywords-${keys.join("|")}`}
-            data={reviewThemesQuery.data}
+          <LocationTopics
+            key={`topics-${keys.join("|")}`}
+            data={reviewTopicsQuery.data}
             mainKey={selection.main}
-            loading={reviewThemesQuery.isPending}
-            fetching={reviewThemesQuery.isFetching}
-            error={reviewThemesQuery.error}
-            onRetry={() => void retryReviewKeywords()}
+            loading={reviewTopicsQuery.isPending}
+            fetching={reviewTopicsQuery.isFetching}
+            error={reviewTopicsQuery.error}
+            onRetry={() => void reviewTopicsQuery.refetch()}
           />
 
           {methodNotes.length > 0 ? (
