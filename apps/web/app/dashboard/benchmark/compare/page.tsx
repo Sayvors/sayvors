@@ -114,7 +114,20 @@ export default function ComparePage() {
     queryKey: ["benchmark", "topics", keys.join("|")],
     queryFn: ({ signal }) => fetchReviewTopics(keys, signal),
     enabled: keys.length > 0,
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      if (!data) return false;
+      const pending = data.subjects.some(
+        (s) => s.kind === "saved" && s.status === "ready" && s.sample_size > 0 && s.topics.length === 0,
+      );
+      return pending ? 15000 : false;
+    },
   });
+  const topicsReady =
+    reviewTopicsQuery.isSuccess &&
+    !reviewTopicsQuery.data.subjects.some(
+      (s) => s.kind === "saved" && s.status === "ready" && s.sample_size > 0 && s.topics.length === 0,
+    );
 
   function update(next: CompareSelection) {
     const query = new URLSearchParams();
@@ -235,6 +248,22 @@ export default function ComparePage() {
           >
             {t.common.retry}
           </button>
+        </div>
+      ) : reviewTopicsQuery.isPending || !topicsReady ? (
+        <div className="mt-8 flex flex-col items-center justify-center gap-3 rounded-[8px] border border-[var(--ui-line)] bg-white px-5 py-14">
+          <LogoLoader size={44} label="Preparing benchmark data" showText />
+          <p className="text-[11px] text-[#7C7392]">
+            Topic sentiment is being computed. Comparison cards will appear when ready.
+          </p>
+          {reviewTopicsQuery.isError ? (
+            <button
+              type="button"
+              onClick={() => void reviewTopicsQuery.refetch()}
+              className={`mt-2 inline-flex min-h-11 items-center rounded-[8px] border border-[#3D1D6E]/25 bg-white px-3 text-[11px] font-bold text-[#3D1D6E] ${FOCUS}`}
+            >
+              {t.common.retry}
+            </button>
+          ) : null}
         </div>
       ) : (
         <>

@@ -227,6 +227,7 @@ def _recount_with_model(
             "positive": positive,
             "neutral": neutral,
             "negative": negative,
+            "classified": "model",
         })
     return sorted(counted, key=lambda item: (-int(item["total"]), item["keyword"].casefold()))
 

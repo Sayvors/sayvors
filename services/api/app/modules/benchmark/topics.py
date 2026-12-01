@@ -101,7 +101,31 @@ def _review_sentiment(review: dict[str, Any]) -> str:
 
 
 def _recount(topics: list[dict[str, Any]], reviews: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Keep only Google topics that occur in the bounded window sample."""
+    """Keep only Google topics that occur in the bounded window sample.
+
+    If topics were already classified by the sentiment worker (``classified``
+    marker), return them as-is: recomputing with rating-based sentiment would
+    discard the model's per-review classification.
+    """
+    if topics and all(isinstance(t, dict) and t.get("classified") == "model" for t in topics):
+        ready = []
+        for topic in topics[:MAX_TOPICS]:
+            keyword = str(topic.get("keyword") or "").strip()
+            topic_id = str(topic.get("id") or "").strip()
+            total = int(topic.get("total") or 0)
+            if not keyword or not topic_id or total <= 0:
+                continue
+            ready.append({
+                "id": topic_id,
+                "keyword": keyword,
+                "total": total,
+                "positive": int(topic.get("positive") or 0),
+                "neutral": int(topic.get("neutral") or 0),
+                "negative": int(topic.get("negative") or 0),
+                "classified": "model",
+            })
+        return sorted(ready, key=lambda item: (-int(item["total"]), item["keyword"].casefold()))
+
     counted: list[dict[str, Any]] = []
     for topic in topics[:MAX_TOPICS]:
         keyword = str(topic.get("keyword") or "").strip()
