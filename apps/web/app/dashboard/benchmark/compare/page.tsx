@@ -9,6 +9,7 @@ import { apiFetch } from "@/lib/api-rag";
 import {
   fetchComparison,
   fetchHistory,
+  fetchMonthlySummaries,
   fetchReviewTopics,
   fetchReviews,
   fetchSavedPlaces,
@@ -23,6 +24,7 @@ import ComparePicker, {
 import LifetimeHero from "@/components/benchmark/LifetimeHero";
 import PeriodTable from "@/components/benchmark/PeriodTable";
 import TrendChart from "@/components/benchmark/TrendChart";
+import MonthlySummaryTable from "@/components/benchmark/MonthlySummaryTable";
 import CustomerVoice from "@/components/benchmark/CustomerVoice";
 import SentimentMixChart from "@/components/benchmark/SentimentMixChart";
 import AiSummaryCard from "@/components/benchmark/AiSummaryCard";
@@ -99,6 +101,12 @@ export default function ComparePage() {
   const historyQuery = useQuery({
     queryKey: ["benchmark", "history", keys.join("|")],
     queryFn: () => fetchHistory(keys),
+    enabled: keys.length > 0 && compareQuery.isSuccess,
+  });
+
+  const monthlySummaryQuery = useQuery({
+    queryKey: ["benchmark", "monthly-summaries", keys.join("|")],
+    queryFn: () => fetchMonthlySummaries(keys, 12),
     enabled: keys.length > 0 && compareQuery.isSuccess,
   });
 
@@ -323,6 +331,13 @@ export default function ComparePage() {
             loading={historyQuery.isPending}
             error={historyQuery.error}
             onRetry={() => void historyQuery.refetch()}
+          />
+
+          <MonthlySummaryTable
+            subjects={monthlySummaryQuery.data?.subjects ?? []}
+            loading={monthlySummaryQuery.isPending}
+            error={monthlySummaryQuery.error}
+            onRetry={() => void monthlySummaryQuery.refetch()}
           />
 
           <CustomerVoice

@@ -308,6 +308,39 @@ export function fetchHistory(
   return apiFetch(`/api/v1/benchmark/history?${q}${window}&points=${points}`);
 }
 
+export interface MonthlySummaryPoint {
+  month_start: string;
+  month_end: string;
+  review_count: number;
+  avg_rating: number | null;
+  rating_counts: Record<string, number>;
+  positive_count: number;
+  neutral_count: number;
+  negative_count: number;
+  replied_count: number;
+  response_rate: number | null;
+  topic_summary: { name: string; mentions: number; positive: number; neutral: number; negative: number }[];
+  problem_summary: { name: string; mentions: number; positive: number; neutral: number; negative: number }[];
+  coverage_capped: boolean;
+  source_window_days: number | null;
+  computed_at: string | null;
+}
+
+export interface SubjectMonthlySummary {
+  key: string;
+  kind: CompareKind | "unknown";
+  name: string | null;
+  months: MonthlySummaryPoint[];
+}
+
+export function fetchMonthlySummaries(
+  subjects: string[],
+  months = 12
+): Promise<{ months: number; subjects: SubjectMonthlySummary[] }> {
+  const q = subjects.map((s) => `subjects=${encodeURIComponent(s)}`).join("&");
+  return apiFetch(`/api/v1/benchmark/monthly-summaries?${q}&months=${months}`);
+}
+
 /* ── Reviews table ─────────────────────────────────────────────────────── */
 
 export interface SubjectReviews {

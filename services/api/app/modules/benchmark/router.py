@@ -15,7 +15,7 @@ from ...core.deps import get_db
 from ..billing.entitlements import check_feature
 from ..redis.service import cache_get, cache_set
 from ..team.context import TenantContext, require_perm, tenant_id_of
-from . import ai, boq, compare, limits, mapsearch, outscraper, places, service, theme_service, topics
+from . import ai, boq, compare, limits, mapsearch, monthly_summaries, outscraper, places, service, theme_service, topics
 from .summary import distribution as metric_distribution, north_star, pressure_scores
 
 router = APIRouter(prefix="/api/v1/benchmark", tags=["benchmark"])
@@ -420,6 +420,20 @@ async def benchmark_history(
         "window_days": days,
         "window_label": limits.window_label(days),
     }
+
+
+@router.get("/monthly-summaries", response_model=dict)
+async def benchmark_monthly_summaries(
+    subjects: list[str] = Query(..., min_length=1, max_length=MAX_COMPARE_SUBJECTS),
+    months: int = Query(12, ge=1, le=36),
+    ctx: TenantContext = Depends(require_benchmark("benchmark.view")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Durable month-by-month review summaries for long-term competitor history."""
+    await _require_external_subjects(ctx, subjects)
+    return await monthly_summaries.fetch_monthly_summaries(
+        db, tenant_id_of(ctx.user), subjects, months=months
+    )
 
 
 @router.get("/reviews", response_model=dict)

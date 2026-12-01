@@ -95,15 +95,24 @@ async def _store(
     tenant_id: str,
     details: dict[str, Any],
     now: datetime,
+    *,
+    review_days: int | None = None,
+    reviews_limit: int | None = None,
 ) -> None:
     """Update the bench row and append one history point, atomically."""
     row = await db.get(BenchmarkPlace, place_pk)
     if row is None:  # removed while the pass was running
         return
-    # A fresh snapshot exists by definition of "due"; storing unconditionally
-    # matches `has_recent_snapshot` elsewhere and keeps the pass simple.
+    reviews = details.get("reviews") or []
+    coverage_capped = bool(reviews_limit and len(reviews) >= int(reviews_limit))
     await service.store_place_details(
-        db, row, details, now=now, append_snapshot=True
+        db,
+        row,
+        details,
+        now=now,
+        append_snapshot=True,
+        source_window_days=review_days,
+        coverage_capped=coverage_capped,
     )
 
 
@@ -228,7 +237,10 @@ async def refresh_due_places(
 
             for place_pk, tenant_id in targets:
                 try:
-                    await _store(db, place_pk, tenant_id, details, moment)
+                    await _store(
+                        db, place_pk, tenant_id, details, moment,
+                        review_days=review_days, reviews_limit=reviews_limit,
+                    )
                     scraped += 1
                 except Exception:
                     failed += 1

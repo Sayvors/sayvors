@@ -477,6 +477,8 @@ async def store_place_details(
     *,
     now: datetime | None = None,
     append_snapshot: bool = False,
+    source_window_days: int | None = None,
+    coverage_capped: bool = False,
 ) -> None:
     """Write a provider payload into the cached bench row.
 
@@ -500,6 +502,7 @@ async def store_place_details(
     place.thumbnail = details.get("thumbnail") or place.thumbnail
     place.fetched_at = moment
     place.last_scrape_error = None
+    reviews = details.get("reviews") or place.reviews or []
     if append_snapshot:
         db.add(
             BenchmarkSnapshot(
@@ -510,6 +513,17 @@ async def store_place_details(
                 reviews=details.get("reviews") or None,
                 fetched_at=moment,
             )
+        )
+    if reviews:
+        from .monthly_summaries import upsert_place_monthly_summaries
+
+        await upsert_place_monthly_summaries(
+            db,
+            place,
+            reviews,
+            source_window_days=source_window_days,
+            coverage_capped=coverage_capped,
+            now=moment,
         )
     await db.commit()
 

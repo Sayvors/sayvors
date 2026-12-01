@@ -9,7 +9,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import CHAR, DateTime, Float, Index, Integer, String, Text, UniqueConstraint, JSON, text
+from sqlalchemy import CHAR, Date, DateTime, Float, Index, Integer, String, Text, UniqueConstraint, JSON, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ...database import Base
@@ -148,6 +148,54 @@ class BenchmarkThemeAnalysis(Base):
     model: Mapped[str | None] = mapped_column(String(255), nullable=True)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     job_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+
+class BenchmarkPlaceMonthlySummary(Base):
+    """Durable monthly rollup for a saved competitor place.
+
+    Meeting intent: keep competitor history month-by-month so long-term trends
+    are available without storing raw comments forever. Rows are upserted from
+    fetched reviews when available; old months are never deleted when the admin
+    window shrinks.
+    """
+
+    __tablename__ = "benchmark_place_monthly_summaries"
+    __table_args__ = (
+        UniqueConstraint("place_id", "month_start", name="uq_bench_place_month"),
+        Index("ix_bench_place_month_tenant", "tenant_id", "month_start"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    place_id: Mapped[str] = mapped_column(String(36), index=True)
+    tenant_id: Mapped[str] = mapped_column(String(36), index=True)
+    month_start: Mapped[Date] = mapped_column(Date, nullable=False)
+    month_end: Mapped[Date] = mapped_column(Date, nullable=False)
+
+    review_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    avg_rating: Mapped[float | None] = mapped_column(Float, nullable=True)
+    rating_counts: Mapped[dict] = mapped_column(JSON, default=dict, server_default=text("'{}'"))
+    positive_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    neutral_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    negative_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    replied_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    response_rate: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Bounded summaries; no raw comment text.
+    topic_summary: Mapped[list] = mapped_column(JSON, default=list, server_default=text("'[]'"))
+    problem_summary: Mapped[list] = mapped_column(JSON, default=list, server_default=text("'[]'"))
+
+    coverage_capped: Mapped[bool] = mapped_column(default=False, server_default="false")
+    source_window_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    computed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )
