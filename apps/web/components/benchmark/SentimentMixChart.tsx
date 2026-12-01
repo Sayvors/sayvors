@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import LocationTopics from "@/components/benchmark/LocationTopics";
+import { ChartEmpty, ChartLegend } from "@/components/charts/ChartPrimitives";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import type { ComparisonSubject, ReviewTopicsResponse } from "@/lib/api-benchmark";
 
@@ -123,23 +124,17 @@ export default function SentimentMixChart({
         </button>
       </header>
 
-      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[10px] font-semibold text-[#3B2D5E]">
-        <span className="inline-flex items-center gap-1.5">
-          <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: COLORS.positive }} />
-          {b.sentimentPositive}
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: COLORS.neutral }} />
-          {b.sentimentNeutral}
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: COLORS.negative }} />
-          {b.sentimentNegative}
-        </span>
-      </div>
+      <ChartLegend
+        items={[
+          { label: b.sentimentPositive, color: COLORS.positive },
+          { label: b.sentimentNeutral, color: COLORS.neutral },
+          { label: b.sentimentNegative, color: COLORS.negative },
+        ]}
+        className="mt-3"
+      />
 
       {available.length === 0 ? (
-        <p className="mt-4 text-[11px] text-[#6F6685]">{c.noDataAvailable}</p>
+        <ChartEmpty label={c.noDataAvailable} className="mt-4 h-24" />
       ) : (
         <div className="mt-4 grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(260px,1fr))]">
           {available.map((subject) => {
@@ -171,7 +166,7 @@ export default function SentimentMixChart({
                     }}
                   />
                 ) : (
-                  <p className="mt-4 text-[11px] text-[#6F6685]">{c.sentimentMixNoData}</p>
+                  <ChartEmpty label={c.sentimentMixNoData} className="mt-4 h-24" />
                 )}
               </article>
             );
