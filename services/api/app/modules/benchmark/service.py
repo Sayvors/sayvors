@@ -69,7 +69,36 @@ async def get_config(db: AsyncSession) -> BenchmarkConfig:
     return row
 
 
+def _topics_classified(place: BenchmarkPlace) -> bool:
+    """True when the local topic-sentiment pass has written model counts."""
+    return any(
+        isinstance(topic, dict) and topic.get("classified") == "model"
+        for topic in (place.review_topics or [])
+    )
+
+
 def serialize(place: BenchmarkPlace) -> dict:
+    reviews = place.reviews or []
+    details_ready = bool(
+        place.fetched_at
+        or (place.rating is not None and place.review_count is not None)
+    )
+    topics_classified = _topics_classified(place)
+    benchmark_ready = (
+        details_ready
+        and not place.last_scrape_error
+        and (not reviews or topics_classified)
+    )
+    # The saved-business cards show one honest stage instead of a generic
+    # "not ready": details → reviews → topic sentiment. "sentiment" means
+    # details and reviews are cached but the local classifier has not finished.
+    readiness_stage = (
+        "ready" if benchmark_ready
+        else "failed" if place.last_scrape_error
+        else "details" if not details_ready
+        else "sentiment" if reviews and not topics_classified
+        else "unknown"
+    )
     return {
         "id": place.id,
         "place_id": place.place_id,
@@ -92,22 +121,11 @@ def serialize(place: BenchmarkPlace) -> dict:
         "fetched_at": place.fetched_at.isoformat() if place.fetched_at else None,
         # A card can be usable before reviews arrive when search already gave us
         # identity + rating + count. This does not change cache freshness.
-        "details_ready": bool(
-            place.fetched_at
-            or (place.rating is not None and place.review_count is not None)
-        ),
-        "benchmark_ready": (
-            bool(place.fetched_at or (place.rating is not None and place.review_count is not None))
-            and not place.last_scrape_error
-            and (
-                not (place.reviews or [])
-                or bool(place.review_topics)
-                and any(
-                    isinstance(t, dict) and t.get("classified") == "model"
-                    for t in (place.review_topics or [])
-                )
-            )
-        ),
+        "details_ready": details_ready,
+        "benchmark_ready": benchmark_ready,
+        "reviews_cached": len(reviews),
+        "topics_classified": topics_classified,
+        "readiness_stage": readiness_stage,
         "last_scrape_error": place.last_scrape_error,
         "created_at": place.created_at.isoformat() if place.created_at else None,
         "updated_at": place.updated_at.isoformat() if place.updated_at else None,

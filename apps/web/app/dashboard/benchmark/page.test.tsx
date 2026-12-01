@@ -21,6 +21,12 @@ vi.mock("@/lib/api-benchmark", () => ({
     !place.last_scrape_error && (place.details_ready ?? Boolean(place.fetched_at)),
   isSavedPlaceBenchmarkReady: (place: { details_ready?: boolean; fetched_at: string | null; last_scrape_error: string | null; benchmark_ready?: boolean }) =>
     !place.last_scrape_error && (place.details_ready ?? Boolean(place.fetched_at)) && (place.benchmark_ready ?? true),
+  savedPlaceStage: (place: { details_ready?: boolean; fetched_at: string | null; last_scrape_error: string | null; benchmark_ready?: boolean; readiness_stage?: "ready" | "failed" | "details" | "sentiment" | "unknown" }) =>
+    place.last_scrape_error
+      ? "failed"
+      : place.benchmark_ready
+        ? "ready"
+        : place.readiness_stage ?? ((place.details_ready ?? Boolean(place.fetched_at)) ? "sentiment" : "details"),
 }));
 
 vi.mock("@tanstack/react-query", () => ({
@@ -152,5 +158,37 @@ describe("benchmark mutation errors", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Refresh blocked");
     expect(screen.queryByText("Collecting recent reviews…")).not.toBeInTheDocument();
+  });
+});
+
+describe("benchmark readiness progress", () => {
+  it("shows the per-card sentiment stage and step progress", () => {
+    mockSaved([
+      savedPlace({
+        benchmark_ready: false,
+        readiness_stage: "sentiment",
+        reviews_cached: 8,
+        topics_classified: false,
+      }),
+    ]);
+    render(<BenchmarkPage />);
+
+    expect(screen.getByText("Computing topic sentiment…")).toBeInTheDocument();
+    expect(screen.getByText("Step 3 of 3")).toBeInTheDocument();
+  });
+
+  it("polls while any saved place is not benchmark-ready", () => {
+    mockSaved([savedPlace({ benchmark_ready: false, readiness_stage: "sentiment" })]);
+    render(<BenchmarkPage />);
+
+    const options = vi.mocked(useQuery).mock.calls[0][0] as {
+      refetchInterval?: (query: { state: { data: SavedPlace[] } }) => number | false;
+    };
+    expect(
+      options.refetchInterval?.({ state: { data: [savedPlace({ benchmark_ready: false })] } }),
+    ).toBe(15000);
+    expect(
+      options.refetchInterval?.({ state: { data: [savedPlace({ benchmark_ready: true })] } }),
+    ).toBe(false);
   });
 });

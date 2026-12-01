@@ -57,8 +57,15 @@ export interface SavedPlace {
   details_ready?: boolean;
   /** True when details and topic sentiment are ready for benchmarking. */
   benchmark_ready?: boolean;
+  /** Number of window reviews already cached for this place. */
+  reviews_cached?: number;
+  /** True when the local classifier has written topic sentiment counts. */
+  topics_classified?: boolean;
+  /** Honest per-card stage: details → sentiment → ready, or failed. */
+  readiness_stage?: "ready" | "failed" | "details" | "sentiment" | "unknown";
   last_scrape_error: string | null;
   created_at: string | null;
+  updated_at?: string | null;
   maps_url?: string | null;
   /** Google place photo URL, used as the card avatar; falls back to initials. */
   thumbnail?: string | null;
@@ -84,6 +91,22 @@ export function isSavedPlaceBenchmarkReady(
   if (!isSavedPlaceReady(place)) return false;
   if (typeof place.benchmark_ready === "boolean") return place.benchmark_ready;
   return true;
+}
+
+export type BenchmarkReadinessStage = "ready" | "failed" | "details" | "sentiment" | "unknown";
+
+/** One honest stage for the saved-business card, with a fallback for older APIs. */
+export function savedPlaceStage(
+  place: Pick<
+    SavedPlace,
+    "details_ready" | "fetched_at" | "last_scrape_error" | "benchmark_ready" | "readiness_stage"
+  >,
+): BenchmarkReadinessStage {
+  if (place.last_scrape_error) return "failed";
+  if (isSavedPlaceBenchmarkReady(place)) return "ready";
+  if (place.readiness_stage) return place.readiness_stage;
+  if (!isSavedPlaceReady(place)) return "details";
+  return "sentiment";
 }
 
 export async function searchPlaces(query: string): Promise<BenchmarkSearchResponse> {

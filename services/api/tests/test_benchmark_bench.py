@@ -512,3 +512,25 @@ async def test_search_explicit_location_is_not_rebiased(client, db, user_id, mon
     assert captured["kwargs"]["latitude"] is None
     assert [p["place_id"] for p in body["nearby"]] == ["p1"]
     assert body["other"] == []
+
+async def test_serialize_reports_per_card_readiness_stage(db):
+    row = await service.save_place(db, TENANT_A, place_id="p-stage")
+    assert service.serialize(row)["readiness_stage"] == "details"
+
+    row.rating = 4.5
+    row.review_count = 10
+    assert service.serialize(row)["readiness_stage"] == "ready"
+
+    row.reviews = [{"text": "great"}]
+    data = service.serialize(row)
+    assert data["readiness_stage"] == "sentiment"
+    assert data["reviews_cached"] == 1
+    assert data["topics_classified"] is False
+
+    row.review_topics = [{"classified": "model", "keyword": "service"}]
+    data = service.serialize(row)
+    assert data["readiness_stage"] == "ready"
+    assert data["topics_classified"] is True
+
+    row.last_scrape_error = "blocked"
+    assert service.serialize(row)["readiness_stage"] == "failed"

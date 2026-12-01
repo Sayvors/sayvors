@@ -13,6 +13,7 @@ import {
   isSavedPlaceReady,
   refreshBenchmarkPlace,
   saveBenchmarkPlace,
+  savedPlaceStage,
   searchPlaces,
   setBenchmarkHeatmap,
   type BenchmarkSearchResponse,
@@ -36,9 +37,21 @@ export default function BenchmarkPage() {
   const [menuId, setMenuId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const savedQuery = useQuery({ queryKey: ["benchmark", "saved"], queryFn: fetchSavedPlaces });
+  const savedQuery = useQuery({
+    queryKey: ["benchmark", "saved"],
+    queryFn: fetchSavedPlaces,
+    // Keep the readiness cards live while the background worker catches up.
+    // Once every place is ready, polling stops on its own.
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      return data?.some((place) => !isSavedPlaceBenchmarkReady(place)) ? 15_000 : false;
+    },
+  });
   const saved = savedQuery.data ?? [];
   const benchReadyCount = saved.filter(isSavedPlaceBenchmarkReady).length;
+  const pendingCount = saved.length - benchReadyCount;
+  const failedCount = saved.filter((place) => savedPlaceStage(place) === "failed").length;
+  const workingCount = Math.max(0, pendingCount - failedCount);
 
   // Search is explicit (button/Enter), never search-as-you-type. The ref guards
   // against a second submit while one is in flight — the disabled button covers
@@ -299,7 +312,9 @@ export default function BenchmarkPage() {
         {saved.length > 0 ? (
           <div className="mb-3 flex flex-wrap items-center gap-2 text-[11px] text-[#3B2D5E]">
             <span className="font-semibold text-[#14101F]">
-              {benchReadyCount}/{saved.length} ready for benchmarking
+              {b.benchmarkReadyCount
+                .replace("{ready}", String(benchReadyCount))
+                .replace("{total}", String(saved.length))}
             </span>
             <div className="h-1.5 w-32 overflow-hidden rounded-full bg-[#E9E3F3]" aria-hidden="true">
               <div
@@ -307,6 +322,20 @@ export default function BenchmarkPage() {
                 style={{ width: `${saved.length > 0 ? (benchReadyCount / saved.length) * 100 : 0}%` }}
               />
             </div>
+            {workingCount > 0 ? (
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#EDE6F7] px-2 py-0.5 font-semibold text-[#3D1D6E]"
+                title={b.checkingProgress}
+              >
+                <span aria-hidden className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#3D1D6E]" />
+                {b.inProgress.replace("{count}", String(workingCount))}
+              </span>
+            ) : null}
+            {failedCount > 0 ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FDE8EC] px-2 py-0.5 font-semibold text-[#B3123A]">
+                {b.needsRetry.replace("{count}", String(failedCount))}
+              </span>
+            ) : null}
           </div>
         ) : null}
         {actionError ? (
@@ -344,16 +373,52 @@ export default function BenchmarkPage() {
               const detailsReady = isSavedPlaceReady(place);
               const benchReady = isSavedPlaceBenchmarkReady(place);
               const fetching = busyId === place.place_id;
+              const stage = savedPlaceStage(place);
               const name = place.label || place.name || b.savedBusiness;
               // Two-letter monogram keeps the avatar legible even for long business names.
               const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]).join("").toUpperCase() || "?";
               const reviewCount = place.review_count != null ? place.review_count.toLocaleString("en-US") : "—";
-              const statusClass = benchReady
-                ? "bg-[#E6F4EA] text-[#1B7A43]"
-                : fetching
-                  ? "bg-[#EDE6F7] text-[#3D1D6E]"
-                  : "bg-[#F4F2F7] text-[#7C7392]";
-              const statusDot = benchReady ? "bg-[#2E9E5B]" : fetching ? "bg-[#3D1D6E]" : "bg-[#9C94AE]";
+              const isWorking = fetching || stage === "details" || stage === "sentiment";
+              const statusLabel = fetching
+                ? b.syncing
+                : stage === "ready"
+                  ? b.readyForBenchmarking
+                  : stage === "failed"
+                    ? b.syncFailed
+                    : stage === "details"
+                      ? b.fetchingDetails
+                      : stage === "sentiment"
+                        ? b.computingSentiment
+                        : b.notReadyForBenchmarking;
+              const statusClass = fetching
+                ? "bg-[#EDE6F7] text-[#3D1D6E]"
+                : stage === "ready"
+                  ? "bg-[#E6F4EA] text-[#1B7A43]"
+                  : stage === "failed"
+                    ? "bg-[#FDE8EC] text-[#B3123A]"
+                    : stage === "details" || stage === "sentiment"
+                      ? "bg-[#EDE6F7] text-[#3D1D6E]"
+                      : "bg-[#F4F2F7] text-[#7C7392]";
+              const statusDot = fetching
+                ? "bg-[#3D1D6E]"
+                : stage === "ready"
+                  ? "bg-[#2E9E5B]"
+                  : stage === "failed"
+                    ? "bg-[#B3123A]"
+                    : stage === "details" || stage === "sentiment"
+                      ? "bg-[#3D1D6E]"
+                      : "bg-[#9C94AE]";
+              const stageStep = stage === "ready" ? 3 : stage === "sentiment" ? 3 : stage === "details" ? 1 : 0;
+              const stageSegments: Array<"done" | "active" | "empty"> = stage === "ready"
+                ? ["done", "done", "done"]
+                : stage === "sentiment"
+                  ? ["done", "done", "active"]
+                  : stage === "details"
+                    ? ["active", "empty", "empty"]
+                    : ["empty", "empty", "empty"];
+              const updatedAt = place.updated_at
+                ? new Date(place.updated_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+                : null;
               return (
               <article key={place.id} className="relative flex h-full flex-col rounded-[8px] border border-[var(--ui-line)] bg-white p-4 shadow-[0_2px_6px_rgba(20,16,31,0.05)]">
                 <div className="flex items-start gap-3">
@@ -402,11 +467,40 @@ export default function BenchmarkPage() {
                       </span>
                       <span className="text-[10px] text-[#3B2D5E]">{reviewCount} {b.reviews}</span>
                     </div>
-                    <div className="mt-2">
-                      <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold ${statusClass}`}>
-                        <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${statusDot}`} />
-                        {benchReady ? b.readyForBenchmarking : fetching ? b.fetchingDetails : b.notReadyForBenchmarking}
+                    <div className="mt-2" aria-live="polite">
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold ${statusClass}`}
+                        title={stage === "failed" && place.last_scrape_error ? place.last_scrape_error : undefined}
+                      >
+                        <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${statusDot} ${isWorking ? "animate-pulse" : ""}`} />
+                        {statusLabel}
                       </span>
+                      {stage !== "failed" && stage !== "unknown" ? (
+                        <div className="mt-1.5 flex items-center gap-2">
+                          <div className="flex flex-1 gap-1" aria-hidden>
+                            {stageSegments.map((segment, index) => (
+                              <span
+                                key={index}
+                                className={`h-1 flex-1 rounded-full ${
+                                  segment === "done"
+                                    ? "bg-[#3D1D6E]"
+                                    : segment === "active"
+                                      ? "animate-pulse bg-[#3D1D6E]/55"
+                                      : "bg-[#E9E3F3]"
+                                }`}
+                              />
+                            ))}
+                          </div>
+                          <span className="shrink-0 text-[9px] font-semibold text-[#7C7392]">
+                            {b.stageProgress.replace("{current}", String(stageStep)).replace("{total}", "3")}
+                          </span>
+                        </div>
+                      ) : null}
+                      {updatedAt ? (
+                        <p className="mt-1 text-[9px] text-[#7C7392]">
+                          {b.lastUpdated.replace("{time}", updatedAt)}
+                        </p>
+                      ) : null}
                     </div>
                   </div>
                   <div className="relative shrink-0">
