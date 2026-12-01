@@ -3920,6 +3920,8 @@ const en = {
     benchSetCount: "{n} of {max} in your benchmark set",
     benchSetFull: "Benchmark set is full (5)",
     fetchDetails: "Fetch details",
+    sync: "Sync",
+    syncing: "Syncing…",
     removeFromBench: "Remove from bench",
     readyToCompare: "Ready to compare",
     readyForBenchmarking: "Ready for benchmarking",

@@ -115,9 +115,24 @@ async def upsert_place_monthly_summaries(
     ).scalars().all()
     existing = {row.month_start: row for row in existing_rows}
 
+    current_month, _ = month_bounds(moment.date())
     for month_start, data in buckets.items():
         _, month_end = month_bounds(month_start)
         row = existing.get(month_start)
+        total = data["review_count"]
+        # Preserve durable history: never downgrade an older month with a
+        # partial/capped recompute. Current month may grow.
+        if (
+            row is not None
+            and month_start < current_month
+            and row.review_count > 0
+            and (coverage_capped or total < row.review_count)
+        ):
+            row.coverage_capped = bool(row.coverage_capped or coverage_capped)
+            row.source_window_days = source_window_days or row.source_window_days
+            row.computed_at = moment
+            continue
+
         if row is None:
             row = BenchmarkPlaceMonthlySummary(
                 place_id=place.id,
@@ -127,7 +142,6 @@ async def upsert_place_monthly_summaries(
             )
             db.add(row)
         row.month_end = month_end
-        total = data["review_count"]
         row.review_count = total
         row.avg_rating = round(data["rating_sum"] / data["rating_n"], 2) if data["rating_n"] else None
         row.rating_counts = data["rating_counts"]

@@ -510,6 +510,14 @@ export default function BenchmarkPage() {
                     ) : null}
                     <button
                       type="button"
+                      onClick={() => void refresh(place)}
+                      disabled={fetching}
+                      className={`rounded-[8px] border border-[#3D1D6E]/25 bg-white px-3 py-1.5 text-[11px] font-bold text-[#3D1D6E] transition hover:bg-[#F4F2F7] active:translate-y-[2px] active:scale-[0.98] disabled:opacity-50 ${FOCUS}`}
+                    >
+                      {fetching ? b.syncing : b.sync}
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => void toggleBenchSet(place)}
                       disabled={fetching || (!place.in_bench_set && benchSetCount >= 5)}
                       title={!place.in_bench_set && benchSetCount >= 5 ? b.benchSetFull : undefined}

@@ -3926,6 +3926,8 @@ const ar: Dict = {
     benchSetCount: "{n} من {max} في مجموعة المقارنة",
     benchSetFull: "المجموعة ممتلئة (5)",
     fetchDetails: "جلب التفاصيل",
+    sync: "مزامنة",
+    syncing: "جارٍ المزامنة…",
     removeFromBench: "إزالة من المقارنة",
     readyToCompare: "جاهز للمقارنة",
     readyForBenchmarking: "جاهز للمقارنة المرجعية",
