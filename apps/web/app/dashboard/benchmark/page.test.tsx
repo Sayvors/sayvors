@@ -8,7 +8,6 @@ const api = vi.hoisted(() => ({
   saveBenchmarkPlace: vi.fn(),
   searchPlaces: vi.fn(),
   setBenchmarkHeatmap: vi.fn(),
-  setBenchmarkSet: vi.fn(),
 }));
 
 const query = vi.hoisted(() => ({
@@ -130,16 +129,6 @@ describe("benchmark mutation errors", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove from heatmap" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Heatmap blocked");
-  });
-
-  it("surfaces benchmark-set failures", async () => {
-    mockSaved([savedPlace()]);
-    api.setBenchmarkSet.mockRejectedValueOnce(new Error("Set blocked"));
-    render(<BenchmarkPage />);
-
-    fireEvent.click(screen.getByRole("button", { name: "In benchmark set" }));
-
-    expect(await screen.findByRole("alert")).toHaveTextContent("Set blocked");
   });
 
   it("surfaces remove failures", async () => {

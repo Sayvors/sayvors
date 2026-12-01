@@ -15,7 +15,6 @@ import {
   saveBenchmarkPlace,
   searchPlaces,
   setBenchmarkHeatmap,
-  setBenchmarkSet,
   type BenchmarkSearchResponse,
   type PlaceResult,
   type SavedPlace,
@@ -40,7 +39,6 @@ export default function BenchmarkPage() {
   const savedQuery = useQuery({ queryKey: ["benchmark", "saved"], queryFn: fetchSavedPlaces });
   const saved = savedQuery.data ?? [];
   const benchReadyCount = saved.filter(isSavedPlaceBenchmarkReady).length;
-  const benchSetCount = saved.filter((p) => p.in_bench_set).length;
 
   // Search is explicit (button/Enter), never search-as-you-type. The ref guards
   // against a second submit while one is in flight — the disabled button covers
@@ -125,22 +123,6 @@ export default function BenchmarkPage() {
       await setBenchmarkHeatmap(place.place_id, !place.in_heatmap);
       await queryClient.invalidateQueries({ queryKey: ["benchmark", "saved"] });
     } catch (error) {
-      reportActionError(error);
-      await resyncSavedPlaces();
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  async function toggleBenchSet(place: SavedPlace) {
-    setBusyId(place.place_id);
-    setActionError(null);
-    try {
-      await setBenchmarkSet(place.place_id, !place.in_bench_set);
-      await queryClient.invalidateQueries({ queryKey: ["benchmark", "saved"] });
-    } catch (error) {
-      // A rejected toggle (e.g. losing a cap race) re-syncs the counter from
-      // the server instead of failing silently.
       reportActionError(error);
       await resyncSavedPlaces();
     } finally {
@@ -313,9 +295,7 @@ export default function BenchmarkPage() {
         <h2 className="mb-1 text-[14px] font-bold text-[var(--ui-ink)]">
           {b.savedBusinesses.replace("{n}", String(saved.length))}
         </h2>
-        <p className="mb-1 text-[11px] text-[#3B2D5E]">
-          {b.benchSetCount.replace("{n}", String(benchSetCount)).replace("{max}", "5")}
-        </p>
+
         {saved.length > 0 ? (
           <div className="mb-3 flex flex-wrap items-center gap-2 text-[11px] text-[#3B2D5E]">
             <span className="font-semibold text-[#14101F]">
@@ -515,15 +495,6 @@ export default function BenchmarkPage() {
                       className={`rounded-[8px] border border-[#3D1D6E]/25 bg-white px-3 py-1.5 text-[11px] font-bold text-[#3D1D6E] transition hover:bg-[#F4F2F7] active:translate-y-[2px] active:scale-[0.98] disabled:opacity-50 ${FOCUS}`}
                     >
                       {fetching ? b.syncing : b.sync}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void toggleBenchSet(place)}
-                      disabled={fetching || (!place.in_bench_set && benchSetCount >= 5)}
-                      title={!place.in_bench_set && benchSetCount >= 5 ? b.benchSetFull : undefined}
-                      className={`rounded-[8px] border border-[#3D1D6E]/25 bg-white px-3 py-1.5 text-[11px] font-bold text-[#3D1D6E] transition hover:bg-[#F4F2F7] active:translate-y-[2px] active:scale-[0.98] disabled:opacity-50 ${FOCUS}`}
-                    >
-                      {place.in_bench_set ? b.benchSetIn : b.benchSetOut}
                     </button>
                   </div>
                 )}
