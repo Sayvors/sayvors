@@ -182,7 +182,18 @@ export function MetricChart({
             ))}
           </div>
 
-          <div className="relative" onMouseLeave={() => setHover(null)}>
+          <div className="relative pl-8" onMouseLeave={() => setHover(null)}>
+            <div className="pointer-events-none absolute left-0 top-0 h-40 w-7 text-[9px] font-medium text-[var(--ui-ink-2)]" aria-hidden>
+              {[1, 0.75, 0.5, 0.25, 0].map((f) => {
+                const top = `${((H - PAD - f * (H - PAD * 2)) / H) * 100}%`;
+                const v = f === 0 ? 0 : Math.round(max * f);
+                return (
+                  <span key={f} className="absolute right-0 -translate-y-1/2" style={{ top }}>
+                    {fmtNum(v, locale)}
+                  </span>
+                );
+              })}
+            </div>
             <svg
               viewBox={`0 0 ${W} ${H}`}
               preserveAspectRatio="none"
@@ -195,9 +206,10 @@ export function MetricChart({
                 setHover(Math.min(seriesPoints.length - 1, Math.max(0, Math.round(frac * (seriesPoints.length - 1)))));
               }}
             >
-              {[0.25, 0.5, 0.75].map((f) => (
-                <line key={f} x1="0" x2={W} y1={H * f} y2={H * f} className="stroke-[var(--ui-line)]" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-              ))}
+              {[0, 0.25, 0.5, 0.75, 1].map((f) => {
+                const y = H - PAD - f * (H - PAD * 2);
+                return <line key={f} x1="0" x2={W} y1={y} y2={y} className="stroke-[var(--ui-line)]" strokeWidth="1" vectorEffect="non-scaling-stroke" />;
+              })}
               {metric === "reviews" ? (
                 seriesPoints.map((point, index) => {
                   const slot = W / Math.max(1, seriesPoints.length);
@@ -268,8 +280,7 @@ export function MetricChart({
               )}
             </svg>
 
-            {/* max label */}
-            <span className="pointer-events-none absolute right-1 top-0 text-[9px] font-medium text-[var(--ui-ink-2)]">{fmtNum(max, locale)}</span>
+
 
             {/* tooltip */}
             {hoverInfo && (
