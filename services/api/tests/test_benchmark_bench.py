@@ -255,7 +255,8 @@ async def test_refresh_uses_boq_when_selected(client, db, monkeypatch):
     assert res.status_code == 201, res.text
 
     async def _fake_boq(place_id, **kwargs):
-        assert kwargs.get("days") is None
+        # The refresh route now passes the admin window (default 90), never None.
+        assert kwargs.get("days") == 90
         return {
             "place_id": place_id, "name": "G Cafe", "address": "Riyadh",
             "rating": 4.7, "review_count": 33, "types": [], "reviews": [],

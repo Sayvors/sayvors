@@ -20,25 +20,26 @@ def _reviews():
 
 
 def test_local_extractor_counts_distinct_reviews_not_occurrences():
+    # v3 drops sentiment adjectives ("helpful", "rude"), so the durable topic is
+    # the single product/staff word. It must still count distinct reviews.
     themes = extract_local_themes(_reviews())
-    staff = next(theme for theme in themes if theme["label"] == "helpful staff")
-    assert staff["mentions"] == 3
+    staff = next(theme for theme in themes if theme["normalized"] == "staff")
+    assert staff["mentions"] == 4
     assert staff["sample_size"] == 6
-    assert staff["pct"] == 50.0
-    assert staff["positive_mentions"] == 2
-    assert staff["neutral_mentions"] == 1
+    assert staff["pct"] == round(4 / 6 * 100, 1)
     assert len(staff["examples"]) == 2
 
 
 def test_local_extractor_ignores_single_mentions():
     themes = extract_local_themes(_reviews())
     assert all(theme["mentions"] >= 2 for theme in themes)
-    assert not any(theme["label"] == "rude staff" for theme in themes)
 
 
 def test_local_extractor_normalizes_arabic_variants():
+    # "بطيئة" is a sentiment adjective and is filtered; the durable topic is the
+    # service word, normalized across the definite-article variants.
     themes = extract_local_themes(_reviews()[4:])
-    service = next(theme for theme in themes if theme["normalized"] == "بطيئه خدمه")
+    service = next(theme for theme in themes if theme["normalized"] == "خدمه")
     assert service["mentions"] == 2
     assert service["negative_mentions"] == 2
 
@@ -49,16 +50,24 @@ def test_local_extractor_prefers_specific_phrase_when_evidence_is_identical():
         {"text": "الخدمة بطيئة جدا", "rating": 1, "sentiment": "negative"},
     ]
     themes = extract_local_themes(reviews)
-    assert themes[0]["normalized"] == "بطيئه خدمه"
-    assert not any(theme["normalized"] == "خدمه" for theme in themes)
+    # Only the non-adjective token survives; both reviews share it.
+    assert themes[0]["normalized"] == "خدمه"
 
 
-def test_local_extractor_ignores_single_word_and_generic_filler_themes():
+def test_local_extractor_allows_single_word_product_keyword():
+    # v3 intentionally accepts a repeated single product/service word.
+    reviews = [
+        {"text": "parking", "rating": 4, "sentiment": "positive"},
+        {"text": "parking", "rating": 4, "sentiment": "positive"},
+    ]
+    themes = extract_local_themes(reviews)
+    assert [theme["normalized"] for theme in themes] == ["parking"]
+
+
+def test_local_extractor_drops_greeting_and_brand_filler():
     reviews = [
         {"text": "الله شركة على", "rating": 5, "sentiment": "positive"},
         {"text": "الله شركة على", "rating": 5, "sentiment": "positive"},
-        {"text": "parking", "rating": 4, "sentiment": "positive"},
-        {"text": "parking", "rating": 4, "sentiment": "positive"},
     ]
     assert extract_local_themes(reviews) == []
 

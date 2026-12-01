@@ -1,4 +1,6 @@
 """Places client: field mapping, bounded results, generic errors."""
+from datetime import datetime, timezone
+
 import pytest
 
 from app.config import settings
@@ -85,13 +87,16 @@ async def test_search_failure_hides_response_body(monkeypatch, key):
 
 
 async def test_details_maps_reviews_and_photos(monkeypatch, key):
+    recent = datetime.now(timezone.utc).isoformat()
     client = _Client(_Response(payload={
         "id": "places/abc", "displayName": {"text": "Cafe"},
         "rating": 4.2, "userRatingCount": 50,
-        "reviews": [{"rating": 5, "text": {"text": "Great"}, "publishTime": "2026-01-01T00:00:00Z"}],
+        "reviews": [{"rating": 5, "text": {"text": "Great"}, "publishTime": recent}],
         "photos": [{"name": "places/abc/photos/p1", "widthPx": 800}],
     }))
     monkeypatch.setattr(places.httpx, "AsyncClient", lambda **kw: client)
+    monkeypatch.setattr(places, "_cache_get_json", lambda *a, **k: _async_none())
+    monkeypatch.setattr(places, "_cache_set_json", lambda *a, **k: _async_none())
     result = await places.get_place("places/abc")
     assert result["place_id"] == "abc"
     assert result["reviews"][0]["text"] == "Great"
@@ -99,10 +104,11 @@ async def test_details_maps_reviews_and_photos(monkeypatch, key):
 
 
 async def test_get_place_caps_reviews_limit(monkeypatch, key):
+    recent = datetime.now(timezone.utc).isoformat()
     client = _Client(_Response(payload={
         "id": "places/abc", "displayName": {"text": "Cafe"},
         "rating": 4.2, "userRatingCount": 50,
-        "reviews": [{"rating": i, "text": {"text": f"r{i}"}, "publishTime": "2026-01-01T00:00:00Z"} for i in range(20)],
+        "reviews": [{"rating": i, "text": {"text": f"r{i}"}, "publishTime": recent} for i in range(20)],
         "photos": [],
     }))
     monkeypatch.setattr(places.httpx, "AsyncClient", lambda **kw: client)
