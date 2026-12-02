@@ -414,6 +414,7 @@ export interface AdminTenant {
   last_name: string | null;
   email_verified: boolean;
   created_at: string | null;
+  last_active_at: string | null;
   has_connection: boolean;
   listing_name: string | null;
   last_synced_at: string | null;

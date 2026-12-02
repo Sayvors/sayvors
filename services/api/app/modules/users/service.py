@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -30,4 +32,6 @@ async def authenticate_user(body: LoginRequest, db: AsyncSession) -> str:
     user = result.scalar_one_or_none()
     if not user or not verify_password(body.password, user.password_hash):
         raise ValueError("Invalid email or password")
+    user.last_active_at = datetime.now(timezone.utc)
+    await db.commit()
     return create_access_token(user.id, user.token_version or 0)

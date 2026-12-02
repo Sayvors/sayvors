@@ -214,6 +214,7 @@ async def login(body: LoginRequest, db: AsyncSession, user_agent: str, ip: str) 
 
     user.failed_login_attempts = 0
     user.locked_until = None
+    user.last_active_at = datetime.now(timezone.utc)
 
     access_token = create_access_token(user.id, user.token_version or 0)
     refresh_raw = create_refresh_token(user.id)
@@ -279,6 +280,7 @@ async def _issue_session(user: User, db: AsyncSession, event: str,
         from ..users.account_deletion import cancel_pending
 
         await cancel_pending(db, user.id, commit=False)
+    user.last_active_at = datetime.now(timezone.utc)
     await db.commit()
 
     try:
@@ -524,6 +526,11 @@ async def refresh_tokens(
         await db.commit()
         raise ValueError(suspended)
 
+    # Keep "last active" fresh on token refresh (throttled to avoid a write on
+    # every refresh tick).
+    now = datetime.now(timezone.utc)
+    if user_row.last_active_at is None or (now - user_row.last_active_at).total_seconds() > 300:
+        user_row.last_active_at = now
     # ── Device (user-agent) check ───────────────────────
     # The token is bound to the device that received it. We compare the
     # user-agent stored on the row directly (IPs drift legitimately on mobile
@@ -844,6 +851,7 @@ async def verify_signup_otp(
         raise ValueError(INVALID_OTP_MESSAGE)
     just_verified = True
     user.email_verified = True
+    user.last_active_at = datetime.now(timezone.utc)
     await log_email_verified(user.id, user.email)
 
     access_token = create_access_token(user.id, user.token_version or 0)

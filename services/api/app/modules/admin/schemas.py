@@ -26,6 +26,7 @@ class AdminTenant(BaseModel):
     last_name: str | None = None
     email_verified: bool = False
     created_at: str | None = None
+    last_active_at: str | None = None
     has_connection: bool = False
     listing_name: str | None = None
     last_synced_at: str | None = None
