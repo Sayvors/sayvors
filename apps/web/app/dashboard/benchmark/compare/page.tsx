@@ -24,7 +24,7 @@ import LifetimeHero from "@/components/benchmark/LifetimeHero";
 import PeriodTable from "@/components/benchmark/PeriodTable";
 import StarDistributionBars from "@/components/benchmark/StarDistributionBars";
 import TrendChart from "@/components/benchmark/TrendChart";
-import CustomerVoice from "@/components/benchmark/CustomerVoice";
+
 import SentimentMixChart from "@/components/benchmark/SentimentMixChart";
 import AiSummaryCard from "@/components/benchmark/AiSummaryCard";
 import {
@@ -323,18 +323,10 @@ export default function ComparePage() {
             history={historyQuery.data?.subjects ?? []}
             title={b.trendTitle}
             mainKey={selection.main}
+            windowLabel={windowLabel}
             loading={historyQuery.isPending}
             error={historyQuery.error}
             onRetry={() => void historyQuery.refetch()}
-          />
-
-          <CustomerVoice
-            key={keys.join("|")}
-            subjects={reviewSubjects}
-            windowLabel={windowLabel}
-            reviewsLoading={reviewsQuery.isPending}
-            reviewsError={reviewsQuery.error}
-            onRetryReviews={() => void reviewsQuery.refetch()}
           />
 
           {methodNotes.length > 0 ? (

@@ -44,14 +44,15 @@ describe("benchmark trend data", () => {
 });
 
 describe("TrendChart", () => {
-  it("renders rating and cumulative review growth panels", () => {
+  it("renders the review growth panel without the average rating chart", () => {
     const { container } = render(
-      <TrendChart history={history} title="Where is it heading?" mainKey="own:mine" />,
+      <TrendChart history={history} title="Where is it heading?" mainKey="own:mine" windowLabel="Last 90 days" />,
     );
 
     expect(screen.getByRole("heading", { name: "Where is it heading?" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Average rating" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Average rating" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Review growth" })).toBeInTheDocument();
+    expect(screen.getAllByText("Last 90 days").length).toBeGreaterThan(0);
     expect(
       container.querySelector('polyline[data-chart="reviews"][data-own="true"]'),
     ).toBeInTheDocument();
@@ -62,16 +63,16 @@ describe("TrendChart", () => {
       <TrendChart history={history} title="Where is it heading?" mainKey="own:mine" />,
     );
 
-    const ownLine = container.querySelector('polyline[data-chart="rating"][data-own="true"]');
+    const ownLine = container.querySelector('polyline[data-chart="reviews"][data-own="true"]');
     expect(ownLine).toHaveAttribute("stroke-width", "3");
     expect(ownLine).toHaveAttribute("data-label", "Your Branch");
   });
 
-  it("shows period deltas in the accessible summary", () => {
+  it("shows review growth deltas in the accessible summary", () => {
     render(<TrendChart history={history} title="Where is it heading?" mainKey="own:mine" />);
 
     expect(screen.getByText(/Your Branch added 8 reviews/i)).toBeInTheDocument();
-    expect(screen.getByText(/Your Branch rating changed by \+0.30/i)).toBeInTheDocument();
+    expect(screen.queryByText(/rating changed by/i)).not.toBeInTheDocument();
   });
 
   it("renders an explicit insufficient-history state", () => {
