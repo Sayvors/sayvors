@@ -22,6 +22,8 @@ import ComparePicker, {
 } from "@/components/benchmark/ComparePicker";
 import LifetimeHero from "@/components/benchmark/LifetimeHero";
 import PeriodTable from "@/components/benchmark/PeriodTable";
+import StarDistributionBars from "@/components/benchmark/StarDistributionBars";
+import ReviewMomentum from "@/components/benchmark/ReviewMomentum";
 import TrendChart from "@/components/benchmark/TrendChart";
 import CustomerVoice from "@/components/benchmark/CustomerVoice";
 import SentimentMixChart from "@/components/benchmark/SentimentMixChart";
@@ -298,6 +300,16 @@ export default function ComparePage() {
           <LifetimeHero subjects={subjects} mainKey={selection.main} />
 
           <PeriodTable
+            subjects={subjects}
+            reviews={reviewSubjects}
+            mainKey={selection.main}
+            windowLabel={windowLabel}
+            reviewsLoading={reviewsQuery.isPending}
+          />
+
+          <StarDistributionBars subjects={subjects} mainKey={selection.main} />
+
+          <ReviewMomentum
             subjects={subjects}
             reviews={reviewSubjects}
             mainKey={selection.main}
