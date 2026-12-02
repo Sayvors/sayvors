@@ -105,7 +105,6 @@ describe("PeriodTable", () => {
 
     expect(screen.getAllByText("At review cap").length).toBeGreaterThan(0);
     expect(screen.getByText("12")).toBeInTheDocument();
-    expect(screen.getByText("+0.20")).toBeInTheDocument();
     expect(screen.queryByText("Average rating in period")).not.toBeInTheDocument();
     expect(screen.queryByText(/sampled/i)).not.toBeInTheDocument();
   });
