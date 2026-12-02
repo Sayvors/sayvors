@@ -167,10 +167,7 @@ export default function HeatmapGrid() {
       )}
 
       {mode === "map" ? (
-        <BenchmarkMap
-          places={pinned}
-          apiKey={process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? ""}
-        />
+        <BenchmarkMap places={pinned} />
       ) : (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-5">
           {slots.map((slot, i) => {
