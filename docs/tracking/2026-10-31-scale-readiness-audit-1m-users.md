@@ -1,5 +1,9 @@
 # Sayvors — 1M-User Scale Readiness Audit
 
+> **📸 HISTORICAL SNAPSHOT (audit dated 2026-10-31).** Point-in-time evidence only.
+> Many findings here were later fixed; for current status see `readiness-report.html`.
+> **As of doc refresh:** 2026-12-02 · **Commit:** `64cfb680`.
+
 **Date:** 2026-10-31
 **Scope:** Security, performance/scalability, API surface, infrastructure/ops — evaluated against a 1,000,000+ user target.
 **Baseline:** Re-verifies every open finding from `security-audits/00-audit-scope-and-architecture.md` (2026-09-13) and the 2026-09-21 remediation plan against current code on `development`, plus new passes over performance, API design, and infrastructure.

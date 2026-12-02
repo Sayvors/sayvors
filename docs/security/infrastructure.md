@@ -1,5 +1,15 @@
 # Infrastructure Security
 
+> **Scope note (2026-12-02, commit `64cfb680`).** The diagrams and examples below describe
+> a **reference/target AWS + Kubernetes architecture**, not the current deployment. The
+> recorded production topology today is **one EC2 host** (API + worker + Redis + Kafka +
+> Caddy) with **PostgreSQL on AWS RDS** and both **Next.js frontends on Vercel**; there is
+> no Kubernetes, ALB, or multi-AZ yet. Cloud portability (AWS → GCP) and the move to
+> managed/high-availability services are tracked as open infra work in
+> `readiness-report.html` and `PRODUCTION-CHECKLIST.md` (§9). Treat the AWS/K8s specifics
+> here as the intended hardening target, and confirm current state before relying on any
+> resource/endpoint below.
+
 ## Network Architecture
 
 ```

@@ -222,9 +222,9 @@
 </div>
 
 <section id="current-status">
-  <div class="eyebrow">Current status — 2026-11-25 · remediation through 2883c796</div>
+  <div class="eyebrow">Current status — doc reconciled 2026-12-02 · code at <code>64cfb680</code> (development) · original remediation through <code>2883c796</code></div>
   <h2>What is done, what is pending, and what needs infrastructure</h2>
-  <p class="note">This is the authoritative view. The dated audit entries below are evidence and history; many still carry their original "planned, not started" label even where the work later shipped. The last full backend run was 2,945 passed / 4 skipped on the prior benchmark tree; today's changes were verified with scoped suites only, listed in the 2026-11-25 pass note.</p>
+  <p class="note">This is the authoritative view. The dated audit entries below are evidence and history; many still carry their original "planned, not started" label even where the work later shipped. The last recorded full backend run was 2,945 passed / 4 skipped on the prior benchmark tree (2026-11-24); later changes were verified with scoped suites only, listed in the dated pass notes. This banner was reconciled to commit <code>64cfb680</code> on 2026-12-02 without re-running the full suite.</p>
 
   <h3><span class="chip ok">DONE — code</span></h3>
   <div class="scroll"><table>
@@ -315,6 +315,7 @@
     <tr><td>Benchmark staging verification</td><td><span class="chip warn">Blocked</span></td><td>Requires an authorized deployment of the unpushed remediation commits and an authenticated desktop/mobile walkthrough.</td><td>access needed</td></tr>
     <tr><td>AI Visibility staging + live provider verification</td><td><span class="chip warn">Blocked</span></td><td>Mocked browser checks and unit/integration gates pass locally. Authenticated staging and a real configured search/LLM provider run still require deployment access and credentials.</td><td>access + provider keys</td></tr>
     <tr><td>RAG P1 / P3</td><td><span class="chip warn">Blocked</span></td><td>P1 (task_type, chunking, query context, attribution) needs a real databank and re-index. P3 context cuts need measurement before touching prompt content.</td><td>data + evaluation</td></tr>
+    <tr><td>Nov 8 audit — cross-tenant job hijack via <code>POST /jobs</code> (P0)</td><td><span class="chip ok">Resolved 2026-12-02</span></td><td><code>jobs/router.py</code> requires <code>settings.manage</code>, scopes to <code>ctx.tenant_id</code>, rejects internal/no-handler job types, and accepts only server-controlled fields; every handler is tenant-scoped (<code>ReviewRequest/IngestJob/TTSJob/STTJob.user_id == job.tenant_id</code>, etc.). Verified at <code>64cfb680</code>.</td><td class="chip ok">—</td></tr>
   </table></div>
 
   <h3><span class="chip crit">PENDING — infrastructure / deploy decisions</span></h3>

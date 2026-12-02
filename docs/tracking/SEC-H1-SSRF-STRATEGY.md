@@ -1,5 +1,11 @@
 # SEC-H1 — SSRF in Media Publishing (Strategy + Constraints)
 
+> **✅ RESOLVED.** `_assert_media_fetchable` now routes through `assert_public_http_url` +
+> `fetch_pinned_status` (DNS pinning, per-hop redirect re-validation) and no longer echoes
+> upstream status codes. Marked Fixed in `readiness-report.html` (commit `cda3963`).
+> **As of:** 2026-12-02 · **Commit:** `64cfb680`. See `docs/security/ssrf-guard.md` for
+> the durable implementation description.
+
 ## The vulnerability
 
 `_assert_media_fetchable()` in `services/api/app/modules/channels/meta/router.py:1507`

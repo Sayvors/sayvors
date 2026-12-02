@@ -1,5 +1,12 @@
 # Sayvors — Production-Later Items
 
+> **Status note (2026-12-02, commit `64cfb680`).** The `t3.small` / 2 GB framing below is
+> **historical** — the recorded host is now an 8 GiB EC2 (`m7i-flex.large`) and several
+> “can do now” items (producer hardening, manual offset commit, outbox SKIP LOCKED, CI test
+> gating, SEC-H1) have since shipped. For what is **actually still open**, use
+> `readiness-report.html` (OPS-1, OPS-4/INS-5, LAUNCH-S8/S9, CVE-3/4, Phase 4 load/chaos)
+> and `PRODUCTION-CHECKLIST.md`. Treat the tables here as background, not a live to-do list.
+
 Items **deferred for later** because they need a production VM (not your laptop, not a t3.small EC2).
 
 **Rule:** None of these can be meaningfully tested or run on a single 2GB box running API + worker + Redis + Kafka together. Do them when you provision the production VM.

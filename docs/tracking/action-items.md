@@ -1,5 +1,15 @@
 # Sayvors — Master Action Items
 
+> **⚠️ SUPERSEDED (2026-12-02).** This file is a **historical snapshot** and is no longer
+> the master list. It predates a large amount of shipped work and **contradicts the
+> authoritative status** in `readiness-report.html` (e.g. it still shows C-1…C-7 as
+> `🔴 Critical`, many H/M items as pending, the DLQ/job-migration items as “Not built”,
+> and `t3.small` infra assumptions — all of which have since changed).
+>
+> **Do not use this file to decide what to work on.** Use `readiness-report.html`
+> (Current status / Blockers / Stats) and `docs/security/` for current state. The tables
+> below are retained only as a record of the original 2026-10/11 triage.
+
 Single consolidated list of every finding, fix, feature, and flag across the project.
 Status values: `✅ Done`, `🚧 In Progress`, `⏸️ Pending`, `⏭️ For Later`, `🔴 Critical`, `🟠 High`, `🟡 Medium`, `🟢 Low`.
 

@@ -1,5 +1,11 @@
 # System Architecture Overview
 
+> **Status note (2026-12-02, commit `64cfb680`).** Current-state overview. Stack and
+> topology below were reconciled against `services/api/pyproject.toml`,
+> `apps/*/package.json`, and `docker-compose.prod.yml`. Authoritative readiness/status:
+> `readiness-report.html`. Deployment reality: API + worker + Redis + Kafka + Caddy on one
+> EC2 host, PostgreSQL on AWS RDS, both Next.js frontends on Vercel.
+
 ## High-Level Components
 
 ```
@@ -50,12 +56,13 @@
 
 | Service | Responsibility | Technology |
 |---------|---------------|------------|
-| **API** | Core business logic, REST API, auth | FastAPI, Python 3.12 |
-| **Web App** | Customer dashboard | Next.js 14, React 18, TypeScript |
-| **Admin App** | Internal tooling | Next.js 14 (planned) |
-| **PostgreSQL** | Persistent storage | PostgreSQL 16, asyncpg |
-| **Redis** | Caching, sessions, rate limiting | Redis 7 |
-| **Kafka** | Event streaming, async processing | Apache Kafka 3.x |
+| **API** | Core business logic, REST API, auth | FastAPI, Python ≥3.11 |
+| **Worker** | Background loops + job lanes (`python -m app.workers`) | Python ≥3.11 (same image as API) |
+| **Web App** | Customer dashboard | Next.js 16, React 19, TypeScript |
+| **Admin App** | Internal operator console | Next.js 16, React 19, TypeScript (built) |
+| **PostgreSQL** | Persistent storage | PostgreSQL on AWS RDS, asyncpg |
+| **Redis** | Rate limits, sessions, JWT blacklist, OTPs, pub/sub | Redis 7 |
+| **Kafka** | Event streaming, async dispatch | Apache Kafka 3.8 |
 
 ## Data Flow
 
@@ -167,19 +174,24 @@ Login → JWT (12h) + Refresh Cookie (12h) + CSRF Cookie
 
 ## Multi-Tenancy (Current State)
 
-**Single-tenant per user.** No organizations/teams yet.
-- All resources scoped to `user_id`
-- Demo mode overrides for analytics display only
+**Multi-tenant with per-tenant RBAC.** Every request resolves a `TenantContext` from the
+DB and enforces role/channel permissions (`require_perm`, `team/context.py`); suspension is
+enforced in `get_current_user`. Resources are scoped to the tenant (`user_id`/`tenant_id`),
+with channel-level roles and a separate admin/operator surface. Demo mode overrides affect
+analytics display only. See `docs/security/authorization.md`.
 
 ## Scaling Characteristics
 
-| Component | Current | Bottleneck |
-|-----------|---------|------------|
-| API | Single replica (dev) | CPU on LLM calls |
-| PostgreSQL | Single primary | Connections (pool: 10+10) |
-| Redis | Single instance | Memory |
-| Kafka | Single broker | Partition count |
-| Workers | In-process (lifespan) | No horizontal scaling |
+| Component | Current | Bottleneck / note |
+|-----------|---------|-------------------|
+| API | 1+ replicas; `RUN_BACKGROUND_WORKERS=false` on API, dedicated worker for loops | CPU on LLM calls |
+| PostgreSQL | Primary on RDS; reader engine present (`get_db_read`) | Connections; replica wiring is infra-gated |
+| Redis | Single 7.x instance (auth infra, fail-closed) | Memory; HA/AOF is open infra |
+| Kafka | Single broker, RF=1 | Partition count; HA is open infra |
+| Workers | Split process; lanes claim with `FOR UPDATE SKIP LOCKED` | Per-process lane concurrency; scales with replicas |
+
+> Infra ceilings (single host, single broker, Redis sizing/HA, no rehearsed DR) are the
+> open items in `readiness-report.html` — not code gaps.
 
 ## Observability (Current)
 

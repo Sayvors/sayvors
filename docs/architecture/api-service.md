@@ -1,5 +1,12 @@
 # API Service (FastAPI) Internals
 
+> **Status note (2026-12-02, commit `64cfb680`).** The maintained settings reference is
+> `docs/api/configuration.md` (authoritative over the illustrative snippet below). The
+> module tree and lifespan summary are a high-level guide and drift from the current code
+> (job lanes, billing/entitlements, assistant/reply_context, media, ai_visibility, etc.);
+> confirm against `services/api/app/` before relying on a path. Current status:
+> `readiness-report.html`.
+
 ## Application Structure
 
 ```

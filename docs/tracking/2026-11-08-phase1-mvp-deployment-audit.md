@@ -1,5 +1,13 @@
 # 2026-11-08 — Phase 1 MVP Deployment Audit (WhatsApp + Google)
 
+> **📸 HISTORICAL SNAPSHOT (audit dated 2026-11-08).** Point-in-time evidence only.
+> **Update (2026-12-02, commit `64cfb680`):** the §1.1 P0 *cross-tenant job hijack via
+> `POST /jobs`* is **resolved** — `services/api/app/modules/jobs/router.py` now requires
+> `settings.manage`, scopes to `ctx.tenant_id`, rejects internal/no-handler job types, and
+> accepts only server-controlled fields; every handler is tenant-scoped
+> (`ReviewRequest/IngestJob/TTSJob/STTJob.user_id == job.tenant_id`, etc.). For all other
+> current status see `readiness-report.html`.
+
 Full-stack pre-launch inspection for the Phase 1 MVP (WhatsApp + Google Business Profile channels), framed for 1M-user readiness and a **managed-cloud (GCP/AWS) deployment target**.
 
 **Method.** Three parallel deep-audit passes over the current tree (HEAD `7d9c589c` era, including the Nov 7–8 code: email outbox + redesign, admin tenant suspension/export/purge, Meta delivery reconciliation, Google location wizard, credits/pricing, quota-stop for AI replies), covering: API core (auth/OTP/passwords/sessions/tenancy/config/DB), integrations (WhatsApp/Google/LLM/email), and jobs + frontends + infra. Every contested or headline claim was re-verified against the code in this tree, and results are reconciled against the prior ledger (`readiness-report.html`, last pass 2026-11-03). Line references are to the tree at audit time.

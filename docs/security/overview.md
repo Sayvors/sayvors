@@ -1,5 +1,13 @@
 # Security Overview
 
+> **Verification status (2026-12-02, commit `64cfb680`).** This page is the high-level
+> security posture. Some controls below are marked 🔄 *planned* (e.g. MFA, passkeys,
+> fine-grained RBAC, DB encryption at rest, image signing, SIEM) — those markers are
+> **aspirational and may be stale**; the implemented control set is larger than the 🔄 rows
+> suggest (see the per-topic docs in `docs/security/` and the authoritative status in
+> `readiness-report.html`). Where this page and a topic doc disagree, the topic doc and the
+> readiness report win. Reconcile any “planned” row against code before relying on it.
+
 ## Security Principles
 
 ### Defense in Depth

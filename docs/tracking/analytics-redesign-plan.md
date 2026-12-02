@@ -1,5 +1,11 @@
 # Analytics redesign plan — Overview, Insights, Growth, Benchmark
 
+> **📸 HISTORICAL PLAN (dated 2026-10-28).** A large portion of this plan has since
+> shipped (see the Analytics/Benchmark entries in `readiness-report.html`, including the
+> chart redesign, monthly summaries, review window, and Growth attribution fixes). Kept as
+> the design record; confirm current state in the readiness report before acting.
+> **As of doc refresh:** 2026-12-02 · **Commit:** `64cfb680`.
+
 **Date:** 2026-10-28
 **Basis:** 46-source voice-of-customer review (27 Reddit threads, 5 G2/Capterra
 review pages, 6 Local Search Forum threads, 3 vendor docs, 5 surveys). Full

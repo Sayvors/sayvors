@@ -1,5 +1,10 @@
 # Sayvors — Phase 1 Launch Readiness Audit (WhatsApp + GBP)
 
+> **📸 HISTORICAL SNAPSHOT (audit dated 2026-11-01).** Point-in-time evidence only.
+> Several findings here were later fixed (e.g. LAUNCH-B1/B2/B3/B5, S4, S7). For current
+> status see `readiness-report.html`; open infra items (LAUNCH-S8/S9) remain tracked there.
+> **As of doc refresh:** 2026-12-02 · **Commit:** `64cfb680`.
+
 **Date:** 2026-11-01
 **Baseline commit:** `3f57276` on `development` (WA-4/WA-5 message actions committed; tree clean at audit time).
 **Scope:** full stack — services/api, apps/web, apps/admin, infra/compose/CI — against a 1M-user target with Phase 1 = WhatsApp + Google Business Profile launching first.

@@ -1,5 +1,11 @@
 # SEC-M2 — Encryption at Rest (Message Content, Contact Phones, Webhook Secrets)
 
+> **✅ RESOLVED.** Message content, contact phones, and webhook secrets are
+> Fernet-encrypted at rest, with a graceful decrypt fallback for legacy plaintext rows.
+> Marked Fixed in `readiness-report.html` (commit `e5d61fb`). **As of:** 2026-12-02 ·
+> **Commit:** `64cfb680`. See `docs/security/data-protection.md` for the durable
+> implementation description.
+
 ## Overview
 
 Encrypt sensitive data at rest using Fernet (AES-128 in CBC mode with HMAC). Key sources:
