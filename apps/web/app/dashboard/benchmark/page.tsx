@@ -9,12 +9,13 @@ import OwnLocations from "@/components/benchmark/OwnLocations";
 import {
   deleteBenchmarkPlace,
   fetchSavedPlaces,
+  isSavedPlaceBenchmarkReady,
   isSavedPlaceReady,
   refreshBenchmarkPlace,
   saveBenchmarkPlace,
+  savedPlaceStage,
   searchPlaces,
   setBenchmarkHeatmap,
-  setBenchmarkSet,
   type BenchmarkSearchResponse,
   type PlaceResult,
   type SavedPlace,
@@ -33,12 +34,25 @@ export default function BenchmarkPage() {
   // Showing "No businesses found" for a timeout hides the real problem.
   const [searchError, setSearchError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [savingIds, setSavingIds] = useState<string[]>([]);
   const [menuId, setMenuId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const savedQuery = useQuery({ queryKey: ["benchmark", "saved"], queryFn: fetchSavedPlaces });
+  const savedQuery = useQuery({
+    queryKey: ["benchmark", "saved"],
+    queryFn: fetchSavedPlaces,
+    // Keep the readiness cards live while the background worker catches up.
+    // Once every place is ready, polling stops on its own.
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      return data?.some((place) => !isSavedPlaceBenchmarkReady(place)) ? 15_000 : false;
+    },
+  });
   const saved = savedQuery.data ?? [];
-  const benchSetCount = saved.filter((p) => p.in_bench_set).length;
+  const benchReadyCount = saved.filter(isSavedPlaceBenchmarkReady).length;
+  const pendingCount = saved.length - benchReadyCount;
+  const failedCount = saved.filter((place) => savedPlaceStage(place) === "failed").length;
+  const workingCount = Math.max(0, pendingCount - failedCount);
 
   // Search is explicit (button/Enter), never search-as-you-type. The ref guards
   // against a second submit while one is in flight — the disabled button covers
@@ -83,8 +97,9 @@ export default function BenchmarkPage() {
   }, [query, b.searchFailed]);
 
   async function save(place: PlaceResult) {
-    setBusyId(place.place_id);
+    setSavingIds((ids) => (ids.includes(place.place_id) ? ids : [...ids, place.place_id]));
     setActionError(null);
+    let saved = false;
     try {
       await saveBenchmarkPlace({
         place_id: place.place_id,
@@ -98,21 +113,28 @@ export default function BenchmarkPage() {
         maps_url: place.maps_url,
         thumbnail: place.thumbnail,
       });
+      saved = true;
       await queryClient.invalidateQueries({ queryKey: ["benchmark", "saved"] });
       setSearchRes((prev) => prev ? {
         ...prev,
         nearby: prev.nearby.filter((p) => p.place_id !== place.place_id),
         other: prev.other.filter((p) => p.place_id !== place.place_id),
       } : prev);
-      // Fetch last-week details (cost-capped) so the card becomes ready to compare.
-      await refreshBenchmarkPlace(place.place_id);
-      await queryClient.invalidateQueries({ queryKey: ["benchmark", "saved"] });
     } catch (error) {
       // Keep the result visible so the tenant can retry; saved card may be not ready.
       reportActionError(error);
       await resyncSavedPlaces();
     } finally {
-      setBusyId(null);
+      setSavingIds((ids) => ids.filter((id) => id !== place.place_id));
+    }
+    if (saved) {
+      // Fetch details in the background so the save button is free for the next
+      // business immediately; the card shows its own readiness stage meanwhile.
+      void refreshBenchmarkPlace(place.place_id)
+        .catch((error) => reportActionError(error))
+        .finally(() => {
+          void resyncSavedPlaces();
+        });
     }
   }
 
@@ -123,22 +145,6 @@ export default function BenchmarkPage() {
       await setBenchmarkHeatmap(place.place_id, !place.in_heatmap);
       await queryClient.invalidateQueries({ queryKey: ["benchmark", "saved"] });
     } catch (error) {
-      reportActionError(error);
-      await resyncSavedPlaces();
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  async function toggleBenchSet(place: SavedPlace) {
-    setBusyId(place.place_id);
-    setActionError(null);
-    try {
-      await setBenchmarkSet(place.place_id, !place.in_bench_set);
-      await queryClient.invalidateQueries({ queryKey: ["benchmark", "saved"] });
-    } catch (error) {
-      // A rejected toggle (e.g. losing a cap race) re-syncs the counter from
-      // the server instead of failing silently.
       reportActionError(error);
       await resyncSavedPlaces();
     } finally {
@@ -283,13 +289,13 @@ export default function BenchmarkPage() {
                         <p className="truncate text-[11px] text-[#3B2D5E]">{place.address}</p>
                         <p className="mt-0.5 text-[10px] text-[#3B2D5E]/80">{place.rating != null ? `${place.rating.toFixed(1)}★` : "—"} · {place.review_count ?? "—"} {b.reviews}</p>
                       </div>
-                      {busyId === place.place_id ? (
+                      {savingIds.includes(place.place_id) ? (
                         <div className="w-32 shrink-0">
                           <p className="text-[10px] font-semibold text-[#3D1D6E]">{b.fetchingDetails}</p>
                           <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#E9E3F3]"><div className="h-full w-2/3 animate-pulse rounded-full bg-[#3D1D6E]" /></div>
                         </div>
                       ) : (
-                        <button type="button" onClick={() => void save(place)} disabled={!!busyId} className={`shrink-0 rounded-[8px] bg-[#3D1D6E] px-3 py-1.5 text-[11px] font-bold text-white disabled:opacity-50 ${FOCUS}`}>{b.save}</button>
+                        <button type="button" onClick={() => void save(place)} className={`shrink-0 rounded-[8px] bg-[#3D1D6E] px-3 py-1.5 text-[11px] font-bold text-white ${FOCUS}`}>{b.save}</button>
                       )}
                     </li>
                   ))}
@@ -311,9 +317,36 @@ export default function BenchmarkPage() {
         <h2 className="mb-1 text-[14px] font-bold text-[var(--ui-ink)]">
           {b.savedBusinesses.replace("{n}", String(saved.length))}
         </h2>
-        <p className="mb-3 text-[11px] text-[#3B2D5E]">
-          {b.benchSetCount.replace("{n}", String(benchSetCount)).replace("{max}", "5")}
-        </p>
+
+        {saved.length > 0 ? (
+          <div className="mb-3 flex flex-wrap items-center gap-2 text-[11px] text-[#3B2D5E]">
+            <span className="font-semibold text-[#14101F]">
+              {b.benchmarkReadyCount
+                .replace("{ready}", String(benchReadyCount))
+                .replace("{total}", String(saved.length))}
+            </span>
+            <div className="h-1.5 w-32 overflow-hidden rounded-full bg-[#E9E3F3]" aria-hidden="true">
+              <div
+                className="h-full rounded-full bg-[#3D1D6E] transition-[width]"
+                style={{ width: `${saved.length > 0 ? (benchReadyCount / saved.length) * 100 : 0}%` }}
+              />
+            </div>
+            {workingCount > 0 ? (
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#EDE6F7] px-2 py-0.5 font-semibold text-[#3D1D6E]"
+                title={b.checkingProgress}
+              >
+                <span aria-hidden className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#3D1D6E]" />
+                {b.inProgress.replace("{count}", String(workingCount))}
+              </span>
+            ) : null}
+            {failedCount > 0 ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FDE8EC] px-2 py-0.5 font-semibold text-[#B3123A]">
+                {b.needsRetry.replace("{count}", String(failedCount))}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
         {actionError ? (
           <div role="alert" className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-[#FF4F6E]/35 bg-white px-3 py-2">
             <p className="text-[12px] font-semibold text-[#B32442]">{actionError}</p>
@@ -346,18 +379,55 @@ export default function BenchmarkPage() {
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {saved.map((place) => {
-              const ready = isSavedPlaceReady(place);
+              const detailsReady = isSavedPlaceReady(place);
+              const benchReady = isSavedPlaceBenchmarkReady(place);
               const fetching = busyId === place.place_id;
+              const stage = savedPlaceStage(place);
               const name = place.label || place.name || b.savedBusiness;
               // Two-letter monogram keeps the avatar legible even for long business names.
               const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]).join("").toUpperCase() || "?";
               const reviewCount = place.review_count != null ? place.review_count.toLocaleString("en-US") : "—";
-              const statusClass = ready
-                ? "bg-[#E6F4EA] text-[#1B7A43]"
-                : fetching
-                  ? "bg-[#EDE6F7] text-[#3D1D6E]"
-                  : "bg-[#F4F2F7] text-[#7C7392]";
-              const statusDot = ready ? "bg-[#2E9E5B]" : fetching ? "bg-[#3D1D6E]" : "bg-[#9C94AE]";
+              const isWorking = fetching || stage === "details" || stage === "sentiment";
+              const statusLabel = fetching
+                ? b.syncing
+                : stage === "ready"
+                  ? b.readyForBenchmarking
+                  : stage === "failed"
+                    ? b.syncFailed
+                    : stage === "details"
+                      ? b.fetchingDetails
+                      : stage === "sentiment"
+                        ? b.computingSentiment
+                        : b.notReadyForBenchmarking;
+              const statusClass = fetching
+                ? "bg-[#EDE6F7] text-[#3D1D6E]"
+                : stage === "ready"
+                  ? "bg-[#E6F4EA] text-[#1B7A43]"
+                  : stage === "failed"
+                    ? "bg-[#FDE8EC] text-[#B3123A]"
+                    : stage === "details" || stage === "sentiment"
+                      ? "bg-[#EDE6F7] text-[#3D1D6E]"
+                      : "bg-[#F4F2F7] text-[#7C7392]";
+              const statusDot = fetching
+                ? "bg-[#3D1D6E]"
+                : stage === "ready"
+                  ? "bg-[#2E9E5B]"
+                  : stage === "failed"
+                    ? "bg-[#B3123A]"
+                    : stage === "details" || stage === "sentiment"
+                      ? "bg-[#3D1D6E]"
+                      : "bg-[#9C94AE]";
+              const stageStep = stage === "ready" ? 3 : stage === "sentiment" ? 3 : stage === "details" ? 1 : 0;
+              const stageSegments: Array<"done" | "active" | "empty"> = stage === "ready"
+                ? ["done", "done", "done"]
+                : stage === "sentiment"
+                  ? ["done", "done", "active"]
+                  : stage === "details"
+                    ? ["active", "empty", "empty"]
+                    : ["empty", "empty", "empty"];
+              const updatedAt = place.updated_at
+                ? new Date(place.updated_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+                : null;
               return (
               <article key={place.id} className="relative flex h-full flex-col rounded-[8px] border border-[var(--ui-line)] bg-white p-4 shadow-[0_2px_6px_rgba(20,16,31,0.05)]">
                 <div className="flex items-start gap-3">
@@ -387,7 +457,7 @@ export default function BenchmarkPage() {
                     </span>
                   </div>
                   <div className="min-w-0 flex-1">
-                    {ready ? (
+                    {benchReady ? (
                       <Link
                         href={`/dashboard/benchmark/compare?vs=${encodeURIComponent(`saved:${place.place_id}`)}`}
                         className={`block truncate text-[13px] font-bold text-[#14101F] transition hover:text-[#3D1D6E] active:translate-y-[2px] active:scale-[0.98] ${FOCUS}`}
@@ -406,11 +476,40 @@ export default function BenchmarkPage() {
                       </span>
                       <span className="text-[10px] text-[#3B2D5E]">{reviewCount} {b.reviews}</span>
                     </div>
-                    <div className="mt-2">
-                      <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold ${statusClass}`}>
-                        <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${statusDot}`} />
-                        {ready ? b.readyToCompare : fetching ? b.fetchingDetails : b.detailsNotReady}
+                    <div className="mt-2" aria-live="polite">
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold ${statusClass}`}
+                        title={stage === "failed" && place.last_scrape_error ? place.last_scrape_error : undefined}
+                      >
+                        <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${statusDot} ${isWorking ? "animate-pulse" : ""}`} />
+                        {statusLabel}
                       </span>
+                      {stage !== "failed" && stage !== "unknown" ? (
+                        <div className="mt-1.5 flex items-center gap-2">
+                          <div className="flex flex-1 gap-1" aria-hidden>
+                            {stageSegments.map((segment, index) => (
+                              <span
+                                key={index}
+                                className={`h-1 flex-1 rounded-full ${
+                                  segment === "done"
+                                    ? "bg-[#3D1D6E]"
+                                    : segment === "active"
+                                      ? "animate-pulse bg-[#3D1D6E]/55"
+                                      : "bg-[#E9E3F3]"
+                                }`}
+                              />
+                            ))}
+                          </div>
+                          <span className="shrink-0 text-[9px] font-semibold text-[#7C7392]">
+                            {b.stageProgress.replace("{current}", String(stageStep)).replace("{total}", "3")}
+                          </span>
+                        </div>
+                      ) : null}
+                      {updatedAt ? (
+                        <p className="mt-1 text-[9px] text-[#7C7392]">
+                          {b.lastUpdated.replace("{time}", updatedAt)}
+                        </p>
+                      ) : null}
                     </div>
                   </div>
                   <div className="relative shrink-0">
@@ -425,7 +524,7 @@ export default function BenchmarkPage() {
                     </button>
                     {menuId === place.id ? (
                       <div className="absolute right-0 top-full z-20 mt-1 w-44 rounded-[8px] border border-[var(--ui-line)] bg-white p-1 shadow-[0_2px_8px_rgba(20,16,31,0.10)]">
-                        {ready ? (
+                        {benchReady ? (
                           <Link
                             href={`/dashboard/benchmark/compare?vs=${encodeURIComponent(`saved:${place.place_id}`)}`}
                             onClick={() => setMenuId(null)}
@@ -434,7 +533,7 @@ export default function BenchmarkPage() {
                             {b.compareAction}
                           </Link>
                         ) : (
-                          <button type="button" disabled className="w-full rounded-[8px] px-2.5 py-2 text-left text-[11px] font-semibold text-[#7C7392]">{b.compareNotReady}</button>
+                          <button type="button" disabled className="w-full rounded-[8px] px-2.5 py-2 text-left text-[11px] font-semibold text-[#7C7392]">{b.notReadyForBenchmarking}</button>
                         )}
                         <button
                           type="button"
@@ -444,7 +543,7 @@ export default function BenchmarkPage() {
                         >
                           {place.in_heatmap ? b.removeFromHeatmap : b.addToHeatmap}
                         </button>
-                        {!ready && !fetching ? (
+                        {!detailsReady && !fetching ? (
                           <button
                             type="button"
                             onClick={() => { setMenuId(null); void refresh(place); }}
@@ -472,7 +571,7 @@ export default function BenchmarkPage() {
                   </div>
                 ) : (
                   <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-[var(--ui-line)] pt-3">
-                    {ready ? (
+                    {benchReady ? (
                       <Link
                         href={`/dashboard/benchmark/compare?main=${encodeURIComponent(`saved:${place.place_id}`)}`}
                         className={`rounded-[8px] bg-[#3D1D6E] px-3 py-1.5 text-[11px] font-bold text-white shadow-[0_1px_2px_rgba(61,29,110,0.25)] transition hover:bg-[#4A2A80] active:translate-y-[2px] active:scale-[0.98] ${FOCUS}`}
@@ -494,12 +593,11 @@ export default function BenchmarkPage() {
                     ) : null}
                     <button
                       type="button"
-                      onClick={() => void toggleBenchSet(place)}
-                      disabled={fetching || (!place.in_bench_set && benchSetCount >= 5)}
-                      title={!place.in_bench_set && benchSetCount >= 5 ? b.benchSetFull : undefined}
+                      onClick={() => void refresh(place)}
+                      disabled={fetching}
                       className={`rounded-[8px] border border-[#3D1D6E]/25 bg-white px-3 py-1.5 text-[11px] font-bold text-[#3D1D6E] transition hover:bg-[#F4F2F7] active:translate-y-[2px] active:scale-[0.98] disabled:opacity-50 ${FOCUS}`}
                     >
-                      {place.in_bench_set ? b.benchSetIn : b.benchSetOut}
+                      {fetching ? b.syncing : b.sync}
                     </button>
                   </div>
                 )}

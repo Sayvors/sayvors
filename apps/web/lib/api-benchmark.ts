@@ -55,8 +55,17 @@ export interface SavedPlace {
   fetched_at: string | null;
   /** Search metadata is enough to open a card before reviews finish loading. */
   details_ready?: boolean;
+  /** True when details and topic sentiment are ready for benchmarking. */
+  benchmark_ready?: boolean;
+  /** Number of window reviews already cached for this place. */
+  reviews_cached?: number;
+  /** True when the local classifier has written topic sentiment counts. */
+  topics_classified?: boolean;
+  /** Honest per-card stage: details → sentiment → ready, or failed. */
+  readiness_stage?: "ready" | "failed" | "details" | "sentiment" | "unknown";
   last_scrape_error: string | null;
   created_at: string | null;
+  updated_at?: string | null;
   maps_url?: string | null;
   /** Google place photo URL, used as the card avatar; falls back to initials. */
   thumbnail?: string | null;
@@ -73,6 +82,31 @@ export function isSavedPlaceReady(
   if (place.last_scrape_error) return false;
   if (typeof place.details_ready === "boolean") return place.details_ready;
   return Boolean(place.fetched_at);
+}
+
+/** Benchmarking requires details plus computed topic sentiment. */
+export function isSavedPlaceBenchmarkReady(
+  place: Pick<SavedPlace, "details_ready" | "fetched_at" | "last_scrape_error" | "benchmark_ready">,
+): boolean {
+  if (!isSavedPlaceReady(place)) return false;
+  if (typeof place.benchmark_ready === "boolean") return place.benchmark_ready;
+  return true;
+}
+
+export type BenchmarkReadinessStage = "ready" | "failed" | "details" | "sentiment" | "unknown";
+
+/** One honest stage for the saved-business card, with a fallback for older APIs. */
+export function savedPlaceStage(
+  place: Pick<
+    SavedPlace,
+    "details_ready" | "fetched_at" | "last_scrape_error" | "benchmark_ready" | "readiness_stage"
+  >,
+): BenchmarkReadinessStage {
+  if (place.last_scrape_error) return "failed";
+  if (isSavedPlaceBenchmarkReady(place)) return "ready";
+  if (place.readiness_stage) return place.readiness_stage;
+  if (!isSavedPlaceReady(place)) return "details";
+  return "sentiment";
 }
 
 export async function searchPlaces(query: string): Promise<BenchmarkSearchResponse> {
@@ -161,6 +195,7 @@ export interface ComparisonSubject {
   reason: string | null;
   name: string | null;
   address: string | null;
+  maps_url?: string | null;
   verified: boolean;
   data_source: "google_places" | "sayvors_analytics";
   metrics: {
@@ -178,12 +213,19 @@ export interface ComparisonSubject {
     star_share_base: number | null;
     impressions: number | null;
     calls: number | null;
-    /* Period-only facts; null when the range is "live". */
+    /* Window-only facts; the window comes from the admin config. */
     period_reviews: number | null;
-    period_avg_rating: number | null;
+    /** How the period count was derived: snapshot delta, stored rows or sample. */
+    period_reviews_basis?: "provider_delta" | "sampled" | "stored_rows" | null;
     rating_change: number | null;
     period_impressions: number | null;
     period_calls: number | null;
+    /** Review evidence actually scanned, capped at 250 per place. */
+    sample_size?: number | null;
+    sample_capped?: boolean;
+    /** @deprecated Never emitted by the window-based API; legacy components only. */
+    period_avg_rating?: number | null;
+    /** @deprecated Never emitted by the window-based API; legacy components only. */
     prev_period_reviews?: number | null;
     prev_period_avg_rating?: number | null;
     period_reviews_delta?: number | null;
@@ -214,27 +256,20 @@ export interface ComparisonSubject {
   tags: string[];
 }
 
-/** Period filter: live reads now; the others compute a window from history. */
-export type CompareRange = "live" | "30d" | "90d" | "365d";
-
-export const RANGE_DAYS: Record<CompareRange, number | null> = {
-  live: null,
-  "30d": 30,
-  "90d": 90,
-  "365d": 365,
-};
-
-/** Keep shared URLs valid while falling back safely for unsupported values. */
-export function normalizeCompareRange(value: string | null): CompareRange {
-  return value === "30d" || value === "90d" || value === "365d" ? value : "live";
+export function fetchComparison(subjects: string[]): Promise<ComparisonResponse> {
+  const q = subjects.map((s) => `subjects=${encodeURIComponent(s)}`).join("&");
+  return apiFetch(`/api/v1/benchmark/compare?${q}`);
 }
 
-export function fetchComparison(
-  subjects: string[],
-  range: CompareRange = "live"
-): Promise<{ range: CompareRange; days: number | null; subjects: ComparisonSubject[]; summary: CompareSummary | null; distribution: CompareDistribution; pressure?: PressureRow[] }> {
-  const q = subjects.map((s) => `subjects=${encodeURIComponent(s)}`).join("&");
-  return apiFetch(`/api/v1/benchmark/compare?${q}&range=${range}`);
+export interface ComparisonResponse {
+  /** Admin-owned window, resolved server-side; the UI never hardcodes 90. */
+  window_days: number;
+  window_label: string;
+  days: number;
+  subjects: ComparisonSubject[];
+  summary: CompareSummary | null;
+  distribution: CompareDistribution;
+  pressure?: PressureRow[];
 }
 
 /* ── North-star summary + distribution (computed server-side) ────────── */
@@ -289,11 +324,45 @@ export interface SubjectHistory {
 
 export function fetchHistory(
   subjects: string[],
-  days: number,
+  days?: number,
   points = 12
-): Promise<{ days: number; points: number; subjects: SubjectHistory[] }> {
+): Promise<{ days: number; window_days: number; window_label: string; points: number; subjects: SubjectHistory[] }> {
   const q = subjects.map((s) => `subjects=${encodeURIComponent(s)}`).join("&");
-  return apiFetch(`/api/v1/benchmark/history?${q}&days=${days}&points=${points}`);
+  const window = days == null ? "" : `&days=${days}`;
+  return apiFetch(`/api/v1/benchmark/history?${q}${window}&points=${points}`);
+}
+
+export interface MonthlySummaryPoint {
+  month_start: string;
+  month_end: string;
+  review_count: number;
+  avg_rating: number | null;
+  rating_counts: Record<string, number>;
+  positive_count: number;
+  neutral_count: number;
+  negative_count: number;
+  replied_count: number;
+  response_rate: number | null;
+  topic_summary: { name: string; mentions: number; positive: number; neutral: number; negative: number }[];
+  problem_summary: { name: string; mentions: number; positive: number; neutral: number; negative: number }[];
+  coverage_capped: boolean;
+  source_window_days: number | null;
+  computed_at: string | null;
+}
+
+export interface SubjectMonthlySummary {
+  key: string;
+  kind: CompareKind | "unknown";
+  name: string | null;
+  months: MonthlySummaryPoint[];
+}
+
+export function fetchMonthlySummaries(
+  subjects: string[],
+  months = 12
+): Promise<{ months: number; subjects: SubjectMonthlySummary[] }> {
+  const q = subjects.map((s) => `subjects=${encodeURIComponent(s)}`).join("&");
+  return apiFetch(`/api/v1/benchmark/monthly-summaries?${q}&months=${months}`);
 }
 
 /* ── Reviews table ─────────────────────────────────────────────────────── */
@@ -303,11 +372,15 @@ export interface SubjectReviews {
   name: string | null;
   summary: {
     total: number | null;
+    /** Number of rows returned by this page request. */
     sampled: number;
+    /** Reviews inside the admin window, before the 250 cap where applicable. */
+    window_total: number;
     answered: number;
     unanswered: number;
     response_rate: number | null;
-    evidence_basis: "cached_sample" | "stored_lifetime" | "unavailable";
+    sample_capped: boolean;
+    evidence_basis: "cached_sample" | "stored_window" | "stored_lifetime" | "unavailable";
   };
   reviews: {
     rating: number | null;
@@ -323,15 +396,58 @@ export interface SubjectReviews {
   }[];
 }
 
-export function fetchReviews(subjects: string[]): Promise<{ subjects: SubjectReviews[] }> {
+export function fetchReviews(subjects: string[], limit = 50): Promise<{
+  window_days: number;
+  window_label: string;
+  subjects: SubjectReviews[];
+}> {
   const q = subjects.map((s) => `subjects=${encodeURIComponent(s)}`).join("&");
-  return apiFetch(`/api/v1/benchmark/reviews?${q}`);
+  return apiFetch(`/api/v1/benchmark/reviews?${q}&limit=${limit}`);
+}
+
+/* ── Google Maps review topics ───────────────────────────────────────── */
+
+export interface ReviewTopic {
+  id: string;
+  keyword: string;
+  total: number;
+  positive: number;
+  neutral: number;
+  negative: number;
+}
+
+export interface ReviewTopicSubject {
+  key: string;
+  name: string | null;
+  kind: CompareKind | "unknown";
+  status: "ready" | "unavailable";
+  sample_size: number;
+  topics: ReviewTopic[];
+  topics_ready?: boolean;
+  error_code?: string | null;
+}
+
+export interface ReviewTopicsResponse {
+  window_days: number;
+  window_label: string;
+  subjects: ReviewTopicSubject[];
+}
+
+export function fetchReviewTopics(
+  subjects: string[],
+  signal?: AbortSignal,
+): Promise<ReviewTopicsResponse> {
+  const q = subjects.map((s) => `subjects=${encodeURIComponent(s)}`).join("&");
+  return apiFetch(`/api/v1/benchmark/topics?${q}`, {
+    signal,
+    headers: { "X-Requested-With": "XMLHttpRequest" },
+  });
 }
 
 /* ── Dynamic review themes ─────────────────────────────────────────────── */
 
 export type ReviewThemeStatus = "ready" | "pending" | "unavailable" | "error";
-export type ReviewThemeSentiment = "positive" | "negative" | "mixed";
+export type ReviewThemeSentiment = "positive" | "negative" | "mixed" | "neutral";
 
 export interface ReviewThemeSubject {
   key: string;
@@ -363,6 +479,7 @@ export interface ReviewThemeCell {
   sample_size: number;
   percentage: number;
   positive: number;
+  neutral: number;
   negative: number;
   quotes: ReviewThemeQuote[];
 }
@@ -380,6 +497,9 @@ export interface ReviewThemeRow {
 }
 
 export interface ReviewThemesResponse {
+  /** Present in API responses; optional for local component fixtures. */
+  window_days?: number;
+  window_label?: string;
   subjects: ReviewThemeSubject[];
   rows: ReviewThemeRow[];
 }

@@ -7,6 +7,7 @@ them as three separate formats, so the mapping from a format to a
 post without (an event needs a date, an offer needs terms).
 """
 import json
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -251,8 +252,9 @@ async def test_media_is_attached_as_a_photo():
 @pytest.mark.asyncio
 async def test_scheduled_time_is_sent_to_google():
     """LocalPost schedules natively via scheduledTime (RFC 3339)."""
-    captured = await _publish("update", scheduled_at="2026-12-01T09:30:00+00:00")
-    assert captured["body"]["scheduledTime"] == "2026-12-01T09:30:00Z"
+    scheduled = (datetime.now(timezone.utc) + timedelta(days=1)).replace(microsecond=0)
+    captured = await _publish("update", scheduled_at=scheduled.isoformat())
+    assert captured["body"]["scheduledTime"] == scheduled.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 @pytest.mark.asyncio
@@ -269,6 +271,7 @@ async def test_a_rejected_schedule_fails_instead_of_publishing_early():
             status_code=400,
         )
 
+    scheduled = (datetime.now(timezone.utc) + timedelta(days=1)).replace(microsecond=0)
     publisher._client._authed_request = fake
     with pytest.raises(GoogleReviewsError) as err:
         await publisher.publish_post(
@@ -279,7 +282,7 @@ async def test_a_rejected_schedule_fails_instead_of_publishing_early():
             media_type="image",
             caption="Hi",
             description="Hi",
-            scheduled_at="2026-12-01T09:30:00+00:00",
+            scheduled_at=scheduled.isoformat(),
             account_id="accounts/1",
         )
     assert err.value.status_code == 400

@@ -5,7 +5,7 @@ import hashlib
 import json
 import math
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from sqlalchemy import func, select
@@ -17,14 +17,13 @@ from ..channels.models import Channel
 from ..jobs.models import Job, JobStatus
 from ..jobs.service import submit_job
 from ..jobs.types import JobType
-from . import compare, service
+from . import compare, limits, service
 from .models import BenchmarkThemeAnalysis
 from .theme_extraction import THEME_EXTRACTOR_VERSION, extract_local_themes, group_theme_comparison, normalize_theme_key
 
-MAX_SAMPLE_REVIEWS = 50
-# Opt-in full-history mode: still bounded so one analysis row cannot grow
-# without limit at 1M+ tenant scale.
-MAX_SAMPLE_REVIEWS_FULL = 2000
+# Evidence cap shared with the comparison sample. The LLM still sees at most 50
+# reviews (theme_jobs), while local extraction can use the whole bounded sample.
+MAX_SAMPLE_REVIEWS = limits.MAX_REVIEWS_PER_PLACE
 MAX_REVIEW_TEXT = 600
 VALID_SENTIMENTS = {"positive", "neutral", "negative"}
 RETRY_COOLDOWN_SECONDS = 300
@@ -40,6 +39,30 @@ ACTIVE_JOB_STATUSES = {
 def _bounded(value: Any, limit: int) -> str | None:
     text = str(value or "").strip()[:limit]
     return text or None
+
+
+_TRANSLATED_MARKER = re.compile(r"\(\s*translated by google\s*\)", re.IGNORECASE)
+_ORIGINAL_MARKER = re.compile(r"\(\s*(?:original|الأصل|الاصل)\s*\)", re.IGNORECASE)
+_TRANSLATED_TAIL = re.compile(r"translated by google", re.IGNORECASE)
+_ARABIC_TRANSLATED_TAIL = re.compile(r"تمت الترجمة بواسطة\s*google", re.IGNORECASE)
+
+
+def _clean_review_text(value: Any) -> str:
+    """Drop Google translate boilerplate before keyword extraction.
+
+    BOQ/Places review bodies often contain ``(Translated by Google) ...`` and a
+    following ``(Original)`` section. Keyword extraction must see the original
+    customer words, not the translation chrome — otherwise "translated google"
+    becomes a top keyword.
+    """
+    text = str(value or "")
+    original = _ORIGINAL_MARKER.search(text)
+    if original is not None and text[original.end():].strip():
+        text = text[original.end():]
+    text = _TRANSLATED_MARKER.sub("", text)
+    text = _TRANSLATED_TAIL.sub("", text)
+    text = _ARABIC_TRANSLATED_TAIL.sub("", text)
+    return " ".join(text.split())
 
 
 def _rating(value: Any) -> int | float | None:
@@ -81,7 +104,7 @@ def normalize_reviews(
     for raw in reviews:
         if not isinstance(raw, dict):
             continue
-        text = _bounded(raw.get("text", raw.get("review_text")), MAX_REVIEW_TEXT)
+        text = _bounded(_clean_review_text(raw.get("text", raw.get("review_text"))), MAX_REVIEW_TEXT)
         if not text:
             continue
         rating = _rating(raw.get("rating"))
@@ -131,13 +154,14 @@ def hash_sample(reviews: list[dict[str, Any]]) -> str:
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
-async def _sample_limit(db: AsyncSession) -> int:
-    """Recent mode stays at 50; full-history mode uses the admin ceiling."""
+async def _sample_limit(db: AsyncSession) -> tuple[int, int]:
+    """Evidence cap and active window for one theme sample.
+
+    The retired full-history mode cannot widen either value: a 22k-review
+    listing still contributes the newest 250 reviews inside the admin window.
+    """
     config = await service.get_config(db)
-    if getattr(config, "review_history_mode", "recent") != "full":
-        return MAX_SAMPLE_REVIEWS
-    configured = getattr(config, "max_reviews_per_place", MAX_SAMPLE_REVIEWS)
-    return max(MAX_SAMPLE_REVIEWS, min(int(configured), MAX_SAMPLE_REVIEWS_FULL))
+    return limits.MAX_REVIEWS_PER_PLACE, limits.review_window_days(config)
 
 
 async def build_subject_sample(
@@ -149,13 +173,18 @@ async def build_subject_sample(
     except compare.CompareError:
         return None
 
-    limit = await _sample_limit(db)
+    limit, window_days = await _sample_limit(db)
 
     if kind == "saved":
         saved = await service.get_saved(db, tenant_id, external_id)
         if saved is None:
             return None
-        reviews = normalize_reviews(list(saved.reviews or []), limit=limit)
+        reviews = normalize_reviews(
+            compare._reviews_in_window(
+                list(saved.reviews or []), window_days, limit=limit
+            ),
+            limit=limit,
+        )
         return {
             "key": str(raw_subject),
             "kind": kind,
@@ -172,6 +201,7 @@ async def build_subject_sample(
     ).scalar_one_or_none()
     if channel is None or channel.platform != "google_reviews":
         return None
+    cutoff = datetime.now(timezone.utc) - timedelta(days=window_days)
     published = func.coalesce(ReviewInsight.review_updated_at, ReviewInsight.created_at).label("published")
     rows = (
         await db.execute(
@@ -188,6 +218,7 @@ async def build_subject_sample(
                 ReviewInsight.user_id == tenant_id,
                 ReviewInsight.channel_id == external_id,
                 ReviewInsight.removed_at.is_(None),
+                published >= cutoff,
             ).order_by(published.desc(), ReviewInsight.id.desc()).limit(limit)
         )
     ).all()
@@ -372,8 +403,10 @@ def _row_sentiment(cells: dict[str, dict[str, Any]]) -> str | None:
     mentions = sum(int(cell.get("mentions") or 0) for cell in cells.values())
     positive = sum(int(cell.get("positive") or 0) for cell in cells.values())
     negative = sum(int(cell.get("negative") or 0) for cell in cells.values())
-    if positive + negative == 0 or mentions <= 0:
+    if mentions <= 0:
         return None
+    if positive + negative == 0:
+        return "neutral"
     if (
         positive > 0
         and negative > 0
@@ -413,9 +446,28 @@ def _cell(theme: dict[str, Any], reviews: dict[str, dict[str, Any]]) -> dict[str
         "sample_size": int(theme.get("sample_size") or 0),
         "percentage": theme.get("pct", 0.0),
         "positive": int(theme.get("positive_mentions") or 0),
+        "neutral": int(theme.get("neutral_mentions") or 0),
         "negative": int(theme.get("negative_mentions") or 0),
         "quotes": quotes,
     }
+
+
+def _name_terms(name: str | None) -> set[str]:
+    """Normalized tokens of a business name, used to reject brand-only themes."""
+    return {
+        token
+        for token in normalize_theme_key(name or "").split()
+        if len(token) > 1
+    }
+
+
+def _is_name_theme(theme: dict[str, Any], name: str | None) -> bool:
+    """True when every token in a theme is part of the business name."""
+    theme_tokens = set(
+        normalize_theme_key(theme.get("normalized") or theme.get("label") or "").split()
+    )
+    name_tokens = _name_terms(name)
+    return bool(theme_tokens and name_tokens and theme_tokens <= name_tokens)
 
 
 def assemble_theme_response(
@@ -439,7 +491,12 @@ def assemble_theme_response(
         if record.get("status") == "ready" or (
             record.get("status") == "pending" and record.get("themes")
         ):
-            ready.append({"key": record["key"], "themes": record.get("themes") or []})
+            themes = [
+                theme
+                for theme in (record.get("themes") or [])
+                if not _is_name_theme(theme, record.get("name"))
+            ]
+            ready.append({"key": record["key"], "themes": themes})
 
     own_key = own_key or next(
         (record["key"] for record in records if record.get("kind") == "own"), None
@@ -522,7 +579,10 @@ async def theme_response(
             # Local extraction is deterministic and fast (~30ms for 50 reviews).
             # Show useful evidence immediately while the LLM refinement runs in
             # the background; the worker replaces these themes when it finishes.
-            analysis.themes = extract_local_themes(analysis.sample_json or [])
+            analysis.themes = extract_local_themes(
+                analysis.sample_json or [],
+                exclude_terms=_name_terms(sample["name"]),
+            )
             analysis.source = "local"
             analysis.updated_at = datetime.now(timezone.utc)
             await db.commit()
@@ -548,4 +608,10 @@ async def theme_response(
             record["error_code"] = "analysis_failed"
             record["error_message"] = analysis.error or "Theme analysis failed."
         records.append(record)
-    return assemble_theme_response(records, own_key=main_key)
+    config = await service.get_config(db)
+    window = limits.review_window_days(config)
+    return {
+        **assemble_theme_response(records, own_key=main_key),
+        "window_days": window,
+        "window_label": limits.window_label(window),
+    }

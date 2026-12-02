@@ -393,6 +393,7 @@ export default function AdminTenantsPage() {
                     <th scope="col" className="px-4 py-3 text-right font-bold">Posts</th>
                     <th scope="col" className="px-4 py-3 text-right font-bold">Banks</th>
                     <th scope="col" className="px-4 py-3 text-right font-bold">Joined</th>
+                    <th scope="col" className="px-4 py-3 text-right font-bold">Last active</th>
                     <th scope="col" className="px-3 py-3 text-right font-bold">
                       <span className="sr-only">Open tenant</span>
                     </th>
@@ -402,7 +403,7 @@ export default function AdminTenantsPage() {
                   {loading ? (
                     Array.from({ length: 6 }).map((_, i) => (
                       <tr key={i}>
-                        <td colSpan={7} className="px-4 py-4">
+                        <td colSpan={8} className="px-4 py-4">
                           <div className="flex items-center gap-3" aria-hidden>
                             <div className="h-9 w-9 animate-pulse rounded-full bg-ink/[0.06]" />
                             <div className="flex-1 space-y-2">
@@ -415,7 +416,7 @@ export default function AdminTenantsPage() {
                     ))
                   ) : visible.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="px-4 py-14 text-center">
+                      <td colSpan={8} className="px-4 py-14 text-center">
                         <p className="text-[13px] font-semibold text-ink">No tenants match</p>
                         <p className="mx-auto mt-1 max-w-[420px] text-[12px] leading-relaxed text-ink/45">
                           {search
@@ -513,6 +514,16 @@ export default function AdminTenantsPage() {
                             <p className="text-[11px] text-ink/40">{fmtRelative(t.created_at)}</p>
                           </td>
 
+                          <td className="px-4 py-3 text-right">
+                            <p
+                              className="text-[12px] font-medium tabular-nums text-ink/70"
+                              title={t.last_active_at ? new Date(t.last_active_at).toLocaleString() : ""}
+                            >
+                              {fmtDate(t.last_active_at)}
+                            </p>
+                            <p className="text-[11px] text-ink/40">{fmtRelative(t.last_active_at)}</p>
+                          </td>
+
                           <td className="px-3 py-3 text-right">
                             <Link
                               href={`/tenants/${t.id}`}
@@ -599,9 +610,12 @@ export default function AdminTenantsPage() {
                           )}
                           <span className="rounded-full bg-[var(--ui-surface)] px-2 py-1 text-[11px] font-bold tabular-nums text-ink/60 ring-1 ring-[var(--ui-line)]">
                             {t.reviews} rev · {t.posts} posts · {t.databanks} banks
-                          </span>
+                         </span>
+                         </div>
+                         <p className="mt-1 text-[10px] text-ink/40">
+                           Last active {fmtRelative(t.last_active_at)}
+                         </p>
                         </div>
-                      </div>
                       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[2px] bg-ink/[0.04] text-ink/30" aria-hidden>
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
                           <path d="M9 6l6 6-6 6" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />

@@ -14,11 +14,9 @@ import {
   type Overview,
 } from "@/lib/api-analytics";
 import MessagingSection from "@/components/analytics/MessagingSection";
-import { MetricChart, RatingDistribution, SentimentSplitBar } from "@/components/analytics/Charts";
+import { MetricChart, RatingDistribution } from "@/components/analytics/Charts";
 import PulseCards from "@/components/analytics/PulseCards";
-import PresenceSection, {
-  type PresenceData,
-} from "@/components/analytics/PresenceSection";
+import type { PresenceData } from "@/components/analytics/PresenceSection";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 /* The Overview tab: controls + messaging rollup cards + Google reviews KPIs,
@@ -275,7 +273,7 @@ export default function OverviewPanel() {
           </Link>
         </div>
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-4 sm:space-y-5">
           {/* Reputation pulse + who is waiting: the two decision cards. */}
           <PulseCards days={days} channelId={channelId} />
           {overview?.response_time && (
@@ -336,88 +334,65 @@ export default function OverviewPanel() {
             </div>
           )}
 
-          {/* Google presence — daily trends charted, window totals as tiles */}
           {presence && (
-            <PresenceSection
-              presence={presence}
-              points={points}
-              channelLabels={channelLabels}
-              scopeLabel={t.dashboard.pulse.allBusinesses}
-              locale={locale}
-              loading={loading}
-            />
+            <section className="ui-card flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
+              <div className="min-w-0">
+                <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">{t.analytics.presence.title}</h3>
+                <p className="mt-0.5 text-[11px] text-[var(--ui-ink-2)]">
+                  {t.analytics.presence.acquisitionSummary}
+                </p>
+                <p className="mt-2 text-[11px] text-[var(--ui-ink-2)]">
+                  {presence.searchViews.toLocaleString(locale)} {t.analytics.presence.searchViews.toLowerCase()} · {presence.mapViews.toLocaleString(locale)} {t.analytics.presence.mapViews.toLowerCase()} · {presence.websiteClicks.toLocaleString(locale)} {t.analytics.presence.websiteClicks.toLowerCase()}
+                </p>
+              </div>
+              <Link
+                href="/dashboard/analytics?tab=growth"
+                className="ui-btn shrink-0 rounded-[8px] bg-[var(--ui-ink)] px-3 py-2 text-[11px] font-bold text-[var(--ui-on-ink)]"
+              >
+                {t.analytics.presence.viewGrowthDetails}
+              </Link>
+            </section>
           )}
           {hasData && (
-          <>
-          {/* Charts row */}
-          <div className="grid grid-cols-1 gap-5 sm:gap-6 lg:grid-cols-3">
-            <div className="lg:col-span-2">
-              {loading ? (
-                <div className="h-48 animate-pulse rounded-[8px] bg-[var(--ui-sunken)] sm:h-72" aria-hidden />
-              ) : (
-                <MetricChart
-                  points={points}
-                  source="Connected review channels"
-                  sourceDetail={`last ${days} days`}
-                  sourceHref={channels.length > 0 ? GBP_DASHBOARD_URL : undefined}
-                  sourceLinkLabel={t.analytics.pulse.openGbpDashboard}
-                />
-              )}
-            </div>
-            <div className="space-y-5 sm:space-y-6">
-              <div className="ui-card p-4 sm:p-5">
-                <h3 className="mb-3 text-[13px] font-bold text-[var(--ui-ink)]">{t.analytics.charts.ratingDistribution}</h3>
-                {loading ? (
-                  <div className="flex items-center gap-4" aria-hidden>
-                    <div className="h-36 w-36 shrink-0 animate-pulse rounded-full bg-[var(--ui-sunken)]" />
-                    <div className="w-full space-y-2">
-                      {[0, 1, 2, 3, 4].map((i) => (
-                        <div key={i} className="h-2.5 animate-pulse rounded-full bg-[var(--ui-sunken)]" style={{ width: `${90 - i * 12}%` }} />
-                      ))}
-                    </div>
-                  </div>
-                ) : (
-                  overview && (
-                    <RatingDistribution
-                      distribution={overview.rating_distribution}
-                      total={overview.total_reviews}
-                      averageRating={overview.avg_rating}
+            <section aria-label={t.analytics.charts.activityOverTime}>
+              <div className="grid grid-cols-1 gap-5 sm:gap-6 lg:grid-cols-3">
+                <div className="lg:col-span-2">
+                  {loading ? (
+                    <div className="h-48 animate-pulse rounded-[8px] bg-[var(--ui-sunken)] sm:h-72" aria-hidden />
+                  ) : (
+                    <MetricChart
+                      points={points}
                       source="Connected review channels"
                       sourceDetail={`last ${days} days`}
                       sourceHref={channels.length > 0 ? GBP_DASHBOARD_URL : undefined}
                       sourceLinkLabel={t.analytics.pulse.openGbpDashboard}
                     />
-                  )
-                )}
-              </div>
-              <div className="ui-card p-4 sm:p-5">
-                <h3 className="mb-3 text-[13px] font-bold text-[var(--ui-ink)]">{t.analytics.charts.sentiment}</h3>
-                {loading ? (
-                  <div className="flex items-center gap-4" aria-hidden>
-                    <div className="h-36 w-36 shrink-0 animate-pulse rounded-full bg-[var(--ui-sunken)]" />
-                    <div className="w-full space-y-2">
-                      {[0, 1, 2].map((i) => (
-                        <div key={i} className="h-2.5 animate-pulse rounded-full bg-[var(--ui-sunken)]" style={{ width: `${90 - i * 18}%` }} />
-                      ))}
+                  )}
+                </div>
+                <div className="ui-card p-4 sm:p-5">
+                  <h3 className="mb-3 text-[13px] font-bold text-[var(--ui-ink)]">{t.analytics.charts.ratingDistribution}</h3>
+                  {loading ? (
+                    <div className="flex items-center gap-4" aria-hidden>
+                      <div className="h-36 w-36 shrink-0 animate-pulse rounded-full bg-[var(--ui-sunken)]" />
+                      <div className="w-full space-y-2">
+                        {[0, 1, 2, 3, 4].map((i) => (
+                          <div key={i} className="h-2.5 animate-pulse rounded-full bg-[var(--ui-sunken)]" style={{ width: `${90 - i * 12}%` }} />
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                ) : (
-                  overview && (
-                    <SentimentSplitBar
-                      positive={overview.sentiment.positive}
-                      neutral={overview.sentiment.neutral}
-                      negative={overview.sentiment.negative}
-                      source="Sayvors sentiment model"
-                      sourceDetail={`connected review text · last ${days} days`}
-                      sourceHref={channels.length > 0 ? GBP_DASHBOARD_URL : undefined}
-                      sourceLinkLabel={t.analytics.pulse.openGbpDashboard}
-                    />
-                  )
-                )}
+                  ) : (
+                    overview && (
+                      <RatingDistribution
+                        distribution={overview.rating_distribution}
+                        total={overview.total_reviews}
+                        averageRating={overview.avg_rating}
+                        size={132}
+                      />
+                    )
+                  )}
+                </div>
               </div>
-            </div>
-          </div>
-          </>
+            </section>
           )}
         </div>
       )}

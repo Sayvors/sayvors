@@ -1012,3 +1012,63 @@ class ReviewStaffMention(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )
+
+
+class ReviewMonthlySummary(Base):
+    """One durable monthly review rollup per connected location.
+
+    The meeting decision is to keep long-term history without storing every
+    raw comment forever. This row keeps the month's metadata, sentiment split,
+    response health and topic/problem summaries. It is recomputable from the
+    current review set, but once written it gives six- and twelve-month trend
+    endpoints a bounded source instead of scanning all raw reviews.
+    """
+
+    __tablename__ = "review_monthly_summaries"
+    __table_args__ = (
+        UniqueConstraint("channel_id", "month_start", name="uq_review_monthly_channel_month"),
+        Index("ix_review_monthly_summaries_user_month", "user_id", "month_start"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    user_id: Mapped[str] = mapped_column(String(36), index=True)
+    channel_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("channels.id", ondelete="CASCADE"), index=True
+    )
+    month_start: Mapped[datetime] = mapped_column(Date, nullable=False, index=True)
+    month_end: Mapped[datetime] = mapped_column(Date, nullable=False)
+
+    review_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    avg_rating: Mapped[float | None] = mapped_column(Float, nullable=True)
+    positive_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    neutral_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    negative_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    replied_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    response_rate: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+    # Closed summary payloads, not raw comments. Each topic/problem item is
+    # {name, mentions, positive, neutral, negative}.
+    topic_summary: Mapped[list] = mapped_column(
+        JSON, default=list, server_default=_EMPTY_JSON
+    )
+    problem_summary: Mapped[list] = mapped_column(
+        JSON, default=list, server_default=_EMPTY_JSON
+    )
+
+    first_review_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    last_review_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    computed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )

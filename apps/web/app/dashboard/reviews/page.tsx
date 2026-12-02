@@ -21,6 +21,7 @@ import GoogleQuestionsCard from "@/components/dashboard/GoogleQuestionsCard";
 import ReviewRequestLog from "@/components/dashboard/ReviewRequestLog";
 import QRCodeGenerator from "@/components/dashboard/QRCodeGenerator";
 import { ALL_BRANCHES, groupValue, parseGroupValue, useLocationGroups } from "@/lib/location-groups";
+import { isReplyLive } from "@/lib/reply-status";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import type { Dict } from "@/lib/i18n/en";
 
@@ -441,26 +442,18 @@ function ReviewsInner() {
   } | null>(null);
   const [intelLoading, setIntelLoading] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
-  // Analysis interval. Presets map to `days`; the month picker sends an
-  // explicit range so the backend scopes the review set and the LLM run to it.
+  // Analysis interval. Presets scope the review set and the LLM run.
   const [intelDays, setIntelDays] = useState(90);
-  const [intelMonth, setIntelMonth] = useState("");
 
   const intelInterval = useMemo(() => {
-    if (intelMonth) {
-      const [y, m] = intelMonth.split("-").map(Number);
-      const from = new Date(Date.UTC(y, m - 1, 1));
-      const to = new Date(Date.UTC(y, m, 1));
-      return {
-        days: 0,
-        date_from: from.toISOString().slice(0, 10),
-        date_to: to.toISOString().slice(0, 10),
-        label: from.toLocaleDateString(dateLocale, { month: "long", year: "numeric", timeZone: "UTC" }),
-      };
-    }
     const labels: Record<number, string> = { 7: ra.last7, 30: ra.last30, 90: ra.last90, 365: ra.last12 };
-    return { days: intelDays, date_from: null as string | null, date_to: null as string | null, label: labels[intelDays] ?? fill(ra.lastNDays, { n: fmt(intelDays) }) };
-  }, [intelDays, intelMonth]);
+    return {
+      days: intelDays,
+      date_from: null as string | null,
+      date_to: null as string | null,
+      label: labels[intelDays] ?? fill(ra.lastNDays, { n: fmt(intelDays) }),
+    };
+  }, [intelDays, ra.last7, ra.last30, ra.last90, ra.last12, ra.lastNDays, fmt]);
 
   const intelQuery = useMemo(() => {
     const p = new URLSearchParams();
@@ -2155,10 +2148,8 @@ function ReviewsInner() {
               onBack={() => setView({ kind: "list" })}
               onOpenStar={(s) => setView({ kind: "star", stars: s, from: "intelligence" })}
               intelDays={intelDays}
-              intelMonth={intelMonth}
               intelInterval={intelInterval}
               setIntelDays={setIntelDays}
-              setIntelMonth={setIntelMonth}
             />
           )}
 
@@ -2246,6 +2237,9 @@ function mapInsights(raw: unknown, channelNames: Record<string, string>, fallbac
   return raw.map((it: unknown, i: number) => {
     const r = (it ?? {}) as Record<string, unknown>;
     const channelId = String(r.channel_id ?? "");
+    const replyId = typeof r.reply_id === "string" ? r.reply_id : undefined;
+    const replyStatus = typeof r.reply_status === "string" ? r.reply_status : undefined;
+    const publishedReplyId = typeof r.published_reply_id === "string" ? r.published_reply_id : undefined;
     return {
       id: String(r.id ?? r.review_id ?? `insight_${i}`),
       review_id: String(r.review_id ?? r.id ?? ""),
@@ -2256,7 +2250,7 @@ function mapInsights(raw: unknown, channelNames: Record<string, string>, fallbac
       rating: Number(r.rating ?? 0),
       comment: String(r.review_text ?? "(star rating only)"),
       createdAt: String(r.review_updated_at ?? r.created_at ?? "").slice(0, 10),
-      replied: r.replied === true,
+      replied: isReplyLive(r.replied === true, replyId, replyStatus, publishedReplyId),
       skipped: r.skipped === true,
       edited: r.edited === true,
       editedAt: typeof r.edited_at === "string" ? r.edited_at : null,
@@ -2274,14 +2268,14 @@ function mapInsights(raw: unknown, channelNames: Record<string, string>, fallbac
       abuseReported: typeof r.abuse_reported_at === "string",
       reply_text: typeof r.reply_text === "string" ? r.reply_text : undefined,
       repliedAt: typeof r.replied_at === "string" ? r.replied_at : undefined,
-      publishedReplyId: typeof r.published_reply_id === "string" ? r.published_reply_id : undefined,
+      publishedReplyId,
       publishedReplyText: typeof r.published_reply_text === "string" ? r.published_reply_text : undefined,
       publishedReplyAt: typeof r.published_reply_at === "string" ? r.published_reply_at : undefined,
       // The API sends the response row's state as `reply_status`; reading
       // `status` always yielded undefined, so the badge and the
       // "sends this back for approval" hint never rendered.
-      status: typeof r.reply_status === "string" ? r.reply_status : undefined,
-      replyId: typeof r.reply_id === "string" ? r.reply_id : undefined,
+      status: replyStatus,
+      replyId,
       google_reply_state: typeof r.reply_state === "string" ? r.reply_state : null,
     };
   });
@@ -2680,16 +2674,16 @@ function heatCell(value: number, max: number): { cls: string } {
   return { cls: HEAT_STEPS[1].cls };
 }
 
-function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, aiLoading, analyzing, onAnalyze, onBack, onOpenStar, intelDays, intelMonth, intelInterval, setIntelDays, setIntelMonth }: {
+function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, aiLoading, analyzing, onAnalyze, onBack, onOpenStar, intelDays, intelInterval, setIntelDays }: {
   intelligence: Intelligence; total: number; locationName: string;
   aiMeta: { source: string; model: string | null; ragUsed: boolean; analyzedAt: string | null; stale: boolean; newCount: number; heldOut: HeldOutCounts | null } | null;
   aiLoading: boolean;
   analyzing: boolean;
   onAnalyze: () => void;
   onBack: () => void; onOpenStar: (s: number) => void;
-  intelDays: number; intelMonth: string;
+  intelDays: number;
   intelInterval: { days: number; date_from: string | null; date_to: string | null; label: string };
-  setIntelDays: (d: number) => void; setIntelMonth: (m: string) => void;
+  setIntelDays: (d: number) => void;
 }) {
   const i = intel;
   const { t, locale } = useI18n();
@@ -2797,11 +2791,11 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
           <span className="text-[12px] font-medium text-[#5F6368]">{ih.period}</span>
           <div className="flex flex-wrap items-center gap-1.5">
             {PERIOD_PRESETS.map((p) => {
-              const active = !intelMonth && intelDays === p.days;
+              const active = intelDays === p.days;
               return (
                 <button
                   key={p.days}
-                  onClick={() => { setIntelDays(p.days); setIntelMonth(""); }}
+                  onClick={() => setIntelDays(p.days)}
                   disabled={isLoading}
                   className={`rounded-full border px-2.5 py-1 text-[12px] font-medium transition-colors disabled:opacity-50 ${
                     active
@@ -2813,24 +2807,6 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
                 </button>
               );
             })}
-            <label className="ml-1 inline-flex items-center gap-1.5 text-[12px] text-[#5F6368]">
-              <span className="sr-only">{ih.monthAria}</span>
-              <input
-                type="month"
-                value={intelMonth}
-                disabled={isLoading}
-                onChange={(e) => setIntelMonth(e.target.value)}
-                className="rounded-[8px] border border-[#DADCE0] px-2 py-1 text-[12px] text-[#202124] disabled:opacity-50"
-              />
-            </label>
-            {intelMonth && (
-              <button
-                onClick={() => setIntelMonth("")}
-                className="rounded-full border border-[#DADCE0] bg-white px-2 py-1 text-[11px] font-medium text-[#5F6368] hover:bg-[#F8F9FA]"
-              >
-                {ih.clear}
-              </button>
-            )}
           </div>
           {isLoading && <span className="text-[12px] text-[#5F6368]">{fill(ih.loadingPeriod, { label: intelInterval.label.toLowerCase() })}…</span>}
         </div>

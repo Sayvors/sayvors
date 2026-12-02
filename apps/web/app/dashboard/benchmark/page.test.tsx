@@ -8,7 +8,6 @@ const api = vi.hoisted(() => ({
   saveBenchmarkPlace: vi.fn(),
   searchPlaces: vi.fn(),
   setBenchmarkHeatmap: vi.fn(),
-  setBenchmarkSet: vi.fn(),
 }));
 
 const query = vi.hoisted(() => ({
@@ -20,6 +19,14 @@ vi.mock("@/lib/api-benchmark", () => ({
   ...api,
   isSavedPlaceReady: (place: { details_ready?: boolean; fetched_at: string | null; last_scrape_error: string | null }) =>
     !place.last_scrape_error && (place.details_ready ?? Boolean(place.fetched_at)),
+  isSavedPlaceBenchmarkReady: (place: { details_ready?: boolean; fetched_at: string | null; last_scrape_error: string | null; benchmark_ready?: boolean }) =>
+    !place.last_scrape_error && (place.details_ready ?? Boolean(place.fetched_at)) && (place.benchmark_ready ?? true),
+  savedPlaceStage: (place: { details_ready?: boolean; fetched_at: string | null; last_scrape_error: string | null; benchmark_ready?: boolean; readiness_stage?: "ready" | "failed" | "details" | "sentiment" | "unknown" }) =>
+    place.last_scrape_error
+      ? "failed"
+      : place.benchmark_ready
+        ? "ready"
+        : place.readiness_stage ?? ((place.details_ready ?? Boolean(place.fetched_at)) ? "sentiment" : "details"),
 }));
 
 vi.mock("@tanstack/react-query", () => ({
@@ -130,16 +137,6 @@ describe("benchmark mutation errors", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Heatmap blocked");
   });
 
-  it("surfaces benchmark-set failures", async () => {
-    mockSaved([savedPlace()]);
-    api.setBenchmarkSet.mockRejectedValueOnce(new Error("Set blocked"));
-    render(<BenchmarkPage />);
-
-    fireEvent.click(screen.getByRole("button", { name: "In benchmark set" }));
-
-    expect(await screen.findByRole("alert")).toHaveTextContent("Set blocked");
-  });
-
   it("surfaces remove failures", async () => {
     mockSaved([savedPlace()]);
     api.deleteBenchmarkPlace.mockRejectedValueOnce(new Error("Remove blocked"));
@@ -161,5 +158,66 @@ describe("benchmark mutation errors", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Refresh blocked");
     expect(screen.queryByText("Collecting recent reviews…")).not.toBeInTheDocument();
+  });
+});
+
+describe("benchmark readiness progress", () => {
+  it("shows the per-card sentiment stage and step progress", () => {
+    mockSaved([
+      savedPlace({
+        benchmark_ready: false,
+        readiness_stage: "sentiment",
+        reviews_cached: 8,
+        topics_classified: false,
+      }),
+    ]);
+    render(<BenchmarkPage />);
+
+    expect(screen.getByText("Computing topic sentiment…")).toBeInTheDocument();
+    expect(screen.getByText("Step 3 of 3")).toBeInTheDocument();
+  });
+
+  it("polls while any saved place is not benchmark-ready", () => {
+    mockSaved([savedPlace({ benchmark_ready: false, readiness_stage: "sentiment" })]);
+    render(<BenchmarkPage />);
+
+    const options = vi.mocked(useQuery).mock.calls[0][0] as {
+      refetchInterval?: (query: { state: { data: SavedPlace[] } }) => number | false;
+    };
+    expect(
+      options.refetchInterval?.({ state: { data: [savedPlace({ benchmark_ready: false })] } }),
+    ).toBe(15000);
+    expect(
+      options.refetchInterval?.({ state: { data: [savedPlace({ benchmark_ready: true })] } }),
+    ).toBe(false);
+  });
+});
+
+describe("benchmark save concurrency", () => {
+  it("frees the save button before the detail refresh finishes", async () => {
+    const second = { ...searchResult, place_id: "peer-2", name: "Second Cafe" };
+    api.searchPlaces.mockResolvedValueOnce({
+      query: "cafe",
+      location: {},
+      nearby: [searchResult, second],
+      other: [],
+    });
+    api.saveBenchmarkPlace.mockResolvedValue(undefined);
+    // Keep the background detail fetch pending: the save button must not wait.
+    api.refreshBenchmarkPlace.mockReturnValue(new Promise(() => {}));
+
+    render(<BenchmarkPage />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Search businesses" }), { target: { value: "cafe" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search businesses" }));
+
+    const buttons = await screen.findAllByRole("button", { name: "Save" });
+    expect(buttons).toHaveLength(2);
+    fireEvent.click(buttons[0]);
+
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: "Save" })).toHaveLength(1),
+    );
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+    expect(api.refreshBenchmarkPlace).toHaveBeenCalledWith("peer-1");
   });
 });

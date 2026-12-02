@@ -34,6 +34,9 @@ REQUEST_TIMEOUT_SECONDS = 30.0
 NAME_LIMIT = 255
 ADDRESS_LIMIT = 500
 MAX_TYPES = 5
+MAX_TOPICS = 12
+TOPIC_ID_LIMIT = 64
+TOPIC_KEYWORD_LIMIT = 120
 # How deep to search the photo blocks for the first image URL.
 PHOTO_SEARCH_DEPTH = 6
 
@@ -131,6 +134,45 @@ def _first_photo(node: Any, depth: int = 0) -> str | None:
     return None
 
 
+def _review_topics(darray: Any) -> list[dict[str, Any]]:
+    """Google's own review topic chips from ``darray[153][0]``.
+
+    The counts are lifetime topic counts from the Maps UI. They are useful as
+    category names; callers that need a bounded review window must recount the
+    topics against the reviews they already hold.
+    """
+    entries = _at(_at(darray, 153), 0)
+    topics: list[dict[str, Any]] = []
+    if not isinstance(entries, list):
+        return topics
+    for entry in entries[:MAX_TOPICS]:
+        if not isinstance(entry, list):
+            continue
+        id_node = _at(entry, 0)
+        topic_id = str(_at(id_node, 0) or "").strip()[:TOPIC_ID_LIMIT]
+        keyword = str(_at(entry, 1) or "").strip()[:TOPIC_KEYWORD_LIMIT]
+        counts = _at(entry, 3)
+        if not topic_id or not keyword:
+            continue
+        total = _to_int(_at(counts, 4))
+        positive = _to_int(_at(counts, 7)) or 0
+        neutral = _to_int(_at(counts, 8)) or 0
+        negative = _to_int(_at(counts, 9)) or 0
+        if total is None:
+            total = positive + neutral + negative
+        if total <= 0:
+            continue
+        topics.append({
+            "id": topic_id,
+            "keyword": keyword,
+            "total": total,
+            "positive": positive,
+            "neutral": neutral,
+            "negative": negative,
+        })
+    return topics
+
+
 def parse(body: str) -> dict[str, Any]:
     """Normalize one place payload to the benchmark place shape."""
     text = body.split(_BODY_PREFIX, 1)[1] if _BODY_PREFIX in body else body
@@ -172,6 +214,7 @@ def parse(body: str) -> dict[str, Any]:
         ][:MAX_TYPES],
         "reviews": [],
         "photos": [],
+        "review_topics": _review_topics(place),
         "reviews_per_score": None,
         "maps_url": None,
         "thumbnail": _first_photo(_at(place, 37)) or _first_photo(_at(place, 51)),

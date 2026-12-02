@@ -280,12 +280,15 @@ async def _handle_replied(payload: dict) -> None:
             )
         ).scalar_one_or_none()
         if insight:
-            insight.replied = True
-            insight.replied_at = replied_at
+            # `replied` means a reply is live on Google, not merely that a
+            # draft exists. Marking pending drafts as replied made the review
+            # details card claim "Replied on Google" while the draft was still
+            # awaiting approval, and inflated the response-rate metric.
             if payload.get("status") == "posted":
+                insight.replied = True
+                insight.replied_at = replied_at
                 # A reply went live on Google — if it was generated after a
-                # reviewer edit, the edit has been addressed. Pending drafts
-                # keep the flag until the merchant actually publishes.
+                # reviewer edit, the edit has been addressed.
                 insight.edited = False
                 insight.edited_at = None
                 insight.previous_rating = None

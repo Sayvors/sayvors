@@ -7,6 +7,8 @@
  * alone. No gradients, 3D, or animation that needs a pause control.
  */
 import type { CSSProperties } from "react";
+import { axisTicks } from "@/lib/chart-scale";
+import { ChartEmpty, SvgGridLines, SvgYAxis } from "@/components/charts/ChartPrimitives";
 
 export const CHART_COLORS = {
   violet: "#3D1D6E",
@@ -61,11 +63,7 @@ export function DonutChart({
   }));
   const total = safe.reduce((sum, segment) => sum + segment.value, 0);
   if (total <= 0) {
-    return (
-      <div className="flex min-h-40 items-center justify-center rounded-[8px] bg-[var(--ui-sunken,#F4F2F7)] px-4 text-center text-[12px] text-[var(--ui-ink-2,#3B2D5E)]">
-        {emptyLabel}
-      </div>
-    );
+    return <ChartEmpty label={emptyLabel} className="min-h-40" />;
   }
 
   const radius = (size - thickness) / 2;
@@ -192,7 +190,7 @@ export function ReviewVolumeBars({
   emptyLabel?: string;
 }) {
   if (data.length === 0) {
-    return <p className="mt-3 text-[11px] text-[var(--ui-ink-2,#3B2D5E)]">{emptyLabel}</p>;
+    return <ChartEmpty label={emptyLabel} className="mt-3 h-28" />;
   }
   const safe = data.map((row) => ({ ...row, value: safeValue(row.value) }));
   const max = Math.max(1, ...safe.map((row) => row.value));
@@ -253,7 +251,7 @@ export function RatingTrend({
   emptyLabel?: string;
 }) {
   if (data.length === 0) {
-    return <p className="mt-3 text-[11px] text-[var(--ui-ink-2,#3B2D5E)]">{emptyLabel}</p>;
+    return <ChartEmpty label={emptyLabel} className="mt-3 h-28" />;
   }
   const points = data.slice(0, 80).map((point) => ({
     ...point,
@@ -261,6 +259,10 @@ export function RatingTrend({
   }));
   const average = points.reduce((sum, point) => sum + point.rating, 0) / points.length;
   const averageY = 96 - (average - 1) * 20;
+  const axis = axisTicks(5, 4, 1).map((tick) => ({
+    value: tick.value,
+    y: 96 - (tick.value - 1) * 20,
+  }));
   const summary = `${points.length} reviews, average ${average.toFixed(1)} stars`;
 
   return (
@@ -271,20 +273,11 @@ export function RatingTrend({
         role="img"
         aria-label={`${ariaLabel}: ${summary}`}
       >
-        {[1, 2, 3, 4, 5].map((rating) => (
-          <line
-            key={rating}
-            x1="6"
-            x2="294"
-            y1={96 - (rating - 1) * 20}
-            y2={96 - (rating - 1) * 20}
-            stroke={CHART_COLORS.grid}
-            strokeWidth="1"
-          />
-        ))}
+        <SvgGridLines ticks={axis} x1={16} x2={294} stroke={CHART_COLORS.grid} />
+        <SvgYAxis ticks={axis} x={14} format={(value) => String(Math.round(value))} fill="#6F6685" fontSize={8} />
         <line
           data-average-line
-          x1="6"
+          x1="16"
           x2="294"
           y1={averageY}
           y2={averageY}
@@ -294,7 +287,7 @@ export function RatingTrend({
           opacity="0.65"
         />
         {points.map((point, index) => {
-          const x = 8 + (index / Math.max(1, points.length - 1)) * 284;
+          const x = 18 + (index / Math.max(1, points.length - 1)) * 276;
           const y = 96 - (point.rating - 1) * 20;
           return (
             <circle

@@ -4,7 +4,7 @@ import logging
 import re
 import time
 
-from app.core.language import detect_language
+from app.core.language import customer_review_text, detect_language
 
 from ..llm.gateway import LLMMessage, ProviderError, complete
 from .schemas import ReviewAnalysis
@@ -207,9 +207,11 @@ async def analyze_review(
     )
     # Language identification: the LLM label is a candidate; the deterministic
     # detector is authoritative for the Arabic-script family, where the model
-    # most often mislabels Urdu as Arabic. For other scripts, trust the LLM.
-    from app.core.language import detect_language
-    detected = detect_language(review_text)
+    # most often mislabels Urdu as Arabic. Google sometimes returns a bilingual
+    # comment (machine translation + "(Original)" + customer text); detecting
+    # on that blob reads as English and makes us answer in the wrong language,
+    # so detect on the customer's own words instead.
+    detected = detect_language(customer_review_text(review_text))
     llm_lang = (analysis.language or "en").strip().lower()
     if detected.confident and detected.script == "arabic":
         analysis.language = detected.code
@@ -300,5 +302,5 @@ def _rule_based_analysis(review_text: str, rating: int) -> ReviewAnalysis:
         product_reference=product_ref,
         urgency=urgency,
         customer_request=review_text[:200] if review_text else None,
-        language=detect_language(review_text).code if review_text else "en",
+        language=detect_language(customer_review_text(review_text)).code if review_text else "en",
     )

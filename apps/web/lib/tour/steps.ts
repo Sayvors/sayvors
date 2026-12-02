@@ -95,14 +95,6 @@ export const PAGE_TOURS: Record<string, TourStep[]> = {
     "Compare and research",
     "Pick competitors, compare ratings and review velocity, then use deep research only when you need the extra detail — it uses AI credit.",
   ),
-  "/dashboard/ai-visibility": pageTour(
-    "/dashboard/ai-visibility",
-    "AI Visibility",
-    "Check whether AI search tools mention your business and which sources they cite.",
-    "main",
-    "Prompts and runs",
-    "Start with the prompt library, then run a check. Evidence shows where an AI answer came from.",
-  ),
   "/dashboard/channels": pageTour(
     "/dashboard/channels",
     "Channels",

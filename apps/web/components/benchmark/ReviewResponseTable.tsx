@@ -22,9 +22,10 @@ const RESPONSE_TONE_CLASS: Record<ResponseTone, string> = {
   unknown: "text-[#6F6685]",
 };
 
-/** Response coverage per business. Counts are explicit about their evidence:
- *  total is public/stored lifetime volume; answered/unanswered use the cached
- *  review sample for competitors and stored rows for own locations. */
+/** Response coverage per business, using only reviews inside the admin
+ * window. Lifetime totals live in the comparison hero and are not repeated
+ * here; every response figure is bounded to the newest 250 reviews per place.
+ */
 export default function ReviewResponseTable({
   subjects,
   loading,
@@ -65,20 +66,25 @@ export default function ReviewResponseTable({
 
   const rows: Array<{
     label: string;
-    kind?: "answered" | "unanswered" | "rate";
+    kind?: "window" | "answered" | "unanswered" | "rate";
     value: (subject: SubjectReviews) => string;
   }> = [
-    { label: c.totalReviews, value: (s) => (s.summary.total ?? "—").toString() },
-    { label: c.sampledReviews, value: (s) => s.summary.sampled.toString() },
+    {
+      label: c.windowReviews,
+      kind: "window",
+      value: (s) => s.summary.sample_capped
+        ? c.sampleCapped
+        : s.summary.window_total.toString(),
+    },
     {
       label: c.answeredReviews,
       kind: "answered",
-      value: (s) => (s.summary.sampled > 0 ? s.summary.answered.toString() : c.noResponseSample),
+      value: (s) => (s.summary.window_total > 0 ? s.summary.answered.toString() : c.noResponseSample),
     },
     {
       label: c.unansweredReviews,
       kind: "unanswered",
-      value: (s) => (s.summary.sampled > 0 ? s.summary.unanswered.toString() : c.noResponseSample),
+      value: (s) => (s.summary.window_total > 0 ? s.summary.unanswered.toString() : c.noResponseSample),
     },
     {
       label: c.responseRate,
@@ -128,13 +134,6 @@ export default function ReviewResponseTable({
                   <span className="mt-0.5 block text-[8px] font-semibold normal-case tracking-normal text-[#6F6685]">
                     {subject.key.startsWith("own:") ? c.yourLocation : c.googleListing}
                   </span>
-                  <span className="mt-0.5 block text-[8px] font-semibold normal-case tracking-normal text-[#6F6685]">
-                    {subject.summary.evidence_basis === "stored_lifetime"
-                      ? c.responseBasisStoredLifetime
-                      : subject.summary.evidence_basis === "cached_sample"
-                        ? c.responseBasisCachedSample
-                        : c.responseBasisUnavailable}
-                  </span>
                 </th>
               ))}
             </tr>
@@ -151,7 +150,7 @@ export default function ReviewResponseTable({
                 {subjects.map((subject) => {
                   const tone = row.kind === "rate" ? responseTone(subject.summary.response_rate) : null;
                   const value = row.value(subject);
-                  const sampled = subject.summary.sampled;
+                  const sampled = subject.summary.window_total;
                   const answeredPct = sampled > 0 ? (subject.summary.answered / sampled) * 100 : 0;
                   const unansweredPct = sampled > 0 ? (subject.summary.unanswered / sampled) * 100 : 0;
                   const countTone =

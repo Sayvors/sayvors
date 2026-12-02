@@ -58,18 +58,6 @@ export const PAGE_GUIDES: PageGuideEntry[] = [
     },
   },
   {
-    path: "/dashboard/ai-visibility",
-    anchor: "guide-ai-visibility",
-    en: {
-      title: "AI Visibility",
-      body: "Check whether AI search tools mention your business and which sources they use.",
-    },
-    ar: {
-      title: "ظهور نشاطك في AI",
-      body: "تحقق مما إذا كانت أدوات البحث بالذكاء الاصطناعي تذكر نشاطك وما المصادر التي تستخدمها.",
-    },
-  },
-  {
     path: "/dashboard/channels/inbox",
     anchor: "guide-inbox",
     en: {

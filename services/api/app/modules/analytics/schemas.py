@@ -817,12 +817,16 @@ class ReviewFunnelOut(BaseModel):
     requests_sent: int
     delivered: int
     clicked: int
+    failed: int = 0
     reviews: int
     reviews_via_request: int
     conversion_rate: float | None = None
     avg_rating: float | None = None
     delivery_tracked: bool
     click_tracked: bool
+    # The service always supplies this, but make it nullable so an older or
+    # partial payload renders "—" instead of the frontend turning NaN into text.
+    attribution_window_days: int | None = None
     by_channel: list[FunnelChannelOut] = []
     by_trigger: list[FunnelTriggerOut] = []
 

@@ -1,5 +1,7 @@
 /** Pure helpers for the small dashboard charts. No React, no DOM. */
 
+export { niceMax } from "./chart-scale";
+
 export type ChartMetric = "rating" | "reviews";
 
 export interface LocationDatum {
@@ -25,15 +27,6 @@ export const CHART_COLORS = [
   "#059669", // Emerald
   "#0284C7", // Sky
 ] as const;
-
-/** Round a chart ceiling up to a readable tick boundary. */
-export function niceMax(value: number): number {
-  const v = Math.max(0, value);
-  if (v <= 5) return 5;
-  const magnitude = Math.pow(10, Math.floor(Math.log10(v)));
-  const step = magnitude / 2;
-  return Math.ceil(v / step) * step;
-}
 
 export function metricValue(row: LocationDatum, metric: ChartMetric): number {
   const value = metric === "rating" ? row.rating : row.reviews;

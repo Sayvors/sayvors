@@ -1,7 +1,8 @@
 "use client";
 
 import type { ChartSlice } from "@/lib/dashboard-charts";
-import { niceMax } from "@/lib/dashboard-charts";
+import { axisTicks, formatChartTick, niceMax } from "@/lib/chart-scale";
+import { ChartEmpty, SvgGridLines, SvgYAxis } from "@/components/charts/ChartPrimitives";
 
 export interface BarItem {
   id: string;
@@ -27,11 +28,6 @@ function donutArcs(slices: ChartSlice[], circumference: number): Arc[] {
     });
 }
 
-function formatTick(value: number): string {
-  if (value >= 1000) return `${Math.round(value / 1000)}k`;
-  return String(Math.round(value * 10) / 10);
-}
-
 function shortLabel(name: string): string {
   return name.length > 10 ? `${name.slice(0, 9)}…` : name;
 }
@@ -54,7 +50,7 @@ export function VerticalBars({
 }) {
   const bars = [...items].sort((a, b) => b.value - a.value).slice(0, 6);
   if (bars.length === 0) {
-    return <p className="mt-3 text-[11px] text-ink/40 dark:text-fog/40">{emptyLabel}</p>;
+    return <ChartEmpty label={emptyLabel} className="mt-3 h-32" />;
   }
 
   const width = 340;
@@ -68,7 +64,10 @@ export function VerticalBars({
   const ceiling = niceMax(Math.max(...bars.map((bar) => bar.value), 0));
   const step = plotWidth / bars.length;
   const barWidth = Math.min(34, step * 0.62);
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((ratio) => ratio * ceiling);
+  const axis = axisTicks(ceiling, 4).map((tick) => ({
+    value: tick.value,
+    y: top + plotHeight - tick.ratio * plotHeight,
+  }));
   const rotate = bars.length > 4;
 
   return (
@@ -79,31 +78,20 @@ export function VerticalBars({
       aria-label={`${title}: ${bars.map((bar) => `${bar.name} ${bar.value}`).join(", ")}`}
     >
       <title>{title}</title>
-      {ticks.map((tick) => {
-        const y = top + plotHeight - (tick / ceiling) * plotHeight;
-        return (
-          <g key={tick}>
-            <line
-              x1={left}
-              x2={width - right}
-              y1={y}
-              y2={y}
-              stroke="currentColor"
-              strokeOpacity={tick === 0 ? 0.35 : 0.1}
-              className="text-ink dark:text-fog"
-            />
-            <text
-              x={left - 6}
-              y={y + 3}
-              textAnchor="end"
-              fill="currentColor"
-              className="text-[9px] text-ink/45 dark:text-fog/45"
-            >
-              {formatTick(tick)}
-            </text>
-          </g>
-        );
-      })}
+      <SvgGridLines
+        ticks={axis}
+        x1={left}
+        x2={width - right}
+        className="stroke-current text-ink dark:text-fog"
+        opacity={(tick) => (tick.value === 0 ? 0.35 : 0.1)}
+      />
+      <SvgYAxis
+        ticks={axis}
+        x={left - 6}
+        format={formatChartTick}
+        fill="currentColor"
+        className="text-[9px] text-ink/45 dark:text-fog/45"
+      />
       {bars.map((bar, index) => {
         const barHeight = Math.max(1, (bar.value / ceiling) * plotHeight);
         const x = left + index * step + (step - barWidth) / 2;
@@ -156,14 +144,20 @@ export function Donut({
   title,
   centerValue,
   centerLabel,
+  emptyLabel = "No data yet",
   large = false,
 }: {
   slices: ChartSlice[];
   title: string;
   centerValue: string;
   centerLabel: string;
+  emptyLabel?: string;
   large?: boolean;
 }) {
+  const total = slices.reduce((sum, slice) => sum + Math.max(0, slice.value), 0);
+  if (total <= 0) {
+    return <ChartEmpty label={emptyLabel} className={large ? "mt-3 h-64" : "mt-3 h-32"} />;
+  }
   const radius = 42;
   const circumference = 2 * Math.PI * radius;
   const arcs = donutArcs(slices, circumference).map(({ slice, length, offset }) => (
@@ -246,16 +240,18 @@ export function LineChart({
   title,
   color,
   max,
+  emptyLabel = "No data yet",
   large = false,
 }: {
   points: { label: string; value: number }[];
   title: string;
   color: string;
   max?: number;
+  emptyLabel?: string;
   large?: boolean;
 }) {
   if (points.length === 0) {
-    return <p className="mt-3 text-[11px] text-ink/40 dark:text-fog/40">{title}</p>;
+    return <ChartEmpty label={emptyLabel} className={large ? "mt-3 h-64" : "mt-3 h-28"} />;
   }
   const width = 340;
   const height = 140;
@@ -273,7 +269,10 @@ export function LineChart({
     .map((point, index) => `${index === 0 ? "M" : "L"}${x(index).toFixed(1)} ${y(point.value).toFixed(1)}`)
     .join(" ");
   const area = `${line} L${x(points.length - 1).toFixed(1)} ${top + plotHeight} L${x(0).toFixed(1)} ${top + plotHeight} Z`;
-  const ticks = [0, ceiling / 2, ceiling];
+  const axis = axisTicks(ceiling, 2).map((tick) => ({
+    value: tick.value,
+    y: top + plotHeight - tick.ratio * plotHeight,
+  }));
 
   return (
     <svg
@@ -283,31 +282,20 @@ export function LineChart({
       aria-label={`${title}: ${points.length} points, last ${points[points.length - 1].value}`}
     >
       <title>{title}</title>
-      {ticks.map((tick) => {
-        const ty = y(tick);
-        return (
-          <g key={tick}>
-            <line
-              x1={left}
-              x2={width - right}
-              y1={ty}
-              y2={ty}
-              stroke="currentColor"
-              strokeOpacity={tick === 0 ? 0.35 : 0.1}
-              className="text-ink dark:text-fog"
-            />
-            <text
-              x={left - 6}
-              y={ty + 3}
-              textAnchor="end"
-              fill="currentColor"
-              className="text-[9px] text-ink/45 dark:text-fog/45"
-            >
-              {formatTick(tick)}
-            </text>
-          </g>
-        );
-      })}
+      <SvgGridLines
+        ticks={axis}
+        x1={left}
+        x2={width - right}
+        className="stroke-current text-ink dark:text-fog"
+        opacity={(tick) => (tick.value === 0 ? 0.35 : 0.1)}
+      />
+      <SvgYAxis
+        ticks={axis}
+        x={left - 6}
+        format={formatChartTick}
+        fill="currentColor"
+        className="text-[9px] text-ink/45 dark:text-fog/45"
+      />
       <path d={area} fill={color} opacity={0.12} />
       <path d={line} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" />
       {points.map((point, index) => (

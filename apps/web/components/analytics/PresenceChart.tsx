@@ -2,7 +2,9 @@
 
 import { useMemo, useState } from "react";
 import type { TimeseriesPoint } from "@/lib/api-analytics";
+import { axisTicks, chartTooltipLeft, formatChartTick, niceMax } from "@/lib/chart-scale";
 import { FactSource } from "@/components/analytics/FactSource";
+import { ChartEmpty, ChartLegend, ChartTooltip, ChartYAxis, SvgGridLines } from "@/components/charts/ChartPrimitives";
 
 /**
  * Google-presence chart, Analytics-style: pick a metric, read the trend.
@@ -111,16 +113,6 @@ function fmtDay(iso: string, locale: string): string {
   return new Date(`${iso}T00:00:00`).toLocaleDateString(locale, { month: "short", day: "numeric" });
 }
 
-/** Rounded "nice" axis maximum so gridlines land on readable numbers. */
-function niceMax(max: number): number {
-  if (max <= 0) return 4;
-  const mag = Math.pow(10, Math.floor(Math.log10(max)));
-  for (const step of [1, 2, 2.5, 5, 10]) {
-    if (max <= step * mag) return step * mag;
-  }
-  return 10 * mag;
-}
-
 export default function PresenceChart({
   points,
   channelLabels,
@@ -210,6 +202,10 @@ export default function PresenceChart({
 
   const xPct = (i: number) => (dates.length <= 1 ? 0 : (i / (dates.length - 1)) * innerW);
   const yPx = (v: number) => PAD.top + plotH - (Math.max(0, v) / maxValue) * plotH;
+  const axis = axisTicks(maxValue, 4).map((tick) => ({
+    value: tick.value,
+    y: PAD.top + plotH - tick.ratio * plotH,
+  }));
 
   // Smooth-ish path: straight segments keep small daily counts honest.
   const linePath = (values: { value: number }[]) =>
@@ -317,14 +313,20 @@ export default function PresenceChart({
 
       {/* Chart */}
       {!hasData ? (
-        <div className="mt-3 flex h-32 flex-col items-center justify-center gap-1 rounded-[8px] border border-dashed border-[var(--ui-line)] px-3 text-center">
-          <p className="text-[11px] font-semibold text-[var(--ui-ink-2)]">
-            {labels.noMetricYet.replace("{metric}", metricLabel.toLowerCase())}
-          </p>
-          <p className="max-w-[15rem] text-[10px] leading-snug text-[var(--ui-ink-2)]">{labels.noMetricHint}</p>
-        </div>
+        <ChartEmpty
+          label={labels.noMetricYet.replace("{metric}", metricLabel.toLowerCase())}
+          hint={labels.noMetricHint}
+          className="mt-3 h-32"
+        />
       ) : (
-        <div className="relative mt-2">
+        <div className="relative mt-2 pl-8">
+          <ChartYAxis
+            ticks={axisTicks(maxValue, 4)}
+            className="h-36 sm:h-44"
+            top={(PAD.top / CHART_H) * 100}
+            bottom={(PAD.bottom / CHART_H) * 100}
+            format={(value) => formatChartTick(value, locale)}
+          />
           <svg
             viewBox={`0 0 100 ${CHART_H}`}
             preserveAspectRatio="none"
@@ -352,26 +354,7 @@ export default function PresenceChart({
             }}
             onTouchEnd={() => setHover(null)}
           >
-            {/* Horizontal gridlines + y labels */}
-            {[0, 0.25, 0.5, 0.75, 1].map((f) => {
-              const y = PAD.top + plotH - f * plotH;
-              const val = maxValue * f;
-              return (
-                <g key={f}>
-                  <line x1="0" x2={innerW} y1={y} y2={y} className="stroke-[var(--ui-line)]" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-                  <text
-                    x="0"
-                    y={y - 2}
-                    className="fill-[var(--ui-ink-2)] text-[7px]"
-                    style={{ fontSize: 7 }}
-                    textAnchor="start"
-                    transform={`translate(-2, 0)`}
-                  >
-                    {val >= 1000 ? `${Math.round(val / 1000)}k` : Math.round(val)}
-                  </text>
-                </g>
-              );
-            })}
+            <SvgGridLines ticks={axis} x1={0} x2={innerW} className="stroke-[var(--ui-line)]" />
 
             {/* Series */}
             {series.map((s) => {
@@ -426,46 +409,33 @@ export default function PresenceChart({
           </svg>
 
           {/* X labels (CSS so they don't stretch with preserveAspectRatio) */}
-          <div className="mt-0.5 flex justify-between text-[8px] text-[var(--ui-ink-2)]">
+          <div className="mt-0.5 flex justify-between pl-8 text-[8px] text-[var(--ui-ink-2)]">
             <span>{dates[0] ? fmtDay(dates[0], locale) : ""}</span>
             {dates.length > 2 && <span>{fmtDay(dates[Math.floor(dates.length / 2)], locale)}</span>}
             <span>{dates[dates.length - 1] ? fmtDay(dates[dates.length - 1], locale) : ""}</span>
           </div>
 
-          {/* Tooltip */}
           {hover !== null && dates[hover] && (
-            <div
-              className="pointer-events-none absolute top-0.5 z-10 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2 py-1"
-              style={{
-                left: `min(max(${xPct(hover)}%, 62px), calc(100% - 62px))`,
-                transform: "translateX(-50%)",
-              }}
-            >
-              <p className="text-[10px] font-semibold text-[var(--ui-ink)]">{fmtDay(dates[hover], locale)}</p>
-              {series.map((s) => {
-                const v = s.values[hover]?.value ?? 0;
-                return (
-                  <p key={s.label} className="flex items-center gap-1.5 text-[10px] text-[var(--ui-ink-2)]">
-                    <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: s.color }} aria-hidden />
-                    {showLegend ? `${s.label}: ` : ""}
-                    <span className="font-semibold text-[var(--ui-ink)]">{fmtNum(v, locale)}</span>
-                  </p>
-                );
-              })}
-            </div>
+            <ChartTooltip
+              left={chartTooltipLeft(xPct(hover) / 100)}
+              title={fmtDay(dates[hover], locale)}
+              rows={series.map((s) => ({
+                label: showLegend ? s.label : metricLabel,
+                color: s.color,
+                value: s.values[hover]?.value ?? 0,
+              }))}
+              formatValue={(value) => fmtNum(value, locale)}
+              className="top-0.5"
+            />
           )}
         </div>
       )}
 
       {showLegend && (
-        <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-0.5">
-          {branchSeries.map((s) => (
-            <li key={s.label} className="flex items-center gap-1.5 text-[10px] text-[var(--ui-ink-2)]">
-              <span className="h-1.5 w-1.5 rounded-full" style={{ background: s.color }} aria-hidden />
-              {s.label}
-            </li>
-          ))}
-        </ul>
+        <ChartLegend
+          items={branchSeries.map((s) => ({ label: s.label, color: s.color }))}
+          className="mt-2"
+        />
       )}
       {source && (
         <FactSource

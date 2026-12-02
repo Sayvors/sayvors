@@ -1,4 +1,6 @@
 """Bench service: tenant scoping, idempotency and hard caps."""
+from datetime import datetime, timezone
+
 import pytest
 
 from app.modules.benchmark import service
@@ -255,7 +257,8 @@ async def test_refresh_uses_boq_when_selected(client, db, monkeypatch):
     assert res.status_code == 201, res.text
 
     async def _fake_boq(place_id, **kwargs):
-        assert kwargs.get("days") is None
+        # The refresh route now passes the admin window (default 90), never None.
+        assert kwargs.get("days") == 90
         return {
             "place_id": place_id, "name": "G Cafe", "address": "Riyadh",
             "rating": 4.7, "review_count": 33, "types": [], "reviews": [],
@@ -511,3 +514,28 @@ async def test_search_explicit_location_is_not_rebiased(client, db, user_id, mon
     assert captured["kwargs"]["latitude"] is None
     assert [p["place_id"] for p in body["nearby"]] == ["p1"]
     assert body["other"] == []
+
+async def test_serialize_reports_per_card_readiness_stage(db):
+    row = await service.save_place(db, TENANT_A, place_id="p-stage")
+    assert service.serialize(row)["readiness_stage"] == "details"
+
+    row.rating = 4.5
+    row.review_count = 10
+    assert service.serialize(row)["readiness_stage"] == "details"
+
+    row.fetched_at = datetime.now(timezone.utc)
+    assert service.serialize(row)["readiness_stage"] == "ready"
+
+    row.reviews = [{"text": "great"}]
+    data = service.serialize(row)
+    assert data["readiness_stage"] == "sentiment"
+    assert data["reviews_cached"] == 1
+    assert data["topics_classified"] is False
+
+    row.review_topics = [{"classified": "model", "keyword": "service"}]
+    data = service.serialize(row)
+    assert data["readiness_stage"] == "ready"
+    assert data["topics_classified"] is True
+
+    row.last_scrape_error = "blocked"
+    assert service.serialize(row)["readiness_stage"] == "failed"

@@ -88,6 +88,12 @@ class User(Base):
     # NULL means "never chosen" - the next provider sign-in may adopt its
     # picture. An explicit choice (including "none") is never overwritten by a
     # later sign-in, so a device upload survives Google/Facebook logins.
+
+    # Last time the tenant authenticated or refreshed a session. Used by the
+    # admin dashboard to see who is actually using the product.
+    last_active_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, default=None
+    )
     avatar_source: Mapped[str | None] = mapped_column(String(16), nullable=True)
     # Per-source snapshots. Provider URLs are refreshed on every sign-in;
     # upload URLs are written by POST /profile/avatar. The source switcher

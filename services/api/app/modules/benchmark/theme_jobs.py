@@ -23,7 +23,6 @@ from .theme_extraction import extract_local_themes, validate_llm_themes
 from .theme_service import (
     MAX_REVIEW_TEXT,
     MAX_SAMPLE_REVIEWS,
-    MAX_SAMPLE_REVIEWS_FULL,
     hash_sample,
     normalize_reviews,
 )
@@ -32,6 +31,9 @@ logger = logging.getLogger(__name__)
 
 LLM_TEMPERATURE = 0.1
 LLM_MAX_TOKENS = 1200
+# The model only sees a small, high-signal sample. Larger samples use the
+# deterministic local extractor, which has no token cost.
+LLM_SAMPLE_LIMIT = 50
 
 SYSTEM_PROMPT = """You extract repeated review themes for business benchmarking.
 Return strict JSON only, with no markdown or commentary:
@@ -60,7 +62,7 @@ def _prompt_reviews(reviews: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "sentiment": review.get("sentiment"),
             "text": str(review.get("text") or "")[:MAX_REVIEW_TEXT],
         }
-        for index, review in enumerate(reviews[:MAX_SAMPLE_REVIEWS])
+        for index, review in enumerate(reviews[:LLM_SAMPLE_LIMIT])
     ]
 
 
@@ -119,7 +121,7 @@ async def handle_benchmark_theme_extract(job: Any, db: AsyncSession) -> dict[str
         return {"status": "already_ready", "analysis_id": analysis.id}
 
     raw_reviews = analysis.sample_json if isinstance(analysis.sample_json, list) else []
-    reviews = normalize_reviews(raw_reviews, limit=MAX_SAMPLE_REVIEWS_FULL)
+    reviews = normalize_reviews(raw_reviews, limit=MAX_SAMPLE_REVIEWS)
     if hash_sample(reviews) != analysis.sample_hash:
         # A previous extractor version or a newer sample can leave an older
         # queued job with a hash that no longer matches. Skip it cleanly; the
@@ -132,9 +134,9 @@ async def handle_benchmark_theme_extract(job: Any, db: AsyncSession) -> dict[str
     analysis.updated_at = datetime.now(timezone.utc)
     await db.commit()
 
-    if len(reviews) < 2 or len(reviews) > MAX_SAMPLE_REVIEWS:
+    if len(reviews) < 2 or len(reviews) > LLM_SAMPLE_LIMIT:
         themes = await _local_themes_or_fail(db, job, payload, reviews)
-        source = "local_full_history" if len(reviews) > MAX_SAMPLE_REVIEWS else "local"
+        source = "local"
         model = None
     else:
         source = "local"

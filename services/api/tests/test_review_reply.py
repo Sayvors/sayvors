@@ -599,5 +599,78 @@ async def test_approve_clears_edited_flag(db, user_id, channel_id, client, monke
     assert insight.edited_at is None
 
 
+@pytest.mark.asyncio
+async def test_approve_404_keeps_the_draft_retryable(
+    db, user_id, channel_id, client, monkeypatch
+):
+    """A Google 404 is ambiguous (deleted, or not yet in the API).
+
+    Discarding the draft made the reply vanish and left the cached review
+    claiming it had been replied. The draft must survive as `failed` so the
+    merchant can publish again once Google exposes the review.
+    """
+    from datetime import datetime, timezone
+
+    from sqlalchemy import select as _select
+
+    from app.modules.analytics.models import ReviewInsight
+    from app.modules.channels import google_reviews
+    from app.modules.channels import router as channels_router
+    from app.modules.channels import service as channels_service
+    from app.modules.channels.models import Channel, ReviewReply
+
+    monkeypatch.setattr(channels_router.settings, "GOOGLE_REVIEWS_MOCK", False)
+    monkeypatch.setattr(channels_service, "decrypt_token", lambda v: "tok")
+
+    class _PendingAtIndexClient:
+        def __init__(self, access_token, refresh_token=None):
+            pass
+
+        async def reply_to_review(self, review_id, text):
+            raise google_reviews.GoogleReviewsError("not found", 404)
+
+        async def close(self):
+            return None
+
+    monkeypatch.setattr(
+        google_reviews, "GoogleReviewsClient", _PendingAtIndexClient
+    )
+    channel = await db.get(Channel, channel_id)
+    channel.access_token = "enc-access"
+    channel.refresh_token = "enc-refresh"
+    native_id = "accounts/a/locations/l/reviews/r-lagging"
+    db.add(ReviewInsight(
+        channel_id=channel_id, review_id=native_id, user_id=user_id,
+        rating=5, review_text="New review", reviewer_name="Ali",
+        replied=True, replied_at=datetime.now(timezone.utc),
+        enrichment_status="done",
+    ))
+    db.add(_reply("rr-approve-lagging", channel_id, "pending_approval", **{
+        "review_id": native_id, "review_text": "New review",
+    }))
+    await db.commit()
+
+    r = client.post(
+        f"/api/v1/channels/{channel_id}/reviews/rr-approve-lagging/approve",
+        headers={"host": "localhost"},
+    )
+    assert r.status_code == 409, r.text[:200]
+
+    db.expunge_all()  # endpoint committed via its own session
+    reply = (await db.execute(
+        _select(ReviewReply).where(ReviewReply.id == "rr-approve-lagging")
+    )).scalar_one()
+    assert reply.status == "failed"
+    assert reply.reply_text == "Thanks!"
+    assert "try publishing again" in reply.error.lower()
+    insight = (await db.execute(
+        _select(ReviewInsight).where(
+            ReviewInsight.channel_id == channel_id,
+            ReviewInsight.review_id == native_id,
+        )
+    )).scalar_one()
+    assert insight.removed_at is None
+
+
 
 

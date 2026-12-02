@@ -3848,17 +3848,22 @@ async def approve_review_reply(
         await _notify_reply_posted(db, ctx.user.id, channel, reply)
     except GoogleReviewsError as e:
         if e.status_code == 404:
-            # The review is gone from Google (deleted by the reviewer, or
-            # removed). Republishing can never succeed, so keep it out of the
-            # failed queue and stop telling the merchant to retry.
-            reply.status = "rejected"
+            # Ambiguous by design: the review can genuinely be gone, OR Google
+            # has not yet exposed a brand-new review to the Business Profile
+            # API. A public review shown on Maps an hour old can still 404 here
+            # (confirmed 2026-11-30: Maps showed it, get_review did not).
+            # Never discard the draft on that signal — keep it failed and
+            # retryable so the merchant can publish once Google catches up.
+            reply.status = "failed"
             reply.error = (
-                "This review was deleted on Google, so there is nothing to reply to."
+                "Google has not made this review available to the API yet, or "
+                "it was removed. Your draft is kept — try publishing again in "
+                "a few minutes."
             )
             await db.commit()
             raise HTTPException(
-                status_code=404,
-                detail="This review no longer exists on Google, so there is nothing to reply to.",
+                status_code=409,
+                detail=reply.error,
             ) from e
         reply.status = "failed"
         reply.error = str(e)[:2000]

@@ -14,6 +14,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from . import limits
 from .models import BenchmarkConfig, BenchmarkPlace, BenchmarkSnapshot, BenchmarkThemeAnalysis
 
 MAX_LABEL = 120
@@ -68,7 +69,36 @@ async def get_config(db: AsyncSession) -> BenchmarkConfig:
     return row
 
 
+def _topics_classified(place: BenchmarkPlace) -> bool:
+    """True when the local topic-sentiment pass has written model counts."""
+    return any(
+        isinstance(topic, dict) and topic.get("classified") == "model"
+        for topic in (place.review_topics or [])
+    )
+
+
 def serialize(place: BenchmarkPlace) -> dict:
+    reviews = place.reviews or []
+    details_ready = bool(
+        place.fetched_at
+        or (place.rating is not None and place.review_count is not None)
+    )
+    topics_classified = _topics_classified(place)
+    benchmark_ready = (
+        bool(place.fetched_at)
+        and not place.last_scrape_error
+        and (not reviews or topics_classified)
+    )
+    # The saved-business cards show one honest stage instead of a generic
+    # "not ready": details → reviews → topic sentiment. Search metadata alone
+    # is not enough; the first provider refresh must have written fetched_at.
+    readiness_stage = (
+        "ready" if benchmark_ready
+        else "failed" if place.last_scrape_error
+        else "details" if not place.fetched_at
+        else "sentiment" if reviews and not topics_classified
+        else "unknown"
+    )
     return {
         "id": place.id,
         "place_id": place.place_id,
@@ -91,10 +121,11 @@ def serialize(place: BenchmarkPlace) -> dict:
         "fetched_at": place.fetched_at.isoformat() if place.fetched_at else None,
         # A card can be usable before reviews arrive when search already gave us
         # identity + rating + count. This does not change cache freshness.
-        "details_ready": bool(
-            place.fetched_at
-            or (place.rating is not None and place.review_count is not None)
-        ),
+        "details_ready": details_ready,
+        "benchmark_ready": benchmark_ready,
+        "reviews_cached": len(reviews),
+        "topics_classified": topics_classified,
+        "readiness_stage": readiness_stage,
         "last_scrape_error": place.last_scrape_error,
         "created_at": place.created_at.isoformat() if place.created_at else None,
         "updated_at": place.updated_at.isoformat() if place.updated_at else None,
@@ -107,8 +138,10 @@ def serialize_config(row: BenchmarkConfig) -> dict:
         "retention_days": row.retention_days,
         "place_cache_enabled": row.place_cache_enabled,
         "max_saved_places": row.max_saved_places,
-        "review_history_mode": row.review_history_mode,
+        "review_window_days": limits.review_window_days(row),
+        "review_window_options": list(limits.ALLOWED_REVIEW_WINDOWS),
         "max_reviews_per_place": row.max_reviews_per_place,
+        "review_history_mode": row.review_history_mode,
         "full_history_batch": row.full_history_batch,
         "updated_at": row.updated_at.isoformat() if row.updated_at else None,
     }
@@ -377,12 +410,14 @@ async def delete_saved(db: AsyncSession, tenant_id: str, place_id: str) -> bool:
 
 # Admin-editable settings. Bounds are deliberately wide but finite: an interval
 # of 0 would scrape on every tick, and a retention of 0 would delete the
-# history the comparison page reads.
+# history the comparison page reads. The review window is validated against
+# `limits.ALLOWED_REVIEW_WINDOWS` below, and the per-place review cap cannot
+# exceed the shared safety ceiling.
 CONFIG_BOUNDS: dict[str, tuple[int, int]] = {
     "refresh_hours": (1, 168),
     "retention_days": (7, 3650),
     "max_saved_places": (1, 500),
-    "max_reviews_per_place": (10, 20_000),
+    "max_reviews_per_place": (10, limits.MAX_REVIEWS_PER_PLACE),
     "full_history_batch": (1, 10),
 }
 
@@ -392,6 +427,8 @@ async def update_config(db: AsyncSession, **values: object) -> BenchmarkConfig:
 
     Unknown keys are rejected rather than ignored: a typo'd field must not look
     like it saved. `place_cache_enabled` doubles as the scraper switch.
+    `review_history_mode` and `full_history_batch` are still accepted for older
+    admin clients, but they no longer widen the review window.
     """
     row = await get_config(db)
     for key, value in values.items():
@@ -402,6 +439,16 @@ async def update_config(db: AsyncSession, **values: object) -> BenchmarkConfig:
             if value not in {"recent", "full"}:
                 raise BenchError("review_history_mode must be recent or full.")
             row.review_history_mode = str(value)
+            continue
+        if key == "review_window_days":
+            try:
+                window = int(value)  # type: ignore[arg-type]
+            except (TypeError, ValueError) as exc:
+                raise BenchError("review_window_days must be a whole number.") from exc
+            if window not in limits.ALLOWED_REVIEW_WINDOWS:
+                allowed = ", ".join(str(item) for item in limits.ALLOWED_REVIEW_WINDOWS)
+                raise BenchError(f"review_window_days must be one of {allowed}.")
+            row.review_window_days = window
             continue
         if key not in CONFIG_BOUNDS:
             raise BenchError(f"Unknown benchmark setting: {key}")
@@ -448,6 +495,8 @@ async def store_place_details(
     *,
     now: datetime | None = None,
     append_snapshot: bool = False,
+    source_window_days: int | None = None,
+    coverage_capped: bool = False,
 ) -> None:
     """Write a provider payload into the cached bench row.
 
@@ -464,10 +513,14 @@ async def store_place_details(
     place.review_count = review_count if review_count is not None else place.review_count
     place.reviews = details.get("reviews") or place.reviews
     place.reviews_per_score = details.get("reviews_per_score") or place.reviews_per_score
+    topics = details.get("review_topics")
+    if isinstance(topics, list) and topics:
+        place.review_topics = topics
     place.maps_url = details.get("maps_url") or place.maps_url
     place.thumbnail = details.get("thumbnail") or place.thumbnail
     place.fetched_at = moment
     place.last_scrape_error = None
+    reviews = details.get("reviews") or place.reviews or []
     if append_snapshot:
         db.add(
             BenchmarkSnapshot(
@@ -478,6 +531,17 @@ async def store_place_details(
                 reviews=details.get("reviews") or None,
                 fetched_at=moment,
             )
+        )
+    if reviews:
+        from .monthly_summaries import upsert_place_monthly_summaries
+
+        await upsert_place_monthly_summaries(
+            db,
+            place,
+            reviews,
+            source_window_days=source_window_days,
+            coverage_capped=coverage_capped,
+            now=moment,
         )
     await db.commit()
 

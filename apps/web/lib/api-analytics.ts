@@ -446,7 +446,7 @@ export interface ReviewFunnel {
   avg_rating: number | null;
   delivery_tracked: boolean;
   click_tracked: boolean;
-  attribution_window_days: number;
+  attribution_window_days: number | null;
   by_channel: FunnelChannel[];
   by_trigger: FunnelTrigger[];
 }
