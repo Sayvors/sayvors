@@ -1,5 +1,13 @@
 # Sayvors — Production Deployment Checklist
 
+> **Status note (2026-12-02, commit `64cfb680`).** This is a deployment gate checklist, not
+> a status ledger. Authoritative current status is `readiness-report.html`. Recorded
+> topology today: one EC2 host (API + worker + Redis + Kafka + Caddy) + RDS PostgreSQL +
+> Vercel frontends; **OPS-1** (rehearsed restore) and **OPS-4/INS-5** (SHA-pinned deploys,
+> verified sizing, DR) plus **LAUNCH-S8/S9** (Redis/Kafka hardening) and **CVE-3/4** remain
+> open. Verify each row against the live environment before launch; do not assume a box is
+> configured from this document alone.
+
 1M-user production readiness checklist. Review every item before pointing a
 production domain at the API. Items marked **[Cookie]** are G2/G1 security
 controls; breaking them reintroduces the vulnerabilities we just fixed.

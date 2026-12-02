@@ -1,8 +1,15 @@
-# Sayvors
+# Sayvors — Archived Source Files (snapshots only)
 
-Monorepo for the Sayvors platform.
+> **⚠️ ARCHIVE — NOT CURRENT STATUS.** Every file in this folder is a **point-in-time
+> snapshot** of an original root-level tracking/audit/plan document, kept only for
+> historical reference. They were consolidated out of the repo root on 2026-10-26 so they
+> could no longer contradict the live ledger. **Do not treat anything here as current.**
+> For current status use `readiness-report.html`; for current implementation use
+> `docs/security/`. **As of:** 2026-12-02 · **Commit:** `64cfb680`.
 
-## Structure
+The original monorepo structure note that introduced these files follows verbatim as a
+historical artifact (paths like `gateway/`, `mobile/`, `packages/` no longer describe the
+current tree — see the root `README.md` for the current layout):
 
 ```
 apps/                        User-facing applications

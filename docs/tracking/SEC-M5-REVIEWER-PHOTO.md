@@ -1,5 +1,10 @@
 # SEC-M5 — Reviewer-Photo Download SSRF Fix
 
+> **✅ RESOLVED.** Reviewer-photo downloads go through `fetch_pinned_bytes()` (DNS
+> pinning + per-hop redirect validation + size cap); no unpinned second fetch, no status
+> leakage. Marked Fixed in `readiness-report.html` (commit `1a92076`). **As of:**
+> 2026-12-02 · **Commit:** `64cfb680`. See `docs/security/ssrf-guard.md`.
+
 ## Overview
 
 Reviewer-photo download endpoint was vulnerable to Server-Side Request Forgery (SSRF). An attacker could supply a URL pointing to internal services (e.g., `http://169.254.169.254/metadata`) and the server would fetch and return the response.

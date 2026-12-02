@@ -1,5 +1,11 @@
 # OPS-2 — Observability
 
+> **✅ DONE.** Marked Fixed in `readiness-report.html`. `/metrics`, `/readyz`,
+> `/health`, container HEALTHCHECKs, Sentry/GlitchTip, JSON structured logs, and
+> Request-ID middleware are implemented. Remaining (alert rules, Grafana dashboards,
+> distributed tracing) are tracked as production-later / Phase 4 in the readiness report.
+> **As of:** 2026-12-02 · **Commit:** `64cfb680`.
+
 ## Overview
 
 Production observability stack: metrics endpoint, health checks, structured logging, request tracing, error tracking.

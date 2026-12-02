@@ -1,5 +1,12 @@
 # Redis Implementation — Sayvors
 
+> **Status note (2026-12-02, commit `64cfb680`):** operational reference for how Redis is
+> used. The code-side reliability work (API re-arm prober, `/metrics` Redis gauges,
+> managed-service TLS/AUTH support) is in place; the remaining items are **infra**
+> (AOF, 1–2 GB sizing, 75% memory alarm, multi-AZ) and are tracked as open in
+> `readiness-report.html` (LAUNCH-S8 / §8) and `PRODUCTION-CHECKLIST.md`. Verify any
+> “open/closed” line below against those before relying on it.
+
 Operational reference for how Redis is used, what has TTLs, what fails closed vs open,
 and what to provision for production (6–8 GB multi-AZ).
 

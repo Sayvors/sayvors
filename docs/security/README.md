@@ -1,5 +1,11 @@
 # Security Documentation
 
+> **Last verified:** 2026-12-02 (commit `64cfb680`). These are the durable
+> "how it is implemented" documents. For release/audit **status** (what is open vs done),
+> use `readiness-report.html` — it is authoritative. If a topic doc and the readiness
+> report disagree on status, the readiness report wins; if they disagree on *how* something
+> is implemented, the topic doc (and the code) wins.
+
 This directory contains security-related documentation for the Sayvors platform.
 
 ## Contents

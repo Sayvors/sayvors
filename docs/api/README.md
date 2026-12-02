@@ -46,3 +46,7 @@ The OpenAPI 3.0 specification is available at:
 - Development: `http://localhost:8000/openapi.json`
 - Interactive docs: `http://localhost:8000/docs` (Swagger UI)
 - ReDoc: `http://localhost:8000/redoc`
+
+> In production these paths are blocked at the Caddy edge (and docs are disabled in the
+> app); they are development-only. Endpoint/config/rate-limit/error docs in this folder are
+> hand-maintained and should be verified against the live OpenAPI schema when in doubt.

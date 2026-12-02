@@ -1,5 +1,12 @@
 # G2 — Access Token in JSON Body (Strategy + Constraints)
 
+> **✅ RESOLVED.** The access token is no longer returned in the JSON body; it is set as
+> an httpOnly cookie (`access_token`, 12h, `Secure`/`SameSite` per `COOKIE_*` settings).
+> Verified in `services/api/app/modules/auth/router.py` — every auth endpoint does
+> `access_token = result.pop("access_token", None)` then `_set_session_cookies(...)`.
+> **As of:** 2026-12-02 · **Commit:** `64cfb680`. This document is kept as the design
+> record; the rules below are in force. See also `docs/security/authentication.md`.
+
 ## The vulnerability
 
 `access_token` is returned in JSON response body on:

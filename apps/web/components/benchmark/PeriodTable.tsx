@@ -4,18 +4,14 @@ import { useI18n } from "@/lib/i18n/I18nProvider";
 import type { ComparisonSubject, SubjectReviews } from "@/lib/api-benchmark";
 import { formatPercent } from "@/lib/benchmark-format";
 
-function signed(value: number | null | undefined): string {
-  if (value == null) return "—";
-  if (value === 0) return "0.00";
-  return `${value > 0 ? "+" : ""}${value.toFixed(2)}`;
-}
 
-type RowKey = "reviews" | "rating" | "response" | "positive";
+type RowKey = "reviews" | "response" | "positive";
 
 /**
  * One table for the admin-selected window. It deliberately has no average
- * rating row: the only rating below the lifetime hero is movement, because a
- * competitor's window average and our lifetime rating are not comparable.
+ * rating row and no rating-change row: the only rating below the lifetime hero
+ * is movement, because a competitor's window average and our lifetime rating
+ * are not comparable, and the 90-day rating change is not reliably available.
  */
 export default function PeriodTable({
   subjects,
@@ -62,20 +58,6 @@ export default function PeriodTable({
       key: "reviews",
       label: c.reviewsAdded,
       cell: windowValue,
-    },
-    {
-      key: "rating",
-      label: c.ratingChange,
-      cell: (subject) => ({
-        value: signed(subject.metrics.rating_change),
-        note: subject.metrics.rating_change == null ? null : windowLabel,
-        tone:
-          subject.metrics.rating_change == null || subject.metrics.rating_change === 0
-            ? undefined
-            : subject.metrics.rating_change > 0
-              ? "good"
-              : "bad",
-      }),
     },
     {
       key: "response",

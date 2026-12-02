@@ -1,5 +1,9 @@
 # Daily Progress Report
 
+> **📅 POINT-IN-TIME LOG.** Append-only progress notes by date — not authoritative status.
+> For current state use `readiness-report.html`. **As of doc refresh:** 2026-12-02 ·
+> **Commit:** `64cfb680`.
+
 ## 2026-11-14 (plan gating + UI)
 - §34 workstream shipped to `development` (`8f1b8a5a`): plans caps `max_locations` / `max_team_members` / `max_regenerations_day` (3 migrations, single head) + feature-flag gates for scheduling, databank, verifications, bulk CSV, ticket assignment; plans page shows the new caps; benchmark locked state; 8 gate/quota test files; full suite 2444 pass / 2 fixed after assignment-test updates (`e9c5976e` hotfix for Google `location_service_area` string-places crash also pushed).
 - UI: removed the WhatsApp-messages top-up section from `/dashboard/billing/topup` (AI credit + channels + enterprise stay; usage meter stays). Staff analytics tab now scrolls within the shell like Overview/Insights (`h-full overflow-y-auto`). Admin plans page (`apps/admin/app/(dashboard)/plans`) now edits and shows the real caps — `max_locations`, `max_team_members`, `max_regenerations_day` — alongside channel/message limits; feature checkboxes stay catalog-driven from `/admin/plan-features`.

@@ -4274,7 +4274,7 @@ const en = {
       lifetimeReviews: "Total reviews",
       periodTitle: (label: string) => `What changed · ${label.toLowerCase()}`,
       periodDesc: "Reviews added, rating change, response coverage and sentiment cover the same selected period for every business. There is no period average rating.",
-      windowManagedByAdmin: "Review period set by your administrator",
+      windowManagedByAdmin: "Review period set to 90 Days",
       sampleCapped: "At review cap",
       sampleBasis: "Newest reviews up to cap",
       availableBasis: "From available reviews",

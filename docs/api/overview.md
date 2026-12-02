@@ -14,9 +14,9 @@ All API endpoints are prefixed with `/api/v1`.
 
 The API uses **JWT (JSON Web Tokens)** with **HTTP-only cookies** for authentication:
 
-- **Access Token**: Short-lived (15 min), returned in response body
-- **Refresh Token**: Long-lived (7 days), stored in HTTP-only cookie
-- **CSRF Token**: Double-submit pattern, stored in accessible cookie
+- **Access Token**: short-lived (12h), stored in an httpOnly cookie (`access_token`) — **not** returned in the JSON body
+- **Refresh Token**: 12h, stored in an httpOnly cookie (`refresh_token`)
+- **CSRF Token**: double-submit pattern, stored in a readable cookie and echoed as `X-CSRF-Token`
 
 See [Authentication Guide](authentication.md) for details.
 
@@ -99,11 +99,11 @@ Allowed headers: `Content-Type`, `Authorization`, `X-CSRF-Token`
 
 | Header | Required | Description |
 |--------|----------|-------------|
-| `Authorization` | Yes* | `Bearer <access_token>` |
-| `X-CSRF-Token` | Yes** | CSRF token from cookie |
+| `Authorization` | Optional* | `Bearer <access_token>` — fallback for non-browser clients; the web app relies on the httpOnly `access_token` cookie |
+| `X-CSRF-Token` | Yes** | CSRF token from the `csrf_token` cookie |
 | `Content-Type` | Yes | `application/json` |
 
-*Required for authenticated endpoints
+*Browser sessions authenticate via the httpOnly `access_token` cookie (sent automatically with `credentials: include`); `Authorization: Bearer` is the fallback for mobile/API clients.
 **Required for state-changing methods (POST, PUT, PATCH, DELETE) except exempt paths
 
 ### Response Headers
@@ -117,8 +117,9 @@ Allowed headers: `Content-Type`, `Authorization`, `X-CSRF-Token`
 
 | Cookie | Name | HttpOnly | Secure | SameSite | Max-Age |
 |--------|------|----------|--------|----------|---------|
-| Refresh Token | `refresh_token` | ✅ | ✅ | Lax | 7 days |
-| CSRF Token | `csrf_token` | ❌ | ✅ | Lax | 7 days |
+| Access Token | `access_token` | ✅ | ✅ | Lax/None (per `COOKIE_SAMESITE`) | 12 hours |
+| Refresh Token | `refresh_token` | ✅ | ✅ | Lax/None (per `COOKIE_SAMESITE`) | 12 hours |
+| CSRF Token | `csrf_token` | ❌ | ✅ | Lax/None (per `COOKIE_SAMESITE`) | 12 hours |
 
 ## Time Format
 
