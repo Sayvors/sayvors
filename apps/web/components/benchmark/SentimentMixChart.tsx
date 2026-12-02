@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+
 import LocationTopics from "@/components/benchmark/LocationTopics";
 import { ChartEmpty, ChartLegend } from "@/components/charts/ChartPrimitives";
 import { useI18n } from "@/lib/i18n/I18nProvider";
@@ -68,9 +68,8 @@ function VerticalBars({
 }
 
 /**
- * Cumulative sentiment per location as vertical bar charts. A "Show details"
- * toggle reveals per-topic sentiment from Google review topics, recounted
- * against the admin window.
+ * Cumulative sentiment per location as vertical bar charts, with Google review
+ * topics shown below for the same admin window.
  */
 export default function SentimentMixChart({
   subjects,
@@ -94,7 +93,6 @@ export default function SentimentMixChart({
   const { t } = useI18n();
   const b = t.benchmark;
   const c = t.benchmark.compare;
-  const [showDetails, setShowDetails] = useState(false);
   const available = subjects.filter((subject) => subject.available);
 
   return (
@@ -114,14 +112,6 @@ export default function SentimentMixChart({
             {c.sentimentMixDesc(windowLabel)}
           </p>
         </div>
-        <button
-          type="button"
-          aria-expanded={showDetails}
-          onClick={() => setShowDetails((v) => !v)}
-          className={`inline-flex min-h-10 items-center rounded-[8px] border border-[#3D1D6E]/25 bg-white px-3 text-[11px] font-bold text-[#3D1D6E] ${FOCUS}`}
-        >
-          {showDetails ? c.hideSentimentDetails : c.showSentimentDetails}
-        </button>
       </header>
 
       <ChartLegend
@@ -187,27 +177,22 @@ export default function SentimentMixChart({
         </div>
       )}
 
-      {showDetails ? (
-        <div className="mt-5 border-t border-[var(--ui-line)] pt-4">
-          <div className="mb-2">
-            <p className="text-[14px] font-bold text-[#14101F]">{c.googleTopicsTitle}</p>
-            <p className="mt-0.5 text-[11px] leading-relaxed text-[#3B2D5E]">{c.googleTopicsDesc}</p>
-          </div>
-          <LocationTopics
-            key={`topics-${subjects.map((s) => s.key).join("|")}`}
-            data={topicsData}
-            mainKey={mainKey}
-            loading={topicsLoading ?? false}
-            fetching={topicsFetching ?? false}
-            error={topicsError}
-            onRetry={onRetryTopics ?? (() => {})}
-            cumulative={Object.fromEntries(
-              subjects.map((s) => [s.key, sentimentShares(s)]),
-            )}
-            embedded
-          />
+      <div className="mt-5 border-t border-[var(--ui-line)] pt-4">
+        <div className="mb-2">
+          <p className="text-[14px] font-bold text-[#14101F]">{c.googleTopicsTitle}</p>
+          <p className="mt-0.5 text-[11px] leading-relaxed text-[#3B2D5E]">{c.googleTopicsDesc}</p>
         </div>
-      ) : null}
+        <LocationTopics
+          key={`topics-${subjects.map((s) => s.key).join("|")}`}
+          data={topicsData}
+          mainKey={mainKey}
+          loading={topicsLoading ?? false}
+          fetching={topicsFetching ?? false}
+          error={topicsError}
+          onRetry={onRetryTopics ?? (() => {})}
+          embedded
+        />
+      </div>
     </section>
   );
 }
