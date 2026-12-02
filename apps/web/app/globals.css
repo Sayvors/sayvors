@@ -720,3 +720,21 @@ html[lang="ar"] {
   background: var(--ui-sunken);
 }
 
+/* ── Benchmark map tooltips ── */
+.map-tooltip-content {
+  transform: scale(var(--tooltip-scale, 1));
+  transform-origin: center;
+  will-change: transform;
+  white-space: nowrap;
+}
+
+.map-popup-content {
+  min-width: 210px;
+}
+
+/* Popup close / hover polish */
+.map-popup .leaflet-popup-content-wrapper {
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(20, 16, 31, 0.14);
+}
+

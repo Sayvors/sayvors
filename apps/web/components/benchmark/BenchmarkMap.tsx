@@ -12,16 +12,6 @@ import type { SavedPlace } from "@/lib/api-benchmark";
 
 type LatLng = [number, number];
 
-type Filter = "all" | "4-5" | "3-4" | "1-3" | "reviews50";
-
-const FILTER_CHIPS: Array<{ value: Filter; label: string }> = [
-  { value: "all", label: "All" },
-  { value: "4-5", label: "4-5★" },
-  { value: "3-4", label: "3-4★" },
-  { value: "1-3", label: "1-3★" },
-  { value: "reviews50", label: "50+ reviews" },
-];
-
 function locatedPlaces(places: SavedPlace[]): SavedPlace[] {
   return places.filter(
     (place) =>
@@ -48,26 +38,15 @@ function FitBounds({ points }: { points: LatLng[] }) {
   return null;
 }
 
-function ratingLabel(place: SavedPlace, noRating: string): string {
-  return place.rating != null ? `${place.rating.toFixed(1)}★` : noRating;
+function ratingLabel(place: SavedPlace): string {
+  return place.rating != null ? `${place.rating.toFixed(1)}★` : "—";
 }
 
-function filterPlaces(places: SavedPlace[], filter: Filter): SavedPlace[] {
-  switch (filter) {
-    case "4-5":
-      return places.filter((p) => p.rating != null && p.rating! >= 4 && p.rating! < 5);
-    case "3-4":
-      return places.filter((p) => p.rating != null && p.rating! >= 3 && p.rating! < 4);
-    case "1-3":
-      return places.filter((p) => p.rating != null && p.rating! < 3);
-    case "reviews50":
-      return places.filter((p) => (p.review_count ?? 0) >= 50);
-    default:
-      return places;
-  }
+function positivePct(place: SavedPlace): number | null {
+  return place.topics_classified && place.readiness_stage === "ready" ? null : null;
 }
 
-/** OSM map for saved benchmark places. Density is weighted by review volume; your branch stands out. */
+/** OSM map for saved benchmark places. Click a marker for a detail dialog. */
 export default function BenchmarkMap({
   places,
   mainKey,
@@ -78,9 +57,38 @@ export default function BenchmarkMap({
   const { t } = useI18n();
   const b = t.benchmark;
   const located = useMemo(() => locatedPlaces(places), [places]);
-  const [filter, setFilter] = useState<Filter>("all");
+  const [filter, setFilter] = useState<"all" | "4-5" | "3-4" | "1-3" | "reviews50">("all");
+  const [zoomScale, setZoomScale] = useState(1);
 
-  const filtered = useMemo(() => filterPlaces(located, filter), [located, filter]);
+  const mapRef = useMap();
+  useEffect(() => {
+    const onZoom = () => {
+      const z = mapRef.getZoom();
+      const s = Math.min(1, Math.max(0.45, (z - 8) / 5));
+      setZoomScale(s);
+    };
+    mapRef.on("zoomend", onZoom);
+    onZoom();
+    return () => {
+      mapRef.off("zoomend", onZoom);
+    };
+  }, [mapRef]);
+
+  const filtered = useMemo(() => {
+    switch (filter) {
+      case "4-5":
+        return located.filter((p) => p.rating != null && p.rating! >= 4 && p.rating! < 5);
+      case "3-4":
+        return located.filter((p) => p.rating != null && p.rating! >= 3 && p.rating! < 4);
+      case "1-3":
+        return located.filter((p) => p.rating != null && p.rating! < 3);
+      case "reviews50":
+        return located.filter((p) => (p.review_count ?? 0) >= 50);
+      default:
+        return located;
+    }
+  }, [located, filter]);
+
   const points = useMemo<LatLng[]>(
     () => filtered.map((place) => [place.latitude as number, place.longitude as number]),
     [filtered],
@@ -92,8 +100,6 @@ export default function BenchmarkMap({
       ? withRating.reduce((sum, p) => sum + (p.rating ?? 0), 0) / withRating.length
       : null;
   const totalReviews = filtered.reduce((sum, p) => sum + (p.review_count ?? 0), 0);
-  const bestRated = withRating.length > 0 ? withRating.reduce((a, b) => (a.rating ?? 0) > (b.rating ?? 0) ? a : b) : null;
-  const mostReviewed = filtered.length > 0 ? filtered.reduce((a, b) => (a.review_count ?? 0) > (b.review_count ?? 0) ? a : b) : null;
 
   if (located.length === 0) {
     return (
@@ -105,6 +111,10 @@ export default function BenchmarkMap({
   }
 
   const center = points[0];
+  const bAny = b as Record<string, any>;
+  const sentimentPositiveLabel = bAny.market?.sentimentPositive ?? "Positive";
+  const sentimentNegativeLabel = bAny.market?.sentimentNegative ?? "Negative";
+  const sentimentMixTitle = bAny.compare?.sentimentMixTitle ?? "Sentiment";
 
   return (
     <section className="overflow-hidden rounded-[8px] border border-[var(--ui-line)] bg-white">
@@ -121,11 +131,17 @@ export default function BenchmarkMap({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {FILTER_CHIPS.map((chip) => (
+          {[
+            { value: "all", label: "All" },
+            { value: "4-5", label: "4-5★" },
+            { value: "3-4", label: "3-4★" },
+            { value: "1-3", label: "1-3★" },
+            { value: "reviews50", label: "50+ reviews" },
+          ].map((chip) => (
             <button
               key={chip.value}
               type="button"
-              onClick={() => setFilter(chip.value)}
+              onClick={() => setFilter(chip.value as typeof filter)}
               aria-pressed={filter === chip.value}
               className={`rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors ${
                 filter === chip.value
@@ -150,20 +166,6 @@ export default function BenchmarkMap({
           <span className="h-2 w-2 rounded-full bg-[#116631]" aria-hidden />
           <span className="text-[10px] font-semibold text-[#3B2D5E]">{totalReviews} {b.reviews ?? "reviews"}</span>
         </div>
-        {bestRated && mostReviewed && (
-          <>
-            <div className="flex items-center gap-2 shrink-0 border-l border-[var(--ui-line)] pl-2">
-              <span className="text-[10px] font-semibold text-[#3B2D5E]">
-                Best: {bestRated.label || bestRated.name || bestRated.place_id}
-              </span>
-            </div>
-            <div className="flex items-center gap-2 shrink-0 border-l border-[var(--ui-line)] pl-2">
-              <span className="text-[10px] font-semibold text-[#3B2D5E]">
-                Most reviewed: {mostReviewed.label || mostReviewed.name || mostReviewed.place_id}
-              </span>
-            </div>
-          </>
-        )}
       </div>
 
       <div className="relative flex-1 min-h-0">
@@ -173,6 +175,7 @@ export default function BenchmarkMap({
           scrollWheelZoom
           className="h-[420px] w-full"
           aria-label={b.heatmapMapTitle}
+          style={{ "--tooltip-scale": zoomScale } as React.CSSProperties}
         >
           <TileLayer
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -184,6 +187,9 @@ export default function BenchmarkMap({
             const isMain = place.id === mainKey;
             const name = place.label || place.name || place.place_id;
             const radius = Math.max(10, Math.min(26, 8 + Math.sqrt(place.review_count ?? 1) / 1.5));
+            const sentimentReady =
+              place.benchmark_ready === true || place.topics_classified === true;
+
             return (
               <CircleMarker
                 key={place.id}
@@ -197,29 +203,70 @@ export default function BenchmarkMap({
                   stroke: true,
                 }}
               >
-                <Tooltip direction="top" offset={[0, -6]} opacity={1}>
-                  <span className="text-[11px] font-semibold">{name}</span>
+                {/* Name tooltip — single line, scales with zoom */}
+                <Tooltip direction="top" offset={[0, -6]} opacity={1} className="map-tooltip">
+                  <span className="map-tooltip-content font-semibold leading-none">{name}</span>
                 </Tooltip>
-                <Popup>
-                  <div className="min-w-[200px] text-[#14101F]">
-                    <p className="text-[13px] font-bold leading-tight">{name}</p>
-                    {place.address ? (
-                      <p className="mt-1 text-[11px] leading-snug text-[#6F6685]">{place.address}</p>
-                    ) : null}
-                    <p className="mt-2 text-[12px] font-semibold">
-                      {ratingLabel(place, b.heatmapNoRating ?? "No rating")}
-                      {place.review_count != null ? (
-                        <span className="font-normal text-[#3B2D5E]"> · {place.review_count} {b.reviews ?? "reviews"}</span>
-                      ) : null}
-                    </p>
-                    {isMain ? (
-                      <p className="mt-2 text-[10px] font-bold text-[#3D1D6E]">{b.myLocation ?? "My location"}</p>
-                    ) : null}
+                {/* Detail popup — multi-line, big numbers */}
+                <Popup className="map-popup">
+                  <div className="map-popup-content min-w-[210px] text-[#14101F]">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex-1">
+                        <p className="text-[13px] font-bold leading-tight">{name}</p>
+                        {isMain ? (
+                          <p className="mt-0.5 text-[10px] font-bold text-[#3D1D6E] uppercase tracking-wide">
+                            {b.myLocation ?? "My location"}
+                          </p>
+                        ) : null}
+                        {place.address ? (
+                          <p className="mt-1 text-[10px] leading-snug text-[#6F6685]">{place.address}</p>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    <div className="mt-3 grid grid-cols-2 gap-2">
+                      <div className="border border-[var(--ui-line)] bg-[#F4F2F7] rounded-[8px] p-2">
+                        <p className="text-[9px] uppercase tracking-wide text-[#6F6685]">{b.rating ?? "Rating"}</p>
+                        <p className="text-[16px] font-bold">{ratingLabel(place)}</p>
+                      </div>
+                      <div className="border border-[var(--ui-line)] bg-[#F4F2F7] rounded-[8px] p-2">
+                        <p className="text-[9px] uppercase tracking-wide text-[#6F6685]">{b.totalReviews ?? "Total reviews"}</p>
+                        <p className="text-[16px] font-bold">
+                          {place.review_count != null ? place.review_count : "—"}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="mt-3 border-t border-[var(--ui-line)] pt-3">
+                      <p className="text-[9px] uppercase tracking-wide text-[#6F6685]">{sentimentMixTitle}</p>
+                      <div className="mt-1 grid grid-cols-2 gap-2">
+                        {sentimentReady ? (
+                          <>
+                            <div className="border border-[#8FC9A9]/30 bg-[#8FC9A9]/10 rounded-[8px] p-2">
+                              <p className="text-[9px] uppercase tracking-wide text-[#116631]">{sentimentPositiveLabel}</p>
+                              <p className="text-[16px] font-bold text-[#116631]">—%</p>
+                            </div>
+                            <div className="border border-[#E2A1B2]/30 bg-[#E2A1B2]/10 rounded-[8px] p-2">
+                              <p className="text-[9px] uppercase tracking-wide text-[#B3123A]">{sentimentNegativeLabel}</p>
+                              <p className="text-[16px] font-bold text-[#B3123A]">—%</p>
+                            </div>
+                          </>
+                        ) : (
+                          <div className="col-span-2 border border-[var(--ui-line)]/30 bg-[#F1F2F5] rounded-[8px] p-2 flex items-center gap-2 animate-pulse">
+                            <span className="h-3 w-3 rounded-full bg-[#3B2D5E]" aria-hidden />
+                            <p className="text-[10px] text-[#6F6685]">
+                              Waiting for sentiment computation…
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
                     <Link
                       href={`/dashboard/benchmark/compare?vs=${encodeURIComponent(`saved:${place.place_id}`)}`}
-                      className="mt-3 block rounded-[8px] border border-[#3D1D6E]/25 bg-white px-3 py-1.5 text-[11px] font-bold text-[#3D1D6E] text-center focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#3D1D6E]"
+                      className="mt-3 block rounded-[8px] border border-[#3D1D6E]/25 bg-white px-3 py-2 text-[11px] font-bold text-center text-[#3D1D6E] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#3D1D6E]"
                     >
-                      Compare in Benchmark ↗
+                      {b.compareAction ?? "Compare in Benchmark"} ↗
                     </Link>
                   </div>
                 </Popup>
@@ -230,11 +277,6 @@ export default function BenchmarkMap({
 
         <button
           type="button"
-          onClick={() => {
-            const map = document.querySelector(".leaflet-container");
-            // Trigger fitBounds via re-render is handled by FitBounds on points change;
-            // here we just rely on the component remounting if points change.
-          }}
           className="absolute top-3 right-3 z-[500] rounded-[8px] border border-[var(--ui-line)] bg-white px-3 py-2 text-[11px] font-semibold text-[#3B2D5E] shadow-[0_2px_8px_rgba(20,16,31,0.08)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#3D1D6E]"
         >
           Reset view

@@ -11,7 +11,13 @@ vi.mock("react-leaflet", () => ({
   CircleMarker: ({ children }: any) => <div data-testid="marker">{children}</div>,
   Popup: ({ children }: any) => <div data-testid="popup">{children}</div>,
   Tooltip: ({ children }: any) => <div data-testid="tooltip">{children}</div>,
-  useMap: () => ({ setView: vi.fn(), fitBounds: vi.fn() }),
+  useMap: () => ({
+    setView: vi.fn(),
+    fitBounds: vi.fn(),
+    on: vi.fn(),
+    off: vi.fn(),
+    getZoom: vi.fn(() => 11),
+  }),
 }));
 
 vi.mock("leaflet", () => ({
