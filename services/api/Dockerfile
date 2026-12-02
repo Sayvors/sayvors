@@ -49,7 +49,7 @@ COPY --chown=appuser:appuser services/api/scripts/ ./scripts/
 
 # Named volumes inherit this ownership on first creation. An existing volume
 # may need a one-time `chown -R 10001:10001 /app/data/uploads` on the host.
-RUN mkdir -p /app/data/uploads && chown -R appuser:appuser /app/data
+RUN mkdir -p /app/data/uploads /app/data/models && chown -R appuser:appuser /app/data
 
 USER appuser
 

@@ -106,9 +106,13 @@ services:
     # Same image as the api, no HTTP port: runs `python -m app.workers`
     # (AI replies, reviews auto-reply, post publisher, analytics consumer,
     # performance sync, outbox drainer). I/O-bound LLM
-    # + DB work; 384m fits the 2GB box alongside api@768m — raise to 512m+
-    # when the box grows, or `--scale worker=N` to fan out replies.
+    # + DB work; 512m gives headroom for the ONNX topic-sentiment model
+    # (~136MB) alongside other loops on the 2GB box with api@768m.
     command: python -m app.workers
+    environment:
+      # Persist downloaded ML models across container recreates so the
+      # topic-sentiment worker doesn't re-download on every restart.
+      SAYVORS_MODEL_CACHE: /app/data/models
     depends_on:
       redis:
         condition: service_healthy
@@ -118,7 +122,9 @@ services:
         # The worker talks to the same Postgres schema the api migrates, so
         # starting before `alembic upgrade head` finishes risks a crash loop.
         condition: service_healthy
-    mem_limit: 384m
+    volumes:
+      - modelcache:/app/data/models
+    mem_limit: 512m
     # The worker serves no HTTP, so /readyz is unavailable here. Same probe,
     # invoked in-process, so worker and api agree on what "ready" means.
     healthcheck:
@@ -206,4 +212,5 @@ volumes:
   redisdata:
   kafkadata:
   uploadsdata:
+  modelcache:
   prometheus_data:
