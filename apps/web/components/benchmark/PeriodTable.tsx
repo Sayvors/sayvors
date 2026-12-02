@@ -122,11 +122,29 @@ export default function PeriodTable({
       className="mt-4 rounded-[8px] border border-[var(--ui-line)] bg-white p-4 sm:p-5"
     >
       <header className="max-w-3xl">
-        <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#B0338A]">
+        <span
+          tabIndex={0}
+          role="note"
+          title={c.windowManagedByAdmin}
+          className="inline-flex items-center gap-1.5 rounded-full bg-[#3D1D6E] px-3 py-1 text-[12px] font-bold text-white shadow-[0_1px_2px_rgba(61,29,110,0.25)] outline-none transition focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[#3D1D6E] focus-visible:outline-offset-2"
+        >
+          <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[#FF4F6E]" />
           {windowLabel}
-        </p>
-        <h2 id="period-title" className="mt-1 text-[18px] font-bold text-[#14101F]">
-          {c.periodTitle(windowLabel)}
+        </span>
+        <h2 id="period-title" className="mt-2 text-[18px] font-bold text-[#14101F]">
+          {(() => {
+            const title = c.periodTitle(windowLabel);
+            const lower = windowLabel.toLowerCase();
+            const parts = title.split(lower);
+            if (parts.length < 2) return title;
+            return (
+              <>
+                {parts[0]}
+                <span className="text-[#3D1D6E]">{lower}</span>
+                {parts.slice(1).join(lower)}
+              </>
+            );
+          })()}
         </h2>
         <p className="mt-1 text-[11px] leading-relaxed text-[#3B2D5E]">{c.periodDesc}</p>
       </header>
