@@ -34,6 +34,50 @@ function shares(topic: ReviewTopicSubject["topics"][number]) {
   };
 }
 
+type TopicSort = "discussed" | "negative" | "positive" | "negativeShare" | "positiveShare";
+
+function sortTopics(topics: ReviewTopicSubject["topics"], sortBy: TopicSort) {
+  const rows = [...topics];
+  const byTotal = (a: ReviewTopicSubject["topics"][number], b: ReviewTopicSubject["topics"][number]) =>
+    b.total - a.total || a.keyword.localeCompare(b.keyword);
+  const share = (value: number, total: number) => (total > 0 ? value / total : 0);
+  rows.sort((a, b) => {
+    if (sortBy === "negative") return b.negative - a.negative || byTotal(a, b);
+    if (sortBy === "positive") return b.positive - a.positive || byTotal(a, b);
+    if (sortBy === "negativeShare")
+      return share(b.negative, b.total) - share(a.negative, a.total) || byTotal(a, b);
+    if (sortBy === "positiveShare")
+      return share(b.positive, b.total) - share(a.positive, a.total) || byTotal(a, b);
+    return byTotal(a, b);
+  });
+  return rows;
+}
+
+function sortSubjects(
+  subjects: ReviewTopicSubject[],
+  sortBy: TopicSort,
+  cumulative?: Record<string, { positive: number; neutral: number; negative: number } | null>,
+) {
+  const rows = [...subjects];
+  const score = (subject: ReviewTopicSubject) => cumulative?.[subject.key] ?? null;
+  rows.sort((a, b) => {
+    const sa = score(a);
+    const sb = score(b);
+    const aPos = sa?.positive ?? -1;
+    const bPos = sb?.positive ?? -1;
+    const aNeg = sa?.negative ?? -1;
+    const bNeg = sb?.negative ?? -1;
+    const aTotal = a.sample_size ?? 0;
+    const bTotal = b.sample_size ?? 0;
+    if (sortBy === "negative") return bNeg - aNeg || bTotal - aTotal;
+    if (sortBy === "positive") return bPos - aPos || bTotal - aTotal;
+    if (sortBy === "negativeShare") return bNeg - aNeg || bTotal - aTotal;
+    if (sortBy === "positiveShare") return bPos - aPos || bTotal - aTotal;
+    return bTotal - aTotal || (a.name ?? a.key).localeCompare(b.name ?? b.key);
+  });
+  return rows;
+}
+
 /**
  * Google's own review topics, recounted against the admin window. The topic
  * names come from Maps; the sentiment proportions come from Sayvors' bounded
@@ -46,6 +90,7 @@ export default function LocationTopics({
   fetching,
   error,
   onRetry,
+  cumulative,
   embedded = false,
 }: {
   data: ReviewTopicsResponse | undefined;
@@ -54,6 +99,7 @@ export default function LocationTopics({
   fetching: boolean;
   error: unknown;
   onRetry: () => void;
+  cumulative?: Record<string, { positive: number; neutral: number; negative: number } | null>;
   embedded?: boolean;
 }) {
   const { t } = useI18n();
@@ -61,8 +107,17 @@ export default function LocationTopics({
   const c = t.benchmark.compare;
   const titleId = useId();
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [sortBy, setSortBy] = useState<TopicSort>("discussed");
   const subjects = data?.subjects ?? [];
+  const sortedSubjects = sortSubjects(subjects, sortBy, cumulative);
   const windowLabel = data?.window_label ?? "";
+  const sortOptions: Array<{ value: TopicSort; label: string }> = [
+    { value: "discussed", label: c.topicSortDiscussed },
+    { value: "negative", label: c.topicSortNegative },
+    { value: "positive", label: c.topicSortPositive },
+    { value: "negativeShare", label: c.topicSortNegativeShare },
+    { value: "positiveShare", label: c.topicSortPositiveShare },
+  ];
 
   const content = (
     <>
@@ -107,12 +162,31 @@ export default function LocationTopics({
               {c.noDataAvailable}
             </p>
           ) : (
-            <div className="mt-3 grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(280px,1fr))]">
-              {subjects.map((subject) => {
+            <>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <label htmlFor="topic-sort" className="text-[11px] font-semibold text-[#3B2D5E]">
+                  {c.topicSortLabel}
+                </label>
+                <select
+                  id="topic-sort"
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as TopicSort)}
+                  className={`min-h-9 rounded-[8px] border border-[var(--ui-line)] bg-white px-3 text-[11px] font-semibold text-[#14101F] ${FOCUS}`}
+                >
+                  {sortOptions.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="mt-3 grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(280px,1fr))]">
+              {sortedSubjects.map((subject) => {
                 const isExpanded = expanded[subject.key] === true;
+                const sortedTopics = sortTopics(subject.topics, sortBy);
                 const visible = isExpanded
-                  ? subject.topics
-                  : subject.topics.slice(0, VISIBLE_TOPICS);
+                  ? sortedTopics
+                  : sortedTopics.slice(0, VISIBLE_TOPICS);
                 return (
                   <article
                     key={subject.key}
@@ -214,6 +288,7 @@ export default function LocationTopics({
                 );
               })}
             </div>
+            </>
           )}
         </>
       ) : null}
