@@ -177,12 +177,21 @@ export default function ComparePage() {
         <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#B0338A]">
           {c.benchmarkCompare}
         </p>
-        <h1 className="mt-2 max-w-3xl text-balance text-[24px] font-bold leading-tight tracking-tight text-[#14101F] sm:text-[30px]">
-          {c.fiveBusinessesTitle}
-        </h1>
-        <p className="mt-3 max-w-2xl text-[13px] leading-relaxed text-[#3B2D5E]">
-          {c.fiveBusinessesDesc}
-        </p>
+        <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
+          <div className="max-w-2xl">
+            <h1 className="text-balance text-[24px] font-bold leading-tight tracking-tight text-[#14101F] sm:text-[30px]">
+              {c.fiveBusinessesTitle}
+            </h1>
+            <p className="mt-2 text-[13px] leading-relaxed text-[#3B2D5E]">
+              {c.fiveBusinessesDesc}
+            </p>
+          </div>
+          {windowLabel ? (
+            <span className="inline-flex items-center rounded-full border border-[#3D1D6E]/15 bg-[#F4F2F7] px-3 py-1.5 text-[11px] font-semibold text-[#3B2D5E]">
+              {windowLabel}
+            </span>
+          ) : null}
+        </div>
       </header>
 
       {(savedQuery.isError || channelsQuery.isError) ? (
@@ -285,15 +294,6 @@ export default function ComparePage() {
         </div>
       ) : (
         <>
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[var(--ui-line)] bg-white px-3 py-2">
-            <p className="text-[10px] font-bold uppercase tracking-wide text-[#3B2D5E]">
-              {c.windowManagedByAdmin}
-            </p>
-            <p className="rounded-full bg-[#F4F2F7] px-2.5 py-1 text-[10px] font-semibold text-[#3B2D5E]">
-              {windowLabel}
-            </p>
-          </div>
-
           <AiSummaryCard subjects={keys} />
 
           <LifetimeHero subjects={subjects} mainKey={selection.main} />

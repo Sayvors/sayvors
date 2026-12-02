@@ -83,37 +83,49 @@ export default function ComparePicker({
     onChange({ main: main === key ? null : main, competitors: [...competitors, key] });
   }
 
-  return (
-    <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-start">
-      <SidePicker
-        label={c.yourBusiness}
-        hint={c.pick1}
-        limit={1}
-        selected={main ? [main] : []}
-        blockedKeys={competitors}
-        options={options}
-        onToggle={toggleMain}
-      />
+  const totalSelected = (main ? 1 : 0) + competitors.length;
 
-      <div className="flex items-center justify-center sm:h-full sm:pt-7">
-        <span className="rounded-full border border-[#3D1D6E]/20 bg-[#F4F2F7] px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-[#3D1D6E]">
-          vs
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[11px] font-semibold text-[#3B2D5E]">
+          {c.comparePickerHelp(MAX_COMPETITORS)}
+        </p>
+        <span className="inline-flex items-center rounded-full bg-[#F4F2F7] px-2.5 py-1 text-[10px] font-bold text-[#3D1D6E]">
+          {totalSelected}/{MAX_TOTAL} {c.selected}
         </span>
       </div>
 
-      <SidePicker
-        label={c.competitors}
-        hint={c.upTo(MAX_COMPETITORS)}
-        limit={MAX_COMPETITORS}
-        selected={competitors}
-        blockedKeys={main ? [main] : []}
-        options={options}
-        onToggle={toggleCompetitor}
-      />
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-start">
+        <SidePicker
+          label={c.yourBusiness}
+          hint={c.pick1}
+          limit={1}
+          selected={main ? [main] : []}
+          blockedKeys={competitors}
+          options={options}
+          onToggle={toggleMain}
+        />
 
-      <p className="text-[10px] leading-relaxed text-[#3B2D5E] sm:col-span-3">
-        {c.comparePickerHelp(MAX_COMPETITORS)}
-      </p>
+        <div className="flex items-center justify-center sm:pt-8">
+          <span
+            aria-hidden
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#3D1D6E]/15 bg-[#F4F2F7] text-[10px] font-extrabold uppercase tracking-wide text-[#3D1D6E]"
+          >
+            vs
+          </span>
+        </div>
+
+        <SidePicker
+          label={c.competitors}
+          hint={c.upTo(MAX_COMPETITORS)}
+          limit={MAX_COMPETITORS}
+          selected={competitors}
+          blockedKeys={main ? [main] : []}
+          options={options}
+          onToggle={toggleCompetitor}
+        />
+      </div>
     </div>
   );
 }
@@ -165,42 +177,45 @@ function SidePicker({
       : `${selected.length} ${c.selected}`;
 
   return (
-    <div ref={root} className="relative min-w-0">
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="text-[10px] font-bold uppercase tracking-wide text-[#3B2D5E]">{label}</span>
-        <span className="text-[10px] font-semibold text-[#8A8496]">
-          {hint} · {selected.length}/{limit}
+    <div ref={root} className="relative min-w-0 rounded-[8px] border border-[var(--ui-line)] bg-[#FCFCFD] p-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-bold text-[#14101F]">{label}</span>
+        <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-[#6F6685] ring-1 ring-[var(--ui-line)]">
+          {selected.length}/{limit}
         </span>
       </div>
+      <p className="mt-0.5 text-[10px] text-[#7C7392]">{hint}</p>
 
       <button
         type="button"
         aria-expanded={open}
         aria-haspopup="true"
         onClick={() => setOpen((value) => !value)}
-        className={`mt-1 flex h-11 w-full items-center justify-between gap-2 rounded-[8px] border bg-white px-3 text-left text-[12px] font-semibold ${FOCUS} ${
-          selected.length ? "border-[#3D1D6E]/30 text-[#14101F]" : "border-[var(--ui-line)] text-[#8A8496]"
+        className={`mt-2 flex h-11 w-full items-center justify-between gap-2 rounded-[8px] border bg-white px-3 text-left text-[12px] font-semibold ${FOCUS} ${
+          selected.length
+            ? "border-[#3D1D6E]/25 text-[#14101F] shadow-[0_1px_2px_rgba(20,16,31,0.04)]"
+            : "border-dashed border-[var(--ui-line)] text-[#8A8496]"
         }`}
       >
         <span className="truncate">{trigger}</span>
         <span aria-hidden className="shrink-0 text-[10px] text-[#3B2D5E]">
-          ▾
+          {open ? "▴" : "▾"}
         </span>
       </button>
 
-      {selected.length > 1 ? (
-        <div className="mt-1.5 flex flex-wrap gap-1">
+      {selected.length > 0 ? (
+        <div className="mt-2 flex flex-wrap gap-1.5">
           {selected.map((key) => (
             <span
               key={key}
-              className="inline-flex max-w-full items-center gap-1 rounded-[8px] border border-[#3D1D6E]/15 bg-[#F4F2F7] px-1.5 py-0.5 text-[10px] font-semibold text-[#14101F]"
+              className="inline-flex max-w-full items-center gap-1 rounded-full border border-[#3D1D6E]/15 bg-white px-2 py-1 text-[10px] font-semibold text-[#14101F]"
             >
               <span className="truncate">{labelOf(options, key)}</span>
               <button
                 type="button"
                 aria-label={`${c.remove} ${labelOf(options, key)}`}
                 onClick={() => onToggle(key)}
-                className={`rounded-[8px] px-0.5 leading-none text-[#3B2D5E] hover:bg-white ${FOCUS}`}
+                className={`inline-flex h-4 w-4 items-center justify-center rounded-full text-[#6F6685] hover:bg-[#F4F2F7] hover:text-[#14101F] ${FOCUS}`}
               >
                 ×
               </button>
@@ -210,7 +225,7 @@ function SidePicker({
       ) : null}
 
       {open ? (
-        <div className="absolute left-0 right-0 top-full z-30 mt-1.5 max-h-[300px] overflow-y-auto rounded-[8px] border border-[var(--ui-line)] bg-white p-1.5 shadow-[0_6px_20px_rgba(20,16,31,0.14)]">
+        <div className="absolute left-0 right-0 top-full z-30 mt-1.5 max-h-[300px] overflow-y-auto rounded-[8px] border border-[var(--ui-line)] bg-white p-1.5 shadow-[0_8px_24px_rgba(20,16,31,0.12)]">
           {options.length === 0 ? (
             <p className="px-2 py-3 text-[11px] text-[#3B2D5E]">
               {c.saveOrConnectFirst}

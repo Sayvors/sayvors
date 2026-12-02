@@ -1,152 +1,79 @@
 "use client";
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
+import { useEffect, useMemo } from "react";
+import {
+  CircleMarker,
+  MapContainer,
+  Popup,
+  TileLayer,
+  Tooltip,
+  useMap,
+} from "react-leaflet";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
 
-import { useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "@/lib/i18n/I18nProvider";
-import { loadGoogleMaps } from "@/lib/google-maps";
+import { toneForRating } from "@/lib/heatmap-tone";
 import type { SavedPlace } from "@/lib/api-benchmark";
 
-const FOCUS = "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[#3D1D6E]";
-const DEFAULT_ZOOM = 11;
-const MIN_HEAT_WEIGHT = 1;
-
-type MapLoadState = "loading" | "ready" | "error";
-type MapState = MapLoadState | "nokey" | "nocoords";
+type LatLng = [number, number];
 
 function locatedPlaces(places: SavedPlace[]): SavedPlace[] {
   return places.filter(
-    (place) => Number.isFinite(place.latitude) && Number.isFinite(place.longitude),
+    (place) =>
+      typeof place.latitude === "number" &&
+      Number.isFinite(place.latitude) &&
+      typeof place.longitude === "number" &&
+      Number.isFinite(place.longitude),
   );
 }
 
-function infoContent(place: SavedPlace): HTMLDivElement {
-  const content = document.createElement("div");
-  content.style.cssText = "font:12px/1.5 system-ui;color:#14101F;max-width:260px";
+function FitBounds({ points }: { points: LatLng[] }) {
+  const map = useMap();
 
-  const title = document.createElement("strong");
-  title.textContent = place.label || place.name || place.place_id;
-  content.append(title);
+  useEffect(() => {
+    if (points.length === 0) return;
+    if (points.length === 1) {
+      map.setView(points[0], 14, { animate: false });
+      return;
+    }
+    const bounds = L.latLngBounds(points.map(([lat, lng]) => L.latLng(lat, lng)));
+    map.fitBounds(bounds, { padding: [40, 40], maxZoom: 15, animate: false });
+  }, [map, points]);
 
-  if (place.address) {
-    const address = document.createElement("div");
-    address.style.color = "#6F6685";
-    address.textContent = place.address;
-    content.append(address);
-  }
-
-  const facts = document.createElement("div");
-  facts.style.marginTop = "6px";
-  facts.textContent = [
-    place.rating != null ? `${place.rating.toFixed(1)}★` : "No rating",
-    place.review_count != null ? `${place.review_count} reviews` : "",
-  ].filter(Boolean).join(" · ");
-  content.append(facts);
-  return content;
+  return null;
 }
 
-/** Real map for saved benchmark places; density is weighted by review volume. */
+function ratingLabel(place: SavedPlace, noRating: string): string {
+  return place.rating != null ? `${place.rating.toFixed(1)}★` : noRating;
+}
+
+/** OSM heatmap for saved benchmark places; density is weighted by review volume. */
 export default function BenchmarkMap({
   places,
-  apiKey,
-  onRetry,
 }: {
   places: SavedPlace[];
-  apiKey: string;
+  apiKey?: string;
   onRetry?: () => void;
 }) {
   const { t } = useI18n();
   const b = t.benchmark;
-  const mountRef = useRef<HTMLDivElement | null>(null);
-  const markersRef = useRef<any[]>([]);
-  const heatmapRef = useRef<any | null>(null);
-  const [attempt, setAttempt] = useState(0);
   const located = useMemo(() => locatedPlaces(places), [places]);
-  const [loadState, setLoadState] = useState<MapLoadState>("loading");
-  const state: MapState = !apiKey
-    ? "nokey"
-    : located.length === 0
-      ? "nocoords"
-      : loadState;
+  const points = useMemo<LatLng[]>(
+    () => located.map((place) => [place.latitude as number, place.longitude as number]),
+    [located],
+  );
 
-  useEffect(() => {
-    if (!apiKey || located.length === 0) return;
-
-    let cancelled = false;
-
-    void (async () => {
-      setLoadState("loading");
-      try {
-        await loadGoogleMaps(apiKey);
-        if (cancelled || !mountRef.current) return;
-        const google = (window as any).google;
-        const first = located[0];
-        const map = new google.maps.Map(mountRef.current, {
-          center: { lat: first.latitude!, lng: first.longitude! },
-          zoom: DEFAULT_ZOOM,
-          mapId: "DEMO_MAP_ID",
-          mapTypeControl: false,
-          streetViewControl: false,
-          fullscreenControl: true,
-          clickableIcons: false,
-        });
-
-        const infoWindow = new google.maps.InfoWindow();
-        const markers = located.map((place) => {
-          const marker = new google.maps.Marker({
-            map,
-            position: { lat: place.latitude!, lng: place.longitude! },
-            title: place.label || place.name || place.place_id,
-          });
-          marker.addListener("click", () => {
-            infoWindow.setContent(infoContent(place));
-            infoWindow.open({ map, anchor: marker });
-          });
-          return marker;
-        });
-        markersRef.current = markers;
-
-        const heatmap = new google.maps.visualization.HeatmapLayer({
-          map,
-          data: located.map((place) => ({
-            location: new google.maps.LatLng(place.latitude!, place.longitude!),
-            weight: Math.max(MIN_HEAT_WEIGHT, place.review_count ?? MIN_HEAT_WEIGHT),
-          })),
-        });
-        heatmapRef.current = heatmap;
-
-        if (located.length > 1) {
-          const bounds = new google.maps.LatLngBounds();
-          located.forEach((place) =>
-            bounds.extend({ lat: place.latitude!, lng: place.longitude! }),
-          );
-          map.fitBounds(bounds, 80);
-        }
-        setLoadState("ready");
-      } catch {
-        if (!cancelled) setLoadState("error");
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-      markersRef.current.forEach((marker) => marker.setMap(null));
-      markersRef.current = [];
-      heatmapRef.current?.setMap(null);
-      heatmapRef.current = null;
-    };
-  }, [apiKey, located, attempt]);
-
-  if (state === "nokey" || state === "nocoords") {
+  if (located.length === 0) {
     return (
       <section className="rounded-[8px] border border-[var(--ui-line)] bg-white p-5">
         <h3 className="text-[13px] font-bold text-[#14101F]">{b.heatmapMapTitle}</h3>
-        <p className="mt-2 text-[12px] text-[#3B2D5E]">
-          {state === "nokey" ? b.heatmapMapNoKey : b.heatmapMapNoLocations}
-        </p>
+        <p className="mt-2 text-[12px] text-[#3B2D5E]">{b.heatmapMapNoLocations}</p>
       </section>
     );
   }
+
+  const center = points[0];
 
   return (
     <section className="overflow-hidden rounded-[8px] border border-[var(--ui-line)] bg-white">
@@ -154,40 +81,76 @@ export default function BenchmarkMap({
         <div>
           <h3 className="text-[13px] font-bold text-[#14101F]">{b.heatmapMapTitle}</h3>
           <p className="mt-0.5 text-[11px] text-[#3B2D5E]">
-            {state === "ready" ? b.heatmapMapReady(located.length) : b.heatmapMapLoading}
+            {b.heatmapMapReady(located.length)}
           </p>
         </div>
         <p className="text-[10px] text-[#6F6685]">{b.heatmapMapCaption}</p>
       </header>
+
       <div className="relative">
-        <div
-          ref={mountRef}
-          role="region"
+        <MapContainer
+          center={center}
+          zoom={11}
+          scrollWheelZoom
+          className="h-[420px] w-full"
           aria-label={b.heatmapMapTitle}
-          className="h-[420px] w-full bg-[#F1F2F5]"
-        />
-        {state === "loading" ? (
-          <div className="absolute inset-0 flex items-center justify-center bg-white/70">
-            <span role="status" className="text-[12px] font-semibold text-[#3B2D5E]">
-              {b.heatmapMapLoading}
-            </span>
+        >
+          <TileLayer
+            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
+            url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
+          />
+          <FitBounds points={points} />
+          {located.map((place) => {
+            const tone = toneForRating(place.rating);
+            const name = place.label || place.name || place.place_id;
+            const radius = Math.max(10, Math.min(24, 8 + Math.sqrt(place.review_count ?? 1) / 1.5));
+            return (
+              <CircleMarker
+                key={place.id}
+                center={[place.latitude as number, place.longitude as number]}
+                radius={radius}
+                pathOptions={{
+                  color: "#FFFFFF",
+                  weight: 2,
+                  fillColor: tone.bg,
+                  fillOpacity: 0.55,
+                  stroke: true,
+                }}
+              >
+                <Tooltip direction="top" offset={[0, -6]} opacity={1}>
+                  <span className="text-[11px] font-semibold">{name}</span>
+                </Tooltip>
+                <Popup>
+                  <div className="min-w-[180px] text-[#14101F]">
+                    <p className="text-[13px] font-bold leading-tight">{name}</p>
+                    {place.address ? (
+                      <p className="mt-1 text-[11px] leading-snug text-[#6F6685]">{place.address}</p>
+                    ) : null}
+                    <p className="mt-2 text-[12px] font-semibold">
+                      {ratingLabel(place, b.heatmapNoRating ?? "No rating")}
+                      {place.review_count != null ? (
+                        <span className="font-normal text-[#3B2D5E]"> · {place.review_count} {b.reviews ?? "reviews"}</span>
+                      ) : null}
+                    </p>
+                  </div>
+                </Popup>
+              </CircleMarker>
+            );
+          })}
+        </MapContainer>
+
+        <div className="pointer-events-none absolute bottom-3 left-3 z-[500] rounded-[8px] border border-[var(--ui-line)] bg-white/95 px-3 py-2 shadow-[0_2px_8px_rgba(20,16,31,0.08)]">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-[#3B2D5E]">{b.heatmapMapDensity ?? "Review density"}</p>
+          <div className="mt-1 flex h-2 w-36 overflow-hidden rounded-full" aria-hidden>
+            {["#8FD3FF", "#7AE7A7", "#FFE082", "#FF9F6E", "#FF4F6E"].map((color) => (
+              <span key={color} className="flex-1" style={{ backgroundColor: color }} />
+            ))}
           </div>
-        ) : null}
-        {state === "error" ? (
-          <div role="alert" className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-white/90 p-6 text-center">
-            <p className="text-[12px] font-semibold text-[#B3123A]">{b.heatmapMapError}</p>
-            <button
-              type="button"
-              onClick={() => {
-                setAttempt((value) => value + 1);
-                onRetry?.();
-              }}
-              className={`inline-flex min-h-11 items-center rounded-[8px] border border-[#3D1D6E]/25 bg-white px-3 text-[11px] font-bold text-[#3D1D6E] ${FOCUS}`}
-            >
-              {t.common.retry}
-            </button>
+          <div className="mt-1 flex justify-between text-[9px] font-semibold text-[#6F6685]">
+            <span>{b.heatmapLow ?? "Low"}</span>
+            <span>{b.heatmapHigh ?? "High"}</span>
           </div>
-        ) : null}
+        </div>
       </div>
     </section>
   );

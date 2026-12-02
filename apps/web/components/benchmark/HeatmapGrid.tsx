@@ -12,7 +12,16 @@ import {
   layoutPlaces,
   toneForRating,
 } from "@/lib/heatmap-tone";
-import BenchmarkMap from "@/components/benchmark/BenchmarkMap";
+import dynamic from "next/dynamic";
+
+const BenchmarkMap = dynamic(() => import("@/components/benchmark/BenchmarkMap"), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-[420px] items-center justify-center rounded-[8px] border border-[var(--ui-line)] bg-[#F1F2F5] text-[12px] font-semibold text-[#3B2D5E]">
+      Loading map…
+    </div>
+  ),
+});
 
 const FOCUS = "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[#3D1D6E]";
 const MODES: HeatMode[] = ["rating-desc", "rating-asc", "reviews-desc", "random", "map"];
