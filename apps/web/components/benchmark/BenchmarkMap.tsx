@@ -46,6 +46,27 @@ function positivePct(place: SavedPlace): number | null {
   return place.topics_classified && place.readiness_stage === "ready" ? null : null;
 }
 
+/** Tracks zoom level and updates the tooltip scale CSS variable on the map container. */
+function ZoomTracker() {
+  const map = useMap();
+
+  useEffect(() => {
+    const onZoom = () => {
+      const z = map.getZoom();
+      const s = Math.min(1, Math.max(0.45, (z - 8) / 5));
+      const container = map.getContainer();
+      container.style.setProperty("--tooltip-scale", String(s));
+    };
+    map.on("zoomend", onZoom);
+    onZoom();
+    return () => {
+      map.off("zoomend", onZoom);
+    };
+  }, [map]);
+
+  return null;
+}
+
 /** OSM map for saved benchmark places. Click a marker for a detail dialog. */
 export default function BenchmarkMap({
   places,
@@ -58,21 +79,6 @@ export default function BenchmarkMap({
   const b = t.benchmark;
   const located = useMemo(() => locatedPlaces(places), [places]);
   const [filter, setFilter] = useState<"all" | "4-5" | "3-4" | "1-3" | "reviews50">("all");
-  const [zoomScale, setZoomScale] = useState(1);
-
-  const mapRef = useMap();
-  useEffect(() => {
-    const onZoom = () => {
-      const z = mapRef.getZoom();
-      const s = Math.min(1, Math.max(0.45, (z - 8) / 5));
-      setZoomScale(s);
-    };
-    mapRef.on("zoomend", onZoom);
-    onZoom();
-    return () => {
-      mapRef.off("zoomend", onZoom);
-    };
-  }, [mapRef]);
 
   const filtered = useMemo(() => {
     switch (filter) {
@@ -175,13 +181,13 @@ export default function BenchmarkMap({
           scrollWheelZoom
           className="h-[420px] w-full"
           aria-label={b.heatmapMapTitle}
-          style={{ "--tooltip-scale": zoomScale } as React.CSSProperties}
         >
           <TileLayer
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
           <FitBounds points={points} />
+          <ZoomTracker />
           {filtered.map((place) => {
             const tone = toneForRating(place.rating);
             const isMain = place.id === mainKey;

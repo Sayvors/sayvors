@@ -17,6 +17,7 @@ vi.mock("react-leaflet", () => ({
     on: vi.fn(),
     off: vi.fn(),
     getZoom: vi.fn(() => 11),
+    getContainer: vi.fn(() => document.createElement("div")),
   }),
 }));
 
