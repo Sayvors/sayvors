@@ -196,6 +196,18 @@ export function useMarkAllNotificationsRead() {
   });
 }
 
+/** Any outbox reply action; invalidates the outbox and channel caches. */
+export function useOutboxReplyAction() {
+  const client = useQueryClient();
+  return useMutation<unknown, Error, () => Promise<unknown>>({
+    mutationFn: (action) => action(),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: queryKeys.outbox.all() });
+      void client.invalidateQueries({ queryKey: queryKeys.channels.all() });
+    },
+  });
+}
+
 /* ── Review issues ─────────────────────────────────────────────────────── */
 
 type IssuesPageData = {

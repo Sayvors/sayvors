@@ -85,6 +85,12 @@ export const queryKeys = {
     publishJobs: (limit = 50) => ["posts", "publish-jobs", limit] as const,
     publishTargets: () => ["posts", "publish-targets"] as const,
   },
+  outbox: {
+    all: () => ["outbox"] as const,
+    channels: () => ["outbox", "channels"] as const,
+    scope: (scope: string | null, ids: string[]) =>
+      ["outbox", "scope", scope ?? "all", [...ids].sort().join(",")] as const,
+  },
   google: {
     channels: () => ["google", "channels"] as const,
     media: (channelIds: string[], category: string) =>
