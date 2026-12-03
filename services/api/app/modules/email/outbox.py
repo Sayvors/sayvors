@@ -126,6 +126,27 @@ def marketing_headers(email: str) -> dict:
     }
 
 
+# Transactional/auth/security mail must not be blocked by a marketing
+# unsubscribe. Bounces/complaints still suppress because sending again harms
+# deliverability or is undeliverable; callers get a suppression event for audit.
+_TRANSACTIONAL_KINDS = frozenset({
+    "auth.otp",
+    "password_reset",
+    "security",
+    "welcome",
+    "team_invite",
+    "billing",
+})
+
+
+def _suppression_blocks(kind: str, reason: str) -> bool:
+    if reason == "unsubscribe":
+        return kind not in _TRANSACTIONAL_KINDS
+    # Bounces and complaints block all kinds; operators should resolve the
+    # underlying address quality/deliverability issue.
+    return True
+
+
 async def enqueue_email(
     db: AsyncSession,
     *,
@@ -148,8 +169,9 @@ async def enqueue_email(
     email = normalize_email(to)
     if not email:
         raise ValueError("Invalid recipient address.")
-    if await is_suppressed(db, email):
-        db.add(EmailEvent(email=email, type="suppressed", detail=f"enqueue blocked ({kind})"))
+    suppression = await db.get(EmailSuppression, email)
+    if suppression is not None and _suppression_blocks(kind, suppression.reason):
+        db.add(EmailEvent(email=email, type="suppressed", detail=f"enqueue blocked ({kind}:{suppression.reason})"))
         await db.flush()
         return None
     if idempotency_key:
@@ -196,7 +218,7 @@ async def enqueue_email(
 async def _deliver(row: EmailOutbox) -> str:
     """Send one row through Resend. Raises on failure."""
     if not (settings.RESEND_API_KEY or "").strip():
-        raise RuntimeError("RESEND_API_KEY is not configured")
+        raise _Transient("RESEND_API_KEY is not configured")
 
     payload: dict = {
         "from": settings.RESEND_FROM,

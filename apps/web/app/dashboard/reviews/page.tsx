@@ -20,6 +20,7 @@ import BulkReviewRequests from "@/components/dashboard/BulkReviewRequests";
 import GoogleQuestionsCard from "@/components/dashboard/GoogleQuestionsCard";
 import ReviewRequestLog from "@/components/dashboard/ReviewRequestLog";
 import QRCodeGenerator from "@/components/dashboard/QRCodeGenerator";
+import CampaignsSection from "@/components/analytics/CampaignsSection";
 import { ALL_BRANCHES, groupValue, parseGroupValue, useLocationGroups } from "@/lib/location-groups";
 import { isReplyLive } from "@/lib/reply-status";
 import { useI18n } from "@/lib/i18n/I18nProvider";
@@ -131,7 +132,12 @@ function ReviewsInner() {
   const queryClient = useQueryClient();
   const approveReplyHook = useApproveReply();
   const editReplyHook = useEditReply();
-  const [loading, setLoading] = useState(true);
+  const channelsListQuery = useQuery({
+    queryKey: ["channels", "list", 100] as const,
+    queryFn: () => apiFetch("/api/v1/channels?limit=100"),
+    staleTime: 60_000,
+  });
+  const loading = channelsListQuery.isPending;
   const [locations, setLocations] = useState<LocationOption[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
@@ -212,47 +218,32 @@ function ReviewsInner() {
     : [];
 
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        // Native Google channels are the single source of locations now.
-        const data = await apiFetch("/api/v1/channels?limit=100");
-        const googleChannels = (data.channels ?? [])
-          .filter((channel: { platform: string }) => channel.platform === "google_reviews")
-          .map((channel: {
-            id: string;
-            display_name: string | null;
-            listing_id?: string | null;
-          }) => ({
-            id: channel.listing_id ?? channel.id,
-            name: channel.display_name ?? rv.header.locationFallback,
-            channelId: channel.id,
-          }));
-        if (!cancelled) {
-          const names: Record<string, string> = {};
-          // listing_id -> channel id, so a group (keyed on listing_id) can
-          // be resolved to the channel the reviews API filters by.
-          const byListing: Record<string, string> = {};
-          for (const channel of data.channels ?? []) {
-            if (channel?.id) names[channel.id] = channel.display_name ?? rv.header.locationFallback;
-            if (channel?.id && channel?.listing_id) byListing[channel.listing_id] = channel.id;
-          }
-          setChannelNames(names);
-          setListingChannels(byListing);
-          setLocations(googleChannels);
-          if (googleChannels.length) setSelectedId(ALL_BRANCHES);
-        }
-      } catch {
-        if (!cancelled) {
-          setLocations([]);
-          setSelectedId(null);
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
+    const data = channelsListQuery.data as { channels?: Array<{ id?: string; display_name?: string | null; listing_id?: string | null; platform: string }> } | undefined;
+    if (!data) {
+      if (channelsListQuery.isError) {
+        setLocations([]);
+        setSelectedId(null);
       }
-    })();
-    return () => { cancelled = true; };
-  }, []);
+      return;
+    }
+    const googleChannels = (data.channels ?? [])
+      .filter((channel) => channel.platform === "google_reviews")
+      .map((channel) => ({
+        id: channel.listing_id ?? channel.id!,
+        name: channel.display_name ?? rv.header.locationFallback,
+        channelId: channel.id!,
+      }));
+    const names: Record<string, string> = {};
+    const byListing: Record<string, string> = {};
+    for (const channel of data.channels ?? []) {
+      if (channel?.id) names[channel.id] = channel.display_name ?? rv.header.locationFallback;
+      if (channel?.id && channel?.listing_id) byListing[channel.listing_id] = channel.id;
+    }
+    setChannelNames(names);
+    setListingChannels(byListing);
+    setLocations(googleChannels);
+    if (googleChannels.length) setSelectedId((prev) => prev ?? ALL_BRANCHES);
+  }, [channelsListQuery.data, channelsListQuery.isError, rv.header.locationFallback]);
 
   const loadInsights = async (channelIds?: string[]) => {
     // No channel filter = every branch (All branches). A group passes its
@@ -435,12 +426,11 @@ function ReviewsInner() {
   const intelligence = useMemo(() => buildIntelligence(live, { hx: rv.intel, fmt, fmtRating }), [live, rv.intel, fmt, fmtRating]);
 
   // Stored intelligence (analyze once, serve from DB; re-run on demand).
-  const [aiIntel, setAiIntel] = useState<{
+  const [intelOverride, setIntelOverride] = useState<{
     intel: Intelligence; source: string; model: string | null; ragUsed: boolean;
     analyzedAt: string | null; stale: boolean; newCount: number;
     heldOut: HeldOutCounts | null;
   } | null>(null);
-  const [intelLoading, setIntelLoading] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   // Analysis interval. Presets scope the review set and the LLM run.
   const [intelDays, setIntelDays] = useState(90);
@@ -455,7 +445,7 @@ function ReviewsInner() {
     };
   }, [intelDays, ra.last7, ra.last30, ra.last90, ra.last12, ra.lastNDays, fmt]);
 
-  const intelQuery = useMemo(() => {
+  const intelQueryStr = useMemo(() => {
     const p = new URLSearchParams();
     const loc = locations.find((l) => l.id === selectedId);
     if (loc?.channelId) p.set("channel_id", loc.channelId);
@@ -468,23 +458,18 @@ function ReviewsInner() {
     return p.toString();
   }, [intelInterval, locations, selectedId]);
 
+  const intelFetch = useQuery({
+    queryKey: ["reviews", "intelligence", intelQueryStr] as const,
+    queryFn: () => apiFetch(`/api/v1/analytics/review-intelligence?${intelQueryStr}`),
+    enabled: view.kind === "intelligence",
+    staleTime: 60_000,
+  });
   useEffect(() => {
-    if (view.kind !== "intelligence") return;
-    let cancelled = false;
-    setIntelLoading(true);
-    (async () => {
-      try {
-        const data = await apiFetch(`/api/v1/analytics/review-intelligence?${intelQuery}`);
-        if (!cancelled) setAiIntel(data ? mergeAiIntel(data, intelligence) : null);
-      } catch {
-        if (!cancelled) setAiIntel(null);
-      } finally {
-        if (!cancelled) setIntelLoading(false);
-      }
-    })();
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, selectedId, intelQuery]);
+    setIntelOverride(null);
+  }, [intelQueryStr, view.kind]);
+
+  const aiIntel = intelOverride ?? (intelFetch.data ? mergeAiIntel(intelFetch.data, intelligence) : null);
+  const intelLoading = intelFetch.isFetching;
 
   const runAnalysis = async () => {
     setAnalyzing(true);
@@ -499,7 +484,9 @@ function ReviewsInner() {
           date_to: intelInterval.date_to,
         }),
       }, 180000); // LLM analysis can take a while on first run
-      setAiIntel(mergeAiIntel(data, intelligence));
+      const merged = mergeAiIntel(data, intelligence);
+      setIntelOverride(merged);
+      void queryClient.invalidateQueries({ queryKey: ["reviews", "intelligence", intelQueryStr] });
       setBanner({ kind: "ok", text: fill(ra.analysisStored, { label: intelInterval.label.toLowerCase() }) });
     } catch {
       setBanner({ kind: "err", text: ra.analysisFailed });
@@ -2175,6 +2162,9 @@ function ReviewsInner() {
                       : null
                   }
                 />
+              </div>
+              <div className="mt-4">
+                <CampaignsSection />
               </div>
               <div className="mt-4">
                 <ReviewRequestLog />

@@ -71,8 +71,12 @@ export default function ReviewTicketsPage() {
   const [assigneeFilter, setAssigneeFilter] = useState<"all" | "mine">("all");
   const [q, setQ] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
-  const [waPhone, setWaPhone] = useState<string | null>(null);
-  const [assignees, setAssignees] = useState<Assignee[]>([]);
+  const waQuery = useQuery({
+    queryKey: ["meta-assets", "whatsapp"] as const,
+    queryFn: () => fetchMetaAssets("whatsapp"),
+    staleTime: 60_000,
+  });
+  const waPhone = waQuery.data?.assets.find((a) => a.active && a.phone)?.phone ?? null;
 
   // `silent` keeps the list mounted during a realtime refresh: a ticket
   // appearing must not blank the page the merchant is reading. TanStack Query
@@ -116,21 +120,6 @@ export default function ReviewTicketsPage() {
 
   // The connected WhatsApp business number turns a code into a tappable
   // link. Absent (never connected) the drawer falls back to the bare code.
-  useEffect(() => {
-    let cancelled = false;
-    fetchMetaAssets("whatsapp")
-      .then((d) => {
-        if (cancelled) return;
-        const phone = d.assets.find((a) => a.active && a.phone)?.phone ?? null;
-        setWaPhone(phone);
-      })
-      .catch(() => {
-        if (!cancelled) setWaPhone(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   const stats = useMemo(
     () => ({
@@ -172,23 +161,12 @@ export default function ReviewTicketsPage() {
 
   // Eligible owners for the open ticket's channel. The drawer needs names and
   // ids; the server filters out teammates who cannot work that channel.
-  useEffect(() => {
-    if (!openChannel) {
-      setAssignees([]);
-      return;
-    }
-    let cancelled = false;
-    fetchAssignees(openChannel)
-      .then((people) => {
-        if (!cancelled) setAssignees(people);
-      })
-      .catch(() => {
-        if (!cancelled) setAssignees([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [openChannel]);
+  const assigneesQuery = useQuery({
+    queryKey: ["inbox", "assignees", openChannel] as const,
+    queryFn: () => fetchAssignees(openChannel!),
+    enabled: !!openChannel,
+  });
+  const assignees = assigneesQuery.data ?? [];
 
   return (
     <div className="team-ui h-full overflow-y-auto px-6 py-6 pb-24">

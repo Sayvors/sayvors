@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import LogoLoader from "@/components/LogoLoader";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import {
@@ -134,38 +135,25 @@ export default function CreditLedgerPage() {
   ];
   const fmtDate = (iso: string | null | undefined) =>
     iso ? new Date(iso).toLocaleString(locale === "ar" ? "ar-SA" : "en-US") : "—";
-  const [billing, setBilling] = useState<TenantBilling | null>(null);
   const [sort, setSort] = useState<LedgerSort>("newest");
   const [offset, setOffset] = useState(0);
   const [reloadKey, setReloadKey] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [pageLoading, setPageLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   // One page at a time. Sorting and paging refetch only the ledger slice;
   // the wallet cards above stay stable while the request is in flight.
-  useEffect(() => {
-    let cancelled = false;
-    setPageLoading(true);
-    getLedger({ limit: PAGE_SIZE, offset, sort })
-      .then((bl) => {
-        if (cancelled) return;
-        setBilling(bl);
-        setError(null);
-      })
-      .catch((e) => {
-        if (cancelled) return;
-        setError(e instanceof Error ? e.message : c.loadFailed);
-      })
-      .finally(() => {
-        if (cancelled) return;
-        setPageLoading(false);
-        setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [offset, sort, reloadKey]);
+  const ledgerQuery = useQuery({
+    queryKey: ["billing", "ledger", { limit: PAGE_SIZE, offset, sort, reloadKey }] as const,
+    queryFn: () => getLedger({ limit: PAGE_SIZE, offset, sort }),
+    placeholderData: (prev) => prev,
+  });
+  const billing = ledgerQuery.data ?? null;
+  const loading = ledgerQuery.isPending;
+  const pageLoading = ledgerQuery.isFetching && !ledgerQuery.isPending;
+  const error = ledgerQuery.isError
+    ? ledgerQuery.error instanceof Error
+      ? ledgerQuery.error.message
+      : c.loadFailed
+    : null;
 
   // A deleted row (or a stale page in another tab) can leave the offset past
   // the end. Snap back to the last page that still has entries.

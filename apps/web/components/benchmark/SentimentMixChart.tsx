@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+
 import LocationTopics from "@/components/benchmark/LocationTopics";
 import { ChartEmpty, ChartLegend } from "@/components/charts/ChartPrimitives";
 import { useI18n } from "@/lib/i18n/I18nProvider";
@@ -43,23 +43,23 @@ function VerticalBars({
     <div
       role="img"
       aria-label={`${name}: ${Math.round(shares.positive)}% ${labels.positive}, ${Math.round(shares.neutral)}% ${labels.neutral}, ${Math.round(shares.negative)}% ${labels.negative}`}
-      className="mt-3 flex items-end justify-center gap-3"
-      style={{ height: 132 }}
+      className="mt-6 flex items-end justify-center gap-6"
+      style={{ height: 200 }}
     >
       {bars.map((bar) => {
         const pct = Math.round(bar.value);
-        const barHeight = Math.max(pct > 0 ? 4 : 2, (pct / 100) * 96);
+        const barHeight = Math.max(pct > 0 ? 4 : 2, (pct / 100) * 148);
         return (
-          <div key={bar.key} className="flex w-12 flex-col items-center justify-end gap-1">
-            <span className="text-[10px] font-bold text-[#14101F]">{pct}%</span>
-            <div className="flex h-24 w-full items-end rounded-t-[4px] bg-[#F1F2F5]">
+          <div key={bar.key} className="flex w-[72px] flex-col items-center justify-end gap-2">
+            <span className="text-[13px] font-bold text-[#14101F]">{pct}%</span>
+            <div className="flex h-[148px] w-full items-end rounded-t-[8px] bg-[#F1F2F5]">
               <span
                 data-segment={bar.key}
-                className="w-full rounded-t-[4px]"
+                className="w-full rounded-t-[8px]"
                 style={{ height: `${barHeight}px`, background: bar.color }}
               />
             </div>
-            <span className="text-[9px] font-semibold text-[#6F6685]">{bar.label}</span>
+            <span className="text-[11px] font-semibold text-[#6F6685]">{bar.label}</span>
           </div>
         );
       })}
@@ -68,9 +68,8 @@ function VerticalBars({
 }
 
 /**
- * Cumulative sentiment per location as vertical bar charts. A "Show details"
- * toggle reveals per-topic sentiment from Google review topics, recounted
- * against the admin window.
+ * Cumulative sentiment per location as vertical bar charts, with Google review
+ * topics shown below for the same admin window.
  */
 export default function SentimentMixChart({
   subjects,
@@ -94,7 +93,6 @@ export default function SentimentMixChart({
   const { t } = useI18n();
   const b = t.benchmark;
   const c = t.benchmark.compare;
-  const [showDetails, setShowDetails] = useState(false);
   const available = subjects.filter((subject) => subject.available);
 
   return (
@@ -114,14 +112,6 @@ export default function SentimentMixChart({
             {c.sentimentMixDesc(windowLabel)}
           </p>
         </div>
-        <button
-          type="button"
-          aria-expanded={showDetails}
-          onClick={() => setShowDetails((v) => !v)}
-          className={`inline-flex min-h-10 items-center rounded-[8px] border border-[#3D1D6E]/25 bg-white px-3 text-[11px] font-bold text-[#3D1D6E] ${FOCUS}`}
-        >
-          {showDetails ? c.hideSentimentDetails : c.showSentimentDetails}
-        </button>
       </header>
 
       <ChartLegend
@@ -136,7 +126,7 @@ export default function SentimentMixChart({
       {available.length === 0 ? (
         <ChartEmpty label={c.noDataAvailable} className="mt-4 h-24" />
       ) : (
-        <div className="mt-4 grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(260px,1fr))]">
+        <div className="mt-4 grid gap-5 [grid-template-columns:repeat(auto-fit,minmax(400px,1fr))]">
           {available.map((subject) => {
             const shares = sentimentShares(subject);
             const name = subject.name || subject.key;
@@ -145,28 +135,51 @@ export default function SentimentMixChart({
             return (
               <article
                 key={subject.key}
-                className={`rounded-[8px] border bg-white p-4 ${
-                  subject.key === mainKey ? "border-[#3D1D6E]/35" : "border-[var(--ui-line)]"
+                className={`flex flex-col rounded-[16px] border bg-white p-7 shadow-[0_1px_3px_rgba(20,16,31,0.05)] ${
+                  subject.key === mainKey ? "border-[#3D1D6E]/30" : "border-[var(--ui-line)]"
                 }`}
               >
-                <header className="border-b border-[var(--ui-line)] pb-3">
-                  <p dir="auto" className="truncate text-[13px] font-bold text-[#14101F]" title={name}>
-                    {name}
-                  </p>
-                  <div className="mt-0.5 flex flex-wrap items-center justify-between gap-1">
-                    <p className="text-[9px] font-semibold text-[#6F6685]">{role}</p>
-                    {subject.maps_url ? (
-                      <a
-                        href={subject.maps_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={`inline-flex items-center gap-0.5 text-[9px] font-semibold text-[#3D1D6E] underline underline-offset-2 transition hover:text-[#B0338A] ${FOCUS}`}
+                <header className="flex items-start justify-between gap-4 border-b border-[var(--ui-line)] pb-5">
+                  <div className="min-w-0 flex-1">
+                    <p
+                      dir="auto"
+                      className="truncate text-[17px] font-bold leading-snug text-[#14101F]"
+                      title={name}
+                    >
+                      {name}
+                    </p>
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                      <span
+                        className={`inline-flex items-center rounded-full px-3 py-1 text-[11px] font-semibold ${
+                          subject.key === mainKey
+                            ? "bg-[#3D1D6E]/8 text-[#3D1D6E]"
+                            : "bg-[#F4F2F7] text-[#5D556F]"
+                        }`}
                       >
-                        {b.openInGoogleMaps}
-                        <span aria-hidden>↗</span>
-                      </a>
-                    ) : null}
+                        {role}
+                      </span>
+                    </div>
                   </div>
+                  {subject.maps_url ? (
+                    <a
+                      href={subject.maps_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`${b.openInGoogleMaps}: ${name}`}
+                      title={b.openInGoogleMaps}
+                      className={`inline-flex shrink-0 items-center gap-2 rounded-[10px] border border-[#3D1D6E]/15 bg-[#FBFAFF] px-4 py-2.5 text-[12px] font-semibold text-[#3D1D6E] transition hover:border-[#3D1D6E]/30 hover:bg-[#F4F2F7] ${FOCUS}`}
+                    >
+                      <svg viewBox="0 0 16 16" fill="none" className="h-4 w-4" aria-hidden>
+                        <path
+                          d="M8 1.75a4.25 4.25 0 0 0-4.25 4.25c0 3 4.25 8.25 4.25 8.25s4.25-5.25 4.25-8.25A4.25 4.25 0 0 0 8 1.75Z"
+                          stroke="currentColor"
+                          strokeWidth="1.5"
+                        />
+                        <circle cx="8" cy="6" r="1.5" stroke="currentColor" strokeWidth="1.5" />
+                      </svg>
+                      <span>{b.openInGoogleMaps}</span>
+                    </a>
+                  ) : null}
                 </header>
                 {shares ? (
                   <VerticalBars
@@ -187,27 +200,25 @@ export default function SentimentMixChart({
         </div>
       )}
 
-      {showDetails ? (
-        <div className="mt-5 border-t border-[var(--ui-line)] pt-4">
-          <div className="mb-2">
-            <p className="text-[14px] font-bold text-[#14101F]">{c.googleTopicsTitle}</p>
-            <p className="mt-0.5 text-[11px] leading-relaxed text-[#3B2D5E]">{c.googleTopicsDesc}</p>
-          </div>
-          <LocationTopics
-            key={`topics-${subjects.map((s) => s.key).join("|")}`}
-            data={topicsData}
-            mainKey={mainKey}
-            loading={topicsLoading ?? false}
-            fetching={topicsFetching ?? false}
-            error={topicsError}
-            onRetry={onRetryTopics ?? (() => {})}
-            cumulative={Object.fromEntries(
-              subjects.map((s) => [s.key, sentimentShares(s)]),
-            )}
-            embedded
-          />
+      <div className="mt-5 border-t border-[var(--ui-line)] pt-4">
+        <div className="mb-2">
+          <p className="text-[14px] font-bold text-[#14101F]">{c.googleTopicsTitle}</p>
+          <p className="mt-0.5 text-[11px] leading-relaxed text-[#3B2D5E]">{c.googleTopicsDesc}</p>
         </div>
-      ) : null}
+        <LocationTopics
+          key={`topics-${subjects.map((s) => s.key).join("|")}`}
+          data={topicsData}
+          mainKey={mainKey}
+          loading={topicsLoading ?? false}
+          fetching={topicsFetching ?? false}
+          error={topicsError}
+          onRetry={onRetryTopics ?? (() => {})}
+          cumulative={Object.fromEntries(
+            subjects.map((s) => [s.key, sentimentShares(s)]),
+          )}
+          embedded
+        />
+      </div>
     </section>
   );
 }

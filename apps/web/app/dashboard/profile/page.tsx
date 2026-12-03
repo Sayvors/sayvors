@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Breadcrumbs from "@/components/Breadcrumbs";
 import LogoLoader from "@/components/LogoLoader";
 import AccountHero, { type ProfileImageKind } from "@/components/profile/AccountHero";
@@ -30,15 +31,31 @@ export default function ProfilePage() {
   const { t, setLocale } = useI18n();
   const pf = t.profile;
   const { refreshAuth } = useAuth();
+  const queryClient = useQueryClient();
 
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [usage, setUsage] = useState<UsageItem[]>([]);
-  const [usageCached, setUsageCached] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [usageLoading, setUsageLoading] = useState(false);
+  const profileQuery = useQuery({
+    queryKey: ["profile", "me"] as const,
+    queryFn: getProfile,
+  });
+  const usageQuery = useQuery({
+    queryKey: ["profile", "usage"] as const,
+    queryFn: () => getUsage().catch(() => ({ items: [], cached: false })),
+  });
+
+  const profile = profileQuery.data ?? null;
+  const setProfile = (next: Profile) => queryClient.setQueryData(["profile", "me"], next);
+  const usage = usageQuery.data?.items ?? [];
+  const usageCached = Boolean(usageQuery.data?.cached);
+  const loading = profileQuery.isPending;
+  const usageLoading = usageQuery.isFetching;
+  const error = profileQuery.isError
+    ? profileQuery.error instanceof Error && profileQuery.error.message
+      ? profileQuery.error.message
+      : pf.loadFail
+    : null;
+
   const [preferencesSaving, setPreferencesSaving] = useState(false);
   const [imageBusy, setImageBusy] = useState<"avatar" | "cover" | "source" | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number | null>(null);
 
@@ -55,38 +72,20 @@ export default function ProfilePage() {
   }, []);
 
   const loadAll = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [nextProfile, nextUsage] = await Promise.all([
-        getProfile(),
-        getUsage().catch(() => ({ items: [], cached: false })),
-      ]);
-      setProfile(nextProfile);
-      setUsage(nextUsage.items ?? []);
-      setUsageCached(Boolean(nextUsage.cached));
-    } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : pf.loadFail);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial data load from API on mount
-    void loadAll();
-  }, [loadAll]);
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["profile", "me"] }),
+      queryClient.invalidateQueries({ queryKey: ["profile", "usage"] }),
+    ]);
+  }, [queryClient]);
 
   async function refreshUsage() {
-    setUsageLoading(true);
     try {
-      const next = await getUsage();
-      setUsage(next.items ?? []);
-      setUsageCached(Boolean(next.cached));
+      await queryClient.fetchQuery({
+        queryKey: ["profile", "usage"] as const,
+        queryFn: () => getUsage(),
+      });
     } catch (e) {
       notify(e instanceof Error && e.message ? e.message : pf.refreshFail);
-    } finally {
-      setUsageLoading(false);
     }
   }
 

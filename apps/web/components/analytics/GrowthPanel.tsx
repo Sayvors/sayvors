@@ -20,7 +20,6 @@ import { axisTicks, niceMax } from "@/lib/chart-scale";
 import { ChartEmpty, ChartYAxis, SvgGridLines } from "@/components/charts/ChartPrimitives";
 import { GBP_DASHBOARD_URL } from "@/lib/google-links";
 import GrowthCardsSection from "@/components/analytics/GrowthCards";
-import CampaignsSection from "@/components/analytics/CampaignsSection";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import type { Dict } from "@/lib/i18n/en";
 
@@ -263,10 +262,6 @@ export default function GrowthPanel() {
           loading={loading}
           googleConnected={channels.length > 0}
         />
-      </div>
-
-      <div className="mb-5">
-        <CampaignsSection />
       </div>
 
       {error && !loading ? (

@@ -36,6 +36,7 @@ vi.mock("@tanstack/react-query", () => ({
 
 vi.mock("@/components/benchmark/HeatmapGrid", () => ({ default: () => null }));
 vi.mock("@/components/benchmark/OwnLocations", () => ({ default: () => null }));
+vi.mock("@/components/analytics/FocusedKeywords", () => ({ default: () => null }));
 
 vi.mock("@/lib/i18n/I18nProvider", async () => {
   const actual = await vi.importActual<typeof import("@/lib/i18n/I18nProvider")>(
@@ -148,6 +149,32 @@ describe("benchmark mutation errors", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Remove blocked");
   });
 
+  it("keeps two cards syncing independently", async () => {
+    mockSaved([
+      savedPlace(),
+      savedPlace({
+        id: "saved-2",
+        place_id: "peer-2",
+        label: "Second Cafe",
+        name: "Second Cafe",
+      }),
+    ]);
+    // Never resolve: both requests stay in flight for the assertion.
+    api.refreshBenchmarkPlace.mockReturnValue(new Promise(() => {}));
+    render(<BenchmarkPage />);
+
+    const buttons = screen.getAllByRole("button", { name: "Sync" });
+    expect(buttons).toHaveLength(2);
+    fireEvent.click(buttons[0]);
+    fireEvent.click(buttons[1]);
+
+    // Each card shows its own status pill while in flight; the Sync button is
+    // replaced by that card's progress block.
+    await waitFor(() =>
+      expect(screen.getAllByText(/Syncing/)).toHaveLength(2),
+    );
+  });
+
   it("surfaces refresh failures and clears the busy state", async () => {
     mockSaved([savedPlace({ details_ready: false, fetched_at: null })]);
     api.refreshBenchmarkPlace.mockRejectedValueOnce(new Error("Refresh blocked"));
@@ -187,9 +214,11 @@ describe("benchmark readiness progress", () => {
     expect(
       options.refetchInterval?.({ state: { data: [savedPlace({ benchmark_ready: false })] } }),
     ).toBe(15000);
+    // A slow poll stays on after everything is ready so a fetch shared by
+    // another tenant still moves the "last synced" timestamp.
     expect(
       options.refetchInterval?.({ state: { data: [savedPlace({ benchmark_ready: true })] } }),
-    ).toBe(false);
+    ).toBe(60000);
   });
 });
 

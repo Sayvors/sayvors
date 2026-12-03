@@ -25,6 +25,11 @@ export const queryKeys = {
     list: (status: string, ticketed: boolean, limit: number) =>
       ["review-issues", "list", status, ticketed, limit] as const,
   },
+  issues: {
+    all: () => ["issues"] as const,
+    channels: () => ["issues", "channels"] as const,
+    list: (channelId: string) => ["issues", "list", channelId || "all"] as const,
+  },
   databank: {
     all: () => ["databank"] as const,
   },
@@ -42,6 +47,13 @@ export const queryKeys = {
   verification: {
     channels: () => ["verification", "channels"] as const,
     detail: (channelId: string) => ["verification", "detail", channelId] as const,
+  },
+  notifications: {
+    all: () => ["notifications"] as const,
+    list: (filter: string, category: string) =>
+      ["notifications", "list", filter, category] as const,
+    categories: () => ["notifications", "categories"] as const,
+    settings: () => ["notifications", "settings"] as const,
   },
   analytics: {
     channels: () => ["analytics", "channels"] as const,
@@ -72,6 +84,12 @@ export const queryKeys = {
   posts: {
     publishJobs: (limit = 50) => ["posts", "publish-jobs", limit] as const,
     publishTargets: () => ["posts", "publish-targets"] as const,
+  },
+  outbox: {
+    all: () => ["outbox"] as const,
+    channels: () => ["outbox", "channels"] as const,
+    scope: (scope: string | null, ids: string[]) =>
+      ["outbox", "scope", scope ?? "all", [...ids].sort().join(",")] as const,
   },
   google: {
     channels: () => ["google", "channels"] as const,

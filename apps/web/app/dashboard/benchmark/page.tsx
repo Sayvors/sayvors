@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import HeatmapGrid from "@/components/benchmark/HeatmapGrid";
 import OwnLocations from "@/components/benchmark/OwnLocations";
+import FocusedKeywords from "@/components/analytics/FocusedKeywords";
 import {
   deleteBenchmarkPlace,
   fetchSavedPlaces,
@@ -33,19 +34,23 @@ export default function BenchmarkPage() {
   // Distinguish "the search failed / timed out" from "genuinely no matches".
   // Showing "No businesses found" for a timeout hides the real problem.
   const [searchError, setSearchError] = useState<string | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  // Per-place busy set: two cards can sync at the same time without the first
+  // one's spinner disappearing when the second starts.
+  const [busyIds, setBusyIds] = useState<string[]>([]);
   const [savingIds, setSavingIds] = useState<string[]>([]);
   const [menuId, setMenuId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [showAllSaved, setShowAllSaved] = useState(false);
 
   const savedQuery = useQuery({
     queryKey: ["benchmark", "saved"],
     queryFn: fetchSavedPlaces,
-    // Keep the readiness cards live while the background worker catches up.
-    // Once every place is ready, polling stops on its own.
+    // Fast poll while the worker catches up. Once every place is ready, keep a
+    // slow poll so a fetch shared by another tenant still moves the "last
+    // synced" timestamps without a manual refresh.
     refetchInterval: (query) => {
       const data = query.state.data;
-      return data?.some((place) => !isSavedPlaceBenchmarkReady(place)) ? 15_000 : false;
+      return data?.some((place) => !isSavedPlaceBenchmarkReady(place)) ? 15_000 : 60_000;
     },
   });
   const saved = savedQuery.data ?? [];
@@ -53,6 +58,9 @@ export default function BenchmarkPage() {
   const pendingCount = saved.length - benchReadyCount;
   const failedCount = saved.filter((place) => savedPlaceStage(place) === "failed").length;
   const workingCount = Math.max(0, pendingCount - failedCount);
+  const SAVED_PREVIEW = 6;
+  const visibleSaved = showAllSaved ? saved : saved.slice(0, SAVED_PREVIEW);
+  const hasMoreSaved = saved.length > SAVED_PREVIEW;
 
   // Search is explicit (button/Enter), never search-as-you-type. The ref guards
   // against a second submit while one is in flight — the disabled button covers
@@ -138,8 +146,16 @@ export default function BenchmarkPage() {
     }
   }
 
+  function markBusy(id: string) {
+    setBusyIds((ids) => (ids.includes(id) ? ids : [...ids, id]));
+  }
+
+  function clearBusy(id: string) {
+    setBusyIds((ids) => ids.filter((item) => item !== id));
+  }
+
   async function toggleHeatmap(place: SavedPlace) {
-    setBusyId(place.place_id);
+    markBusy(place.place_id);
     setActionError(null);
     try {
       await setBenchmarkHeatmap(place.place_id, !place.in_heatmap);
@@ -148,12 +164,12 @@ export default function BenchmarkPage() {
       reportActionError(error);
       await resyncSavedPlaces();
     } finally {
-      setBusyId(null);
+      clearBusy(place.place_id);
     }
   }
 
   async function remove(placeId: string) {
-    setBusyId(placeId);
+    markBusy(placeId);
     setActionError(null);
     try {
       await deleteBenchmarkPlace(placeId);
@@ -162,12 +178,12 @@ export default function BenchmarkPage() {
       reportActionError(error);
       await resyncSavedPlaces();
     } finally {
-      setBusyId(null);
+      clearBusy(placeId);
     }
   }
 
   async function refresh(place: SavedPlace) {
-    setBusyId(place.place_id);
+    markBusy(place.place_id);
     setActionError(null);
     try {
       await refreshBenchmarkPlace(place.place_id);
@@ -175,31 +191,27 @@ export default function BenchmarkPage() {
       reportActionError(error);
     } finally {
       await resyncSavedPlaces();
-      setBusyId(null);
+      clearBusy(place.place_id);
     }
   }
 
   return (
     <div className="team-ui h-full overflow-y-auto p-4 sm:p-6">
-      {/* 1 — Hero: centred title, subtitle and a single search box */}
-      <section className="relative mb-6 flex min-h-[42vh] flex-col items-center justify-center overflow-hidden rounded-[8px] border border-[var(--ui-line)] bg-[#F1F2F5] px-5 py-12 text-center">
-        {/* Solid decorative marks only — no gradients, no blur, no glass. */}
-        <span aria-hidden className="pointer-events-none absolute left-[8%] top-[14%] h-2.5 w-2.5 rounded-full bg-[#FF4F6E]" />
-        <span aria-hidden className="pointer-events-none absolute right-[12%] top-[22%] h-3 w-3 rounded-full bg-[#3D1D6E]" />
-        <span aria-hidden className="pointer-events-none absolute bottom-[16%] left-[16%] h-2 w-2 rounded-full bg-[#B0338A]" />
-        <span aria-hidden className="pointer-events-none absolute bottom-[18%] right-[8%] h-2.5 w-2.5 rounded-full bg-[#FF6E85]" />
-        <span aria-hidden className="pointer-events-none absolute right-[24%] top-[12%] h-1.5 w-1.5 rotate-45 bg-[#FF4F6E]" />
+      {/* 1 — Hero: compact search-first entry point */}
+      <section className="relative mb-5 overflow-hidden rounded-[12px] bg-white px-5 py-6 shadow-[0_1px_3px_rgba(20,16,31,0.06),0_4px_12px_rgba(20,16,31,0.04)] sm:px-7 sm:py-7">
+        <span aria-hidden className="pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full bg-[#FF4F6E]/6" />
+        <span aria-hidden className="pointer-events-none absolute right-12 top-8 h-3 w-3 rounded-full bg-[#FF4F6E]/40" />
 
-        <h1 className="relative flex items-center justify-center gap-3 text-[26px] font-bold text-[#14101F] sm:text-[32px]">
-          {b.title}
-          <span aria-hidden className="inline-block h-3 w-3 rounded-full bg-[#FF4F6E]" />
-        </h1>
-        <p className="relative mt-2 max-w-lg text-[12px] leading-relaxed text-[#3B2D5E] sm:text-[13px]">
-          {b.subtitle}
-        </p>
+        <div className="relative mx-auto max-w-3xl">
+          <h1 className="text-[24px] font-bold tracking-tight text-[#14101F] sm:text-[30px]">
+            {b.title}
+          </h1>
+          <p className="mt-1.5 max-w-xl text-[13px] leading-relaxed text-[#5A5270]">
+            {b.subtitle}
+          </p>
 
-        <div className="relative mt-7 w-full max-w-xl">
-          <div className="flex items-center gap-3 rounded-[8px] border border-[var(--ui-line)] bg-white px-4 py-3 shadow-[0_1px_2px_rgba(20,16,31,0.06)]">
+          <div className="mt-5 flex w-full max-w-3xl items-center gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-3 rounded-[8px] border border-[var(--ui-line)] bg-white px-4 py-3 shadow-[0_1px_2px_rgba(20,16,31,0.06)]">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4 shrink-0 text-[#3B2D5E]" aria-hidden>
               <circle cx="11" cy="11" r="7" />
               <path d="M20 20l-3.5-3.5" strokeLinecap="round" />
@@ -236,6 +248,16 @@ export default function BenchmarkPage() {
               <span className="min-w-[52px] text-center">{searching ? b.searching : b.searchButton}</span>
             </button>
           </div>
+            <Link
+              href="/dashboard/benchmark/compare"
+              className={`shrink-0 inline-flex h-[46px] items-center gap-2 rounded-[8px] bg-[#3D1D6E] px-5 text-[12px] font-semibold text-white shadow-[0_1px_2px_rgba(61,29,110,0.25)] transition-colors hover:bg-[#4A2A80] active:translate-y-[1px] ${FOCUS}`}
+            >
+              <svg viewBox="0 0 16 16" fill="none" className="h-4 w-4" aria-hidden>
+                <path d="M3 2v12M13 2v12M5 5h6M5 8h4M5 11h6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              </svg>
+              {b.compareAction ?? "Compare"}
+            </Link>
+          </div>
           {searching ? (
             <p className="mt-2 text-[11px] text-[#3B2D5E]">{b.searchSlowHint}</p>
           ) : searchError ? (
@@ -258,13 +280,13 @@ export default function BenchmarkPage() {
                           <p className="truncate text-[11px] text-[#3B2D5E]">{place.address}</p>
                           <p className="mt-0.5 text-[10px] text-[#3B2D5E]/80">{place.rating != null ? `${place.rating.toFixed(1)}★` : "—"} · {place.review_count ?? "—"} {b.reviews}</p>
                         </div>
-                        {busyId === place.place_id ? (
+                        {savingIds.includes(place.place_id) ? (
                           <div className="w-32 shrink-0">
                             <p className="text-[10px] font-semibold text-[#3D1D6E]">{b.fetchingDetails}</p>
                             <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#E9E3F3]"><div className="h-full w-2/3 animate-pulse rounded-full bg-[#3D1D6E]" /></div>
                           </div>
                         ) : (
-                          <button type="button" onClick={() => void save(place)} disabled={!!busyId} className={`shrink-0 rounded-[8px] bg-[#3D1D6E] px-3 py-1.5 text-[11px] font-bold text-white disabled:opacity-50 ${FOCUS}`}>{b.save}</button>
+                          <button type="button" onClick={() => void save(place)} disabled={savingIds.length > 0} className={`shrink-0 rounded-[8px] bg-[#3D1D6E] px-3 py-1.5 text-[11px] font-bold text-white disabled:opacity-50 ${FOCUS}`}>{b.save}</button>
                         )}
                       </li>
                     ))}
@@ -307,12 +329,17 @@ export default function BenchmarkPage() {
         </div>
       </section>
 
-      {/* 2 — Heatmap: a grid of colour-coded cards; click for a snapshot modal */}
+      {/* 2 — Focused keywords: read-only radar; keyword edits live on Compare */}
+      <section className="mb-6">
+        <FocusedKeywords readOnly />
+      </section>
+
+      {/* 3 — Heatmap: a grid of colour-coded cards; click for a snapshot modal */}
       <section className="mb-6">
         <HeatmapGrid />
       </section>
 
-      {/* 3 — Saved business cards */}
+      {/* 4 — Saved business cards */}
       <section aria-label={b.savedBusinesses.replace("{n}", String(saved.length))}>
         <h2 className="mb-1 text-[14px] font-bold text-[var(--ui-ink)]">
           {b.savedBusinesses.replace("{n}", String(saved.length))}
@@ -377,11 +404,12 @@ export default function BenchmarkPage() {
             {b.nothingSaved}
           </p>
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {saved.map((place) => {
+          <>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {visibleSaved.map((place) => {
               const detailsReady = isSavedPlaceReady(place);
               const benchReady = isSavedPlaceBenchmarkReady(place);
-              const fetching = busyId === place.place_id;
+              const fetching = busyIds.includes(place.place_id);
               const stage = savedPlaceStage(place);
               const name = place.label || place.name || b.savedBusiness;
               // Two-letter monogram keeps the avatar legible even for long business names.
@@ -407,7 +435,7 @@ export default function BenchmarkPage() {
                     ? "bg-[#FDE8EC] text-[#B3123A]"
                     : stage === "details" || stage === "sentiment"
                       ? "bg-[#EDE6F7] text-[#3D1D6E]"
-                      : "bg-[#F4F2F7] text-[#7C7392]";
+                      : "bg-white text-[#7C7392]";
               const statusDot = fetching
                 ? "bg-[#3D1D6E]"
                 : stage === "ready"
@@ -425,15 +453,27 @@ export default function BenchmarkPage() {
                   : stage === "details"
                     ? ["active", "empty", "empty"]
                     : ["empty", "empty", "empty"];
-              const updatedAt = place.updated_at
-                ? new Date(place.updated_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+              // `fetched_at` is the shared-cache fetch time fanned out to every
+              // tenant row, so it also moves when another tenant synced first.
+              const fetchedMs = place.fetched_at ? new Date(place.fetched_at).getTime() : null;
+              const ageMinutes = fetchedMs != null && Number.isFinite(fetchedMs)
+                ? Math.max(0, Math.floor((Date.now() - fetchedMs) / 60_000))
                 : null;
+              const syncAgo = ageMinutes == null
+                ? b.neverSynced
+                : ageMinutes < 1
+                  ? b.syncedJustNow
+                  : ageMinutes < 60
+                    ? b.syncedMinutesAgo(ageMinutes)
+                    : ageMinutes < 1440
+                      ? b.syncedHoursAgo(Math.floor(ageMinutes / 60))
+                      : b.syncedDaysAgo(Math.floor(ageMinutes / 1440));
               return (
-              <article key={place.id} className="relative flex h-full flex-col rounded-[8px] border border-[var(--ui-line)] bg-white p-4 shadow-[0_2px_6px_rgba(20,16,31,0.05)]">
+              <article key={place.id} className="group relative flex h-full flex-col rounded-[12px] bg-white p-5 shadow-[0_1px_2px_rgba(20,16,31,0.04)] transition-shadow hover:shadow-[0_4px_12px_rgba(20,16,31,0.08)]">
                 <div className="flex items-start gap-3">
                   {/* Google-sourced logo: photo when available, monogram otherwise. */}
                   <div className="relative shrink-0">
-                    <div className="flex h-[52px] w-[52px] items-center justify-center overflow-hidden rounded-[12px] border border-[var(--ui-line)] bg-[#F4F2F7]">
+                    <div className="flex h-[50px] w-[50px] items-center justify-center overflow-hidden rounded-[12px] bg-[#F8F6FB]">
                       {place.thumbnail ? (
                         <img
                           src={place.thumbnail}
@@ -470,21 +510,22 @@ export default function BenchmarkPage() {
                     {place.address ? (
                       <p className="mt-0.5 truncate text-[11px] text-[#3B2D5E]" title={place.address}>{place.address}</p>
                     ) : null}
-                    <div className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                      <span className="font-mono text-[17px] font-bold leading-none text-[#3D1D6E]">
-                        {place.rating != null ? place.rating.toFixed(1) : "—"}<span className="text-[11px]">★</span>
+                    <div className="mt-3 flex items-center gap-1.5">
+                      <span className="font-mono text-[20px] font-bold leading-none text-[#14101F]">
+                        {place.rating != null ? place.rating.toFixed(1) : "—"}
                       </span>
-                      <span className="text-[10px] text-[#3B2D5E]">{reviewCount} {b.reviews}</span>
+                      <span className="text-[14px] text-[#F5A623]">★</span>
+                      <span className="text-[11px] text-[#7C7392]">{reviewCount} {b.reviews}</span>
                     </div>
                     <div className="mt-2" aria-live="polite">
                       <span
-                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold ${statusClass}`}
+                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${statusClass}`}
                         title={stage === "failed" && place.last_scrape_error ? place.last_scrape_error : undefined}
                       >
                         <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${statusDot} ${isWorking ? "animate-pulse" : ""}`} />
                         {statusLabel}
                       </span>
-                      {stage !== "failed" && stage !== "unknown" ? (
+                      {stage === "details" || stage === "sentiment" ? (
                         <div className="mt-1.5 flex items-center gap-2">
                           <div className="flex flex-1 gap-1" aria-hidden>
                             {stageSegments.map((segment, index) => (
@@ -505,11 +546,16 @@ export default function BenchmarkPage() {
                           </span>
                         </div>
                       ) : null}
-                      {updatedAt ? (
-                        <p className="mt-1 text-[9px] text-[#7C7392]">
-                          {b.lastUpdated.replace("{time}", updatedAt)}
-                        </p>
-                      ) : null}
+                      <p
+                        className="mt-1 text-[9px] text-[#9C94AE]"
+                        title={
+                          place.fetched_at
+                            ? new Date(place.fetched_at).toLocaleString()
+                            : undefined
+                        }
+                      >
+                        {b.lastSynced.replace("{time}", syncAgo)}
+                      </p>
                     </div>
                   </div>
                   <div className="relative shrink-0">
@@ -570,33 +616,34 @@ export default function BenchmarkPage() {
                     <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#E9E3F3]"><div className="h-full w-2/3 animate-pulse rounded-full bg-[#3D1D6E]" /></div>
                   </div>
                 ) : (
-                  <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-[var(--ui-line)] pt-3">
+                  <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-[var(--ui-line)] pt-4">
                     {benchReady ? (
                       <Link
                         href={`/dashboard/benchmark/compare?main=${encodeURIComponent(`saved:${place.place_id}`)}`}
-                        className={`rounded-[8px] bg-[#3D1D6E] px-3 py-1.5 text-[11px] font-bold text-white shadow-[0_1px_2px_rgba(61,29,110,0.25)] transition hover:bg-[#4A2A80] active:translate-y-[2px] active:scale-[0.98] ${FOCUS}`}
+                        className={`inline-flex h-9 items-center gap-1.5 rounded-[8px] bg-[#3D1D6E] px-4 text-[12px] font-semibold text-white transition-colors hover:bg-[#4A2A80] active:translate-y-[1px] ${FOCUS}`}
                       >
+                        <svg viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5" aria-hidden>
+                          <path d="M6 3h7v7M13 3L5 11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
                         {b.open}
                       </Link>
                     ) : (
-                      <button type="button" disabled className="rounded-[8px] bg-[#3D1D6E]/40 px-3 py-1.5 text-[11px] font-bold text-white">{b.open}</button>
-                    )}
-                    {!place.in_heatmap ? (
-                      <button
-                        type="button"
-                        onClick={() => void toggleHeatmap(place)}
-                        disabled={fetching}
-                        className={`rounded-[8px] border border-[#3D1D6E]/25 bg-white px-3 py-1.5 text-[11px] font-bold text-[#3D1D6E] transition hover:bg-[#F4F2F7] active:translate-y-[2px] active:scale-[0.98] ${FOCUS}`}
-                      >
-                        {b.addToHeatmap}
+                      <button type="button" disabled className="inline-flex h-9 items-center gap-1.5 rounded-[8px] bg-[#3D1D6E]/30 px-4 text-[12px] font-semibold text-white">
+                        <svg viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5" aria-hidden>
+                          <path d="M6 3h7v7M13 3L5 11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                        {b.open}
                       </button>
-                    ) : null}
+                    )}
                     <button
                       type="button"
                       onClick={() => void refresh(place)}
                       disabled={fetching}
-                      className={`rounded-[8px] border border-[#3D1D6E]/25 bg-white px-3 py-1.5 text-[11px] font-bold text-[#3D1D6E] transition hover:bg-[#F4F2F7] active:translate-y-[2px] active:scale-[0.98] disabled:opacity-50 ${FOCUS}`}
+                      className={`inline-flex h-9 items-center gap-1.5 rounded-[8px] border border-[#E8E3F0] bg-white px-3 text-[12px] font-medium text-[#5A5270] transition-colors hover:bg-[#F4F2F7] disabled:opacity-50 ${FOCUS}`}
                     >
+                      <svg viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5" aria-hidden>
+                        <path d="M13.5 2.5v4h-4M2.5 13.5v-4h4M2.5 9.5a5 5 0 0 1 8.5-3.5M13.5 6.5a5 5 0 0 1-8.5 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
                       {fetching ? b.syncing : b.sync}
                     </button>
                   </div>
@@ -605,10 +652,23 @@ export default function BenchmarkPage() {
               );
             })}
           </div>
+          {hasMoreSaved ? (
+            <div className="mt-3 flex justify-center">
+              <button
+                type="button"
+                onClick={() => setShowAllSaved((v) => !v)}
+                aria-expanded={showAllSaved}
+                className={`inline-flex min-h-11 items-center rounded-[8px] border border-[#3D1D6E]/25 bg-white px-4 text-[11px] font-bold text-[#3D1D6E] hover:bg-[#F4F2F7] ${FOCUS}`}
+              >
+                {showAllSaved ? b.showLess : b.showMore}
+              </button>
+            </div>
+          ) : null}
+          </>
         )}
       </section>
 
-      {/* 4 — Your own locations, for self-benchmarking */}
+      {/* 5 — Your own locations, for self-benchmarking */}
       <section className="mt-8" aria-label="Your own locations">
         <OwnLocations />
       </section>

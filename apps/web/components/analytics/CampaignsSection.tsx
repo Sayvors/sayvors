@@ -18,6 +18,10 @@ const plusDays = (days: number) => {
   return d.toISOString().slice(0, 10);
 };
 
+const FOCUS =
+  "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet";
+
+/** Review-request campaigns: an action card that lives with the review work. */
 export default function CampaignsSection() {
   const { t } = useI18n();
   const copy = t.growth.campaigns;
@@ -65,76 +69,81 @@ export default function CampaignsSection() {
   }
 
   const campaigns: Campaign[] = query.data ?? [];
+  const inputClass =
+    "mt-1 w-full rounded-[8px] border border-ink/[0.08] bg-white px-2 py-1.5 text-[12px] text-ink dark:border-fog/[0.1] dark:bg-ink dark:text-fog";
 
   return (
-    <section className="ui-card p-4 sm:p-5" aria-label={copy.title}>
-      <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">{copy.title}</h3>
-      <p className="mt-0.5 text-[11px] text-[var(--ui-ink-2)]">{copy.subtitle}</p>
+    <section
+      aria-label={copy.title}
+      className="rounded-[8px] border border-ink/[0.06] bg-white p-4 dark:border-fog/[0.06] dark:bg-ink"
+    >
+      <h3 className="text-[13px] font-semibold text-ink dark:text-fog">{copy.title}</h3>
+      <p className="mt-0.5 text-[11px] text-ink/35 dark:text-fog/40">{copy.subtitle}</p>
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <label className="text-[10px] font-semibold uppercase tracking-wide text-[var(--ui-ink-2)]">
+        <label className="text-[10px] font-semibold uppercase tracking-wide text-ink/40 dark:text-fog/40">
           {copy.name}
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
             maxLength={120}
-            className="mt-1 w-full rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2 py-1.5 text-[12px] normal-case tracking-normal text-[var(--ui-ink)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
+            className={`${inputClass} normal-case tracking-normal`}
           />
         </label>
-        <label className="text-[10px] font-semibold uppercase tracking-wide text-[var(--ui-ink-2)]">
+        <label className="text-[10px] font-semibold uppercase tracking-wide text-ink/40 dark:text-fog/40">
           {copy.from}
           <input type="date" value={from} min={today()} onChange={(e) => setFrom(e.target.value)}
-            className="mt-1 w-full rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2 py-1.5 text-[12px] normal-case text-[var(--ui-ink)]" />
+            className={`${inputClass} normal-case`} />
         </label>
-        <label className="text-[10px] font-semibold uppercase tracking-wide text-[var(--ui-ink-2)]">
+        <label className="text-[10px] font-semibold uppercase tracking-wide text-ink/40 dark:text-fog/40">
           {copy.to}
           <input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)}
-            className="mt-1 w-full rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2 py-1.5 text-[12px] normal-case text-[var(--ui-ink)]" />
+            className={`${inputClass} normal-case`} />
         </label>
         <div className="flex items-end">
           <button type="button" onClick={() => void create()} disabled={busy || !name.trim()}
-            className="ui-btn w-full bg-[var(--ui-ink)] px-3 py-2 text-[12px] font-bold text-[var(--ui-on-ink)] disabled:opacity-50">
+            className={`w-full rounded-[8px] bg-deep-violet px-3 py-2 text-[12px] font-bold text-white transition hover:brightness-110 disabled:opacity-50 ${FOCUS}`}>
             {copy.create}
           </button>
         </div>
       </div>
-      <label className="mt-3 block text-[10px] font-semibold uppercase tracking-wide text-[var(--ui-ink-2)]">
+      <label className="mt-3 block text-[10px] font-semibold uppercase tracking-wide text-ink/40 dark:text-fog/40">
         {copy.template}
         <input value={template} onChange={(e) => setTemplate(e.target.value)} maxLength={8000}
           placeholder="Hi {name} - {link}"
-          className="mt-1 w-full rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2 py-1.5 text-[12px] normal-case tracking-normal text-[var(--ui-ink)]" />
+          className={`${inputClass} normal-case tracking-normal`} />
       </label>
       {error ? <p className="mt-2 text-[11px] text-red-600">{error}</p> : null}
 
-      <ul className="mt-4 divide-y divide-[var(--ui-line)]">
+      <ul className="mt-4 divide-y divide-ink/[0.06] dark:divide-fog/[0.06]">
         {campaigns.length === 0 ? (
-          <li className="py-3 text-[11px] text-[var(--ui-ink-2)]">{copy.empty}</li>
+          <li className="py-3 text-[11px] text-ink/40 dark:text-fog/40">{copy.empty}</li>
         ) : null}
         {campaigns.map((c) => (
           <li key={c.id} className="flex flex-wrap items-center gap-3 py-2.5">
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[12px] font-semibold text-[var(--ui-ink)]">
+              <p className="truncate text-[12px] font-semibold text-ink dark:text-fog">
                 {c.name}
-                <span className="ml-2 rounded-full bg-[var(--ui-sunken)] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[var(--ui-ink-2)]">
+                <span className="ml-2 rounded-full bg-ink/[0.06] px-1.5 py-0.5 text-[9px] font-bold uppercase text-ink/50 dark:bg-fog/[0.08] dark:text-fog/60">
                   {c.status === "cancelled" ? copy.cancelled : c.status}
                 </span>
               </p>
-              <p className="text-[10.5px] text-[var(--ui-ink-2)]">{c.from_date} → {c.to_date}</p>
+              <p className="text-[10.5px] text-ink/40 dark:text-fog/40">{c.from_date} → {c.to_date}</p>
             </div>
-            <div className="flex gap-3 text-[11px] text-[var(--ui-ink-2)]">
-              <span>{copy.sent}: <strong className="text-[var(--ui-ink)]">{c.sent_count}</strong></span>
-              <span>{copy.clicked}: <strong className="text-[var(--ui-ink)]">{c.clicked_count}</strong></span>
-              <span>{copy.reviewed}: <strong className="text-[var(--ui-ink)]">{c.reviewed_count}</strong></span>
-              <span>{copy.rate}: <strong className="text-[var(--ui-ink)]">{c.conversion_rate ?? 0}%</strong></span>
+            <div className="flex gap-3 text-[11px] text-ink/40 dark:text-fog/40">
+              <span>{copy.sent}: <strong className="text-ink dark:text-fog">{c.sent_count}</strong></span>
+              <span>{copy.clicked}: <strong className="text-ink dark:text-fog">{c.clicked_count}</strong></span>
+              <span>{copy.reviewed}: <strong className="text-ink dark:text-fog">{c.reviewed_count}</strong></span>
+              <span>{copy.rate}: <strong className="text-ink dark:text-fog">{c.conversion_rate ?? 0}%</strong></span>
             </div>
             {c.status !== "cancelled" ? (
               <div className="flex gap-2">
                 <button type="button" onClick={() => void act(c.id, "duplicate")} disabled={busy}
-                  className="rounded-[8px] border border-[var(--ui-line-strong)] px-2 py-1 text-[10px] font-bold text-[var(--ui-ink)] disabled:opacity-50">
+                  className={`rounded-[8px] border border-ink/[0.12] px-2 py-1 text-[10px] font-bold text-ink transition hover:bg-ink/[0.04] disabled:opacity-50 dark:border-fog/[0.14] dark:text-fog ${FOCUS}`}>
                   {copy.duplicate}
                 </button>
                 <button type="button" onClick={() => void act(c.id, "cancel")} disabled={busy}
-                  className="rounded-[8px] border border-red-400 px-2 py-1 text-[10px] font-bold text-red-600 disabled:opacity-50">
+                  className={`rounded-[8px] border border-coral/40 px-2 py-1 text-[10px] font-bold text-coral transition hover:bg-coral/[0.06] disabled:opacity-50 ${FOCUS}`}>
                   {copy.cancel}
                 </button>
               </div>

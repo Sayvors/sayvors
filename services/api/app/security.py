@@ -74,7 +74,12 @@ def generate_csrf_token() -> str:
 def create_email_verification_token(user_id: str) -> str:
     expire = datetime.now(timezone.utc) + timedelta(hours=24)
     return jwt.encode(
-        {"sub": user_id, "exp": expire, "type": "email_verify"},
+        {
+            "sub": user_id,
+            "exp": expire,
+            "type": "email_verify",
+            "jti": secrets.token_hex(16),
+        },
         settings.JWT_SECRET,
         algorithm=settings.JWT_ALGORITHM,
     )
@@ -83,7 +88,12 @@ def create_email_verification_token(user_id: str) -> str:
 def create_password_reset_token(user_id: str) -> str:
     expire = datetime.now(timezone.utc) + timedelta(hours=1)
     return jwt.encode(
-        {"sub": user_id, "exp": expire, "type": "password_reset"},
+        {
+            "sub": user_id,
+            "exp": expire,
+            "type": "password_reset",
+            "jti": secrets.token_hex(16),
+        },
         settings.JWT_SECRET,
         algorithm=settings.JWT_ALGORITHM,
     )

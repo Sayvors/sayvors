@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -24,13 +24,19 @@ import LifetimeHero from "@/components/benchmark/LifetimeHero";
 import PeriodTable from "@/components/benchmark/PeriodTable";
 import StarDistributionBars from "@/components/benchmark/StarDistributionBars";
 import TrendChart from "@/components/benchmark/TrendChart";
-import CustomerVoice from "@/components/benchmark/CustomerVoice";
+
 import SentimentMixChart from "@/components/benchmark/SentimentMixChart";
+import FocusedKeywords from "@/components/analytics/FocusedKeywords";
+import BenchmarkMap from "@/components/benchmark/BenchmarkMap";
 import AiSummaryCard from "@/components/benchmark/AiSummaryCard";
 import {
   defaultCompareMain,
+  readLastCompareSelection,
+  sanitizeCompareSelection,
   sortCompareChannels,
+  writeLastCompareSelection,
   type CompareChannelOption,
+  type StoredCompareSelection,
 } from "@/lib/benchmark-selection";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
@@ -86,6 +92,16 @@ export default function ComparePage() {
   const keys = [selection.main, ...selection.competitors].filter(
     (key): key is string => Boolean(key),
   );
+  const [lastStored, setLastStored] = useState<StoredCompareSelection | null>(null);
+  useEffect(() => {
+    setLastStored(readLastCompareSelection());
+  }, []);
+  useEffect(() => {
+    if (keys.length === 0) return;
+    const stored = { main: selection.main, competitors: selection.competitors.slice(0, MAX_COMPETITORS) };
+    writeLastCompareSelection(stored);
+    setLastStored(stored);
+  }, [selection.main, selection.competitors.join("|"), keys.length]);
 
   const compareQuery = useQuery({
     queryKey: ["benchmark", "compare", keys.join("|")],
@@ -151,6 +167,16 @@ export default function ComparePage() {
   useEffect(() => {
     if (!bareUrl || !defaultsReady || appliedDefaults.current) return;
     appliedDefaults.current = true;
+    const validKeys = new Set<string>([
+      ...saved.map((place) => subjectKey("saved", place.place_id)),
+      ...own.map((channel) => subjectKey("own", channel.id)),
+    ]);
+    const last = readLastCompareSelection();
+    const restored = last ? sanitizeCompareSelection(last, validKeys) : null;
+    if (restored && (restored.main || restored.competitors.length > 0)) {
+      update({ main: restored.main, competitors: restored.competitors });
+      return;
+    }
     const main = defaultCompareMain(own);
     const competitors = benchSet
       .map((place) => subjectKey("saved", place.place_id))
@@ -161,6 +187,33 @@ export default function ComparePage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once when data is ready
   }, [bareUrl, defaultsReady]);
+
+  const canApplyLast = useMemo(() => {
+    if (!lastStored) return false;
+    const validKeys = new Set<string>([
+      ...saved.map((place) => subjectKey("saved", place.place_id)),
+      ...own.map((channel) => subjectKey("own", channel.id)),
+    ]);
+    const restored = sanitizeCompareSelection(lastStored, validKeys);
+    if (!restored.main && restored.competitors.length === 0) return false;
+    const sameMain = restored.main === selection.main;
+    const sameComp =
+      restored.competitors.length === selection.competitors.length &&
+      restored.competitors.every((k, i) => k === selection.competitors[i]);
+    return !(sameMain && sameComp);
+  }, [lastStored, saved, own, selection.main, selection.competitors]);
+
+  function applyLast() {
+    if (!lastStored) return;
+    const validKeys = new Set<string>([
+      ...saved.map((place) => subjectKey("saved", place.place_id)),
+      ...own.map((channel) => subjectKey("own", channel.id)),
+    ]);
+    const restored = sanitizeCompareSelection(lastStored, validKeys);
+    if (restored.main || restored.competitors.length > 0) {
+      update({ main: restored.main, competitors: restored.competitors });
+    }
+  }
 
   const methodNotes = useMemo(
     () => [...new Set(subjects.flatMap((subject) => subject.notes ?? []))].slice(0, MAX_METHOD_NOTES),
@@ -173,16 +226,25 @@ export default function ComparePage() {
         ← {b.title}
       </Link>
 
-      <header className="mt-4 rounded-[8px] border border-[var(--ui-line)] bg-white p-5 sm:p-6">
-        <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#B0338A]">
-          {c.benchmarkCompare}
-        </p>
-        <h1 className="mt-2 max-w-3xl text-balance text-[24px] font-bold leading-tight tracking-tight text-[#14101F] sm:text-[30px]">
-          {c.fiveBusinessesTitle}
-        </h1>
-        <p className="mt-3 max-w-2xl text-[13px] leading-relaxed text-[#3B2D5E]">
-          {c.fiveBusinessesDesc}
-        </p>
+      <header className="mt-4 rounded-[12px] bg-white p-5 shadow-[0_1px_3px_rgba(20,16,31,0.06),0_4px_12px_rgba(20,16,31,0.04)] sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="max-w-2xl">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#B0338A]">
+              {c.benchmarkCompare}
+            </p>
+            <h1 className="mt-1.5 text-balance text-[24px] font-bold leading-tight tracking-tight text-[#14101F] sm:text-[30px]">
+              {c.fiveBusinessesTitle}
+            </h1>
+            <p className="mt-2 max-w-xl text-[13px] leading-relaxed text-[#5A5270]">
+              {c.fiveBusinessesDesc}
+            </p>
+          </div>
+          {windowLabel ? (
+            <span className="shrink-0 inline-flex items-center rounded-full bg-[#F4F2F7] px-3 py-1.5 text-[11px] font-semibold text-[#3B2D5E]">
+              {windowLabel}
+            </span>
+          ) : null}
+        </div>
       </header>
 
       {(savedQuery.isError || channelsQuery.isError) ? (
@@ -219,6 +281,17 @@ export default function ComparePage() {
       ) : null}
 
       <section className="mt-4 rounded-[8px] border border-[var(--ui-line)] bg-white p-3 sm:p-4">
+        {canApplyLast ? (
+          <div className="mb-3 flex justify-end">
+            <button
+              type="button"
+              onClick={applyLast}
+              className={`inline-flex min-h-11 items-center rounded-[8px] border border-[#3D1D6E]/25 bg-white px-3 text-[11px] font-bold text-[#3D1D6E] hover:bg-[#F4F2F7] ${FOCUS}`}
+            >
+              {c.useLastComparison}
+            </button>
+          </div>
+        ) : null}
         <ComparePicker selection={selection} onChange={update} saved={saved} own={own} />
       </section>
 
@@ -285,15 +358,6 @@ export default function ComparePage() {
         </div>
       ) : (
         <>
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[var(--ui-line)] bg-white px-3 py-2">
-            <p className="text-[10px] font-bold uppercase tracking-wide text-[#3B2D5E]">
-              {c.windowManagedByAdmin}
-            </p>
-            <p className="rounded-full bg-[#F4F2F7] px-2.5 py-1 text-[10px] font-semibold text-[#3B2D5E]">
-              {windowLabel}
-            </p>
-          </div>
-
           <AiSummaryCard subjects={keys} />
 
           <LifetimeHero subjects={subjects} mainKey={selection.main} />
@@ -319,23 +383,52 @@ export default function ComparePage() {
             onRetryTopics={() => void reviewTopicsQuery.refetch()}
           />
 
+          <div className="mt-4">
+            <FocusedKeywords />
+          </div>
+
           <TrendChart
             history={historyQuery.data?.subjects ?? []}
             title={b.trendTitle}
             mainKey={selection.main}
+            windowLabel={windowLabel}
             loading={historyQuery.isPending}
             error={historyQuery.error}
             onRetry={() => void historyQuery.refetch()}
           />
 
-          <CustomerVoice
-            key={keys.join("|")}
-            subjects={reviewSubjects}
-            windowLabel={windowLabel}
-            reviewsLoading={reviewsQuery.isPending}
-            reviewsError={reviewsQuery.error}
-            onRetryReviews={() => void reviewsQuery.refetch()}
-          />
+          {(() => {
+            const mapPlaces = subjects
+              .filter(
+                (s) =>
+                  s.available &&
+                  typeof s.location?.latitude === "number" &&
+                  Number.isFinite(s.location.latitude) &&
+                  typeof s.location?.longitude === "number" &&
+                  Number.isFinite(s.location.longitude),
+              )
+              .map((s) => ({
+                id: s.key,
+                place_id: s.id,
+                name: s.name || s.id,
+                address: s.address ?? null,
+                rating: s.metrics.avg_rating,
+                review_count: s.metrics.total_reviews,
+                latitude: s.location!.latitude as number,
+                longitude: s.location!.longitude as number,
+                positive_pct: s.facts.positive_pct,
+                negative_pct: s.facts.negative_pct,
+                sentiment_ready:
+                  s.facts.positive_pct != null || s.facts.negative_pct != null,
+                is_main: s.key === selection.main,
+              }));
+            if (mapPlaces.length === 0) return null;
+            return (
+              <div className="mt-4">
+                <BenchmarkMap variant="markers" places={mapPlaces} />
+              </div>
+            );
+          })()}
 
           {methodNotes.length > 0 ? (
             <details className="mt-4 rounded-[8px] border border-[var(--ui-line)] bg-white px-4 py-3">

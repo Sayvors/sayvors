@@ -382,7 +382,8 @@ async def _saved_subject(db: AsyncSession, tenant_id: str, raw: str,
                          days: int,
                          max_age_hours: int | None = None,
                          cache_enabled: bool = True,
-                         source: str = "google_places") -> dict[str, Any]:
+                         source: str = "google_places",
+                         config: Any | None = None) -> dict[str, Any]:
     saved = await service.get_saved(db, tenant_id, place_id)
     if saved is None:
         return _subject(raw, "saved", place_id, available=False,
@@ -408,6 +409,7 @@ async def _saved_subject(db: AsyncSession, tenant_id: str, raw: str,
         )
     )
     live_failed = False
+    shared_used = False
     if use_cache:
         details = {
             "name": saved.name,
@@ -417,6 +419,33 @@ async def _saved_subject(db: AsyncSession, tenant_id: str, raw: str,
             "review_count": saved.review_count,
             "reviews": _reviews_in_window(list(saved.reviews or []), days),
         }
+    elif cache_enabled and config is not None and bool(
+        getattr(config, "shared_place_cache_enabled", True)
+    ):
+        # Live reads go through the cross-tenant cache: a fetch within the
+        # manual guard is reused, and concurrent tenants share one call.
+        from . import place_cache
+
+        try:
+            details, _state = await place_cache.ensure_details(
+                db,
+                place_id=saved.place_id,
+                maps_url=saved.maps_url,
+                config=config,
+                force=True,
+                wait=True,
+            )
+            shared_used = True
+        except place_cache.PlaceRefreshBusy as exc:
+            logger.info("Comparison refresh busy for %s: %s", saved.place_id, exc)
+            details = {}
+            live_failed = True
+        except (places.PlacesError, boq.BoqError, outscraper.OutscraperError) as exc:
+            logger.warning(
+                "Comparison details failed for place %s: %s", saved.place_id, exc
+            )
+            details = {}
+            live_failed = True
     else:
         cutoff_ts = int((now - timedelta(days=days)).timestamp())
         try:
@@ -431,7 +460,7 @@ async def _saved_subject(db: AsyncSession, tenant_id: str, raw: str,
             )
             details = {}
             live_failed = True
-    if not use_cache and not live_failed and cache_enabled:
+    if not use_cache and not live_failed and cache_enabled and not shared_used:
         # The live read doubles as the periodic scrape when none has run
         # yet, so history fills without waiting for the scraper.
         append = not await service.has_recent_snapshot(
@@ -440,6 +469,12 @@ async def _saved_subject(db: AsyncSession, tenant_id: str, raw: str,
         await service.store_place_details(
             db, saved, details, now=now, append_snapshot=append
         )
+
+    if not use_cache:
+        # Any write path above commits, which expires the row. Refresh before
+        # reading fallback fields so async attribute access cannot lazy-load
+        # outside a greenlet.
+        await db.refresh(saved)
 
     name = str(details.get("name") or saved.name or saved.label or "").strip()
     reviews = _reviews_in_window(
@@ -843,6 +878,7 @@ async def compare_subjects(db: AsyncSession, tenant_id: str,
                     max_age_hours=config.refresh_hours,
                     cache_enabled=config.place_cache_enabled,
                     source=config.source,
+                    config=config,
                 ))
             else:
                 out.append(await _own_subject(db, tenant_id, raw, ident, days=window))

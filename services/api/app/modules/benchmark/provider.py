@@ -118,9 +118,21 @@ async def get_details(
     window = limits.normalize_window(review_days)
     limit = max(1, min(int(reviews_limit), limits.MAX_REVIEWS_PER_PLACE))
     if source in {"boq", "gosom"}:
-        return await boq.get_place(
-            place_id, reviews_limit=limit, maps_url=maps_url, days=window,
-        )
+        try:
+            return await boq.get_place(
+                place_id, reviews_limit=limit, maps_url=maps_url, days=window,
+            )
+        except boq.BoqError as exc:
+            # The explicit free-provider source still falls back to official
+            # Places when a key exists: a manual refresh must not fail when the
+            # free endpoint is temporarily down and facts are available.
+            if not places.configured():
+                raise
+            logger.warning("BOQ details failed for %s: %s", place_id, exc)
+            return await places.get_place(
+                place_id, reviews_limit=min(limit, PLACES_REVIEW_LIMIT),
+                cutoff=cutoff, days=window,
+            )
     if source == "outscraper":
         try:
             return await outscraper.get_place(

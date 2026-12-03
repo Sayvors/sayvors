@@ -143,6 +143,12 @@ def serialize_config(row: BenchmarkConfig) -> dict:
         "max_reviews_per_place": row.max_reviews_per_place,
         "review_history_mode": row.review_history_mode,
         "full_history_batch": row.full_history_batch,
+        "shared_place_cache_enabled": bool(
+            getattr(row, "shared_place_cache_enabled", True)
+        ),
+        "manual_refresh_guard_seconds": int(
+            getattr(row, "manual_refresh_guard_seconds", 90)
+        ),
         "updated_at": row.updated_at.isoformat() if row.updated_at else None,
     }
 
@@ -419,6 +425,7 @@ CONFIG_BOUNDS: dict[str, tuple[int, int]] = {
     "max_saved_places": (1, 500),
     "max_reviews_per_place": (10, limits.MAX_REVIEWS_PER_PLACE),
     "full_history_batch": (1, 10),
+    "manual_refresh_guard_seconds": (15, 3600),
 }
 
 
@@ -434,6 +441,9 @@ async def update_config(db: AsyncSession, **values: object) -> BenchmarkConfig:
     for key, value in values.items():
         if key == "place_cache_enabled":
             row.place_cache_enabled = bool(value)
+            continue
+        if key == "shared_place_cache_enabled":
+            row.shared_place_cache_enabled = bool(value)
             continue
         if key == "review_history_mode":
             if value not in {"recent", "full"}:
@@ -497,11 +507,15 @@ async def store_place_details(
     append_snapshot: bool = False,
     source_window_days: int | None = None,
     coverage_capped: bool = False,
+    commit: bool = True,
 ) -> None:
     """Write a provider payload into the cached bench row.
 
     `append_snapshot` also records one history point. Callers decide when that
     is due (see `has_recent_snapshot`), so a cached read never floods history.
+
+    `commit=False` lets a fan-out write many tenant rows in one transaction;
+    the shared-cache path uses that to keep a popular place's refresh atomic.
     """
     moment = now or datetime.now(timezone.utc)
     place.name = details.get("name") or place.name
@@ -543,7 +557,8 @@ async def store_place_details(
             coverage_capped=coverage_capped,
             now=moment,
         )
-    await db.commit()
+    if commit:
+        await db.commit()
 
 
 async def history_points(

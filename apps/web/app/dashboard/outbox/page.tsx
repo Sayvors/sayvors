@@ -1,10 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import Breadcrumbs from "@/components/Breadcrumbs";
 import LogoLoader from "@/components/LogoLoader";
 import { apiFetch } from "@/lib/api-rag";
+import { queryKeys } from "@/lib/query-keys";
+import { useOutboxReplyAction } from "@/lib/mutation-hooks";
 import { ALL_BRANCHES, groupTargets, groupValue, parseGroupValue, useLocationGroups } from "@/lib/location-groups";
 import {
   approveReply,
@@ -219,24 +222,33 @@ function PostedCard({ r, branchName, showBranch }: {
 type OutboxTab = "pending" | "posted" | "failed" | "flagged";
 
 export default function OutboxPage() {
-  const [channels, setChannels] = useState<ChannelOption[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [tab, setTab] = useState<OutboxTab>("pending");
-  const [replies, setReplies] = useState<ReviewReplyDTO[]>([]);
-  const [flagged, setFlagged] = useState<ReviewInsight[]>([]);
-  const [channelNames, setChannelNames] = useState<Record<string, string>>({});
-  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   // Verification rewrites reply rows, so it takes `reviews.reply`; a read-only
   // member never sees a button that can only answer 403.
   const [canVerify, setCanVerify] = useState(false);
   const [banner, setBanner] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [page, setPage] = useState(1);
+  const queryClient = useQueryClient();
+  const replyAction = useOutboxReplyAction();
   const { t, locale } = useI18n();
   const ob: OutboxDict = t.outbox;
   const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const PAGE_SIZE = 10;
+
+  const channelsQuery = useQuery({
+    queryKey: queryKeys.outbox.channels(),
+    queryFn: async () => {
+      const data = await apiFetch("/api/v1/channels?limit=100");
+      return ((data.channels ?? []) as (ChannelOption & { platform: string })[]).filter(
+        (c) => c.platform === "google_reviews",
+      );
+    },
+    staleTime: 30 * 1000,
+  });
+  const channels = channelsQuery.data ?? [];
 
   const { groups } = useLocationGroups();
   // Groups key on listing_id; this page works in channel IDs, so a group is
@@ -265,11 +277,16 @@ export default function OutboxPage() {
 
   const scopeIds = resolveScope;
 
-  // One load for the whole page: replies + flagged across the branch scope.
-  const loadScope = useCallback(async (scope: string | null, list: ChannelOption[]) => {
-    setLoading(true);
-    try {
-      const ids = resolveScope(scope, list);
+  useEffect(() => {
+    if (!selected && channels.length > 0) setSelected(ALL_BRANCHES);
+  }, [channels, selected]);
+
+  const scopeQuery = useQuery({
+    queryKey: queryKeys.outbox.scope(selected, scopeIds(selected, channels)),
+    enabled: channels.length > 0,
+    staleTime: 30 * 1000,
+    queryFn: async () => {
+      const ids = scopeIds(selected, channels);
       const lists: ReviewReplyDTO[][] = await Promise.all(
         ids.map(async (id) => {
           try {
@@ -278,7 +295,7 @@ export default function OutboxPage() {
           } catch {
             return [];
           }
-        })
+        }),
       );
       // One row per review — newest draft wins.
       const seen = new Map<string, ReviewReplyDTO>();
@@ -287,78 +304,62 @@ export default function OutboxPage() {
         if (!prev || d.created_at > prev.created_at) seen.set(d.review_id, d);
       }
       const names: Record<string, string> = {};
-      for (const c of list) names[c.id] = c.display_name || ob.locationFallback;
-      // A single channel needs one filtered call; "all" or a group is several,
-      // and `ids` is already resolved, so both share the fan-out.
-      if (ids.length === 1 && scope && !parseGroupValue(scope)) {
+      for (const c of channels) names[c.id] = c.display_name || ob.locationFallback;
+      let flagged: ReviewInsight[] = [];
+      if (ids.length === 1 && selected && !parseGroupValue(selected)) {
         try {
-          const data = await apiFetch(`/api/v1/analytics/reviews/insights?channel_id=${encodeURIComponent(scope)}&status=skipped&limit=100`);
-          setFlagged((data.items ?? []) as ReviewInsight[]);
+          const data = await apiFetch(
+            `/api/v1/analytics/reviews/insights?channel_id=${encodeURIComponent(selected)}&status=skipped&limit=100`,
+          );
+          flagged = (data.items ?? []) as ReviewInsight[];
         } catch {
-          setFlagged([]);
+          /* tab renders without flagged rows */
         }
       } else {
         const flaggedLists: ReviewInsight[][] = await Promise.all(
           ids.map(async (id) => {
             try {
-              const data = await apiFetch(`/api/v1/analytics/reviews/insights?channel_id=${encodeURIComponent(id)}&status=skipped&limit=100`);
+              const data = await apiFetch(
+                `/api/v1/analytics/reviews/insights?channel_id=${encodeURIComponent(id)}&status=skipped&limit=100`,
+              );
               return (data.items ?? []) as ReviewInsight[];
             } catch {
               return [];
             }
-          })
+          }),
         );
-        setFlagged(flaggedLists.flat());
+        flagged = flaggedLists.flat();
       }
-      setChannelNames(names);
-      setReplies([...seen.values()].sort((a, b) => (a.created_at < b.created_at ? 1 : -1)));
-    } catch {
-      setReplies([]);
-      setFlagged([]);
-      setBanner({ kind: "err", text: ob.loadFail });
-    } finally {
-      setLoading(false);
-    }
-  }, [resolveScope, ob]);
+      return {
+        replies: [...seen.values()].sort((a, b) => (a.created_at < b.created_at ? 1 : -1)),
+        flagged,
+        channelNames: names,
+      };
+    },
+  });
+
+  const replies = scopeQuery.data?.replies ?? [];
+  const flagged = scopeQuery.data?.flagged ?? [];
+  const channelNames = scopeQuery.data?.channelNames ?? {};
+  const loading = channelsQuery.isPending || (channels.length > 0 && scopeQuery.isPending);
+
+  useEffect(() => {
+    if (scopeQuery.isError) setBanner({ kind: "err", text: ob.loadFail });
+  }, [scopeQuery.isError, ob.loadFail]);
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      try {
-        const data = await apiFetch("/api/v1/channels?limit=100");
-        if (cancelled) return;
-        const google = (data.channels ?? []).filter(
-          (c: { platform: string }) => c.platform === "google_reviews"
-        );
-        setChannels(google);
-        if (google.length > 0) {
-          setSelected(ALL_BRANCHES);
-          void loadScope(ALL_BRANCHES, google);
-        } else {
-          setLoading(false);
-        }
-      } catch {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    // Independent of the channel list: resolves with the shared cached
-    // workspace context, so it costs one request per page load at most.
     void hasPermission("reviews.reply").then((ok) => {
       if (!cancelled) setCanVerify(ok);
     });
     return () => {
       cancelled = true;
     };
-    // Load the channel list once. Depending on loadScope here created a loop:
-    // setChannels() rebuilt listingMap -> resolveScope -> loadScope, which
-    // re-ran this effect and fetched channels again forever.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const changeScope = (scope: string) => {
     setSelected(scope);
     setPage(1);
-    void loadScope(scope, channels);
   };
 
   const counts = {
@@ -382,14 +383,14 @@ export default function OutboxPage() {
   const pagedFlagged = flagged.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   const reload = () => {
-    if (selected) void loadScope(selected, channels);
+    void queryClient.invalidateQueries({ queryKey: queryKeys.outbox.all() });
   };
 
   const onRetry = async (r: ReviewReplyDTO) => {
     setBusy(r.id);
     setBanner(null);
     try {
-      await retryReply(r.channel_id, r.id);
+      await replyAction.mutateAsync(() => retryReply(r.channel_id, r.id));
       setBanner({ kind: "ok", text: ob.returnedQueue });
       reload();
     } catch (e) {
@@ -403,7 +404,7 @@ export default function OutboxPage() {
     setBusy(r.id);
     setBanner(null);
     try {
-      await approveReply(r.channel_id, r.id);
+      await replyAction.mutateAsync(() => approveReply(r.channel_id, r.id));
       setBanner({ kind: "ok", text: ob.publishedLive });
       reload();
     } catch (e) {
@@ -420,22 +421,24 @@ export default function OutboxPage() {
     try {
       const ids = scopeIds(selected, channels);
       let checked = 0, confirmed = 0, corrected = 0, skipped = 0;
-      for (const id of ids) {
-        try {
-          const res = await verifyPostedReplies(id) as {
-            checked: number;
-            confirmed: number;
-            corrected: number;
-            skipped_non_google?: number;
-          };
-          checked += res.checked;
-          confirmed += res.confirmed;
-          corrected += res.corrected;
-          skipped += res.skipped_non_google ?? 0;
-        } catch {
-          /* one branch failing must not block the others */
+      await replyAction.mutateAsync(async () => {
+        for (const id of ids) {
+          try {
+            const res = await verifyPostedReplies(id) as {
+              checked: number;
+              confirmed: number;
+              corrected: number;
+              skipped_non_google?: number;
+            };
+            checked += res.checked;
+            confirmed += res.confirmed;
+            corrected += res.corrected;
+            skipped += res.skipped_non_google ?? 0;
+          } catch {
+            /* one branch failing must not block the others */
+          }
         }
-      }
+      });
       let text: string;
       if (checked === 0 && skipped > 0) {
         text = skipped === 1 ? ob.legacyOne : fill(ob.legacyN, { n: fmt(skipped) });
@@ -462,7 +465,7 @@ export default function OutboxPage() {
     setBusy(r.id);
     setBanner(null);
     try {
-      await rejectReply(r.channel_id, r.id);
+      await replyAction.mutateAsync(() => rejectReply(r.channel_id, r.id));
       reload();
     } catch {
       setBanner({ kind: "err", text: ob.discardFail });

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, Fragment, useMemo } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   listDatabanks,
   deleteDatabank,
@@ -167,31 +168,18 @@ function profileFieldLabel(
 function BusinessProfileCard() {
   const { t } = useI18n();
   const d = t.dashboard.databank.profile;
-  const [profile, setProfile] = useState<BusinessProfileData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const profileQuery = useQuery({
+    queryKey: ["business-profile"] as const,
+    queryFn: getBusinessProfile,
+  });
+  const profile = profileQuery.data ?? null;
+  const loading = profileQuery.isPending;
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState<Record<string, string>>({});
-
-  useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      try {
-        const data = await getBusinessProfile();
-        if (!cancelled) setProfile(data);
-      } catch {
-        /* the card is optional chrome — stay empty on failure */
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   function startEdit() {
     const next: Record<string, string> = {};
@@ -207,7 +195,7 @@ function BusinessProfileCard() {
     setError(null);
     try {
       const updated = await saveBusinessProfile(form);
-      setProfile(updated);
+      queryClient.setQueryData(["business-profile"], updated);
       setEditing(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : d.saveFailed);
@@ -221,7 +209,7 @@ function BusinessProfileCard() {
     setError(null);
     try {
       const updated = await regenerateBusinessProfile();
-      setProfile(updated);
+      queryClient.setQueryData(["business-profile"], updated);
       setEditing(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : d.generateFailed);
@@ -407,13 +395,29 @@ function DatabankPageContent() {
   const { t, locale } = useI18n();
   const d = t.dashboard.databank;
   const badgeLabels = d.badge;
+  const queryClient = useQueryClient();
   const fmtDate = (iso: string | null | undefined) =>
     iso ? new Date(iso).toLocaleDateString(locale === "ar" ? "ar-SA" : "en-US") : "";
-  const [databanks, setDatabanks] = useState<Databank[]>([]);
+  const databanksQuery = useQuery({
+    queryKey: ["databanks", "list"] as const,
+    queryFn: async () => {
+      const data = await listDatabanks();
+      return (Array.isArray(data) ? data : data?.databanks ?? []) as Databank[];
+    },
+  });
+  const databanks = databanksQuery.data ?? [];
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [docs, setDocs] = useState<DatabankDoc[]>([]);
-  const [docsLoading, setDocsLoading] = useState(false);
+  const loading = databanksQuery.isPending;
+  const docsQuery = useQuery({
+    queryKey: ["databanks", "docs", selectedId] as const,
+    queryFn: async () => {
+      const data = await listDocuments(selectedId!);
+      return (Array.isArray(data) ? data : data?.documents ?? []) as DatabankDoc[];
+    },
+    enabled: !!selectedId,
+  });
+  const docs = docsQuery.data ?? [];
+  const docsLoading = docsQuery.isFetching && !docsQuery.data;
   const [processing, setProcessing] = useState<string | null>(null);
   const [previewDocId, setPreviewDocId] = useState<string | null>(null);
   const [preview, setPreview] = useState<DocumentPreview | null>(null);
@@ -423,75 +427,35 @@ function DatabankPageContent() {
   const [deleting, setDeleting] = useState(false);
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<string>("all");
-  const [crawlSources, setCrawlSources] = useState<CrawlSourceStatus[]>([]);
-  const [activity, setActivity] = useState<ActivityEvent[]>([]);
 
   useEffect(() => {
-    if (!selectedId) return;
-    const bankId = selectedId;
-    let cancelled = false;
-    listCrawlSources(bankId)
-      .then((data) => {
-        if (!cancelled) setCrawlSources(Array.isArray(data?.sources) ? data.sources : []);
-      })
-      .catch(() => {
-        if (!cancelled) setCrawlSources([]);
-      });
-    fetchActivity(bankId)
-      .then((data) => {
-        if (!cancelled) setActivity(Array.isArray(data?.events) ? data.events : []);
-      })
-      .catch(() => {
-        if (!cancelled) setActivity([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedId]);
-
-  useEffect(() => {
-    async function load() {
-      try {
-        const data = await listDatabanks();
-        const list = Array.isArray(data) ? data : data?.databanks ?? [];
-        setDatabanks(list);
-        if (list.length > 0) setSelectedId((prev) => prev ?? list[0].id);
-      } catch {
-        setDatabanks([]);
-      } finally {
-        setLoading(false);
-      }
-    }
-    void load();
-  }, []);
+    if (!selectedId && databanks.length > 0) setSelectedId(databanks[0].id);
+  }, [databanks, selectedId]);
 
   const selected = databanks.find((db) => db.id === selectedId) ?? null;
 
   function selectBank(id: string | null) {
     setSelectedId(id);
-    setDocs([]);
   }
 
-  useEffect(() => {
-    if (!selectedId) return;
-    const bankId = selectedId;
-    let cancelled = false;
-    async function loadDocs() {
-      setDocsLoading(true);
-      try {
-        const data = await listDocuments(bankId);
-        if (!cancelled) setDocs(Array.isArray(data) ? data : data?.documents ?? []);
-      } catch {
-        if (!cancelled) setDocs([]);
-      } finally {
-        if (!cancelled) setDocsLoading(false);
-      }
-    }
-    void loadDocs();
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedId]);
+  const crawlQuery = useQuery({
+    queryKey: ["databanks", "crawl", selectedId] as const,
+    queryFn: async () => {
+      const data = await listCrawlSources(selectedId!);
+      return (Array.isArray(data?.sources) ? data.sources : []) as CrawlSourceStatus[];
+    },
+    enabled: !!selectedId,
+  });
+  const activityQuery = useQuery({
+    queryKey: ["databanks", "activity", selectedId] as const,
+    queryFn: async () => {
+      const data = await fetchActivity(selectedId!);
+      return (Array.isArray(data?.events) ? data.events : []) as ActivityEvent[];
+    },
+    enabled: !!selectedId,
+  });
+  const crawlSources = crawlQuery.data ?? [];
+  const activity = activityQuery.data ?? [];
 
   // Live progress: poll while documents are processing OR a crawl is queued/
   // running. A fresh one-shot source starts with ZERO documents and status
@@ -509,23 +473,16 @@ function DatabankPageContent() {
     );
   });
   const hasInFlight = hasInFlightDocs || crawlActive;
+
   useEffect(() => {
     if (!selectedId || !hasInFlight) return;
-    const bankId = selectedId;
-    const timer = setInterval(async () => {
-      try {
-        const data = await listDocuments(bankId);
-        setDocs(Array.isArray(data) ? data : data?.documents ?? []);
-        const sources = await listCrawlSources(bankId);
-        setCrawlSources(Array.isArray(sources?.sources) ? sources.sources : []);
-        const feed = await fetchActivity(bankId);
-        setActivity(Array.isArray(feed?.events) ? feed.events : []);
-      } catch {
-        // keep the last known state on transient errors
-      }
+    const timer = setInterval(() => {
+      void queryClient.invalidateQueries({ queryKey: ["databanks", "docs", selectedId] });
+      void queryClient.invalidateQueries({ queryKey: ["databanks", "crawl", selectedId] });
+      void queryClient.invalidateQueries({ queryKey: ["databanks", "activity", selectedId] });
     }, 4000);
     return () => clearInterval(timer);
-  }, [selectedId, hasInFlight]);
+  }, [selectedId, hasInFlight, queryClient]);
 
   const confirmDeleteDb = confirmDeleteId ? databanks.find((d) => d.id === confirmDeleteId) ?? null : null;
 
@@ -535,8 +492,13 @@ function DatabankPageContent() {
     setDeleting(true);
     try {
       await deleteDatabank(id);
-      setDatabanks((prev) => prev.filter((db) => db.id !== id));
-      if (selectedId === id) selectBank(databanks.find((d) => d.id !== id)?.id ?? null);
+      queryClient.setQueryData<Databank[]>(["databanks", "list"], (prev = []) =>
+        prev.filter((db) => db.id !== id),
+      );
+      if (selectedId === id) {
+        const next = databanks.find((d) => d.id !== id)?.id ?? null;
+        selectBank(next);
+      }
       setConfirmDeleteId(null);
     } catch {}
     finally {
@@ -546,10 +508,7 @@ function DatabankPageContent() {
 
   async function refreshDocs() {
     if (!selectedId) return;
-    try {
-      const data = await listDocuments(selectedId);
-      setDocs(Array.isArray(data) ? data : data?.documents ?? []);
-    } catch {}
+    await queryClient.invalidateQueries({ queryKey: ["databanks", "docs", selectedId] });
   }
 
   async function handleRetryDoc(docId: string) {

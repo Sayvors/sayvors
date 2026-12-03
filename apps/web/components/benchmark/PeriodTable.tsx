@@ -5,7 +5,7 @@ import type { ComparisonSubject, SubjectReviews } from "@/lib/api-benchmark";
 import { formatPercent } from "@/lib/benchmark-format";
 
 
-type RowKey = "reviews" | "response" | "positive";
+type RowKey = "reviews" | "response" | "unanswered" | "positive";
 
 /**
  * One table for the admin-selected window. It deliberately has no average
@@ -76,6 +76,27 @@ export default function PeriodTable({
         return {
           value: `${summary.response_rate}%`,
           note: summary.sample_capped ? c.sampleCapped : null,
+        };
+      },
+    },
+    {
+      key: "unanswered",
+      label: c.unansweredReviews,
+      cell: (subject) => {
+        const summary = reviewsByKey.get(subject.key)?.summary;
+        if (!summary) {
+          return {
+            value: reviewsLoading ? "…" : "—",
+            note: reviewsLoading ? t.common.loading : null,
+          };
+        }
+        if (summary.window_total <= 0) {
+          return { value: "—", note: c.noResponseSample };
+        }
+        return {
+          value: String(summary.unanswered),
+          note: summary.sample_capped ? c.sampleCapped : null,
+          tone: summary.unanswered > 0 ? "bad" : "good",
         };
       },
     },

@@ -1,16 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import {
   LocationIssue,
   ProblemIssue,
   fetchIssues,
-  refreshIssues,
-  updateIssue,
-  updateProblemIssue,
 } from "@/lib/api-analytics";
 import { apiFetch } from "@/lib/api-rag";
+import { queryKeys } from "@/lib/query-keys";
+import {
+  useRefreshIssues,
+  useUpdateIssue,
+  useUpdateProblemIssue,
+} from "@/lib/mutation-hooks";
 import { safeHref } from "@/lib/safe-url";
 import CustomerAvatar from "@/components/customers/CustomerAvatar";
 import GoogleBusinessLogo from "@/components/channels/GoogleBusinessLogo";
@@ -528,67 +532,63 @@ function ProblemRow({
 }
 
 function IssuesContent() {
-  const [issues, setIssues] = useState<LocationIssue[]>([]);
-  const [problems, setProblems] = useState<ProblemIssue[]>([]);
-  const [heldOut, setHeldOut] = useState({ total: 0, reviewable: 0, reviews: 0 });
-  const [channels, setChannels] = useState<{ id: string; name: string }[]>([]);
   const [channel, setChannel] = useState<string>("");
-  const [loadedFor, setLoadedFor] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const { t, locale } = useI18n();
   const iu = t.issues;
   const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
+  const refreshMutation = useRefreshIssues();
+  const updateMutation = useUpdateIssue();
+  const updateProblemMutation = useUpdateProblemIssue();
 
-  useEffect(() => {
-    apiFetch("/api/v1/channels?limit=100")
-      .then((data: { channels?: { id: string; platform: string; display_name: string | null }[] }) => {
-        setChannels(
-          (data.channels ?? [])
-            .filter((c) => c.platform === "google_reviews")
-            .map((c) => ({ id: c.id, name: c.display_name ?? iu.googleLocation }))
-        );
-      })
-      .catch(() => setChannels([]));
-  }, []);
+  const channelsQuery = useQuery({
+    queryKey: queryKeys.issues.channels(),
+    queryFn: async () => {
+      const data = await apiFetch("/api/v1/channels?limit=100");
+      return ((data.channels ?? []) as {
+        id: string;
+        platform: string;
+        display_name: string | null;
+      }[])
+        .filter((c) => c.platform === "google_reviews")
+        .map((c) => ({ id: c.id, name: c.display_name ?? iu.googleLocation }));
+    },
+  });
+  const channels = channelsQuery.data ?? [];
 
-  const load = useCallback(async () => {
-    setError(null);
-    try {
-      const data = await fetchIssues({ channelId: channel || null });
-      setIssues(data.items);
-      setProblems(data.problem_items ?? []);
-      setHeldOut(data.held_out ?? { total: 0, reviewable: 0, reviews: 0 });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : iu.loadFail);
-    } finally {
-      setLoadedFor(channel);
-    }
-  }, [channel, iu]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  const loading = loadedFor !== channel;
+  const issuesQuery = useQuery({
+    queryKey: queryKeys.issues.list(channel),
+    queryFn: () => fetchIssues({ channelId: channel || null }),
+  });
+  const issues = issuesQuery.data?.items ?? [];
+  const problems = issuesQuery.data?.problem_items ?? [];
+  const heldOut = issuesQuery.data?.held_out ?? {
+    total: 0,
+    reviewable: 0,
+    reviews: 0,
+  };
+  const loading = issuesQuery.isPending;
+  const error = issuesQuery.isError
+    ? issuesQuery.error instanceof Error
+      ? issuesQuery.error.message
+      : iu.loadFail
+    : actionError;
 
   const doRefresh = async () => {
-    setRefreshing(true);
+    setActionError(null);
     try {
-      const res = await refreshIssues(channel || null);
+      const res = await refreshMutation.mutateAsync(channel || null);
       setNote(
         res.updated === 1
           ? fill(iu.refreshNoteOne, { created: fmt(res.created) })
           : fill(iu.refreshNoteN, { created: fmt(res.created), updated: fmt(res.updated) })
       );
-      await load();
     } catch {
-      setError(iu.refreshFail);
+      setActionError(iu.refreshFail);
     } finally {
-      setRefreshing(false);
       setTimeout(() => setNote(null), 5000);
     }
   };
@@ -598,15 +598,11 @@ function IssuesContent() {
     patch: { status?: LocationIssue["status"]; resolution_note?: string | null }
   ) => {
     setUpdatingId(issue.id);
+    setActionError(null);
     try {
-      const updated = await updateIssue(issue.id, patch);
-      setIssues((prev) =>
-        [...prev.filter((i) => i.id !== issue.id), updated].sort(
-          (a, b) => b.negative_count - a.negative_count
-        )
-      );
+      await updateMutation.mutateAsync({ id: issue.id, patch });
     } catch (e) {
-      setError(e instanceof Error ? e.message : iu.saveFail);
+      setActionError(e instanceof Error ? e.message : iu.saveFail);
     } finally {
       setUpdatingId(null);
     }
@@ -617,15 +613,11 @@ function IssuesContent() {
     patch: { status?: ProblemIssue["status"]; resolution_note?: string | null }
   ) => {
     setUpdatingId(issue.id);
+    setActionError(null);
     try {
-      const updated = await updateProblemIssue(issue.id, patch);
-      setProblems((prev) =>
-        [...prev.filter((i) => i.id !== issue.id), updated].sort(
-          (a, b) => b.impact_last - a.impact_last
-        )
-      );
+      await updateProblemMutation.mutateAsync({ id: issue.id, patch });
     } catch (e) {
-      setError(e instanceof Error ? e.message : iu.saveFail);
+      setActionError(e instanceof Error ? e.message : iu.saveFail);
     } finally {
       setUpdatingId(null);
     }
@@ -690,10 +682,10 @@ function IssuesContent() {
             <button
               type="button"
               onClick={doRefresh}
-              disabled={refreshing}
+              disabled={refreshMutation.isPending}
               className="h-9 rounded-[8px] bg-deep-violet px-3.5 text-[11.5px] font-semibold text-white shadow-sm transition hover:bg-deep-violet/90 active:translate-y-px disabled:opacity-50"
             >
-              {refreshing ? iu.checking : iu.recheck}
+              {refreshMutation.isPending ? iu.checking : iu.recheck}
             </button>
           </div>
         </div>
@@ -763,10 +755,10 @@ function IssuesContent() {
             <button
               type="button"
               onClick={doRefresh}
-              disabled={refreshing}
+              disabled={refreshMutation.isPending}
               className="mt-4 rounded-[8px] bg-deep-violet px-4 py-2 text-[12px] font-semibold text-white transition hover:bg-deep-violet/90 disabled:opacity-50"
             >
-              {refreshing ? iu.checking : iu.recheck}
+              {refreshMutation.isPending ? iu.checking : iu.recheck}
             </button>
           </div>
         ) : (

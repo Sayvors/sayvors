@@ -15,7 +15,7 @@ from ...core.deps import get_db
 from ..billing.entitlements import check_feature
 from ..redis.service import cache_get, cache_set
 from ..team.context import TenantContext, require_perm, tenant_id_of
-from . import ai, boq, compare, limits, mapsearch, monthly_summaries, outscraper, places, service, theme_service, topics
+from . import ai, boq, compare, focused_keywords, limits, mapsearch, monthly_summaries, outscraper, place_cache, places, service, theme_service, topics
 from .summary import distribution as metric_distribution, north_star, pressure_scores
 
 router = APIRouter(prefix="/api/v1/benchmark", tags=["benchmark"])
@@ -548,6 +548,7 @@ async def save_place(
     except service.BenchError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
 
+    await focused_keywords.bump_version(tenant_id_of(ctx.user))
     return service.serialize(row)
 
 
@@ -603,6 +604,33 @@ async def refresh_place(
         raise HTTPException(status_code=404, detail="Saved place not found")
     config = await service.get_config(db)
     window = limits.review_window_days(config)
+
+    if bool(getattr(config, "shared_place_cache_enabled", True)):
+        # One fetch per place across all tenants. The guard collapses rapid
+        # repeat Syncs; the lock collapses simultaneous ones.
+        try:
+            await place_cache.ensure_details(
+                db,
+                place_id=saved.place_id,
+                maps_url=saved.maps_url,
+                config=config,
+                force=True,
+                wait=True,
+            )
+        except place_cache.PlaceRefreshBusy as exc:
+            raise HTTPException(status_code=503, detail=str(exc))
+        except (places.PlacesError, boq.BoqError, outscraper.OutscraperError) as exc:
+            saved.last_scrape_error = str(exc)[:500]
+            await db.commit()
+            await db.refresh(saved)
+            raise HTTPException(
+                status_code=getattr(exc, "status_code", 502), detail=str(exc)
+            )
+        await db.refresh(saved)
+        await focused_keywords.bump_version(tenant_id_of(ctx.user))
+        return service.serialize(saved)
+
+    # Shared cache disabled: keep the per-tenant fetch path.
     # Release the read transaction before the network call. A paged scrape must
     # never leave an idle Postgres connection open.
     await db.commit()
@@ -627,6 +655,7 @@ async def refresh_place(
         )
     await service.store_place_details(db, saved, details, append_snapshot=True)
     await db.refresh(saved)
+    await focused_keywords.bump_version(tenant_id_of(ctx.user))
     return service.serialize(saved)
 
 
@@ -688,6 +717,7 @@ async def delete_saved(
     removed = await service.delete_saved(db, tenant_id_of(ctx.user), place_id)
     if not removed:
         raise HTTPException(status_code=404, detail="Saved place not found")
+    await focused_keywords.bump_version(tenant_id_of(ctx.user))
     return {"deleted": True, "place_id": place_id}
 
 
@@ -703,4 +733,71 @@ async def get_config(
         "refresh_hours": config.refresh_hours,
         "max_saved_places": config.max_saved_places,
         "source": config.source,
+        "shared_place_cache_enabled": bool(
+            getattr(config, "shared_place_cache_enabled", True)
+        ),
+        "manual_refresh_guard_seconds": int(
+            getattr(config, "manual_refresh_guard_seconds", 90)
+        ),
     }
+
+
+# ── Focused keywords ────────────────────────────────────────────────────────
+# Tenant-owned radar over the Google review topics the scraper already stores.
+# Counts are derived on read; the only durable row is the keyword selection.
+
+
+class FocusedKeywordIn(BaseModel):
+    keyword: str = Field(min_length=2, max_length=120)
+
+
+@router.get("/focused-keywords", response_model=list[dict])
+async def list_focused_keywords(
+    ctx: TenantContext = Depends(require_benchmark("benchmark.view")),
+    db: AsyncSession = Depends(get_db),
+):
+    return await focused_keywords.list_keywords(db, tenant_id_of(ctx.user))
+
+
+@router.get("/focused-keywords/available", response_model=list[dict])
+async def focused_keywords_available(
+    ctx: TenantContext = Depends(require_benchmark("benchmark.view")),
+    db: AsyncSession = Depends(get_db),
+):
+    return await focused_keywords.available_topics(db, tenant_id_of(ctx.user))
+
+
+@router.get("/focused-keywords/insights", response_model=list[dict])
+async def focused_keywords_insights(
+    ctx: TenantContext = Depends(require_benchmark("benchmark.view")),
+    db: AsyncSession = Depends(get_db),
+):
+    return await focused_keywords.insights(db, tenant_id_of(ctx.user))
+
+
+@router.post("/focused-keywords", response_model=dict, status_code=201)
+async def add_focused_keyword(
+    body: FocusedKeywordIn,
+    ctx: TenantContext = Depends(require_benchmark("benchmark.manage")),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        return await focused_keywords.add_keyword(
+            db, tenant_id_of(ctx.user), body.keyword
+        )
+    except focused_keywords.FocusedKeywordError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@router.delete("/focused-keywords/{keyword_id}", response_model=dict)
+async def delete_focused_keyword(
+    keyword_id: str,
+    ctx: TenantContext = Depends(require_benchmark("benchmark.manage")),
+    db: AsyncSession = Depends(get_db),
+):
+    removed = await focused_keywords.remove_keyword(
+        db, tenant_id_of(ctx.user), keyword_id
+    )
+    if not removed:
+        raise HTTPException(status_code=404, detail="Focused keyword not found")
+    return {"deleted": True, "id": keyword_id}

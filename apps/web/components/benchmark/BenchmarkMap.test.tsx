@@ -1,136 +1,98 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
 
-const { loadGoogleMaps } = vi.hoisted(() => ({ loadGoogleMaps: vi.fn() }));
-vi.mock("@/lib/google-maps", () => ({ loadGoogleMaps }));
+vi.mock("react-leaflet", () => ({
+  MapContainer: ({ children, ...props }: any) => (
+    <div data-testid="map-container" aria-label={props["aria-label"]}>
+      {children}
+    </div>
+  ),
+  TileLayer: () => <div data-testid="tile-layer" />,
+  CircleMarker: ({ children }: any) => <div data-testid="marker">{children}</div>,
+  Popup: ({ children }: any) => <div data-testid="popup">{children}</div>,
+  Tooltip: ({ children }: any) => <div data-testid="tooltip">{children}</div>,
+  useMap: () => ({
+    setView: vi.fn(),
+    fitBounds: vi.fn(),
+    on: vi.fn(),
+    off: vi.fn(),
+    getZoom: vi.fn(() => 11),
+    getContainer: vi.fn(() => document.createElement("div")),
+    getPanes: vi.fn(() => ({ overlayPane: document.createElement("div") })),
+    getSize: vi.fn(() => ({ x: 800, y: 420 })),
+    latLngToContainerPoint: vi.fn(() => ({ x: 100, y: 100 })),
+    removeLayer: vi.fn(),
+  }),
+}));
 
-import BenchmarkMap from "./BenchmarkMap";
-import type { SavedPlace } from "@/lib/api-benchmark";
+vi.mock("leaflet", () => ({
+  default: {
+    latLng: (lat: number, lng: number) => ({ lat, lng }),
+    latLngBounds: () => ({ extend: vi.fn() }),
+  },
+  latLng: (lat: number, lng: number) => ({ lat, lng }),
+  latLngBounds: () => ({ extend: vi.fn() }),
+}));
 
-function place(id: string, lat: number | null, lng: number | null, reviews = 10): SavedPlace {
+vi.mock("leaflet/dist/leaflet.css", () => ({}));
+
+vi.mock("leaflet.heat", () => ({
+  HeatLayer: function HeatLayer(this: unknown) {
+    return { addTo: vi.fn(), setOptions: vi.fn(), redraw: vi.fn() };
+  },
+}));
+
+import BenchmarkMap, { type MapPlace } from "./BenchmarkMap";
+
+function place(id: string, lat: number | null, lng: number | null, reviews = 10): MapPlace {
   return {
     id,
     place_id: id,
-    label: `Business ${id}`,
-    notes: null,
     name: `Business ${id}`,
+    address: null,
     rating: 4.5,
     review_count: reviews,
-    latitude: lat,
-    longitude: lng,
-    in_heatmap: true,
-    in_bench_set: false,
-    fetched_at: null,
-    last_scrape_error: null,
-    created_at: null,
+    latitude: lat as number,
+    longitude: lng as number,
   };
 }
 
-const maps = {
-  Map: vi.fn(function () {
-    return { fitBounds: vi.fn(), setCenter: vi.fn(), setZoom: vi.fn() };
-  }),
-  Marker: vi.fn(function () {
-    return { setMap: vi.fn(), addListener: vi.fn() };
-  }),
-  LatLng: vi.fn(function (lat: number, lng: number) {
-    return { lat, lng };
-  }),
-  LatLngBounds: vi.fn(function () {
-    return { extend: vi.fn() };
-  }),
-  InfoWindow: vi.fn(function () {
-    return { open: vi.fn(), setContent: vi.fn() };
-  }),
-  visualization: {
-    HeatmapLayer: vi.fn(function () {
-      return { setMap: vi.fn() };
-    }),
-  },
-};
-
-beforeEach(() => {
-  vi.clearAllMocks();
-  loadGoogleMaps.mockResolvedValue(undefined);
-  (window as any).google = { maps };
-});
-
 describe("BenchmarkMap", () => {
-  it("renders an explicit setup message when no API key is configured", () => {
-    render(<BenchmarkMap places={[place("a", 24.7, 46.7)]} apiKey="" />);
-
-    expect(screen.getByText(/NEXT_PUBLIC_GOOGLE_MAPS_API_KEY/)).toBeInTheDocument();
-    expect(loadGoogleMaps).not.toHaveBeenCalled();
-  });
-
-  it("does not invent coordinates for unlocated businesses", () => {
-    render(<BenchmarkMap places={[place("a", null, null)]} apiKey="test-key" />);
+  it("shows an empty message when no locations have coordinates", () => {
+    render(<BenchmarkMap places={[place("a", null, null)]} />);
 
     expect(screen.getByText(/No mapped locations/)).toBeInTheDocument();
-    expect(loadGoogleMaps).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("map-container")).not.toBeInTheDocument();
   });
 
-  it("renders markers and review-weighted density, then cleans them up", async () => {
-    const { unmount } = render(
+  it("renders markers for located businesses in markers variant", () => {
+    render(
       <BenchmarkMap
+        variant="markers"
         places={[place("a", 24.7, 46.7, 12), place("b", 24.8, 46.8, 120)]}
-        apiKey="test-key"
       />,
     );
 
-    await waitFor(() => expect(maps.Map).toHaveBeenCalledOnce());
-    expect(maps.Marker).toHaveBeenCalledTimes(2);
-    expect(maps.visualization.HeatmapLayer).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: [
-          expect.objectContaining({ weight: 12 }),
-          expect.objectContaining({ weight: 120 }),
-        ],
-      }),
-    );
-
-    const markerInstances = maps.Marker.mock.results.map((result) => result.value);
-    const heatmap = maps.visualization.HeatmapLayer.mock.results[0].value;
-    unmount();
-    markerInstances.forEach((marker) => expect(marker.setMap).toHaveBeenCalledWith(null));
-    expect(heatmap.setMap).toHaveBeenCalledWith(null);
+    expect(screen.getByTestId("map-container")).toBeInTheDocument();
+    expect(screen.getAllByTestId("marker")).toHaveLength(2);
   });
 
-  it("opens a business info window without injecting untrusted HTML", async () => {
+  it("renders the heatmap canvas in heatmap variant", () => {
     render(
       <BenchmarkMap
-        places={[place("<script>", 24.7, 46.7)]}
-        apiKey="test-key"
+        variant="heatmap"
+        places={[place("a", 24.7, 46.7, 12), place("b", 24.8, 46.8, 120)]}
       />,
     );
 
-    await waitFor(() => expect(maps.Marker).toHaveBeenCalledOnce());
-    const marker = maps.Marker.mock.results[0].value;
-    const listener = marker.addListener.mock.calls[0];
-    expect(listener[0]).toBe("click");
-    listener[1]();
-
-    const info = maps.InfoWindow.mock.results[0].value;
-    expect(info.open).toHaveBeenCalled();
-    const content = info.setContent.mock.calls[0][0] as HTMLElement;
-    expect(content.querySelector("script")).toBeNull();
-    expect(content.textContent).toContain("Business <script>");
+    expect(screen.getByTestId("map-container")).toBeInTheDocument();
+    expect(screen.queryAllByTestId("marker")).toHaveLength(0);
   });
 
-  it("shows a retryable loader error", async () => {
-    loadGoogleMaps.mockRejectedValueOnce(new Error("blocked"));
-    const onRetry = vi.fn();
-    render(
-      <BenchmarkMap
-        places={[place("a", 24.7, 46.7)]}
-        apiKey="test-key"
-        onRetry={onRetry}
-      />,
-    );
+  it("renders business details without injecting HTML", () => {
+    render(<BenchmarkMap variant="markers" places={[place("<script>", 24.7, 46.7)]} />);
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load Google Maps.");
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    expect(onRetry).toHaveBeenCalledOnce();
+    expect(screen.getAllByText("Business <script>").length).toBeGreaterThan(0);
+    expect(document.querySelector("script")).toBeNull();
   });
 });

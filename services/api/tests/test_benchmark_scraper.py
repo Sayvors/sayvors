@@ -5,7 +5,11 @@ import pytest
 from sqlalchemy import select
 
 from app.modules.benchmark import boq, places, provider, scraper, service
-from app.modules.benchmark.models import BenchmarkPlace, BenchmarkSnapshot
+from app.modules.benchmark.models import (
+    BenchmarkPlace,
+    BenchmarkPlaceCache,
+    BenchmarkSnapshot,
+)
 
 TENANT = "11111111-1111-1111-1111-111111111111"
 FTID = "0x3e2eff0029e37d6d:0xf18199ab22d80c09"
@@ -129,13 +133,17 @@ async def test_legacy_gosom_setting_routes_to_the_free_provider(db, monkeypatch)
     assert result["scraped"] == 1
 
 
-async def test_due_rows_with_a_recent_snapshot_are_not_refreshed(db, monkeypatch):
+async def test_due_rows_with_a_recent_shared_fetch_are_not_refreshed(db, monkeypatch):
     monkeypatch.setattr(places, "configured", lambda: False)
     row = await _row(db, "fresh")
     now = datetime.now(timezone.utc)
     db.add(BenchmarkSnapshot(
         place_id=row.id, tenant_id=TENANT, rating=4.1, review_count=100,
         fetched_at=now - timedelta(minutes=1),
+    ))
+    db.add(BenchmarkPlaceCache(
+        place_id="fresh", source="google_places", window_days=90, language="en",
+        payload={"place_id": "fresh"}, fetched_at=now - timedelta(minutes=1),
     ))
     await db.commit()
 

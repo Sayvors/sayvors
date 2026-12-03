@@ -1,13 +1,20 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import Breadcrumbs from "@/components/Breadcrumbs";
 import LogoLoader from "@/components/LogoLoader";
 import { Switch } from "@/components/channels/ui";
 import type { BellNotification } from "@/components/dashboard/NotificationsBell";
 import { apiFetch } from "@/lib/api-rag";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import { queryKeys } from "@/lib/query-keys";
+import {
+  useMarkAllNotificationsRead,
+  useMarkNotificationRead,
+  useUpdateNotificationPref,
+} from "@/lib/mutation-hooks";
 import type { Dict } from "@/lib/i18n/en";
 
 type NotifsDict = Dict["notifs"];
@@ -88,40 +95,24 @@ function NotificationPrefs() {
     leads: { label: pf.leads, hint: pf.leadsHint },
     tickets: { label: pf.tickets, hint: pf.ticketsHint },
   } as const;
-  const [prefs, setPrefs] = useState<Record<PrefKey, boolean> | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let cancelled = false;
-    apiFetch("/api/v1/notifications/settings").then(
-      (r) => {
-        if (cancelled) return;
-        setPrefs({
-          messages: !!r?.messages,
-          leads: !!r?.leads,
-          tickets: !!r?.tickets,
-        });
-        setLoading(false);
-      },
-      () => {
-        if (!cancelled) setPrefs({ messages: true, leads: true, tickets: true });
-        setLoading(false);
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const settingsQuery = useQuery({
+    queryKey: queryKeys.notifications.settings(),
+    queryFn: () => apiFetch("/api/v1/notifications/settings"),
+  });
+  const updatePref = useUpdateNotificationPref();
+  const settings = (settingsQuery.data ?? {}) as Record<string, unknown>;
+  const prefs: Record<PrefKey, boolean> = {
+    messages: settings.messages !== false,
+    leads: settings.leads !== false,
+    tickets: settings.tickets !== false,
+  };
+  const loading = settingsQuery.isPending;
 
   async function toggle(key: PrefKey, value: boolean) {
-    setPrefs((p) => (p ? { ...p, [key]: value } : p));
     try {
-      await apiFetch("/api/v1/notifications/settings", {
-        method: "PATCH",
-        body: JSON.stringify({ [key]: value }),
-      });
+      await updatePref.mutateAsync({ key, value });
     } catch {
-      setPrefs((p) => (p ? { ...p, [key]: !value } : p));
+      /* optimistic update rolls back in the mutation hook */
     }
   }
 
@@ -149,8 +140,8 @@ function NotificationPrefs() {
                 <p className="mt-0.5 text-[11.5px] leading-snug text-[var(--ui-ink-2)]">{meta[m.key].hint}</p>
               </div>
               <Switch
-                checked={prefs![m.key]}
-                disabled={false}
+                checked={prefs[m.key]}
+                disabled={updatePref.isPending}
                 onChange={(v) => void toggle(m.key, v)}
                 label=""
               />
@@ -173,63 +164,49 @@ export default function NotificationsPage() {
   const catLabel = (c: string) =>
     c === "all" ? nt.cats.all : c === "syncs" ? nt.cats.syncs : c === "reviews" ? nt.cats.reviews : c === "replies" ? nt.cats.replies : c;
   const filterLabel = (f: string) => (f === "all" ? nt.cats.all : nt.cats.unread);
-  const [items, setItems] = useState<BellNotification[]>([]);
-  const [total, setTotal] = useState(0);
-  const [unread, setUnread] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
   const [filter, setFilter] = useState<"all" | "unread">("all");
   const [category, setCategory] = useState<"all" | "syncs" | "reviews" | "replies">("all");
-  const [catCounts, setCatCounts] = useState<Record<string, { total: number; unread: number }>>({});
-  const loadingRef = useRef(false);
+  const readOne = useMarkNotificationRead();
+  const readAll = useMarkAllNotificationsRead();
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const r = await apiFetch("/api/v1/notifications/categories");
-        if (r?.categories) setCatCounts(r.categories);
-      } catch {
-        /* tabs render without counts */
-      }
-    })();
-  }, []);
+  const categoriesQuery = useQuery({
+    queryKey: queryKeys.notifications.categories(),
+    queryFn: () => apiFetch("/api/v1/notifications/categories"),
+  });
+  const catCounts = (categoriesQuery.data?.categories ?? {}) as Record<
+    string,
+    { total: number; unread: number }
+  >;
 
-  const load = useCallback(async (offset: number, append: boolean) => {
-    if (loadingRef.current) return;
-    loadingRef.current = true;
-    if (append) setLoadingMore(true);
-    else setLoading(true);
-    try {
-      const r = await apiFetch(
-        `/api/v1/notifications?limit=30&offset=${offset}${filter === "unread" ? "&unread_only=true" : ""}${category === "all" ? "" : `&category=${category}`}`
-      );
-      const fresh = (r.items ?? []) as BellNotification[];
-      setItems((prev) => (append ? [...prev, ...fresh] : fresh));
-      setTotal(r.total ?? 0);
-      if (typeof r?.unread === "number") setUnread(r.unread);
-    } catch {
-      /* error state renders below */
-    } finally {
-      setLoading(false);
-      setLoadingMore(false);
-      loadingRef.current = false;
-    }
-  }, [filter, category]);
+  const listQuery = useInfiniteQuery<{
+    items?: BellNotification[];
+    total?: number;
+    unread?: number;
+  }>({
+    queryKey: queryKeys.notifications.list(filter, category),
+    queryFn: ({ pageParam }) =>
+      apiFetch(
+        `/api/v1/notifications?limit=30&offset=${pageParam}${filter === "unread" ? "&unread_only=true" : ""}${category === "all" ? "" : `&category=${category}`}`,
+      ),
+    initialPageParam: 0,
+    getNextPageParam: (lastPage, allPages) => {
+      const next = allPages.length * 30;
+      return next < (lastPage.total ?? 0) ? next : undefined;
+    },
+  });
 
-  useEffect(() => {
-    // Off the synchronous path: load() flips loading state, and no
-    // setState may run directly from an effect body (cascading renders).
-    void Promise.resolve().then(() => load(0, false));
-  }, [load]);
+  const items = listQuery.data?.pages.flatMap((page) => page.items ?? []) ?? [];
+  const total = listQuery.data?.pages[0]?.total ?? 0;
+  const unread = listQuery.data?.pages[0]?.unread ?? 0;
+  const loading = listQuery.isPending;
+  const loadingMore = listQuery.isFetchingNextPage;
 
   async function openItem(n: BellNotification) {
     if (!n.read_at) {
-      setItems((prev) => prev.map((x) => (x.id === n.id ? { ...x, read_at: new Date().toISOString() } : x)));
-      setUnread((u) => Math.max(0, u - 1));
       try {
-        await apiFetch(`/api/v1/notifications/${n.id}/read`, { method: "POST" });
+        await readOne.mutateAsync(n.id);
       } catch {
-        /* corrected on next load */
+        /* invalidation restores the truth on the next fetch */
       }
     }
     if (n.href) router.push(n.href);
@@ -237,11 +214,9 @@ export default function NotificationsPage() {
 
   async function markAllRead() {
     try {
-      await apiFetch("/api/v1/notifications/read-all", { method: "POST" });
-      setUnread(0);
-      setItems((prev) => prev.map((n) => ({ ...n, read_at: n.read_at ?? new Date().toISOString() })));
+      await readAll.mutateAsync();
     } catch {
-      /* ignore */
+      /* invalidation restores the truth on the next fetch */
     }
   }
 
@@ -308,7 +283,17 @@ export default function NotificationsPage() {
 
         <NotificationPrefs />
 
-        {loading ? (
+        {listQuery.isError ? (
+          <div className="rounded-[8px] border border-coral/25 bg-white/80 p-10 text-center dark:bg-ink/40">
+            <p className="text-[13px] font-semibold text-coral">{nt.loadFailed}</p>
+            <button
+              onClick={() => void listQuery.refetch()}
+              className="mt-3 rounded-[8px] bg-ink px-4 py-2 text-[12px] font-bold text-white dark:bg-fog dark:text-ink"
+            >
+              {nt.retry}
+            </button>
+          </div>
+        ) : loading ? (
           <div className="flex items-center justify-center py-16">
             <LogoLoader size={28} />
           </div>
@@ -369,8 +354,8 @@ export default function NotificationsPage() {
         {!loading && items.length > 0 && items.length < total && (
           <div className="flex justify-center">
             <button
-              onClick={() => void load(items.length, true)}
-              disabled={loadingMore}
+              onClick={() => void listQuery.fetchNextPage()}
+              disabled={loadingMore || !listQuery.hasNextPage}
               className="rounded-[8px] bg-ink/[0.04] px-4 py-2 text-[12.5px] font-semibold text-ink/60 outline-none transition hover:bg-ink/[0.07] focus-visible:ring-2 focus-visible:ring-deep-violet/40 disabled:opacity-50 dark:bg-fog/[0.06] dark:text-fog/60"
             >
               {loadingMore ? nt.loading : fill(nt.loadMore, { n: fmt(total - items.length) })}

@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
@@ -10,6 +11,9 @@ const query = vi.hoisted(() => ({
   setQueryData: vi.fn(),
   invalidateQueries: vi.fn(),
 }));
+let queryVersions = new Map<string, number>();
+let queryDataStore = new Map<string, any>();
+let queryTickSetters = new Map<string, (fn: (t: number) => number) => void>();
 
 const i18n = vi.hoisted(() => ({ locale: "en" }));
 
@@ -115,24 +119,49 @@ const listQueryData = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  queryVersions = new Map<string, number>();
+  queryDataStore = new Map<string, any>();
+  queryTickSetters = new Map<string, (fn: (t: number) => number) => void>();
   i18n.locale = "en";
   query.refetch.mockResolvedValue(undefined);
-  query.setQueryData.mockResolvedValue(undefined);
+  query.setQueryData.mockImplementation((key: any, updater: any) => {
+    const k = JSON.stringify(key);
+    const prev = queryDataStore.get(k);
+    const next = typeof updater === "function" ? updater(prev) : updater;
+    queryDataStore.set(k, next);
+    queryVersions.set(k, (queryVersions.get(k) ?? 0) + 1);
+    queryTickSetters.get(k)?.((t) => t + 1);
+  });
   query.invalidateQueries.mockResolvedValue(undefined);
 
-  vi.mocked(useQuery).mockImplementation(({ queryKey }) => {
-    if (queryKey[1] === "list") {
-      return {
-        data: listQueryData,
-        isError: false,
-        refetch: query.refetch,
-      } as never;
-    }
-    return { data: undefined, isError: false, refetch: query.refetch } as never;
+  vi.mocked(useQuery).mockImplementation((opts: any) => {
+    const key = JSON.stringify(opts.queryKey);
+    const seeded = opts.queryKey[1] === "list" ? listQueryData : opts.queryKey[1] === "groups" ? [] : undefined;
+    const [data, setData] = useState<any>(queryDataStore.has(key) ? queryDataStore.get(key) : seeded);
+    const [isError, setIsError] = useState(false);
+    const [tick, setTick] = useState(0);
+    useEffect(() => { queryTickSetters.set(key, setTick); return () => { queryTickSetters.delete(key); }; }, [key]);
+    const fnRef = { current: opts.queryFn };
+    fnRef.current = opts.queryFn;
+    useEffect(() => {
+      if (opts.enabled === false) return;
+      if (queryDataStore.has(key)) { setData(queryDataStore.get(key)); return; }
+      let cancelled = false;
+      const v = (queryVersions.get(key) ?? 0) + 1;
+      queryVersions.set(key, v);
+      void Promise.resolve(fnRef.current?.())
+        .then((result) => { if (!cancelled && queryVersions.get(key) === v) { queryDataStore.set(key, result); setData(result); setIsError(false); } })
+        .catch(() => { if (!cancelled && queryVersions.get(key) === v) setIsError(true); });
+      return () => { cancelled = true; };
+    }, [key, opts.enabled, tick]);
+    const refetch = async () => { queryDataStore.delete(key); setTick((t) => t + 1); return query.refetch(); };
+    const resolved = queryDataStore.has(key) ? queryDataStore.get(key) : data;
+    return { data: resolved, isError, isPending: opts.enabled !== false && resolved === undefined && !isError, refetch } as never;
   });
 
   api.fetch.mockImplementation(async (url: string) => {
     if (url === "/api/v1/locations/groups") return [];
+    if (url === "/api/v1/locations") return locations;
     if (url === "/api/v1/locations/branch-1") {
       return profile("branch-1", { phone: { stage: "pending" } });
     }
@@ -201,18 +230,32 @@ describe("bulk location Google pending state", () => {
       snapshot: sameNameLocations[0],
       selectedId: sameNameLocations[0].listing_id,
     };
-    vi.mocked(useQuery).mockImplementation(({ queryKey }) => {
-      if (queryKey[1] === "list") {
-        return {
-          data: sameNameListQueryData,
-          isError: false,
-          refetch: query.refetch,
-        } as never;
-      }
-      return { data: undefined, isError: false, refetch: query.refetch } as never;
+    vi.mocked(useQuery).mockImplementation((opts: any) => {
+      const key = JSON.stringify(opts.queryKey);
+      const seeded = opts.queryKey[1] === "list" ? sameNameListQueryData : opts.queryKey[1] === "groups" ? [] : undefined;
+      const [data, setData] = useState<any>(queryDataStore.has(key) ? queryDataStore.get(key) : seeded);
+      const [isError, setIsError] = useState(false);
+      const [tick, setTick] = useState(0);
+      const fnRef = { current: opts.queryFn };
+      fnRef.current = opts.queryFn;
+      useEffect(() => {
+        if (opts.enabled === false) return;
+        if (queryDataStore.has(key)) { setData(queryDataStore.get(key)); return; }
+        let cancelled = false;
+        const v = (queryVersions.get(key) ?? 0) + 1;
+        queryVersions.set(key, v);
+        void Promise.resolve(fnRef.current?.())
+          .then((result) => { if (!cancelled && queryVersions.get(key) === v) { queryDataStore.set(key, result); setData(result); setIsError(false); } })
+          .catch(() => { if (!cancelled && queryVersions.get(key) === v) setIsError(true); });
+        return () => { cancelled = true; };
+      }, [key, opts.enabled, tick]);
+      const refetch = async () => { queryDataStore.delete(key); setTick((t) => t + 1); return query.refetch(); };
+      const resolved = queryDataStore.has(key) ? queryDataStore.get(key) : data;
+      return { data: resolved, isError, isPending: opts.enabled !== false && resolved === undefined && !isError, refetch } as never;
     });
     api.fetch.mockImplementation(async (url: string) => {
       if (url === "/api/v1/locations/groups") return [];
+      if (url === "/api/v1/locations") return sameNameLocations;
       if (url === "/api/v1/locations/branch-1") {
         return profile("branch-1", { phone: { stage: "pending" } });
       }

@@ -13,9 +13,9 @@ import {
 } from "@/lib/benchmark-trend";
 
 const W = 560;
-const H = 190;
-const PAD = 24;
-const LABEL_W = 150;
+const H = 260;
+const PAD = 28;
+const LABEL_W = 160;
 const PLOT_RIGHT = W - LABEL_W;
 const COLORS = ["#3D1D6E", "#B0338A", "#FF4F6E", "#116631", "#8A6100", "#0B5CAD"];
 const FOCUS = "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[#3D1D6E]";
@@ -105,12 +105,12 @@ function TrendPanel({
       </figcaption>
 
       {series.length === 0 ? (
-        <ChartEmpty label={noDataLabel} className="mt-2 h-[180px]" />
+        <ChartEmpty label={noDataLabel} className="mt-2 h-[260px]" />
       ) : (
         <>
           <svg
             viewBox={`0 0 ${W} ${H}`}
-            className="mt-2 h-[180px] w-full"
+            className="mt-2 h-[260px] w-full sm:h-[300px]"
             role="img"
             aria-labelledby={`trend-${metric}-title trend-${metric}-desc`}
           >
@@ -177,11 +177,12 @@ function TrendPanel({
   );
 }
 
-/** Rating and cumulative review growth on one shared date domain. */
+/** Cumulative review growth on one shared date domain (90-day focus). */
 export default function TrendChart({
   history,
   title,
   mainKey,
+  windowLabel,
   loading = false,
   error,
   onRetry,
@@ -189,6 +190,7 @@ export default function TrendChart({
   history: SubjectHistory[];
   title: string;
   mainKey?: string | null;
+  windowLabel?: string;
   loading?: boolean;
   error?: unknown;
   onRetry?: () => void;
@@ -196,26 +198,19 @@ export default function TrendChart({
   const { t, locale } = useI18n();
   const b = t.benchmark;
   const c = t.benchmark.compare;
-  const rating = buildTrendSeries(history, "rating");
   const reviews = buildTrendSeries(history, "reviews");
-  const domain = sharedTimeDomain([...rating, ...reviews]);
+  const domain = sharedTimeDomain(reviews);
   const dateLabel = (at: number) =>
     new Intl.DateTimeFormat(locale === "ar" ? "ar-SA" : "en-US", {
       month: "short",
       day: "numeric",
     }).format(new Date(at));
-  const deltaLabel = (metric: TrendMetric, row: TrendSeries) => {
+  const deltaLabel = (row: TrendSeries) => {
     const delta = seriesDelta(row);
     const name = shorten(row.name, 28);
-    if (metric === "reviews") {
-      if (delta > 0) return fill(b.trendDeltaReviews, { name, count: String(Math.round(delta)) });
-      if (delta < 0) return fill(b.trendDeltaReviewsLost, { name, count: String(Math.abs(Math.round(delta))) });
-      return fill(b.trendDeltaReviewsFlat, { name });
-    }
-    return fill(b.trendDeltaRating, {
-      name,
-      delta: `${delta > 0 ? "+" : ""}${delta.toFixed(2)}★`,
-    });
+    if (delta > 0) return fill(b.trendDeltaReviews, { name, count: String(Math.round(delta)) });
+    if (delta < 0) return fill(b.trendDeltaReviewsLost, { name, count: String(Math.abs(Math.round(delta))) });
+    return fill(b.trendDeltaReviewsFlat, { name });
   };
 
   if (error) {
@@ -247,51 +242,75 @@ export default function TrendChart({
         aria-labelledby="trend-title"
         className="mt-4 rounded-[8px] border border-[var(--ui-line)] bg-white p-4 sm:p-5"
       >
-        <h2 id="trend-title" className="text-[12px] font-bold uppercase tracking-wide text-[#14101F]">
-          {title}
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="trend-title" className="text-[12px] font-bold uppercase tracking-wide text-[#14101F]">
+            {title}
+          </h2>
+          {windowLabel && (
+            <span className="rounded-full bg-[#F4F2F7] px-2.5 py-1 text-[10px] font-semibold text-[#3B2D5E]">
+              {windowLabel}
+            </span>
+          )}
+        </div>
         <p className="mt-3 text-[12px] text-[#3B2D5E]">{c.loadingHistory}</p>
       </section>
     );
   }
 
-  if (rating.length === 0 && reviews.length === 0) {
+  if (reviews.length === 0) {
     return (
       <section
         aria-labelledby="trend-title"
         className="mt-4 rounded-[8px] border border-[var(--ui-line)] bg-white p-4 sm:p-5"
       >
-        <h2 id="trend-title" className="text-[12px] font-bold uppercase tracking-wide text-[#14101F]">
-          {title}
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="trend-title" className="text-[12px] font-bold uppercase tracking-wide text-[#14101F]">
+            {title}
+          </h2>
+          {windowLabel && (
+            <span className="rounded-full bg-[#F4F2F7] px-2.5 py-1 text-[10px] font-semibold text-[#3B2D5E]">
+              {windowLabel}
+            </span>
+          )}
+        </div>
         <p className="mt-3 text-[12px] text-[#3B2D5E]">{b.trendEmpty}</p>
       </section>
     );
   }
 
-  const legend = rating.length > 0 ? rating : reviews;
+  const mainSeries = reviews.find((row) => row.key === mainKey);
+  const mainLatest = mainSeries ? mainSeries.points[mainSeries.points.length - 1]?.value : null;
+
   return (
     <section
       aria-labelledby="trend-title"
       className="mt-4 rounded-[8px] border border-[var(--ui-line)] bg-white p-4 sm:p-5"
     >
-      <h2 id="trend-title" className="text-[12px] font-bold uppercase tracking-wide text-[#14101F]">
-        {title}
-      </h2>
-      <div className="mt-3 grid gap-4 xl:grid-cols-2">
-        <TrendPanel
-          metric="rating"
-          title={b.trendRatingLabel}
-          series={rating}
-          domain={domain}
-          mainKey={mainKey}
-          min={1}
-          max={5}
-          formatValue={(value) => value.toFixed(1)}
-          dateLabel={dateLabel}
-          noDataLabel={b.trendNoSeries}
-          deltaLabel={(row) => deltaLabel("rating", row)}
-        />
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 id="trend-title" className="text-[12px] font-bold uppercase tracking-wide text-[#14101F]">
+            {title}
+          </h2>
+          <p className="mt-1 text-[11px] text-[#6F6685]">
+            {b.trendReviewGrowthLabel}{windowLabel ? ` · ${windowLabel}` : ""}
+          </p>
+        </div>
+        {windowLabel && (
+          <span className="rounded-full bg-[#F4F2F7] px-2.5 py-1 text-[10px] font-semibold text-[#3B2D5E]">
+            {windowLabel}
+          </span>
+        )}
+      </div>
+
+      {mainSeries && mainLatest !== null && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <span className="rounded-full bg-[#F4F2F7] px-3 py-1.5 text-[11px] font-semibold text-[#3B2D5E]">
+            {Math.round(mainLatest)} {b.totalReviews.toLowerCase()}
+          </span>
+        </div>
+      )}
+
+      <div className="mt-4">
         <TrendPanel
           metric="reviews"
           title={b.trendReviewGrowthLabel}
@@ -303,16 +322,17 @@ export default function TrendChart({
           formatValue={(value) => String(Math.round(value))}
           dateLabel={dateLabel}
           noDataLabel={b.trendNoSeries}
-          deltaLabel={(row) => deltaLabel("reviews", row)}
+          deltaLabel={deltaLabel}
         />
       </div>
+
       <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-2 border-t border-[var(--ui-line)] pt-3 text-[10px] text-[#3B2D5E]">
-        {legend.map((row) => (
+        {reviews.map((row) => (
           <li key={row.key} className="flex items-center gap-1.5">
             <span
               aria-hidden
               className="inline-block h-2 w-4 rounded-full"
-              style={{ background: colorFor(legend, row.key, mainKey) }}
+              style={{ background: colorFor(reviews, row.key, mainKey) }}
             />
             <span className="font-semibold">{row.name}</span>
             {row.points.length === 1 && (

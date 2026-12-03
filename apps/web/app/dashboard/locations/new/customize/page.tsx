@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 
@@ -40,9 +41,20 @@ export default function CustomizeLocationPage() {
   const channel = searchParams.get("channel") ?? "";
   const listing = searchParams.get("listing") ?? "";
 
+  const profileQuery = useQuery({
+    queryKey: ["locations", "detail", listing] as const,
+    queryFn: () => apiFetch(`/api/v1/locations/${encodeURIComponent(listing)}`) as Promise<Profile>,
+    enabled: !!listing,
+  });
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const loading = listing ? profileQuery.isPending : false;
+  const loadError = !listing
+    ? "This page needs a location. Open it from the create-location flow."
+    : profileQuery.isError
+      ? profileQuery.error instanceof Error
+        ? profileQuery.error.message
+        : "Could not load this location."
+      : null;
   const [step, setStep] = useState(0);
   const [hours, setHours] = useState<Record<string, DayHours>>(blankHours);
   const [description, setDescription] = useState("");
@@ -54,35 +66,15 @@ export default function CustomizeLocationPage() {
   const initialized = useRef(false);
 
   useEffect(() => {
-    if (!listing) {
-      setLoading(false);
-      setLoadError("This page needs a location. Open it from the create-location flow.");
-      return;
+    const next = profileQuery.data;
+    if (!next) return;
+    setProfile(next);
+    if (!initialized.current) {
+      setHours({ ...blankHours(), ...(next.hours?.regular ?? {}) });
+      setDescription(next.description ?? "");
+      initialized.current = true;
     }
-    let cancelled = false;
-    apiFetch(`/api/v1/locations/${encodeURIComponent(listing)}`)
-      .then((data) => {
-        if (cancelled) return;
-        const next = data as Profile;
-        setProfile(next);
-        if (!initialized.current) {
-          setHours({ ...blankHours(), ...(next.hours?.regular ?? {}) });
-          setDescription(next.description ?? "");
-          initialized.current = true;
-        }
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setLoadError(err instanceof Error ? err.message : "Could not load this location.");
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [listing]);
+  }, [profileQuery.data]);
 
   const save = async (body: Record<string, unknown>, note: string) => {
     if (!listing) return;

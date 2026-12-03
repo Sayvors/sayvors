@@ -376,7 +376,14 @@ def reset_email(
     support_email: str,
     help_url: str,
     privacy_url: str,
+    provider_note: str | None = None,
 ) -> str:
+    provider_html = ""
+    if provider_note:
+        provider_html = f"""
+        <p style="font-family:{SANS};margin:12px 0 0;font-size:13px;line-height:21px;color:{MUTED};">
+          {provider_note}
+        </p>"""
     body = f"""
     <p dir="rtl" style="font-family:{ARABIC};margin:0 0 16px;font-size:15.5px;line-height:28px;color:{BODY};text-align:right;">
       مرحبًا {name}،<br>
@@ -395,6 +402,7 @@ def reset_email(
           Hi {name}, we received a request to reset your Sayvors password. The link above expires in <strong>1 hour</strong>.
           If you didn&rsquo;t ask for it, you can safely ignore this email.
         </p>
+        {provider_html}
         <p style="font-family:{SANS};margin:8px 0 0;font-size:12px;line-height:18px;color:{MUTED};word-break:break-all;">
           Button not working? Paste this link: <a href="{reset_url}" style="color:{HERO_FROM};">{reset_url}</a>
         </p>

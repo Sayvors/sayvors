@@ -178,6 +178,56 @@ export function deleteBenchmarkPlace(placeId: string): Promise<{ deleted: boolea
   });
 }
 
+/* ── Focused keywords (Google-topic radar) ───────────────────────────── */
+
+export interface FocusedKeyword {
+  id: string;
+  keyword: string;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface FocusedKeywordInsight {
+  keyword: string;
+  total: number;
+  positive: number;
+  neutral: number;
+  negative: number;
+  /** Locations whose window topics include this keyword. */
+  locations: number;
+}
+
+export interface FocusedAvailableTopic {
+  keyword: string;
+  total: number;
+  locations: number;
+}
+
+export function fetchFocusedKeywords(): Promise<FocusedKeyword[]> {
+  return apiFetch("/api/v1/benchmark/focused-keywords");
+}
+
+export function addFocusedKeyword(keyword: string): Promise<FocusedKeyword> {
+  return apiFetch("/api/v1/benchmark/focused-keywords", {
+    method: "POST",
+    body: JSON.stringify({ keyword }),
+  });
+}
+
+export function removeFocusedKeyword(id: string): Promise<{ deleted: boolean }> {
+  return apiFetch(`/api/v1/benchmark/focused-keywords/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+}
+
+export function fetchFocusedKeywordInsights(): Promise<FocusedKeywordInsight[]> {
+  return apiFetch("/api/v1/benchmark/focused-keywords/insights");
+}
+
+export function fetchFocusedAvailableTopics(): Promise<FocusedAvailableTopic[]> {
+  return apiFetch("/api/v1/benchmark/focused-keywords/available");
+}
+
 /* ── Two-sided comparison ─────────────────────────────────────────────── */
 
 export type CompareKind = "saved" | "own";

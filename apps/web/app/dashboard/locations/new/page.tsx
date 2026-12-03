@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
@@ -150,7 +151,27 @@ export default function NewLocationPage() {
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [step, setStep] = useState(0);
   const [errors, setErrors] = useState<string[]>([]);
-  const [connection, setConnection] = useState<"checking" | "yes" | "no">("checking");
+  const channelsQuery = useQuery({
+    queryKey: ["channels", "list", 100] as const,
+    queryFn: () => apiFetch("/api/v1/channels?limit=100"),
+    staleTime: 60_000,
+  });
+  const connection: "checking" | "yes" | "no" = channelsQuery.isPending
+    ? "checking"
+    : channelsQuery.isError
+      ? "no"
+      : ((channelsQuery.data as { channels?: { platform?: string }[] })?.channels ?? []).some(
+            (channel) => channel.platform === "google_reviews",
+          )
+        ? "yes"
+        : "no";
+
+  const accountsQuery = useQuery({
+    queryKey: ["locations", "google-accounts"] as const,
+    queryFn: () => apiFetch("/api/v1/locations/google-accounts"),
+    staleTime: 60_000,
+  });
+  const accounts = Array.isArray(accountsQuery.data) ? (accountsQuery.data as GoogleAccount[]) : [];
 
   const [matches, setMatches] = useState<LocationMatch[]>([]);
   const [matchLoading, setMatchLoading] = useState(false);
@@ -166,7 +187,6 @@ export default function NewLocationPage() {
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [created, setCreated] = useState<CreatedLocation | null>(null);
-  const [accounts, setAccounts] = useState<GoogleAccount[]>([]);
   const requestIdRef = useRef("");
 
   useEffect(() => {
@@ -195,43 +215,13 @@ export default function NewLocationPage() {
   }, [draft, hydrated]);
 
   useEffect(() => {
-    let cancelled = false;
-    apiFetch("/api/v1/channels?limit=100")
-      .then((data) => {
-        if (cancelled) return;
-        const channels = ((data as { channels?: { platform?: string }[] }).channels ?? []);
-        setConnection(
-          channels.some((channel) => channel.platform === "google_reviews") ? "yes" : "no",
-        );
-      })
-      .catch(() => {
-        if (!cancelled) setConnection("no");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    apiFetch("/api/v1/locations/google-accounts")
-      .then((rows) => {
-        if (cancelled || !Array.isArray(rows)) return;
-        const next = rows as GoogleAccount[];
-        setAccounts(next);
-        setDraft((current) =>
-          current.accountId || next.length === 0
-            ? current
-            : { ...current, accountId: next[0].account_id },
-        );
-      })
-      .catch(() => {
-        if (!cancelled) setAccounts([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    if (accounts.length === 0) return;
+    setDraft((current) =>
+      current.accountId || accounts.length === 0
+        ? current
+        : { ...current, accountId: accounts[0].account_id },
+    );
+  }, [accounts]);
 
   useEffect(() => {
     if (step !== 0) return;

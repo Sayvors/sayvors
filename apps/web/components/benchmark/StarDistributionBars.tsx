@@ -19,10 +19,10 @@ function buckets(subject: ComparisonSubject): StarBucket[] | null {
   const mid = Math.max(0, base - five - four - one);
   if (base <= 0) return null;
   return [
-    { key: "5", label: "5★", value: five, color: "#116631" },
-    { key: "4", label: "4★", value: four, color: "#4D9B6A" },
-    { key: "23", label: "2-3★", value: mid, color: "#D8D8DC" },
-    { key: "1", label: "1★", value: one, color: "#B3123A" },
+    { key: "5", label: "5★", value: five, color: "#5FA87A" },
+    { key: "4", label: "4★", value: four, color: "#8FC9A9" },
+    { key: "23", label: "2-3★", value: mid, color: "#C7C2D0" },
+    { key: "1", label: "1★", value: one, color: "#E2A1B2" },
   ];
 }
 
@@ -55,10 +55,10 @@ export default function StarDistributionBars({
         </div>
         <div className="flex flex-wrap gap-2 text-[9px] font-semibold text-[#3B2D5E]">
           {[
-            ["5★", "#116631"],
-            ["4★", "#4D9B6A"],
-            ["2-3★", "#D8D8DC"],
-            ["1★", "#B3123A"],
+            ["5★", "#5FA87A"],
+            ["4★", "#8FC9A9"],
+            ["2-3★", "#C7C2D0"],
+            ["1★", "#E2A1B2"],
           ].map(([label, color]) => (
             <span key={label} className="inline-flex items-center gap-1">
               <span aria-hidden className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
@@ -82,7 +82,7 @@ export default function StarDistributionBars({
               <div
                 role="img"
                 aria-label={`${name}: ${bks.map((k) => `${k.label} ${Math.round((k.value / Math.max(1, total)) * 100)}%`).join(", ")}`}
-                className="flex h-3 overflow-hidden rounded-full bg-[#F1F2F5]"
+                className="flex h-5 overflow-hidden rounded-[4px] bg-[#F1F2F5]"
               >
                 {bks.map((k) => {
                   const pct = total > 0 ? (k.value / total) * 100 : 0;
