@@ -829,7 +829,7 @@ export default function LocationsPage() {
   const [snapshot, setSnapshot] = useState<LocationSnapshot | null>(null);
   const [snapshots, setSnapshots] = useState<Record<string, LocationSnapshot>>({});
   const [fullProfile, setFullProfile] = useState<FullProfile | null>(null);
-  const [bulkProfiles, setBulkProfiles] = useState<Record<string, FullProfile>>({});
+  // bulkProfiles derived from query below (after bulkProfilesQuery)
   const bulkProfileRequestRef = useRef(0);
   const [bulkEditOpen, setBulkEditOpen] = useState(false);
   const [confirmBulk, setConfirmBulk] = useState<null | {
@@ -844,7 +844,15 @@ export default function LocationsPage() {
     failed: BulkFailed[];
     onRetry: () => void;
   }>(null);
-  const [groups, setGroups] = useState<LocationGroup[]>([]);
+  const groupsQuery = useQuery({
+    queryKey: ["locations", "groups"] as const,
+    queryFn: async () => {
+      const data = await apiFetch("/api/v1/locations/groups");
+      return Array.isArray(data) ? (data as LocationGroup[]) : [];
+    },
+    staleTime: 60_000,
+  });
+  const groups = groupsQuery.data ?? [];
   const [groupsOpen, setGroupsOpen] = useState(false);
 
   const selectedGroupId = selectedId ? parseGroupValue(selectedId) : null;
@@ -899,7 +907,10 @@ export default function LocationsPage() {
       return { profiles: {}, failedIds };
     }
     if (Object.keys(fresh).length > 0) {
-      setBulkProfiles((prev) => ({ ...prev, ...fresh }));
+      queryClient.setQueryData<Record<string, FullProfile>>(
+        ["locations", "bulk-profiles", bulkIds],
+        (prev = {}) => ({ ...prev, ...fresh }),
+      );
     }
     return { profiles: fresh, failedIds };
   };
@@ -1215,35 +1226,28 @@ export default function LocationsPage() {
    }, [selectedId, snapshots, isBulk]);
 
    // Bulk mode: load every branch profile in scope for "varies" comparison.
-   useEffect(() => {
-     const scope = bulkBranches;
-     if (!isBulk || scope.length === 0) {
-       bulkProfileRequestRef.current += 1;
-       setBulkProfiles({});
-       return;
-     }
-     const requestId = ++bulkProfileRequestRef.current;
-     let cancelled = false;
-     (async () => {
-       const entries = await Promise.all(
-         scope.map(async (l) => {
-           try {
-             const data = await apiFetch(`/api/v1/locations/${l.id}`);
-             return [l.id, data as FullProfile] as const;
-
-           } catch {
-             return null;
-           }
-         })
-       );
-       if (!cancelled && requestId === bulkProfileRequestRef.current) {
-         const map: Record<string, FullProfile> = {};
-         for (const e of entries) if (e) map[e[0]] = e[1];
-         setBulkProfiles(map);
-       }
-     })();
-     return () => { cancelled = true; };
-    }, [isBulk, bulkBranches]);
+    const bulkIds = isBulk ? bulkBranches.map((b) => b.id).sort().join(",") : "";
+    const bulkProfilesQuery = useQuery({
+      queryKey: ["locations", "bulk-profiles", bulkIds] as const,
+      queryFn: async () => {
+        const entries = await Promise.all(
+          bulkBranches.map(async (l) => {
+            try {
+              const data = await apiFetch(`/api/v1/locations/${l.id}`);
+              return [l.id, data as FullProfile] as const;
+            } catch {
+              return null;
+            }
+          }),
+        );
+        const map: Record<string, FullProfile> = {};
+        for (const e of entries) if (e) map[e[0]] = e[1];
+        return map;
+      },
+      enabled: isBulk && bulkBranches.length > 0,
+      staleTime: 60_000,
+    });
+    const bulkProfiles = isBulk ? (bulkProfilesQuery.data ?? {}) : {};
 
    // Per-field "varies across branches" set for bulk mode.
    const bulkVaries = useMemo(() => {
@@ -1295,22 +1299,20 @@ const bulk: BulkScope | null = isBulk
 
    // Load the merged profile (Google snapshot + Sayvors store) per location.
    // Bulk mode has no single profile � tabs use blank templates instead.
-   useEffect(() => {
-     if (!selectedId || isBulk) {
-       setFullProfile(null);
-       return;
-     }
-     let cancelled = false;
-     (async () => {
-       try {
-         const data = await apiFetch(`/api/v1/locations/${selectedId}`);
-         if (!cancelled) setFullProfile(data as FullProfile);
-       } catch {
-         if (!cancelled) setFullProfile(null);
-       }
-     })();
-     return () => { cancelled = true; };
-   }, [selectedId, isBulk]);
+    const fullProfileQuery = useQuery({
+      queryKey: ["locations", "profile", selectedId] as const,
+      queryFn: () => apiFetch(`/api/v1/locations/${selectedId}`) as Promise<FullProfile>,
+      enabled: !!selectedId && !isBulk,
+      staleTime: 60_000,
+    });
+    useEffect(() => {
+      if (!selectedId || isBulk) {
+        setFullProfile(null);
+        return;
+      }
+      if (fullProfileQuery.data) setFullProfile(fullProfileQuery.data as FullProfile);
+      if (fullProfileQuery.isError) setFullProfile(null);
+    }, [selectedId, isBulk, fullProfileQuery.data, fullProfileQuery.isError]);
 
     // Google's edit lifecycle, polled while the page is open. The server
     // caches the snapshot and picks the cadence (60s while something is in
@@ -1495,18 +1497,6 @@ const bulk: BulkScope | null = isBulk
 
   // Groups are shared across pages, so fetch once on mount and refresh from
   // the modal. A failure here must not block the page � groups are optional.
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const data = await apiFetch("/api/v1/locations/groups");
-        if (!cancelled && Array.isArray(data)) setGroups(data as LocationGroup[]);
-      } catch {
-        /* groups unavailable � the dropdown just won't list any */
-      }
-    })();
-    return () => { cancelled = true; };
-  }, []);
 
   // Deep links: /dashboard/locations?tab=hours etc.
   useEffect(() => {
@@ -1729,7 +1719,7 @@ const bulk: BulkScope | null = isBulk
           copy={copy}
           onClose={() => setGroupsOpen(false)}
           onChanged={(next) => {
-            setGroups(next);
+            queryClient.setQueryData(["locations", "groups"], next);
             /* If the open group just lost members or was deleted, fall back
                to a single location rather than an empty bulk scope. */
             if (selectedGroupId) {

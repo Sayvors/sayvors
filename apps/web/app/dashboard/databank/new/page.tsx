@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   createCrawlSource,
   createDatabank,
@@ -73,7 +74,12 @@ export default function CreateDatabankPage() {
   ] as const;
   // Website crawling is Enterprise-only. The API enforces this too; hiding
   // the card avoids offering a path that would 403 on the first preview.
-  const [crawlerAllowed, setCrawlerAllowed] = useState(false);
+  const entitlementsQuery = useQuery({
+    queryKey: ["billing", "entitlements"] as const,
+    queryFn: getEntitlements,
+    staleTime: 60_000,
+  });
+  const crawlerAllowed = entitlementsQuery.data?.features?.crawler === true;
   const [step, setStep] = useState(1);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -88,22 +94,10 @@ export default function CreateDatabankPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
-    let alive = true;
-    void getEntitlements()
-      .then((ent) => {
-        if (!alive) return;
-        const allowed = ent.features?.crawler === true;
-        setCrawlerAllowed(allowed);
-        if (!allowed) setSourceType((current) => (current === "crawler" ? null : current));
-      })
-      .catch(() => {
-        // Fail closed: an unreadable entitlement must never expose the gate.
-        if (alive) setCrawlerAllowed(false);
-      });
-    return () => {
-      alive = false;
-    };
-  }, []);
+    if (entitlementsQuery.isError || (entitlementsQuery.data && !crawlerAllowed)) {
+      setSourceType((current) => (current === "crawler" ? null : current));
+    }
+  }, [crawlerAllowed, entitlementsQuery.data, entitlementsQuery.isError]);
 
   const urlValidation = useMemo(() => validateCrawlerUrl(crawlerUrl), [crawlerUrl]);
   const urlErrorMessage = useMemo(() => {
