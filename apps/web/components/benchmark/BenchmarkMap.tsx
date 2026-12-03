@@ -163,11 +163,13 @@ function FitBounds({ points }: { points: LatLng[] }) {
   useEffect(() => {
     if (points.length === 0) return;
     if (points.length === 1) {
-      map.setView(points[0], 14, { animate: false });
+      map.setView(points[0], 15, { animate: false });
       return;
     }
     const bounds = L.latLngBounds(points.map(([lat, lng]) => L.latLng(lat, lng)));
-    map.fitBounds(bounds, { padding: [48, 48], maxZoom: 15, animate: false });
+    // Tight fit: small padding + high maxZoom so a single-country cluster
+    // (e.g. all branches in Saudi) fills the viewport instead of the world.
+    map.fitBounds(bounds, { padding: [28, 28], maxZoom: 16, animate: false });
   }, [map, points]);
 
   return null;
@@ -215,6 +217,7 @@ export default function BenchmarkMap({
   const { t } = useI18n();
   const b = t.benchmark;
   const [mounted, setMounted] = useState(false);
+  const [layer, setLayer] = useState<"street" | "satellite">("street");
   useEffect(() => setMounted(true), []);
 
   const located = useMemo(
@@ -284,10 +287,17 @@ export default function BenchmarkMap({
           className="w-full"
           aria-label={b.heatmapMapTitle}
         >
-          <TileLayer
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          />
+          {layer === "satellite" ? (
+            <TileLayer
+              attribution="Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community"
+              url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+            />
+          ) : (
+            <TileLayer
+              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+            />
+          )}
           <FitBounds points={points} />
           <ZoomTracker />
           {variant === "heatmap" ? (
@@ -404,6 +414,26 @@ export default function BenchmarkMap({
             })
           )}
         </MapContainer>
+
+        <div className="absolute right-3 top-3 z-[500] flex overflow-hidden rounded-[8px] border border-[var(--ui-line)] bg-white shadow-[0_2px_8px_rgba(20,16,31,0.08)]">
+          {(["street", "satellite"] as const).map((option) => (
+            <button
+              key={option}
+              type="button"
+              onClick={() => setLayer(option)}
+              aria-pressed={layer === option}
+              className={`px-3 py-1.5 text-[11px] font-semibold capitalize transition-colors focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#3D1D6E] ${
+                layer === option
+                  ? "bg-[#3D1D6E] text-white"
+                  : "text-[#3B2D5E] hover:bg-[#F4F2F7]"
+              }`}
+            >
+              {option === "street"
+                ? bAny.heatmapLayerStreet ?? "Street"
+                : bAny.heatmapLayerSatellite ?? "Satellite"}
+            </button>
+          ))}
+        </div>
 
         <div className="pointer-events-none absolute bottom-3 left-3 z-[500] rounded-[8px] border border-[var(--ui-line)] bg-white/95 px-3 py-2 shadow-[0_2px_8px_rgba(20,16,31,0.08)]">
           <p className="text-[10px] font-bold uppercase tracking-wide text-[#3B2D5E]">
