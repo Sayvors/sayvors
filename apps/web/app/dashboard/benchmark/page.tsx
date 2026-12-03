@@ -380,7 +380,7 @@ export default function BenchmarkPage() {
           </p>
         ) : (
           <>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2">
             {visibleSaved.map((place) => {
               const detailsReady = isSavedPlaceReady(place);
               const benchReady = isSavedPlaceBenchmarkReady(place);
@@ -432,7 +432,7 @@ export default function BenchmarkPage() {
                 ? new Date(place.updated_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
                 : null;
               return (
-              <article key={place.id} className="group relative flex h-full flex-col rounded-[12px] bg-white p-4 shadow-[0_1px_2px_rgba(20,16,31,0.04)] transition-shadow hover:shadow-[0_4px_12px_rgba(20,16,31,0.08)]">
+              <article key={place.id} className="group relative flex h-full flex-col rounded-[12px] bg-white p-5 shadow-[0_1px_2px_rgba(20,16,31,0.04)] transition-shadow hover:shadow-[0_4px_12px_rgba(20,16,31,0.08)]">
                 <div className="flex items-start gap-3">
                   {/* Google-sourced logo: photo when available, monogram otherwise. */}
                   <div className="relative shrink-0">
@@ -480,15 +480,7 @@ export default function BenchmarkPage() {
                       <span className="text-[14px] text-[#F5A623]">★</span>
                       <span className="text-[11px] text-[#7C7392]">{reviewCount} {b.reviews}</span>
                     </div>
-                    {/* Connection info */}
-                    <div className="mt-2.5 flex items-center gap-1.5 text-[11px]">
-                      <span className="text-[#7C7392]">Google Business Profile</span>
-                      <svg viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5 text-[#2E9E5B]" aria-hidden>
-                        <path d="M3 8.5l3.5 3.5L13 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
-                      <span className="font-medium text-[#2E9E5B]">Connected</span>
-                    </div>
-                    <div className="mt-2.5" aria-live="polite">
+                    <div className="mt-2" aria-live="polite">
                       <span
                         className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${statusClass}`}
                         title={stage === "failed" && place.last_scrape_error ? place.last_scrape_error : undefined}
