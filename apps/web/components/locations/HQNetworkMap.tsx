@@ -120,6 +120,10 @@ export default function HQNetworkMap({
   locations: NetworkLocation[];
   labels: NetworkLabels;
 }) {
+  // Imported directly (no next/dynamic): SSR-safe via this guard, and no
+  // stale-chunk/cache-prone dynamic import for the map component.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   const [baseLayer, setBaseLayer] = useState<"satellite" | "streets">("satellite");
   const [scope, setScope] = useState<"near" | "all">("near");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -193,6 +197,20 @@ export default function HQNetworkMap({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [selected, closePanel]);
+
+  if (!mounted) {
+    return (
+      <section
+        aria-label={labels.title}
+        className="overflow-hidden rounded-[12px] border border-ink/[0.08] bg-white dark:border-fog/[0.08] dark:bg-[#1d1636]"
+      >
+        <div className="border-b border-ink/[0.06] px-4 py-3 dark:border-fog/[0.06]">
+          <h2 className="text-[14px] font-bold text-ink dark:text-fog">{labels.title}</h2>
+        </div>
+        <div className="h-[440px] animate-pulse bg-ink/[0.04] dark:bg-fog/[0.05]" />
+      </section>
+    );
+  }
 
   return (
     <section
@@ -294,7 +312,7 @@ export default function HQNetworkMap({
               zoom={10}
               scrollWheelZoom={false}
               className="h-[440px] w-full"
-              style={{ background: "#f1f2f5" }}
+              style={{ height: 440, width: "100%", background: "#f1f2f5" }}
             >
               {baseLayer === "satellite" ? (
                 <TileLayer

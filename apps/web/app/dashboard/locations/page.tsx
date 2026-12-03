@@ -18,11 +18,7 @@ import {
 } from "@/lib/hours-templates";
 import BulkEditSheet from "@/components/locations/BulkEditSheet";
 import CategoryPicker from "@/components/locations/CategoryPicker";
-import dynamic from "next/dynamic";
-
-const HQNetworkMap = dynamic(() => import("@/components/locations/HQNetworkMap"), {
-  ssr: false,
-});
+import HQNetworkMap from "@/components/locations/HQNetworkMap";
 import ServicesPanel from "@/app/dashboard/services/page";
 import { preferredLocationId } from "@/lib/location-selection";
 
