@@ -4339,6 +4339,7 @@ const ar: Dict = {
       oneStarRatings: "تقييمات نجمة واحدة (%)",
       comparePickerHelp: (n: number) => `اختر موقعك وما يصل إلى ${n} منافسين. يمكنك الاختيار من الأنشطة المحفوظة ومواقعك المتصلة.`,
       selected: "محدد",
+      useLastComparison: "استخدم المقارنة الأخيرة",
       saveOrConnectFirst: "احفظ نشاطًا تجاريًا أو اربط موقع Google أولاً.",
       noneYet: "لا يوجد بعد",
       upTo: (n: number) => `حتى ${n}`,

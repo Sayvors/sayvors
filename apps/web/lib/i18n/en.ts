@@ -4333,6 +4333,7 @@ const en = {
       oneStarRatings: "1-star reviews (%)",
       comparePickerHelp: (n: number) => `Choose your location and up to ${n} competitors. You can pick from saved businesses and your connected locations.`,
       selected: "selected",
+      useLastComparison: "Use last comparison",
       saveOrConnectFirst: "Save a business or connect a Google location first.",
       noneYet: "None yet",
       upTo: (n: number) => `Up to ${n}`,
