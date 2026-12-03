@@ -379,6 +379,20 @@ export default function LocationTopics({
                                     </span>
                                   ) : null}
                                 </div>
+                                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] tabular-nums text-[#6F6685]">
+                                  <span className="inline-flex items-center gap-1">
+                                    <span aria-hidden className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: COLORS.positive }} />
+                                    {b.sentimentPositive} {topic.positive}
+                                  </span>
+                                  <span className="inline-flex items-center gap-1">
+                                    <span aria-hidden className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: COLORS.neutral }} />
+                                    {b.sentimentNeutral} {topic.neutral}
+                                  </span>
+                                  <span className="inline-flex items-center gap-1">
+                                    <span aria-hidden className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: COLORS.negative }} />
+                                    {b.sentimentNegative} {topic.negative}
+                                  </span>
+                                </div>
                               </div>
                             );
                           })}
