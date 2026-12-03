@@ -106,8 +106,8 @@ services:
     # Same image as the api, no HTTP port: runs `python -m app.workers`
     # (AI replies, reviews auto-reply, post publisher, analytics consumer,
     # performance sync, outbox drainer). I/O-bound LLM
-    # + DB work; 512m gives headroom for the ONNX topic-sentiment model
-    # (~136MB) alongside other loops on the 2GB box with api@768m.
+    # + DB work; 1024m matches the production host and gives headroom for the
+    # ONNX topic-sentiment model (~136MB) alongside other worker loops.
     command: python -m app.workers
     environment:
       # Persist downloaded ML models across container recreates so the
@@ -124,7 +124,7 @@ services:
         condition: service_healthy
     volumes:
       - modelcache:/app/data/models
-    mem_limit: 512m
+    mem_limit: 1024m
     # The worker serves no HTTP, so /readyz is unavailable here. Same probe,
     # invoked in-process, so worker and api agree on what "ready" means.
     healthcheck:
