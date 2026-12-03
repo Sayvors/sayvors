@@ -410,7 +410,7 @@ export default function BenchmarkPage() {
                     ? "bg-[#FDE8EC] text-[#B3123A]"
                     : stage === "details" || stage === "sentiment"
                       ? "bg-[#EDE6F7] text-[#3D1D6E]"
-                      : "bg-[#F4F2F7] text-[#7C7392]";
+                      : "bg-white text-[#7C7392]";
               const statusDot = fetching
                 ? "bg-[#3D1D6E]"
                 : stage === "ready"
@@ -436,7 +436,7 @@ export default function BenchmarkPage() {
                 <div className="flex items-start gap-3">
                   {/* Google-sourced logo: photo when available, monogram otherwise. */}
                   <div className="relative shrink-0">
-                    <div className="flex h-[52px] w-[52px] items-center justify-center overflow-hidden rounded-[12px] border border-[var(--ui-line)] bg-[#F4F2F7]">
+                    <div className="flex h-[52px] w-[52px] items-center justify-center overflow-hidden rounded-[12px] border border-[var(--ui-line)] bg-white">
                       {place.thumbnail ? (
                         <img
                           src={place.thumbnail}
@@ -473,13 +473,13 @@ export default function BenchmarkPage() {
                     {place.address ? (
                       <p className="mt-0.5 truncate text-[11px] text-[#3B2D5E]" title={place.address}>{place.address}</p>
                     ) : null}
-                    <div className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                    <div className="mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                       <span className="font-mono text-[17px] font-bold leading-none text-[#3D1D6E]">
                         {place.rating != null ? place.rating.toFixed(1) : "—"}<span className="text-[11px]">★</span>
                       </span>
                       <span className="text-[10px] text-[#3B2D5E]">{reviewCount} {b.reviews}</span>
                     </div>
-                    <div className="mt-2" aria-live="polite">
+                    <div className="mt-3" aria-live="polite">
                       <span
                         className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold ${statusClass}`}
                         title={stage === "failed" && place.last_scrape_error ? place.last_scrape_error : undefined}
@@ -569,7 +569,7 @@ export default function BenchmarkPage() {
                     <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#E9E3F3]"><div className="h-full w-2/3 animate-pulse rounded-full bg-[#3D1D6E]" /></div>
                   </div>
                 ) : (
-                  <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-[var(--ui-line)] pt-3">
+                  <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-[var(--ui-line)] pt-4">
                     {benchReady ? (
                       <Link
                         href={`/dashboard/benchmark/compare?main=${encodeURIComponent(`saved:${place.place_id}`)}`}
