@@ -15,7 +15,7 @@ from ...core.deps import get_db
 from ..billing.entitlements import check_feature
 from ..redis.service import cache_get, cache_set
 from ..team.context import TenantContext, require_perm, tenant_id_of
-from . import ai, boq, compare, focused_keywords, limits, mapsearch, monthly_summaries, outscraper, places, service, theme_service, topics
+from . import ai, boq, compare, focused_keywords, limits, mapsearch, monthly_summaries, outscraper, place_cache, places, service, theme_service, topics
 from .summary import distribution as metric_distribution, north_star, pressure_scores
 
 router = APIRouter(prefix="/api/v1/benchmark", tags=["benchmark"])
@@ -604,6 +604,33 @@ async def refresh_place(
         raise HTTPException(status_code=404, detail="Saved place not found")
     config = await service.get_config(db)
     window = limits.review_window_days(config)
+
+    if bool(getattr(config, "shared_place_cache_enabled", True)):
+        # One fetch per place across all tenants. The guard collapses rapid
+        # repeat Syncs; the lock collapses simultaneous ones.
+        try:
+            await place_cache.ensure_details(
+                db,
+                place_id=saved.place_id,
+                maps_url=saved.maps_url,
+                config=config,
+                force=True,
+                wait=True,
+            )
+        except place_cache.PlaceRefreshBusy as exc:
+            raise HTTPException(status_code=503, detail=str(exc))
+        except (places.PlacesError, boq.BoqError, outscraper.OutscraperError) as exc:
+            saved.last_scrape_error = str(exc)[:500]
+            await db.commit()
+            await db.refresh(saved)
+            raise HTTPException(
+                status_code=getattr(exc, "status_code", 502), detail=str(exc)
+            )
+        await db.refresh(saved)
+        await focused_keywords.bump_version(tenant_id_of(ctx.user))
+        return service.serialize(saved)
+
+    # Shared cache disabled: keep the per-tenant fetch path.
     # Release the read transaction before the network call. A paged scrape must
     # never leave an idle Postgres connection open.
     await db.commit()
@@ -706,6 +733,12 @@ async def get_config(
         "refresh_hours": config.refresh_hours,
         "max_saved_places": config.max_saved_places,
         "source": config.source,
+        "shared_place_cache_enabled": bool(
+            getattr(config, "shared_place_cache_enabled", True)
+        ),
+        "manual_refresh_guard_seconds": int(
+            getattr(config, "manual_refresh_guard_seconds", 90)
+        ),
     }
 
 

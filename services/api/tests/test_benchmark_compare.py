@@ -637,7 +637,11 @@ async def test_scraper_scrapes_due_places_records_failures_and_prunes(db, monkey
     from app.modules.benchmark import places as places_module
     from app.modules.benchmark import scraper
     from app.modules.benchmark import service as bench_service
-    from app.modules.benchmark.models import BenchmarkPlace, BenchmarkSnapshot
+    from app.modules.benchmark.models import (
+        BenchmarkPlace,
+        BenchmarkPlaceCache,
+        BenchmarkSnapshot,
+    )
 
     await bench_service.update_config(
         db, refresh_hours=1, retention_days=7, place_cache_enabled=True
@@ -653,7 +657,13 @@ async def test_scraper_scrapes_due_places_records_failures_and_prunes(db, monkey
 
     now = datetime.now(timezone.utc)
     db.add_all([
-        # Scraped ten minutes ago: not due at a one-hour cadence.
+        # Scraped ten minutes ago: not due at a one-hour cadence. Freshness is
+        # the shared cache, which is what the worker consults.
+        BenchmarkPlaceCache(
+            place_id="scrape-fresh", source="google_places", window_days=90,
+            language="en", payload={"place_id": "scrape-fresh"},
+            fetched_at=now - timedelta(minutes=10),
+        ),
         BenchmarkSnapshot(
             place_id=fresh.id, tenant_id=TENANT, rating=4.0,
             review_count=10, fetched_at=now - timedelta(minutes=10),

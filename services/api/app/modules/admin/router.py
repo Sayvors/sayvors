@@ -341,6 +341,9 @@ class BenchmarkConfigIn(BaseModel):
     review_history_mode: Literal["recent", "full"] | None = None
     max_reviews_per_place: int | None = Field(default=None, ge=10, le=20000)
     full_history_batch: int | None = Field(default=None, ge=1, le=10)
+    # Shared provider cache: one fetch per place for every tenant that saved it.
+    shared_place_cache_enabled: bool | None = None
+    manual_refresh_guard_seconds: int | None = Field(default=None, ge=15, le=3600)
 
 
 class PlatformConfigIn(BaseModel):

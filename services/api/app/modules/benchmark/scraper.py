@@ -24,12 +24,12 @@ import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...database import async_session
-from . import boq, limits, outscraper, places, provider, service
-from .models import BenchmarkPlace, BenchmarkSnapshot
+from . import boq, outscraper, place_cache, places, service
+from .models import BenchmarkPlace, BenchmarkPlaceCache, BenchmarkSnapshot
 
 logger = logging.getLogger(__name__)
 
@@ -40,7 +40,6 @@ TICK_SECONDS = 300
 BATCH_LIMIT = 10
 # Politeness gap between provider calls; keeps a pass from bursting.
 CALL_PACING_SECONDS = 0.25
-MAX_ERROR_LEN = 300
 TICKS_PER_HOUR = 3600 // TICK_SECONDS
 
 def _resolve_provider(config: Any) -> Any:
@@ -72,73 +71,46 @@ class ScrapeAborted(RuntimeError):
     """
 
 
-async def _record_error(db: AsyncSession, place_pk: str, message: str) -> None:
-    row = await db.get(BenchmarkPlace, place_pk)
-    if row is not None:
-        row.last_scrape_error = message[:MAX_ERROR_LEN]
-        await db.commit()
-
-
-async def _store(
+async def _due_places(
     db: AsyncSession,
-    place_pk: str,
-    tenant_id: str,
-    details: dict[str, Any],
-    now: datetime,
+    cutoff: datetime,
+    limit: int,
     *,
-    review_days: int | None = None,
-    reviews_limit: int | None = None,
-) -> None:
-    """Update the bench row and append one history point, atomically."""
-    row = await db.get(BenchmarkPlace, place_pk)
-    if row is None:  # removed while the pass was running
-        return
-    reviews = details.get("reviews") or []
-    coverage_capped = bool(reviews_limit and len(reviews) >= int(reviews_limit))
-    await service.store_place_details(
-        db,
-        row,
-        details,
-        now=now,
-        append_snapshot=True,
-        source_window_days=review_days,
-        coverage_capped=coverage_capped,
-    )
+    source: str,
+    window_days: int,
+    language: str,
+) -> list[tuple[str, str | None]]:
+    """Distinct Google places whose shared cache is missing or stale.
 
-
-async def _due_rows(
-    db: AsyncSession, cutoff: datetime, limit: int
-) -> list[tuple[str, str, str, str | None, str | None]]:
-    """Rows whose newest snapshot is missing or older than `cutoff`.
-
-    Returns `(place_pk, place_id, tenant_id, last_at, maps_url)`; `maps_url` is
-    the canonical Maps URL captured at save time and carries the feature id the
-    free endpoints key on.
+    Grouping by ``place_id`` is the cost contract: the same competitor saved by
+    several tenants is one provider call, not one per tenant. Freshness comes
+    from the shared cache, not one tenant's snapshot, so a place another tenant
+    just fetched is not selected again. ``maps_url`` is identical across a
+    place's rows by construction; the aggregate picks a representative.
     """
-    newest = (
-        select(
-            BenchmarkSnapshot.place_id.label("place_id"),
-            func.max(BenchmarkSnapshot.fetched_at).label("last_at"),
-        )
-        .group_by(BenchmarkSnapshot.place_id)
-        .subquery()
-    )
+    last_at = func.max(BenchmarkPlaceCache.fetched_at)
     rows = (
         await db.execute(
             select(
-                BenchmarkPlace.id,
-                BenchmarkPlace.place_id,
-                BenchmarkPlace.tenant_id,
-                newest.c.last_at,
-                BenchmarkPlace.maps_url,
+                BenchmarkPlace.place_id.label("google_place_id"),
+                func.max(BenchmarkPlace.maps_url).label("maps_url"),
             )
-            .outerjoin(newest, newest.c.place_id == BenchmarkPlace.id)
-            .where(or_(newest.c.last_at.is_(None), newest.c.last_at <= cutoff))
-            .order_by(newest.c.last_at.asc().nullsfirst())
+            .outerjoin(
+                BenchmarkPlaceCache,
+                and_(
+                    BenchmarkPlaceCache.place_id == BenchmarkPlace.place_id,
+                    BenchmarkPlaceCache.source == source,
+                    BenchmarkPlaceCache.window_days == window_days,
+                    BenchmarkPlaceCache.language == language,
+                ),
+            )
+            .group_by(BenchmarkPlace.place_id)
+            .having(or_(last_at.is_(None), last_at <= cutoff))
+            .order_by(last_at.asc().nullsfirst())
             .limit(limit)
         )
     ).all()
-    return [(row[0], row[1], row[2], row[3], row[4]) for row in rows]
+    return [(row[0], row[1]) for row in rows]
 
 
 async def _prune(db: AsyncSession, now: datetime, retention_days: int) -> int:
@@ -166,83 +138,72 @@ async def refresh_due_places(
             return {"scraped": 0, "failed": 0, "pruned": 0, "reason": "scraping disabled"}
 
         source = str(getattr(config, "source", "") or "").strip()
-        reviews_limit = limits.reviews_per_place_limit(config, source)
-        # One window and one admin-owned cap for every source: the retired
-        # full-history mode cannot widen either one.
-        review_days = limits.review_window_days(config)
         # Official Places supplies facts; BOQ supplies deep reviews and is the
         # complete fallback. A row without a canonical Maps feature id can only
         # be refreshed when a non-BOQ primary can answer on its own.
         boq_only = source in {"boq", "gosom"} or (
             source == "google_places" and not places.configured()
         )
+        cache_source, cache_window, cache_language = place_cache.variant(config)
         cutoff = moment - timedelta(hours=max(1, config.refresh_hours))
-        due = await _due_rows(db, cutoff, limit)
+        due = await _due_places(
+            db,
+            cutoff,
+            limit,
+            source=cache_source,
+            window_days=cache_window,
+            language=cache_language,
+        )
         skipped = 0
         if boq_only:
-            refreshable = [row for row in due if boq.feature_id(row[4])]
+            refreshable = [row for row in due if boq.feature_id(row[1])]
             skipped = len(due) - len(refreshable)
             due = refreshable
             if skipped:
-                logger.debug("Skipped %d benchmark rows without a Maps feature id", skipped)
-        scraped = failed = 0
+                logger.debug("Skipped %d benchmark places without a Maps feature id", skipped)
+        scraped = failed = cached = 0
 
-        # One provider call per distinct Google place id: the same competitor is
-        # often saved by several tenants, and each save still needs its own
-        # snapshot row. The group's maps_url is identical by construction.
-        grouped: dict[str, list[tuple[str, str]]] = {}
-        group_maps_url: dict[str, str | None] = {}
-        for place_pk, google_place_id, tenant_id, _last, maps_url in due:
-            grouped.setdefault(google_place_id, []).append((place_pk, tenant_id))
-            group_maps_url.setdefault(google_place_id, maps_url)
-
-        cutoff_ts = int((moment - timedelta(days=review_days)).timestamp())
-        for google_place_id, targets in grouped.items():
-            maps_url = group_maps_url.get(google_place_id)
+        for google_place_id, maps_url in due:
             try:
-                details = await provider.get_details(
-                    source,
-                    google_place_id,
-                    reviews_limit=reviews_limit,
+                # A shared payload fetched within refresh_hours is reused; an
+                # unchanged one still fans out so newly saved rows hydrate.
+                _details, state = await place_cache.ensure_details(
+                    db,
+                    place_id=google_place_id,
                     maps_url=maps_url,
-                    cutoff=cutoff_ts,
-                    review_days=review_days,
+                    config=config,
+                    now=moment,
+                    force=False,
+                    wait=False,
                 )
             except (places.PlacesError, boq.BoqError, outscraper.OutscraperError) as exc:
                 if getattr(exc, "status_code", None) == 503:
                     # No API key / not configured: every remaining call fails the same way.
                     logger.error("Benchmark scrape aborted: %s", exc)
                     raise ScrapeAborted(str(exc)) from exc
-                failed += len(targets)
+                failed += 1
                 logger.warning("Benchmark scrape failed for %s: %s", google_place_id, exc)
-                for place_pk, _tenant in targets:
-                    await _record_error(db, place_pk, str(exc))
+                await place_cache.mark_place_error(db, google_place_id, str(exc))
                 continue
             except Exception:
-                failed += len(targets)
+                failed += 1
                 logger.exception("Benchmark scrape crashed for %s", google_place_id)
-                for place_pk, _tenant in targets:
-                    await _record_error(db, place_pk, "Scrape failed with an unexpected error.")
+                await place_cache.mark_place_error(
+                    db, google_place_id, "Scrape failed with an unexpected error."
+                )
                 continue
 
-            for place_pk, tenant_id in targets:
-                try:
-                    await _store(
-                        db, place_pk, tenant_id, details, moment,
-                        review_days=review_days, reviews_limit=reviews_limit,
-                    )
-                    scraped += 1
-                except Exception:
-                    failed += 1
-                    await db.rollback()
-                    logger.exception("Benchmark snapshot write failed for %s", place_pk)
-                    await _record_error(db, place_pk, "Could not store this snapshot.")
-
-            await asyncio.sleep(CALL_PACING_SECONDS)
+            if state == "fetched":
+                scraped += 1
+                # Politeness gap only between real provider calls.
+                await asyncio.sleep(CALL_PACING_SECONDS)
+            else:
+                cached += 1
 
         pruned = await _prune(db, moment, config.retention_days)
         return {
             "scraped": scraped,
+            "cached": cached,
             "failed": failed,
             "pruned": pruned,
             "due": len(due) + skipped,

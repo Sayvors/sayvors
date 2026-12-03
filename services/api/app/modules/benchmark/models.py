@@ -36,6 +36,12 @@ class BenchmarkConfig(Base):
     review_history_mode: Mapped[str] = mapped_column(String(16), default="recent")
     max_reviews_per_place: Mapped[int] = mapped_column(Integer, default=250)
     full_history_batch: Mapped[int] = mapped_column(Integer, default=1)
+    # One provider fetch per distinct place, shared by every tenant that saved
+    # it. Kill switch: when false each tenant fetches its own copy (old path).
+    shared_place_cache_enabled: Mapped[bool] = mapped_column(default=True)
+    # A manual Sync / Live read may reuse a place fetched this recently instead
+    # of paying for a second call. Collapses bursts across tenants.
+    manual_refresh_guard_seconds: Mapped[int] = mapped_column(Integer, default=90)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
@@ -227,6 +233,48 @@ class FocusedKeyword(Base):
     keyword: Mapped[str] = mapped_column(String(120))
     # Folded form (case + Arabic variants) used for dedupe and topic matching.
     keyword_key: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+
+class BenchmarkPlaceCache(Base):
+    """Cross-tenant freshness store for one Google place variant.
+
+    Public provider data is identical for every tenant, so it is fetched and
+    stored once per ``(place_id, source, window_days, language)`` variant and
+    fanned out to the tenant rows. Tenant-private fields (label, notes, flags)
+    never live here. The cache is the durable answer to "did someone already
+    fetch this place recently?", including across worker replicas.
+    """
+
+    __tablename__ = "benchmark_place_cache"
+    __table_args__ = (
+        UniqueConstraint(
+            "place_id", "source", "window_days", "language",
+            name="uq_bench_place_cache_variant",
+        ),
+        Index("ix_bench_place_cache_fetched", "fetched_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    place_id: Mapped[str] = mapped_column(String(255), index=True)
+    source: Mapped[str] = mapped_column(String(20), default="google_places")
+    window_days: Mapped[int] = mapped_column(Integer, default=90)
+    language: Mapped[str] = mapped_column(String(8), default="en")
+    payload: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # SHA-256 of the canonical payload; an unchanged payload skips fan-out and
+    # snapshot writes on the next refresh.
+    payload_hash: Mapped[str | None] = mapped_column(CHAR(64), nullable=True)
+    fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    fetch_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )
