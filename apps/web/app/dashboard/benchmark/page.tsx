@@ -37,6 +37,7 @@ export default function BenchmarkPage() {
   const [savingIds, setSavingIds] = useState<string[]>([]);
   const [menuId, setMenuId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [showAllSaved, setShowAllSaved] = useState(false);
 
   const savedQuery = useQuery({
     queryKey: ["benchmark", "saved"],
@@ -53,6 +54,9 @@ export default function BenchmarkPage() {
   const pendingCount = saved.length - benchReadyCount;
   const failedCount = saved.filter((place) => savedPlaceStage(place) === "failed").length;
   const workingCount = Math.max(0, pendingCount - failedCount);
+  const SAVED_PREVIEW = 6;
+  const visibleSaved = showAllSaved ? saved : saved.slice(0, SAVED_PREVIEW);
+  const hasMoreSaved = saved.length > SAVED_PREVIEW;
 
   // Search is explicit (button/Enter), never search-as-you-type. The ref guards
   // against a second submit while one is in flight — the disabled button covers
@@ -181,24 +185,21 @@ export default function BenchmarkPage() {
 
   return (
     <div className="team-ui h-full overflow-y-auto p-4 sm:p-6">
-      {/* 1 — Hero: centred title, subtitle and a single search box */}
-      <section className="relative mb-6 flex min-h-[42vh] flex-col items-center justify-center overflow-hidden rounded-[8px] border border-[var(--ui-line)] bg-[#F1F2F5] px-5 py-12 text-center">
-        {/* Solid decorative marks only — no gradients, no blur, no glass. */}
-        <span aria-hidden className="pointer-events-none absolute left-[8%] top-[14%] h-2.5 w-2.5 rounded-full bg-[#FF4F6E]" />
-        <span aria-hidden className="pointer-events-none absolute right-[12%] top-[22%] h-3 w-3 rounded-full bg-[#3D1D6E]" />
-        <span aria-hidden className="pointer-events-none absolute bottom-[16%] left-[16%] h-2 w-2 rounded-full bg-[#B0338A]" />
-        <span aria-hidden className="pointer-events-none absolute bottom-[18%] right-[8%] h-2.5 w-2.5 rounded-full bg-[#FF6E85]" />
-        <span aria-hidden className="pointer-events-none absolute right-[24%] top-[12%] h-1.5 w-1.5 rotate-45 bg-[#FF4F6E]" />
+      {/* 1 — Hero: compact search-first entry point */}
+      <section className="relative mb-5 overflow-hidden rounded-[8px] border border-[var(--ui-line)] bg-[#F1F2F5] px-4 py-6 sm:px-6 sm:py-7">
+        <span aria-hidden className="pointer-events-none absolute right-[10%] top-4 h-2.5 w-2.5 rounded-full bg-[#FF4F6E]" />
+        <span aria-hidden className="pointer-events-none absolute right-[18%] top-10 h-1.5 w-1.5 rounded-full bg-[#3D1D6E]" />
 
-        <h1 className="relative flex items-center justify-center gap-3 text-[26px] font-bold text-[#14101F] sm:text-[32px]">
-          {b.title}
-          <span aria-hidden className="inline-block h-3 w-3 rounded-full bg-[#FF4F6E]" />
-        </h1>
-        <p className="relative mt-2 max-w-lg text-[12px] leading-relaxed text-[#3B2D5E] sm:text-[13px]">
-          {b.subtitle}
-        </p>
+        <div className="relative mx-auto max-w-3xl">
+          <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-tight text-[#14101F] sm:text-[30px]">
+            {b.title}
+            <span aria-hidden className="inline-block h-2.5 w-2.5 rounded-full bg-[#FF4F6E]" />
+          </h1>
+          <p className="mt-1.5 max-w-2xl text-[12px] leading-relaxed text-[#3B2D5E] sm:text-[13px]">
+            {b.subtitle}
+          </p>
 
-        <div className="relative mt-7 w-full max-w-xl">
+          <div className="mt-4 w-full max-w-2xl">
           <div className="flex items-center gap-3 rounded-[8px] border border-[var(--ui-line)] bg-white px-4 py-3 shadow-[0_1px_2px_rgba(20,16,31,0.06)]">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4 shrink-0 text-[#3B2D5E]" aria-hidden>
               <circle cx="11" cy="11" r="7" />
@@ -305,6 +306,7 @@ export default function BenchmarkPage() {
           ) : null}
           <p className="mt-2 text-[10px] text-[#3B2D5E]">{b.dataFromGoogleMaps}</p>
         </div>
+        </div>
       </section>
 
       {/* 2 — Heatmap: a grid of colour-coded cards; click for a snapshot modal */}
@@ -377,8 +379,9 @@ export default function BenchmarkPage() {
             {b.nothingSaved}
           </p>
         ) : (
+          <>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {saved.map((place) => {
+            {visibleSaved.map((place) => {
               const detailsReady = isSavedPlaceReady(place);
               const benchReady = isSavedPlaceBenchmarkReady(place);
               const fetching = busyId === place.place_id;
@@ -429,7 +432,7 @@ export default function BenchmarkPage() {
                 ? new Date(place.updated_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
                 : null;
               return (
-              <article key={place.id} className="relative flex h-full flex-col rounded-[8px] border border-[var(--ui-line)] bg-white p-4 shadow-[0_2px_6px_rgba(20,16,31,0.05)]">
+              <article key={place.id} className="relative flex h-full flex-col rounded-[8px] border border-[var(--ui-line)] bg-white p-3.5 shadow-[0_1px_2px_rgba(20,16,31,0.04)]">
                 <div className="flex items-start gap-3">
                   {/* Google-sourced logo: photo when available, monogram otherwise. */}
                   <div className="relative shrink-0">
@@ -484,7 +487,7 @@ export default function BenchmarkPage() {
                         <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${statusDot} ${isWorking ? "animate-pulse" : ""}`} />
                         {statusLabel}
                       </span>
-                      {stage !== "failed" && stage !== "unknown" ? (
+                      {stage === "details" || stage === "sentiment" ? (
                         <div className="mt-1.5 flex items-center gap-2">
                           <div className="flex flex-1 gap-1" aria-hidden>
                             {stageSegments.map((segment, index) => (
@@ -505,11 +508,7 @@ export default function BenchmarkPage() {
                           </span>
                         </div>
                       ) : null}
-                      {updatedAt ? (
-                        <p className="mt-1 text-[9px] text-[#7C7392]">
-                          {b.lastUpdated.replace("{time}", updatedAt)}
-                        </p>
-                      ) : null}
+
                     </div>
                   </div>
                   <div className="relative shrink-0">
@@ -581,16 +580,6 @@ export default function BenchmarkPage() {
                     ) : (
                       <button type="button" disabled className="rounded-[8px] bg-[#3D1D6E]/40 px-3 py-1.5 text-[11px] font-bold text-white">{b.open}</button>
                     )}
-                    {!place.in_heatmap ? (
-                      <button
-                        type="button"
-                        onClick={() => void toggleHeatmap(place)}
-                        disabled={fetching}
-                        className={`rounded-[8px] border border-[#3D1D6E]/25 bg-white px-3 py-1.5 text-[11px] font-bold text-[#3D1D6E] transition hover:bg-[#F4F2F7] active:translate-y-[2px] active:scale-[0.98] ${FOCUS}`}
-                      >
-                        {b.addToHeatmap}
-                      </button>
-                    ) : null}
                     <button
                       type="button"
                       onClick={() => void refresh(place)}
@@ -605,6 +594,19 @@ export default function BenchmarkPage() {
               );
             })}
           </div>
+          {hasMoreSaved ? (
+            <div className="mt-3 flex justify-center">
+              <button
+                type="button"
+                onClick={() => setShowAllSaved((v) => !v)}
+                aria-expanded={showAllSaved}
+                className={`inline-flex min-h-11 items-center rounded-[8px] border border-[#3D1D6E]/25 bg-white px-4 text-[11px] font-bold text-[#3D1D6E] hover:bg-[#F4F2F7] ${FOCUS}`}
+              >
+                {showAllSaved ? b.showLess : b.showMore}
+              </button>
+            </div>
+          ) : null}
+          </>
         )}
       </section>
 

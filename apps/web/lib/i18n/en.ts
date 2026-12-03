@@ -3907,6 +3907,8 @@ const en = {
     heatmapHint: "Colour is rating · click a business to compare",
     loadingHeatmap: "Loading heatmap…",
     savedBusinesses: "Saved businesses ({n})",
+    showMore: "Show more",
+    showLess: "Show less",
     loading: "Loading…",
     loadFailed: "Could not load your benchmark.",
     actionFailed: "That benchmark action didn't complete. Please try again.",

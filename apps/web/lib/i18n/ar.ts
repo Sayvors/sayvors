@@ -3913,6 +3913,8 @@ const ar: Dict = {
     heatmapHint: "اللون هو التقييم · انقر على نشاط تجاري للمقارنة",
     loadingHeatmap: "جارٍ تحميل الخريطة الحرارية…",
     savedBusinesses: "الأنشطة المحفوظة ({n})",
+    showMore: "عرض المزيد",
+    showLess: "عرض أقل",
     loading: "جارٍ التحميل…",
     loadFailed: "تعذّر تحميل بيانات المقارنة.",
     actionFailed: "لم يكتمل إجراء المقارنة. حاول مرة أخرى.",
