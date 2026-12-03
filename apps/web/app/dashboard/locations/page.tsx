@@ -2061,6 +2061,15 @@ const bulk: BulkScope | null = isBulk
                 unverified: copy.unverified,
                 satellite: copy.networkSatellite,
                 streets: copy.networkStreets,
+                avgRating: copy.networkAvgRating,
+                totalReviews: copy.networkTotalReviews,
+                reviewsWord: copy.networkReviewsWord,
+                verifiedCount: copy.networkVerifiedCount,
+                openLocation: copy.networkOpenLocation,
+                zoomTo: copy.networkZoomTo,
+                allLocations: copy.networkAllLocations,
+                connect: copy.networkConnect,
+                noRating: copy.networkNoRating,
               }}
             />
           </div>

@@ -1,14 +1,18 @@
 "use client";
 
-/* Key-free HQ network map. OpenStreetMap tiles need no API key, unlike the
- * Google Maps component this replaces. Sayvors HQ is the root; every connected
- * Google location is linked back to it with a solid arc. */
+/* Key-free HQ network map. OpenStreetMap/Esri tiles need no API key. Sayvors
+ * HQ is the root; every connected Google location is linked back to it with a
+ * soft arc. The view is an executive atlas: satellite first, quiet chrome,
+ * health at a glance, and a detail panel that can open a branch. */
 
-import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import { MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from "react-leaflet";
 import { HQ, arcPath, initials, positionFor, type Point } from "@/lib/location-network";
 import "leaflet/dist/leaflet.css";
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
 
 export interface NetworkLocation {
   id: string;
@@ -32,7 +36,19 @@ export interface NetworkLabels {
   unverified: string;
   satellite: string;
   streets: string;
+  avgRating: string;
+  totalReviews: string;
+  reviewsWord: string;
+  verifiedCount: string;
+  openLocation: string;
+  zoomTo: string;
+  allLocations: string;
+  connect: string;
+  noRating: string;
 }
+
+const FOCUS =
+  "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet";
 
 function escapeHtml(value: string): string {
   return value
@@ -40,6 +56,14 @@ function escapeHtml(value: string): string {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+/** One calm rating band per pin. No gradients, no extra hues. */
+function ratingRim(rating: number | null | undefined): string {
+  if (rating == null) return "#9C94AE";
+  if (rating >= 4.5) return "#10A96B";
+  if (rating >= 3.5) return "#F2B95E";
+  return "#C0392B";
 }
 
 function hqIcon(label: string) {
@@ -51,13 +75,20 @@ function hqIcon(label: string) {
   });
 }
 
-function branchIcon(name: string) {
+function branchIcon(name: string, rating: number | null | undefined, verified: boolean) {
+  const rim = ratingRim(rating);
+  const badge = verified
+    ? '<span style="position:absolute;right:-3px;bottom:-3px;width:13px;height:13px;border-radius:999px;background:#2E9E5B;border:2px solid #fff"></span>'
+    : "";
   return L.divIcon({
     className: "sayvors-branch-pin",
-    html: `<div title="${escapeHtml(name)}" style="display:flex;align-items:center;justify-content:center;width:34px;height:34px;background:#fff;color:#3D1D6E;border:2px solid #3D1D6E;border-radius:10px;font:800 11px/1 system-ui;box-shadow:0 4px 12px rgba(61,29,110,.25)">${escapeHtml(initials(name))}</div>`,
-    iconSize: [34, 34],
-    iconAnchor: [17, 17],
-    popupAnchor: [0, -16],
+    html: `<div style="position:relative;width:38px;height:38px">
+      <div title="${escapeHtml(name)}" style="display:flex;align-items:center;justify-content:center;width:38px;height:38px;background:#fff;color:#14101F;border:3px solid ${rim};border-radius:11px;font:800 11px/1 system-ui;box-shadow:0 5px 14px rgba(20,16,31,.22)">${escapeHtml(initials(name))}</div>
+      ${badge}
+    </div>`,
+    iconSize: [38, 38],
+    iconAnchor: [19, 19],
+    popupAnchor: [0, -18],
   });
 }
 
@@ -71,42 +102,121 @@ function FitNetwork({ points }: { points: Point[] }) {
   return null;
 }
 
-export default function HQNetworkMap({ locations, labels }: { locations: NetworkLocation[]; labels: NetworkLabels }) {
+function MapBridge({ onReady }: { onReady: (map: any) => void }) {
+  const map = useMap();
+  useEffect(() => {
+    onReady(map);
+  }, [map, onReady]);
+  return null;
+}
+
+export default function HQNetworkMap({
+  locations,
+  labels,
+}: {
+  locations: NetworkLocation[];
+  labels: NetworkLabels;
+}) {
   const [baseLayer, setBaseLayer] = useState<"satellite" | "streets">("satellite");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const mapRef = useRef<any>(null);
+
   const nodes = useMemo(
-    () => locations.map((loc, index) => ({
-      loc,
-      ...positionFor(loc, index),
-      icon: branchIcon(loc.name),
-    })),
+    () =>
+      locations.map((loc, index) => ({
+        loc,
+        ...positionFor(loc, index),
+        icon: branchIcon(loc.name, loc.rating, Boolean(loc.is_verified)),
+      })),
     [locations]
   );
   const hqMarkerIcon = useMemo(() => hqIcon(labels.hq), [labels.hq]);
-  const boundsPoints = useMemo(
-    () => [HQ, ...nodes.map((node) => node.point)],
-    [nodes]
-  );
+  const boundsPoints = useMemo(() => [HQ, ...nodes.map((node) => node.point)], [nodes]);
+  const selected = nodes.find((node) => node.loc.id === selectedId) ?? null;
+
+  const stats = useMemo(() => {
+    const rated = nodes.filter((node) => typeof node.loc.rating === "number");
+    const avg = rated.length
+      ? rated.reduce((sum, node) => sum + Number(node.loc.rating), 0) / rated.length
+      : null;
+    return {
+      avg: avg == null ? labels.noRating : labels.avgRating.replace("{value}", avg.toFixed(1)),
+      reviews: labels.totalReviews.replace(
+        "{count}",
+        nodes.reduce((sum, node) => sum + (node.loc.reviews ?? 0), 0).toLocaleString(),
+      ),
+      verified: labels.verifiedCount.replace(
+        "{count}",
+        String(nodes.filter((node) => node.loc.is_verified).length),
+      ),
+    };
+  }, [nodes, labels.avgRating, labels.totalReviews, labels.verifiedCount, labels.noRating]);
+
+  const closePanel = useCallback(() => setSelectedId(null), []);
+  const handleMapReady = useCallback((map: any) => {
+    mapRef.current = map;
+  }, []);
+  const zoomTo = useCallback((point: Point) => {
+    const map = mapRef.current;
+    if (!map) return;
+    map.flyTo([point.lat, point.lng], Math.max(map.getZoom(), 14), { duration: 0.8 });
+  }, []);
+
+  useEffect(() => {
+    if (!selected) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closePanel();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selected, closePanel]);
 
   return (
-    <section aria-label={labels.title} className="overflow-hidden rounded-[8px] border border-ink/[0.08] bg-white dark:border-fog/[0.08] dark:bg-[#1d1636]">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink/[0.06] px-4 py-3 dark:border-fog/[0.06]">
-        <div>
-          <h2 className="text-[13px] font-bold text-ink dark:text-fog">{labels.title}</h2>
+    <section
+      aria-label={labels.title}
+      className="overflow-hidden rounded-[12px] border border-ink/[0.08] bg-white dark:border-fog/[0.08] dark:bg-[#1d1636]"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-ink/[0.06] px-4 py-3 dark:border-fog/[0.06]">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-baseline gap-2">
+            <h2 className="text-[14px] font-bold text-ink dark:text-fog">{labels.title}</h2>
+            <span className="rounded-full bg-ink/[0.05] px-2 py-0.5 text-[10px] font-bold tabular-nums text-ink/50 dark:bg-fog/[0.08] dark:text-fog/60">
+              {nodes.length}
+            </span>
+          </div>
           <p className="mt-0.5 text-[11px] text-ink/50 dark:text-fog/50">
             {nodes.length > 0
               ? labels.subtitle.replace("{count}", String(nodes.length))
               : labels.empty}
           </p>
+          {nodes.length > 0 ? (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center rounded-[8px] bg-ink/[0.04] px-2.5 py-1 text-[10px] font-bold tabular-nums text-ink/70 dark:bg-fog/[0.07] dark:text-fog/70">
+                {stats.avg}
+              </span>
+              <span className="inline-flex items-center rounded-[8px] bg-ink/[0.04] px-2.5 py-1 text-[10px] font-bold tabular-nums text-ink/70 dark:bg-fog/[0.07] dark:text-fog/70">
+                {stats.reviews}
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-[8px] bg-ink/[0.04] px-2.5 py-1 text-[10px] font-bold tabular-nums text-ink/70 dark:bg-fog/[0.07] dark:text-fog/70">
+                <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[#2E9E5B]" />
+                {stats.verified}
+              </span>
+            </div>
+          ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-3 text-[10px] font-semibold text-ink/55 dark:text-fog/55">
-          <div className="flex overflow-hidden rounded-[6px] border border-ink/[0.12] dark:border-fog/[0.12]" role="group" aria-label="Map style">
+          <div
+            className="flex overflow-hidden rounded-[6px] border border-ink/[0.12] dark:border-fog/[0.12]"
+            role="group"
+            aria-label="Map style"
+          >
             {(["satellite", "streets"] as const).map((style) => (
               <button
                 key={style}
                 type="button"
                 aria-pressed={baseLayer === style}
                 onClick={() => setBaseLayer(style)}
-                className={`px-2 py-1 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-deep-violet ${
+                className={`px-2 py-1 transition ${FOCUS} ${
                   baseLayer === style
                     ? "bg-deep-violet text-white"
                     : "bg-white text-ink/60 hover:bg-ink/[0.04] dark:bg-[#1d1636] dark:text-fog/60"
@@ -119,110 +229,175 @@ export default function HQNetworkMap({ locations, labels }: { locations: Network
           <span className="flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-[#B0338A]" /> {labels.hq}
           </span>
-          <span className="flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full border border-deep-violet bg-white" /> {labels.verified}
-          </span>
         </div>
       </div>
 
       {nodes.length === 0 ? (
-        <p className="p-6 text-center text-[12px] text-ink/45 dark:text-fog/45">{labels.empty}</p>
+        <div className="flex flex-col items-center gap-2 p-8 text-center">
+          <p className="text-[12px] text-ink/45 dark:text-fog/45">{labels.empty}</p>
+          <Link
+            href="/dashboard/locations/new"
+            className={`inline-flex h-9 items-center rounded-[8px] bg-deep-violet px-4 text-[11px] font-bold text-white ${FOCUS}`}
+          >
+            {labels.connect}
+          </Link>
+        </div>
       ) : (
         <>
-          <MapContainer
-            center={[HQ.lat, HQ.lng]}
-            zoom={10}
-            scrollWheelZoom={false}
-            className="h-[420px] w-full"
-            style={{ background: "#f1f2f5" }}
-          >
-            {baseLayer === "satellite" ? (
-              <TileLayer
-                key="satellite"
-                attribution='Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community'
-                url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-              />
-            ) : (
-              <TileLayer
-                key="streets"
-                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-              />
-            )}
-            {nodes.map((node, index) => (
-              <Polyline
-                key={`arc-${node.loc.id}`}
-                positions={arcPath(HQ, node.point, index).map((p) => [p.lat, p.lng])}
-                pathOptions={{ color: "#3D1D6E", weight: 2, opacity: 0.45 }}
-              />
-            ))}
-            <Marker position={[HQ.lat, HQ.lng]} icon={hqMarkerIcon} zIndexOffset={1000}>
-              <Popup>
-                <strong>{labels.hq}</strong>
-                <br />
-                {labels.hqDetail}
-              </Popup>
-            </Marker>
-            {nodes.map((node) => (
-              <Marker
-                key={node.loc.id}
-                position={[node.point.lat, node.point.lng]}
-                icon={node.icon}
-              >
+          <div className="relative">
+            <MapContainer
+              center={[HQ.lat, HQ.lng]}
+              zoom={10}
+              scrollWheelZoom={false}
+              className="h-[440px] w-full"
+              style={{ background: "#f1f2f5" }}
+            >
+              {baseLayer === "satellite" ? (
+                <TileLayer
+                  key="satellite"
+                  attribution='Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community'
+                  url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+                />
+              ) : (
+                <TileLayer
+                  key="streets"
+                  attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                  url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                />
+              )}
+              {nodes.map((node, index) => (
+                <Polyline
+                  key={`arc-${node.loc.id}`}
+                  positions={arcPath(HQ, node.point, index).map((p) => [p.lat, p.lng])}
+                  pathOptions={{ color: "#3D1D6E", weight: 2, opacity: 0.4 }}
+                />
+              ))}
+              <Marker position={[HQ.lat, HQ.lng]} icon={hqMarkerIcon} zIndexOffset={1000}>
                 <Popup>
-                  <div style={{ maxWidth: 240, font: "12px/1.45 system-ui", color: "#14101F" }}>
-                    <strong>{escapeHtml(node.loc.name)}</strong>
-                    <br />
-                    <span style={{ color: "#6b6478" }}>{escapeHtml(node.loc.address)}</span>
-                    <br />
-                    <span style={{ display: "inline-block", marginTop: 6, padding: "2px 6px", borderRadius: 4, background: "#F4F2F7", fontWeight: 700 }}>
-                      {node.loc.rating != null ? `${node.loc.rating.toFixed(1)}★` : "—"}
-                    </span>
-                    <span style={{ marginLeft: 6, color: "#6b6478" }}>
-                      {node.loc.reviews ?? 0} reviews
-                    </span>
-                    <br />
-                    <span style={{ display: "inline-block", marginTop: 6, padding: "2px 6px", borderRadius: 4, background: node.loc.is_verified ? "#ECFDF3" : "#FFF7E6", color: node.loc.is_verified ? "#116631" : "#8A5A00", fontWeight: 700 }}>
-                      {node.loc.is_verified ? labels.verified : labels.unverified}
-                    </span>
-                    {node.approximate && (
-                      <div style={{ marginTop: 6, color: "#9a8fae", fontSize: 10 }}>
-                        {labels.approximate}
-                      </div>
-                    )}
-                  </div>
+                  <strong>{labels.hq}</strong>
+                  <br />
+                  {labels.hqDetail}
                 </Popup>
               </Marker>
-            ))}
-            <FitNetwork points={boundsPoints} />
-          </MapContainer>
-        </>
-      )}
+              {nodes.map((node) => (
+                <Marker
+                  key={node.loc.id}
+                  position={[node.point.lat, node.point.lng]}
+                  icon={node.icon}
+                  eventHandlers={{ click: () => setSelectedId(node.loc.id) }}
+                />
+              ))}
+              <FitNetwork points={boundsPoints} />
+              <MapBridge onReady={handleMapReady} />
+            </MapContainer>
 
-      {/* The same hierarchy as a plain list, so the structure is readable
-          without relying on colour or map interaction. */}
-      {nodes.length > 0 && (
-        <div className="border-t border-ink/[0.06] px-4 py-3 dark:border-fog/[0.06]">
-          <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/40 dark:text-fog/40">
-            {labels.hqDetail}
-          </p>
-          <ul className="mt-2 space-y-1.5 border-l-2 border-deep-violet/30 pl-4">
-            {nodes.map((node) => (
-              <li key={node.loc.id} className="flex flex-wrap items-center gap-2 text-[12px]">
-                <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-deep-violet" />
-                <span className="font-semibold text-ink dark:text-fog">{node.loc.name}</span>
-                <span className="text-ink/45 dark:text-fog/45">{node.loc.address}</span>
-                <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                  node.loc.is_verified
-                    ? "bg-emerald-100 text-emerald-700"
-                    : "bg-amber-100 text-amber-800"
-                }`}>
-                  {node.loc.is_verified ? labels.verified : labels.unverified}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
+            {selected ? (
+              <div
+                role="region"
+                aria-label={selected.loc.name}
+                className="absolute bottom-3 left-3 z-[500] w-[min(300px,calc(100%-24px))] rounded-[12px] border border-ink/[0.08] bg-white p-3 shadow-[0_8px_24px_rgba(20,16,31,0.18)] dark:border-fog/[0.1] dark:bg-[#241b42]"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <h3
+                      dir="auto"
+                      className="truncate text-[12px] font-bold text-ink dark:text-fog"
+                    >
+                      {selected.loc.name}
+                    </h3>
+                    <p
+                      dir="auto"
+                      className="mt-0.5 truncate text-[10px] text-ink/45 dark:text-fog/45"
+                    >
+                      {selected.loc.address}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={closePanel}
+                    aria-label="Close"
+                    className={`-mr-1 -mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[15px] text-ink/45 hover:bg-ink/[0.05] dark:text-fog/45 ${FOCUS}`}
+                  >
+                    ×
+                  </button>
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
+                  <span className="font-mono text-[15px] font-bold tabular-nums text-ink dark:text-fog">
+                    {selected.loc.rating != null ? selected.loc.rating.toFixed(1) : "—"}
+                    <span className="text-[11px] text-[#F5A623]">★</span>
+                  </span>
+                  <span className="text-ink/45 dark:text-fog/45">
+                    {(selected.loc.reviews ?? 0).toLocaleString()} {labels.reviewsWord}
+                  </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                      selected.loc.is_verified
+                        ? "bg-emerald-100 text-emerald-700"
+                        : "bg-amber-100 text-amber-800"
+                    }`}
+                  >
+                    {selected.loc.is_verified ? labels.verified : labels.unverified}
+                  </span>
+                </div>
+                {selected.approximate ? (
+                  <p className="mt-1 text-[10px] text-ink/40 dark:text-fog/40">
+                    {labels.approximate}
+                  </p>
+                ) : null}
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Link
+                    href={`/dashboard/locations?channel=${encodeURIComponent(selected.loc.id)}`}
+                    className={`inline-flex h-8 items-center rounded-[8px] bg-deep-violet px-3 text-[11px] font-bold text-white ${FOCUS}`}
+                  >
+                    {labels.openLocation}
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => zoomTo(selected.point)}
+                    className={`inline-flex h-8 items-center rounded-[8px] border border-ink/[0.12] px-3 text-[11px] font-bold text-ink dark:border-fog/[0.12] dark:text-fog ${FOCUS}`}
+                  >
+                    {labels.zoomTo}
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </div>
+
+          <details className="border-t border-ink/[0.06] dark:border-fog/[0.06]">
+            <summary
+              className={`cursor-pointer px-4 py-3 text-[10px] font-bold uppercase tracking-[0.12em] text-ink/45 dark:text-fog/45 ${FOCUS}`}
+            >
+              {labels.allLocations.replace("{count}", String(nodes.length))}
+            </summary>
+            <ul className="space-y-1.5 px-4 pb-4">
+              {nodes.map((node) => (
+                <li key={node.loc.id} className="flex flex-wrap items-center gap-2 text-[12px]">
+                  <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-deep-violet" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedId(node.loc.id);
+                      zoomTo(node.point);
+                    }}
+                    className={`min-w-0 truncate font-semibold text-ink hover:underline dark:text-fog ${FOCUS}`}
+                  >
+                    {node.loc.name}
+                  </button>
+                  <span className="text-ink/45 dark:text-fog/45">{node.loc.address}</span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                      node.loc.is_verified
+                        ? "bg-emerald-100 text-emerald-700"
+                        : "bg-amber-100 text-amber-800"
+                    }`}
+                  >
+                    {node.loc.is_verified ? labels.verified : labels.unverified}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        </>
       )}
     </section>
   );
