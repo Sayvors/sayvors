@@ -1,8 +1,14 @@
 "use client";
 
 import { useId, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import LogoLoader from "@/components/LogoLoader";
-import type { ReviewTopicSubject, ReviewTopicsResponse } from "@/lib/api-benchmark";
+import {
+  addFocusedKeyword,
+  fetchFocusedKeywords,
+  type ReviewTopicSubject,
+  type ReviewTopicsResponse,
+} from "@/lib/api-benchmark";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import type { Dict } from "@/lib/i18n/en";
 
@@ -78,6 +84,64 @@ function sortSubjects(
   return rows;
 }
 
+/** Add/added toggle that puts a Google topic on the tenant's radar. */
+function FocusButton({
+  keyword,
+  tracked,
+  full,
+  busy,
+  copy,
+  onAdd,
+}: {
+  keyword: string;
+  tracked: boolean;
+  full: boolean;
+  busy: boolean;
+  copy: Dict["benchmark"]["compare"];
+  onAdd: () => void;
+}) {
+  const label = tracked
+    ? copy.focusedAdded.replace("{keyword}", keyword)
+    : full
+      ? copy.focusedFull
+      : copy.focusedAdd.replace("{keyword}", keyword);
+  return (
+    <button
+      type="button"
+      onClick={onAdd}
+      disabled={tracked || full || busy}
+      aria-label={label}
+      title={label}
+      className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] border transition ${FOCUS} ${
+        tracked
+          ? "border-[#2E9E5B]/25 bg-[#E6F4EA] text-[#1B7A43]"
+          : "border-[var(--ui-line)] bg-white text-[#3D1D6E] hover:bg-[#F4F2F7] disabled:opacity-40"
+      }`}
+    >
+      {tracked ? (
+        <svg viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5" aria-hidden>
+          <path
+            d="M3.5 8.5l3 3 6-7"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      ) : busy ? (
+        <svg viewBox="0 0 24 24" fill="none" className="h-3 w-3 animate-spin" aria-hidden>
+          <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="3" className="opacity-25" />
+          <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+        </svg>
+      ) : (
+        <svg viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5" aria-hidden>
+          <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+        </svg>
+      )}
+    </button>
+  );
+}
+
 /**
  * Google's own review topics, recounted against the admin window. The topic
  * names come from Maps; the sentiment proportions come from Sayvors' bounded
@@ -106,8 +170,35 @@ export default function LocationTopics({
   const b = t.benchmark;
   const c = t.benchmark.compare;
   const titleId = useId();
+  const queryClient = useQueryClient();
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [sortBy, setSortBy] = useState<TopicSort>("discussed");
+  const [savingKeyword, setSavingKeyword] = useState<string | null>(null);
+  const [addError, setAddError] = useState<string | null>(null);
+  const focusedQuery = useQuery({
+    queryKey: ["benchmark", "focused-keywords"],
+    queryFn: fetchFocusedKeywords,
+  });
+  const tracked = new Set(
+    (focusedQuery.data ?? []).map((item) => item.keyword.toLocaleLowerCase()),
+  );
+  const focusedFull = tracked.size >= 10;
+
+  async function addTopic(keyword: string) {
+    if (savingKeyword || focusedFull) return;
+    setSavingKeyword(keyword);
+    setAddError(null);
+    try {
+      await addFocusedKeyword(keyword);
+      await queryClient.invalidateQueries({
+        queryKey: ["benchmark", "focused-keywords"],
+      });
+    } catch (e) {
+      setAddError(e instanceof Error ? e.message : c.focusedAddFailed);
+    } finally {
+      setSavingKeyword(null);
+    }
+  }
   const subjects = data?.subjects ?? [];
   const sortedSubjects = sortSubjects(subjects, sortBy, cumulative);
   const windowLabel = data?.window_label ?? "";
@@ -132,6 +223,15 @@ export default function LocationTopics({
             {t.common.retry}
           </button>
         </div>
+      ) : null}
+
+      {addError ? (
+        <p
+          role="alert"
+          className="mt-3 rounded-[8px] border border-[#FF4F6E]/35 bg-white px-3 py-2 text-[11px] font-semibold text-[#B3123A]"
+        >
+          {addError}
+        </p>
       ) : null}
 
       {loading ? (
@@ -223,11 +323,24 @@ export default function LocationTopics({
                           {visible.map((topic) => {
                             const share = shares(topic);
                             const aria = `${topic.keyword}: ${share.positive}% ${b.sentimentPositive}, ${share.neutral}% ${b.sentimentNeutral}, ${share.negative}% ${b.sentimentNegative}`;
+                            const isTracked = tracked.has(
+                              topic.keyword.toLocaleLowerCase(),
+                            );
                             return (
                               <div key={topic.id}>
-                                <p dir="auto" className="break-words text-[13px] font-semibold leading-snug text-[#14101F]">
-                                  {topic.keyword}
-                                </p>
+                                <div className="flex items-start justify-between gap-2">
+                                  <p dir="auto" className="break-words text-[13px] font-semibold leading-snug text-[#14101F]">
+                                    {topic.keyword}
+                                  </p>
+                                  <FocusButton
+                                    keyword={topic.keyword}
+                                    tracked={isTracked}
+                                    full={focusedFull}
+                                    busy={savingKeyword === topic.keyword}
+                                    copy={c}
+                                    onAdd={() => void addTopic(topic.keyword)}
+                                  />
+                                </div>
                                 <div
                                   role="img"
                                   aria-label={aria}

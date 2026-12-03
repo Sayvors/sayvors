@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import HeatmapGrid from "@/components/benchmark/HeatmapGrid";
 import OwnLocations from "@/components/benchmark/OwnLocations";
+import FocusedKeywords from "@/components/analytics/FocusedKeywords";
 import {
   deleteBenchmarkPlace,
   fetchSavedPlaces,
@@ -317,12 +318,17 @@ export default function BenchmarkPage() {
         </div>
       </section>
 
-      {/* 2 — Heatmap: a grid of colour-coded cards; click for a snapshot modal */}
+      {/* 2 — Focused keywords: the tenant's topic radar across all locations */}
+      <section className="mb-6">
+        <FocusedKeywords />
+      </section>
+
+      {/* 3 — Heatmap: a grid of colour-coded cards; click for a snapshot modal */}
       <section className="mb-6">
         <HeatmapGrid />
       </section>
 
-      {/* 3 — Saved business cards */}
+      {/* 4 — Saved business cards */}
       <section aria-label={b.savedBusinesses.replace("{n}", String(saved.length))}>
         <h2 className="mb-1 text-[14px] font-bold text-[var(--ui-ink)]">
           {b.savedBusinesses.replace("{n}", String(saved.length))}
@@ -630,7 +636,7 @@ export default function BenchmarkPage() {
         )}
       </section>
 
-      {/* 4 — Your own locations, for self-benchmarking */}
+      {/* 5 — Your own locations, for self-benchmarking */}
       <section className="mt-8" aria-label="Your own locations">
         <OwnLocations />
       </section>

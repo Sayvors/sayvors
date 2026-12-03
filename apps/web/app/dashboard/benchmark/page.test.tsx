@@ -36,6 +36,7 @@ vi.mock("@tanstack/react-query", () => ({
 
 vi.mock("@/components/benchmark/HeatmapGrid", () => ({ default: () => null }));
 vi.mock("@/components/benchmark/OwnLocations", () => ({ default: () => null }));
+vi.mock("@/components/analytics/FocusedKeywords", () => ({ default: () => null }));
 
 vi.mock("@/lib/i18n/I18nProvider", async () => {
   const actual = await vi.importActual<typeof import("@/lib/i18n/I18nProvider")>(
