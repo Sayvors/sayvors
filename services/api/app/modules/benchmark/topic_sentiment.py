@@ -294,10 +294,13 @@ async def refresh_due_topic_sentiment(
     for saved in pending:
         try:
             if await _refresh_saved(db, saved, limits.DEFAULT_REVIEW_WINDOW_DAYS):
+                await db.commit()
                 refreshed += 1
+            else:
+                await db.rollback()
         except Exception:
             logger.exception("topic sentiment refresh failed for %s", saved.id)
-    await db.commit()
+            await db.rollback()
     return {"places": len(pending), "refreshed": refreshed}
 
 
