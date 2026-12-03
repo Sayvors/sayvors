@@ -102,11 +102,11 @@ export default function OwnLocations() {
           {b.connectGoogle}
         </p>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2">
           {locations.map((location) => (
             <article
               key={location.id}
-              className="relative rounded-[8px] border border-[#3D1D6E]/10 bg-white p-4"
+              className="group relative rounded-[12px] bg-white p-5 shadow-[0_1px_2px_rgba(20,16,31,0.04)] transition-shadow hover:shadow-[0_4px_12px_rgba(20,16,31,0.08)]"
             >
               <div className="flex items-start gap-2">
                 <Link
@@ -181,22 +181,22 @@ export default function OwnLocations() {
               </div>
               <p className="mt-0.5 truncate text-[10px] text-[#3B2D5E]">{location.place_id || b.noPlaceId}</p>
 
-              <div className="mt-4 grid grid-cols-3 gap-2">
-                <div className="rounded-[8px] bg-[#F4F2F7] px-2 py-2">
-                  <p className="text-[9px] uppercase tracking-wide text-[#3B2D5E]">{b.rating}</p>
-                  <p className="font-mono text-[22px] font-bold leading-tight text-[#14101F]">
-                    {location.overview ? location.overview.avg_rating.toFixed(1) : "—"}<span className="text-[12px]">★</span>
+              <div className="mt-4 grid grid-cols-3 gap-3">
+                <div className="rounded-[8px] border border-[#E8E3F0] px-3 py-2.5">
+                  <p className="text-[9px] uppercase tracking-wide text-[#7C7392]">{b.rating}</p>
+                  <p className="font-mono text-[20px] font-bold leading-tight text-[#14101F]">
+                    {location.overview ? location.overview.avg_rating.toFixed(1) : "—"}<span className="text-[12px] text-[#F5A623]">★</span>
                   </p>
                 </div>
-                <div className="rounded-[8px] bg-[#F4F2F7] px-2 py-2">
-                  <p className="text-[9px] uppercase tracking-wide text-[#3B2D5E]">{b.reviews.charAt(0).toUpperCase() + b.reviews.slice(1)}</p>
-                  <p className="font-mono text-[22px] font-bold leading-tight text-[#14101F]">
+                <div className="rounded-[8px] border border-[#E8E3F0] px-3 py-2.5">
+                  <p className="text-[9px] uppercase tracking-wide text-[#7C7392]">{b.reviews.charAt(0).toUpperCase() + b.reviews.slice(1)}</p>
+                  <p className="font-mono text-[20px] font-bold leading-tight text-[#14101F]">
                     {location.overview?.total_reviews ?? "—"}
                   </p>
                 </div>
-                <div className="rounded-[8px] bg-[#F4F2F7] px-2 py-2">
-                  <p className="text-[9px] uppercase tracking-wide text-[#3B2D5E]">{b.replies}</p>
-                  <p className="font-mono text-[22px] font-bold leading-tight text-[#14101F]">
+                <div className="rounded-[8px] border border-[#E8E3F0] px-3 py-2.5">
+                  <p className="text-[9px] uppercase tracking-wide text-[#7C7392]">{b.replies}</p>
+                  <p className="font-mono text-[20px] font-bold leading-tight text-[#14101F]">
                     {location.overview ? `${Math.round(location.overview.response_rate)}%` : "—"}
                   </p>
                 </div>
