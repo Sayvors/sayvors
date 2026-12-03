@@ -665,6 +665,8 @@ const en = {
       networkAllLocations: "All locations ({count})",
       networkConnect: "Connect a location",
       networkNoRating: "No rating",
+      networkNearHq: "Near HQ",
+      networkAll: "All locations",
       googleConnected: "Google connected",
       googleNotConnected: "Google not connected",
       googleExpired: "Google reconnection needed",

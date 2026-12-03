@@ -2070,6 +2070,8 @@ const bulk: BulkScope | null = isBulk
                 allLocations: copy.networkAllLocations,
                 connect: copy.networkConnect,
                 noRating: copy.networkNoRating,
+                nearHq: copy.networkNearHq,
+                all: copy.networkAll,
               }}
             />
           </div>

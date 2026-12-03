@@ -667,6 +667,8 @@ const ar: Dict = {
       networkAllLocations: "كل المواقع ({count})",
       networkConnect: "ربط موقع",
       networkNoRating: "لا يوجد تقييم",
+      networkNearHq: "قرب المقر",
+      networkAll: "كل المواقع",
       googleConnected: "مترابط مع Google",
       googleNotConnected: "غير مترابط مع Google",
       googleExpired: "يلزم إعادة ربط Google",

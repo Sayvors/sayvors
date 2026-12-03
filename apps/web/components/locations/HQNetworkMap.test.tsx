@@ -51,6 +51,8 @@ const labels: NetworkLabels = {
   allLocations: "All locations ({count})",
   connect: "Connect a location",
   noRating: "No rating",
+  nearHq: "Near HQ",
+  all: "All locations",
 };
 
 const locations: NetworkLocation[] = [

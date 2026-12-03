@@ -65,9 +65,10 @@ export function positionFor(place: NetworkPlace, index: number): { point: Point;
   const city = CITIES.find((entry) => entry.match.test(place.address || ""));
   const base = city?.point ?? HQ;
   // Spread city-level fallbacks around the centre so pins stay clickable and
-  // the HQ marker is not buried under the Al Malqa branch. Radius ≈8 km.
+  // the HQ marker is not buried under a branch. Radius ≈3 km: wide enough to
+  // separate pins at city zoom, tight enough to still read as one metro area.
   const angle = (index * 137.5 * Math.PI) / 180;
-  const radius = 0.08;
+  const radius = 0.035;
   return {
     point: {
       lat: base.lat + Math.sin(angle) * radius,

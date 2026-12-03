@@ -45,6 +45,8 @@ export interface NetworkLabels {
   allLocations: string;
   connect: string;
   noRating: string;
+  nearHq: string;
+  all: string;
 }
 
 const FOCUS =
@@ -67,11 +69,12 @@ function ratingRim(rating: number | null | undefined): string {
 }
 
 function hqIcon(label: string) {
+  // Sits above the point so it never covers a branch pin in a tight cluster.
   return L.divIcon({
     className: "sayvors-hq-pin",
-    html: `<div style="display:flex;align-items:center;gap:6px;background:#14101F;color:#fff;border:2px solid #fff;border-radius:999px;padding:5px 10px;font:700 11px/1 system-ui;white-space:nowrap;box-shadow:0 6px 18px rgba(20,16,31,.35)"><span style="width:8px;height:8px;border-radius:99px;background:#B0338A;display:inline-block"></span>${escapeHtml(label)}</div>`,
+    html: `<div style="transform:translate(-50%,-100%);display:flex;align-items:center;gap:5px;background:#14101F;color:#fff;border:2px solid #fff;border-radius:999px;padding:5px 9px;font:700 10px/1 system-ui;white-space:nowrap;box-shadow:0 6px 18px rgba(20,16,31,.35)"><span style="width:7px;height:7px;border-radius:99px;background:#B0338A;display:inline-block"></span>${escapeHtml(label)}</div>`,
     iconSize: [0, 0],
-    iconAnchor: [0, 26],
+    iconAnchor: [0, 0],
   });
 }
 
@@ -97,7 +100,7 @@ function FitNetwork({ points }: { points: Point[] }) {
   useEffect(() => {
     if (points.length === 0) return;
     const bounds = L.latLngBounds(points.map((p) => [p.lat, p.lng]));
-    map.fitBounds(bounds, { padding: [48, 48], maxZoom: 12 });
+    map.fitBounds(bounds, { padding: [48, 48], maxZoom: 13 });
   }, [map, points]);
   return null;
 }
@@ -118,6 +121,7 @@ export default function HQNetworkMap({
   labels: NetworkLabels;
 }) {
   const [baseLayer, setBaseLayer] = useState<"satellite" | "streets">("satellite");
+  const [scope, setScope] = useState<"near" | "all">("near");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const mapRef = useRef<any>(null);
 
@@ -131,7 +135,26 @@ export default function HQNetworkMap({
     [locations]
   );
   const hqMarkerIcon = useMemo(() => hqIcon(labels.hq), [labels.hq]);
-  const boundsPoints = useMemo(() => [HQ, ...nodes.map((node) => node.point)], [nodes]);
+  // A network of branches in one metro is what a tenant wants to see first.
+  // Far-away locations are still one click away, but do not force the map to
+  // zoom out to a whole country where every pin overlaps.
+  const nearNodes = useMemo(
+    () =>
+      nodes.filter(
+        (node) =>
+          Math.abs(node.point.lat - HQ.lat) <= 0.3 &&
+          Math.abs(node.point.lng - HQ.lng) <= 0.3,
+      ),
+    [nodes],
+  );
+  const visibleNodes = useMemo(
+    () => (scope === "near" && nearNodes.length > 0 ? nearNodes : nodes),
+    [scope, nearNodes, nodes],
+  );
+  const fitPoints = useMemo(
+    () => [HQ, ...visibleNodes.map((node) => node.point)],
+    [visibleNodes],
+  );
   const selected = nodes.find((node) => node.loc.id === selectedId) ?? null;
 
   const stats = useMemo(() => {
@@ -208,6 +231,27 @@ export default function HQNetworkMap({
           <div
             className="flex overflow-hidden rounded-[6px] border border-ink/[0.12] dark:border-fog/[0.12]"
             role="group"
+            aria-label="Network scope"
+          >
+            {(["near", "all"] as const).map((option) => (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={scope === option}
+                onClick={() => setScope(option)}
+                className={`px-2 py-1 transition ${FOCUS} ${
+                  scope === option
+                    ? "bg-deep-violet text-white"
+                    : "bg-white text-ink/60 hover:bg-ink/[0.04] dark:bg-[#1d1636] dark:text-fog/60"
+                }`}
+              >
+                {option === "near" ? labels.nearHq : labels.all}
+              </button>
+            ))}
+          </div>
+          <div
+            className="flex overflow-hidden rounded-[6px] border border-ink/[0.12] dark:border-fog/[0.12]"
+            role="group"
             aria-label="Map style"
           >
             {(["satellite", "streets"] as const).map((style) => (
@@ -265,11 +309,11 @@ export default function HQNetworkMap({
                   url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                 />
               )}
-              {nodes.map((node, index) => (
+              {visibleNodes.map((node, index) => (
                 <Polyline
                   key={`arc-${node.loc.id}`}
                   positions={arcPath(HQ, node.point, index).map((p) => [p.lat, p.lng])}
-                  pathOptions={{ color: "#3D1D6E", weight: 2, opacity: 0.4 }}
+                  pathOptions={{ color: "#3D1D6E", weight: 2, opacity: 0.35 }}
                 />
               ))}
               <Marker position={[HQ.lat, HQ.lng]} icon={hqMarkerIcon} zIndexOffset={1000}>
@@ -287,7 +331,7 @@ export default function HQNetworkMap({
                   eventHandlers={{ click: () => setSelectedId(node.loc.id) }}
                 />
               ))}
-              <FitNetwork points={boundsPoints} />
+              <FitNetwork points={fitPoints} />
               <MapBridge onReady={handleMapReady} />
             </MapContainer>
 
@@ -376,6 +420,9 @@ export default function HQNetworkMap({
                   <button
                     type="button"
                     onClick={() => {
+                      if (!visibleNodes.some((item) => item.loc.id === node.loc.id)) {
+                        setScope("all");
+                      }
                       setSelectedId(node.loc.id);
                       zoomTo(node.point);
                     }}
