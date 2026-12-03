@@ -306,6 +306,18 @@ export default function BenchmarkPage() {
           ) : null}
           <p className="mt-2 text-[10px] text-[#3B2D5E]">{b.dataFromGoogleMaps}</p>
         </div>
+          <div className="mt-4 flex items-center gap-3">
+            <Link
+              href="/dashboard/benchmark/compare"
+              className={`inline-flex h-9 items-center gap-1.5 rounded-[8px] bg-[#3D1D6E] px-4 text-[12px] font-semibold text-white transition-colors hover:bg-[#4A2A80] active:translate-y-[1px] ${FOCUS}`}
+            >
+              <svg viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5" aria-hidden>
+                <path d="M2 4h5M2 8h5M2 12h5M9 4h5M9 8h5M9 12h5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              </svg>
+              {b.compareAction ?? "Compare"}
+            </Link>
+            <span className="text-[11px] text-[#7C7392]">Compare saved businesses side by side</span>
+          </div>
         </div>
       </section>
 
