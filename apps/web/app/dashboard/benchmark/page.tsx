@@ -191,10 +191,25 @@ export default function BenchmarkPage() {
         <span aria-hidden className="pointer-events-none absolute right-12 top-8 h-3 w-3 rounded-full bg-[#FF4F6E]/40" />
 
         <div className="relative mx-auto max-w-3xl">
-          <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-tight text-[#14101F] sm:text-[30px]">
-            {b.title}
-            <span aria-hidden className="inline-block h-2.5 w-2.5 rounded-full bg-[#FF4F6E]" />
-          </h1>
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h1 className="text-[24px] font-bold tracking-tight text-[#14101F] sm:text-[30px]">
+                {b.title}
+              </h1>
+              <p className="mt-1.5 max-w-xl text-[13px] leading-relaxed text-[#5A5270]">
+                {b.subtitle}
+              </p>
+            </div>
+            <Link
+              href="/dashboard/benchmark/compare"
+              className={`shrink-0 inline-flex h-10 items-center gap-2 rounded-[10px] border border-[#3D1D6E]/15 bg-white px-4 text-[13px] font-semibold text-[#3D1D6E] shadow-[0_1px_2px_rgba(20,16,31,0.04)] transition-all hover:bg-[#F8F6FB] hover:border-[#3D1D6E]/25 active:translate-y-[1px] ${FOCUS}`}
+            >
+              <svg viewBox="0 0 16 16" fill="none" className="h-4 w-4" aria-hidden>
+                <path d="M2 4h5M2 8h5M2 12h5M9 4h5M9 8h5M9 12h5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              </svg>
+              {b.compareAction ?? "Compare"}
+            </Link>
+          </div>
           <p className="mt-1.5 max-w-2xl text-[12px] leading-relaxed text-[#3B2D5E] sm:text-[13px]">
             {b.subtitle}
           </p>
@@ -306,18 +321,7 @@ export default function BenchmarkPage() {
           ) : null}
           <p className="mt-2 text-[10px] text-[#3B2D5E]">{b.dataFromGoogleMaps}</p>
         </div>
-          <div className="mt-4 flex items-center gap-3">
-            <Link
-              href="/dashboard/benchmark/compare"
-              className={`inline-flex h-9 items-center gap-1.5 rounded-[8px] bg-[#3D1D6E] px-4 text-[12px] font-semibold text-white transition-colors hover:bg-[#4A2A80] active:translate-y-[1px] ${FOCUS}`}
-            >
-              <svg viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5" aria-hidden>
-                <path d="M2 4h5M2 8h5M2 12h5M9 4h5M9 8h5M9 12h5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-              </svg>
-              {b.compareAction ?? "Compare"}
-            </Link>
-            <span className="text-[11px] text-[#7C7392]">Compare saved businesses side by side</span>
-          </div>
+
         </div>
       </section>
 
