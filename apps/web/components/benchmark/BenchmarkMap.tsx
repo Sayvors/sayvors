@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { CircleMarker, MapContainer, Popup, TileLayer, Tooltip, useMap } from "react-leaflet";
 import Link from "next/link";
 import L from "leaflet";
+import { HeatLayer as LeafletHeatLayer } from "leaflet.heat";
 import "leaflet/dist/leaflet.css";
 
 import { useI18n } from "@/lib/i18n/I18nProvider";
@@ -34,126 +35,70 @@ export interface MapPlace {
 
 type Variant = "heatmap" | "markers";
 
-/** Keep the map's own container size in CSS pixels, scaled for retina. */
-function useCanvasHeatmap(
-  points: LatLng[],
-  weights: number[],
-): React.RefObject<HTMLCanvasElement | null> {
+/** True density heatmap via leaflet.heat's HeatLayer class.
+ *
+ *  Key to staying visible at every zoom (per leaflet.heat issues #65/#131/#136):
+ *  - maxZoom = the zoom users actually browse at (not the map's 18), so points
+ *    reach full weight there instead of being a faint haze.
+ *  - radius grows on zoomend so a cluster doesn't collapse into cold dots when
+ *    zoomed in.
+ *  - transparent 0-stop + cyan-anchored ramp reads on both OSM and satellite.
+ */
+const HEAT_GRADIENT: Record<number, string> = {
+  0.0: "rgba(0,0,0,0)",
+  0.15: "#3b4cc0",
+  0.35: "#00b4d8",
+  0.55: "#38e54d",
+  0.75: "#ffd60a",
+  1.0: "#ff2400",
+};
+
+function radiusForZoom(z: number): number {
+  // Full footprint at the browsing zoom (13), growing as you zoom in.
+  return Math.round(Math.min(55, 20 * Math.pow(1.35, z - 13)));
+}
+
+function HeatLayer({ points, weights }: { points: LatLng[]; weights: number[] }) {
   const map = useMap();
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
-    // Offscreen density buffer (CSS-pixel resolution) + visible colour canvas.
-    const density = document.createElement("canvas");
-    const dctx = density.getContext("2d", { willReadFrequently: true });
-    const canvas = document.createElement("canvas");
-    canvas.style.position = "absolute";
-    canvas.style.inset = "0";
-    canvas.style.pointerEvents = "none";
-    canvas.style.zIndex = "350";
-    const pane = map.getPanes().overlayPane;
-    pane.appendChild(canvas);
-    canvasRef.current = canvas;
-    const ctx = canvas.getContext("2d");
-    if (!dctx || !ctx) {
-      canvas.remove();
-      return;
-    }
+    const maxWeight = Math.max(1, ...weights);
+    // leaflet.heat expects [lat, lng, intensity]; normalise review counts 0..1.
+    const data: Array<[number, number, number]> = points.map((pt, i) => [
+      pt[0],
+      pt[1],
+      Math.max(0.15, (weights[i] ?? 1) / maxWeight),
+    ]);
 
-    // 256-step colour ramp: transparent → blue → green → yellow → orange → red.
-    const palette = buildHeatPalette();
+    const layer = new (LeafletHeatLayer as unknown as new (
+      latlngs: Array<[number, number, number]>,
+      options: Record<string, unknown>,
+    ) => L.Layer)(data, {
+      radius: radiusForZoom(map.getZoom()),
+      blur: 20,
+      maxZoom: 13,
+      max: 1,
+      minOpacity: 0.06,
+      gradient: HEAT_GRADIENT,
+    });
+    layer.addTo(map);
 
-    const draw = () => {
-      const size = map.getSize();
-      if (size.x === 0 || size.y === 0) return;
-      density.width = size.x;
-      density.height = size.y;
-      canvas.width = size.x;
-      canvas.height = size.y;
-      canvas.style.width = `${size.x}px`;
-      canvas.style.height = `${size.y}px`;
-      dctx.clearRect(0, 0, size.x, size.y);
-
-      // 1) Accumulate a grayscale density field.
-      const maxWeight = Math.max(1, ...weights);
-      points.forEach((pt, i) => {
-        const p = map.latLngToContainerPoint(pt);
-        if (p.x < -60 || p.y < -60 || p.x > size.x + 60 || p.y > size.y + 60) return;
-        const norm = (weights[i] ?? 1) / maxWeight;
-        const radius = 22 + norm * 30;
-        const grad = dctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, radius);
-        grad.addColorStop(0, "rgba(0,0,0,1)");
-        grad.addColorStop(1, "rgba(0,0,0,0)");
-        dctx.fillStyle = grad;
-        dctx.beginPath();
-        dctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
-        dctx.fill();
+    const onZoom = () => {
+      const r = radiusForZoom(map.getZoom());
+      (layer as unknown as { setOptions: (o: Record<string, unknown>) => void }).setOptions({
+        radius: r,
+        blur: Math.round(r * 0.9),
       });
-
-      // 2) Map density (alpha) → colour ramp.
-      const src = dctx.getImageData(0, 0, size.x, size.y);
-      const out = ctx.createImageData(size.x, size.y);
-      const sd = src.data;
-      const od = out.data;
-      for (let i = 0; i < sd.length; i += 4) {
-        const a = sd[i + 3];
-        if (a === 0) continue;
-        const pi = a * 4;
-        od[i] = palette[pi];
-        od[i + 1] = palette[pi + 1];
-        od[i + 2] = palette[pi + 2];
-        od[i + 3] = palette[pi + 3];
-      }
-      ctx.putImageData(out, 0, 0);
+      (layer as unknown as { redraw: () => void }).redraw();
     };
+    map.on("zoomend", onZoom);
 
-    map.on("moveend zoomend resize viewreset", draw);
-    const raf = requestAnimationFrame(draw);
     return () => {
-      cancelAnimationFrame(raf);
-      map.off("moveend zoomend resize viewreset", draw);
-      canvas.remove();
-      canvasRef.current = null;
+      map.off("zoomend", onZoom);
+      map.removeLayer(layer);
     };
   }, [map, points, weights]);
 
-  return canvasRef;
-}
-
-/** 256-entry RGBA lookup: alpha 0 is transparent, ramping blue→green→yellow→red. */
-function buildHeatPalette(): Uint8ClampedArray {
-  const stops: Array<{ at: number; rgb: [number, number, number] }> = [
-    { at: 0.0, rgb: [59, 130, 246] }, // blue
-    { at: 0.35, rgb: [34, 197, 94] }, // green
-    { at: 0.6, rgb: [250, 204, 21] }, // yellow
-    { at: 0.8, rgb: [249, 115, 22] }, // orange
-    { at: 1.0, rgb: [239, 68, 68] }, // red
-  ];
-  const pal = new Uint8ClampedArray(256 * 4);
-  for (let i = 0; i < 256; i++) {
-    const t = i / 255;
-    let lo = stops[0];
-    let hi = stops[stops.length - 1];
-    for (let s = 0; s < stops.length - 1; s++) {
-      if (t >= stops[s].at && t <= stops[s + 1].at) {
-        lo = stops[s];
-        hi = stops[s + 1];
-        break;
-      }
-    }
-    const span = hi.at - lo.at || 1;
-    const f = (t - lo.at) / span;
-    pal[i * 4] = lo.rgb[0] + (hi.rgb[0] - lo.rgb[0]) * f;
-    pal[i * 4 + 1] = lo.rgb[1] + (hi.rgb[1] - lo.rgb[1]) * f;
-    pal[i * 4 + 2] = lo.rgb[2] + (hi.rgb[2] - lo.rgb[2]) * f;
-    // Fade low-density pixels to transparent so the map shows through.
-    pal[i * 4 + 3] = Math.min(255, Math.round(t * 255 * 1.6));
-  }
-  return pal;
-}
-
-function HeatCanvas({ points, weights }: { points: LatLng[]; weights: number[] }) {
-  useCanvasHeatmap(points, weights);
   return null;
 }
 
@@ -301,7 +246,7 @@ export default function BenchmarkMap({
           <FitBounds points={points} />
           <ZoomTracker />
           {variant === "heatmap" ? (
-            <HeatCanvas points={points} weights={weights} />
+            <HeatLayer points={points} weights={weights} />
           ) : (
             located.map((place) => {
               const tone = toneForRating(place.rating);

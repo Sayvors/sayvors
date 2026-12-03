@@ -21,6 +21,7 @@ vi.mock("react-leaflet", () => ({
     getPanes: vi.fn(() => ({ overlayPane: document.createElement("div") })),
     getSize: vi.fn(() => ({ x: 800, y: 420 })),
     latLngToContainerPoint: vi.fn(() => ({ x: 100, y: 100 })),
+    removeLayer: vi.fn(),
   }),
 }));
 
@@ -34,6 +35,12 @@ vi.mock("leaflet", () => ({
 }));
 
 vi.mock("leaflet/dist/leaflet.css", () => ({}));
+
+vi.mock("leaflet.heat", () => ({
+  HeatLayer: function HeatLayer(this: unknown) {
+    return { addTo: vi.fn(), setOptions: vi.fn(), redraw: vi.fn() };
+  },
+}));
 
 import BenchmarkMap, { type MapPlace } from "./BenchmarkMap";
 
