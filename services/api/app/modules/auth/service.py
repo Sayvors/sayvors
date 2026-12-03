@@ -643,6 +643,15 @@ async def forgot_password(
     db.add(reset)
     await db.commit()
 
+    providers: list[str] = []
+    if user.google_sub:
+        providers.append("Google")
+    if user.facebook_id:
+        providers.append("Facebook")
+    provider_note = None
+    if providers:
+        provider_note = "You can also sign in with " + " or ".join(providers) + ". Resetting your password will not remove those sign-in options."
+
     outbox_id: str | None = None
     email_error: str | None = None
     try:
@@ -650,7 +659,7 @@ async def forgot_password(
 
         reset_url = f"{(settings.FRONTEND_URL or '').rstrip('/')}/reset-password?token={raw_token}"
         outbox_id = await send_password_reset_email(
-            user.email, user.first_name or "there", reset_url
+            user.email, user.first_name or "there", reset_url, provider_note=provider_note
         )
     except Exception:
         logger.exception("Password-reset email enqueue failed for user_id=%s", user.id)
@@ -671,6 +680,8 @@ async def forgot_password(
         success=queued,
         metadata={
             "found": True,
+            "email_verified": bool(user.email_verified),
+            "providers": providers,
             "email_queued": queued,
             "outbox_id": outbox_id,
             "reason": email_error,
@@ -804,6 +815,8 @@ async def reset_password(body: ResetPasswordRequest, db: AsyncSession, ip: str, 
     user.password_hash = hash_password(body.password)
     user.failed_login_attempts = 0
     user.locked_until = None
+    # Possession of the reset token proves mailbox ownership.
+    user.email_verified = True
     # G1: password change kills every prior access token generation.
     user.token_version = (user.token_version or 0) + 1
 

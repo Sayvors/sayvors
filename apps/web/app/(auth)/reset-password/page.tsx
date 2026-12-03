@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import { validatePassword } from "@/lib/validation";
@@ -14,8 +14,25 @@ function ResetPasswordContent() {
   const [confirm, setConfirm] = useState("");
   const [status, setStatus] = useState<"idle" | "loading" | "success">("idle");
   const [error, setError] = useState("");
+  const [token, setToken] = useState<string | null>(null);
 
-  const token = searchParams.get("token");
+  useEffect(() => {
+    const urlToken = searchParams.get("token");
+    if (urlToken) {
+      setToken(urlToken);
+      try {
+        sessionStorage.setItem("sayvors.reset.token", urlToken);
+      } catch {}
+      // Scrub bearer token from the address bar/history.
+      window.history.replaceState({}, "", "/reset-password");
+      return;
+    }
+    try {
+      const stored = sessionStorage.getItem("sayvors.reset.token");
+      if (stored) setToken(stored);
+    } catch {}
+  }, [searchParams]);
+
   const validation = validatePassword(password);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -37,6 +54,7 @@ function ResetPasswordContent() {
     setError("");
     try {
       await resetPassword(token, password);
+      try { sessionStorage.removeItem("sayvors.reset.token"); } catch {}
       setStatus("success");
     } catch (err: any) {
       setError(err.message || "Reset failed");

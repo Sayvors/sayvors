@@ -315,7 +315,9 @@ async def send_team_invite_email(
     )
 
 
-async def send_password_reset_email(email: str, name: str, reset_url: str) -> str:
+async def send_password_reset_email(
+    email: str, name: str, reset_url: str, provider_note: str | None = None
+) -> str:
     """Send a password reset email containing a secure recovery URL."""
     import html as _html
 
@@ -327,12 +329,14 @@ async def send_password_reset_email(email: str, name: str, reset_url: str) -> st
         support_email=SUPPORT_EMAIL,
         help_url=_help_url(),
         privacy_url=_privacy_url(),
+        provider_note=provider_note,
     )
+    text_note = f" {provider_note}" if provider_note else ""
     return await send_email(
         email,
         "Reset your Sayvors password · إعادة تعيين كلمة المرور",
         html,
-        text=f"Hi {display}, reset your Sayvors password (expires in 1 hour): {reset_url}",
+        text=f"Hi {display}, reset your Sayvors password (expires in 1 hour): {reset_url}.{text_note}",
         kind="password_reset",
         idempotency_key=f"reset:{email}:{hashlib.sha1(reset_url.encode()).hexdigest()[:20]}",
     )
