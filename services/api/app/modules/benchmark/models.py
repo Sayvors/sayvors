@@ -204,3 +204,34 @@ class BenchmarkPlaceMonthlySummary(Base):
         default=lambda: datetime.now(timezone.utc),
         onupdate=lambda: datetime.now(timezone.utc),
     )
+
+
+class FocusedKeyword(Base):
+    """One Google review topic a tenant chose to watch on their radar.
+
+    Only the selection is durable. Counts are derived on read from the
+    per-location ``review_topics`` the scraper already fills, so a sync can
+    never leave a stale rollup behind and removing a location removes its
+    contribution automatically.
+    """
+
+    __tablename__ = "focused_keywords"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "keyword_key", name="uq_focused_keyword_tenant_key"),
+        Index("ix_focused_keywords_tenant_created", "tenant_id", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    tenant_id: Mapped[str] = mapped_column(String(36), index=True)
+    # Display form preserved as the tenant typed or picked it.
+    keyword: Mapped[str] = mapped_column(String(120))
+    # Folded form (case + Arabic variants) used for dedupe and topic matching.
+    keyword_key: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
