@@ -436,7 +436,7 @@ export default function BenchmarkPage() {
                 <div className="flex items-start gap-3">
                   {/* Google-sourced logo: photo when available, monogram otherwise. */}
                   <div className="relative shrink-0">
-                    <div className="flex h-[52px] w-[52px] items-center justify-center overflow-hidden rounded-[12px] border border-[var(--ui-line)] bg-white">
+                    <div className="flex h-[50px] w-[50px] items-center justify-center overflow-hidden rounded-[12px] bg-[#F8F6FB]">
                       {place.thumbnail ? (
                         <img
                           src={place.thumbnail}
@@ -473,15 +473,24 @@ export default function BenchmarkPage() {
                     {place.address ? (
                       <p className="mt-0.5 truncate text-[11px] text-[#3B2D5E]" title={place.address}>{place.address}</p>
                     ) : null}
-                    <div className="mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                      <span className="font-mono text-[17px] font-bold leading-none text-[#3D1D6E]">
-                        {place.rating != null ? place.rating.toFixed(1) : "—"}<span className="text-[11px]">★</span>
+                    <div className="mt-3 flex items-center gap-1.5">
+                      <span className="font-mono text-[20px] font-bold leading-none text-[#14101F]">
+                        {place.rating != null ? place.rating.toFixed(1) : "—"}
                       </span>
-                      <span className="text-[10px] text-[#3B2D5E]">{reviewCount} {b.reviews}</span>
+                      <span className="text-[14px] text-[#F5A623]">★</span>
+                      <span className="text-[11px] text-[#7C7392]">{reviewCount} {b.reviews}</span>
                     </div>
-                    <div className="mt-3" aria-live="polite">
+                    {/* Connection info */}
+                    <div className="mt-2.5 flex items-center gap-1.5 text-[11px]">
+                      <span className="text-[#7C7392]">Google Business Profile</span>
+                      <svg viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5 text-[#2E9E5B]" aria-hidden>
+                        <path d="M3 8.5l3.5 3.5L13 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                      <span className="font-medium text-[#2E9E5B]">Connected</span>
+                    </div>
+                    <div className="mt-2.5" aria-live="polite">
                       <span
-                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold ${statusClass}`}
+                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${statusClass}`}
                         title={stage === "failed" && place.last_scrape_error ? place.last_scrape_error : undefined}
                       >
                         <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${statusDot} ${isWorking ? "animate-pulse" : ""}`} />
@@ -573,19 +582,30 @@ export default function BenchmarkPage() {
                     {benchReady ? (
                       <Link
                         href={`/dashboard/benchmark/compare?main=${encodeURIComponent(`saved:${place.place_id}`)}`}
-                        className={`rounded-[8px] bg-[#3D1D6E] px-3 py-1.5 text-[11px] font-bold text-white shadow-[0_1px_2px_rgba(61,29,110,0.25)] transition hover:bg-[#4A2A80] active:translate-y-[2px] active:scale-[0.98] ${FOCUS}`}
+                        className={`inline-flex h-9 items-center gap-1.5 rounded-[8px] bg-[#3D1D6E] px-4 text-[12px] font-semibold text-white transition-colors hover:bg-[#4A2A80] active:translate-y-[1px] ${FOCUS}`}
                       >
+                        <svg viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5" aria-hidden>
+                          <path d="M6 3h7v7M13 3L5 11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
                         {b.open}
                       </Link>
                     ) : (
-                      <button type="button" disabled className="rounded-[8px] bg-[#3D1D6E]/40 px-3 py-1.5 text-[11px] font-bold text-white">{b.open}</button>
+                      <button type="button" disabled className="inline-flex h-9 items-center gap-1.5 rounded-[8px] bg-[#3D1D6E]/30 px-4 text-[12px] font-semibold text-white">
+                        <svg viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5" aria-hidden>
+                          <path d="M6 3h7v7M13 3L5 11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                        {b.open}
+                      </button>
                     )}
                     <button
                       type="button"
                       onClick={() => void refresh(place)}
                       disabled={fetching}
-                      className={`rounded-[8px] border border-[#3D1D6E]/25 bg-white px-3 py-1.5 text-[11px] font-bold text-[#3D1D6E] transition hover:bg-[#F4F2F7] active:translate-y-[2px] active:scale-[0.98] disabled:opacity-50 ${FOCUS}`}
+                      className={`inline-flex h-9 items-center gap-1.5 rounded-[8px] border border-[#E8E3F0] bg-white px-3 text-[12px] font-medium text-[#5A5270] transition-colors hover:bg-[#F4F2F7] disabled:opacity-50 ${FOCUS}`}
                     >
+                      <svg viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5" aria-hidden>
+                        <path d="M13.5 2.5v4h-4M2.5 13.5v-4h4M2.5 9.5a5 5 0 0 1 8.5-3.5M13.5 6.5a5 5 0 0 1-8.5 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
                       {fetching ? b.syncing : b.sync}
                     </button>
                   </div>
