@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { approveReply, editReply, type ReviewReplyDTO } from "@/lib/api-analytics";
 import { updateReviewIssue, type ReviewIssue, type ReviewIssuePatch } from "@/lib/api-review-issues";
 import { apiFetch } from "@/lib/api-rag";
+import { queryKeys } from "@/lib/query-keys";
 
 /**
  * Reusable mutation hooks with cache invalidation.
@@ -91,5 +92,97 @@ export function useDeleteChannel() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["channels"] });
     },
+  });
+}
+
+/* ── Notifications ─────────────────────────────────────────────────────── */
+
+type NotificationRow = { id: string; read_at: string | null };
+type NotificationPage = {
+  pages: { items?: NotificationRow[]; total?: number; unread?: number }[];
+};
+
+function patchNotificationPages(
+  client: ReturnType<typeof useQueryClient>,
+  change: (row: NotificationRow) => NotificationRow,
+): void {
+  client.setQueriesData<NotificationPage>(
+    { queryKey: ["notifications", "list"] },
+    (old) =>
+      old?.pages
+        ? {
+            ...old,
+            pages: old.pages.map((page) => ({
+              ...page,
+              items: (page.items ?? []).map(change),
+            })),
+          }
+        : old,
+  );
+}
+
+function invalidateNotificationReads(client: ReturnType<typeof useQueryClient>): void {
+  void client.invalidateQueries({ queryKey: ["notifications", "list"] });
+  void client.invalidateQueries({ queryKey: queryKeys.notifications.categories() });
+}
+
+/** Toggle a live-toast preference with optimistic, rolled-back state. */
+export function useUpdateNotificationPref() {
+  const client = useQueryClient();
+  const key = queryKeys.notifications.settings();
+  return useMutation<
+    unknown,
+    Error,
+    { key: "messages" | "leads" | "tickets"; value: boolean },
+    { previous?: Record<string, unknown> }
+  >({
+    mutationFn: ({ key: pref, value }) =>
+      apiFetch("/api/v1/notifications/settings", {
+        method: "PATCH",
+        body: JSON.stringify({ [pref]: value }),
+      }),
+    onMutate: async ({ key: pref, value }) => {
+      await client.cancelQueries({ queryKey: key });
+      const previous = client.getQueryData<Record<string, unknown>>(key);
+      client.setQueryData(key, { ...(previous ?? {}), [pref]: value });
+      return { previous };
+    },
+    onError: (_error, _vars, context) => {
+      if (context?.previous) client.setQueryData(key, context.previous);
+    },
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: key });
+    },
+  });
+}
+
+/** Mark one notification read; list cache is patched before the network call. */
+export function useMarkNotificationRead() {
+  const client = useQueryClient();
+  return useMutation<unknown, Error, string>({
+    mutationFn: (id) =>
+      apiFetch(`/api/v1/notifications/${id}/read`, { method: "POST" }),
+    onMutate: async (id) => {
+      await client.cancelQueries({ queryKey: ["notifications", "list"] });
+      patchNotificationPages(client, (row) =>
+        row.id === id ? { ...row, read_at: new Date().toISOString() } : row,
+      );
+    },
+    onSettled: () => invalidateNotificationReads(client),
+  });
+}
+
+/** Mark every notification read. */
+export function useMarkAllNotificationsRead() {
+  const client = useQueryClient();
+  return useMutation<unknown, Error, void>({
+    mutationFn: () =>
+      apiFetch("/api/v1/notifications/read-all", { method: "POST" }),
+    onMutate: async () => {
+      await client.cancelQueries({ queryKey: ["notifications", "list"] });
+      const now = new Date().toISOString();
+      patchNotificationPages(client, (row) => ({ ...row, read_at: row.read_at ?? now }));
+    },
+    onSettled: () => invalidateNotificationReads(client),
   });
 }

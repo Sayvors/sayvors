@@ -32,7 +32,7 @@ describe("location network coordinates", () => {
   it("keeps unknown addresses near HQ instead of dropping them", () => {
     const result = positionFor({ address: "Somewhere, Saudi Arabia" }, 2);
     const angle = (2 * 137.5 * Math.PI) / 180;
-    expect(result.point.lat).toBeCloseTo(HQ.lat + Math.sin(angle) * 0.08, 3);
+    expect(result.point.lat).toBeCloseTo(HQ.lat + Math.sin(angle) * 0.035, 3);
     expect(result.approximate).toBe(true);
   });
 

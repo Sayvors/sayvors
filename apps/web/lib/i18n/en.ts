@@ -4710,6 +4710,8 @@ const en = {
     emptyBody: "New reviews, syncs and replies will show up here.",
     loadMore: "Load more ({n} remaining)",
     loading: "Loading…",
+    loadFailed: "Could not load notifications.",
+    retry: "Retry",
     tapToOpen: "· tap to open",
     unreadAria: "Unread",
     cats: {

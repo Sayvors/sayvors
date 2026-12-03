@@ -43,6 +43,13 @@ export const queryKeys = {
     channels: () => ["verification", "channels"] as const,
     detail: (channelId: string) => ["verification", "detail", channelId] as const,
   },
+  notifications: {
+    all: () => ["notifications"] as const,
+    list: (filter: string, category: string) =>
+      ["notifications", "list", filter, category] as const,
+    categories: () => ["notifications", "categories"] as const,
+    settings: () => ["notifications", "settings"] as const,
+  },
   analytics: {
     channels: () => ["analytics", "channels"] as const,
     overview: (days: number, channelId: string | null) =>
