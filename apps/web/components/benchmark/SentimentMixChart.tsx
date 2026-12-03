@@ -135,28 +135,51 @@ export default function SentimentMixChart({
             return (
               <article
                 key={subject.key}
-                className={`rounded-[8px] border bg-white p-4 ${
-                  subject.key === mainKey ? "border-[#3D1D6E]/35" : "border-[var(--ui-line)]"
+                className={`flex flex-col rounded-[12px] border bg-white p-4 shadow-[0_1px_2px_rgba(20,16,31,0.04)] ${
+                  subject.key === mainKey ? "border-[#3D1D6E]/30" : "border-[var(--ui-line)]"
                 }`}
               >
-                <header className="border-b border-[var(--ui-line)] pb-3">
-                  <p dir="auto" className="truncate text-[13px] font-bold text-[#14101F]" title={name}>
-                    {name}
-                  </p>
-                  <div className="mt-0.5 flex flex-wrap items-center justify-between gap-1">
-                    <p className="text-[9px] font-semibold text-[#6F6685]">{role}</p>
-                    {subject.maps_url ? (
-                      <a
-                        href={subject.maps_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={`inline-flex items-center gap-0.5 text-[9px] font-semibold text-[#3D1D6E] underline underline-offset-2 transition hover:text-[#B0338A] ${FOCUS}`}
+                <header className="flex items-start justify-between gap-3 border-b border-[var(--ui-line)] pb-3">
+                  <div className="min-w-0 flex-1">
+                    <p
+                      dir="auto"
+                      className="truncate text-[14px] font-bold leading-snug text-[#14101F]"
+                      title={name}
+                    >
+                      {name}
+                    </p>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                      <span
+                        className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          subject.key === mainKey
+                            ? "bg-[#3D1D6E]/8 text-[#3D1D6E]"
+                            : "bg-[#F4F2F7] text-[#5D556F]"
+                        }`}
                       >
-                        {b.openInGoogleMaps}
-                        <span aria-hidden>↗</span>
-                      </a>
-                    ) : null}
+                        {role}
+                      </span>
+                    </div>
                   </div>
+                  {subject.maps_url ? (
+                    <a
+                      href={subject.maps_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`${b.openInGoogleMaps}: ${name}`}
+                      title={b.openInGoogleMaps}
+                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-[8px] border border-[#3D1D6E]/15 bg-[#FBFAFF] px-2.5 py-1.5 text-[11px] font-semibold text-[#3D1D6E] transition hover:border-[#3D1D6E]/30 hover:bg-[#F4F2F7] ${FOCUS}`}
+                    >
+                      <svg viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5" aria-hidden>
+                        <path
+                          d="M8 1.75a4.25 4.25 0 0 0-4.25 4.25c0 3 4.25 8.25 4.25 8.25s4.25-5.25 4.25-8.25A4.25 4.25 0 0 0 8 1.75Z"
+                          stroke="currentColor"
+                          strokeWidth="1.5"
+                        />
+                        <circle cx="8" cy="6" r="1.5" stroke="currentColor" strokeWidth="1.5" />
+                      </svg>
+                      <span>{b.openInGoogleMaps}</span>
+                    </a>
+                  ) : null}
                 </header>
                 {shares ? (
                   <VerticalBars
