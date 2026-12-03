@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import Breadcrumbs from "@/components/Breadcrumbs";
@@ -140,34 +141,20 @@ export default function ChannelSettingsPage() {
   const [typingIndicator, setTypingIndicator] = useState(true);
   const [typingStatus, setTypingStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
 
+  const profileQuery = useQuery({
+    queryKey: ["profile", "me"] as const,
+    queryFn: getProfile,
+  });
+  const seededRef = useRef(false);
   useEffect(() => {
-    let cancelled = false;
-    getProfile()
-      .then((profile) => {
-        if (!cancelled && profile) {
-          setTypingIndicator(profile.typing_indicator !== false);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!isWhatsApp) return;
-    let cancelled = false;
-    getProfile()
-      .then((profile) => {
-        if (!cancelled && profile) {
-          setResponseStyle(profile.response_style === "human" ? "human" : "concise");
-        }
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [isWhatsApp]);
+    const profile = profileQuery.data;
+    if (!profile || seededRef.current) return;
+    seededRef.current = true;
+    setTypingIndicator(profile.typing_indicator !== false);
+    if (isWhatsApp) {
+      setResponseStyle(profile.response_style === "human" ? "human" : "concise");
+    }
+  }, [profileQuery.data, isWhatsApp]);
 
   async function toggleTypingIndicator(next: boolean) {
     if (typingStatus === "saving") return;
