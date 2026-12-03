@@ -225,21 +225,21 @@ export default function ComparePage() {
         ← {b.title}
       </Link>
 
-      <header className="mt-4 rounded-[8px] border border-[var(--ui-line)] bg-white p-5 sm:p-6">
-        <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#B0338A]">
-          {c.benchmarkCompare}
-        </p>
-        <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
+      <header className="mt-4 rounded-[12px] bg-white p-5 shadow-[0_1px_3px_rgba(20,16,31,0.06),0_4px_12px_rgba(20,16,31,0.04)] sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="max-w-2xl">
-            <h1 className="text-balance text-[24px] font-bold leading-tight tracking-tight text-[#14101F] sm:text-[30px]">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#B0338A]">
+              {c.benchmarkCompare}
+            </p>
+            <h1 className="mt-1.5 text-balance text-[24px] font-bold leading-tight tracking-tight text-[#14101F] sm:text-[30px]">
               {c.fiveBusinessesTitle}
             </h1>
-            <p className="mt-2 text-[13px] leading-relaxed text-[#3B2D5E]">
+            <p className="mt-2 max-w-xl text-[13px] leading-relaxed text-[#5A5270]">
               {c.fiveBusinessesDesc}
             </p>
           </div>
           {windowLabel ? (
-            <span className="inline-flex items-center rounded-full border border-[#3D1D6E]/15 bg-[#F4F2F7] px-3 py-1.5 text-[11px] font-semibold text-[#3B2D5E]">
+            <span className="shrink-0 inline-flex items-center rounded-full bg-[#F4F2F7] px-3 py-1.5 text-[11px] font-semibold text-[#3B2D5E]">
               {windowLabel}
             </span>
           ) : null}
