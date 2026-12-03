@@ -186,9 +186,9 @@ export default function BenchmarkPage() {
   return (
     <div className="team-ui h-full overflow-y-auto p-4 sm:p-6">
       {/* 1 — Hero: compact search-first entry point */}
-      <section className="relative mb-5 overflow-hidden rounded-[8px] border border-[var(--ui-line)] bg-[#F1F2F5] px-4 py-6 sm:px-6 sm:py-7">
-        <span aria-hidden className="pointer-events-none absolute right-[10%] top-4 h-2.5 w-2.5 rounded-full bg-[#FF4F6E]" />
-        <span aria-hidden className="pointer-events-none absolute right-[18%] top-10 h-1.5 w-1.5 rounded-full bg-[#3D1D6E]" />
+      <section className="relative mb-5 overflow-hidden rounded-[12px] bg-white px-5 py-6 shadow-[0_1px_3px_rgba(20,16,31,0.06),0_4px_12px_rgba(20,16,31,0.04)] sm:px-7 sm:py-7">
+        <span aria-hidden className="pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full bg-[#FF4F6E]/6" />
+        <span aria-hidden className="pointer-events-none absolute right-12 top-8 h-3 w-3 rounded-full bg-[#FF4F6E]/40" />
 
         <div className="relative mx-auto max-w-3xl">
           <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-tight text-[#14101F] sm:text-[30px]">
@@ -432,7 +432,7 @@ export default function BenchmarkPage() {
                 ? new Date(place.updated_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
                 : null;
               return (
-              <article key={place.id} className="relative flex h-full flex-col rounded-[8px] border border-[var(--ui-line)] bg-white p-3.5 shadow-[0_1px_2px_rgba(20,16,31,0.04)]">
+              <article key={place.id} className="group relative flex h-full flex-col rounded-[12px] bg-white p-4 shadow-[0_1px_2px_rgba(20,16,31,0.04)] transition-shadow hover:shadow-[0_4px_12px_rgba(20,16,31,0.08)]">
                 <div className="flex items-start gap-3">
                   {/* Google-sourced logo: photo when available, monogram otherwise. */}
                   <div className="relative shrink-0">

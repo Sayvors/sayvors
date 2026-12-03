@@ -155,7 +155,7 @@ export default function HeatmapGrid() {
       )}
 
       {/* Seamless heatmap wall: tiles touch edge-to-edge, no borders/gaps. */}
-      <div className="overflow-hidden rounded-[8px] border border-[var(--ui-line)]">
+      <div className="overflow-hidden rounded-[8px]">
         <div className="grid grid-cols-2 gap-0 sm:grid-cols-4 xl:grid-cols-5">
           {slots.map((slot, i) => {
             if (slot.kind === "dummy") {
