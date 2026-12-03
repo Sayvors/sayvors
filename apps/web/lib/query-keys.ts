@@ -25,6 +25,11 @@ export const queryKeys = {
     list: (status: string, ticketed: boolean, limit: number) =>
       ["review-issues", "list", status, ticketed, limit] as const,
   },
+  issues: {
+    all: () => ["issues"] as const,
+    channels: () => ["issues", "channels"] as const,
+    list: (channelId: string) => ["issues", "list", channelId || "all"] as const,
+  },
   databank: {
     all: () => ["databank"] as const,
   },

@@ -1,7 +1,16 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { approveReply, editReply, type ReviewReplyDTO } from "@/lib/api-analytics";
+import {
+  approveReply,
+  editReply,
+  refreshIssues,
+  updateIssue,
+  updateProblemIssue,
+  type LocationIssue,
+  type ProblemIssue,
+  type ReviewReplyDTO,
+} from "@/lib/api-analytics";
 import { updateReviewIssue, type ReviewIssue, type ReviewIssuePatch } from "@/lib/api-review-issues";
 import { apiFetch } from "@/lib/api-rag";
 import { queryKeys } from "@/lib/query-keys";
@@ -184,5 +193,97 @@ export function useMarkAllNotificationsRead() {
       patchNotificationPages(client, (row) => ({ ...row, read_at: row.read_at ?? now }));
     },
     onSettled: () => invalidateNotificationReads(client),
+  });
+}
+
+/* ── Review issues ─────────────────────────────────────────────────────── */
+
+type IssuesPageData = {
+  items: LocationIssue[];
+  problem_items?: ProblemIssue[];
+  held_out?: { total: number; reviewable: number; reviews: number };
+};
+
+function patchIssueCache(
+  client: ReturnType<typeof useQueryClient>,
+  id: string,
+  change: (row: LocationIssue) => LocationIssue,
+): void {
+  client.setQueriesData<IssuesPageData>(
+    { queryKey: queryKeys.issues.list("") },
+    (old) =>
+      old?.items
+        ? {
+            ...old,
+            items: old.items.map((row) => (row.id === id ? change(row) : row)),
+          }
+        : old,
+  );
+}
+
+function patchProblemCache(
+  client: ReturnType<typeof useQueryClient>,
+  id: string,
+  change: (row: ProblemIssue) => ProblemIssue,
+): void {
+  client.setQueriesData<IssuesPageData>(
+    { queryKey: queryKeys.issues.list("") },
+    (old) =>
+      old?.problem_items
+        ? {
+            ...old,
+            problem_items: old.problem_items.map((row) =>
+              row.id === id ? change(row) : row,
+            ),
+          }
+        : old,
+  );
+}
+
+/** Re-read Google reviews for the selected scope, then refresh the lists. */
+export function useRefreshIssues() {
+  const client = useQueryClient();
+  return useMutation<
+    { created: number; updated: number },
+    Error,
+    string | null
+  >({
+    mutationFn: (channelId) => refreshIssues(channelId),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: queryKeys.issues.all() });
+      void client.invalidateQueries({ queryKey: queryKeys.channels.all() });
+    },
+  });
+}
+
+/** Patch one location issue; cache is updated immediately. */
+export function useUpdateIssue() {
+  const client = useQueryClient();
+  return useMutation<
+    LocationIssue,
+    Error,
+    { id: string; patch: Parameters<typeof updateIssue>[1] }
+  >({
+    mutationFn: ({ id, patch }) => updateIssue(id, patch),
+    onSuccess: (row) => {
+      patchIssueCache(client, row.id, () => row);
+      void client.invalidateQueries({ queryKey: queryKeys.issues.all() });
+    },
+  });
+}
+
+/** Patch one problem issue; cache is updated immediately. */
+export function useUpdateProblemIssue() {
+  const client = useQueryClient();
+  return useMutation<
+    ProblemIssue,
+    Error,
+    { id: string; patch: Parameters<typeof updateProblemIssue>[1] }
+  >({
+    mutationFn: ({ id, patch }) => updateProblemIssue(id, patch),
+    onSuccess: (row) => {
+      patchProblemCache(client, row.id, () => row);
+      void client.invalidateQueries({ queryKey: queryKeys.issues.all() });
+    },
   });
 }
