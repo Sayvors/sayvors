@@ -43,23 +43,23 @@ function VerticalBars({
     <div
       role="img"
       aria-label={`${name}: ${Math.round(shares.positive)}% ${labels.positive}, ${Math.round(shares.neutral)}% ${labels.neutral}, ${Math.round(shares.negative)}% ${labels.negative}`}
-      className="mt-3 flex items-end justify-center gap-3"
-      style={{ height: 132 }}
+      className="mt-6 flex items-end justify-center gap-6"
+      style={{ height: 200 }}
     >
       {bars.map((bar) => {
         const pct = Math.round(bar.value);
-        const barHeight = Math.max(pct > 0 ? 4 : 2, (pct / 100) * 96);
+        const barHeight = Math.max(pct > 0 ? 4 : 2, (pct / 100) * 148);
         return (
-          <div key={bar.key} className="flex w-12 flex-col items-center justify-end gap-1">
-            <span className="text-[10px] font-bold text-[#14101F]">{pct}%</span>
-            <div className="flex h-24 w-full items-end rounded-t-[4px] bg-[#F1F2F5]">
+          <div key={bar.key} className="flex w-[72px] flex-col items-center justify-end gap-2">
+            <span className="text-[13px] font-bold text-[#14101F]">{pct}%</span>
+            <div className="flex h-[148px] w-full items-end rounded-t-[8px] bg-[#F1F2F5]">
               <span
                 data-segment={bar.key}
-                className="w-full rounded-t-[4px]"
+                className="w-full rounded-t-[8px]"
                 style={{ height: `${barHeight}px`, background: bar.color }}
               />
             </div>
-            <span className="text-[9px] font-semibold text-[#6F6685]">{bar.label}</span>
+            <span className="text-[11px] font-semibold text-[#6F6685]">{bar.label}</span>
           </div>
         );
       })}
@@ -126,7 +126,7 @@ export default function SentimentMixChart({
       {available.length === 0 ? (
         <ChartEmpty label={c.noDataAvailable} className="mt-4 h-24" />
       ) : (
-        <div className="mt-4 grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(260px,1fr))]">
+        <div className="mt-4 grid gap-5 [grid-template-columns:repeat(auto-fit,minmax(400px,1fr))]">
           {available.map((subject) => {
             const shares = sentimentShares(subject);
             const name = subject.name || subject.key;
@@ -135,22 +135,22 @@ export default function SentimentMixChart({
             return (
               <article
                 key={subject.key}
-                className={`flex flex-col rounded-[12px] border bg-white p-4 shadow-[0_1px_2px_rgba(20,16,31,0.04)] ${
+                className={`flex flex-col rounded-[16px] border bg-white p-7 shadow-[0_1px_3px_rgba(20,16,31,0.05)] ${
                   subject.key === mainKey ? "border-[#3D1D6E]/30" : "border-[var(--ui-line)]"
                 }`}
               >
-                <header className="flex items-start justify-between gap-3 border-b border-[var(--ui-line)] pb-3">
+                <header className="flex items-start justify-between gap-4 border-b border-[var(--ui-line)] pb-5">
                   <div className="min-w-0 flex-1">
                     <p
                       dir="auto"
-                      className="truncate text-[14px] font-bold leading-snug text-[#14101F]"
+                      className="truncate text-[17px] font-bold leading-snug text-[#14101F]"
                       title={name}
                     >
                       {name}
                     </p>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
                       <span
-                        className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        className={`inline-flex items-center rounded-full px-3 py-1 text-[11px] font-semibold ${
                           subject.key === mainKey
                             ? "bg-[#3D1D6E]/8 text-[#3D1D6E]"
                             : "bg-[#F4F2F7] text-[#5D556F]"
@@ -167,9 +167,9 @@ export default function SentimentMixChart({
                       rel="noopener noreferrer"
                       aria-label={`${b.openInGoogleMaps}: ${name}`}
                       title={b.openInGoogleMaps}
-                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-[8px] border border-[#3D1D6E]/15 bg-[#FBFAFF] px-2.5 py-1.5 text-[11px] font-semibold text-[#3D1D6E] transition hover:border-[#3D1D6E]/30 hover:bg-[#F4F2F7] ${FOCUS}`}
+                      className={`inline-flex shrink-0 items-center gap-2 rounded-[10px] border border-[#3D1D6E]/15 bg-[#FBFAFF] px-4 py-2.5 text-[12px] font-semibold text-[#3D1D6E] transition hover:border-[#3D1D6E]/30 hover:bg-[#F4F2F7] ${FOCUS}`}
                     >
-                      <svg viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5" aria-hidden>
+                      <svg viewBox="0 0 16 16" fill="none" className="h-4 w-4" aria-hidden>
                         <path
                           d="M8 1.75a4.25 4.25 0 0 0-4.25 4.25c0 3 4.25 8.25 4.25 8.25s4.25-5.25 4.25-8.25A4.25 4.25 0 0 0 8 1.75Z"
                           stroke="currentColor"
