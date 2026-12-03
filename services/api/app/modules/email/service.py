@@ -149,6 +149,13 @@ def _otp_key(email: str) -> str:
     return f"otp:{email.strip().lower()}"
 
 
+def _otp_digest(email: str, code: str) -> str:
+    """HMAC the OTP so Redis compromise does not expose reusable plaintext codes."""
+    secret = (settings.JWT_SECRET or "").encode()
+    msg = f"{email.strip().lower()}:{code.strip()}".encode()
+    return hmac.new(secret, msg, hashlib.sha256).hexdigest()
+
+
 async def _otp_send_allowed(redis, email: str) -> bool:
     """Per-address cooldown + daily cap for OTP sends.
 
@@ -173,7 +180,7 @@ async def _otp_send_allowed(redis, email: str) -> bool:
     return count <= settings.OTP_DAILY_LIMIT
 
 
-async def send_otp_email(email: str, purpose: str = "verification") -> None:
+async def send_otp_email(email: str, purpose: str = "verification") -> bool:
     """Create and send a one-time passcode for email verification.
 
     The generated code is stored in Redis for 10 minutes, then the HTML/plain-text
@@ -187,9 +194,9 @@ async def send_otp_email(email: str, purpose: str = "verification") -> None:
     redis = await get_redis()
     if not await _otp_send_allowed(redis, email):
         logger.info("OTP send throttled for %s", email.strip().lower())
-        return
+        return False
     code = f"{secrets.randbelow(900000) + 100000}"
-    await redis.setex(_otp_key(email), OTP_TTL_SECONDS, code)
+    await redis.setex(_otp_key(email), OTP_TTL_SECONDS, _otp_digest(email, code))
     await redis.delete(_otp_attempts_key(email))
     if not _configured():
         raise RuntimeError("Server is missing RESEND_API_KEY in .env.")
@@ -207,8 +214,9 @@ async def send_otp_email(email: str, purpose: str = "verification") -> None:
         html,
         text=f"Your Sayvors {purpose} code is: {code} (expires in 10 minutes)",
         kind="auth.otp",
-        idempotency_key=f"otp:{email.strip().lower()}:{code}",
+        idempotency_key=f"otp:{email.strip().lower()}:{_otp_digest(email, code)[:16]}:{purpose}",
     )
+    return True
 
 
 def _otp_attempts_key(email: str) -> str:
@@ -238,8 +246,16 @@ async def verify_otp(email: str, code: str) -> bool:
         await redis.delete(otp_key)
         return False
 
-    stored = await redis.get(otp_key)
-    if stored and hmac.compare_digest(stored.strip().encode(), code.strip().encode()):
+    stored = (await redis.get(otp_key) or "").strip()
+    candidate = code.strip()
+    matches = False
+    if stored:
+        if hmac.compare_digest(stored, candidate):
+            # Legacy plaintext OTPs (in-flight during deploy).
+            matches = True
+        else:
+            matches = hmac.compare_digest(stored, _otp_digest(email, candidate))
+    if matches:
         await redis.delete(otp_key)
         await redis.delete(attempts_key)
         return True

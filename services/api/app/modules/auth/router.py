@@ -266,7 +266,8 @@ async def forgot_password_endpoint(
     if not await rate_limit(f"forgot:{ip}", 10, 60):
         raise HTTPException(status_code=429, detail="Too many requests. Try again later.")
 
-    token = await forgot_password(body, db, ip)
+    ua = request.headers.get("user-agent", "")
+    await forgot_password(body, db, ip, ua=ua)
     # Email is sent inside forgot_password(); keep the response generic
     # so account existence is never revealed.
     return {"message": "If email exists, a reset link has been sent"}

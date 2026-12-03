@@ -154,3 +154,58 @@ async def test_geo_lookup_falls_back():
     assert await _geo_lookup("testclient") == "Unknown location"
     with patch("httpx.AsyncClient", side_effect=Exception("network down")):
         assert await _geo_lookup("8.8.8.8") == "Unknown location"
+
+
+async def test_forgot_password_enqueues_email_and_logs(client, db, reset_setup):
+    user, _old_token = reset_setup
+    with (
+        patch(
+            "app.modules.email.service.send_password_reset_email",
+            new_callable=AsyncMock,
+            return_value="outbox-1",
+        ) as mock_send,
+        patch(
+            "app.modules.auth.router.rate_limit",
+            new_callable=AsyncMock,
+            return_value=True,
+        ),
+        patch(
+            "app.modules.auth.service.log_password_reset_request",
+            new_callable=AsyncMock,
+        ) as mock_log,
+        patch(
+            "app.modules.admin.service.create_admin_notification",
+            new_callable=AsyncMock,
+        ),
+    ):
+        resp = client.post("/api/v1/auth/forgot-password", json={"email": user.email})
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["message"] == "If email exists, a reset link has been sent"
+    mock_send.assert_awaited_once()
+    mock_log.assert_awaited_once()
+    _, kwargs = mock_log.call_args
+    assert kwargs["user_id"] == user.id
+    assert kwargs["success"] is True
+    assert kwargs["metadata"]["email_queued"] is True
+
+
+async def test_forgot_password_unknown_email_is_generic(client):
+    with (
+        patch(
+            "app.modules.auth.router.rate_limit",
+            new_callable=AsyncMock,
+            return_value=True,
+        ),
+        patch(
+            "app.modules.auth.service.log_password_reset_request",
+            new_callable=AsyncMock,
+        ) as mock_log,
+    ):
+        resp = client.post("/api/v1/auth/forgot-password", json={"email": "missing@example.com"})
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["message"] == "If email exists, a reset link has been sent"
+    mock_log.assert_awaited_once()
+    _, kwargs = mock_log.call_args
+    assert kwargs["metadata"]["found"] is False

@@ -134,9 +134,11 @@ async def request_otp(body: OtpRequest, request: Request):
     if not await rate_limit(f"otp:{ip}:{str(body.email).lower()}", 3, 300):
         raise HTTPException(status_code=429, detail="Too many codes requested. Try again in a few minutes.")
     try:
-        await service.send_otp_email(str(body.email), body.purpose)
+        sent = await service.send_otp_email(str(body.email), body.purpose)
     except RuntimeError as e:
         raise _delivery_unavailable(e) from e
+    if not sent:
+        raise HTTPException(status_code=429, detail="Too many codes requested. Try again in a few minutes.")
     return {"ok": True, "message": "Code sent (valid 10 minutes)."}
 
 

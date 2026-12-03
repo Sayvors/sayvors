@@ -620,10 +620,18 @@ async def logout(refresh_token: str | None, user_id: str, all_devices: bool, db:
     await log_logout(user_id, all_devices)
 
 
-async def forgot_password(body: ForgotPasswordRequest, db: AsyncSession, ip: str) -> str | None:
+async def forgot_password(
+    body: ForgotPasswordRequest, db: AsyncSession, ip: str, ua: str = ""
+) -> str | None:
+    import logging
+
+    logger = logging.getLogger(__name__)
     result = await db.execute(select(User).where(User.email == body.email))
     user = result.scalar_one_or_none()
     if not user:
+        await log_password_reset_request(
+            body.email, ip, user_agent=ua, success=True, metadata={"found": False}
+        )
         return None
 
     raw_token = create_password_reset_token(user.id)
@@ -635,21 +643,63 @@ async def forgot_password(body: ForgotPasswordRequest, db: AsyncSession, ip: str
     db.add(reset)
     await db.commit()
 
-    await log_password_reset_request(body.email, ip)
-
-    # Send the reset email (same branded format as OTP). A send failure
-    # must not reveal anything or break the generic endpoint response.
+    outbox_id: str | None = None
+    email_error: str | None = None
     try:
         from ...modules.email.service import send_password_reset_email
 
         reset_url = f"{(settings.FRONTEND_URL or '').rstrip('/')}/reset-password?token={raw_token}"
-        await send_password_reset_email(
+        outbox_id = await send_password_reset_email(
             user.email, user.first_name or "there", reset_url
         )
     except Exception:
-        import logging
+        logger.exception("Password-reset email enqueue failed for user_id=%s", user.id)
+        email_error = "enqueue_failed"
 
-        logging.getLogger(__name__).warning("Password-reset email failed for %s", body.email)
+    queued = bool(outbox_id)
+    if not queued and email_error is None:
+        email_error = "suppressed_or_not_queued"
+        logger.warning(
+            "Password-reset email not queued for user_id=%s reason=%s", user.id, email_error
+        )
+
+    await log_password_reset_request(
+        body.email,
+        ip,
+        user_id=user.id,
+        user_agent=ua,
+        success=queued,
+        metadata={
+            "found": True,
+            "email_queued": queued,
+            "outbox_id": outbox_id,
+            "reason": email_error,
+        },
+    )
+
+    try:
+        from ...modules.admin.service import create_admin_notification
+
+        if queued:
+            await create_admin_notification(
+                db,
+                kind="security",
+                severity="info",
+                title="Password reset requested",
+                body=f"{user.email} requested a password reset from {ip}.",
+                href="/email",
+            )
+        else:
+            await create_admin_notification(
+                db,
+                kind="security",
+                severity="warn",
+                title="Password reset email not queued",
+                body=f"{user.email} requested a password reset from {ip}, but the email was not queued ({email_error}).",
+                href="/email",
+            )
+    except Exception:
+        logger.exception("Failed to create admin notification for password reset request user_id=%s", user.id)
 
     return raw_token
 
@@ -785,8 +835,26 @@ async def reset_password(body: ResetPasswordRequest, db: AsyncSession, ip: str, 
     except Exception:
         import logging
 
-        logging.getLogger(__name__).warning(
-            "Password-reset success email failed for %s", user.email
+        logging.getLogger(__name__).exception(
+            "Password-reset success email failed for user_id=%s", user.id
+        )
+
+    try:
+        from ...modules.admin.service import create_admin_notification
+
+        await create_admin_notification(
+            db,
+            kind="security",
+            severity="info",
+            title="Password reset completed",
+            body=f"{user.email} completed a password reset from {ip}.",
+            href="/email",
+        )
+    except Exception:
+        import logging
+
+        logging.getLogger(__name__).exception(
+            "Failed to create admin notification for password reset completion user_id=%s", user.id
         )
     return True
 

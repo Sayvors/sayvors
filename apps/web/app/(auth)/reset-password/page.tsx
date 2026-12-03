@@ -112,7 +112,7 @@ function ResetPasswordContent() {
             <button
               type="submit"
               disabled={status === "loading" || !validation.valid || password !== confirm}
-              className="flex h-10 w-full items-center justify-center rounded-lg bg-gradient-to-r from-deep-violet to-magenta text-[13px] font-semibold text-white transition hover:shadow-md disabled:opacity-50"
+              className="flex h-10 w-full items-center justify-center rounded-lg bg-deep-violet text-[13px] font-semibold text-white transition hover:bg-deep-violet/90 disabled:opacity-50"
             >
               {status === "loading" ? "Resetting..." : "Reset Password"}
             </button>

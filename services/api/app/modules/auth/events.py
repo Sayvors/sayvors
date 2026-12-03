@@ -115,10 +115,26 @@ async def log_password_reset(user_id: str, email: str, ip: str | None = None,
     )
 
 
-async def log_password_reset_request(email: str, ip: str) -> None:
+async def log_password_reset_request(
+    email: str,
+    ip: str,
+    *,
+    user_id: str | None = None,
+    user_agent: str | None = None,
+    success: bool = True,
+    metadata: dict | None = None,
+) -> None:
     """Record a password reset request from a given IP address."""
 
-    await log_auth_event("password_reset_request", email=email, ip_address=ip)
+    await log_auth_event(
+        "password_reset_request",
+        user_id=user_id,
+        email=email,
+        ip_address=ip,
+        user_agent=user_agent,
+        success=success,
+        metadata=metadata,
+    )
 
 
 async def log_email_verified(user_id: str, email: str) -> None:
