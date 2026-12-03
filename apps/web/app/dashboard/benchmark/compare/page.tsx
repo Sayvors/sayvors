@@ -26,6 +26,7 @@ import StarDistributionBars from "@/components/benchmark/StarDistributionBars";
 import TrendChart from "@/components/benchmark/TrendChart";
 
 import SentimentMixChart from "@/components/benchmark/SentimentMixChart";
+import BenchmarkMap from "@/components/benchmark/BenchmarkMap";
 import AiSummaryCard from "@/components/benchmark/AiSummaryCard";
 import {
   defaultCompareMain,
@@ -328,6 +329,39 @@ export default function ComparePage() {
             error={historyQuery.error}
             onRetry={() => void historyQuery.refetch()}
           />
+
+          {(() => {
+            const mapPlaces = subjects
+              .filter(
+                (s) =>
+                  s.available &&
+                  typeof s.location?.latitude === "number" &&
+                  Number.isFinite(s.location.latitude) &&
+                  typeof s.location?.longitude === "number" &&
+                  Number.isFinite(s.location.longitude),
+              )
+              .map((s) => ({
+                id: s.key,
+                place_id: s.id,
+                name: s.name || s.id,
+                address: s.address ?? null,
+                rating: s.metrics.avg_rating,
+                review_count: s.metrics.total_reviews,
+                latitude: s.location!.latitude as number,
+                longitude: s.location!.longitude as number,
+                positive_pct: s.facts.positive_pct,
+                negative_pct: s.facts.negative_pct,
+                sentiment_ready:
+                  s.facts.positive_pct != null || s.facts.negative_pct != null,
+                is_main: s.key === selection.main,
+              }));
+            if (mapPlaces.length === 0) return null;
+            return (
+              <div className="mt-4">
+                <BenchmarkMap variant="markers" places={mapPlaces} />
+              </div>
+            );
+          })()}
 
           {methodNotes.length > 0 ? (
             <details className="mt-4 rounded-[8px] border border-[var(--ui-line)] bg-white px-4 py-3">

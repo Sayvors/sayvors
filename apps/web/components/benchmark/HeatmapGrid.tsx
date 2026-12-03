@@ -12,16 +12,7 @@ import {
   layoutPlaces,
   toneForRating,
 } from "@/lib/heatmap-tone";
-import dynamic from "next/dynamic";
-
-const BenchmarkMap = dynamic(() => import("@/components/benchmark/BenchmarkMap"), {
-  ssr: false,
-  loading: () => (
-    <div className="flex h-[420px] items-center justify-center rounded-[8px] border border-[var(--ui-line)] bg-[#F1F2F5] text-[12px] font-semibold text-[#3B2D5E]">
-      Loading map…
-    </div>
-  ),
-});
+import BenchmarkMap from "@/components/benchmark/BenchmarkMap";
 
 const FOCUS = "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[#3D1D6E]";
 const MODES: HeatMode[] = ["rating-desc", "rating-asc", "reviews-desc", "random", "map"];
@@ -167,7 +158,19 @@ export default function HeatmapGrid() {
       )}
 
       {mode === "map" ? (
-        <BenchmarkMap places={pinned} />
+        <BenchmarkMap
+          variant="heatmap"
+          places={pinned.map((p) => ({
+            id: p.id,
+            place_id: p.place_id,
+            name: p.label || p.name || p.place_id,
+            address: p.address ?? null,
+            rating: p.rating,
+            review_count: p.review_count,
+            latitude: p.latitude as number,
+            longitude: p.longitude as number,
+          }))}
+        />
       ) : (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-5">
           {slots.map((slot, i) => {
