@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query-keys";
 import Link from "next/link";
 import {
   streamReviewReply,
@@ -80,79 +82,62 @@ export default function ReviewPlaygroundPage() {
   const [reviewerName, setReviewerName] = useState(PRESETS[0].reviewer_name);
   const [channel, setChannel] = useState("google_review");
   const [channelId, setChannelId] = useState("");
-  const [channels, setChannels] = useState<ChannelOpt[]>([]);
   // DB-driven pickers: tenant enabled models + databanks. Empty = location default.
-  const [models, setModels] = useState<{ id: string; name: string; provider: string }[]>([]);
   const [modelPick, setModelPick] = useState("");
-  const [banks, setBanks] = useState<{ id: string; name: string }[]>([]);
   const [bankPick, setBankPick] = useState("");
-  const [linkedModel, setLinkedModel] = useState<string | null>(null);
-  const [linkedBank, setLinkedBank] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const [events, setEvents] = useState<StreamEvent[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [logs, setLogs] = useState<EngineLog[]>([]);
   const abortRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!running) {
-      listEngineLogs(5).then((d) => setLogs(d.logs ?? [])).catch(() => {});
-    }
-  }, [running]);
+  const logsQuery = useQuery({
+    queryKey: ["review-engine", "logs", 5] as const,
+    queryFn: () => listEngineLogs(5),
+    enabled: !running,
+  });
+  const logs = (logsQuery.data?.logs ?? []) as EngineLog[];
 
+  const channelsQuery = useQuery({
+    queryKey: queryKeys.channels.list(100),
+    queryFn: async () => {
+      const data = await apiFetch("/api/v1/channels?limit=100");
+      return (Array.isArray(data) ? data : data?.channels ?? []) as ChannelOpt[];
+    },
+  });
+  const channels = channelsQuery.data ?? [];
   useEffect(() => {
-    // Channels for the sync picker (load once)
-    (async () => {
-      try {
-        const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-        const ch = await fetch(`${API}/api/v1/channels?limit=100`, { credentials: "include" }).then((r) => (r.ok ? r.json() : []));
-        setChannels(Array.isArray(ch) ? ch : ch?.channels ?? []);
-        const list: ChannelOpt[] = Array.isArray(ch) ? ch : ch?.channels ?? [];
-        if (list.length > 0) setChannelId((prev) => prev || list[0].id);
-      } catch {
-        // picker stays empty — manual channel still works
-      }
-    })();
-  }, []);
+    if (channels.length > 0) setChannelId((prev) => prev || channels[0].id);
+  }, [channels]);
 
-  useEffect(() => {
-    // Tenant enabled AI models (admin-managed) + databanks — nothing hardcoded.
-    (async () => {
-      try {
-        const m = await apiFetch("/api/v1/llm/models").catch(() => null);
-        if (m?.models) setModels(m.models);
-      } catch {
-        /* picker stays empty */
-      }
-      try {
-        const b = await listDatabanks().catch(() => null);
-        if (b?.databanks) setBanks(b.databanks);
-      } catch {
-        /* picker stays empty */
-      }
-    })();
-  }, []);
+  const modelsQuery = useQuery({
+    queryKey: ["llm-models", "list"] as const,
+    queryFn: async () => {
+      const m = await apiFetch("/api/v1/llm/models").catch(() => null);
+      return (m?.models ?? []) as { id: string; name: string; provider: string }[];
+    },
+  });
+  const models = modelsQuery.data ?? [];
 
+  const banksQuery = useQuery({
+    queryKey: ["databanks", "list"] as const,
+    queryFn: async () => {
+      const b = await listDatabanks().catch(() => null);
+      return (b?.databanks ?? []) as { id: string; name: string }[];
+    },
+  });
+  const banks = banksQuery.data ?? [];
+
+  const autoreplyQuery = useQuery({
+    queryKey: queryKeys.channels.autoreply(channelId),
+    queryFn: () => apiFetch(`/api/v1/channels/${channelId}/autoreply`).catch(() => null),
+    enabled: !!channelId,
+  });
+  const linkedModel = (autoreplyQuery.data?.model ?? null) as string | null;
+  const linkedBank = (autoreplyQuery.data?.databank_id ?? null) as string | null;
   useEffect(() => {
-    // Location defaults: its configured model + linked databank.
-    if (!channelId) {
-      setLinkedModel(null);
-      setLinkedBank(null);
-      return;
-    }
     setModelPick("");
     setBankPick("");
-    (async () => {
-      try {
-        const cfg = await apiFetch(`/api/v1/channels/${channelId}/autoreply`).catch(() => null);
-        setLinkedModel(cfg?.model ?? null);
-        setLinkedBank(cfg?.databank_id ?? null);
-      } catch {
-        setLinkedModel(null);
-        setLinkedBank(null);
-      }
-    })();
   }, [channelId]);
 
   useEffect(() => {
