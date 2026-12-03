@@ -43,6 +43,9 @@ function useCanvasHeatmap(
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
+    // Offscreen density buffer (CSS-pixel resolution) + visible colour canvas.
+    const density = document.createElement("canvas");
+    const dctx = density.getContext("2d", { willReadFrequently: true });
     const canvas = document.createElement("canvas");
     canvas.style.position = "absolute";
     canvas.style.inset = "0";
@@ -51,41 +54,60 @@ function useCanvasHeatmap(
     const pane = map.getPanes().overlayPane;
     pane.appendChild(canvas);
     canvasRef.current = canvas;
+    const ctx = canvas.getContext("2d");
+    if (!dctx || !ctx) {
+      canvas.remove();
+      return;
+    }
+
+    // 256-step colour ramp: transparent → blue → green → yellow → orange → red.
+    const palette = buildHeatPalette();
 
     const draw = () => {
       const size = map.getSize();
-      const dpr = window.devicePixelRatio || 1;
-      canvas.width = Math.round(size.x * dpr);
-      canvas.height = Math.round(size.y * dpr);
+      if (size.x === 0 || size.y === 0) return;
+      density.width = size.x;
+      density.height = size.y;
+      canvas.width = size.x;
+      canvas.height = size.y;
       canvas.style.width = `${size.x}px`;
       canvas.style.height = `${size.y}px`;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return;
-      ctx.scale(dpr, dpr);
-      ctx.clearRect(0, 0, size.x, size.y);
-      ctx.globalCompositeOperation = "lighter";
+      dctx.clearRect(0, 0, size.x, size.y);
 
+      // 1) Accumulate a grayscale density field.
       const maxWeight = Math.max(1, ...weights);
       points.forEach((pt, i) => {
         const p = map.latLngToContainerPoint(pt);
-        if (p.x < -80 || p.y < -80 || p.x > size.x + 80 || p.y > size.y + 80) return;
+        if (p.x < -60 || p.y < -60 || p.x > size.x + 60 || p.y > size.y + 60) return;
         const norm = (weights[i] ?? 1) / maxWeight;
-        const radius = 26 + norm * 34;
-        const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, radius);
-        grad.addColorStop(0, "rgba(255, 79, 110, 0.85)");
-        grad.addColorStop(0.45, "rgba(255, 159, 110, 0.55)");
-        grad.addColorStop(0.75, "rgba(255, 224, 130, 0.30)");
-        grad.addColorStop(1, "rgba(143, 211, 255, 0)");
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
-        ctx.fill();
+        const radius = 22 + norm * 30;
+        const grad = dctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, radius);
+        grad.addColorStop(0, "rgba(0,0,0,1)");
+        grad.addColorStop(1, "rgba(0,0,0,0)");
+        dctx.fillStyle = grad;
+        dctx.beginPath();
+        dctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+        dctx.fill();
       });
-      ctx.globalCompositeOperation = "source-over";
+
+      // 2) Map density (alpha) → colour ramp.
+      const src = dctx.getImageData(0, 0, size.x, size.y);
+      const out = ctx.createImageData(size.x, size.y);
+      const sd = src.data;
+      const od = out.data;
+      for (let i = 0; i < sd.length; i += 4) {
+        const a = sd[i + 3];
+        if (a === 0) continue;
+        const pi = a * 4;
+        od[i] = palette[pi];
+        od[i + 1] = palette[pi + 1];
+        od[i + 2] = palette[pi + 2];
+        od[i + 3] = palette[pi + 3];
+      }
+      ctx.putImageData(out, 0, 0);
     };
 
     map.on("moveend zoomend resize viewreset", draw);
-    // Defer the first draw until the map has a size.
     const raf = requestAnimationFrame(draw);
     return () => {
       cancelAnimationFrame(raf);
@@ -96,6 +118,38 @@ function useCanvasHeatmap(
   }, [map, points, weights]);
 
   return canvasRef;
+}
+
+/** 256-entry RGBA lookup: alpha 0 is transparent, ramping blue→green→yellow→red. */
+function buildHeatPalette(): Uint8ClampedArray {
+  const stops: Array<{ at: number; rgb: [number, number, number] }> = [
+    { at: 0.0, rgb: [59, 130, 246] }, // blue
+    { at: 0.35, rgb: [34, 197, 94] }, // green
+    { at: 0.6, rgb: [250, 204, 21] }, // yellow
+    { at: 0.8, rgb: [249, 115, 22] }, // orange
+    { at: 1.0, rgb: [239, 68, 68] }, // red
+  ];
+  const pal = new Uint8ClampedArray(256 * 4);
+  for (let i = 0; i < 256; i++) {
+    const t = i / 255;
+    let lo = stops[0];
+    let hi = stops[stops.length - 1];
+    for (let s = 0; s < stops.length - 1; s++) {
+      if (t >= stops[s].at && t <= stops[s + 1].at) {
+        lo = stops[s];
+        hi = stops[s + 1];
+        break;
+      }
+    }
+    const span = hi.at - lo.at || 1;
+    const f = (t - lo.at) / span;
+    pal[i * 4] = lo.rgb[0] + (hi.rgb[0] - lo.rgb[0]) * f;
+    pal[i * 4 + 1] = lo.rgb[1] + (hi.rgb[1] - lo.rgb[1]) * f;
+    pal[i * 4 + 2] = lo.rgb[2] + (hi.rgb[2] - lo.rgb[2]) * f;
+    // Fade low-density pixels to transparent so the map shows through.
+    pal[i * 4 + 3] = Math.min(255, Math.round(t * 255 * 1.6));
+  }
+  return pal;
 }
 
 function HeatCanvas({ points, weights }: { points: LatLng[]; weights: number[] }) {

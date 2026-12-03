@@ -159,7 +159,7 @@ export default function HeatmapGrid() {
 
       {mode === "map" ? (
         <BenchmarkMap
-          variant="markers"
+          variant="heatmap"
           places={pinned.map((p) => ({
             id: p.id,
             place_id: p.place_id,
