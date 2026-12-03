@@ -12,10 +12,9 @@ import {
   layoutPlaces,
   toneForRating,
 } from "@/lib/heatmap-tone";
-import BenchmarkMap from "@/components/benchmark/BenchmarkMap";
 
-const FOCUS = "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[#3D1D6E]";
-const MODES: HeatMode[] = ["rating-desc", "rating-asc", "reviews-desc", "random", "map"];
+const FOCUS = "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#3D1D6E]";
+const MODES: HeatMode[] = ["rating-desc", "rating-asc", "reviews-desc", "random"];
 const SLOT_COUNT = 20;
 
 function modeLabel(b: Dict["benchmark"], m: HeatMode): string {
@@ -26,8 +25,6 @@ function modeLabel(b: Dict["benchmark"], m: HeatMode): string {
       return b.heatmapModeReviewsDesc ?? "Most reviewed";
     case "random":
       return b.heatmapModeRandom ?? "Random";
-    case "map":
-      return b.heatmapModeMap ?? "Map";
     default:
       return b.heatmapModeRatingDesc ?? "Best rated first";
   }
@@ -48,13 +45,13 @@ function AddLocationTile({ label }: { label: string }) {
           window.setTimeout(() => el.focus(), 250);
         }
       }}
-      className={`flex min-h-[120px] flex-col items-center justify-center gap-2 rounded-[8px] border border-dashed border-[#3D1D6E]/30 bg-[#F1F2F5] text-[#3B2D5E] transition-transform active:translate-y-[2px] active:scale-[0.98] ${FOCUS}`}
+      className={`group flex min-h-[104px] flex-col items-center justify-center gap-1.5 bg-[#F1F2F5] text-[#8A8496] transition-colors hover:bg-[#E9E6F0] hover:text-[#3D1D6E] ${FOCUS}`}
       aria-label={label}
     >
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-6 w-6" aria-hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5" aria-hidden>
         <path d="M12 5v14M5 12h14" strokeLinecap="round" />
       </svg>
-      <span className="text-[11px] font-semibold">{label}</span>
+      <span className="px-1 text-center text-[10px] font-semibold leading-tight">{label}</span>
     </button>
   );
 }
@@ -85,9 +82,9 @@ export default function HeatmapGrid() {
         <div className="mb-3 flex items-baseline justify-between gap-3">
           <h2 className="text-[14px] font-bold text-[var(--ui-ink)]">{b.marketHeatmap}</h2>
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-5">
+        <div className="grid grid-cols-2 gap-0 overflow-hidden rounded-[8px] sm:grid-cols-4 xl:grid-cols-5">
           {Array.from({ length: SLOT_COUNT }, (_, i) => (
-            <div key={i} className="min-h-[120px] animate-pulse rounded-[8px] bg-[#F1F2F5]" />
+            <div key={i} className="min-h-[104px] animate-pulse bg-[#F1F2F5]" />
           ))}
         </div>
       </section>
@@ -157,25 +154,9 @@ export default function HeatmapGrid() {
         </p>
       )}
 
-      {mode === "map" ? (
-        <BenchmarkMap
-          variant="heatmap"
-          places={pinned.map((p) => ({
-            id: p.id,
-            place_id: p.place_id,
-            name: p.label || p.name || p.place_id,
-            address: p.address ?? null,
-            rating: p.rating,
-            review_count: p.review_count,
-            latitude: p.latitude as number,
-            longitude: p.longitude as number,
-            sentiment_ready:
-              p.benchmark_ready === true || p.topics_classified === true,
-            compare_href: compareHref(p),
-          }))}
-        />
-      ) : (
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-5">
+      {/* Seamless heatmap wall: tiles touch edge-to-edge, no borders/gaps. */}
+      <div className="overflow-hidden rounded-[8px] border border-[var(--ui-line)]">
+        <div className="grid grid-cols-2 gap-0 sm:grid-cols-4 xl:grid-cols-5">
           {slots.map((slot, i) => {
             if (slot.kind === "dummy") {
               return <AddLocationTile key={`dummy-${i}`} label={b.heatmapAddLocation ?? "Add location"} />;
@@ -188,9 +169,9 @@ export default function HeatmapGrid() {
                 href={compareHref(p)}
                 aria-label={`${p.label || p.name || p.place_id}: ${p.rating != null ? p.rating.toFixed(1) : "—"} stars, ${p.review_count ?? 0} reviews`}
                 style={{ backgroundColor: tone.bg, color: tone.fg }}
-                className={`flex min-h-[120px] flex-col justify-between overflow-hidden rounded-[8px] border border-black/5 p-3 transition-transform active:translate-y-[2px] active:scale-[0.98] ${FOCUS}`}
+                className={`flex min-h-[104px] flex-col justify-between overflow-hidden p-3 transition-[filter] hover:brightness-105 active:brightness-95 ${FOCUS}`}
               >
-                <h3 className="truncate text-[12px] font-bold leading-tight">
+                <h3 className="line-clamp-2 text-[12px] font-bold leading-tight">
                   {p.label || p.name || p.place_id}
                 </h3>
                 <div>
@@ -201,7 +182,7 @@ export default function HeatmapGrid() {
                   <p className="mt-1 text-[10px] font-semibold uppercase tracking-wide" style={{ color: tone.fg, opacity: 0.85 }}>
                     {p.rating != null ? (b.avgRating ?? "Avg rating") : (b.heatmapNoRating ?? "No rating")}
                   </p>
-                  <p className="mt-2 font-mono text-[12px] font-bold" style={{ color: tone.fg, opacity: 0.9 }}>
+                  <p className="mt-1.5 font-mono text-[12px] font-bold" style={{ color: tone.fg, opacity: 0.9 }}>
                     {p.review_count ?? 0} <span className="text-[9px] font-semibold">{b.reviews ?? "reviews"}</span>
                   </p>
                 </div>
@@ -209,25 +190,23 @@ export default function HeatmapGrid() {
             );
           })}
         </div>
-      )}
+      </div>
 
-      {mode !== "map" ? (
-        <div className="mt-4 flex flex-wrap items-center gap-2" aria-label={b.marketHeatmap}>
-          {[
-            { color: "#C0392B", label: "< 3.0" },
-            { color: "#F2B95E", label: "3.0–3.9" },
-            { color: "#F7DFA5", label: "4.0–4.4" },
-            { color: "#10A96B", label: "4.5–4.9" },
-            { color: "#176A45", label: "5.0" },
-            { color: "#F1F2F5", label: b.heatmapNoRating ?? "No rating" },
-          ].map(({ color, label }) => (
-            <span key={label} className="flex items-center gap-1.5">
-              <span aria-hidden className="h-4 w-6 rounded-[4px] border border-[#3D1D6E]/10" style={{ backgroundColor: color }} />
-              <span className="text-[10px] text-[#3B2D5E]">{label}</span>
-            </span>
-          ))}
-        </div>
-      ) : null}
+      <div className="mt-4 flex flex-wrap items-center gap-2" aria-label={b.marketHeatmap}>
+        {[
+          { color: "#C0392B", label: "< 3.0" },
+          { color: "#F2B95E", label: "3.0–3.9" },
+          { color: "#F7DFA5", label: "4.0–4.4" },
+          { color: "#10A96B", label: "4.5–4.9" },
+          { color: "#176A45", label: "5.0" },
+          { color: "#F1F2F5", label: b.heatmapNoRating ?? "No rating" },
+        ].map(({ color, label }) => (
+          <span key={label} className="flex items-center gap-1.5">
+            <span aria-hidden className="h-4 w-6 rounded-[4px] border border-[#3D1D6E]/10" style={{ backgroundColor: color }} />
+            <span className="text-[10px] text-[#3B2D5E]">{label}</span>
+          </span>
+        ))}
+      </div>
     </section>
   );
 }
