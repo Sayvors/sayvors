@@ -26,6 +26,7 @@ import StarDistributionBars from "@/components/benchmark/StarDistributionBars";
 import TrendChart from "@/components/benchmark/TrendChart";
 
 import SentimentMixChart from "@/components/benchmark/SentimentMixChart";
+import FocusedKeywords from "@/components/analytics/FocusedKeywords";
 import BenchmarkMap from "@/components/benchmark/BenchmarkMap";
 import AiSummaryCard from "@/components/benchmark/AiSummaryCard";
 import {
@@ -381,6 +382,10 @@ export default function ComparePage() {
             topicsError={reviewTopicsQuery.error}
             onRetryTopics={() => void reviewTopicsQuery.refetch()}
           />
+
+          <div className="mt-4">
+            <FocusedKeywords />
+          </div>
 
           <TrendChart
             history={historyQuery.data?.subjects ?? []}

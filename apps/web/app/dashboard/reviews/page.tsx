@@ -20,6 +20,7 @@ import BulkReviewRequests from "@/components/dashboard/BulkReviewRequests";
 import GoogleQuestionsCard from "@/components/dashboard/GoogleQuestionsCard";
 import ReviewRequestLog from "@/components/dashboard/ReviewRequestLog";
 import QRCodeGenerator from "@/components/dashboard/QRCodeGenerator";
+import CampaignsSection from "@/components/analytics/CampaignsSection";
 import { ALL_BRANCHES, groupValue, parseGroupValue, useLocationGroups } from "@/lib/location-groups";
 import { isReplyLive } from "@/lib/reply-status";
 import { useI18n } from "@/lib/i18n/I18nProvider";
@@ -2175,6 +2176,9 @@ function ReviewsInner() {
                       : null
                   }
                 />
+              </div>
+              <div className="mt-4">
+                <CampaignsSection />
               </div>
               <div className="mt-4">
                 <ReviewRequestLog />

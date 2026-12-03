@@ -20,7 +20,6 @@ import {
   useGoogleChannels,
 } from "@/components/analytics/Controls";
 import InsightsCardsSection from "@/components/analytics/InsightsCards";
-import FocusedKeywords from "@/components/analytics/FocusedKeywords";
 import { FactSource } from "@/components/analytics/FactSource";
 import { GBP_DASHBOARD_URL } from "@/lib/google-links";
 import { useI18n } from "@/lib/i18n/I18nProvider";
@@ -435,9 +434,7 @@ export default function InsightsPanel({ embedded = false }: { embedded?: boolean
             </div>
           ) : null}
 
-          <div className="mb-6">
-            <FocusedKeywords />
-          </div>
+
 
           {/* AI vs human messaging block removed: Overview MessagingSection already shows this signal. */}
 

@@ -42,6 +42,7 @@ function KeywordRow({
   insight,
   busy,
   loading,
+  readOnly,
   onRemove,
   copy,
 }: {
@@ -49,6 +50,7 @@ function KeywordRow({
   insight: FocusedKeywordInsight;
   busy: boolean;
   loading: boolean;
+  readOnly: boolean;
   onRemove: () => void;
   copy: ReturnType<typeof useI18n>["t"]["analytics"]["focusedKeywords"];
 }) {
@@ -72,15 +74,17 @@ function KeywordRow({
             {insight.total} {copy.reviews} · {copy.locations(insight.locations)}
           </span>
         ) : null}
-        <button
-          type="button"
-          onClick={onRemove}
-          disabled={busy}
-          aria-label={copy.remove.replace("{keyword}", keyword)}
-          className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[14px] leading-none text-[var(--ui-ink-2)] transition hover:bg-[var(--ui-sunken)] hover:text-[var(--ui-ink)] disabled:opacity-40 ${FOCUS}`}
-        >
-          ×
-        </button>
+        {readOnly ? null : (
+          <button
+            type="button"
+            onClick={onRemove}
+            disabled={busy}
+            aria-label={copy.remove.replace("{keyword}", keyword)}
+            className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[14px] leading-none text-[var(--ui-ink-2)] transition hover:bg-[var(--ui-sunken)] hover:text-[var(--ui-ink)] disabled:opacity-40 ${FOCUS}`}
+          >
+            ×
+          </button>
+        )}
       </div>
 
       {total > 0 ? (
@@ -142,7 +146,7 @@ function KeywordRow({
   );
 }
 
-export default function FocusedKeywords() {
+export default function FocusedKeywords({ readOnly = false }: { readOnly?: boolean }) {
   const { t } = useI18n();
   const copy = t.analytics.focusedKeywords;
   const queryClient = useQueryClient();
@@ -284,70 +288,74 @@ export default function FocusedKeywords() {
         </span>
       </div>
 
-      <form
-        className="mt-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void add(value);
-        }}
-      >
-        <label
-          htmlFor="focused-keyword-input"
-          className="text-[11px] font-semibold text-[var(--ui-ink)]"
-        >
-          {copy.inputLabel}
-        </label>
-        <div className="mt-1.5 flex items-center gap-2">
-          <input
-            id="focused-keyword-input"
-            value={value}
-            onChange={(event) => setValue(event.target.value)}
-            placeholder={copy.placeholder}
-            dir="auto"
-            autoComplete="off"
-            disabled={full || busy !== null}
-            className={`ui-input h-10 min-w-0 flex-1 rounded-[8px] bg-white px-3 text-[12px] text-[var(--ui-ink)] ${FOCUS}`}
-          />
-          <button
-            type="submit"
-            disabled={full || busy !== null || value.trim().length < 2}
-            aria-busy={busy === "add"}
-            className={`inline-flex h-10 shrink-0 items-center rounded-[8px] bg-[var(--ui-ink)] px-4 text-[12px] font-semibold text-[var(--ui-on-ink)] disabled:opacity-40 ${FOCUS}`}
+      {readOnly ? null : (
+        <>
+          <form
+            className="mt-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void add(value);
+            }}
           >
-            {copy.add}
-          </button>
-        </div>
-        {full ? (
-          <p className="mt-1.5 text-[10.5px] text-[var(--ui-ink-2)]">
-            {copy.full.replace("{max}", String(MAX_FOCUSED))}
-          </p>
-        ) : null}
-      </form>
-
-      {suggestions.length > 0 ? (
-        <div className="mt-3 flex flex-wrap items-center gap-1.5">
-          <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--ui-ink-2)]">
-            {copy.suggestions}
-          </span>
-          {suggestions.map((item) => (
-            <button
-              key={item.keyword}
-              type="button"
-              onClick={() => void add(item.keyword)}
-              disabled={busy !== null || full}
-              className={`rounded-full bg-[var(--ui-sunken)] px-2.5 py-1 text-[10.5px] font-semibold text-[var(--ui-ink)] transition hover:brightness-95 disabled:opacity-40 ${FOCUS}`}
+            <label
+              htmlFor="focused-keyword-input"
+              className="text-[11px] font-semibold text-[var(--ui-ink)]"
             >
-              {item.keyword}
-            </button>
-          ))}
-        </div>
-      ) : null}
+              {copy.inputLabel}
+            </label>
+            <div className="mt-1.5 flex items-center gap-2">
+              <input
+                id="focused-keyword-input"
+                value={value}
+                onChange={(event) => setValue(event.target.value)}
+                placeholder={copy.placeholder}
+                dir="auto"
+                autoComplete="off"
+                disabled={full || busy !== null}
+                className={`ui-input h-10 min-w-0 flex-1 rounded-[8px] bg-white px-3 text-[12px] text-[var(--ui-ink)] ${FOCUS}`}
+              />
+              <button
+                type="submit"
+                disabled={full || busy !== null || value.trim().length < 2}
+                aria-busy={busy === "add"}
+                className={`inline-flex h-10 shrink-0 items-center rounded-[8px] bg-[var(--ui-ink)] px-4 text-[12px] font-semibold text-[var(--ui-on-ink)] disabled:opacity-40 ${FOCUS}`}
+              >
+                {copy.add}
+              </button>
+            </div>
+            {full ? (
+              <p className="mt-1.5 text-[10.5px] text-[var(--ui-ink-2)]">
+                {copy.full.replace("{max}", String(MAX_FOCUSED))}
+              </p>
+            ) : null}
+          </form>
 
-      {availableQuery.isSuccess && suggestions.length === 0 && keywords.length === 0 ? (
-        <p className="mt-3 text-[10.5px] text-[var(--ui-ink-2)]">
-          {copy.suggestionsEmpty}
-        </p>
-      ) : null}
+          {suggestions.length > 0 ? (
+            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+              <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--ui-ink-2)]">
+                {copy.suggestions}
+              </span>
+              {suggestions.map((item) => (
+                <button
+                  key={item.keyword}
+                  type="button"
+                  onClick={() => void add(item.keyword)}
+                  disabled={busy !== null || full}
+                  className={`rounded-full bg-[var(--ui-sunken)] px-2.5 py-1 text-[10.5px] font-semibold text-[var(--ui-ink)] transition hover:brightness-95 disabled:opacity-40 ${FOCUS}`}
+                >
+                  {item.keyword}
+                </button>
+              ))}
+            </div>
+          ) : null}
+
+          {availableQuery.isSuccess && suggestions.length === 0 && keywords.length === 0 ? (
+            <p className="mt-3 text-[10.5px] text-[var(--ui-ink-2)]">
+              {copy.suggestionsEmpty}
+            </p>
+          ) : null}
+        </>
+      )}
 
       {error ? (
         <p role="alert" className="mt-3 text-[11px] font-semibold text-[#B3123A]">
@@ -373,6 +381,7 @@ export default function FocusedKeywords() {
               insight={insightByKeyword.get(item.keyword) ?? { ...ZERO, keyword: item.keyword }}
               busy={busy === item.id}
               loading={insightsQuery.isPending}
+              readOnly={readOnly}
               onRemove={() => void remove(item)}
               copy={copy}
             />

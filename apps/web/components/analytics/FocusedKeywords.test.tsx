@@ -171,6 +171,20 @@ describe("FocusedKeywords", () => {
     await waitFor(() => expect(api.addFocusedKeyword).toHaveBeenCalledWith("service"));
   });
 
+  it("hides add and remove controls in read-only mode", () => {
+    mockQueries({
+      keywords: [keyword("parking", "k1")],
+      insights: [insight({ keyword: "parking", total: 5, positive: 5 })],
+    });
+    render(<FocusedKeywords readOnly />);
+
+    expect(screen.queryByLabelText("Add a Google topic")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Remove parking" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("parking")).toBeInTheDocument();
+  });
+
   it("removes a tracked topic", async () => {
     mockQueries({
       keywords: [keyword("parking", "k1")],

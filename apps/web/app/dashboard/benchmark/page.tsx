@@ -318,9 +318,9 @@ export default function BenchmarkPage() {
         </div>
       </section>
 
-      {/* 2 — Focused keywords: the tenant's topic radar across all locations */}
+      {/* 2 — Focused keywords: read-only radar; keyword edits live on Compare */}
       <section className="mb-6">
-        <FocusedKeywords />
+        <FocusedKeywords readOnly />
       </section>
 
       {/* 3 — Heatmap: a grid of colour-coded cards; click for a snapshot modal */}
