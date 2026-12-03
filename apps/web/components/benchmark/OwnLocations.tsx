@@ -30,7 +30,8 @@ export default function OwnLocations() {
   const b = t.benchmark;
   const queryClient = useQueryClient();
   const [menuId, setMenuId] = useState<string | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  // Per-location busy set: one card's refresh must not cancel another's.
+  const [busyIds, setBusyIds] = useState<string[]>([]);
   const savedQuery = useQuery({ queryKey: ["benchmark", "saved"], queryFn: fetchSavedPlaces });
   const savedPlaces: SavedPlace[] = savedQuery.data ?? [];
 
@@ -42,7 +43,7 @@ export default function OwnLocations() {
     overview: { avg_rating: number; total_reviews: number } | null;
   }) {
     if (!location.place_id) return;
-    setBusyId(location.id);
+    setBusyIds((ids) => (ids.includes(location.id) ? ids : [...ids, location.id]));
     try {
       await saveBenchmarkPlace({
         place_id: location.place_id,
@@ -55,7 +56,7 @@ export default function OwnLocations() {
         queryClient.invalidateQueries({ queryKey: ["benchmark", "own-locations"] }),
       ]);
     } finally {
-      setBusyId(null);
+      setBusyIds((ids) => ids.filter((item) => item !== location.id));
     }
   }
 
@@ -157,7 +158,7 @@ export default function OwnLocations() {
                         <button
                           type="button"
                           onClick={() => { setMenuId(null); void addToHeatmap(location); }}
-                          disabled={busyId === location.id}
+                          disabled={busyIds.includes(location.id)}
                           className={`w-full rounded-[8px] px-2.5 py-2 text-left text-[11px] font-semibold text-[#14101F] hover:bg-[#F4F2F7] ${FOCUS}`}
                         >
                           {b.addToHeatmap}
@@ -167,9 +168,13 @@ export default function OwnLocations() {
                         type="button"
                         onClick={() => {
                           setMenuId(null);
-                          setBusyId(location.id);
+                          setBusyIds((ids) =>
+                            ids.includes(location.id) ? ids : [...ids, location.id],
+                          );
                           void queryClient.invalidateQueries({ queryKey: ["benchmark", "own-locations"] })
-                            .finally(() => setBusyId(null));
+                            .finally(() =>
+                              setBusyIds((ids) => ids.filter((item) => item !== location.id)),
+                            );
                         }}
                         className={`w-full rounded-[8px] px-2.5 py-2 text-left text-[11px] font-semibold text-[#14101F] hover:bg-[#F4F2F7] ${FOCUS}`}
                       >
@@ -220,7 +225,7 @@ export default function OwnLocations() {
                     <button
                       type="button"
                       onClick={() => void addToHeatmap(location)}
-                      disabled={busyId === location.id}
+                      disabled={busyIds.includes(location.id)}
                       className={`rounded-[8px] border border-[#3D1D6E]/25 px-3 py-1.5 text-[11px] font-bold text-[#3D1D6E] ${FOCUS}`}
                     >
                       {b.addToHeatmap}
@@ -234,7 +239,7 @@ export default function OwnLocations() {
                   </span>
                 )}
               </div>
-              {busyId === location.id ? (
+              {busyIds.includes(location.id) ? (
                 <span className="ml-2 text-[10px] text-[#3B2D5E]">{b.refreshing}</span>
               ) : null}
             </article>

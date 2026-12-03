@@ -34,7 +34,9 @@ export default function BenchmarkPage() {
   // Distinguish "the search failed / timed out" from "genuinely no matches".
   // Showing "No businesses found" for a timeout hides the real problem.
   const [searchError, setSearchError] = useState<string | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  // Per-place busy set: two cards can sync at the same time without the first
+  // one's spinner disappearing when the second starts.
+  const [busyIds, setBusyIds] = useState<string[]>([]);
   const [savingIds, setSavingIds] = useState<string[]>([]);
   const [menuId, setMenuId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -43,11 +45,12 @@ export default function BenchmarkPage() {
   const savedQuery = useQuery({
     queryKey: ["benchmark", "saved"],
     queryFn: fetchSavedPlaces,
-    // Keep the readiness cards live while the background worker catches up.
-    // Once every place is ready, polling stops on its own.
+    // Fast poll while the worker catches up. Once every place is ready, keep a
+    // slow poll so a fetch shared by another tenant still moves the "last
+    // synced" timestamps without a manual refresh.
     refetchInterval: (query) => {
       const data = query.state.data;
-      return data?.some((place) => !isSavedPlaceBenchmarkReady(place)) ? 15_000 : false;
+      return data?.some((place) => !isSavedPlaceBenchmarkReady(place)) ? 15_000 : 60_000;
     },
   });
   const saved = savedQuery.data ?? [];
@@ -143,8 +146,16 @@ export default function BenchmarkPage() {
     }
   }
 
+  function markBusy(id: string) {
+    setBusyIds((ids) => (ids.includes(id) ? ids : [...ids, id]));
+  }
+
+  function clearBusy(id: string) {
+    setBusyIds((ids) => ids.filter((item) => item !== id));
+  }
+
   async function toggleHeatmap(place: SavedPlace) {
-    setBusyId(place.place_id);
+    markBusy(place.place_id);
     setActionError(null);
     try {
       await setBenchmarkHeatmap(place.place_id, !place.in_heatmap);
@@ -153,12 +164,12 @@ export default function BenchmarkPage() {
       reportActionError(error);
       await resyncSavedPlaces();
     } finally {
-      setBusyId(null);
+      clearBusy(place.place_id);
     }
   }
 
   async function remove(placeId: string) {
-    setBusyId(placeId);
+    markBusy(placeId);
     setActionError(null);
     try {
       await deleteBenchmarkPlace(placeId);
@@ -167,12 +178,12 @@ export default function BenchmarkPage() {
       reportActionError(error);
       await resyncSavedPlaces();
     } finally {
-      setBusyId(null);
+      clearBusy(placeId);
     }
   }
 
   async function refresh(place: SavedPlace) {
-    setBusyId(place.place_id);
+    markBusy(place.place_id);
     setActionError(null);
     try {
       await refreshBenchmarkPlace(place.place_id);
@@ -180,7 +191,7 @@ export default function BenchmarkPage() {
       reportActionError(error);
     } finally {
       await resyncSavedPlaces();
-      setBusyId(null);
+      clearBusy(place.place_id);
     }
   }
 
@@ -269,13 +280,13 @@ export default function BenchmarkPage() {
                           <p className="truncate text-[11px] text-[#3B2D5E]">{place.address}</p>
                           <p className="mt-0.5 text-[10px] text-[#3B2D5E]/80">{place.rating != null ? `${place.rating.toFixed(1)}★` : "—"} · {place.review_count ?? "—"} {b.reviews}</p>
                         </div>
-                        {busyId === place.place_id ? (
+                        {savingIds.includes(place.place_id) ? (
                           <div className="w-32 shrink-0">
                             <p className="text-[10px] font-semibold text-[#3D1D6E]">{b.fetchingDetails}</p>
                             <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#E9E3F3]"><div className="h-full w-2/3 animate-pulse rounded-full bg-[#3D1D6E]" /></div>
                           </div>
                         ) : (
-                          <button type="button" onClick={() => void save(place)} disabled={!!busyId} className={`shrink-0 rounded-[8px] bg-[#3D1D6E] px-3 py-1.5 text-[11px] font-bold text-white disabled:opacity-50 ${FOCUS}`}>{b.save}</button>
+                          <button type="button" onClick={() => void save(place)} disabled={savingIds.length > 0} className={`shrink-0 rounded-[8px] bg-[#3D1D6E] px-3 py-1.5 text-[11px] font-bold text-white disabled:opacity-50 ${FOCUS}`}>{b.save}</button>
                         )}
                       </li>
                     ))}
@@ -398,7 +409,7 @@ export default function BenchmarkPage() {
             {visibleSaved.map((place) => {
               const detailsReady = isSavedPlaceReady(place);
               const benchReady = isSavedPlaceBenchmarkReady(place);
-              const fetching = busyId === place.place_id;
+              const fetching = busyIds.includes(place.place_id);
               const stage = savedPlaceStage(place);
               const name = place.label || place.name || b.savedBusiness;
               // Two-letter monogram keeps the avatar legible even for long business names.
@@ -442,9 +453,21 @@ export default function BenchmarkPage() {
                   : stage === "details"
                     ? ["active", "empty", "empty"]
                     : ["empty", "empty", "empty"];
-              const updatedAt = place.updated_at
-                ? new Date(place.updated_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+              // `fetched_at` is the shared-cache fetch time fanned out to every
+              // tenant row, so it also moves when another tenant synced first.
+              const fetchedMs = place.fetched_at ? new Date(place.fetched_at).getTime() : null;
+              const ageMinutes = fetchedMs != null && Number.isFinite(fetchedMs)
+                ? Math.max(0, Math.floor((Date.now() - fetchedMs) / 60_000))
                 : null;
+              const syncAgo = ageMinutes == null
+                ? b.neverSynced
+                : ageMinutes < 1
+                  ? b.syncedJustNow
+                  : ageMinutes < 60
+                    ? b.syncedMinutesAgo(ageMinutes)
+                    : ageMinutes < 1440
+                      ? b.syncedHoursAgo(Math.floor(ageMinutes / 60))
+                      : b.syncedDaysAgo(Math.floor(ageMinutes / 1440));
               return (
               <article key={place.id} className="group relative flex h-full flex-col rounded-[12px] bg-white p-5 shadow-[0_1px_2px_rgba(20,16,31,0.04)] transition-shadow hover:shadow-[0_4px_12px_rgba(20,16,31,0.08)]">
                 <div className="flex items-start gap-3">
@@ -523,7 +546,16 @@ export default function BenchmarkPage() {
                           </span>
                         </div>
                       ) : null}
-
+                      <p
+                        className="mt-1 text-[9px] text-[#9C94AE]"
+                        title={
+                          place.fetched_at
+                            ? new Date(place.fetched_at).toLocaleString()
+                            : undefined
+                        }
+                      >
+                        {b.lastSynced.replace("{time}", syncAgo)}
+                      </p>
                     </div>
                   </div>
                   <div className="relative shrink-0">
