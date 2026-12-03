@@ -370,8 +370,23 @@ export default function BenchmarkMap({
               </div>
             </>
           ) : (
-            <div className="mt-1 flex flex-col gap-0.5 text-[9px] font-semibold text-[#6F6685]">
-              <span>5★ #176A45 · 4★ #10A96B · 3★ #F2B95E · &lt;3★ #C0392B</span>
+            <div className="mt-1 flex flex-col gap-1 text-[9px] font-semibold text-[#3B2D5E]">
+              {[
+                { color: "#176A45", label: "5★" },
+                { color: "#10A96B", label: "4★" },
+                { color: "#F2B95E", label: "3★" },
+                { color: "#C0392B", label: "<3★" },
+                { color: "#F1F2F5", label: bAny.heatmapNoRating ?? "No rating" },
+              ].map((band) => (
+                <span key={band.label} className="flex items-center gap-1.5">
+                  <span
+                    aria-hidden
+                    className="inline-block h-2.5 w-4 rounded-[2px] border border-[#3D1D6E]/10"
+                    style={{ backgroundColor: band.color }}
+                  />
+                  {band.label}
+                </span>
+              ))}
             </div>
           )}
         </div>
