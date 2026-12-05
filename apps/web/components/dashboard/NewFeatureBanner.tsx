@@ -1,0 +1,116 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+
+/* Small "new feature" announcement that sits at the top of a page, below the
+ * page guide. Dismissal is remembered per feature id in this browser, so a
+ * feature is announced once and never nags again.
+ *
+ * Usage:
+ *   <NewFeatureBanner
+ *     id="focused-keywords-v1"
+ *     title="Focused keywords"
+ *     body="Track what people say about one topic across every location."
+ *     href="/dashboard/benchmark/compare"
+ *     linkLabel="Try it"
+ *   />
+ *
+ * Keep `id` stable per announcement and bump the suffix for a re-launch.
+ */
+
+const STORAGE_PREFIX = "sayvors.feature-seen:";
+
+export interface NewFeatureBannerProps {
+  /** Stable id; dismissal is remembered per id in this browser. */
+  id: string;
+  title: string;
+  body?: string;
+  href?: string;
+  linkLabel?: string;
+  onDismiss?: () => void;
+  className?: string;
+}
+
+export default function NewFeatureBanner({
+  id,
+  title,
+  body,
+  href,
+  linkLabel,
+  onDismiss,
+  className = "",
+}: NewFeatureBannerProps) {
+  const [visible, setVisible] = useState(false);
+
+  // Read storage after mount: rendering it during SSR would hydration-mismatch.
+  useEffect(() => {
+    try {
+      setVisible(window.localStorage.getItem(STORAGE_PREFIX + id) !== "1");
+    } catch {
+      setVisible(true);
+    }
+  }, [id]);
+
+  if (!visible) return null;
+
+  const dismiss = () => {
+    setVisible(false);
+    try {
+      window.localStorage.setItem(STORAGE_PREFIX + id, "1");
+    } catch {
+      /* private mode: dismiss for this view only */
+    }
+    onDismiss?.();
+  };
+
+  return (
+    <div
+      role="note"
+      aria-label={title}
+      className={`flex items-start gap-3 rounded-[8px] border border-emerald-300/70 bg-emerald-50 px-3.5 py-2.5 dark:border-emerald-500/30 dark:bg-emerald-500/10 ${className}`}
+    >
+      <span
+        aria-hidden
+        className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white"
+      >
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-3.5 w-3.5">
+          <path d="M10 3v3M10 14v3M3 10h3M14 10h3M5.5 5.5l2 2M12.5 12.5l2 2M14.5 5.5l-2 2M7.5 12.5l-2 2" strokeLinecap="round" />
+        </svg>
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="flex flex-wrap items-center gap-1.5 text-[12.5px] font-bold text-emerald-900 dark:text-emerald-200">
+          {title}
+          <span className="rounded-full bg-emerald-600 px-1.5 py-px text-[9px] font-bold uppercase tracking-wide text-white">
+            New
+          </span>
+        </p>
+        {body ? (
+          <p className="mt-0.5 text-[11.5px] leading-relaxed text-emerald-900/75 dark:text-emerald-100/70">
+            {body}
+          </p>
+        ) : null}
+        {href && linkLabel ? (
+          <Link
+            href={href}
+            onClick={dismiss}
+            className="mt-1.5 inline-flex items-center gap-1 rounded-[8px] bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white outline-none transition hover:bg-emerald-700 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+          >
+            {linkLabel}
+            <span aria-hidden>→</span>
+          </Link>
+        ) : null}
+      </div>
+      <button
+        type="button"
+        onClick={dismiss}
+        aria-label="Dismiss"
+        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-emerald-900/60 outline-none transition hover:bg-emerald-600/10 hover:text-emerald-900 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-emerald-700 dark:text-emerald-200/60 dark:hover:bg-emerald-400/10 dark:hover:text-emerald-100"
+      >
+        <svg viewBox="0 0 14 14" className="h-2.5 w-2.5" aria-hidden>
+          <path d="M2 2l10 10M12 2L2 12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+        </svg>
+      </button>
+    </div>
+  );
+}
