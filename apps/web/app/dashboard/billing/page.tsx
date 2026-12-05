@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Breadcrumbs from "@/components/Breadcrumbs";
 import LogoLoader from "@/components/LogoLoader";
@@ -10,15 +10,11 @@ import { queryKeys } from "@/lib/query-keys";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import {
   addPaymentMethod,
-  chargeCard,
-  getBillingProfile,
   getBudget,
   listPaymentMethods,
   removePaymentMethod,
-  saveBillingProfile,
   setDefaultMethod,
   tokenizeCard,
-  type BillingProfile,
   type Budget,
   type PaymentMethod,
 } from "@/lib/api-billing";
@@ -30,6 +26,20 @@ function fieldInput(hasError: boolean): string {
   return hasError
     ? `${inputCls} border-coral/70 focus:border-coral`
     : inputCls;
+}
+
+function Field({ label, hint, required, error, children }: { label: string; hint?: string; required?: boolean; error?: string | null; children: React.ReactNode }) {
+  return (
+    <div>
+      <label className="mb-1 block text-[12px] font-medium text-ink/60 dark:text-fog/60">
+        {label}
+        {required && <span className="ml-0.5 font-bold text-coral">*</span>}
+        {hint && <span className="ml-1.5 font-normal text-ink/40 dark:text-fog/40">{hint}</span>}
+      </label>
+      {children}
+      {error && <p className="mt-1 text-[11px] font-medium text-coral">{error}</p>}
+    </div>
+  );
 }
 
 const PLAN_SLUG_KEYS: Record<string, "trial" | "free" | "starter" | "pro" | "growth" | "enterprise"> = {
@@ -67,20 +77,6 @@ function fmtMoney(n: number, locale: string): string {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(n)}`;
-}
-
-function Field({ label, hint, required, error, children }: { label: string; hint?: string; required?: boolean; error?: string | null; children: React.ReactNode }) {
-  return (
-    <div>
-      <label className="mb-1 block text-[12px] font-medium text-ink/60 dark:text-fog/60">
-        {label}
-        {required && <span className="ml-0.5 font-bold text-coral">*</span>}
-        {hint && <span className="ml-1.5 font-normal text-ink/40 dark:text-fog/40">{hint}</span>}
-      </label>
-      {children}
-      {error && <p className="mt-1 text-[11px] font-medium text-coral">{error}</p>}
-    </div>
-  );
 }
 
 function Section({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
@@ -223,114 +219,17 @@ function CardPreview({ brand, digits, holder, expiry, cardFallback, yourName, ex
   );
 }
 
-const EMPTY_PROFILE: BillingProfile = {
-  id: "",
-  user_id: "",
-  full_name: null,
-  email: null,
-  phone: null,
-  address_line1: null,
-  address_line2: null,
-  city: null,
-  region: null,
-  postal_code: null,
-  country: null,
-  tax_id: null,
-};
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-const COUNTRIES: { code: string; name: string }[] = [
-  { code: "SA", name: "Saudi Arabia" },
-  { code: "AE", name: "United Arab Emirates" },
-  { code: "US", name: "United States" },
-  { code: "GB", name: "United Kingdom" },
-  { code: "CA", name: "Canada" },
-  { code: "AU", name: "Australia" },
-  { code: "DE", name: "Germany" },
-  { code: "FR", name: "France" },
-  { code: "EG", name: "Egypt" },
-  { code: "JO", name: "Jordan" },
-  { code: "KW", name: "Kuwait" },
-  { code: "QA", name: "Qatar" },
-  { code: "BH", name: "Bahrain" },
-  { code: "OM", name: "Oman" },
-  { code: "IQ", name: "Iraq" },
-  { code: "LB", name: "Lebanon" },
-  { code: "TR", name: "Turkey" },
-  { code: "IN", name: "India" },
-  { code: "PK", name: "Pakistan" },
-  { code: "BD", name: "Bangladesh" },
-  { code: "MY", name: "Malaysia" },
-  { code: "SG", name: "Singapore" },
-  { code: "ID", name: "Indonesia" },
-  { code: "PH", name: "Philippines" },
-  { code: "TH", name: "Thailand" },
-  { code: "JP", name: "Japan" },
-  { code: "KR", name: "South Korea" },
-  { code: "CN", name: "China" },
-  { code: "IT", name: "Italy" },
-  { code: "ES", name: "Spain" },
-  { code: "NL", name: "Netherlands" },
-  { code: "SE", name: "Sweden" },
-  { code: "NO", name: "Norway" },
-  { code: "DK", name: "Denmark" },
-  { code: "FI", name: "Finland" },
-  { code: "BE", name: "Belgium" },
-  { code: "CH", name: "Switzerland" },
-  { code: "AT", name: "Austria" },
-  { code: "IE", name: "Ireland" },
-  { code: "PT", name: "Portugal" },
-  { code: "GR", name: "Greece" },
-  { code: "PL", name: "Poland" },
-  { code: "CZ", name: "Czech Republic" },
-  { code: "RO", name: "Romania" },
-  { code: "RU", name: "Russia" },
-  { code: "UA", name: "Ukraine" },
-  { code: "IL", name: "Israel" },
-  { code: "MA", name: "Morocco" },
-  { code: "DZ", name: "Algeria" },
-  { code: "TN", name: "Tunisia" },
-  { code: "LY", name: "Libya" },
-  { code: "SD", name: "Sudan" },
-  { code: "YE", name: "Yemen" },
-  { code: "SY", name: "Syria" },
-  { code: "ZA", name: "South Africa" },
-  { code: "NG", name: "Nigeria" },
-  { code: "KE", name: "Kenya" },
-  { code: "GH", name: "Ghana" },
-  { code: "BR", name: "Brazil" },
-  { code: "MX", name: "Mexico" },
-  { code: "AR", name: "Argentina" },
-  { code: "CL", name: "Chile" },
-  { code: "CO", name: "Colombia" },
-  { code: "NZ", name: "New Zealand" },
-  { code: "OTHER", name: "Other" },
-];
-
 export default function BillingPage() {
   const { t, locale } = useI18n();
   const b = t.dashboard.billing;
   // Payments/top-ups are hidden until the payment flow is ready. Keep the code; flip this on when supported.
   const PAYMENTS_ENABLED = false;
-  const countryNames = useMemo(() => {
-    if (locale !== "ar") return null;
-    try {
-      return new Intl.DisplayNames(["ar"], { type: "region" });
-    } catch {
-      return null;
-    }
-  }, [locale]);
   const queryClient = useQueryClient();
   // Server state: one cache entry per resource. Local state below holds only
-  // the editable form draft and per-action busy flags.
+  // the card form draft and per-action busy flags.
   const accountQuery = useQuery({
     queryKey: queryKeys.billing.account(),
     queryFn: () => getProfile().catch(() => null),
-  });
-  const billingProfileQuery = useQuery({
-    queryKey: queryKeys.billing.profile(),
-    queryFn: () => getBillingProfile().catch(() => null as BillingProfile | null),
   });
   const paymentMethodsQuery = useQuery({
     queryKey: queryKeys.billing.paymentMethods(),
@@ -343,19 +242,13 @@ export default function BillingPage() {
 
   const budget = budgetQuery.data ?? null;
   const plan = budget?.plan ?? accountQuery.data?.plan ?? "free";
-  const authEmail = accountQuery.data?.email ?? "";
   const methods = useMemo(
     () => (Array.isArray(paymentMethodsQuery.data) ? paymentMethodsQuery.data : []),
     [paymentMethodsQuery.data],
   );
   const loading =
-    accountQuery.isPending ||
-    billingProfileQuery.isPending ||
-    paymentMethodsQuery.isPending ||
-    budgetQuery.isPending;
+    accountQuery.isPending || paymentMethodsQuery.isPending || budgetQuery.isPending;
 
-  const [profile, setProfile] = useState<BillingProfile>(EMPTY_PROFILE);
-  const seededProfile = useRef(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [banner, setBanner] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
@@ -367,9 +260,6 @@ export default function BillingPage() {
   const [makeDefault, setMakeDefault] = useState(false);
   const [cardTouched, setCardTouched] = useState(false);
   const [showAddCard, setShowAddCard] = useState(false);
-
-  // Billing details (trimmed to the essentials)
-  const [detailsTouched, setDetailsTouched] = useState(false);
 
   const digits = cardNumber.replace(/[^0-9]/g, "");
   const detected = detectBrand(digits);
@@ -387,50 +277,6 @@ export default function BillingPage() {
   const expiryErr = expiry ? expiryError(expiry, b) : null;
   const holderError: string | null =
     holder === "" ? null : holder.trim().length < 2 ? b.holderRequired : null;
-
-  const nameError: string | null =
-    (profile.full_name ?? "").trim() === "" ? b.nameRequired : null;
-  const emailError: string | null =
-    authEmail.trim() === ""
-      ? b.emailMissing
-      : !EMAIL_RE.test(authEmail.trim())
-        ? b.emailInvalid
-        : null;
-  const countryVal = (profile.country ?? "").trim().toUpperCase();
-  const countryError: string | null =
-    countryVal === "" ? b.countryRequired : null;
-
-  // Seed the editable draft once both sources have settled; never clobber
-  // in-progress typing on a background refetch.
-  useEffect(() => {
-    if (seededProfile.current) return;
-    if (accountQuery.isPending || billingProfileQuery.isPending) return;
-    seededProfile.current = true;
-    const signedInEmail = accountQuery.data?.email ?? "";
-    const saved = billingProfileQuery.data;
-    setProfile(
-      saved
-        ? { ...saved, email: signedInEmail || saved.email }
-        : { ...EMPTY_PROFILE, email: signedInEmail },
-    );
-  }, [accountQuery.data, accountQuery.isPending, billingProfileQuery.data, billingProfileQuery.isPending]);
-
-  const saveProfileMutation = useMutation({
-    mutationFn: saveBillingProfile,
-    onSuccess: (updated) => {
-      queryClient.setQueryData(queryKeys.billing.profile(), updated);
-      setProfile(updated);
-      setDetailsTouched(false);
-      setBanner({ kind: "ok", text: b.saved });
-    },
-    onError: (e) => {
-      setBanner({
-        kind: "err",
-        text: e instanceof Error ? e.message.slice(0, 200) : b.saveFailed,
-      });
-    },
-    onSettled: () => setBusy(null),
-  });
 
   const addCardMutation = useMutation({
     mutationFn: async (input: {
@@ -518,32 +364,6 @@ export default function BillingPage() {
     },
     onSettled: () => setBusy(null),
   });
-
-  const set = (patch: Partial<BillingProfile>) =>
-    setProfile((p) => ({ ...p, ...patch }));
-
-  async function saveDetails() {
-    setDetailsTouched(true);
-    if (nameError || emailError || countryError) {
-      setBanner({ kind: "err", text: b.fieldsFirst });
-      return;
-    }
-    setBusy("profile");
-    setBanner(null);
-    // Unmanaged fields (phone, address…) ride along untouched so nothing is wiped.
-    saveProfileMutation.mutate({
-      full_name: (profile.full_name ?? "").trim() || null,
-      email: authEmail.trim() || null,
-      phone: profile.phone || null,
-      address_line1: profile.address_line1 || null,
-      address_line2: profile.address_line2 || null,
-      city: (profile.city ?? "").trim() || null,
-      region: profile.region || null,
-      postal_code: profile.postal_code || null,
-      country: countryVal || null,
-      tax_id: (profile.tax_id ?? "").trim() || null,
-    });
-  }
 
   async function handleAddCard() {
     setCardTouched(true);
@@ -697,46 +517,6 @@ export default function BillingPage() {
               </div>
             </div>
           </div>
-
-          <Section title={b.detailsTitle} subtitle={b.detailsSubtitle}>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label={b.fullName} required error={detailsTouched ? nameError : null}>
-                <input value={profile.full_name ?? ""} onChange={(e) => set({ full_name: e.target.value })} disabled={busy !== null} placeholder="Sara Ahmed" className={fieldInput(detailsTouched && !!nameError)} />
-              </Field>
-              <Field label={b.billingEmail} required hint={b.signinHint} error={detailsTouched ? emailError : null}>
-                <input value={authEmail} disabled placeholder="you@example.com" inputMode="email" readOnly className={`${inputCls} cursor-not-allowed opacity-70`} />
-              </Field>
-              <Field label={b.country} required error={detailsTouched ? countryError : null}>
-                <select
-                  value={countryVal}
-                  onChange={(e) => set({ country: e.target.value })}
-                  disabled={busy !== null}
-                  className={fieldInput(detailsTouched && !!countryError)}
-                >
-                  <option value="">{b.selectCountry}</option>
-                  {COUNTRIES.map((c) => (
-                    <option key={c.code} value={c.code}>{c.code === "OTHER" ? b.other : (countryNames?.of(c.code) ?? c.name)}</option>
-                  ))}
-                </select>
-              </Field>
-              <Field label={b.city}>
-                <input value={profile.city ?? ""} onChange={(e) => set({ city: e.target.value })} disabled={busy !== null} placeholder="Riyadh" className={inputCls} />
-              </Field>
-              <div className="sm:col-span-2">
-                <Field label={b.taxId} hint={b.taxHint}>
-                  <input value={profile.tax_id ?? ""} onChange={(e) => set({ tax_id: e.target.value })} disabled={busy !== null} placeholder="e.g. 300123456700003" className={inputCls} />
-                </Field>
-              </div>
-            </div>
-            <p className="text-[11px] text-ink/40 dark:text-fog/40"><span className="font-bold text-coral">*</span> {b.required}</p>
-            <button
-              onClick={() => void saveDetails()}
-              disabled={busy !== null}
-              className="rounded-[8px] bg-deep-violet px-4 py-2 text-[12px] font-bold text-white transition hover:bg-deep-violet/90 disabled:opacity-40"
-            >
-              {busy === "profile" ? b.saving : b.saveDetails}
-            </button>
-          </Section>
 
           {PAYMENTS_ENABLED && (
           <Section title={b.methodsTitle} subtitle={b.methodsSubtitle}>
