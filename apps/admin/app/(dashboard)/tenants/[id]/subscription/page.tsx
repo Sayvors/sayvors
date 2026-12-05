@@ -216,11 +216,9 @@ export default function TenantSubscriptionPage({ params }: { params: Promise<{ i
   const sub = detail.subscription;
   const active = detail.active_term;
   const allowance = active?.credit_allowance_cents ?? sub?.credit_allowance_cents ?? 0;
-  const monthlyIncluded = detail.plan_included_credit_cents;
   const monthlyCharge = sub?.interval_months && sub.paid_amount_cents > 0
     ? Math.floor(sub.paid_amount_cents / (sub.interval_months || 1))
     : null;
-  const monthlyTotal = monthlyIncluded + (monthlyCharge ?? 0);
 
   return (
     <div className="space-y-5">
@@ -274,61 +272,6 @@ export default function TenantSubscriptionPage({ params }: { params: Promise<{ i
             The wallet resets to this at each month boundary. Leftover is archived, never carried.
           </p>
         </div>
-        <div className="panel p-4">
-          <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-ink/40">Monthly access</p>
-          <p className="mt-2 text-[15px] font-bold text-ink">{detail.plan_name ?? "—"}</p>
-          <p className="mt-1 text-[11.5px] text-ink/50">
-            Full plan every month of the term — never reduced pro-rata.
-          </p>
-        </div>
-      </section>
-
-      {/* What each month includes */}
-      <section className="admin-rise panel p-5">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-[14px] font-bold text-ink">What each month includes</h2>
-          <span className="text-[11px] text-ink/45">Plan: {detail.plan_name}</span>
-        </div>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-[2px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5">
-            <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/40">Included AI credit</p>
-            <p className="mt-1 text-[18px] font-bold text-ink">{fmtCents(monthlyIncluded)}</p>
-            <p className="mt-0.5 text-[10.5px] text-ink/45">Fresh every month of the term</p>
-          </div>
-          <div className="rounded-[2px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5">
-            <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/40">Prepaid monthly share</p>
-            <p className="mt-1 text-[18px] font-bold text-ink">{monthlyCharge !== null ? fmtCents(monthlyCharge) : "—"}</p>
-            <p className="mt-0.5 text-[10.5px] text-ink/45">Total prepaid ÷ months</p>
-          </div>
-          <div className="rounded-[2px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5">
-            <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/40">Monthly credit</p>
-            <p className="mt-1 text-[18px] font-bold text-deep-violet">{fmtCents(allowance)}</p>
-            <p className="mt-0.5 text-[10.5px] text-ink/45">Reset to this at month start</p>
-          </div>
-          <div className="rounded-[2px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5">
-            <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/40">Features</p>
-            <p className="mt-1 text-[13px] font-bold text-ink">
-              {Object.entries(detail.features).filter(([, v]) => v).length} of {Object.keys(detail.features).length} enabled
-            </p>
-            <p className="mt-0.5 text-[10.5px] text-ink/45">Full plan access</p>
-          </div>
-        </div>
-
-        <details className="mt-4">
-          <summary className="cursor-pointer text-[12px] font-semibold text-ink/60">
-            Feature details
-          </summary>
-          <ul className="mt-2 grid gap-1.5 sm:grid-cols-2">
-            {Object.entries(detail.features).map(([key, value]) => (
-              <li key={key} className="flex items-center justify-between gap-2 rounded-[2px] bg-ink/[0.03] px-2.5 py-1.5 text-[11px]">
-                <span className="text-ink/70">{key}</span>
-                <span className={`font-bold ${value ? "text-emerald-700" : "text-ink/35"}`}>
-                  {value ? "Included" : "Not included"}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </details>
       </section>
 
       {/* Monthly AI credit allowance */}
@@ -337,10 +280,9 @@ export default function TenantSubscriptionPage({ params }: { params: Promise<{ i
           <div className="min-w-0">
             <h2 className="text-[14px] font-bold text-ink">Monthly AI credit allowance</h2>
             <p className="mt-1 max-w-2xl text-[12px] leading-relaxed text-ink/50">
-              How much credit the tenant gets at the start of each month of the term. This is
-              <strong className="text-ink/70"> separate from the money paid</strong> — money is bookkeeping;
-              credit is what they can spend. At each month boundary the wallet is reset to this amount,
-              and anything left over is archived below (never carried to the next month).
+              The credit the tenant gets at the start of each month. It is separate from the money paid —
+              money is bookkeeping. Each month the wallet resets to this amount; unused credit expires
+              and is archived below.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -371,23 +313,6 @@ export default function TenantSubscriptionPage({ params }: { params: Promise<{ i
             {allowanceMsg}
           </p>
         )}
-
-        <div className="mt-4 grid gap-2 border-t border-[var(--ui-line)] pt-4 sm:grid-cols-2">
-          <div className="rounded-[2px] bg-ink/[0.03] px-3.5 py-3">
-            <p className="text-[11px] font-bold text-ink">Money paid vs credit</p>
-            <p className="mt-1 text-[11px] leading-relaxed text-ink/55">
-              “Money received” is what you recorded from the wire transfer — it does not set the credit.
-              “Monthly AI credit” is the allowance the tenant spends. You can change either independently.
-            </p>
-          </div>
-          <div className="rounded-[2px] bg-ink/[0.03] px-3.5 py-3">
-            <p className="text-[11px] font-bold text-ink">What happens at month end</p>
-            <p className="mt-1 text-[11px] leading-relaxed text-ink/55">
-              Unused credit expires. The tenant sees the allowance again, and the leftover is archived
-              below so you can see who used their allowance and who did not.
-            </p>
-          </div>
-        </div>
       </section>
 
       {/* Credit snapshots / audit log */}
@@ -597,7 +522,6 @@ export default function TenantSubscriptionPage({ params }: { params: Promise<{ i
                 <th className="px-5 py-2.5">Plan</th>
                 <th className="px-4 py-2.5">Months</th>
                 <th className="px-4 py-2.5 text-right">Amount</th>
-                <th className="px-4 py-2.5 text-right">Per month</th>
                 <th className="px-4 py-2.5">Period</th>
                 <th className="px-4 py-2.5">Method</th>
                 <th className="px-4 py-2.5">Reference</th>
@@ -610,7 +534,6 @@ export default function TenantSubscriptionPage({ params }: { params: Promise<{ i
                   <td className="px-5 py-3 font-semibold text-ink">{t.plan_name}</td>
                   <td className="px-4 py-3 tabular-nums text-ink/70">{t.months}</td>
                   <td className="px-4 py-3 text-right tabular-nums font-bold text-ink">{fmtCents(t.amount_cents)}</td>
-                  <td className="px-4 py-3 text-right tabular-nums text-ink/55">{fmtCents(t.monthly_amount_cents)}</td>
                   <td className="px-4 py-3 text-ink/60">{fmtDate(t.period_start)} → {fmtDate(t.period_end)}</td>
                   <td className="px-4 py-3 uppercase text-ink/55">{t.payment_method ?? "—"}</td>
                   <td className="px-4 py-3 text-ink/55">{t.payment_reference ?? "—"}</td>
