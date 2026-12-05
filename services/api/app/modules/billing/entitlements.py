@@ -15,10 +15,11 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ...config import settings
 from .models import Plan, TenantSubscription
 
 logger = logging.getLogger(__name__)
@@ -159,6 +160,53 @@ def merge_feature_override(
     return merged
 
 
+# Used only when the admin config row does not exist yet (fresh database).
+DEFAULT_SUBSCRIPTION_GRACE_DAYS = 3
+
+
+def _as_utc(value: datetime) -> datetime:
+    """SQLite returns naive timestamps; Postgres returns aware ones."""
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+async def _subscription_grace_days(db: AsyncSession) -> int:
+    """Admin-configured grace after period_end, from the DB (no deploy).
+
+    Queried only when a subscription actually has a period_end, so legacy rows
+    cost nothing. This is a single primary-key lookup on the same session.
+    """
+    from ..admin.models import PlatformConfig
+
+    row = (
+        await db.execute(select(PlatformConfig).where(PlatformConfig.id == "default"))
+    ).scalar_one_or_none()
+    if row is None:
+        return DEFAULT_SUBSCRIPTION_GRACE_DAYS
+    return max(0, int(row.subscription_grace_days))
+
+
+def _term_grants_access(sub: TenantSubscription, now: datetime, grace_days: int) -> bool:
+    """Whether a stored subscription still grants its plan.
+
+    Legacy rows without ``period_end`` keep their plan: no expiry was ever
+    recorded, and a deploy must not lock existing tenants out. Once an admin
+    assigns a term, ``period_end`` is authoritative:
+
+    - active/trialing: through ``period_end`` + grace (a late wire transfer);
+    - canceled/expired: through ``period_end`` (paid time is not refunded);
+    - anything else: no access.
+    """
+    if sub.period_end is None:
+        return True
+    period_end = _as_utc(sub.period_end)
+    status = (sub.status or "active").lower()
+    if status in ("canceled", "expired"):
+        return now <= period_end
+    if status not in ("active", "trialing"):
+        return False
+    return now <= period_end + timedelta(days=max(0, grace_days))
+
+
 async def get_effective_plan(tenant_id: str, db: AsyncSession) -> tuple[Plan, str, str | None, datetime | None, dict]:
     """Resolve (plan, status, granted_by, granted_until, features_override).
 
@@ -181,14 +229,18 @@ async def get_effective_plan(tenant_id: str, db: AsyncSession) -> tuple[Plan, st
         granted_by = sub.granted_by
         granted_until = sub.granted_until
         # Promo override: if granted_until is in the future, use the granted plan.
-        if granted_until is not None and granted_until > now:
+        if granted_until is not None and _as_utc(granted_until) > now:
             plan = await db.get(Plan, sub.plan_id)
             if plan is not None and plan.is_active:
                 return plan, status, granted_by, granted_until, dict(sub.features_override or {})
-        # Otherwise use the base plan.
+        # Otherwise use the base plan, but only while its paid term is live.
         plan = await db.get(Plan, sub.plan_id)
         if plan is not None and plan.is_active:
-            return plan, status, granted_by, granted_until, dict(sub.features_override or {})
+            grace_days = (
+                await _subscription_grace_days(db) if sub.period_end is not None else 0
+            )
+            if _term_grants_access(sub, now, grace_days):
+                return plan, status, granted_by, granted_until, dict(sub.features_override or {})
 
     # Fallback: free-trial plan.
     plan = (
@@ -208,7 +260,7 @@ async def get_entitlements(tenant_id: str, db: AsyncSession) -> Entitlements:
 
     plan, status, granted_by, granted_until, override = await get_effective_plan(tenant_id, db)
     now = datetime.now(timezone.utc)
-    promo_active = granted_until is not None and granted_until > now
+    promo_active = granted_until is not None and _as_utc(granted_until) > now
     bonuses = (
         await db.execute(
             select(

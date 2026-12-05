@@ -3933,6 +3933,12 @@ const en = {
   benchmark: {
     title: "Welcome to Benchmark",
     subtitle: "Search any business, save the ones that matter, and watch how the market moves.",
+    newFeature: {
+      title: "Focused keywords are here",
+      body: "Track what people say about a topic across every location, and see per-topic sentiment in Compare.",
+      cta: "Try it in Compare",
+      openCta: "Open Benchmark",
+    },
     searchPlaceholder: "Search businesses, categories or cities",
     searchAria: "Search businesses",
     searching: "Searching…",
@@ -4870,6 +4876,17 @@ const en = {
       publishedOfFailed: (ok: number, total: number, failed: number) => `Published ${ok} of ${total}. ${failed} failed — try again.`,
       couldNotPublish: "Could not publish. Try again.",
       engineRewriteFailedTryAgain: "Engine rewrite failed. Try again.",
+    },
+    latestReviews: {
+      title: "Latest reviews",
+      subtitle: "Newest across your locations",
+      viewAll: "View all",
+      emptyTitle: "No reviews yet",
+      emptyBody: "New Google reviews will appear here.",
+      noText: "No written review.",
+      reply: "Reply",
+      replied: "Replied",
+      loadFailed: "Could not load the latest reviews.",
     },
     inbox: {
       title: "Inbox",

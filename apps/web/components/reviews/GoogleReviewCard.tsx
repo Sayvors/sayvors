@@ -470,3 +470,83 @@ export default function GoogleReviewCard({
     </article>
   );
 }
+
+
+/** Compact version of the review card for summary surfaces (home dashboard).
+ *
+ * Keeps the Google visual language of the reviews page - Roboto, #DADCE0
+ * border, yellow stars, sentiment badge, avatar and status footer - but drops
+ * the business header, edit history and owner-reply rail so three fit in a row.
+ */
+export function GoogleReviewCompact({
+  review,
+  onOpen,
+}: {
+  review: GoogleReview;
+  onOpen: (id: string) => void;
+}) {
+  const { t, locale } = useI18n();
+  const c = t.reviews.card;
+  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
+  const rel = relativeDate(review.createdAt, c, dateLocale, fmt);
+  const exact = exactDate(review.createdAt, dateLocale);
+  const open = () => onOpen(review.id);
+
+  return (
+    <article
+      onClick={open}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          open();
+        }
+      }}
+      tabIndex={0}
+      role="button"
+      aria-label={fill(c.ariaOpen, { reviewer: review.reviewer, stars: fmt(review.rating) })}
+      style={{ fontFamily: "Roboto, Arial, sans-serif" }}
+      className="group flex w-full cursor-pointer flex-col rounded-lg border border-[#DADCE0] bg-white text-left outline-none transition hover:border-[#BDC1C6] focus-visible:ring-2 focus-visible:ring-[#1A73E8]/30 focus-visible:ring-offset-1"
+    >
+      <div className="flex gap-3 px-4 pt-4">
+        <ReviewAvatar name={review.reviewer} photoUrl={review.reviewerPhoto} />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start gap-2">
+            <div className="min-w-0 flex-1">
+              <h3 className="truncate text-[14px] font-medium leading-5 text-[#202124]">
+                {review.reviewer}
+              </h3>
+              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] leading-4 text-[#5F6368]">
+                <GoogleStars rating={review.rating} />
+                <span title={exact}>{rel}</span>
+              </div>
+            </div>
+            {review.sentiment && <SentimentBadge sentiment={review.sentiment} labels={c} />}
+          </div>
+          <p
+            dir="auto"
+            className="mt-1.5 line-clamp-3 whitespace-pre-wrap break-words text-[13px] leading-[20px] text-[#202124]"
+          >
+            {review.comment || <span className="italic text-[#5F6368]">{c.noComment}</span>}
+          </p>
+        </div>
+      </div>
+
+      <footer className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#E8EAED] px-4 py-2">
+        {review.replied ? (
+          <span className="inline-flex items-center gap-1.5 text-[12px] font-medium leading-4 text-[#137333]">
+            <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[#34A853]" />
+            {c.replied}
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1.5 text-[12px] font-medium leading-4 text-[#5F6368]">
+            <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[#FABB05]" />
+            {c.needsReply}
+          </span>
+        )}
+        <span className="flex-1" />
+        <GoogleWordmark className="text-[11px]" />
+      </footer>
+    </article>
+  );
+}

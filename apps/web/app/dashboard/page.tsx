@@ -8,6 +8,8 @@ import { apiFetch } from "@/lib/api-rag";
 import { approveReply, editReply, fetchOverview, generateReply, regenerateReply, retryReply, type ReviewReplyDTO } from "@/lib/api-analytics";
 import { dedupeBusinesses } from "@/lib/channel-identity";
 import GlanceStrip from "@/components/dashboard/GlanceStrip";
+import LatestReviewsCard from "@/components/dashboard/LatestReviewsCard";
+import NewFeatureBanner from "@/components/dashboard/NewFeatureBanner";
 import ReviewTicketsCard from "@/components/dashboard/ReviewTicketsCard";
 // import ReviewPipelineTester from "@/components/dashboard/ReviewPipelineTester";
 import { useI18n } from "@/lib/i18n/I18nProvider";
@@ -1272,6 +1274,17 @@ export default function DashboardPage() {
 
   return (
     <div className="h-full overflow-y-auto p-4 sm:p-6 space-y-5 bg-[#f3f0ff] dark:bg-[#14101f]">
+      {/* Same announcement id as the Benchmark page: dismissing it anywhere
+          retires it everywhere, and it appears once per browser. */}
+      <NewFeatureBanner
+        id="focused-keywords-v1"
+        title={t.benchmark.newFeature.title}
+        body={t.benchmark.newFeature.body}
+        href="/dashboard/benchmark"
+        linkLabel={t.benchmark.newFeature.openCta}
+        compact
+      />
+
       {/* Getting Started checklist — first thing a new user must see */}
       {showChecklist && (
         <section
@@ -1434,6 +1447,10 @@ export default function DashboardPage() {
       {/* <ReviewPipelineTester /> */}
 
       <GlanceStrip />
+
+      {/* Newest reviews last: the glance numbers are the summary, this is the
+          detail you open when something needs a reply. */}
+      <LatestReviewsCard />
 
     </div>
   );

@@ -14,16 +14,22 @@ import {
   type DeliveryReconciliation,
 } from "@/lib/admin-api";
 import {
+  assignSubscriptionTerm,
   changeTenantPlan,
   fetchPlanFeatures,
   fetchPlans,
+  fetchSubscriptionConfig,
+  fetchSubscriptionTerms,
   fetchTenantBilling,
   fetchTenantEntitlements,
   grantTenantCredit,
   reconcileWallet,
+  saveSubscriptionConfig,
   saveTenantFeatures,
+  setSubscriptionStatus,
   type AdminPlan,
   type PlanFeatureSpec,
+  type SubscriptionTerm,
   type TenantBilling,
   type TenantEntitlements,
   type WalletReconcileResult,
@@ -181,6 +187,19 @@ export default function AdminTenantDetailPage({ params }: { params: Promise<{ id
   const [switching, setSwitching] = useState(false);
   const [switchMsg, setSwitchMsg] = useState<string | null>(null);
   const planSwitchKeyRef = useRef("");
+
+  // Paid term (wire transfer): months, money received and bank reference.
+  const [terms, setTerms] = useState<SubscriptionTerm[]>([]);
+  const [termMonths, setTermMonths] = useState("12");
+  const [termAmount, setTermAmount] = useState("");
+  const [termRef, setTermRef] = useState("");
+  const [termNote, setTermNote] = useState("");
+  const [termBusy, setTermBusy] = useState(false);
+  const [termMsg, setTermMsg] = useState<string | null>(null);
+  const [termError, setTermError] = useState<string | null>(null);
+  const termKeyRef = useRef("");
+  const [graceDays, setGraceDays] = useState("3");
+  const [graceMsg, setGraceMsg] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -380,6 +399,93 @@ export default function AdminTenantDetailPage({ params }: { params: Promise<{ id
       setSwitching(false);
     }
   }, [id, planSlugDraft, ent, planPlans, loadEntitlements, reloadBilling]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchSubscriptionTerms(id)
+      .then((rows) => { if (!cancelled) setTerms(rows); })
+      .catch(() => { if (!cancelled) setTerms([]); });
+    fetchSubscriptionConfig()
+      .then((cfg) => { if (!cancelled) setGraceDays(String(cfg.subscription_grace_days)); })
+      .catch(() => { /* keep the default */ });
+    return () => { cancelled = true; };
+  }, [id]);
+
+  const applyTerm = useCallback(async () => {
+    const months = Number(termMonths);
+    const planSlug = planSlugDraft || ent?.plan_slug;
+    if (!planSlug) { setTermError("Pick a plan first."); return; }
+    if (!Number.isFinite(months) || months < 1 || months > 36) {
+      setTermError("Term must be 1–36 months.");
+      return;
+    }
+    const amount = Math.max(0, Math.round(Number(termAmount || "0") * 100));
+    if (!Number.isFinite(amount)) { setTermError("Amount must be a number."); return; }
+    const planName = planPlans.find((p) => p.slug === planSlug)?.name ?? ent?.plan_name ?? planSlug;
+    if (!window.confirm(`Assign ${months} month${months === 1 ? "" : "s"} of ${planName} for ${fmtCents(amount)}?`)) return;
+    setTermBusy(true);
+    setTermError(null);
+    setTermMsg(null);
+    if (!termKeyRef.current) {
+      termKeyRef.current = typeof crypto !== "undefined" && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `term-${id}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    }
+    try {
+      const term = await assignSubscriptionTerm(id, {
+        plan_slug: planSlug,
+        months,
+        amount_cents: amount,
+        payment_reference: termRef.trim() || null,
+        note: termNote.trim() || null,
+        idempotency_key: termKeyRef.current,
+      });
+      setTerms((prev) => [term, ...prev]);
+      setTermAmount(""); setTermRef(""); setTermNote("");
+      termKeyRef.current = "";
+      setTermMsg(`Term saved: ${months} months, ends ${fmtDate(term.period_end)}.`);
+      await Promise.all([loadEntitlements(), reloadBilling()]);
+    } catch (e) {
+      setTermError(e instanceof Error ? e.message : "Could not save the term.");
+    } finally {
+      setTermBusy(false);
+    }
+  }, [
+    id, termMonths, termAmount, termRef, termNote, planSlugDraft, ent,
+    planPlans, loadEntitlements, reloadBilling,
+  ]);
+
+  const changeSubStatus = useCallback(async (status: "active" | "canceled" | "expired") => {
+    if (!window.confirm(`Set this subscription to "${status}"?`)) return;
+    setTermBusy(true);
+    setTermError(null);
+    setTermMsg(null);
+    try {
+      await setSubscriptionStatus(id, status);
+      await Promise.all([loadEntitlements(), reloadBilling()]);
+      setTermMsg(`Subscription ${status === "canceled" ? "will end at the period end" : status}.`);
+    } catch (e) {
+      setTermError(e instanceof Error ? e.message : "Could not change the status.");
+    } finally {
+      setTermBusy(false);
+    }
+  }, [id, loadEntitlements, reloadBilling]);
+
+  const saveGrace = useCallback(async () => {
+    const days = Number(graceDays);
+    if (!Number.isFinite(days) || days < 0 || days > 90) {
+      setGraceMsg("Grace must be 0–90 days.");
+      return;
+    }
+    try {
+      const cfg = await saveSubscriptionConfig(days);
+      setGraceDays(String(cfg.subscription_grace_days));
+      setGraceMsg("Saved.");
+      await loadEntitlements();
+    } catch (e) {
+      setGraceMsg(e instanceof Error ? e.message : "Save failed.");
+    }
+  }, [graceDays, loadEntitlements]);
 
   /**
    * A key is only stored when it differs from the plan baseline. An override
@@ -919,30 +1025,27 @@ export default function AdminTenantDetailPage({ params }: { params: Promise<{ id
                   <p className="mt-1 text-[11px] text-ink/45">{c.note}</p>
                 </div>
               ))}
-              {/* Plan card — opens the per-tenant feature override modal. */}
-              <button
-                type="button"
-                onClick={() => { if (ent) openPlan(); else loadEntitlements(); }}
-                disabled={entLoading}
-                aria-haspopup={ent ? "dialog" : undefined}
-                aria-label={ent ? "Manage plan features for this tenant" : "Retry loading plan features"}
-                className={`group rounded-[2px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3.5 py-3 text-left transition hover:border-deep-violet disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS_RING}`}
+              {/* Plan card — links to the dedicated subscription page. */}
+              <Link
+                href={`/tenants/${encodeURIComponent(id)}/subscription`}
+                aria-label="Manage subscription for this tenant"
+                className={`group rounded-[2px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3.5 py-3 text-left transition hover:border-deep-violet ${FOCUS_RING}`}
               >
                 <span className="block text-[10px] font-bold uppercase tracking-[0.12em] text-ink/40">Plan</span>
-                <span className={`mt-1 block text-[18px] font-bold leading-none tabular-nums text-ink ${entError ? "!text-[12px] font-semibold text-amber-700" : ""}`}>
+                <span className="mt-1 block text-[18px] font-bold leading-none tabular-nums text-ink">
                   {entLoading ? "…" : ent ? ent.plan_name : "Unavailable"}
                 </span>
-                <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-ink/45">
-                  {ent && overrideCount > 0 ? (
-                    <span className="rounded-full bg-deep-violet/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-deep-violet">
-                      {overrideCount} override{overrideCount === 1 ? "" : "s"}
-                    </span>
-                  ) : null}
-                  <span className="transition group-hover:text-deep-violet">
-                    {entError ? "Retry" : "Manage features →"}
-                  </span>
+                <span className="mt-1 block text-[11px] text-ink/45">
+                  {ent?.subscription?.period_end
+                    ? `term ends ${fmtDate(ent.subscription.period_end)}`
+                    : entError
+                      ? "Retry"
+                      : "no paid term"}
                 </span>
-              </button>
+                <span className="mt-1.5 inline-flex items-center gap-1 text-[10.5px] font-semibold text-deep-violet opacity-0 transition group-hover:opacity-100">
+                  Manage subscription <span aria-hidden>→</span>
+                </span>
+              </Link>
             </div>
 
             {/* manual credit top-up */}
@@ -1663,6 +1766,147 @@ export default function AdminTenantDetailPage({ params }: { params: Promise<{ id
                     {switchMsg}
                   </p>
                 )}
+              </div>
+
+              {/* Paid term: the wire-transfer path. The admin records the money
+                  received and the months it covers; period_end enforces it. */}
+              <div className="mb-5 rounded-[2px] border border-[var(--ui-line-strong)] p-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p className="text-[12px] font-bold text-ink">Paid term (wire transfer)</p>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-ink/50">
+                      {ent.subscription?.period_end ? (
+                        <>
+                          Current term ends <strong className="text-ink/70">{fmtDate(ent.subscription.period_end)}</strong>
+                          {" · "}{ent.subscription.interval_months ?? "?"} months
+                          {" · "}{fmtCents(ent.subscription.paid_amount_cents)} prepaid
+                          {" · "}<span className="font-semibold uppercase">{ent.subscription.status}</span>
+                        </>
+                      ) : (
+                        "No paid term recorded yet. Assign one after the transfer arrives."
+                      )}
+                    </p>
+                  </div>
+                  {ent.subscription && (
+                    <div className="flex flex-wrap gap-1">
+                      <button type="button" onClick={() => void changeSubStatus("active")} disabled={termBusy} className={`rounded-[2px] border border-[var(--ui-line)] px-2 py-1 text-[10.5px] font-semibold text-ink/70 disabled:opacity-40 ${FOCUS_RING}`}>Reactivate</button>
+                      <button type="button" onClick={() => void changeSubStatus("canceled")} disabled={termBusy} className={`rounded-[2px] border border-[var(--ui-line)] px-2 py-1 text-[10.5px] font-semibold text-ink/70 disabled:opacity-40 ${FOCUS_RING}`}>Cancel at end</button>
+                      <button type="button" onClick={() => void changeSubStatus("expired")} disabled={termBusy} className={`rounded-[2px] border border-red-200 px-2 py-1 text-[10.5px] font-semibold text-red-700 disabled:opacity-40 ${FOCUS_RING}`}>Expire now</button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                  {[1, 3, 6, 7, 12].map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setTermMonths(String(m))}
+                      className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition ${termMonths === String(m) ? "border-deep-violet bg-deep-violet text-white" : "border-[var(--ui-line)] text-ink/60 hover:border-deep-violet/40"}`}
+                    >
+                      {m} mo
+                    </button>
+                  ))}
+                  <input
+                    type="number"
+                    min={1}
+                    max={36}
+                    value={termMonths}
+                    onChange={(e) => setTermMonths(e.target.value)}
+                    aria-label="Term length in months"
+                    className="h-7 w-16 rounded-[2px] border border-[var(--ui-line)] bg-white px-2 text-[11px] text-ink outline-none focus:border-deep-violet"
+                  />
+                </div>
+
+                <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                  <input
+                    value={termAmount}
+                    onChange={(e) => setTermAmount(e.target.value)}
+                    placeholder="Amount received (USD)"
+                    inputMode="decimal"
+                    aria-label="Amount received in USD"
+                    className="h-9 rounded-[2px] border border-[var(--ui-line)] bg-white px-2.5 text-[12px] text-ink outline-none focus:border-deep-violet"
+                  />
+                  <input
+                    value={termRef}
+                    onChange={(e) => setTermRef(e.target.value)}
+                    placeholder="Bank / wire reference"
+                    aria-label="Bank or wire reference"
+                    className="h-9 rounded-[2px] border border-[var(--ui-line)] bg-white px-2.5 text-[12px] text-ink outline-none focus:border-deep-violet"
+                  />
+                </div>
+                <input
+                  value={termNote}
+                  onChange={(e) => setTermNote(e.target.value)}
+                  placeholder="Note (optional)"
+                  aria-label="Term note"
+                  className="mt-2 h-9 w-full rounded-[2px] border border-[var(--ui-line)] bg-white px-2.5 text-[12px] text-ink outline-none focus:border-deep-violet"
+                />
+
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void applyTerm()}
+                    disabled={termBusy || (!planSlugDraft && !ent?.plan_slug)}
+                    className={`rounded-[2px] bg-ink px-3 py-2 text-[11.5px] font-bold text-white transition hover:bg-ink/85 disabled:opacity-40 ${FOCUS_RING}`}
+                  >
+                    {termBusy ? "Saving…" : "Add paid term"}
+                  </button>
+                  <span className="text-[10.5px] text-ink/40">
+                    Extends the current end date; the amount is split across the months.
+                  </span>
+                </div>
+
+                {termMsg && (
+                  <p role="status" className="mt-2 rounded-[2px] border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-medium text-emerald-800">
+                    {termMsg}
+                  </p>
+                )}
+                {termError && (
+                  <p role="alert" className="mt-2 rounded-[2px] border border-red-200 bg-red-50 px-3 py-2 text-[11px] font-medium text-red-800">
+                    {termError}
+                  </p>
+                )}
+
+                {terms.length > 0 && (
+                  <details className="mt-3">
+                    <summary className="cursor-pointer text-[11px] font-semibold text-ink/60">
+                      Term history ({terms.length})
+                    </summary>
+                    <ul className="mt-2 space-y-1">
+                      {terms.map((term) => (
+                        <li key={term.id} className="flex flex-wrap items-center justify-between gap-2 rounded-[2px] bg-ink/[0.03] px-2.5 py-1.5 text-[11px]">
+                          <span className="text-ink/65">
+                            {fmtDate(term.period_start)} → {fmtDate(term.period_end)} · {term.months} mo · {term.plan_name}
+                          </span>
+                          <span className="font-semibold text-ink">
+                            {fmtCents(term.amount_cents)}
+                            {term.payment_reference ? ` · ${term.payment_reference}` : ""}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+
+                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--ui-line)] pt-3">
+                  <label htmlFor="grace-days" className="text-[11px] font-semibold text-ink/60">
+                    Grace after expiry (days)
+                  </label>
+                  <input
+                    id="grace-days"
+                    type="number"
+                    min={0}
+                    max={90}
+                    value={graceDays}
+                    onChange={(e) => setGraceDays(e.target.value)}
+                    className="h-8 w-16 rounded-[2px] border border-[var(--ui-line)] bg-white px-2 text-[11px] text-ink outline-none focus:border-deep-violet"
+                  />
+                  <button type="button" onClick={() => void saveGrace()} className={`rounded-[2px] border border-[var(--ui-line)] px-2.5 py-1.5 text-[11px] font-semibold text-ink/70 ${FOCUS_RING}`}>
+                    Save
+                  </button>
+                  {graceMsg && <span className="text-[10.5px] text-ink/50">{graceMsg}</span>}
+                </div>
               </div>
 
               {catalog.length === 0 ? (

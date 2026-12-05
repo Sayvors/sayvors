@@ -3939,6 +3939,12 @@ const ar: Dict = {
   benchmark: {
     title: "مرحبًا بك في المقارنة المعيارية",
     subtitle: "ابحث عن أي نشاط تجاري، واحفظ ما يهمك، وتابع كيف يتحرك السوق.",
+    newFeature: {
+      title: "الكلمات المفتاحية المتابَعة متاحة الآن",
+      body: "تابع ما يقوله العملاء عن موضوع معيّن في كل المواقع، وشاهد مشاعر كل موضوع في صفحة المقارنة.",
+      cta: "جرّبها في المقارنة",
+      openCta: "افتح المقارنة المعيارية",
+    },
     searchPlaceholder: "ابحث عن أنشطة تجارية أو فئات أو مدن",
     searchAria: "البحث عن أنشطة تجارية",
     searching: "جارٍ البحث…",
@@ -4877,6 +4883,17 @@ const ar: Dict = {
       publishedOfFailed: (ok: number, total: number, failed: number) => `تم نشر ${ok} من ${total}. ${failed} فشل — حاول مرة أخرى.`,
       couldNotPublish: "تعذر النشر. حاول مرة أخرى.",
       engineRewriteFailedTryAgain: "فشلت إعادة كتابة المحرك. حاول مرة أخرى.",
+    },
+    latestReviews: {
+      title: "أحدث المراجعات",
+      subtitle: "الأحدث عبر مواقعك",
+      viewAll: "عرض الكل",
+      emptyTitle: "لا توجد مراجعات بعد",
+      emptyBody: "ستظهر مراجعات Google الجديدة هنا.",
+      noText: "مراجعة بدون نص.",
+      reply: "رد",
+      replied: "تم الرد",
+      loadFailed: "تعذّر تحميل أحدث المراجعات.",
     },
     inbox: {
       title: "صندوق الوارد",

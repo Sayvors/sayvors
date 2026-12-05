@@ -165,6 +165,12 @@ class SubscriptionOut(BaseModel):
     status: str
     period_start: datetime | None = None
     period_end: datetime | None = None
+    interval_months: int | None = None
+    paid_amount_cents: int = 0
+    auto_renew: bool = False
+    cancel_at_period_end: bool = False
+    payment_method: str | None = None
+    last_payment_reference: str | None = None
     granted_by: str | None = None
     granted_until: datetime | None = None
     features_override: dict = Field(default_factory=dict)
@@ -178,6 +184,72 @@ class GrantPlanIn(BaseModel):
     granted_until: datetime | None = None
     note: str | None = Field(default=None, max_length=500)
     idempotency_key: str | None = Field(default=None, max_length=160)
+
+
+class SubscriptionTermIn(BaseModel):
+    """One wire-transfer purchase: plan, term length and the money received.
+
+    ``amount_cents`` is the total prepaid; the term history divides it across
+    the covered months for finance. Omit ``start_at`` to extend from the
+    current period_end (or start now when the term lapsed).
+    """
+
+    plan_slug: str = Field(..., min_length=1, max_length=40)
+    months: int = Field(..., ge=1, le=36)
+    amount_cents: int = Field(default=0, ge=0, le=100_000_000)
+    credit_allowance_cents: int = Field(default=0, ge=0, le=100_000_000)
+    payment_method: str = Field(default="wire", max_length=20)
+    payment_reference: str | None = Field(default=None, max_length=120)
+    note: str | None = Field(default=None, max_length=500)
+    idempotency_key: str | None = Field(default=None, max_length=160)
+    start_at: datetime | None = None
+
+
+class SubscriptionTermOut(BaseModel):
+    id: str
+    tenant_id: str
+    plan_slug: str
+    plan_name: str
+    months: int
+    amount_cents: int
+    monthly_amount_cents: int
+    credit_allowance_cents: int = 0
+    period_start: datetime
+    period_end: datetime
+    payment_method: str | None = None
+    payment_reference: str | None = None
+    note: str | None = None
+    created_by: str | None = None
+    created_at: datetime
+
+
+class SubscriptionStatusIn(BaseModel):
+    status: str = Field(..., pattern="^(active|canceled|expired)$")
+    cancel_at_period_end: bool | None = None
+
+
+class SubscriptionAllowanceIn(BaseModel):
+    """Change the monthly AI-credit allowance for the current term."""
+
+    allowance_cents: int = Field(..., ge=0, le=100_000_000)
+    note: str | None = Field(default=None, max_length=500)
+
+
+class SubscriptionDetailOut(BaseModel):
+    """Everything the subscription page renders, in one read."""
+
+    tenant_id: str
+    email: str | None = None
+    plan_slug: str | None = None
+    plan_name: str | None = None
+    plan_price_cents: int = 0
+    plan_included_credit_cents: int = 0
+    features: dict[str, bool] = Field(default_factory=dict)
+    subscription: SubscriptionOut | None = None
+    terms: list[SubscriptionTermOut] = Field(default_factory=list)
+    active_term: SubscriptionTermOut | None = None
+    grace_days: int = 3
+    snapshots: list[dict] = Field(default_factory=list)
 
 
 class TenantFeaturesIn(BaseModel):

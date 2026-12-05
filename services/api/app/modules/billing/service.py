@@ -1,7 +1,8 @@
 """Billing service: profiles + card-on-file records (tenant-scoped)."""
+import calendar
 import logging
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -573,6 +574,237 @@ async def apply_plan_change(
         "granted_credit_cents": included,
         "duplicate": False,
     }
+
+
+def add_months(value: datetime, months: int) -> datetime:
+    """Calendar-aware month addition (Jan 31 + 1 month clamps to Feb 28/29)."""
+    index = value.month - 1 + int(months)
+    year = value.year + index // 12
+    month = index % 12 + 1
+    day = min(value.day, calendar.monthrange(year, month)[1])
+    return value.replace(year=year, month=month, day=day)
+
+
+def _aware(value: datetime) -> datetime:
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+async def assign_subscription_term(
+    db: AsyncSession,
+    tenant_id: str,
+    *,
+    plan_slug: str,
+    months: int,
+    amount_cents: int = 0,
+    credit_allowance_cents: int = 0,
+    payment_method: str = "wire",
+    payment_reference: str | None = None,
+    note: str | None = None,
+    created_by: str | None = None,
+    idempotency_key: str | None = None,
+    start_at: datetime | None = None,
+) -> dict:
+    """Sell or extend a paid term (wire transfer today, gateway later).
+
+    The plan switch runs through ``apply_plan_change`` so the wallet, included
+    credit and entitlement row stay consistent. The term is appended to
+    ``tenant_subscription_terms`` (immutable history for finance) and mirrored
+    on the live subscription. Consecutive purchases extend from the current
+    ``period_end`` instead of truncating paid time. The caller owns the commit.
+    """
+    from ..users.models import User
+    from .models import TenantSubscriptionTerm
+
+    months = int(months)
+    if not 1 <= months <= 36:
+        raise ValueError("Term length must be between 1 and 36 months.")
+    amount = max(0, int(amount_cents or 0))
+
+    # Lock the tenant once. apply_plan_change re-locks the same row inside the
+    # same transaction (a no-op), so credit and term cannot race.
+    user = (
+        await db.execute(select(User).where(User.id == tenant_id).with_for_update())
+    ).scalar_one_or_none()
+    if user is None:
+        raise ValueError("Tenant not found.")
+
+    key = (idempotency_key or "").strip() or None
+    if key is not None:
+        existing = (
+            await db.execute(
+                select(TenantSubscriptionTerm).where(
+                    TenantSubscriptionTerm.tenant_id == tenant_id,
+                    TenantSubscriptionTerm.idempotency_key == key,
+                )
+            )
+        ).scalar_one_or_none()
+        if existing is not None:
+            return {
+                "term": existing,
+                "duplicate": True,
+                "granted_credit_cents": 0,
+                "balance_cents": int(user.ai_credit_cents or 0),
+            }
+
+    sub = (
+        await db.execute(
+            select(TenantSubscription).where(TenantSubscription.tenant_id == tenant_id)
+        )
+    ).scalar_one_or_none()
+    now = datetime.now(timezone.utc)
+    period_start = _aware(start_at) if start_at is not None else now
+    if sub is not None and sub.period_end is not None:
+        current_end = _aware(sub.period_end)
+        # Extend an unexpired term; a lapsed one restarts now.
+        if current_end > period_start:
+            period_start = current_end
+    period_end = add_months(period_start, months)
+
+    result = await apply_plan_change(
+        tenant_id,
+        plan_slug,
+        granted_until=None,
+        note=note,
+        created_by=created_by,
+        idempotency_key=f"term-plan:{key}" if key else None,
+        db=db,
+    )
+    plan = (
+        await db.execute(select(Plan).where(Plan.slug == plan_slug))
+    ).scalar_one()
+    sub = (
+        await db.execute(
+            select(TenantSubscription).where(TenantSubscription.tenant_id == tenant_id)
+        )
+    ).scalar_one()
+    sub.period_start = period_start
+    sub.period_end = period_end
+    sub.interval_months = months
+    sub.paid_amount_cents = amount
+    sub.auto_renew = False  # a wire transfer cannot renew itself
+    sub.cancel_at_period_end = False
+    sub.payment_method = (payment_method or "wire")[:20]
+    sub.last_payment_reference = (payment_reference or "")[:120] or None
+    sub.status = "active"
+    # A paid term supersedes a promo window; otherwise granted_until would
+    # keep the plan alive past period_end.
+    sub.granted_until = None
+    if credit_allowance_cents is not None:
+        sub.credit_allowance_cents = max(0, int(credit_allowance_cents))
+
+    # Integer cents per month; the final month absorbs the remainder.
+    monthly = amount // months if months else 0
+    term = TenantSubscriptionTerm(
+        tenant_id=tenant_id,
+        plan_id=plan.id,
+        plan_slug=plan.slug,
+        plan_name=plan.name,
+        months=months,
+        amount_cents=amount,
+        monthly_amount_cents=monthly,
+        credit_allowance_cents=max(0, int(credit_allowance_cents or 0)),
+        period_start=period_start,
+        period_end=period_end,
+        payment_method=(payment_method or "wire")[:20],
+        payment_reference=(payment_reference or "")[:120] or None,
+        note=(note or "")[:500] or None,
+        idempotency_key=key,
+        created_by=(created_by or "admin")[:64],
+    )
+    db.add(term)
+    await db.flush()
+    try:
+        from .allowance import first_allowance_grant
+
+        await first_allowance_grant(db, term)
+    except Exception:
+        logger.exception(
+            "First credit allowance grant failed for term %s (tenant %s)",
+            term.id,
+            tenant_id,
+        )
+    return {
+        "term": term,
+        "duplicate": False,
+        "granted_credit_cents": result["granted_credit_cents"],
+        "balance_cents": result["balance_cents"],
+    }
+
+
+async def update_subscription_allowance(
+    db: AsyncSession,
+    tenant_id: str,
+    *,
+    allowance_cents: int,
+    note: str | None = None,
+    created_by: str | None = None,
+) -> TenantSubscription:
+    """Change the monthly AI-credit allowance for the current term.
+
+    The wallet is not rewritten mid-month: the new allowance takes effect at
+    the next month boundary (or immediately for a fresh term that has not
+    settled yet). The change is recorded on the live row and the active term
+    snapshot for audit.
+    """
+    if not 0 <= int(allowance_cents) <= 100_000_000:
+        raise ValueError("Allowance out of range.")
+    sub = (
+        await db.execute(
+            select(TenantSubscription)
+            .where(TenantSubscription.tenant_id == tenant_id)
+            .with_for_update()
+        )
+    ).scalar_one_or_none()
+    if sub is None:
+        raise ValueError("No subscription for this tenant.")
+    sub.credit_allowance_cents = int(allowance_cents)
+
+    from .models import TenantSubscriptionTerm
+
+    term = (
+        await db.execute(
+            select(TenantSubscriptionTerm)
+            .where(TenantSubscriptionTerm.tenant_id == tenant_id)
+            .order_by(TenantSubscriptionTerm.period_start.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if term is not None:
+        term.credit_allowance_cents = int(allowance_cents)
+    await db.flush()
+    return sub
+
+
+async def set_subscription_status(
+    db: AsyncSession,
+    tenant_id: str,
+    *,
+    status: str,
+    cancel_at_period_end: bool | None = None,
+) -> TenantSubscription:
+    """Admin lifecycle change: active, canceled (runs to period_end) or expired.
+
+    A canceled term keeps access until ``period_end``; expired cuts it at once.
+    Both are reversible by assigning a new term.
+    """
+    if status not in ("active", "canceled", "expired"):
+        raise ValueError("Unknown subscription status.")
+    sub = (
+        await db.execute(
+            select(TenantSubscription)
+            .where(TenantSubscription.tenant_id == tenant_id)
+            .with_for_update()
+        )
+    ).scalar_one_or_none()
+    if sub is None:
+        raise ValueError("No subscription for this tenant.")
+    sub.status = status
+    if cancel_at_period_end is not None:
+        sub.cancel_at_period_end = cancel_at_period_end
+    # Manual terms never auto-renew; activating again is an explicit admin act.
+    sub.auto_renew = False
+    await db.flush()
+    return sub
 
 
 async def grant_credit(

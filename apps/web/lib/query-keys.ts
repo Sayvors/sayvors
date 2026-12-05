@@ -20,6 +20,10 @@ export const queryKeys = {
     connections: () => ["meta", "connections"] as const,
     assets: (provider: string) => ["meta", "assets", provider] as const,
   },
+  reviews: {
+    all: () => ["reviews"] as const,
+    latest: (limit: number) => ["reviews", "latest", limit] as const,
+  },
   reviewIssues: {
     all: () => ["review-issues"] as const,
     list: (status: string, ticketed: boolean, limit: number) =>

@@ -387,6 +387,38 @@ async def admin_update_ai_config(
     }
 
 
+class SubscriptionConfigIn(BaseModel):
+    subscription_grace_days: int = Field(..., ge=0, le=90)
+
+
+@router.get("/config/subscription")
+async def admin_subscription_config(
+    _admin: dict = Depends(require_admin), _rate_limit: None = Depends(admin_rate_limit),
+    db: AsyncSession = Depends(get_db),
+):
+    """Admin-owned subscription policy (grace days after a term ends)."""
+    row = await admin_service.get_platform_config(db)
+    return {
+        "subscription_grace_days": int(row.subscription_grace_days),
+        "updated_at": row.updated_at.isoformat() if row.updated_at else None,
+    }
+
+
+@router.put("/config/subscription")
+async def admin_update_subscription_config(
+    body: SubscriptionConfigIn,
+    _admin: dict = Depends(require_admin), _rate_limit: None = Depends(admin_rate_limit),
+    db: AsyncSession = Depends(get_db),
+):
+    row = await admin_service.update_platform_config(
+        db, subscription_grace_days=body.subscription_grace_days
+    )
+    return {
+        "subscription_grace_days": int(row.subscription_grace_days),
+        "updated_at": row.updated_at.isoformat() if row.updated_at else None,
+    }
+
+
 @router.get("/benchmark/config")
 async def admin_benchmark_config(
     _admin: dict = Depends(require_admin), _rate_limit: None = Depends(admin_rate_limit),
@@ -2575,7 +2607,17 @@ from sqlalchemy import select as _select
 
 from ..billing.features import sanitize_features
 from ..billing.models import Plan, TenantSubscription
-from ..billing.schemas import PlanOut, PlanCreate, PlanUpdate, GrantPlanIn
+from ..billing.schemas import (
+    GrantPlanIn,
+    PlanCreate,
+    PlanOut,
+    PlanUpdate,
+    SubscriptionAllowanceIn,
+    SubscriptionDetailOut,
+    SubscriptionStatusIn,
+    SubscriptionTermIn,
+    SubscriptionTermOut,
+)
 
 
 @router.get("/plan-features")
@@ -3295,6 +3337,258 @@ async def grant_plan(
     )
 
 
+def _subscription_out(sub, plan=None, *, email: str | None = None, **extra) -> SubscriptionOut:
+    """One serializer for every admin endpoint that returns a subscription."""
+    return SubscriptionOut(
+        id=sub.id,
+        tenant_id=sub.tenant_id,
+        plan_id=sub.plan_id,
+        email=email,
+        plan_slug=getattr(plan, "slug", None),
+        plan_name=getattr(plan, "name", None),
+        status=sub.status,
+        period_start=sub.period_start,
+        period_end=sub.period_end,
+        interval_months=sub.interval_months,
+        paid_amount_cents=int(sub.paid_amount_cents or 0),
+        auto_renew=bool(sub.auto_renew),
+        cancel_at_period_end=bool(sub.cancel_at_period_end),
+        payment_method=sub.payment_method,
+        last_payment_reference=sub.last_payment_reference,
+        granted_by=sub.granted_by,
+        granted_until=sub.granted_until,
+        features_override=dict(sub.features_override or {}),
+        **extra,
+    )
+
+
+def _term_out(term) -> SubscriptionTermOut:
+    return SubscriptionTermOut(
+        id=term.id,
+        tenant_id=term.tenant_id,
+        plan_slug=term.plan_slug,
+        plan_name=term.plan_name,
+        months=term.months,
+        amount_cents=term.amount_cents,
+        monthly_amount_cents=term.monthly_amount_cents,
+        period_start=term.period_start,
+        period_end=term.period_end,
+        payment_method=term.payment_method,
+        payment_reference=term.payment_reference,
+        note=term.note,
+        created_by=term.created_by,
+        created_at=term.created_at,
+    )
+
+
+@router.post("/tenants/{tenant_id}/subscription-term", response_model=SubscriptionTermOut)
+async def admin_assign_subscription_term(
+    tenant_id: str,
+    body: SubscriptionTermIn,
+    _admin: dict = Depends(require_admin),
+    _rate_limit: None = Depends(admin_rate_limit),
+    db: AsyncSession = Depends(get_db),
+):
+    """Record a wire-transfer payment and give the tenant that paid term.
+
+    The term extends the current period_end when it has not lapsed. The amount
+    is stored once and split across the covered months in the term history.
+    """
+    from ..billing import service as billing_service
+    from ..billing.budget import sync_balance
+
+    try:
+        result = await billing_service.assign_subscription_term(
+            db,
+            tenant_id,
+            plan_slug=body.plan_slug,
+            months=body.months,
+            amount_cents=body.amount_cents,
+            credit_allowance_cents=body.credit_allowance_cents,
+            payment_method=body.payment_method,
+            payment_reference=body.payment_reference,
+            note=body.note,
+            created_by=_admin.get("username") or "admin",
+            idempotency_key=body.idempotency_key,
+            start_at=body.start_at,
+        )
+        await db.commit()
+    except ValueError as exc:
+        await db.rollback()
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    if result["granted_credit_cents"] > 0:
+        synced = await sync_balance(tenant_id, result["balance_cents"])
+        if not synced:
+            logger.warning(
+                "Term committed; Redis mirror sync failed: tenant=%s balance=%s¢",
+                tenant_id,
+                result["balance_cents"],
+            )
+    return _term_out(result["term"])
+
+
+@router.get(
+    "/tenants/{tenant_id}/subscription-terms",
+    response_model=list[SubscriptionTermOut],
+)
+async def admin_subscription_terms(
+    tenant_id: str,
+    limit: int = Query(50, ge=1, le=200),
+    _admin: dict = Depends(require_admin),
+    _rate_limit: None = Depends(admin_rate_limit),
+    db: AsyncSession = Depends(get_db),
+):
+    """Term history, newest first: what was paid, when, and for how long."""
+    from ..billing.models import TenantSubscriptionTerm
+
+    rows = (
+        await db.execute(
+            _select(TenantSubscriptionTerm)
+            .where(TenantSubscriptionTerm.tenant_id == tenant_id)
+            .order_by(TenantSubscriptionTerm.period_start.desc())
+            .limit(limit)
+        )
+    ).scalars().all()
+    return [_term_out(row) for row in rows]
+
+
+@router.get(
+    "/tenants/{tenant_id}/subscription-detail",
+    response_model=SubscriptionDetailOut,
+)
+async def admin_subscription_detail(
+    tenant_id: str,
+    _admin: dict = Depends(require_admin),
+    _rate_limit: None = Depends(admin_rate_limit),
+    db: AsyncSession = Depends(get_db),
+):
+    """Everything the subscription page needs in one read-only call."""
+    from ..billing.entitlements import get_entitlements
+    from ..billing.models import TenantSubscriptionSnapshot, TenantSubscriptionTerm
+    from ..users.models import User
+
+    user = await db.get(User, tenant_id)
+    if user is None:
+        raise HTTPException(status_code=404, detail="Tenant not found.")
+
+    ent = await get_entitlements(tenant_id, db)
+    sub = (
+        await db.execute(
+            _select(TenantSubscription).where(TenantSubscription.tenant_id == tenant_id)
+        )
+    ).scalar_one_or_none()
+    rows = (
+        await db.execute(
+            _select(TenantSubscriptionTerm)
+            .where(TenantSubscriptionTerm.tenant_id == tenant_id)
+            .order_by(TenantSubscriptionTerm.period_start.desc())
+        )
+    ).scalars().all()
+
+    active_term = None
+    if sub is not None and sub.period_end is not None:
+        for row in rows:
+            if row.period_start <= sub.period_end:
+                active_term = row
+                break
+
+    snapshots = (
+        await db.execute(
+            _select(TenantSubscriptionSnapshot)
+            .where(TenantSubscriptionSnapshot.tenant_id == tenant_id)
+            .order_by(TenantSubscriptionSnapshot.month_start.desc())
+            .limit(120)
+        )
+    ).scalars().all()
+
+    return SubscriptionDetailOut(
+        tenant_id=tenant_id,
+        email=user.email,
+        plan_slug=ent.plan_slug,
+        plan_name=ent.plan_name,
+        plan_price_cents=0,
+        plan_included_credit_cents=ent.included_credit_cents,
+        features=ent.features,
+        subscription=(
+            _subscription_out(sub, await db.get(Plan, sub.plan_id), email=user.email)
+            if sub is not None
+            else None
+        ),
+        terms=[_term_out(row) for row in rows],
+        active_term=(_term_out(active_term) if active_term is not None else None),
+        grace_days=(
+            int((await admin_service.get_platform_config(db)).subscription_grace_days)
+        ),
+        snapshots=[
+            {
+                "id": s.id,
+                "term_id": s.term_id,
+                "month_start": s.month_start.isoformat() if s.month_start else None,
+                "month_end": s.month_end.isoformat() if s.month_end else None,
+                "allowance_cents": int(s.allowance_cents or 0),
+                "spent_cents": int(s.spent_cents or 0),
+                "leftover_cents": int(s.leftover_cents or 0),
+                "balance_after_cents": int(s.balance_after_cents or 0),
+            }
+            for s in snapshots
+        ],
+    )
+
+
+@router.post("/tenants/{tenant_id}/subscription-status", response_model=SubscriptionOut)
+async def admin_set_subscription_status(
+    tenant_id: str,
+    body: SubscriptionStatusIn,
+    _admin: dict = Depends(require_admin),
+    _rate_limit: None = Depends(admin_rate_limit),
+    db: AsyncSession = Depends(get_db),
+):
+    """Cancel (runs to period_end), expire now, or reactivate a subscription."""
+    from ..billing import service as billing_service
+
+    try:
+        sub = await billing_service.set_subscription_status(
+            db,
+            tenant_id,
+            status=body.status,
+            cancel_at_period_end=body.cancel_at_period_end,
+        )
+        await db.commit()
+    except ValueError as exc:
+        await db.rollback()
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    plan = await db.get(Plan, sub.plan_id)
+    return _subscription_out(sub, plan)
+
+
+@router.post("/tenants/{tenant_id}/subscription-allowance", response_model=SubscriptionOut)
+async def admin_update_subscription_allowance(
+    tenant_id: str,
+    body: SubscriptionAllowanceIn,
+    _admin: dict = Depends(require_admin),
+    _rate_limit: None = Depends(admin_rate_limit),
+    db: AsyncSession = Depends(get_db),
+):
+    """Change the monthly AI-credit allowance (applies from the next month)."""
+    from ..billing import service as billing_service
+
+    try:
+        sub = await billing_service.update_subscription_allowance(
+            db,
+            tenant_id,
+            allowance_cents=body.allowance_cents,
+            note=body.note,
+            created_by=_admin.get("username") or "admin",
+        )
+        await db.commit()
+    except ValueError as exc:
+        await db.rollback()
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    plan = await db.get(Plan, sub.plan_id)
+    return _subscription_out(sub, plan)
+
+
 @router.put("/tenants/{tenant_id}/features", response_model=SubscriptionOut)
 async def set_tenant_features(
     tenant_id: str, body: TenantFeaturesIn, _admin=Depends(require_admin)
@@ -3356,10 +3650,16 @@ async def set_tenant_features(
 @router.get("/tenants/{tenant_id}/entitlements")
 async def get_tenant_entitlements(tenant_id: str, _admin=Depends(require_admin)):
     from ..billing.entitlements import get_entitlements
+    from ..billing.models import TenantSubscription
     from ...database import async_session
 
     async with async_session() as db:
         ent = await get_entitlements(tenant_id, db)
+        sub = (
+            await db.execute(
+                _select(TenantSubscription).where(TenantSubscription.tenant_id == tenant_id)
+            )
+        ).scalar_one_or_none()
         return {
             "plan_slug": ent.plan_slug,
             "plan_name": ent.plan_name,
@@ -3373,6 +3673,17 @@ async def get_tenant_entitlements(tenant_id: str, _admin=Depends(require_admin))
             "promo_active": ent.promo_active,
             "granted_by": ent.granted_by,
             "granted_until": ent.granted_until.isoformat() if ent.granted_until else None,
+            "subscription": None if sub is None else {
+                "status": sub.status,
+                "period_start": sub.period_start.isoformat() if sub.period_start else None,
+                "period_end": sub.period_end.isoformat() if sub.period_end else None,
+                "interval_months": sub.interval_months,
+                "paid_amount_cents": int(sub.paid_amount_cents or 0),
+                "auto_renew": bool(sub.auto_renew),
+                "cancel_at_period_end": bool(sub.cancel_at_period_end),
+                "payment_method": sub.payment_method,
+                "last_payment_reference": sub.last_payment_reference,
+            },
         }
 
 

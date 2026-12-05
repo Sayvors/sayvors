@@ -10,6 +10,14 @@ export interface BillingOverviewRow {
   held_cents: number;
   total_cents: number;
   status: "ok" | "low" | "empty" | "debt";
+  subscription?: {
+    plan_id: string | null;
+    sub_status: string | null;
+    interval_months: number | null;
+    period_end: string | null;
+    paid_amount_cents: number;
+    payment_method: string | null;
+  } | null;
 }
 
 export interface BillingLedgerEntry {
@@ -169,6 +177,19 @@ export async function updatePlan(id: string, input: Partial<PlanCreateInput>): P
 
 // ── Per-tenant feature overrides ─────────────────────────────────────
 
+export interface TenantSubscriptionState {
+  status: string;
+  period_start: string | null;
+  period_end: string | null;
+  interval_months: number | null;
+  paid_amount_cents: number;
+  credit_allowance_cents: number;
+  auto_renew: boolean;
+  cancel_at_period_end: boolean;
+  payment_method: string | null;
+  last_payment_reference: string | null;
+}
+
 export interface TenantEntitlements {
   plan_slug: string;
   plan_name: string;
@@ -185,6 +206,120 @@ export interface TenantEntitlements {
   promo_active: boolean;
   granted_by: string | null;
   granted_until: string | null;
+  subscription?: TenantSubscriptionState | null;
+}
+
+export interface SubscriptionTerm {
+  id: string;
+  tenant_id: string;
+  plan_slug: string;
+  plan_name: string;
+  months: number;
+  amount_cents: number;
+  monthly_amount_cents: number;
+  credit_allowance_cents: number;
+  period_start: string;
+  period_end: string;
+  payment_method: string | null;
+  payment_reference: string | null;
+  note: string | null;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface SubscriptionSnapshot {
+  id: string;
+  term_id: string;
+  month_start: string | null;
+  month_end: string | null;
+  allowance_cents: number;
+  spent_cents: number;
+  leftover_cents: number;
+  balance_after_cents: number;
+}
+
+export interface SubscriptionDetail {
+  tenant_id: string;
+  email: string | null;
+  plan_slug: string | null;
+  plan_name: string | null;
+  plan_price_cents: number;
+  plan_included_credit_cents: number;
+  features: Record<string, boolean>;
+  subscription: (TenantSubscriptionRow & TenantSubscriptionState) | null;
+  terms: SubscriptionTerm[];
+  active_term: SubscriptionTerm | null;
+  grace_days: number;
+  snapshots: SubscriptionSnapshot[];
+}
+
+export async function updateSubscriptionAllowance(
+  tenantId: string,
+  allowanceCents: number,
+): Promise<TenantSubscriptionRow> {
+  return adminFetch<TenantSubscriptionRow>(
+    `/api/v1/admin/tenants/${encodeURIComponent(tenantId)}/subscription-allowance`,
+    { method: "POST", body: JSON.stringify({ allowance_cents: allowanceCents }) },
+  );
+}
+
+export async function fetchSubscriptionDetail(tenantId: string): Promise<SubscriptionDetail> {
+  return adminFetch<SubscriptionDetail>(
+    `/api/v1/admin/tenants/${encodeURIComponent(tenantId)}/subscription-detail`,
+  );
+}
+
+export async function fetchSubscriptionTerms(tenantId: string): Promise<SubscriptionTerm[]> {
+  return adminFetch<SubscriptionTerm[]>(
+    `/api/v1/admin/tenants/${encodeURIComponent(tenantId)}/subscription-terms`,
+  );
+}
+
+/** Record a wire payment and extend the tenant's paid term. */
+export async function assignSubscriptionTerm(
+  tenantId: string,
+  input: {
+    plan_slug: string;
+    months: number;
+    amount_cents: number;
+    credit_allowance_cents?: number;
+    payment_reference?: string | null;
+    note?: string | null;
+    idempotency_key: string;
+  },
+): Promise<SubscriptionTerm> {
+  return adminFetch<SubscriptionTerm>(
+    `/api/v1/admin/tenants/${encodeURIComponent(tenantId)}/subscription-term`,
+    { method: "POST", body: JSON.stringify(input) },
+  );
+}
+
+export interface SubscriptionConfig {
+  subscription_grace_days: number;
+  updated_at?: string | null;
+}
+
+export async function fetchSubscriptionConfig(): Promise<SubscriptionConfig> {
+  return adminFetch<SubscriptionConfig>("/api/v1/admin/config/subscription");
+}
+
+export async function saveSubscriptionConfig(
+  subscriptionGraceDays: number,
+): Promise<SubscriptionConfig> {
+  return adminFetch<SubscriptionConfig>("/api/v1/admin/config/subscription", {
+    method: "PUT",
+    body: JSON.stringify({ subscription_grace_days: subscriptionGraceDays }),
+  });
+}
+
+export async function setSubscriptionStatus(
+  tenantId: string,
+  status: "active" | "canceled" | "expired",
+): Promise<TenantSubscriptionRow> {
+  return adminFetch<TenantSubscriptionRow>(
+    `/api/v1/admin/tenants/${encodeURIComponent(tenantId)}/subscription-status`,
+    { method: "POST", body: JSON.stringify({ status }) },
+  );
 }
 
 export interface TenantSubscriptionRow {
