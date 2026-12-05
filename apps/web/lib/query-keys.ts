@@ -34,8 +34,9 @@ export const queryKeys = {
     all: () => ["databank"] as const,
   },
   services: {
+    all: () => ["services"] as const,
     channels: () => ["services", "channels"] as const,
-    list: (scope: string) => ["services", "list", scope] as const,
+    list: (scope: string, groupKey = "") => ["services", "list", scope, groupKey] as const,
   },
   insights: {
     all: (days: number, channelId: string | null) => ["insights", days, channelId ?? "all"] as const,
@@ -97,6 +98,11 @@ export const queryKeys = {
     all: () => ["settings", "all"] as const,
     metaConnections: () => ["settings", "meta-connections"] as const,
     deletion: () => ["settings", "deletion"] as const,
+  },
+  memory: {
+    all: () => ["memory"] as const,
+    list: (status: string) => ["memory", "list", status] as const,
+    settings: () => ["memory", "settings"] as const,
   },
   posts: {
     publishJobs: (limit = 50) => ["posts", "publish-jobs", limit] as const,

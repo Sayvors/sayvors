@@ -224,15 +224,11 @@ function ConnectHub() {
   const ch = t.dashboard.channels;
   const queryClient = useQueryClient();
   const updateConfig = useUpdateChannelConfig();
-  const [channels, setChannels] = useState<ApiChannel[]>([]);
-  const [autoreply, setAutoreply] = useState<Record<string, AutoReply>>({});
-  const [pending, setPending] = useState<Record<string, number>>({});
   const [expandedConfig, setExpandedConfig] = useState<string | null>(null);
   const [voiceDraft, setVoiceDraft] = useState("");
   const [approvalDraft, setApprovalDraft] = useState<"auto" | "approval">("auto");
   const [toneDraft, setToneDraft] = useState("friendly");
   const [savingConfig, setSavingConfig] = useState(false);
-  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [googleBusy, setGoogleBusy] = useState(false);
   const [banner, setBanner] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
@@ -348,9 +344,14 @@ function ConnectHub() {
     }
   }, [queryClient]);
 
+  type ChannelsData = {
+    channels: ApiChannel[];
+    configs: Record<string, AutoReply>;
+    pend: Record<string, number>;
+  };
   const channelsQuery = useQuery({
     queryKey: queryKeys.channels.list(100),
-    queryFn: async () => {
+    queryFn: async (): Promise<ChannelsData> => {
       const data = await apiFetch("/api/v1/channels?limit=100&include_disconnected=true");
       const chs = (data.channels ?? []) as ApiChannel[];
       const configs: Record<string, AutoReply> = {};
@@ -377,20 +378,23 @@ function ConnectHub() {
     },
     staleTime: 30 * 1000,
   });
-  useEffect(() => {
-    const d = channelsQuery.data;
-    if (!d) return;
-    setChannels(d.channels);
-    setAutoreply(d.configs);
-    setPending(d.pend);
-    setLoading(false);
-  }, [channelsQuery.data]);
+  const channels = channelsQuery.data?.channels ?? [];
+  const autoreply = channelsQuery.data?.configs ?? {};
+  const pending = channelsQuery.data?.pend ?? {};
+  const loading = channelsQuery.isPending;
+
+  const setCachedConfig = (channelId: string, cfg: AutoReply) => {
+    queryClient.setQueryData<ChannelsData>(queryKeys.channels.list(100), (prev) =>
+      prev ? { ...prev, configs: { ...prev.configs, [channelId]: cfg } } : prev,
+    );
+    queryClient.setQueryData(queryKeys.channels.autoreply(channelId), cfg);
+  };
 
   const toggleAutoReply = async (channelId: string, enable: boolean) => {
     setBusy(channelId);
     try {
       const cfg = await updateConfig.mutateAsync({ channelId, body: { enabled: enable } });
-      setAutoreply((prev) => ({ ...prev, [channelId]: cfg as AutoReply }));
+      setCachedConfig(channelId, cfg as AutoReply);
       void queryClient.invalidateQueries({ queryKey: queryKeys.channels.list(100) });
     } catch (e) {
       setBanner({ kind: "err", text: errDetail(e, ch.actions.autoSaveFailed) });
@@ -414,7 +418,7 @@ function ConnectHub() {
         channelId,
         body: { approval_mode: approvalDraft, custom_instructions: voiceDraft, tone: toneDraft },
       });
-      setAutoreply((prev) => ({ ...prev, [channelId]: cfg as AutoReply }));
+      setCachedConfig(channelId, cfg as AutoReply);
       void queryClient.invalidateQueries({ queryKey: queryKeys.channels.list(100) });
       setBanner({ kind: "ok", text: ch.actions.aiSaved });
     } catch (e) {

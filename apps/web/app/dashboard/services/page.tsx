@@ -110,7 +110,7 @@ export default function ServicesPage({ embedded = false, listingId, scopeId, goo
   const groupChannelKey = groupChannelIds.join(",");
 
   const servicesQuery = useQuery({
-    queryKey: ["services", "list", selectedId, groupChannelKey],
+    queryKey: queryKeys.services.list(selectedId, groupChannelKey),
     queryFn: async () => {
       const targets =
         selectedId === ALL_BRANCHES
@@ -171,7 +171,7 @@ export default function ServicesPage({ embedded = false, listingId, scopeId, goo
         if (!firstErr) firstErr = error instanceof Error ? error.message.slice(0, 140) : copy.errRequest;
       }
     }
-    await queryClient.invalidateQueries({ queryKey: ["services", "list"] });
+    await queryClient.invalidateQueries({ queryKey: queryKeys.services.all() });
     setName("");
     setDescription("");
     const n = targets.length;
@@ -203,29 +203,54 @@ export default function ServicesPage({ embedded = false, listingId, scopeId, goo
     setSaving(false);
   }
 
-  async function toggleService(service: Service) {
-    try {
-      const updated = (await apiFetch(`/api/v1/channels/${service.channel_id}/services/${service.id}`, { method: "PUT", body: JSON.stringify({ is_offered: !service.is_offered }) })) as Service;
-      queryClient.setQueryData(["services", "list", selectedId, groupChannelKey], (old: Service[] | undefined) =>
+  const servicesListKey = queryKeys.services.list(selectedId, groupChannelKey);
+
+  const toggleServiceMutation = useMutation({
+    mutationFn: async (service: Service) =>
+      (await apiFetch(
+        `/api/v1/channels/${service.channel_id}/services/${service.id}`,
+        { method: "PUT", body: JSON.stringify({ is_offered: !service.is_offered }) },
+      )) as Service,
+    onSuccess: (updated) => {
+      queryClient.setQueryData(servicesListKey, (old: Service[] | undefined) =>
         (old ?? []).map((item) => (item.id === updated.id ? updated : item)),
       );
-      if (updated?.google_pushed === false) {
-        setMessage(
-          updated?.google_error
-            ? `${copy.googleRejected.replace("{err}", updated.google_error)} ${copy.notOnGoogle}`
-            : copy.notOnGoogle,
-        );
-      }
-    } catch (error) { setMessage(error instanceof Error ? error.message : copy.errUpdate); }
+    },
+    onError: (error) =>
+      setMessage(error instanceof Error ? error.message : copy.errUpdate),
+  });
+
+  const removeServiceMutation = useMutation({
+    mutationFn: async (service: Service) => {
+      await apiFetch(`/api/v1/channels/${service.channel_id}/services/${service.id}`, {
+        method: "DELETE",
+      });
+      return service;
+    },
+    onSuccess: (service) => {
+      queryClient.setQueryData(servicesListKey, (old: Service[] | undefined) =>
+        (old ?? []).filter((item) => item.id !== service.id),
+      );
+    },
+    onError: (error) =>
+      setMessage(error instanceof Error ? error.message : copy.errDelete),
+  });
+
+  async function toggleService(service: Service) {
+    const updated = await toggleServiceMutation.mutateAsync(service).catch(
+      () => null,
+    );
+    if (updated?.google_pushed === false) {
+      setMessage(
+        updated?.google_error
+          ? `${copy.googleRejected.replace("{err}", updated.google_error)} ${copy.notOnGoogle}`
+          : copy.notOnGoogle,
+      );
+    }
   }
 
   async function removeService(service: Service) {
-    try {
-      await apiFetch(`/api/v1/channels/${service.channel_id}/services/${service.id}`, { method: "DELETE" });
-      queryClient.setQueryData(["services", "list", selectedId, groupChannelKey], (old: Service[] | undefined) =>
-        (old ?? []).filter((item) => item.id !== service.id),
-      );
-    } catch (error) { setMessage(error instanceof Error ? error.message : copy.errDelete); }
+    await removeServiceMutation.mutateAsync(service).catch(() => null);
   }
 
   /** Stage a declaration change. Nothing is sent until Save. */
@@ -250,7 +275,7 @@ export default function ServicesPage({ embedded = false, listingId, scopeId, goo
           method: "PUT",
           body: JSON.stringify(declared ? { declared: true, is_offered: true } : { declared: false }),
         })) as Service;
-        queryClient.setQueryData(["services", "list", selectedId, groupChannelKey], (old: Service[] | undefined) =>
+        queryClient.setQueryData(servicesListKey, (old: Service[] | undefined) =>
           (old ?? []).map((item) => (item.id === updated.id ? updated : item)),
         );
         if (updated?.google_pushed === false) {

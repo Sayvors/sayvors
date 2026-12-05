@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import LogoLoader from "@/components/LogoLoader";
+import { queryKeys } from "@/lib/query-keys";
 import {
   fetchMemories,
   fetchMemorySettings,
@@ -236,12 +237,12 @@ export default function MemoryPage() {
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
 
   const listQuery = useQuery({
-    queryKey: ["memory", "list", tab],
+    queryKey: queryKeys.memory.list(tab),
     queryFn: () => fetchMemories(tab),
     staleTime: 15_000,
   });
   const settingsQuery = useQuery({
-    queryKey: ["memory", "settings"],
+    queryKey: queryKeys.memory.settings(),
     queryFn: fetchMemorySettings,
     staleTime: 60_000,
   });
@@ -255,6 +256,20 @@ export default function MemoryPage() {
       : mm.loadFail
     : null;
 
+  const updateMemoryMutation = useMutation({
+    mutationFn: (vars: { id: string; patch: Parameters<typeof updateMemory>[1] }) =>
+      updateMemory(vars.id, vars.patch),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.memory.all() });
+    },
+  });
+  const updateSettingsMutation = useMutation({
+    mutationFn: (value: boolean) => updateMemorySettings(value),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.memory.all() });
+    },
+  });
+
   const act = async (
     id: string,
     patch: Parameters<typeof updateMemory>[1],
@@ -263,8 +278,7 @@ export default function MemoryPage() {
     setBusyId(id);
     setError(null);
     try {
-      await updateMemory(id, patch);
-      await queryClient.invalidateQueries({ queryKey: ["memory"] });
+      await updateMemoryMutation.mutateAsync({ id, patch });
     } catch (e) {
       setError(e instanceof Error ? e.message : mm.updateFail);
     } finally {
@@ -275,8 +289,7 @@ export default function MemoryPage() {
   const toggleEnabled = async () => {
     setError(null);
     try {
-      await updateMemorySettings(!enabled);
-      await queryClient.invalidateQueries({ queryKey: ["memory"] });
+      await updateSettingsMutation.mutateAsync(!enabled);
     } catch (e) {
       setError(e instanceof Error ? e.message : mm.settingFail);
     }
