@@ -4877,6 +4877,16 @@ const en = {
       couldNotPublish: "Could not publish. Try again.",
       engineRewriteFailedTryAgain: "Engine rewrite failed. Try again.",
     },
+    latestReviews: {
+      title: "Latest reviews",
+      viewAll: "View all",
+      emptyTitle: "No reviews yet",
+      emptyBody: "New Google reviews will appear here.",
+      noText: "No written review.",
+      reply: "Reply",
+      replied: "Replied",
+      loadFailed: "Could not load the latest reviews.",
+    },
     inbox: {
       title: "Inbox",
       subtitle: "Every conversation across your connected numbers.",

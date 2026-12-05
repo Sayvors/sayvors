@@ -8,6 +8,7 @@ import { apiFetch } from "@/lib/api-rag";
 import { approveReply, editReply, fetchOverview, generateReply, regenerateReply, retryReply, type ReviewReplyDTO } from "@/lib/api-analytics";
 import { dedupeBusinesses } from "@/lib/channel-identity";
 import GlanceStrip from "@/components/dashboard/GlanceStrip";
+import LatestReviewsCard from "@/components/dashboard/LatestReviewsCard";
 import NewFeatureBanner from "@/components/dashboard/NewFeatureBanner";
 import ReviewTicketsCard from "@/components/dashboard/ReviewTicketsCard";
 // import ReviewPipelineTester from "@/components/dashboard/ReviewPipelineTester";
@@ -1442,6 +1443,8 @@ export default function DashboardPage() {
       <AttentionQueue />
 
       <ReviewTicketsCard />
+
+      <LatestReviewsCard />
 
       {/* <ReviewPipelineTester /> */}
 

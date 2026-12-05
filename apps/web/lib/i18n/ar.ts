@@ -4884,6 +4884,16 @@ const ar: Dict = {
       couldNotPublish: "تعذر النشر. حاول مرة أخرى.",
       engineRewriteFailedTryAgain: "فشلت إعادة كتابة المحرك. حاول مرة أخرى.",
     },
+    latestReviews: {
+      title: "أحدث المراجعات",
+      viewAll: "عرض الكل",
+      emptyTitle: "لا توجد مراجعات بعد",
+      emptyBody: "ستظهر مراجعات Google الجديدة هنا.",
+      noText: "مراجعة بدون نص.",
+      reply: "رد",
+      replied: "تم الرد",
+      loadFailed: "تعذّر تحميل أحدث المراجعات.",
+    },
     inbox: {
       title: "صندوق الوارد",
       subtitle: "كل المحادثات عبر أرقامك المتصلة.",
