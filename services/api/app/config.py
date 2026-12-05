@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     VERSION: str = "0.1.0"
     GLITCHTIP_DSN: str = ""
     GLITCHTIP_SECRET_KEY: str = ""
+    # Internal Alertmanager webhook auth and where ops alerts are mailed.
+    # Empty secret disables the receiver (503) rather than accepting anon.
+    ALERT_WEBHOOK_SECRET: str = ""
+    OPS_ALERT_EMAIL: str = ""
     CORS_ORIGINS: list[str] = ["http://localhost:3000"]
     # Optional regex for rotating dev-tunnel origins (e.g. free-tier ngrok
     # gives the frontend a new subdomain on every restart). Starlette echoes

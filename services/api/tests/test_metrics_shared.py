@@ -43,6 +43,19 @@ def test_observe_request_updates_all_three_counters():
     assert sum(after["buckets"]) == sum(before["buckets"]) + 1
 
 
+def test_observe_request_tracks_status_classes():
+    before = app_main._metrics_snapshot()["statuses"]
+    app_main._observe_request(0.01, 503)
+    after = app_main._metrics_snapshot()["statuses"]
+    assert after["5xx"] == before["5xx"] + 1
+
+
+def test_metrics_endpoint_exposes_status_classes(client):
+    response = client.get("/metrics")
+    assert response.status_code == 200
+    assert "sayvors_http_responses_total{" in response.text
+
+
 def test_metrics_endpoint_exposes_percentiles(client):
     app_main._observe_request(0.02)
     response = client.get("/metrics")

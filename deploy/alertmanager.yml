@@ -1,0 +1,22 @@
+# Alertmanager routes Prometheus alerts to the API's internal ops webhook.
+# The webhook is authenticated with a shared bearer secret written to
+# /tmp/am/webhook-secret by the compose entrypoint (ALERT_WEBHOOK_SECRET).
+route:
+  receiver: sayvors-webhook
+  group_by: ["alertname", "severity"]
+  group_wait: 30s
+  group_interval: 5m
+  # A still-firing alert re-notifies every 4 hours; resolved alerts are not
+  # sent because the admin bell is the durable record and there is no
+  # resolution email to send.
+  repeat_interval: 4h
+
+receivers:
+  - name: sayvors-webhook
+    webhook_configs:
+      - url: http://api:8000/api/v1/ops/alerts
+        send_resolved: false
+        http_config:
+          authorization:
+            type: Bearer
+            credentials_file: /tmp/am/webhook-secret
