@@ -4879,6 +4879,7 @@ const en = {
     },
     latestReviews: {
       title: "Latest reviews",
+      subtitle: "Newest across your locations",
       viewAll: "View all",
       emptyTitle: "No reviews yet",
       emptyBody: "New Google reviews will appear here.",

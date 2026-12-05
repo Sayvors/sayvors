@@ -11,8 +11,8 @@ import { queryKeys } from "@/lib/query-keys";
 const LIMIT = 3;
 
 /* Newest Google reviews across every location, Google-Business style: a
- * quiet white card, hairline rows, yellow stars and two lines of text.
- * Replaces the empty space left when there are no review tickets. */
+ * quiet card, hairline rows, yellow stars and two lines of text. It fills the
+ * space left when there are no review tickets without shouting. */
 
 function relativeTime(iso: string, dateLocale: string): string {
   const d = new Date(iso);
@@ -26,47 +26,69 @@ function relativeTime(iso: string, dateLocale: string): string {
   return d.toLocaleDateString(dateLocale, { month: "short", day: "numeric" });
 }
 
-function Row({ review, dateLocale }: { review: ReviewInsight; dateLocale: string }) {
+function StarIcon({ className = "h-3.5 w-3.5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden className={className}>
+      <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z" />
+    </svg>
+  );
+}
+
+function Row({
+  review,
+  dateLocale,
+  first,
+}: {
+  review: ReviewInsight;
+  dateLocale: string;
+  first: boolean;
+}) {
   const { t } = useI18n();
   const lr = t.dashboard.latestReviews;
   const name = review.reviewer_name || "Google user";
   return (
-    <li className="px-4 py-3">
-      <div className="flex items-start gap-2.5">
+    <li
+      className={`px-4 py-3.5 transition hover:bg-[var(--ui-sunken)]/40 ${
+        first ? "" : "border-t border-[var(--ui-line)]"
+      }`}
+    >
+      <div className="flex gap-3">
         <ReviewAvatar name={name} photoUrl={review.reviewer_photo_url} />
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-            <p className="truncate text-[12px] font-semibold text-[var(--ui-ink)]">
-              {name}
-            </p>
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="truncate text-[12.5px] font-semibold text-[var(--ui-ink)]">
+                {name}
+              </p>
+              <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                <GoogleStars rating={review.rating} size="h-3.5 w-3.5" />
+                {review.replied ? (
+                  <span className="rounded-full bg-emerald-500/10 px-1.5 py-px text-[9.5px] font-bold text-emerald-700 dark:text-emerald-300">
+                    {lr.replied}
+                  </span>
+                ) : (
+                  <Link
+                    href="/dashboard/reviews"
+                    className="rounded-[4px] border border-[var(--ui-line)] px-1.5 py-px text-[9.5px] font-bold text-deep-violet outline-none transition hover:bg-deep-violet/[0.06] focus-visible:outline focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-deep-violet dark:text-violet-soft"
+                  >
+                    {lr.reply}
+                  </Link>
+                )}
+              </div>
+            </div>
             <time
               dateTime={review.created_at}
-              className="shrink-0 text-[10px] text-[var(--ui-ink-2)]"
+              className="shrink-0 pt-0.5 text-[10px] text-[var(--ui-ink-2)]"
             >
               {relativeTime(review.created_at, dateLocale)}
             </time>
           </div>
-          <div className="mt-0.5 flex flex-wrap items-center gap-2">
-            <GoogleStars rating={review.rating} size="h-3.5 w-3.5" />
-            {review.replied ? (
-              <span className="rounded-full bg-emerald-500/10 px-1.5 py-px text-[9.5px] font-bold text-emerald-700 dark:text-emerald-300">
-                {lr.replied}
-              </span>
-            ) : (
-              <Link
-                href="/dashboard/reviews"
-                className="rounded-[4px] border border-[var(--ui-line)] px-1.5 py-px text-[9.5px] font-bold text-deep-violet outline-none transition hover:bg-deep-violet/[0.06] focus-visible:outline focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-deep-violet dark:text-violet-soft"
-              >
-                {lr.reply}
-              </Link>
-            )}
-          </div>
           {review.review_text ? (
-            <p className="mt-1 line-clamp-2 text-[11.5px] leading-relaxed text-[var(--ui-ink-2)]">
+            <p className="mt-1.5 line-clamp-2 text-[11.5px] leading-relaxed text-[var(--ui-ink-2)]">
               {review.review_text}
             </p>
           ) : (
-            <p className="mt-1 text-[11px] italic text-[var(--ui-ink-2)]/70">
+            <p className="mt-1.5 text-[11px] italic text-[var(--ui-ink-2)]/70">
               {lr.noText}
             </p>
           )}
@@ -90,18 +112,31 @@ export default function LatestReviewsCard() {
   return (
     <section
       aria-labelledby="latest-reviews-title"
-      className="overflow-hidden rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)]"
+      className="overflow-hidden rounded-[12px] border border-[var(--ui-line)] bg-[var(--ui-surface)] shadow-[0_1px_2px_rgba(20,16,31,0.04)]"
     >
-      <header className="flex items-center justify-between gap-2 border-b border-[var(--ui-line)] px-4 py-2.5">
-        <h2
-          id="latest-reviews-title"
-          className="text-[13px] font-bold text-[var(--ui-ink)]"
-        >
-          {lr.title}
-        </h2>
+      <header className="flex items-center justify-between gap-3 border-b border-[var(--ui-line)] px-4 py-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span
+            aria-hidden
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-400/15 text-amber-500"
+          >
+            <StarIcon />
+          </span>
+          <div className="min-w-0">
+            <h2
+              id="latest-reviews-title"
+              className="truncate text-[13px] font-bold text-[var(--ui-ink)]"
+            >
+              {lr.title}
+            </h2>
+            <p className="truncate text-[10.5px] text-[var(--ui-ink-2)]">
+              {lr.subtitle}
+            </p>
+          </div>
+        </div>
         <Link
           href="/dashboard/reviews"
-          className="inline-flex items-center gap-1 rounded-[8px] text-[11.5px] font-semibold text-deep-violet outline-none transition hover:underline focus-visible:outline focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet dark:text-violet-soft"
+          className="inline-flex shrink-0 items-center gap-1 rounded-[8px] px-1.5 py-1 text-[11.5px] font-semibold text-deep-violet outline-none transition hover:bg-deep-violet/[0.06] focus-visible:outline focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet dark:text-violet-soft"
         >
           {lr.viewAll}
           <span aria-hidden>→</span>
@@ -128,20 +163,31 @@ export default function LatestReviewsCard() {
           <button
             type="button"
             onClick={() => void latestQuery.refetch()}
-            className="rounded-[8px] border border-[var(--ui-line)] px-2.5 py-1 text-[11px] font-bold text-[var(--ui-ink)] outline-none focus-visible:outline focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet"
+            className="rounded-[8px] border border-[var(--ui-line)] px-2.5 py-1 text-[11px] font-bold text-[var(--ui-ink)] outline-none transition hover:bg-[var(--ui-sunken)] focus-visible:outline focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet"
           >
             {t.common.retry}
           </button>
         </div>
       ) : items.length === 0 ? (
-        <div className="px-4 py-6 text-center">
+        <div className="flex flex-col items-center gap-1.5 px-4 py-8 text-center">
+          <span
+            aria-hidden
+            className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--ui-sunken)] text-[var(--ui-ink-2)]"
+          >
+            <StarIcon className="h-4 w-4" />
+          </span>
           <p className="text-[12.5px] font-semibold text-[var(--ui-ink)]">{lr.emptyTitle}</p>
-          <p className="mt-0.5 text-[11.5px] text-[var(--ui-ink-2)]">{lr.emptyBody}</p>
+          <p className="text-[11.5px] text-[var(--ui-ink-2)]">{lr.emptyBody}</p>
         </div>
       ) : (
-        <ul className="divide-y divide-[var(--ui-line)]">
-          {items.map((review) => (
-            <Row key={review.id} review={review} dateLocale={dateLocale} />
+        <ul>
+          {items.map((review, index) => (
+            <Row
+              key={review.id}
+              review={review}
+              dateLocale={dateLocale}
+              first={index === 0}
+            />
           ))}
         </ul>
       )}

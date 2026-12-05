@@ -4886,6 +4886,7 @@ const ar: Dict = {
     },
     latestReviews: {
       title: "أحدث المراجعات",
+      subtitle: "الأحدث عبر مواقعك",
       viewAll: "عرض الكل",
       emptyTitle: "لا توجد مراجعات بعد",
       emptyBody: "ستظهر مراجعات Google الجديدة هنا.",
