@@ -31,23 +31,23 @@ function Row({ review, dateLocale }: { review: ReviewInsight; dateLocale: string
   const lr = t.dashboard.latestReviews;
   const name = review.reviewer_name || "Google user";
   return (
-    <li className="px-4 py-3.5">
-      <div className="flex items-start gap-3">
+    <li className="px-4 py-3">
+      <div className="flex items-start gap-2.5">
         <ReviewAvatar name={name} photoUrl={review.reviewer_photo_url} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-            <p className="truncate text-[12.5px] font-semibold text-[var(--ui-ink)]">
+            <p className="truncate text-[12px] font-semibold text-[var(--ui-ink)]">
               {name}
             </p>
             <time
               dateTime={review.created_at}
-              className="shrink-0 text-[10.5px] text-[var(--ui-ink-2)]"
+              className="shrink-0 text-[10px] text-[var(--ui-ink-2)]"
             >
               {relativeTime(review.created_at, dateLocale)}
             </time>
           </div>
           <div className="mt-0.5 flex flex-wrap items-center gap-2">
-            <GoogleStars rating={review.rating} size="h-3 w-3" />
+            <GoogleStars rating={review.rating} size="h-3.5 w-3.5" />
             {review.replied ? (
               <span className="rounded-full bg-emerald-500/10 px-1.5 py-px text-[9.5px] font-bold text-emerald-700 dark:text-emerald-300">
                 {lr.replied}
@@ -55,18 +55,18 @@ function Row({ review, dateLocale }: { review: ReviewInsight; dateLocale: string
             ) : (
               <Link
                 href="/dashboard/reviews"
-                className="rounded-full px-1.5 py-px text-[9.5px] font-bold text-deep-violet outline-none hover:bg-deep-violet/[0.06] focus-visible:outline focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-deep-violet dark:text-violet-soft"
+                className="rounded-[4px] border border-[var(--ui-line)] px-1.5 py-px text-[9.5px] font-bold text-deep-violet outline-none transition hover:bg-deep-violet/[0.06] focus-visible:outline focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-deep-violet dark:text-violet-soft"
               >
                 {lr.reply}
               </Link>
             )}
           </div>
           {review.review_text ? (
-            <p className="mt-1.5 line-clamp-2 text-[12px] leading-relaxed text-[var(--ui-ink-2)]">
+            <p className="mt-1 line-clamp-2 text-[11.5px] leading-relaxed text-[var(--ui-ink-2)]">
               {review.review_text}
             </p>
           ) : (
-            <p className="mt-1.5 text-[11.5px] italic text-[var(--ui-ink-2)]/70">
+            <p className="mt-1 text-[11px] italic text-[var(--ui-ink-2)]/70">
               {lr.noText}
             </p>
           )}
@@ -92,10 +92,10 @@ export default function LatestReviewsCard() {
       aria-labelledby="latest-reviews-title"
       className="overflow-hidden rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)]"
     >
-      <header className="flex items-center justify-between gap-2 border-b border-[var(--ui-line)] px-4 py-3">
+      <header className="flex items-center justify-between gap-2 border-b border-[var(--ui-line)] px-4 py-2.5">
         <h2
           id="latest-reviews-title"
-          className="text-[14px] font-bold text-[var(--ui-ink)]"
+          className="text-[13px] font-bold text-[var(--ui-ink)]"
         >
           {lr.title}
         </h2>

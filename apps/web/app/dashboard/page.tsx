@@ -1444,11 +1444,13 @@ export default function DashboardPage() {
 
       <ReviewTicketsCard />
 
-      <LatestReviewsCard />
-
       {/* <ReviewPipelineTester /> */}
 
       <GlanceStrip />
+
+      {/* Newest reviews last: the glance numbers are the summary, this is the
+          detail you open when something needs a reply. */}
+      <LatestReviewsCard />
 
     </div>
   );
