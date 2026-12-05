@@ -5,6 +5,8 @@ import TourProvider from "@/components/tour/TourProvider";
 import ToastProvider from "@/components/feedback/ToastStack";
 import MessageToasts from "@/components/feedback/MessageToasts";
 import UpgradePrompt from "@/components/billing/UpgradePrompt";
+import PermissionGate from "@/components/team/PermissionGate";
+import PermissionPrompt from "@/components/team/PermissionPrompt";
 import UsageBanner from "@/components/billing/UsageBanner";
 import ConnectImportLauncher from "@/components/channels/ConnectImportLauncher";
 import PageGuide from "@/components/dashboard/PageGuide";
@@ -31,12 +33,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 <UsageBanner />
                 <PageGuide />
                 <main className="flex-1 overflow-hidden">
-                  {children}
+                  <PermissionGate>{children}</PermissionGate>
                 </main>
               </div>
               <SayvorsChat />
               <MessageToasts />
               <UpgradePrompt />
+              <PermissionPrompt />
               <ConnectImportLauncher />
             </div>
           </TourProvider>

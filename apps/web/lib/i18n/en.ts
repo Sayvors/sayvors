@@ -62,6 +62,14 @@ const en = {
     settings: "Settings",
     helpGuides: "Help & guides",
   },
+  permissions: {
+    navHint: "Ask a workspace admin for access",
+    title: "You don't have access",
+    body: "Your role doesn't include this permission. Ask a workspace admin to grant it.",
+    missing: "Required permission: {permission}",
+    goBack: "Back to dashboard",
+    close: "Close",
+  },
   account: {
     menu: "Account menu",
     myProfile: "My profile",

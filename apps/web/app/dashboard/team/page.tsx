@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-rag";
 import { queryKeys } from "@/lib/query-keys";
+import { useTeamContext } from "@/lib/use-team-context";
 import { resolveMediaUrl } from "@/lib/media-url";
 import PlatformMark, { platformLabel } from "@/components/channels/PlatformMark";
 import { useI18n } from "@/lib/i18n/I18nProvider";
@@ -37,13 +38,7 @@ interface TeamMemberRow {
   channels?: Record<string, string> | null;
   avatar_url?: string | null;
 }
-interface TeamContextInfo {
-  business_name?: string | null;
-  role_name?: string;
-  is_owner?: boolean;
-  member_id?: string | null;
-  permissions?: string[];
-}
+
 interface CatalogArea {
   area: string;
   label: string;
@@ -947,11 +942,7 @@ export default function TeamPage() {
       return data.roles || [];
     },
   });
-  const contextQuery = useQuery({
-    queryKey: queryKeys.team.context(),
-    queryFn: async (): Promise<TeamContextInfo> => apiFetch("/api/v1/team/context"),
-    retry: false,
-  });
+  const contextQuery = useTeamContext();
   const channelsQuery = useQuery({
     queryKey: queryKeys.team.channels(),
     queryFn: async (): Promise<TeamChannelOption[]> => {
