@@ -10,6 +10,12 @@ import {
   pillKindFor,
   rememberSeenIds,
 } from "@/lib/notifications";
+import {
+  notificationSoundEnabled,
+  playNotificationSound,
+  setNotificationSoundEnabled,
+  unlockNotificationSound,
+} from "@/lib/notification-sound";
 import { useInboxRealtime, type InboxRealtimeEvent } from "@/lib/use-inbox-realtime";
 
 export interface BellNotification {
@@ -66,6 +72,24 @@ export default function NotificationsBell() {
   const ref = useRef<HTMLDivElement>(null);
   const seenRef = useRef<Set<string> | null>(null);
   const prevUnreadRef = useRef(0);
+  // The first fetch only establishes the baseline: an account that has 6
+  // unread notifications when the dashboard opens must not chime 6 times.
+  const initializedRef = useRef(false);
+  // Returning to the tab runs an immediate catch-up fetch; its backlog is
+  // silent too. A genuinely new arrival after that resumes normal sound.
+  const suppressSoundRef = useRef(false);
+  const [soundOn, setSoundOn] = useState(true);
+
+  useEffect(() => {
+    setSoundOn(notificationSoundEnabled());
+    const unlock = () => unlockNotificationSound();
+    window.addEventListener("pointerdown", unlock, { once: true });
+    window.addEventListener("keydown", unlock, { once: true });
+    return () => {
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+    };
+  }, []);
 
   const seenIds = () => {
     if (!seenRef.current) seenRef.current = loadSeenIds();
@@ -107,6 +131,8 @@ export default function NotificationsBell() {
       const before = prevUnreadRef.current;
       prevUnreadRef.current = r.unread;
       setUnread(r.unread);
+      const firstFetch = !initializedRef.current;
+      initializedRef.current = true;
       // Count rose → fetch the newcomers; pills fire for failures only.
       if (r.unread > before) {
         try {
@@ -115,7 +141,11 @@ export default function NotificationsBell() {
         } catch {
           /* next poll retries */
         }
+        if (!firstFetch && !suppressSoundRef.current) {
+          playNotificationSound();
+        }
       }
+      suppressSoundRef.current = false;
     } catch {
       /* backend down — badge stays */
     }
@@ -159,7 +189,9 @@ export default function NotificationsBell() {
       if (document.hidden) {
         stopPolling();
       } else {
-        // Catch up immediately on return, then resume the cadence.
+        // Catch up immediately on return, silently: whatever accumulated
+        // while away is history, not a reason to chime now.
+        suppressSoundRef.current = true;
         void refreshCount();
         startPolling();
       }
@@ -271,6 +303,29 @@ export default function NotificationsBell() {
           <div className="flex items-center justify-between border-b border-ink/[0.06] px-3.5 py-2.5 dark:border-fog/[0.06]">
             <p className="text-[13px] font-bold text-ink dark:text-fog">Notifications</p>
             <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !soundOn;
+                  setSoundOn(next);
+                  setNotificationSoundEnabled(next);
+                }}
+                aria-label={soundOn ? "Mute notification sound" : "Unmute notification sound"}
+                title={soundOn ? "Mute notification sound" : "Unmute notification sound"}
+                className="flex h-6 w-6 items-center justify-center rounded-full text-ink/45 outline-none transition hover:bg-ink/[0.06] hover:text-ink focus-visible:ring-2 focus-visible:ring-deep-violet/40 dark:text-fog/45 dark:hover:bg-fog/[0.08] dark:hover:text-fog"
+              >
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-3.5 w-3.5" aria-hidden>
+                  <path d="M4 7.5v5h3l3.5 3V4.5L7 7.5H4Z" strokeLinejoin="round" />
+                  {soundOn ? (
+                    <>
+                      <path d="M13 7.2a4 4 0 0 1 0 5.6" strokeLinecap="round" />
+                      <path d="M15 5a7 7 0 0 1 0 10" strokeLinecap="round" />
+                    </>
+                  ) : (
+                    <path d="M13 7.5l4 5m0-5l-4 5" strokeLinecap="round" />
+                  )}
+                </svg>
+              </button>
               {unread > 0 && (
                 <button
                   onClick={() => void markAllRead()}
