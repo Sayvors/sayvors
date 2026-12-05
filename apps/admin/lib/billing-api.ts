@@ -10,6 +10,14 @@ export interface BillingOverviewRow {
   held_cents: number;
   total_cents: number;
   status: "ok" | "low" | "empty" | "debt";
+  subscription?: {
+    plan_id: string | null;
+    sub_status: string | null;
+    interval_months: number | null;
+    period_end: string | null;
+    paid_amount_cents: number;
+    payment_method: string | null;
+  } | null;
 }
 
 export interface BillingLedgerEntry {

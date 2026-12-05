@@ -815,7 +815,7 @@ async def admin_search(
 async def get_billing_overview(db: AsyncSession) -> list[dict]:
     from sqlalchemy import func, select as _select
 
-    from ..billing.models import BillingEvent
+    from ..billing.models import BillingEvent, TenantSubscription
     from ..users.models import User
 
     held_sub = (
@@ -835,13 +835,32 @@ async def get_billing_overview(db: AsyncSession) -> list[dict]:
                 User.plan,
                 User.ai_credit_cents,
                 func.coalesce(held_sub.c.held, 0).label("held_cents"),
+                TenantSubscription.plan_id,
+                TenantSubscription.status,
+                TenantSubscription.interval_months,
+                TenantSubscription.period_end,
+                TenantSubscription.paid_amount_cents,
+                TenantSubscription.payment_method,
             )
+            .outerjoin(TenantSubscription, TenantSubscription.tenant_id == User.id)
             .outerjoin(held_sub, held_sub.c.tenant_id == User.id)
             .order_by(User.ai_credit_cents.asc(), User.email)
         )
     ).all()
     out = []
-    for uid, email, plan, balance, held in rows:
+    for (
+        uid,
+        email,
+        plan,
+        balance,
+        held,
+        sub_plan_id,
+        sub_status,
+        interval_months,
+        period_end,
+        paid_amount_cents,
+        payment_method,
+    ) in rows:
         balance = int(balance or 0)
         held = int(held or 0)
         if balance < 0:
@@ -860,6 +879,14 @@ async def get_billing_overview(db: AsyncSession) -> list[dict]:
             "held_cents": held,
             "total_cents": balance + held,
             "status": status,
+            **({"subscription": {
+                "plan_id": sub_plan_id,
+                "sub_status": sub_status,
+                "interval_months": interval_months,
+                "period_end": period_end.isoformat() if period_end else None,
+                "paid_amount_cents": int(paid_amount_cents or 0),
+                "payment_method": payment_method,
+            }} if sub_plan_id is not None else {}),
         })
     return out
 

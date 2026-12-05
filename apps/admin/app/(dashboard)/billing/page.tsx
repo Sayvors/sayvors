@@ -31,6 +31,29 @@ function statusStyle(s: BillingOverviewRow["status"]): { pill: string; dot: stri
 
 type FilterKey = "all" | "debt" | "empty" | "low" | "ok";
 
+/** Paid-term summary for a tenant: "12 months · $600 · ends 12 Dec 2027". */
+function termLabel(r: BillingOverviewRow): string | null {
+  const s = r.subscription;
+  if (!s || !s.interval_months) return null;
+  const months = s.interval_months;
+  const amount = fmtCents(s.paid_amount_cents);
+  const end = s.period_end ? fmtDate(s.period_end) : "—";
+  return `${months} month${months === 1 ? "" : "s"} · ${amount} · ends ${end}`;
+}
+
+function fmtDate(iso: string | null): string {
+  if (!iso) return "—";
+  try {
+    return new Date(iso).toLocaleDateString(undefined, {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
+  } catch {
+    return iso;
+  }
+}
+
 export default function BillingOverviewPage() {
   const [rows, setRows] = useState<BillingOverviewRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -190,7 +213,7 @@ export default function BillingOverviewPage() {
               <thead>
                 <tr className="border-b border-[var(--ui-line)] bg-ink/[0.02] text-left text-[10px] font-bold uppercase tracking-[0.12em] text-ink/45">
                   <th className="px-4 py-2.5">Tenant</th>
-                  <th className="px-4 py-2.5">Plan</th>
+                  <th className="px-4 py-2.5">Plan / term</th>
                   <th className="px-4 py-2.5 text-right">Available</th>
                   <th className="px-4 py-2.5 text-right">Held</th>
                   <th className="px-4 py-2.5 text-right">Total</th>
@@ -210,7 +233,22 @@ export default function BillingOverviewPage() {
                         </div>
                       </td>
                       <td className="px-4 py-3">
-                        <span className="rounded-full bg-ink/[0.06] px-2 py-0.5 text-[10px] font-bold uppercase text-ink/60">{r.plan}</span>
+                        <div className="min-w-0">
+                          <span className="rounded-full bg-ink/[0.06] px-2 py-0.5 text-[10px] font-bold uppercase text-ink/60">
+                            {r.plan}
+                          </span>
+                          {r.subscription?.sub_status && r.subscription.sub_status !== "active" && (
+                            <span className="ml-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-700 ring-1 ring-amber-200">
+                              {r.subscription.sub_status}
+                            </span>
+                          )}
+                          {termLabel(r) ? (
+                            <p className="mt-1 truncate text-[10.5px] text-ink/45" title={termLabel(r) ?? undefined}>
+                              {termLabel(r)}
+                              {r.subscription?.payment_method ? ` · ${r.subscription.payment_method}` : ""}
+                            </p>
+                          ) : null}
+                        </div>
                       </td>
                       <td className={`px-4 py-3 text-right tabular-nums font-bold ${r.balance_cents < 0 ? "text-red-600" : "text-ink"}`}>
                         {fmtCents(r.balance_cents)}
