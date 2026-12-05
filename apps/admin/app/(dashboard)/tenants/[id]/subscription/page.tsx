@@ -10,6 +10,7 @@ import {
   fetchSubscriptionDetail,
   saveSubscriptionConfig,
   setSubscriptionStatus,
+  updateSubscriptionAllowance,
   type AdminPlan,
   type SubscriptionConfig,
   type SubscriptionDetail,
@@ -77,6 +78,12 @@ export default function TenantSubscriptionPage({ params }: { params: Promise<{ i
   const [graceDays, setGraceDays] = useState("3");
   const [graceMsg, setGraceMsg] = useState<string | null>(null);
 
+  // Allowance editing (changes next month's credit).
+  const [allowanceDraft, setAllowanceDraft] = useState("");
+  const [allowanceBusy, setAllowanceBusy] = useState(false);
+  const [allowanceMsg, setAllowanceMsg] = useState<string | null>(null);
+  const [allowanceError, setAllowanceError] = useState<string | null>(null);
+
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -91,6 +98,7 @@ export default function TenantSubscriptionPage({ params }: { params: Promise<{ i
       setCfg(c);
       setPlanSlug(d.plan_slug ?? "");
       setGraceDays(String(c.subscription_grace_days));
+      setAllowanceDraft(String(d.active_term?.credit_allowance_cents ?? d.subscription?.credit_allowance_cents ?? 0));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load subscription.");
     } finally {
@@ -115,10 +123,13 @@ export default function TenantSubscriptionPage({ params }: { params: Promise<{ i
     setMessage(null);
     setFormError(null);
     try {
+      const allowanceCents = Math.max(0, Math.round(Number(allowanceDraft || "0") * 100));
+      if (!Number.isFinite(allowanceCents)) { setFormError("Monthly credit must be a number."); return; }
       await assignSubscriptionTerm(id, {
         plan_slug: planSlug,
         months: m,
         amount_cents: cents,
+        credit_allowance_cents: allowanceCents,
         payment_reference: reference.trim() || null,
         note: note.trim() || null,
         idempotency_key: idemRef.current,
@@ -149,6 +160,23 @@ export default function TenantSubscriptionPage({ params }: { params: Promise<{ i
       setLifecycleBusy(false);
     }
   }, [id, load]);
+
+  const saveAllowance = useCallback(async () => {
+    const cents = Math.max(0, Math.round(Number(allowanceDraft || "0") * 100));
+    if (!Number.isFinite(cents)) { setAllowanceError("Enter a number."); return; }
+    setAllowanceBusy(true);
+    setAllowanceError(null);
+    setAllowanceMsg(null);
+    try {
+      await updateSubscriptionAllowance(id, cents);
+      setAllowanceMsg("Saved — the new allowance applies from the next month.");
+      await load();
+    } catch (e) {
+      setAllowanceError(e instanceof Error ? e.message : "Could not save the allowance.");
+    } finally {
+      setAllowanceBusy(false);
+    }
+  }, [id, allowanceDraft, load]);
 
   const saveGrace = useCallback(async () => {
     const days = Number(graceDays);
@@ -187,6 +215,7 @@ export default function TenantSubscriptionPage({ params }: { params: Promise<{ i
 
   const sub = detail.subscription;
   const active = detail.active_term;
+  const allowance = active?.credit_allowance_cents ?? sub?.credit_allowance_cents ?? 0;
   const monthlyIncluded = detail.plan_included_credit_cents;
   const monthlyCharge = sub?.interval_months && sub.paid_amount_cents > 0
     ? Math.floor(sub.paid_amount_cents / (sub.interval_months || 1))
@@ -239,6 +268,13 @@ export default function TenantSubscriptionPage({ params }: { params: Promise<{ i
           </p>
         </div>
         <div className="panel p-4">
+          <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-ink/40">Monthly AI credit</p>
+          <p className="mt-2 text-[15px] font-bold text-ink">{fmtCents(allowance)}</p>
+          <p className="mt-1 text-[11.5px] text-ink/50">
+            The wallet resets to this at each month boundary. Leftover is archived, never carried.
+          </p>
+        </div>
+        <div className="panel p-4">
           <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-ink/40">Monthly access</p>
           <p className="mt-2 text-[15px] font-bold text-ink">{detail.plan_name ?? "—"}</p>
           <p className="mt-1 text-[11.5px] text-ink/50">
@@ -265,9 +301,9 @@ export default function TenantSubscriptionPage({ params }: { params: Promise<{ i
             <p className="mt-0.5 text-[10.5px] text-ink/45">Total prepaid ÷ months</p>
           </div>
           <div className="rounded-[2px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5">
-            <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/40">Effective monthly</p>
-            <p className="mt-1 text-[18px] font-bold text-deep-violet">{fmtCents(monthlyTotal)}</p>
-            <p className="mt-0.5 text-[10.5px] text-ink/45">Credit + prepaid share</p>
+            <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/40">Monthly credit</p>
+            <p className="mt-1 text-[18px] font-bold text-deep-violet">{fmtCents(allowance)}</p>
+            <p className="mt-0.5 text-[10.5px] text-ink/45">Reset to this at month start</p>
           </div>
           <div className="rounded-[2px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5">
             <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/40">Features</p>
@@ -295,12 +331,112 @@ export default function TenantSubscriptionPage({ params }: { params: Promise<{ i
         </details>
       </section>
 
+      {/* Monthly AI credit allowance */}
+      <section className="admin-rise panel p-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h2 className="text-[14px] font-bold text-ink">Monthly AI credit allowance</h2>
+            <p className="mt-1 max-w-2xl text-[12px] leading-relaxed text-ink/50">
+              How much credit the tenant gets at the start of each month of the term. This is
+              <strong className="text-ink/70"> separate from the money paid</strong> — money is bookkeeping;
+              credit is what they can spend. At each month boundary the wallet is reset to this amount,
+              and anything left over is archived below (never carried to the next month).
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              value={allowanceDraft}
+              onChange={(e) => setAllowanceDraft(e.target.value)}
+              inputMode="decimal"
+              aria-label="Monthly AI credit allowance in USD"
+              className="h-10 w-32 rounded-[2px] border border-[var(--ui-line-strong)] bg-white px-2.5 text-[12px] text-ink outline-none focus:border-deep-violet"
+            />
+            <button
+              type="button"
+              onClick={() => void saveAllowance()}
+              disabled={allowanceBusy}
+              className={`h-10 rounded-[2px] bg-deep-violet px-4 text-[12px] font-bold text-white transition hover:bg-deep-violet/90 disabled:opacity-40 ${FOCUS_RING}`}
+            >
+              {allowanceBusy ? "Saving…" : "Save allowance"}
+            </button>
+          </div>
+        </div>
+        {allowanceError && (
+          <p role="alert" className="mt-3 rounded-[2px] border border-red-200 bg-red-50 px-3 py-2 text-[11.5px] font-medium text-red-700">
+            {allowanceError}
+          </p>
+        )}
+        {allowanceMsg && (
+          <p role="status" className="mt-3 rounded-[2px] border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11.5px] font-medium text-emerald-800">
+            {allowanceMsg}
+          </p>
+        )}
+
+        <div className="mt-4 grid gap-2 border-t border-[var(--ui-line)] pt-4 sm:grid-cols-2">
+          <div className="rounded-[2px] bg-ink/[0.03] px-3.5 py-3">
+            <p className="text-[11px] font-bold text-ink">Money paid vs credit</p>
+            <p className="mt-1 text-[11px] leading-relaxed text-ink/55">
+              “Money received” is what you recorded from the wire transfer — it does not set the credit.
+              “Monthly AI credit” is the allowance the tenant spends. You can change either independently.
+            </p>
+          </div>
+          <div className="rounded-[2px] bg-ink/[0.03] px-3.5 py-3">
+            <p className="text-[11px] font-bold text-ink">What happens at month end</p>
+            <p className="mt-1 text-[11px] leading-relaxed text-ink/55">
+              Unused credit expires. The tenant sees the allowance again, and the leftover is archived
+              below so you can see who used their allowance and who did not.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Credit snapshots / audit log */}
+      <section className="admin-rise panel overflow-hidden">
+        <div className="border-b border-[var(--ui-line)] px-5 py-4">
+          <h2 className="text-[14px] font-bold text-ink">Month-by-month credit log</h2>
+          <p className="mt-0.5 text-[11.5px] text-ink/45">
+            Allowance, spend and leftover are archived each month. This is the audit trail.
+          </p>
+        </div>
+        {detail.snapshots.length === 0 ? (
+          <p className="px-5 py-8 text-center text-[12px] text-ink/45">
+            No month records yet — they appear as each month of the term completes.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-[12px]">
+              <thead>
+                <tr className="border-b border-[var(--ui-line)] bg-ink/[0.02] text-left text-[10px] font-bold uppercase tracking-[0.12em] text-ink/45">
+                  <th className="px-5 py-2.5">Month</th>
+                  <th className="px-4 py-2.5 text-right">Allowance</th>
+                  <th className="px-4 py-2.5 text-right">Spent</th>
+                  <th className="px-4 py-2.5 text-right">Leftover (archived)</th>
+                  <th className="px-5 py-2.5 text-right">Balance after reset</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--ui-line)]">
+                {detail.snapshots.map((s) => (
+                  <tr key={s.id} className="hover:bg-ink/[0.02]">
+                    <td className="px-5 py-3 text-ink/70">{fmtDate(s.month_start)} → {fmtDate(s.month_end)}</td>
+                    <td className="px-4 py-3 text-right tabular-nums font-semibold text-ink">{fmtCents(s.allowance_cents)}</td>
+                    <td className="px-4 py-3 text-right tabular-nums text-ink/70">{fmtCents(s.spent_cents)}</td>
+                    <td className="px-4 py-3 text-right tabular-nums text-red-600">{fmtCents(s.leftover_cents)}</td>
+                    <td className="px-5 py-3 text-right tabular-nums text-ink/70">{fmtCents(s.balance_after_cents)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
       {/* Assign a term */}
       <section className="admin-rise panel p-5">
         <h2 className="text-[14px] font-bold text-ink">Assign a paid term</h2>
         <p className="mt-1 text-[12px] text-ink/50">
-          Money arrived by wire transfer? Record the plan, length and amount — the tenant gets the full plan
-          for every month of the term.
+          Money arrived by wire transfer? Record the plan, length, amount received and the monthly AI credit
+          allowance. Money is bookkeeping; the allowance is what the tenant spends each month. The tenant gets
+          the full plan for every month of the term.
         </p>
 
         <div className="mt-4 grid gap-3">
@@ -352,6 +488,18 @@ export default function TenantSubscriptionPage({ params }: { params: Promise<{ i
                 aria-label="Amount received in USD"
                 className="h-10 w-full rounded-[2px] border border-[var(--ui-line-strong)] bg-white px-2.5 text-[12px] text-ink outline-none focus:border-deep-violet"
               />
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] font-semibold text-ink/55">Monthly AI credit (USD)</label>
+              <input
+                value={allowanceDraft}
+                onChange={(e) => setAllowanceDraft(e.target.value)}
+                inputMode="decimal"
+                placeholder="20.00"
+                aria-label="Monthly AI credit allowance in USD"
+                className="h-10 w-full rounded-[2px] border border-[var(--ui-line-strong)] bg-white px-2.5 text-[12px] text-ink outline-none focus:border-deep-violet"
+              />
+              <p className="mt-1 text-[10.5px] text-ink/45">Reset to this at the start of each month</p>
             </div>
             <div className="flex items-end">
               <button

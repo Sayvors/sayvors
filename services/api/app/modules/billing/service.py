@@ -596,6 +596,7 @@ async def assign_subscription_term(
     plan_slug: str,
     months: int,
     amount_cents: int = 0,
+    credit_allowance_cents: int = 0,
     payment_method: str = "wire",
     payment_reference: str | None = None,
     note: str | None = None,
@@ -688,6 +689,8 @@ async def assign_subscription_term(
     # A paid term supersedes a promo window; otherwise granted_until would
     # keep the plan alive past period_end.
     sub.granted_until = None
+    if credit_allowance_cents is not None:
+        sub.credit_allowance_cents = max(0, int(credit_allowance_cents))
 
     # Integer cents per month; the final month absorbs the remainder.
     monthly = amount // months if months else 0
@@ -699,6 +702,7 @@ async def assign_subscription_term(
         months=months,
         amount_cents=amount,
         monthly_amount_cents=monthly,
+        credit_allowance_cents=max(0, int(credit_allowance_cents or 0)),
         period_start=period_start,
         period_end=period_end,
         payment_method=(payment_method or "wire")[:20],
@@ -709,12 +713,66 @@ async def assign_subscription_term(
     )
     db.add(term)
     await db.flush()
+    try:
+        from .allowance import first_allowance_grant
+
+        await first_allowance_grant(db, term)
+    except Exception:
+        logger.exception(
+            "First credit allowance grant failed for term %s (tenant %s)",
+            term.id,
+            tenant_id,
+        )
     return {
         "term": term,
         "duplicate": False,
         "granted_credit_cents": result["granted_credit_cents"],
         "balance_cents": result["balance_cents"],
     }
+
+
+async def update_subscription_allowance(
+    db: AsyncSession,
+    tenant_id: str,
+    *,
+    allowance_cents: int,
+    note: str | None = None,
+    created_by: str | None = None,
+) -> TenantSubscription:
+    """Change the monthly AI-credit allowance for the current term.
+
+    The wallet is not rewritten mid-month: the new allowance takes effect at
+    the next month boundary (or immediately for a fresh term that has not
+    settled yet). The change is recorded on the live row and the active term
+    snapshot for audit.
+    """
+    if not 0 <= int(allowance_cents) <= 100_000_000:
+        raise ValueError("Allowance out of range.")
+    sub = (
+        await db.execute(
+            select(TenantSubscription)
+            .where(TenantSubscription.tenant_id == tenant_id)
+            .with_for_update()
+        )
+    ).scalar_one_or_none()
+    if sub is None:
+        raise ValueError("No subscription for this tenant.")
+    sub.credit_allowance_cents = int(allowance_cents)
+
+    from .models import TenantSubscriptionTerm
+
+    term = (
+        await db.execute(
+            select(TenantSubscriptionTerm)
+            .where(TenantSubscriptionTerm.tenant_id == tenant_id)
+            .order_by(TenantSubscriptionTerm.period_start.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if term is not None:
+        term.credit_allowance_cents = int(allowance_cents)
+    await db.flush()
+    return sub
 
 
 async def set_subscription_status(

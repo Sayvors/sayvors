@@ -2612,6 +2612,7 @@ from ..billing.schemas import (
     PlanCreate,
     PlanOut,
     PlanUpdate,
+    SubscriptionAllowanceIn,
     SubscriptionDetailOut,
     SubscriptionStatusIn,
     SubscriptionTermIn,
@@ -3403,6 +3404,7 @@ async def admin_assign_subscription_term(
             plan_slug=body.plan_slug,
             months=body.months,
             amount_cents=body.amount_cents,
+            credit_allowance_cents=body.credit_allowance_cents,
             payment_method=body.payment_method,
             payment_reference=body.payment_reference,
             note=body.note,
@@ -3463,7 +3465,7 @@ async def admin_subscription_detail(
 ):
     """Everything the subscription page needs in one read-only call."""
     from ..billing.entitlements import get_entitlements
-    from ..billing.models import TenantSubscriptionTerm
+    from ..billing.models import TenantSubscriptionSnapshot, TenantSubscriptionTerm
     from ..users.models import User
 
     user = await db.get(User, tenant_id)
@@ -3491,6 +3493,15 @@ async def admin_subscription_detail(
                 active_term = row
                 break
 
+    snapshots = (
+        await db.execute(
+            _select(TenantSubscriptionSnapshot)
+            .where(TenantSubscriptionSnapshot.tenant_id == tenant_id)
+            .order_by(TenantSubscriptionSnapshot.month_start.desc())
+            .limit(120)
+        )
+    ).scalars().all()
+
     return SubscriptionDetailOut(
         tenant_id=tenant_id,
         email=user.email,
@@ -3509,6 +3520,19 @@ async def admin_subscription_detail(
         grace_days=(
             int((await admin_service.get_platform_config(db)).subscription_grace_days)
         ),
+        snapshots=[
+            {
+                "id": s.id,
+                "term_id": s.term_id,
+                "month_start": s.month_start.isoformat() if s.month_start else None,
+                "month_end": s.month_end.isoformat() if s.month_end else None,
+                "allowance_cents": int(s.allowance_cents or 0),
+                "spent_cents": int(s.spent_cents or 0),
+                "leftover_cents": int(s.leftover_cents or 0),
+                "balance_after_cents": int(s.balance_after_cents or 0),
+            }
+            for s in snapshots
+        ],
     )
 
 
@@ -3529,6 +3553,33 @@ async def admin_set_subscription_status(
             tenant_id,
             status=body.status,
             cancel_at_period_end=body.cancel_at_period_end,
+        )
+        await db.commit()
+    except ValueError as exc:
+        await db.rollback()
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    plan = await db.get(Plan, sub.plan_id)
+    return _subscription_out(sub, plan)
+
+
+@router.post("/tenants/{tenant_id}/subscription-allowance", response_model=SubscriptionOut)
+async def admin_update_subscription_allowance(
+    tenant_id: str,
+    body: SubscriptionAllowanceIn,
+    _admin: dict = Depends(require_admin),
+    _rate_limit: None = Depends(admin_rate_limit),
+    db: AsyncSession = Depends(get_db),
+):
+    """Change the monthly AI-credit allowance (applies from the next month)."""
+    from ..billing import service as billing_service
+
+    try:
+        sub = await billing_service.update_subscription_allowance(
+            db,
+            tenant_id,
+            allowance_cents=body.allowance_cents,
+            note=body.note,
+            created_by=_admin.get("username") or "admin",
         )
         await db.commit()
     except ValueError as exc:

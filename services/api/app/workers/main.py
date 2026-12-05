@@ -111,6 +111,7 @@ async def _amain() -> None:
     from ..modules.locations.verification_reminders import run_location_verification_reminders
     from ..modules.channels.meta.spend_worker import run_whatsapp_spend_worker
     from ..modules.billing.ledger import run_hold_reaper
+    from ..modules.billing.allowance import run_credit_allowance_worker
     from ..modules.email.campaigns import run_campaign_worker
     from ..modules.email.outbox import run_email_worker
     from ..modules.users.unverified_purge import run_unverified_purge
@@ -191,6 +192,8 @@ async def _amain() -> None:
     # AI-credit hold reaper — settles holds that already have a priced
     # usage row, then refunds crashed/abandoned holds after the TTL.
     loops["credit-hold-reaper"] = run_hold_reaper
+    # Monthly AI-credit allowance resets for paid subscription terms.
+    loops["credit-allowance"] = run_credit_allowance_worker
     # Redis re-arm prober — re-latches Redis after an outage so fail-closed
     # paths (rate limiting, auth) recover once Redis is back.
     loops["redis-rearmer"] = run_redis_rearmer

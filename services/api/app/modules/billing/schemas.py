@@ -197,6 +197,7 @@ class SubscriptionTermIn(BaseModel):
     plan_slug: str = Field(..., min_length=1, max_length=40)
     months: int = Field(..., ge=1, le=36)
     amount_cents: int = Field(default=0, ge=0, le=100_000_000)
+    credit_allowance_cents: int = Field(default=0, ge=0, le=100_000_000)
     payment_method: str = Field(default="wire", max_length=20)
     payment_reference: str | None = Field(default=None, max_length=120)
     note: str | None = Field(default=None, max_length=500)
@@ -212,6 +213,7 @@ class SubscriptionTermOut(BaseModel):
     months: int
     amount_cents: int
     monthly_amount_cents: int
+    credit_allowance_cents: int = 0
     period_start: datetime
     period_end: datetime
     payment_method: str | None = None
@@ -224,6 +226,13 @@ class SubscriptionTermOut(BaseModel):
 class SubscriptionStatusIn(BaseModel):
     status: str = Field(..., pattern="^(active|canceled|expired)$")
     cancel_at_period_end: bool | None = None
+
+
+class SubscriptionAllowanceIn(BaseModel):
+    """Change the monthly AI-credit allowance for the current term."""
+
+    allowance_cents: int = Field(..., ge=0, le=100_000_000)
+    note: str | None = Field(default=None, max_length=500)
 
 
 class SubscriptionDetailOut(BaseModel):
@@ -240,6 +249,7 @@ class SubscriptionDetailOut(BaseModel):
     terms: list[SubscriptionTermOut] = Field(default_factory=list)
     active_term: SubscriptionTermOut | None = None
     grace_days: int = 3
+    snapshots: list[dict] = Field(default_factory=list)
 
 
 class TenantFeaturesIn(BaseModel):

@@ -183,6 +183,7 @@ export interface TenantSubscriptionState {
   period_end: string | null;
   interval_months: number | null;
   paid_amount_cents: number;
+  credit_allowance_cents: number;
   auto_renew: boolean;
   cancel_at_period_end: boolean;
   payment_method: string | null;
@@ -216,6 +217,7 @@ export interface SubscriptionTerm {
   months: number;
   amount_cents: number;
   monthly_amount_cents: number;
+  credit_allowance_cents: number;
   period_start: string;
   period_end: string;
   payment_method: string | null;
@@ -223,6 +225,17 @@ export interface SubscriptionTerm {
   note: string | null;
   created_by: string | null;
   created_at: string;
+}
+
+export interface SubscriptionSnapshot {
+  id: string;
+  term_id: string;
+  month_start: string | null;
+  month_end: string | null;
+  allowance_cents: number;
+  spent_cents: number;
+  leftover_cents: number;
+  balance_after_cents: number;
 }
 
 export interface SubscriptionDetail {
@@ -237,6 +250,17 @@ export interface SubscriptionDetail {
   terms: SubscriptionTerm[];
   active_term: SubscriptionTerm | null;
   grace_days: number;
+  snapshots: SubscriptionSnapshot[];
+}
+
+export async function updateSubscriptionAllowance(
+  tenantId: string,
+  allowanceCents: number,
+): Promise<TenantSubscriptionRow> {
+  return adminFetch<TenantSubscriptionRow>(
+    `/api/v1/admin/tenants/${encodeURIComponent(tenantId)}/subscription-allowance`,
+    { method: "POST", body: JSON.stringify({ allowance_cents: allowanceCents }) },
+  );
 }
 
 export async function fetchSubscriptionDetail(tenantId: string): Promise<SubscriptionDetail> {
@@ -258,6 +282,7 @@ export async function assignSubscriptionTerm(
     plan_slug: string;
     months: number;
     amount_cents: number;
+    credit_allowance_cents?: number;
     payment_reference?: string | null;
     note?: string | null;
     idempotency_key: string;
