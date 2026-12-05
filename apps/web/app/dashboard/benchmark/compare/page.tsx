@@ -26,6 +26,7 @@ import StarDistributionBars from "@/components/benchmark/StarDistributionBars";
 import TrendChart from "@/components/benchmark/TrendChart";
 
 import SentimentMixChart from "@/components/benchmark/SentimentMixChart";
+import GoogleTopicsSection from "@/components/benchmark/GoogleTopicsSection";
 import FocusedKeywords from "@/components/analytics/FocusedKeywords";
 import BenchmarkMap from "@/components/benchmark/BenchmarkMap";
 import AiSummaryCard from "@/components/benchmark/AiSummaryCard";
@@ -360,6 +361,19 @@ export default function ComparePage() {
         <>
           <AiSummaryCard subjects={keys} />
 
+          {/* Near the top on purpose: topic sentiment is the most actionable
+              detail after the summary, so it should not sit under five
+              aggregate cards at the bottom of the page. */}
+          <GoogleTopicsSection
+            subjects={subjects}
+            mainKey={selection.main}
+            topicsData={reviewTopicsQuery.data}
+            topicsLoading={reviewTopicsQuery.isPending}
+            topicsFetching={reviewTopicsQuery.isFetching}
+            topicsError={reviewTopicsQuery.error}
+            onRetryTopics={() => void reviewTopicsQuery.refetch()}
+          />
+
           <LifetimeHero subjects={subjects} mainKey={selection.main} />
 
           <PeriodTable
@@ -376,11 +390,6 @@ export default function ComparePage() {
             subjects={subjects}
             mainKey={selection.main}
             windowLabel={windowLabel}
-            topicsData={reviewTopicsQuery.data}
-            topicsLoading={reviewTopicsQuery.isPending}
-            topicsFetching={reviewTopicsQuery.isFetching}
-            topicsError={reviewTopicsQuery.error}
-            onRetryTopics={() => void reviewTopicsQuery.refetch()}
           />
 
           <div className="mt-4">
