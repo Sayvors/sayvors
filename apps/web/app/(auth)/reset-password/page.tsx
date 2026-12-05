@@ -7,6 +7,28 @@ import { validatePassword } from "@/lib/validation";
 import { Suspense } from "react";
 import LogoLoader from "@/components/LogoLoader";
 
+const RESET_STORAGE_KEY = "sayvors.reset.token";
+// The emailed token is already 1-hour; never keep it in the tab longer.
+const RESET_TOKEN_TTL_MS = 60 * 60 * 1000;
+
+function readStoredResetToken(): string | null {
+  try {
+    const raw = sessionStorage.getItem(RESET_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { token?: string; savedAt?: number };
+    const fresh =
+      typeof parsed.savedAt === "number" &&
+      Date.now() - parsed.savedAt <= RESET_TOKEN_TTL_MS;
+    if (!parsed.token || !fresh) {
+      sessionStorage.removeItem(RESET_STORAGE_KEY);
+      return null;
+    }
+    return parsed.token;
+  } catch {
+    return null;
+  }
+}
+
 function ResetPasswordContent() {
   const searchParams = useSearchParams();
   const { resetPassword } = useAuth();
@@ -21,16 +43,17 @@ function ResetPasswordContent() {
     if (urlToken) {
       setToken(urlToken);
       try {
-        sessionStorage.setItem("sayvors.reset.token", urlToken);
+        sessionStorage.setItem(
+          RESET_STORAGE_KEY,
+          JSON.stringify({ token: urlToken, savedAt: Date.now() }),
+        );
       } catch {}
       // Scrub bearer token from the address bar/history.
       window.history.replaceState({}, "", "/reset-password");
       return;
     }
-    try {
-      const stored = sessionStorage.getItem("sayvors.reset.token");
-      if (stored) setToken(stored);
-    } catch {}
+    const stored = readStoredResetToken();
+    if (stored) setToken(stored);
   }, [searchParams]);
 
   const validation = validatePassword(password);
@@ -54,7 +77,7 @@ function ResetPasswordContent() {
     setError("");
     try {
       await resetPassword(token, password);
-      try { sessionStorage.removeItem("sayvors.reset.token"); } catch {}
+      try { sessionStorage.removeItem(RESET_STORAGE_KEY); } catch {}
       setStatus("success");
     } catch (err: any) {
       setError(err.message || "Reset failed");
