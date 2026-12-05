@@ -77,9 +77,26 @@ export const queryKeys = {
       ["leads", "list", platform ?? "all", priorityFirst] as const,
   },
   billing: {
+    all: () => ["billing"] as const,
     plans: () => ["billing", "plans"] as const,
     entitlements: () => ["billing", "entitlements"] as const,
     budget: () => ["billing", "budget"] as const,
+    account: () => ["billing", "account"] as const,
+    profile: () => ["billing", "profile"] as const,
+    paymentMethods: () => ["billing", "payment-methods"] as const,
+  },
+  team: {
+    all: () => ["team"] as const,
+    members: () => ["team", "members"] as const,
+    roles: () => ["team", "roles"] as const,
+    context: () => ["team", "context"] as const,
+    channels: () => ["team", "channels"] as const,
+    permissions: () => ["team", "permissions"] as const,
+  },
+  settings: {
+    all: () => ["settings", "all"] as const,
+    metaConnections: () => ["settings", "meta-connections"] as const,
+    deletion: () => ["settings", "deletion"] as const,
   },
   posts: {
     publishJobs: (limit = 50) => ["posts", "publish-jobs", limit] as const,

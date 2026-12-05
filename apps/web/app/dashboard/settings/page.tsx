@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query-keys";
 import Breadcrumbs from "@/components/Breadcrumbs";
 import LogoLoader from "@/components/LogoLoader";
 import { apiFetch } from "@/lib/api-rag";
@@ -250,25 +251,24 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
   const [dangerBusy, setDangerBusy] = useState<string | null>(null);
   const [dangerTarget, setDangerTarget] = useState<MetaConnection | null>(null);
   const [dangerPhrase, setDangerPhrase] = useState("");
-  const [deletion, setDeletion] = useState<DeletionState | null>(null);
   const [deletionBusy, setDeletionBusy] = useState(false);
   const [deletionModal, setDeletionModal] = useState(false);
   const [deletionConfirm, setDeletionConfirm] = useState("");
-
-  useEffect(() => {
-    let alive = true;
-    fetchDeletionState()
-      .then((state) => {
-        if (alive) setDeletion(state);
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, []);
+  const deletionQuery = useQuery({
+    queryKey: queryKeys.settings.deletion(),
+    queryFn: fetchDeletionState,
+  });
+  const deletion = deletionQuery.data ?? null;
+  const deletionMutation = useMutation({
+    mutationFn: async (action: "request" | "cancel"): Promise<DeletionState> =>
+      action === "cancel" ? cancelPersonalDataDeletion() : requestPersonalDataDeletion(),
+    onSuccess: (state) => {
+      queryClient.setQueryData(queryKeys.settings.deletion(), state);
+    },
+  });
 
   const settingsQuery = useQuery({
-    queryKey: ["settings", "all"],
+    queryKey: queryKeys.settings.all(),
     queryFn: async () => {
       const [chData, diaData, toneData, prof] = await Promise.all([
         apiFetch("/api/v1/channels?limit=100"),
@@ -332,7 +332,7 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
   }, [settingsQuery.isError]);
 
   const metaConnectionsQuery = useQuery({
-    queryKey: ["settings", "meta-connections"],
+    queryKey: queryKeys.settings.metaConnections(),
     queryFn: async () => {
       const d = await fetchMetaConnections();
       return d.connections ?? [];
@@ -344,12 +344,18 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
     if (d) setMetaConnections(d);
   }, [metaConnectionsQuery.data]);
 
+  const disconnectMetaMutation = useMutation({
+    mutationFn: (provider: MetaConnection["provider"]) =>
+      disconnectMeta(provider, { deleteData: true }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.settings.metaConnections() });
+    },
+  });
+
   const deleteMetaConnection = async (c: MetaConnection) => {
     setDangerBusy(c.id);
     try {
-      await disconnectMeta(c.provider, { deleteData: true });
-      const d = await fetchMetaConnections();
-      setMetaConnections(d.connections ?? []);
+      await disconnectMetaMutation.mutateAsync(c.provider);
       setBanner({
         kind: "ok",
         text: `${PROVIDER_LABELS[c.provider] ?? c.provider} disconnected — all its data was deleted.`,
@@ -433,16 +439,25 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
 
   const bulk = isBulk ? { branches: bulkBranches, varies: bulkVaries } : null;
 
+  const updateChannelCfgMutation = useMutation({
+    mutationFn: async (vars: { channelId: string; patch: Record<string, unknown> }) => {
+      return (await apiFetch(`/api/v1/channels/${vars.channelId}/autoreply`, {
+        method: "PUT",
+        body: JSON.stringify(vars.patch),
+      })) as ChannelCfg;
+    },
+    onSuccess: (updated, { channelId }) => {
+      setConfigs((prev) => ({ ...prev, [channelId]: updated }));
+      queryClient.setQueryData(queryKeys.channels.autoreply(channelId), updated);
+    },
+  });
+
   async function saveCfg(patch: Record<string, unknown>, okText: string, key: string) {
     if (!selectedId) return;
     setBusy(key);
     setBanner(null);
     try {
-      const updated = await apiFetch(`/api/v1/channels/${selectedId}/autoreply`, {
-        method: "PUT",
-        body: JSON.stringify(patch),
-      });
-      setConfigs((prev) => ({ ...prev, [selectedId]: updated as ChannelCfg }));
+      await updateChannelCfgMutation.mutateAsync({ channelId: selectedId, patch });
       setBanner({ kind: "ok", text: okText });
     } catch (e) {
       setBanner({
@@ -544,12 +559,16 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
     });
   };
 
+  const saveCountryMutation = useMutation({
+    mutationFn: (value: string | null) => updateProfile({ country: value }),
+    onSuccess: (updated) => setSavedCountry(updated.country ?? null),
+  });
+
   async function saveCountry() {
     setBusy("country");
     setBanner(null);
     try {
-      const updated = await updateProfile({ country: country || null });
-      setSavedCountry(updated.country ?? null);
+      await saveCountryMutation.mutateAsync(country || null);
       setBanner({ kind: "ok", text: st.account.countrySaved });
     } catch (e) {
       setBanner({
@@ -568,16 +587,21 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
     bizNoSell !== savedBiz.noSell ||
     bizDesc !== savedBiz.desc;
 
-  async function saveBizContext() {
-    setBusy("bizctx");
-    setBanner(null);
-    try {
-      const updated = await updateProfile({
+  const saveBizContextMutation = useMutation({
+    mutationFn: () =>
+      updateProfile({
         business_type: bizTypeEffective || null,
         business_sells: bizSells.trim() || null,
         business_doesnt_sell: bizNoSell.trim() || null,
         business_description: bizDesc.trim() || null,
-      });
+      }),
+  });
+
+  async function saveBizContext() {
+    setBusy("bizctx");
+    setBanner(null);
+    try {
+      const updated = await saveBizContextMutation.mutateAsync();
       const pType = updated.business_type ?? "";
       if (pType && !BUSINESS_TYPES.includes(pType)) {
         setBizType("Other");
@@ -1377,8 +1401,7 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
                     if (deletionBusy) return;
                     setDeletionBusy(true);
                     try {
-                      const state = await cancelPersonalDataDeletion();
-                      setDeletion(state);
+                      await deletionMutation.mutateAsync("cancel");
                     } catch {
                       alert(st.privacy.cancelFailed);
                     } finally {
@@ -1471,8 +1494,7 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
                   if (deletionBusy) return;
                   setDeletionBusy(true);
                   try {
-                    const state = await requestPersonalDataDeletion();
-                    setDeletion(state);
+                    await deletionMutation.mutateAsync("request");
                     setDeletionModal(false);
                   } catch {
                     alert(st.privacy.scheduleFailed);

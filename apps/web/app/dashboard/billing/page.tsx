@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Breadcrumbs from "@/components/Breadcrumbs";
 import LogoLoader from "@/components/LogoLoader";
 import { getProfile } from "@/lib/api-profile";
+import { queryKeys } from "@/lib/query-keys";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import {
   addPaymentMethod,
@@ -319,11 +321,41 @@ export default function BillingPage() {
       return null;
     }
   }, [locale]);
-  const [plan, setPlan] = useState("free");
-  const [budget, setBudget] = useState<Budget | null>(null);
+  const queryClient = useQueryClient();
+  // Server state: one cache entry per resource. Local state below holds only
+  // the editable form draft and per-action busy flags.
+  const accountQuery = useQuery({
+    queryKey: queryKeys.billing.account(),
+    queryFn: () => getProfile().catch(() => null),
+  });
+  const billingProfileQuery = useQuery({
+    queryKey: queryKeys.billing.profile(),
+    queryFn: () => getBillingProfile().catch(() => null as BillingProfile | null),
+  });
+  const paymentMethodsQuery = useQuery({
+    queryKey: queryKeys.billing.paymentMethods(),
+    queryFn: listPaymentMethods,
+  });
+  const budgetQuery = useQuery({
+    queryKey: queryKeys.billing.budget(),
+    queryFn: () => getBudget().catch(() => null as Budget | null),
+  });
+
+  const budget = budgetQuery.data ?? null;
+  const plan = budget?.plan ?? accountQuery.data?.plan ?? "free";
+  const authEmail = accountQuery.data?.email ?? "";
+  const methods = useMemo(
+    () => (Array.isArray(paymentMethodsQuery.data) ? paymentMethodsQuery.data : []),
+    [paymentMethodsQuery.data],
+  );
+  const loading =
+    accountQuery.isPending ||
+    billingProfileQuery.isPending ||
+    paymentMethodsQuery.isPending ||
+    budgetQuery.isPending;
+
   const [profile, setProfile] = useState<BillingProfile>(EMPTY_PROFILE);
-  const [methods, setMethods] = useState<PaymentMethod[]>([]);
-  const [loading, setLoading] = useState(true);
+  const seededProfile = useRef(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [banner, setBanner] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
@@ -338,7 +370,6 @@ export default function BillingPage() {
 
   // Billing details (trimmed to the essentials)
   const [detailsTouched, setDetailsTouched] = useState(false);
-  const [authEmail, setAuthEmail] = useState("");
 
   const digits = cardNumber.replace(/[^0-9]/g, "");
   const detected = detectBrand(digits);
@@ -369,38 +400,124 @@ export default function BillingPage() {
   const countryError: string | null =
     countryVal === "" ? b.countryRequired : null;
 
+  // Seed the editable draft once both sources have settled; never clobber
+  // in-progress typing on a background refetch.
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const [prof, profBilling, meths, wallet] = await Promise.all([
-          getProfile().catch(() => null),
-          getBillingProfile().catch(() => null),
-          listPaymentMethods().catch(() => []),
-          getBudget().catch(() => null),
-        ]);
-        if (cancelled) return;
-        if (wallet) {
-          setBudget(wallet);
-          setPlan(wallet.plan);
-        } else if (prof?.plan) setPlan(prof.plan);
-        const signedInEmail = prof?.email ?? "";
-        setAuthEmail(signedInEmail);
-        if (profBilling) {
-          setProfile({ ...profBilling, email: signedInEmail || profBilling.email });
-        } else {
-          setProfile({ ...EMPTY_PROFILE, email: signedInEmail });
-        }
-        setMethods(Array.isArray(meths) ? meths : []);
-      } catch {
-        /* empty states render */
-      }
-      if (!cancelled) setLoading(false);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    if (seededProfile.current) return;
+    if (accountQuery.isPending || billingProfileQuery.isPending) return;
+    seededProfile.current = true;
+    const signedInEmail = accountQuery.data?.email ?? "";
+    const saved = billingProfileQuery.data;
+    setProfile(
+      saved
+        ? { ...saved, email: signedInEmail || saved.email }
+        : { ...EMPTY_PROFILE, email: signedInEmail },
+    );
+  }, [accountQuery.data, accountQuery.isPending, billingProfileQuery.data, billingProfileQuery.isPending]);
+
+  const saveProfileMutation = useMutation({
+    mutationFn: saveBillingProfile,
+    onSuccess: (updated) => {
+      queryClient.setQueryData(queryKeys.billing.profile(), updated);
+      setProfile(updated);
+      setDetailsTouched(false);
+      setBanner({ kind: "ok", text: b.saved });
+    },
+    onError: (e) => {
+      setBanner({
+        kind: "err",
+        text: e instanceof Error ? e.message.slice(0, 200) : b.saveFailed,
+      });
+    },
+    onSettled: () => setBusy(null),
+  });
+
+  const addCardMutation = useMutation({
+    mutationFn: async (input: {
+      brand: string;
+      last4: string;
+      month: number;
+      year: number;
+      holder: string | undefined;
+      makeDefault: boolean;
+    }) => {
+      // 1) Tokenize through the gateway API (stub until real keys land).
+      const tok = await tokenizeCard({
+        brand: input.brand,
+        last4: input.last4,
+        exp_month: input.month,
+        exp_year: input.year,
+        holder_name: input.holder,
+      });
+      // 2) Save the card-on-file record with the gateway token.
+      return addPaymentMethod({
+        brand: input.brand,
+        last4: input.last4,
+        exp_month: input.month,
+        exp_year: input.year,
+        holder_name: input.holder,
+        is_default: input.makeDefault || methods.length === 0,
+        provider: tok.provider,
+        provider_token: tok.token,
+      });
+    },
+    onSuccess: (created) => {
+      queryClient.setQueryData<PaymentMethod[]>(
+        queryKeys.billing.paymentMethods(),
+        (prev = []) => {
+          const next = [created, ...prev.filter((m) => m.id !== created.id)];
+          return created.is_default
+            ? next.map((m) => (m.id === created.id ? m : { ...m, is_default: false }))
+            : next;
+        },
+      );
+      setCardNumber("");
+      setExpiry("");
+      setHolder("");
+      setMakeDefault(false);
+      setCardTouched(false);
+      setShowAddCard(false);
+      setBanner({ kind: "ok", text: b.cardSaved });
+    },
+    onError: (e) => {
+      setBanner({
+        kind: "err",
+        text: e instanceof Error ? e.message.slice(0, 200) : b.cardFailed,
+      });
+    },
+    onSettled: () => setBusy(null),
+  });
+
+  const setDefaultMutation = useMutation({
+    mutationFn: setDefaultMethod,
+    onSuccess: (updated) => {
+      queryClient.setQueryData<PaymentMethod[]>(
+        queryKeys.billing.paymentMethods(),
+        (prev = []) =>
+          prev.map((m) =>
+            m.id === updated.id ? updated : { ...m, is_default: false },
+          ),
+      );
+    },
+    onSettled: () => setBusy(null),
+  });
+
+  const removeMethodMutation = useMutation({
+    mutationFn: removePaymentMethod,
+    onSuccess: (_data, id) => {
+      queryClient.setQueryData<PaymentMethod[]>(
+        queryKeys.billing.paymentMethods(),
+        (prev = []) => {
+          const remaining = prev.filter((m) => m.id !== id);
+          const wasDefault = prev.find((m) => m.id === id)?.is_default;
+          return wasDefault && remaining.length > 0
+            ? remaining.map((m, i) => (i === 0 ? { ...m, is_default: true } : m))
+            : remaining;
+        },
+      );
+    },
+    onSettled: () => setBusy(null),
+  });
 
   const set = (patch: Partial<BillingProfile>) =>
     setProfile((p) => ({ ...p, ...patch }));
@@ -413,28 +530,19 @@ export default function BillingPage() {
     }
     setBusy("profile");
     setBanner(null);
-    try {
-      // Unmanaged fields (phone, address…) ride along untouched so nothing is wiped.
-      const updated = await saveBillingProfile({
-        full_name: (profile.full_name ?? "").trim() || null,
-        email: authEmail.trim() || null,
-        phone: profile.phone || null,
-        address_line1: profile.address_line1 || null,
-        address_line2: profile.address_line2 || null,
-        city: (profile.city ?? "").trim() || null,
-        region: profile.region || null,
-        postal_code: profile.postal_code || null,
-        country: countryVal || null,
-        tax_id: (profile.tax_id ?? "").trim() || null,
-      });
-      setProfile(updated);
-      setDetailsTouched(false);
-      setBanner({ kind: "ok", text: b.saved });
-    } catch (e) {
-      setBanner({ kind: "err", text: e instanceof Error ? e.message.slice(0, 200) : b.saveFailed });
-    } finally {
-      setBusy(null);
-    }
+    // Unmanaged fields (phone, address…) ride along untouched so nothing is wiped.
+    saveProfileMutation.mutate({
+      full_name: (profile.full_name ?? "").trim() || null,
+      email: authEmail.trim() || null,
+      phone: profile.phone || null,
+      address_line1: profile.address_line1 || null,
+      address_line2: profile.address_line2 || null,
+      city: (profile.city ?? "").trim() || null,
+      region: profile.region || null,
+      postal_code: profile.postal_code || null,
+      country: countryVal || null,
+      tax_id: (profile.tax_id ?? "").trim() || null,
+    });
   }
 
   async function handleAddCard() {
@@ -458,75 +566,25 @@ export default function BillingPage() {
     const last4 = digits.slice(-4);
     setBusy("add");
     setBanner(null);
-    try {
-      // 1) Tokenize through the gateway API (stub until real keys land).
-      const tok = await tokenizeCard({
-        brand,
-        last4,
-        exp_month: month,
-        exp_year: year,
-        holder_name: holder.trim() || undefined,
-      });
-      // 2) Save the card-on-file record with the gateway token.
-      const created = await addPaymentMethod({
-        brand,
-        last4,
-        exp_month: month,
-        exp_year: year,
-        holder_name: holder.trim() || undefined,
-        is_default: makeDefault || methods.length === 0,
-        provider: tok.provider,
-        provider_token: tok.token,
-      });
-      setMethods((prev) => {
-        const next = [created, ...prev.filter((m) => m.id !== created.id)];
-        return created.is_default
-          ? next.map((m) => (m.id === created.id ? m : { ...m, is_default: false }))
-          : next;
-      });
-      setCardNumber("");
-      setExpiry("");
-      setHolder("");
-      setMakeDefault(false);
-      setCardTouched(false);
-      setShowAddCard(false);
-      setBanner({ kind: "ok", text: b.cardSaved });
-    } catch (e) {
-      setBanner({ kind: "err", text: e instanceof Error ? e.message.slice(0, 200) : b.cardFailed });
-    } finally {
-      setBusy(null);
-    }
+    addCardMutation.mutate({
+      brand,
+      last4,
+      month,
+      year,
+      holder: holder.trim() || undefined,
+      makeDefault,
+    });
   }
 
-  async function handleSetDefault(id: string) {
+  function handleSetDefault(id: string) {
     setBusy(`default-${id}`);
-    try {
-      const updated = await setDefaultMethod(id);
-      setMethods((prev) => prev.map((m) => (m.id === id ? updated : { ...m, is_default: false })));
-    } catch {
-      /* badge corrects on reload */
-    } finally {
-      setBusy(null);
-    }
+    setDefaultMutation.mutate(id);
   }
 
-  async function handleRemove(id: string) {
+  function handleRemove(id: string) {
     setBusy(`remove-${id}`);
     setConfirmDelete(null);
-    try {
-      await removePaymentMethod(id);
-      const remaining = methods.filter((m) => m.id !== id);
-      const wasDefault = methods.find((m) => m.id === id)?.is_default;
-      setMethods(
-        wasDefault && remaining.length > 0
-          ? remaining.map((m, i) => (i === 0 ? { ...m, is_default: true } : m))
-          : remaining
-      );
-    } catch {
-      /* list corrects on reload */
-    } finally {
-      setBusy(null);
-    }
+    removeMethodMutation.mutate(id);
   }
 
   const lowBalance = budget !== null && budget.balance_cents < 200;
