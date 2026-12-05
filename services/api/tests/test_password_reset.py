@@ -177,6 +177,11 @@ async def test_forgot_password_enqueues_email_and_logs(client, db, reset_setup):
             "app.modules.admin.service.create_admin_notification",
             new_callable=AsyncMock,
         ),
+        patch(
+            "app.modules.auth.service._forgot_send_allowed",
+            new_callable=AsyncMock,
+            return_value=True,
+        ),
     ):
         resp = client.post("/api/v1/auth/forgot-password", json={"email": user.email})
 
@@ -201,6 +206,11 @@ async def test_forgot_password_unknown_email_is_generic(client):
             "app.modules.auth.service.log_password_reset_request",
             new_callable=AsyncMock,
         ) as mock_log,
+        patch(
+            "app.modules.auth.service._forgot_send_allowed",
+            new_callable=AsyncMock,
+            return_value=True,
+        ),
     ):
         resp = client.post("/api/v1/auth/forgot-password", json={"email": "missing@example.com"})
 
@@ -209,3 +219,36 @@ async def test_forgot_password_unknown_email_is_generic(client):
     mock_log.assert_awaited_once()
     _, kwargs = mock_log.call_args
     assert kwargs["metadata"]["found"] is False
+
+
+async def test_forgot_password_throttled_stays_generic_and_sends_nothing(
+    client, db, reset_setup
+):
+    user, _old_token = reset_setup
+    with (
+        patch(
+            "app.modules.email.service.send_password_reset_email",
+            new_callable=AsyncMock,
+        ) as mock_send,
+        patch(
+            "app.modules.auth.router.rate_limit",
+            new_callable=AsyncMock,
+            return_value=True,
+        ),
+        patch(
+            "app.modules.auth.service.log_password_reset_request",
+            new_callable=AsyncMock,
+        ) as mock_log,
+        patch(
+            "app.modules.auth.service._forgot_send_allowed",
+            new_callable=AsyncMock,
+            return_value=False,
+        ),
+    ):
+        resp = client.post("/api/v1/auth/forgot-password", json={"email": user.email})
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["message"] == "If email exists, a reset link has been sent"
+    mock_send.assert_not_awaited()
+    _, kwargs = mock_log.call_args
+    assert kwargs["metadata"]["throttled"] is True

@@ -218,6 +218,10 @@ class Settings(BaseSettings):
     # signup/resend must not turn one victim address into a mail cannon.
     OTP_RESEND_COOLDOWN_SECONDS: int = 60
     OTP_DAILY_LIMIT: int = 10
+    # Same per-address protection for password-reset mail: the IP limit stops
+    # one source, this stops a source rotating IPs from mailing one victim.
+    FORGOT_RESEND_COOLDOWN_SECONDS: int = 60
+    FORGOT_DAILY_LIMIT: int = 5
     # Never-verified signups are removed after this grace period. The archive
     # row in purged_accounts is the admin-visible trace.
     UNVERIFIED_ACCOUNT_TTL_DAYS: int = 7
