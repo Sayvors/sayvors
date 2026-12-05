@@ -7,6 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import HeatmapGrid from "@/components/benchmark/HeatmapGrid";
 import OwnLocations from "@/components/benchmark/OwnLocations";
 import FocusedKeywords from "@/components/analytics/FocusedKeywords";
+import NewFeatureBanner from "@/components/dashboard/NewFeatureBanner";
 import {
   deleteBenchmarkPlace,
   fetchSavedPlaces,
@@ -197,6 +198,15 @@ export default function BenchmarkPage() {
 
   return (
     <div className="team-ui h-full overflow-y-auto p-4 sm:p-6">
+      <NewFeatureBanner
+        id="focused-keywords-v1"
+        title={b.newFeature.title}
+        body={b.newFeature.body}
+        href="/dashboard/benchmark/compare"
+        linkLabel={b.newFeature.cta}
+        className="mb-5"
+      />
+
       {/* 1 — Hero: compact search-first entry point */}
       <section className="relative mb-5 overflow-hidden rounded-[12px] bg-white px-5 py-6 shadow-[0_1px_3px_rgba(20,16,31,0.06),0_4px_12px_rgba(20,16,31,0.04)] sm:px-7 sm:py-7">
         <span aria-hidden className="pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full bg-[#FF4F6E]/6" />

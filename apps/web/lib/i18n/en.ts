@@ -3933,6 +3933,11 @@ const en = {
   benchmark: {
     title: "Welcome to Benchmark",
     subtitle: "Search any business, save the ones that matter, and watch how the market moves.",
+    newFeature: {
+      title: "Focused keywords are here",
+      body: "Track what people say about a topic across every location, and see per-topic sentiment in Compare.",
+      cta: "Try it in Compare",
+    },
     searchPlaceholder: "Search businesses, categories or cities",
     searchAria: "Search businesses",
     searching: "Searching…",
