@@ -10,9 +10,9 @@ import { queryKeys } from "@/lib/query-keys";
 
 const LIMIT = 3;
 
-/* Newest Google reviews across every location, Google-Business style: a
- * quiet card, hairline rows, yellow stars and two lines of text. It fills the
- * space left when there are no review tickets without shouting. */
+/* Newest Google reviews across every location, Google-Business style. On a
+ * wide dashboard the three read as one row of quiet tiles instead of three
+ * stretched full-width lines; on a phone they stack. */
 
 function relativeTime(iso: string, dateLocale: string): string {
   const d = new Date(iso);
@@ -34,66 +34,64 @@ function StarIcon({ className = "h-3.5 w-3.5" }: { className?: string }) {
   );
 }
 
-function Row({
+function Tile({
   review,
   dateLocale,
-  first,
 }: {
   review: ReviewInsight;
   dateLocale: string;
-  first: boolean;
 }) {
   const { t } = useI18n();
   const lr = t.dashboard.latestReviews;
   const name = review.reviewer_name || "Google user";
   return (
-    <li
-      className={`px-4 py-3.5 transition hover:bg-[var(--ui-sunken)]/40 ${
-        first ? "" : "border-t border-[var(--ui-line)]"
-      }`}
-    >
-      <div className="flex gap-3">
+    <li className="flex min-w-0 flex-col border-t border-[var(--ui-line)] p-4 first:border-t-0 xl:border-s xl:border-t-0 xl:first:border-s-0">
+      <div className="flex items-center gap-2.5">
         <ReviewAvatar name={name} photoUrl={review.reviewer_photo_url} />
         <div className="min-w-0 flex-1">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <p className="truncate text-[12.5px] font-semibold text-[var(--ui-ink)]">
-                {name}
-              </p>
-              <div className="mt-0.5 flex flex-wrap items-center gap-2">
-                <GoogleStars rating={review.rating} size="h-3.5 w-3.5" />
-                {review.replied ? (
-                  <span className="rounded-full bg-emerald-500/10 px-1.5 py-px text-[9.5px] font-bold text-emerald-700 dark:text-emerald-300">
-                    {lr.replied}
-                  </span>
-                ) : (
-                  <Link
-                    href="/dashboard/reviews"
-                    className="rounded-[4px] border border-[var(--ui-line)] px-1.5 py-px text-[9.5px] font-bold text-deep-violet outline-none transition hover:bg-deep-violet/[0.06] focus-visible:outline focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-deep-violet dark:text-violet-soft"
-                  >
-                    {lr.reply}
-                  </Link>
-                )}
-              </div>
-            </div>
-            <time
-              dateTime={review.created_at}
-              className="shrink-0 pt-0.5 text-[10px] text-[var(--ui-ink-2)]"
-            >
-              {relativeTime(review.created_at, dateLocale)}
-            </time>
-          </div>
-          {review.review_text ? (
-            <p className="mt-1.5 line-clamp-2 text-[11.5px] leading-relaxed text-[var(--ui-ink-2)]">
-              {review.review_text}
-            </p>
-          ) : (
-            <p className="mt-1.5 text-[11px] italic text-[var(--ui-ink-2)]/70">
-              {lr.noText}
-            </p>
-          )}
+          <p
+            dir="auto"
+            className="truncate text-[12.5px] font-semibold text-[var(--ui-ink)]"
+          >
+            {name}
+          </p>
+          <time
+            dateTime={review.created_at}
+            className="block text-[10px] text-[var(--ui-ink-2)]"
+          >
+            {relativeTime(review.created_at, dateLocale)}
+          </time>
         </div>
       </div>
+
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+        <GoogleStars rating={review.rating} size="h-3.5 w-3.5" />
+        {review.replied ? (
+          <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[9.5px] font-bold text-emerald-700 dark:text-emerald-300">
+            {lr.replied}
+          </span>
+        ) : (
+          <Link
+            href="/dashboard/reviews"
+            className="rounded-[4px] border border-[var(--ui-line)] px-2 py-0.5 text-[9.5px] font-bold text-deep-violet outline-none transition hover:bg-deep-violet/[0.06] focus-visible:outline focus-visible:outline-[2px] focus-visible:outline-offset-1 focus-visible:outline-deep-violet dark:text-violet-soft"
+          >
+            {lr.reply}
+          </Link>
+        )}
+      </div>
+
+      {review.review_text ? (
+        <p
+          dir="auto"
+          className="mt-2 line-clamp-3 flex-1 break-words text-[11.5px] leading-relaxed text-[var(--ui-ink-2)]"
+        >
+          {review.review_text}
+        </p>
+      ) : (
+        <p className="mt-2 flex-1 text-[11px] italic text-[var(--ui-ink-2)]/70">
+          {lr.noText}
+        </p>
+      )}
     </li>
   );
 }
@@ -136,7 +134,7 @@ export default function LatestReviewsCard() {
         </div>
         <Link
           href="/dashboard/reviews"
-          className="inline-flex shrink-0 items-center gap-1 rounded-[8px] px-1.5 py-1 text-[11.5px] font-semibold text-deep-violet outline-none transition hover:bg-deep-violet/[0.06] focus-visible:outline focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet dark:text-violet-soft"
+          className="inline-flex shrink-0 items-center gap-1 rounded-[8px] border border-[var(--ui-line)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ui-ink)] outline-none transition hover:border-deep-violet/30 hover:text-deep-violet focus-visible:outline focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet"
         >
           {lr.viewAll}
           <span aria-hidden>→</span>
@@ -144,14 +142,21 @@ export default function LatestReviewsCard() {
       </header>
 
       {latestQuery.isPending ? (
-        <div className="space-y-4 px-4 py-4" aria-hidden>
+        <div className="grid gap-0 xl:grid-cols-3" aria-hidden>
           {[0, 1, 2].map((i) => (
-            <div key={i} className="flex items-start gap-3">
-              <span className="h-8 w-8 shrink-0 animate-pulse rounded-full bg-[var(--ui-sunken)]" />
-              <div className="min-w-0 flex-1 space-y-1.5">
-                <span className="block h-2.5 w-32 animate-pulse rounded-full bg-[var(--ui-sunken)]" />
-                <span className="block h-2 w-full animate-pulse rounded-full bg-[var(--ui-sunken)]" />
+            <div
+              key={i}
+              className="border-t border-[var(--ui-line)] p-4 first:border-t-0 xl:border-s xl:border-t-0 xl:first:border-s-0"
+            >
+              <div className="flex items-center gap-2.5">
+                <span className="h-8 w-8 shrink-0 animate-pulse rounded-full bg-[var(--ui-sunken)]" />
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <span className="block h-2.5 w-28 animate-pulse rounded-full bg-[var(--ui-sunken)]" />
+                  <span className="block h-2 w-16 animate-pulse rounded-full bg-[var(--ui-sunken)]" />
+                </div>
               </div>
+              <span className="mt-2 block h-2 w-full animate-pulse rounded-full bg-[var(--ui-sunken)]" />
+              <span className="mt-1.5 block h-2 w-4/5 animate-pulse rounded-full bg-[var(--ui-sunken)]" />
             </div>
           ))}
         </div>
@@ -180,14 +185,9 @@ export default function LatestReviewsCard() {
           <p className="text-[11.5px] text-[var(--ui-ink-2)]">{lr.emptyBody}</p>
         </div>
       ) : (
-        <ul>
-          {items.map((review, index) => (
-            <Row
-              key={review.id}
-              review={review}
-              dateLocale={dateLocale}
-              first={index === 0}
-            />
+        <ul className="grid grid-cols-1 xl:grid-cols-3">
+          {items.map((review) => (
+            <Tile key={review.id} review={review} dateLocale={dateLocale} />
           ))}
         </ul>
       )}
