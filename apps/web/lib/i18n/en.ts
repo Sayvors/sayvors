@@ -3937,6 +3937,7 @@ const en = {
       title: "Focused keywords are here",
       body: "Track what people say about a topic across every location, and see per-topic sentiment in Compare.",
       cta: "Try it in Compare",
+      openCta: "Open Benchmark",
     },
     searchPlaceholder: "Search businesses, categories or cities",
     searchAria: "Search businesses",
