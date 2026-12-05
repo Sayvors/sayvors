@@ -58,7 +58,23 @@ const nextConfig: NextConfig = {
     ],
   },
   async headers() {
+    // Pages whose URL can carry a bearer token (reset, email verification,
+    // invite): never let it leak through Referer, and never cache the page.
+    const tokenRoutes = [
+      "/reset-password",
+      "/forgot-password",
+      "/verify-email",
+      "/verify-otp",
+      "/invite/(.*)",
+    ];
     return [
+      ...tokenRoutes.map((source) => ({
+        source,
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "Cache-Control", value: "no-store" },
+        ],
+      })),
       {
         source: "/(.*)",
         headers: [

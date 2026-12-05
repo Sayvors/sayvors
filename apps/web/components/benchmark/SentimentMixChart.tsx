@@ -1,10 +1,10 @@
 "use client";
 
 
-import LocationTopics from "@/components/benchmark/LocationTopics";
 import { ChartEmpty, ChartLegend } from "@/components/charts/ChartPrimitives";
 import { useI18n } from "@/lib/i18n/I18nProvider";
-import type { ComparisonSubject, ReviewTopicsResponse } from "@/lib/api-benchmark";
+import { sentimentShares } from "@/lib/benchmark-sentiment";
+import type { ComparisonSubject } from "@/lib/api-benchmark";
 
 const COLORS = {
   positive: "#8FC9A9",
@@ -14,16 +14,6 @@ const COLORS = {
 
 const FOCUS =
   "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#3D1D6E]";
-
-function sentimentShares(subject: ComparisonSubject) {
-  const positive = subject.facts.positive_pct;
-  const negative = subject.facts.negative_pct;
-  if (positive == null && negative == null) return null;
-  const pos = Math.max(0, Math.min(100, positive ?? 0));
-  const neg = Math.max(0, Math.min(100, negative ?? 0));
-  const neutral = Math.max(0, 100 - pos - neg);
-  return { positive: pos, neutral, negative: neg };
-}
 
 function VerticalBars({
   name,
@@ -67,28 +57,20 @@ function VerticalBars({
   );
 }
 
-/**
- * Cumulative sentiment per location as vertical bar charts, with Google review
- * topics shown below for the same admin window.
+/** Cumulative sentiment per location as vertical bar charts.
+ *
+ * Google review topics live in their own section near the top of the compare
+ * page (GoogleTopicsSection), so this card stays focused on the per-business
+ * positive/neutral/negative split.
  */
 export default function SentimentMixChart({
   subjects,
   mainKey,
   windowLabel,
-  topicsData,
-  topicsLoading,
-  topicsFetching,
-  topicsError,
-  onRetryTopics,
 }: {
   subjects: ComparisonSubject[];
   mainKey: string | null;
   windowLabel: string;
-  topicsData?: ReviewTopicsResponse;
-  topicsLoading?: boolean;
-  topicsFetching?: boolean;
-  topicsError?: unknown;
-  onRetryTopics?: () => void;
 }) {
   const { t } = useI18n();
   const b = t.benchmark;
@@ -200,25 +182,6 @@ export default function SentimentMixChart({
         </div>
       )}
 
-      <div className="mt-5 border-t border-[var(--ui-line)] pt-4">
-        <div className="mb-2">
-          <p className="text-[14px] font-bold text-[#14101F]">{c.googleTopicsTitle}</p>
-          <p className="mt-0.5 text-[11px] leading-relaxed text-[#3B2D5E]">{c.googleTopicsDesc}</p>
-        </div>
-        <LocationTopics
-          key={`topics-${subjects.map((s) => s.key).join("|")}`}
-          data={topicsData}
-          mainKey={mainKey}
-          loading={topicsLoading ?? false}
-          fetching={topicsFetching ?? false}
-          error={topicsError}
-          onRetry={onRetryTopics ?? (() => {})}
-          cumulative={Object.fromEntries(
-            subjects.map((s) => [s.key, sentimentShares(s)]),
-          )}
-          embedded
-        />
-      </div>
     </section>
   );
 }

@@ -18,6 +18,9 @@ export default function AiSummaryCard({ subjects }: { subjects: string[] }) {
     queryKey: ["benchmark", "ai-summary", queryKey],
     queryFn: () => fetchAiSummary(subjects),
     enabled: subjects.length > 0,
+    // Match the server cache: remounting Compare within the hour reuses the
+    // same summary instead of asking (and possibly paying) again.
+    staleTime: 60 * 60_000,
   });
 
   // A missing summary is a quiet nothing: the numeric cards around it already

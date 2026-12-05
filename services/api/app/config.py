@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     VERSION: str = "0.1.0"
     GLITCHTIP_DSN: str = ""
     GLITCHTIP_SECRET_KEY: str = ""
+    # Internal Alertmanager webhook auth and where ops alerts are mailed.
+    # Empty secret disables the receiver (503) rather than accepting anon.
+    ALERT_WEBHOOK_SECRET: str = ""
+    OPS_ALERT_EMAIL: str = ""
     CORS_ORIGINS: list[str] = ["http://localhost:3000"]
     # Optional regex for rotating dev-tunnel origins (e.g. free-tier ngrok
     # gives the frontend a new subdomain on every restart). Starlette echoes
@@ -218,6 +222,10 @@ class Settings(BaseSettings):
     # signup/resend must not turn one victim address into a mail cannon.
     OTP_RESEND_COOLDOWN_SECONDS: int = 60
     OTP_DAILY_LIMIT: int = 10
+    # Same per-address protection for password-reset mail: the IP limit stops
+    # one source, this stops a source rotating IPs from mailing one victim.
+    FORGOT_RESEND_COOLDOWN_SECONDS: int = 60
+    FORGOT_DAILY_LIMIT: int = 5
     # Never-verified signups are removed after this grace period. The archive
     # row in purged_accounts is the admin-visible trace.
     UNVERIFIED_ACCOUNT_TTL_DAYS: int = 7

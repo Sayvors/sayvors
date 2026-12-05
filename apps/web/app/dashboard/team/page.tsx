@@ -2,7 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Suspense } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-rag";
+import { queryKeys } from "@/lib/query-keys";
+import { useTeamContext } from "@/lib/use-team-context";
 import { resolveMediaUrl } from "@/lib/media-url";
 import PlatformMark, { platformLabel } from "@/components/channels/PlatformMark";
 import { useI18n } from "@/lib/i18n/I18nProvider";
@@ -35,13 +38,7 @@ interface TeamMemberRow {
   channels?: Record<string, string> | null;
   avatar_url?: string | null;
 }
-interface TeamContextInfo {
-  business_name?: string | null;
-  role_name?: string;
-  is_owner?: boolean;
-  member_id?: string | null;
-  permissions?: string[];
-}
+
 interface CatalogArea {
   area: string;
   label: string;
@@ -571,7 +568,6 @@ function InviteForm({ roles, catalog, members, channels, membersCount, onInvited
   const [roleId, setRoleId] = useState("");
   const [channelLevels, setChannelLevels] = useState<Record<string, string>>({});
   const [showChannels, setShowChannels] = useState(false);
-  const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const { t, locale } = useI18n();
@@ -582,7 +578,18 @@ function InviteForm({ roles, catalog, members, channels, membersCount, onInvited
   const normalized = email.trim().toLowerCase();
   const emailValid = EMAIL_RE.test(normalized);
   const duplicate = normalized ? members.find((m) => m.email.toLowerCase() === normalized) : undefined;
-  const canSend = emailValid && !!roleId && !duplicate && !sending;
+  const inviteMutation = useMutation({
+    mutationFn: async () => {
+      const payload = Object.fromEntries(
+        Object.entries(channelLevels).filter(([, v]) => v === "view" || v === "edit"),
+      );
+      return apiFetch("/api/v1/team/invites", {
+        method: "POST",
+        body: JSON.stringify({ email: normalized, role_id: roleId, channel_levels: payload }),
+      });
+    },
+  });
+  const canSend = emailValid && !!roleId && !duplicate && !inviteMutation.isPending;
   const overrideCount = Object.values(channelLevels).filter((v) => v === "view" || v === "edit").length;
 
   const setAllChannels = (lvl: string) => {
@@ -592,22 +599,14 @@ function InviteForm({ roles, catalog, members, channels, membersCount, onInvited
   };
 
   const handleSubmit = async () => {
-    setSending(true); setError(""); setSuccess("");
+    setError(""); setSuccess("");
     try {
-      const payload = Object.fromEntries(
-        Object.entries(channelLevels).filter(([, v]) => v === "view" || v === "edit"),
-      );
-      const data = await apiFetch("/api/v1/team/invites", {
-        method: "POST",
-        body: JSON.stringify({ email: normalized, role_id: roleId, channel_levels: payload }),
-      });
+      const data = await inviteMutation.mutateAsync();
       setSuccess(fill(tm.inviteSent, { email: data.email || normalized }));
       setEmail(""); setRoleId(""); setChannelLevels({}); setShowChannels(false);
       onInvited();
     } catch (e) {
       setError(errText(e, tm.errFallback));
-    } finally {
-      setSending(false);
     }
   };
 
@@ -648,7 +647,7 @@ function InviteForm({ roles, catalog, members, channels, membersCount, onInvited
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:col-span-2 xl:col-span-1 xl:justify-end">
           <button type="button" onClick={handleSubmit} disabled={!canSend} className={BTN_PRIMARY}>
-            {sending ? tm.sending : tm.send}
+            {inviteMutation.isPending ? tm.sending : tm.send}
           </button>
         </div>
       </div>
@@ -722,7 +721,6 @@ function RoleBuilder({ editing, catalog, onDone }: { editing: TeamRoleOption | n
   const [selected, setSelected] = useState<string[]>(editing?.permissions ?? []);
   const [openAreas, setOpenAreas] = useState<Record<string, boolean>>({});
   const [query, setQuery] = useState("");
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
@@ -758,32 +756,39 @@ function RoleBuilder({ editing, catalog, onDone }: { editing: TeamRoleOption | n
     );
   };
 
-  const canSave = (isSystem || name.trim().length > 0) && selected.length > 0 && !busy;
-
-  const handleSave = async () => {
-    setBusy(true); setError(""); setSuccess("");
-    try {
+  const roleMutation = useMutation({
+    mutationFn: async () => {
       if (editing) {
-        const data = await apiFetch(`/api/v1/team/roles/${editing.id}`, {
+        return apiFetch(`/api/v1/team/roles/${editing.id}`, {
           method: "PATCH",
           body: JSON.stringify(
             isSystem ? { permissions: selected } : { name: name.trim(), permissions: selected },
           ),
         });
-        setSuccess(fill(tm.roleUpdated, { name: data.name }));
-      } else {
-        const data = await apiFetch("/api/v1/team/roles", {
-          method: "POST",
-          body: JSON.stringify({ name: name.trim(), permissions: selected }),
-        });
-        setSuccess(fill(tm.roleCreated, { name: data.name }));
       }
+      return apiFetch("/api/v1/team/roles", {
+        method: "POST",
+        body: JSON.stringify({ name: name.trim(), permissions: selected }),
+      });
+    },
+  });
+
+  const canSave =
+    (isSystem || name.trim().length > 0) && selected.length > 0 && !roleMutation.isPending;
+
+  const handleSave = async () => {
+    setError(""); setSuccess("");
+    try {
+      const data = await roleMutation.mutateAsync();
+      setSuccess(
+        editing
+          ? fill(tm.roleUpdated, { name: data.name })
+          : fill(tm.roleCreated, { name: data.name }),
+      );
       setName(""); setSelected([]);
       onDone();
     } catch (e) {
       setError(errText(e, tm.errFallback));
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -809,7 +814,7 @@ function RoleBuilder({ editing, catalog, onDone }: { editing: TeamRoleOption | n
             {selected.length === 1 ? tm.selOne : fill(tm.selN, { n: fmt(selected.length) })}
           </span>
           <button type="button" onClick={handleSave} disabled={!canSave} className={BTN_PRIMARY}>
-            {busy ? tm.saving : editing ? tm.saveChanges : selected.length ? fill(tm.createWith, { n: fmt(selected.length) }) : tm.createBtn}
+            {roleMutation.isPending ? tm.saving : editing ? tm.saveChanges : selected.length ? fill(tm.createWith, { n: fmt(selected.length) }) : tm.createBtn}
           </button>
           {editing && (
             <button type="button" onClick={onDone} className={BTN_GHOST}>{tm.cancelBtn}</button>
@@ -913,66 +918,105 @@ function RoleBuilder({ editing, catalog, onDone }: { editing: TeamRoleOption | n
 }
 
 export default function TeamPage() {
-  const [members, setMembers] = useState<TeamMemberRow[]>([]);
-  const [roles, setRoles] = useState<TeamRoleOption[]>([]);
-  const [catalog, setCatalog] = useState<CatalogArea[]>([]);
-  const [channels, setChannels] = useState<TeamChannelOption[]>([]);
-  const [context, setContext] = useState<TeamContextInfo | null>(null);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
   const [notice, setNotice] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [pending, setPending] = useState<Record<string, boolean>>({});
   const [openAccess, setOpenAccess] = useState<string | null>(null);
   const [editingRoleId, setEditingRoleId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const { t, locale } = useI18n();
   const tm = t.team;
   const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
 
-  const loadMembers = useCallback(async () => {
-    try {
+  const membersQuery = useQuery({
+    queryKey: queryKeys.team.members(),
+    queryFn: async (): Promise<TeamMemberRow[]> => {
       const data = await apiFetch("/api/v1/team/members");
-      setError(null);
-      setMembers(data.members || []);
-    } catch {
-      setMembers([]);
-      setError(tm.teamLoadFail);
-    }
-  }, [tm]);
-
-  const loadRoles = useCallback(async () => {
-    try {
+      return data.members || [];
+    },
+  });
+  const rolesQuery = useQuery({
+    queryKey: queryKeys.team.roles(),
+    queryFn: async (): Promise<TeamRoleOption[]> => {
       const data = await apiFetch("/api/v1/team/roles");
-      setRoles(data.roles || []);
-    } catch {
-      setRoles([]);
-      setError(tm.rolesLoadFail);
-    }
-  }, [tm]);
+      return data.roles || [];
+    },
+  });
+  const contextQuery = useTeamContext();
+  const channelsQuery = useQuery({
+    queryKey: queryKeys.team.channels(),
+    queryFn: async (): Promise<TeamChannelOption[]> => {
+      const data = await apiFetch("/api/v1/team/channels");
+      return data.channels || [];
+    },
+  });
+  const catalogQuery = useQuery({
+    queryKey: queryKeys.team.permissions(),
+    queryFn: async (): Promise<CatalogArea[]> => {
+      const data = await apiFetch("/api/v1/team/permissions");
+      return data.areas || [];
+    },
+  });
 
-  useEffect(() => {
-    (async () => {
-      try {
-        setContext(await apiFetch("/api/v1/team/context"));
-      } catch {
-        /* not authenticated — nav gating handles the redirect */
+  const members = membersQuery.data ?? [];
+  const roles = rolesQuery.data ?? [];
+  const context = contextQuery.data ?? null;
+  const channels = channelsQuery.data ?? [];
+  const catalog = catalogQuery.data ?? [];
+  const loading =
+    membersQuery.isPending ||
+    rolesQuery.isPending ||
+    channelsQuery.isPending ||
+    catalogQuery.isPending;
+  const error = membersQuery.isError
+    ? tm.teamLoadFail
+    : rolesQuery.isError
+      ? tm.rolesLoadFail
+      : null;
+
+  const loadMembers = useCallback(async () => {
+    await membersQuery.refetch();
+  }, [membersQuery.refetch]);
+  const loadRoles = useCallback(async () => {
+    await rolesQuery.refetch();
+  }, [rolesQuery.refetch]);
+
+  const memberMutation = useMutation({
+    mutationFn: async (vars: {
+      id: string;
+      method: "PATCH" | "DELETE";
+      body?: Record<string, unknown>;
+    }) => {
+      await apiFetch(`/api/v1/team/members/${vars.id}`, {
+        method: vars.method,
+        ...(vars.body ? { body: JSON.stringify(vars.body) } : {}),
+      });
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.team.members() });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.team.roles() });
+    },
+  });
+  const inviteMutation = useMutation({
+    mutationFn: async (vars: { id: string; action: "delete" | "resend" }) => {
+      if (vars.action === "delete") {
+        await apiFetch(`/api/v1/team/invites/${vars.id}`, { method: "DELETE" });
+      } else {
+        await apiFetch(`/api/v1/team/invites/${vars.id}/resend`, { method: "POST" });
       }
-      try {
-        const data = await apiFetch("/api/v1/team/channels");
-        setChannels(data.channels || []);
-      } catch {
-        setChannels([]);
-      }
-      try {
-        const data = await apiFetch("/api/v1/team/permissions");
-        setCatalog(data.areas || []);
-      } catch {
-        setCatalog([]);
-      }
-      await Promise.all([loadMembers(), loadRoles()]);
-      setLoading(false);
-    })();
-  }, [loadMembers, loadRoles]);
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.team.members() });
+    },
+  });
+  const deleteRoleMutation = useMutation({
+    mutationFn: async (id: string) => {
+      await apiFetch(`/api/v1/team/roles/${id}`, { method: "DELETE" });
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.team.roles() });
+    },
+  });
 
   // The owner is the backstop: their row is implicit and never gated by a role,
   // so trimming every checkbox on Admin can never lock them out.
@@ -1007,11 +1051,11 @@ export default function TeamPage() {
 
   const changeRole = (m: TeamMemberRow, roleId: string) =>
     run(`role:${m.id}`, async () => {
-      await apiFetch(`/api/v1/team/members/${m.id}`, {
+      await memberMutation.mutateAsync({
+        id: String(m.id),
         method: "PATCH",
-        body: JSON.stringify({ role_id: roleId }),
+        body: { role_id: roleId },
       });
-      await loadMembers();
       const name = roles.find((r) => r.id === roleId)?.name || tm.roleCurrent;
       setNotice({ kind: "ok", text: fill(tm.nowRole, { email: m.email, name }) });
     });
@@ -1021,11 +1065,11 @@ export default function TeamPage() {
       // Send every stored level verbatim, "none" included — it is a real
       // denial. Only channels left on "follow role" are absent, and the API
       // deletes the override row for those so the role decides again.
-      await apiFetch(`/api/v1/team/members/${m.id}`, {
+      await memberMutation.mutateAsync({
+        id: String(m.id),
         method: "PATCH",
-        body: JSON.stringify({ channel_levels: levels }),
+        body: { channel_levels: levels },
       });
-      await loadMembers();
       setOpenAccess(null);
       setNotice({ kind: "ok", text: fill(tm.chanUpdated, { email: m.email }) });
     });
@@ -1033,11 +1077,11 @@ export default function TeamPage() {
   const toggleStatus = (m: TeamMemberRow) =>
     run(`status:${m.id}`, async () => {
       const next = m.status === "suspended" ? "active" : "suspended";
-      await apiFetch(`/api/v1/team/members/${m.id}`, {
+      await memberMutation.mutateAsync({
+        id: String(m.id),
         method: "PATCH",
-        body: JSON.stringify({ status: next }),
+        body: { status: next },
       });
-      await loadMembers();
       setNotice({
         kind: "ok",
         text: next === "suspended" ? fill(tm.suspendedMsg, { email: m.email }) : fill(tm.reactivated, { email: m.email }),
@@ -1047,28 +1091,24 @@ export default function TeamPage() {
   const removeMember = (m: TeamMemberRow) =>
     run(`remove:${m.id}`, async () => {
       if (m.status === "invited") {
-        await apiFetch(`/api/v1/team/invites/${m.id}`, { method: "DELETE" });
-        await loadMembers();
+        await inviteMutation.mutateAsync({ id: String(m.id), action: "delete" });
         setNotice({ kind: "ok", text: fill(tm.inviteRevoked, { email: m.email }) });
         return;
       }
-      await apiFetch(`/api/v1/team/members/${m.id}`, { method: "DELETE" });
-      await loadMembers();
+      await memberMutation.mutateAsync({ id: String(m.id), method: "DELETE" });
       setNotice({ kind: "ok", text: fill(tm.removedMember, { email: m.email }) });
     });
 
   const resendInvite = (m: TeamMemberRow) =>
     run(`resend:${m.id}`, async () => {
-      await apiFetch(`/api/v1/team/invites/${m.id}/resend`, { method: "POST" });
-      await loadMembers();
+      await inviteMutation.mutateAsync({ id: String(m.id), action: "resend" });
       setNotice({ kind: "ok", text: fill(tm.inviteResent, { email: m.email }) });
     });
 
   const deleteRole = (r: TeamRoleOption) =>
     run(`deleterole:${r.id}`, async () => {
-      await apiFetch(`/api/v1/team/roles/${r.id}`, { method: "DELETE" });
+      await deleteRoleMutation.mutateAsync(r.id);
       if (editingRoleId === r.id) setEditingRoleId(null);
-      await loadRoles();
       setNotice({ kind: "ok", text: fill(tm.roleDeleted, { name: r.name }) });
     });
 

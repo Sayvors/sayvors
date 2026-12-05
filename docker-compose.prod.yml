@@ -185,6 +185,27 @@ services:
     mem_limit: 640m
 
 
+  alertmanager:
+    image: prom/alertmanager:v0.35.1
+    restart: unless-stopped
+    logging: *default-logging
+    cpus: 0.1
+    # Alertmanager cannot read env vars from its config, so the shared webhook
+    # secret is written to a file the config references via credentials_file.
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        mkdir -p /tmp/am
+        printf '%s' "$$ALERT_WEBHOOK_SECRET" > /tmp/am/webhook-secret
+        exec /bin/alertmanager --config.file=/etc/alertmanager/alertmanager.yml --storage.path=/alertmanager
+    environment:
+      ALERT_WEBHOOK_SECRET: ${ALERT_WEBHOOK_SECRET:-}
+    volumes:
+      - ./deploy/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager_data:/alertmanager
+    mem_limit: 64m
+
+
   prometheus:
     image: prom/prometheus:v2.54.1
     restart: unless-stopped
@@ -196,6 +217,7 @@ services:
       - "127.0.0.1:9090:9090"
     volumes:
       - ./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/prometheus-rules:/etc/prometheus/rules:ro
       - prometheus_data:/prometheus
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"
@@ -204,6 +226,7 @@ services:
     mem_limit: 256m
     depends_on:
       - api
+      - alertmanager
 
 
 volumes:
@@ -214,3 +237,4 @@ volumes:
   uploadsdata:
   modelcache:
   prometheus_data:
+  alertmanager_data:

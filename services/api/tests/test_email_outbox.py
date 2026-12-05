@@ -96,6 +96,88 @@ async def test_transient_failure_requeues_and_permanent_dead_letters(db, monkeyp
     assert row.status == "dead"
 
 
+async def test_transactional_mail_claims_before_campaign_backlog(db, monkeypatch):
+    """One reset link must not wait behind a newsletter batch."""
+    monkeypatch.setattr("app.database.async_session", _factory(db))
+    campaign = await outbox.enqueue_email(
+        db,
+        to="bulk@example.com",
+        subject="Newsletter",
+        html="<p>News</p>",
+        kind="newsletter",
+        campaign_id="campaign-1",
+        idempotency_key="campaign:bulk@example.com",
+    )
+    reset = await outbox.enqueue_email(
+        db,
+        to="person@example.com",
+        subject="Reset",
+        html="<p>Reset</p>",
+        kind="password_reset",
+        idempotency_key="reset:person@example.com",
+    )
+    # Campaign row is older, so only priority can explain the claim order.
+    campaign_row = await db.get(EmailOutbox, campaign)
+    campaign_row.next_attempt_at = datetime.now(timezone.utc) - timedelta(hours=1)
+    await db.commit()
+
+    delivered: list[str] = []
+
+    async def fake_deliver(row):
+        delivered.append(row.id)
+        return "provider"
+
+    monkeypatch.setattr(outbox, "_deliver", fake_deliver)
+    assert await outbox.process_once(limit=1) == 1
+
+    assert delivered == [reset]
+    await db.refresh(campaign_row)
+    assert campaign_row.status == "queued"
+
+
+async def test_unsubscribe_does_not_block_transactional_mail(db):
+    await outbox.suppress(db, "unsub@example.com", "unsubscribe")
+    await db.commit()
+
+    transactional = await outbox.enqueue_email(
+        db,
+        to="unsub@example.com",
+        subject="Reset",
+        html="<p>Reset</p>",
+        kind="password_reset",
+        idempotency_key="reset:unsub@example.com",
+    )
+    marketing = await outbox.enqueue_email(
+        db,
+        to="unsub@example.com",
+        subject="News",
+        html="<p>News</p>",
+        kind="newsletter",
+        idempotency_key="news:unsub@example.com",
+    )
+
+    assert transactional
+    assert marketing is None
+
+
+async def test_requeue_dead_emails_is_idempotent(db):
+    row_id = await _enqueue(db, key="dead-requeue")
+    row = await db.get(EmailOutbox, row_id)
+    row.status = "dead"
+    row.attempts = row.max_attempts
+    row.error = "provider rejected"
+    await db.commit()
+
+    assert await outbox.requeue_emails(db, [row_id]) == 1
+    await db.refresh(row)
+    assert row.status == "queued"
+    assert row.attempts == 0
+    assert row.error is None
+
+    # A second click cannot resurrect an already-requeued row.
+    assert await outbox.requeue_emails(db, [row_id]) == 0
+
+
 async def _stranded_row(db, *, attempts: int = 1, max_attempts: int = 6) -> str:
     row_id = await _enqueue(db, key="stranded")
     row = await db.get(EmailOutbox, row_id)

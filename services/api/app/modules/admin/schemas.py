@@ -271,6 +271,13 @@ class AdminOverviewStats(BaseModel):
     platforms: list[PlatformStats] = []
 
 
+class EmailRequeueRequest(BaseModel):
+    """Retry permanently failed emails. ``ids=None`` retries the oldest batch."""
+
+    ids: list[str] | None = None
+    limit: int = Field(default=100, ge=1, le=200)
+
+
 class LiveStats(BaseModel):
     minutes: int
     generated_at: str | None = None

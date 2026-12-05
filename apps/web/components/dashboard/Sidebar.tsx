@@ -16,6 +16,8 @@ import {
   isPathLocked,
   planLabel,
 } from "@/lib/plan-gating";
+import { permissionForPath, permissionHint } from "@/lib/permissions";
+import { useTeamContext } from "@/lib/use-team-context";
 import CrownIcon from "@/components/billing/CrownIcon";
 
 interface NavItem {
@@ -159,6 +161,13 @@ export default function Sidebar() {
     return t.nav.requiresPlan.replace("{plan}", name);
   };
 
+  // RBAC hint: the role gate is separate from the plan gate. An unknown
+  // context (loading/failed) returns null, so no lock flashes for a member
+  // who does have access.
+  const { data: teamContext } = useTeamContext();
+  const roleHint = (item: NavItem): string | null =>
+    permissionHint(t, teamContext, permissionForPath(item.href));
+
   // Channel workspaces (WhatsApp / Instagram / Facebook, and the inbox) are
   // reading-heavy: the nav column is noise there. Fold it on entry, but leave
   // a manual expand alone — only crossing INTO the section collapses.
@@ -279,7 +288,7 @@ export default function Sidebar() {
         >
           <div className="space-y-0.5">
             {MAIN_ITEMS.slice(0, 4).map((item) => (
-              <NavRow key={item.href} item={item} active={isActive(pathname, item)} rail={rail} label={labelFor(item)} hint={lockHint(item)} />
+              <NavRow key={item.href} item={item} active={isActive(pathname, item)} rail={rail} label={labelFor(item)} hint={lockHint(item)} roleHint={roleHint(item)} />
             ))}
           </div>
           <ChannelsNav
@@ -290,7 +299,7 @@ export default function Sidebar() {
           />
           <div className="mt-0.5 space-y-0.5">
             {MAIN_ITEMS.slice(4).map((item) => (
-              <NavRow key={item.href} item={item} active={isActive(pathname, item)} rail={rail} label={labelFor(item)} hint={lockHint(item)} />
+              <NavRow key={item.href} item={item} active={isActive(pathname, item)} rail={rail} label={labelFor(item)} hint={lockHint(item)} roleHint={roleHint(item)} />
             ))}
           </div>
 
@@ -315,7 +324,7 @@ export default function Sidebar() {
             {advancedOpen && (
               <div className="mt-0.5 space-y-0.5">
                 {ADVANCED_ITEMS.map((item) => (
-                  <NavRow key={item.href} item={item} active={isActive(pathname, item)} rail={rail} label={labelFor(item)} hint={lockHint(item)} />
+                  <NavRow key={item.href} item={item} active={isActive(pathname, item)} rail={rail} label={labelFor(item)} hint={lockHint(item)} roleHint={roleHint(item)} />
                 ))}
               </div>
             )}
@@ -328,6 +337,7 @@ export default function Sidebar() {
               rail={rail}
               label={labelFor(HELP_ITEM)}
               hint={lockHint(HELP_ITEM)}
+              roleHint={roleHint(HELP_ITEM)}
             />
           </div>
         </nav>
@@ -367,6 +377,7 @@ function NavRow({
   rail,
   label,
   hint,
+  roleHint = null,
 }: {
   item: NavItem;
   active: boolean;
@@ -374,16 +385,21 @@ function NavRow({
   label: string;
   /** Plan hint for a crowned surface; null when the plan includes it. */
   hint: string | null;
+  /** Role hint for a member without the permission; null when allowed.
+   *  Takes display precedence: upgrading the plan would not fix a role gap. */
+  roleHint?: string | null;
 }) {
   const locked = hint !== null;
+  const blocked = roleHint !== null;
+  const badgeHint = blocked ? roleHint : hint;
   return (
     <Link
       href={item.href}
       data-tour={`nav-${item.key}`}
       aria-current={active ? "page" : undefined}
-      // The rail has no visible label, so the crown hint rides on the title;
+      // The rail has no visible label, so the badge hint rides on the title;
       // the full sentence is always in the accessible name below.
-      title={rail ? (locked ? `${label} — ${hint}` : label) : undefined}
+      title={rail ? (badgeHint ? `${label} — ${badgeHint}` : label) : undefined}
       className={`group relative flex h-9 items-center rounded-full text-[13px] font-medium outline-none transition focus-visible:ring-2 focus-visible:ring-deep-violet/40 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-violet-soft/70 dark:focus-visible:ring-offset-[#1d1636] ${
         rail ? "justify-center px-0" : "gap-2.5 px-3"
       } ${
@@ -403,7 +419,18 @@ function NavRow({
       {/* Always rendered: in the rail it is the link's only accessible name.
           (A title attribute is not a substitute for one.) */}
       <span className={rail ? "sr-only" : "flex-1 truncate"}>{label}</span>
-      {locked && (
+      {blocked ? (
+        <span
+          className={rail ? "absolute end-0.5 top-0.5" : "shrink-0"}
+          title={rail ? undefined : roleHint}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-3.5 w-3.5 text-ink/45 dark:text-fog/45" aria-hidden>
+            <rect x="5" y="10" width="14" height="10" rx="2" />
+            <path d="M8 10V7a4 4 0 0 1 8 0v3" strokeLinecap="round" />
+          </svg>
+          <span className="sr-only"> — {roleHint}</span>
+        </span>
+      ) : locked ? (
         <span
           className={rail ? "absolute end-0.5 top-0.5" : "shrink-0"}
           title={rail ? undefined : hint}
@@ -411,7 +438,7 @@ function NavRow({
           <CrownIcon className="h-3.5 w-3.5 text-[#B7791F] dark:text-[#F2C14E]" />
           <span className="sr-only"> — {hint}</span>
         </span>
-      )}
+      ) : null}
     </Link>
   );
 }

@@ -36,6 +36,7 @@ from .schemas import (
     AdminTenantList,
     AdminUsageOverview,
     AdminVoiceUsageOverview,
+    EmailRequeueRequest,
     LiveStats,
     LlmModelCreate,
     LlmModelStatus,
@@ -1035,6 +1036,31 @@ async def admin_email_stats(
     from ..email.outbox import email_stats
 
     return await email_stats(db, days)
+
+
+@router.get("/email/dead")
+async def admin_email_dead(
+    limit: int = Query(50, ge=1, le=200),
+    _admin: dict = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Permanently failed emails, newest first, for the admin retry tool."""
+    from ..email.outbox import list_dead_emails
+
+    return {"emails": await list_dead_emails(db, limit=limit)}
+
+
+@router.post("/email/requeue")
+async def admin_email_requeue(
+    body: EmailRequeueRequest,
+    _admin: dict = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Return dead emails to the queue with a fresh retry budget."""
+    from ..email.outbox import requeue_emails
+
+    requeued = await requeue_emails(db, body.ids, limit=body.limit)
+    return {"requeued": requeued}
 
 
 @router.get("/email/campaigns/audience")

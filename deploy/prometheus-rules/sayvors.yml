@@ -1,0 +1,96 @@
+# Sayvors platform alerts. Loaded by deploy/prometheus.yml.
+# Delivered through Alertmanager (deploy/alertmanager.yml) to the API's
+# internal ops webhook, which writes admin-bell notifications and optionally
+# an ops email. Keep `for:` meaningful: a deploy restart must not page.
+groups:
+  - name: sayvors-availability
+    rules:
+      - alert: SayvorsApiDown
+        expr: up{job="sayvors-api"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Sayvors API is unreachable"
+          description: "Prometheus has failed to scrape the API for 2 minutes. Check the api container and /readyz."
+
+      - alert: SayvorsApiHighErrorRate
+        expr: |
+          (
+            sum(rate(sayvors_http_responses_total{class="5xx"}[5m]))
+            /
+            clamp_min(sum(rate(sayvors_http_requests_total[5m])), 0.001)
+          ) > 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "API 5xx rate above 5%"
+          description: "More than 5% of requests have failed with a 5xx for 5 minutes."
+
+      - alert: SayvorsApiHighLatency
+        expr: sayvors_http_request_p95_seconds > 2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "API p95 latency above 2s"
+          description: "The 95th percentile request latency has stayed above 2 seconds for 10 minutes."
+
+  - name: sayvors-dependencies
+    rules:
+      - alert: SayvorsRedisUnavailable
+        expr: sayvors_redis_available == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Redis is unreachable from the API"
+          description: "Rate limits, sessions and OTPs depend on Redis. Check the redis container and memory."
+
+      - alert: SayvorsRedisMemoryHigh
+        expr: sayvors_redis_memory_utilization_ratio > 0.85
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Redis memory above 85% of maxmemory"
+          description: "Evictions are disabled (noeviction): writes will start failing soon."
+
+  - name: sayvors-work
+    rules:
+      - alert: SayvorsJobQueueBacklog
+        expr: sayvors_job_queue_depth > 1000
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Job queue backlog is high"
+          description: "More than 1000 queued/retrying jobs in a lane for 10 minutes."
+
+      - alert: SayvorsJobOldestStuck
+        expr: sayvors_job_oldest_age_seconds > 900
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Oldest queued job is older than 15 minutes"
+          description: "A lane is not draining. Check the worker loops and the jobs admin page."
+
+      - alert: SayvorsEmailDeadLetters
+        expr: sayvors_email_outbox{status="dead"} > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Permanently failed emails in the outbox"
+          description: "Auth mail (reset links, OTPs) may not be reaching people. Retry from the admin Email health page after fixing the cause."
+
+      - alert: SayvorsEmailBacklog
+        expr: sayvors_email_outbox{status="queued"} > 500
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Email outbox is backing up"
+          description: "More than 500 emails have waited 15 minutes. Confirm the email-outbox worker loop is running."

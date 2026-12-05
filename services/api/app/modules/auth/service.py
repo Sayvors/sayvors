@@ -620,12 +620,51 @@ async def logout(refresh_token: str | None, user_id: str, all_devices: bool, db:
     await log_logout(user_id, all_devices)
 
 
+async def _forgot_send_allowed(redis, email: str) -> bool:
+    """Per-address cooldown + daily cap for reset mail.
+
+    The per-IP limit stops one source; this stops a source rotating IPs from
+    mailing the same victim repeatedly. A blocked resend leaves the previous
+    reset link valid. Kept separate from OTP keys so the two flows cannot
+    exhaust each other's budget.
+    """
+    normalized = email.strip().lower()
+    cooldown_key = f"forgot:cooldown:{normalized}"
+    allowed = await redis.set(
+        cooldown_key, "1", ex=settings.FORGOT_RESEND_COOLDOWN_SECONDS, nx=True
+    )
+    if not allowed:
+        return False
+    daily_key = f"forgot:daily:{normalized}"
+    count = await redis.incr(daily_key)
+    if count == 1:
+        await redis.expire(daily_key, 24 * 60 * 60)
+    return count <= settings.FORGOT_DAILY_LIMIT
+
+
 async def forgot_password(
     body: ForgotPasswordRequest, db: AsyncSession, ip: str, ua: str = ""
 ) -> str | None:
     import logging
 
     logger = logging.getLogger(__name__)
+    try:
+        from ...modules.redis.client import get_redis
+
+        if not await _forgot_send_allowed(await get_redis(), body.email):
+            await log_password_reset_request(
+                body.email,
+                ip,
+                user_agent=ua,
+                success=False,
+                metadata={"throttled": True},
+            )
+            return None
+    except Exception:
+        # Abuse protection must not break recovery when Redis is unavailable;
+        # the per-IP limit still applies.
+        logger.warning("Forgot-password throttle unavailable; allowing send", exc_info=True)
+
     result = await db.execute(select(User).where(User.email == body.email))
     user = result.scalar_one_or_none()
     if not user:

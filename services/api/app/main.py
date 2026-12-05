@@ -59,6 +59,7 @@ from .modules.notifications.router import router as notifications_router
 from .modules.billing.router import router as billing_router
 from .modules.jobs.router import router as jobs_router, admin_router as jobs_admin_router
 from .modules.team.router import router as team_router
+from .modules.ops.router import router as ops_router
 from .modules.redis.client import close_redis
 from .modules.kafka.client import close_kafka
 
@@ -111,7 +112,26 @@ import struct as _struct
 _METRICS_LATENCY_BUCKETS_SECONDS = [
     0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10,
 ]
-_METRICS_STRUCT = _struct.Struct("q d " + "q" * len(_METRICS_LATENCY_BUCKETS_SECONDS))
+# Response classes, so the 5xx-rate alert has a series to read. "other"
+# covers 1xx and anything outside the normal ranges.
+_METRICS_STATUS_CLASSES = ("2xx", "3xx", "4xx", "5xx", "other")
+_METRICS_STRUCT = _struct.Struct(
+    "q d "
+    + "q" * len(_METRICS_LATENCY_BUCKETS_SECONDS)
+    + "q" * len(_METRICS_STATUS_CLASSES)
+)
+
+
+def _status_index(status_code: int) -> int:
+    if 200 <= status_code < 300:
+        return 0
+    if 300 <= status_code < 400:
+        return 1
+    if 400 <= status_code < 500:
+        return 2
+    if status_code >= 500:
+        return 3
+    return 4
 _METRICS_PATH = _os.environ.get(
     "SAYVORS_METRICS_FILE", "/dev/shm/sayvors_api_metrics.bin"
 )
@@ -120,7 +140,15 @@ try:
     _fcntl.flock(_METRICS_FD, _fcntl.LOCK_EX)
     if _os.fstat(_METRICS_FD).st_size < _METRICS_STRUCT.size:
         _os.ftruncate(_METRICS_FD, _METRICS_STRUCT.size)
-        _os.pwrite(_METRICS_FD, _METRICS_STRUCT.pack(0, 0.0, *([0] * len(_METRICS_LATENCY_BUCKETS_SECONDS))), 0)
+        _os.pwrite(
+            _METRICS_FD,
+            _METRICS_STRUCT.pack(
+                0,
+                0.0,
+                *([0] * (len(_METRICS_LATENCY_BUCKETS_SECONDS) + len(_METRICS_STATUS_CLASSES))),
+            ),
+            0,
+        )
     _fcntl.flock(_METRICS_FD, _fcntl.LOCK_UN)
     _METRICS_SHARED = True
 except Exception:  # pragma: no cover - platform dependent
@@ -129,6 +157,7 @@ except Exception:  # pragma: no cover - platform dependent
     _LOCAL_COUNT = 0
     _LOCAL_SUM = 0.0
     _LOCAL_BUCKETS = [0] * len(_METRICS_LATENCY_BUCKETS_SECONDS)
+    _LOCAL_STATUSES = [0] * len(_METRICS_STATUS_CLASSES)
     _METRICS_SHARED = False
 
 
@@ -165,7 +194,7 @@ class RequestIdMiddleware(BaseHTTPMiddleware):
                 request.method, request.url.path, response.status_code, process_time,
                 extra=extra,
             )
-            _observe_request(process_time)
+            _observe_request(process_time, response.status_code)
             return response
         except Exception as e:
             process_time = time.perf_counter() - start_time
@@ -174,15 +203,17 @@ class RequestIdMiddleware(BaseHTTPMiddleware):
                 request.method, request.url.path, e, process_time,
                 extra={"request_id": request_id},
             )
-            _observe_request(process_time)
+            _observe_request(process_time, 500)
             raise
 
 
-def _observe_request(process_time: float) -> None:
+def _observe_request(process_time: float, status_code: int = 0) -> None:
+    bucket_count = len(_METRICS_LATENCY_BUCKETS_SECONDS)
     if not _METRICS_SHARED:  # pragma: no cover - platform dependent
         global _LOCAL_COUNT, _LOCAL_SUM
         _LOCAL_COUNT += 1
         _LOCAL_SUM += process_time
+        _LOCAL_STATUSES[_status_index(status_code)] += 1
         for i, le in enumerate(_METRICS_LATENCY_BUCKETS_SECONDS):
             if process_time <= le:
                 _LOCAL_BUCKETS[i] += 1
@@ -193,34 +224,58 @@ def _observe_request(process_time: float) -> None:
 
     _fcntl.flock(_METRICS_FD, _fcntl.LOCK_EX)
     try:
-        count, total, *buckets = _METRICS_STRUCT.unpack(
+        values = _METRICS_STRUCT.unpack(
             _os.pread(_METRICS_FD, _METRICS_STRUCT.size, 0)
         )
+        count, total = values[0], values[1]
+        buckets = list(values[2 : 2 + bucket_count])
+        statuses = list(values[2 + bucket_count :])
         count += 1
         total += process_time
+        statuses[_status_index(status_code)] += 1
         for i, le in enumerate(_METRICS_LATENCY_BUCKETS_SECONDS):
             if process_time <= le:
                 buckets[i] += 1
                 break
         else:
             buckets[-1] += 1
-        _os.pwrite(_METRICS_FD, _METRICS_STRUCT.pack(count, total, *buckets), 0)
+        _os.pwrite(
+            _METRICS_FD,
+            _METRICS_STRUCT.pack(count, total, *buckets, *statuses),
+            0,
+        )
     finally:
         _fcntl.flock(_METRICS_FD, _fcntl.LOCK_UN)
 
 
 def _metrics_snapshot() -> dict:
     """Read one consistent snapshot; shared across all workers where possible."""
+    bucket_count = len(_METRICS_LATENCY_BUCKETS_SECONDS)
     if not _METRICS_SHARED:  # pragma: no cover - platform dependent
-        return {"count": _LOCAL_COUNT, "latency_sum": _LOCAL_SUM,
-                "buckets": list(_LOCAL_BUCKETS)}
+        return {
+            "count": _LOCAL_COUNT,
+            "latency_sum": _LOCAL_SUM,
+            "buckets": list(_LOCAL_BUCKETS),
+            "statuses": {
+                cls: n for cls, n in zip(_METRICS_STATUS_CLASSES, _LOCAL_STATUSES)
+            },
+        }
     _fcntl.flock(_METRICS_FD, _fcntl.LOCK_EX)
     try:
-        count, total, *buckets = _METRICS_STRUCT.unpack(
+        values = _METRICS_STRUCT.unpack(
             _os.pread(_METRICS_FD, _METRICS_STRUCT.size, 0)
         )
-        return {"count": int(count), "latency_sum": float(total),
-                "buckets": [int(v) for v in buckets]}
+        count, total = values[0], values[1]
+        buckets = [int(v) for v in values[2 : 2 + bucket_count]]
+        statuses = values[2 + bucket_count :]
+        return {
+            "count": int(count),
+            "latency_sum": float(total),
+            "buckets": buckets,
+            "statuses": {
+                cls: int(n) for cls, n in zip(_METRICS_STATUS_CLASSES, statuses)
+            },
+        }
     finally:
         _fcntl.flock(_METRICS_FD, _fcntl.LOCK_UN)
 
@@ -268,6 +323,7 @@ class CSRFMiddleware(BaseHTTPMiddleware):
             "/api/v1/auth/google/verify",
             "/api/v1/auth/facebook/verify",
             "/api/v1/admin/",
+            "/api/v1/ops/",
             "/api/v1/email/otp/",
             "/api/v1/email/webhook/",
             "/api/v1/email/unsubscribe",
@@ -652,7 +708,13 @@ app.add_middleware(
 )
 app.add_middleware(CSRFMiddleware)
 if settings.ALLOWED_HOSTS:
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.ALLOWED_HOSTS)
+    # "api" is the compose service DNS name used by internal callers
+    # (Prometheus scrape, Alertmanager webhook). It is not a public hostname:
+    # Caddy only routes the configured public sites, so allowing the header
+    # here does not expose a new surface.
+    app.add_middleware(
+        TrustedHostMiddleware, allowed_hosts=[*settings.ALLOWED_HOSTS, "api"]
+    )
 
 # ── Domain exception handlers ────────────────────────────────────────
 # EntitlementDenied -> 403 so callers see a clear "plan limit" error
@@ -717,6 +779,7 @@ app.include_router(billing_router)
 app.include_router(jobs_router)
 app.include_router(jobs_admin_router)
 app.include_router(team_router)
+app.include_router(ops_router)
 
 # Public media files. This must stream from the configured backend, not just
 # the local disk: with S3/GCS the raw object URL is private (Google gets a 403
@@ -795,6 +858,13 @@ async def metrics():
         "# TYPE sayvors_http_requests_total counter",
         f"sayvors_http_requests_total {snapshot['count']}",
         "",
+        "# HELP sayvors_http_responses_total Responses by status class.",
+        "# TYPE sayvors_http_responses_total counter",
+        *[
+            f'sayvors_http_responses_total{{class="{cls}"}} {n}'
+            for cls, n in snapshot["statuses"].items()
+        ],
+        "",
         "# HELP sayvors_http_request_duration_seconds HTTP request latency in seconds.",
         "# TYPE sayvors_http_request_duration_seconds histogram",
     ]
@@ -836,6 +906,31 @@ async def metrics():
         lines.append("# TYPE sayvors_job_oldest_age_seconds gauge")
         for lane, age in qm.get("oldest_age", {}).items():
             lines.append(f'sayvors_job_oldest_age_seconds{{lane="{lane}"}} {age}')
+        lines.append("")
+    except Exception:
+        pass
+
+    # Email outbox depth by status. Dead > 0 is the alertable signal, and the
+    # status index keeps this cheap even with a large table.
+    try:
+        from sqlalchemy import func as _sql_func
+        from sqlalchemy import select as _sql_select
+
+        from .database import async_session
+        from .modules.email.models import EmailOutbox
+
+        async with async_session() as _db:
+            _rows = (
+                await _db.execute(
+                    _sql_select(EmailOutbox.status, _sql_func.count()).group_by(
+                        EmailOutbox.status
+                    )
+                )
+            ).all()
+        lines.append("# HELP sayvors_email_outbox Email outbox rows by status.")
+        lines.append("# TYPE sayvors_email_outbox gauge")
+        for _status, _n in _rows:
+            lines.append(f'sayvors_email_outbox{{status="{_status}"}} {int(_n)}')
         lines.append("")
     except Exception:
         pass

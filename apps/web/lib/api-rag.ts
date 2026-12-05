@@ -4,9 +4,11 @@ import { API_BASE } from "./api-base";
 import { refreshSession } from "./auth-context";
 import { ensureCsrfToken, getCsrfToken, isCsrfFailure, prefetchCsrfToken } from "./csrf";
 import { notifyEntitlementDenied, ENTITLEMENT_DENIED_HEADER } from "./entitlements";
+import { notifyPermissionDenied } from "./permission-denied";
 
 const API = API_BASE;
 const ENTITLEMENT_HEADER = ENTITLEMENT_DENIED_HEADER;
+const MISSING_PERMISSION_RE = /^Missing permission:\s*([A-Za-z0-9_.-]+)/;
 
 /** Fire the global upgrade prompt when the API flags a plan-limit denial. */
 function checkEntitlement(res: Response, message: string): void {
@@ -16,6 +18,19 @@ function checkEntitlement(res: Response, message: string): void {
     feature: flag === "plan" ? null : flag,
     message,
   });
+}
+
+/** Turn a team-role 403 into a friendly error and a global explanation.
+ *
+ * Returns the message to throw, or null when this is not an RBAC denial.
+ * The backend wording ("Missing permission: benchmark.view") is useful to
+ * an admin but reads like a stack trace to everyone else.
+ */
+function checkPermission(message: string): string | null {
+  const match = MISSING_PERMISSION_RE.exec(message);
+  if (!match) return null;
+  notifyPermissionDenied({ permission: match[1] });
+  return "You don't have permission for this action. Ask a workspace admin to grant it.";
 }
 
 /**
@@ -180,7 +195,7 @@ export async function apiFetch(path: string, options: RequestInit = {}, timeoutM
         if (!retryRes.ok) {
           const message = await readError(retryRes);
           checkEntitlement(retryRes, message);
-          throw new Error(message);
+          throw new Error(checkPermission(message) ?? message);
         }
         if (retryRes.status === 204) return undefined;
         return retryRes.json();
@@ -196,7 +211,7 @@ export async function apiFetch(path: string, options: RequestInit = {}, timeoutM
     if (!res.ok) {
       const message = await readError(res);
       checkEntitlement(res, message);
-      throw new Error(message);
+      throw new Error(checkPermission(message) ?? message);
     }
     if (res.status === 204) return undefined;
     return res.json();
@@ -255,7 +270,7 @@ export async function apiFetchBlob(
     if (!res.ok) {
       const message = await readError(res);
       checkEntitlement(res, message);
-      throw new Error(message);
+      throw new Error(checkPermission(message) ?? message);
     }
     return await res.blob();
   } catch (e) {

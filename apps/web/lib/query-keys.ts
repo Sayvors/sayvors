@@ -34,8 +34,9 @@ export const queryKeys = {
     all: () => ["databank"] as const,
   },
   services: {
+    all: () => ["services"] as const,
     channels: () => ["services", "channels"] as const,
-    list: (scope: string) => ["services", "list", scope] as const,
+    list: (scope: string, groupKey = "") => ["services", "list", scope, groupKey] as const,
   },
   insights: {
     all: (days: number, channelId: string | null) => ["insights", days, channelId ?? "all"] as const,
@@ -77,9 +78,31 @@ export const queryKeys = {
       ["leads", "list", platform ?? "all", priorityFirst] as const,
   },
   billing: {
+    all: () => ["billing"] as const,
     plans: () => ["billing", "plans"] as const,
     entitlements: () => ["billing", "entitlements"] as const,
     budget: () => ["billing", "budget"] as const,
+    account: () => ["billing", "account"] as const,
+    profile: () => ["billing", "profile"] as const,
+    paymentMethods: () => ["billing", "payment-methods"] as const,
+  },
+  team: {
+    all: () => ["team"] as const,
+    members: () => ["team", "members"] as const,
+    roles: () => ["team", "roles"] as const,
+    context: () => ["team", "context"] as const,
+    channels: () => ["team", "channels"] as const,
+    permissions: () => ["team", "permissions"] as const,
+  },
+  settings: {
+    all: () => ["settings", "all"] as const,
+    metaConnections: () => ["settings", "meta-connections"] as const,
+    deletion: () => ["settings", "deletion"] as const,
+  },
+  memory: {
+    all: () => ["memory"] as const,
+    list: (status: string) => ["memory", "list", status] as const,
+    settings: () => ["memory", "settings"] as const,
   },
   posts: {
     publishJobs: (limit = 50) => ["posts", "publish-jobs", limit] as const,

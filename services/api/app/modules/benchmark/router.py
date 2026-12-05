@@ -23,7 +23,10 @@ router = APIRouter(prefix="/api/v1/benchmark", tags=["benchmark"])
 MAX_COMPARE_SUBJECTS = 6
 # AI summaries are stable over slowly-moving numbers; 10 min also rate-limits
 # the one paid LLM call per comparison set without an extra throttle layer.
-AI_SUMMARY_CACHE_TTL = 600
+# One AI summary per tenant + subject set per hour. The numbers behind it move
+# slowly (admin review window + syncs), so a short TTL mostly re-billed the
+# same summary every time a user re-opened Compare.
+AI_SUMMARY_CACHE_TTL = 3600
 # Search results are stable for a few minutes; cache misses make a slow first
 # attempt look like "no matches" on retry.
 SEARCH_CACHE_TTL_SECONDS = 300

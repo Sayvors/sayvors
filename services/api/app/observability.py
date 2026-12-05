@@ -169,7 +169,13 @@ def init_observability(service: str = DEFAULT_SERVICE) -> bool:
 
     dsn = settings.GLITCHTIP_DSN
     if not dsn:
-        logger.info("GLITCHTIP_DSN unset; error reporting disabled")
+        if settings.ENVIRONMENT not in {"development", "test"}:
+            logger.warning(
+                "GLITCHTIP_DSN unset in %s; error reporting disabled",
+                settings.ENVIRONMENT,
+            )
+        else:
+            logger.info("GLITCHTIP_DSN unset; error reporting disabled")
         return False
     if _configured:
         return True

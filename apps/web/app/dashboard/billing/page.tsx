@@ -1,22 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Breadcrumbs from "@/components/Breadcrumbs";
 import LogoLoader from "@/components/LogoLoader";
 import { getProfile } from "@/lib/api-profile";
+import { queryKeys } from "@/lib/query-keys";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import {
   addPaymentMethod,
-  chargeCard,
-  getBillingProfile,
   getBudget,
   listPaymentMethods,
   removePaymentMethod,
-  saveBillingProfile,
   setDefaultMethod,
   tokenizeCard,
-  type BillingProfile,
   type Budget,
   type PaymentMethod,
 } from "@/lib/api-billing";
@@ -28,6 +26,20 @@ function fieldInput(hasError: boolean): string {
   return hasError
     ? `${inputCls} border-coral/70 focus:border-coral`
     : inputCls;
+}
+
+function Field({ label, hint, required, error, children }: { label: string; hint?: string; required?: boolean; error?: string | null; children: React.ReactNode }) {
+  return (
+    <div>
+      <label className="mb-1 block text-[12px] font-medium text-ink/60 dark:text-fog/60">
+        {label}
+        {required && <span className="ml-0.5 font-bold text-coral">*</span>}
+        {hint && <span className="ml-1.5 font-normal text-ink/40 dark:text-fog/40">{hint}</span>}
+      </label>
+      {children}
+      {error && <p className="mt-1 text-[11px] font-medium text-coral">{error}</p>}
+    </div>
+  );
 }
 
 const PLAN_SLUG_KEYS: Record<string, "trial" | "free" | "starter" | "pro" | "growth" | "enterprise"> = {
@@ -65,20 +77,6 @@ function fmtMoney(n: number, locale: string): string {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(n)}`;
-}
-
-function Field({ label, hint, required, error, children }: { label: string; hint?: string; required?: boolean; error?: string | null; children: React.ReactNode }) {
-  return (
-    <div>
-      <label className="mb-1 block text-[12px] font-medium text-ink/60 dark:text-fog/60">
-        {label}
-        {required && <span className="ml-0.5 font-bold text-coral">*</span>}
-        {hint && <span className="ml-1.5 font-normal text-ink/40 dark:text-fog/40">{hint}</span>}
-      </label>
-      {children}
-      {error && <p className="mt-1 text-[11px] font-medium text-coral">{error}</p>}
-    </div>
-  );
 }
 
 function Section({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
@@ -221,109 +219,36 @@ function CardPreview({ brand, digits, holder, expiry, cardFallback, yourName, ex
   );
 }
 
-const EMPTY_PROFILE: BillingProfile = {
-  id: "",
-  user_id: "",
-  full_name: null,
-  email: null,
-  phone: null,
-  address_line1: null,
-  address_line2: null,
-  city: null,
-  region: null,
-  postal_code: null,
-  country: null,
-  tax_id: null,
-};
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-const COUNTRIES: { code: string; name: string }[] = [
-  { code: "SA", name: "Saudi Arabia" },
-  { code: "AE", name: "United Arab Emirates" },
-  { code: "US", name: "United States" },
-  { code: "GB", name: "United Kingdom" },
-  { code: "CA", name: "Canada" },
-  { code: "AU", name: "Australia" },
-  { code: "DE", name: "Germany" },
-  { code: "FR", name: "France" },
-  { code: "EG", name: "Egypt" },
-  { code: "JO", name: "Jordan" },
-  { code: "KW", name: "Kuwait" },
-  { code: "QA", name: "Qatar" },
-  { code: "BH", name: "Bahrain" },
-  { code: "OM", name: "Oman" },
-  { code: "IQ", name: "Iraq" },
-  { code: "LB", name: "Lebanon" },
-  { code: "TR", name: "Turkey" },
-  { code: "IN", name: "India" },
-  { code: "PK", name: "Pakistan" },
-  { code: "BD", name: "Bangladesh" },
-  { code: "MY", name: "Malaysia" },
-  { code: "SG", name: "Singapore" },
-  { code: "ID", name: "Indonesia" },
-  { code: "PH", name: "Philippines" },
-  { code: "TH", name: "Thailand" },
-  { code: "JP", name: "Japan" },
-  { code: "KR", name: "South Korea" },
-  { code: "CN", name: "China" },
-  { code: "IT", name: "Italy" },
-  { code: "ES", name: "Spain" },
-  { code: "NL", name: "Netherlands" },
-  { code: "SE", name: "Sweden" },
-  { code: "NO", name: "Norway" },
-  { code: "DK", name: "Denmark" },
-  { code: "FI", name: "Finland" },
-  { code: "BE", name: "Belgium" },
-  { code: "CH", name: "Switzerland" },
-  { code: "AT", name: "Austria" },
-  { code: "IE", name: "Ireland" },
-  { code: "PT", name: "Portugal" },
-  { code: "GR", name: "Greece" },
-  { code: "PL", name: "Poland" },
-  { code: "CZ", name: "Czech Republic" },
-  { code: "RO", name: "Romania" },
-  { code: "RU", name: "Russia" },
-  { code: "UA", name: "Ukraine" },
-  { code: "IL", name: "Israel" },
-  { code: "MA", name: "Morocco" },
-  { code: "DZ", name: "Algeria" },
-  { code: "TN", name: "Tunisia" },
-  { code: "LY", name: "Libya" },
-  { code: "SD", name: "Sudan" },
-  { code: "YE", name: "Yemen" },
-  { code: "SY", name: "Syria" },
-  { code: "ZA", name: "South Africa" },
-  { code: "NG", name: "Nigeria" },
-  { code: "KE", name: "Kenya" },
-  { code: "GH", name: "Ghana" },
-  { code: "BR", name: "Brazil" },
-  { code: "MX", name: "Mexico" },
-  { code: "AR", name: "Argentina" },
-  { code: "CL", name: "Chile" },
-  { code: "CO", name: "Colombia" },
-  { code: "NZ", name: "New Zealand" },
-  { code: "OTHER", name: "Other" },
-];
-
 export default function BillingPage() {
   const { t, locale } = useI18n();
   const b = t.dashboard.billing;
   // Payments/top-ups are hidden until the payment flow is ready. Keep the code; flip this on when supported.
   const PAYMENTS_ENABLED = false;
-  const countryNames = useMemo(() => {
-    if (locale !== "ar") return null;
-    try {
-      return new Intl.DisplayNames(["ar"], { type: "region" });
-    } catch {
-      return null;
-    }
-  }, [locale]);
-  const [plan, setPlan] = useState("free");
-  const [budget, setBudget] = useState<Budget | null>(null);
-  const [profile, setProfile] = useState<BillingProfile>(EMPTY_PROFILE);
-  const [methods, setMethods] = useState<PaymentMethod[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  // Server state: one cache entry per resource. Local state below holds only
+  // the card form draft and per-action busy flags.
+  const accountQuery = useQuery({
+    queryKey: queryKeys.billing.account(),
+    queryFn: () => getProfile().catch(() => null),
+  });
+  const paymentMethodsQuery = useQuery({
+    queryKey: queryKeys.billing.paymentMethods(),
+    queryFn: listPaymentMethods,
+  });
+  const budgetQuery = useQuery({
+    queryKey: queryKeys.billing.budget(),
+    queryFn: () => getBudget().catch(() => null as Budget | null),
+  });
+
+  const budget = budgetQuery.data ?? null;
+  const plan = budget?.plan ?? accountQuery.data?.plan ?? "free";
+  const methods = useMemo(
+    () => (Array.isArray(paymentMethodsQuery.data) ? paymentMethodsQuery.data : []),
+    [paymentMethodsQuery.data],
+  );
+  const loading =
+    accountQuery.isPending || paymentMethodsQuery.isPending || budgetQuery.isPending;
+
   const [busy, setBusy] = useState<string | null>(null);
   const [banner, setBanner] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
@@ -335,10 +260,6 @@ export default function BillingPage() {
   const [makeDefault, setMakeDefault] = useState(false);
   const [cardTouched, setCardTouched] = useState(false);
   const [showAddCard, setShowAddCard] = useState(false);
-
-  // Billing details (trimmed to the essentials)
-  const [detailsTouched, setDetailsTouched] = useState(false);
-  const [authEmail, setAuthEmail] = useState("");
 
   const digits = cardNumber.replace(/[^0-9]/g, "");
   const detected = detectBrand(digits);
@@ -357,85 +278,92 @@ export default function BillingPage() {
   const holderError: string | null =
     holder === "" ? null : holder.trim().length < 2 ? b.holderRequired : null;
 
-  const nameError: string | null =
-    (profile.full_name ?? "").trim() === "" ? b.nameRequired : null;
-  const emailError: string | null =
-    authEmail.trim() === ""
-      ? b.emailMissing
-      : !EMAIL_RE.test(authEmail.trim())
-        ? b.emailInvalid
-        : null;
-  const countryVal = (profile.country ?? "").trim().toUpperCase();
-  const countryError: string | null =
-    countryVal === "" ? b.countryRequired : null;
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const [prof, profBilling, meths, wallet] = await Promise.all([
-          getProfile().catch(() => null),
-          getBillingProfile().catch(() => null),
-          listPaymentMethods().catch(() => []),
-          getBudget().catch(() => null),
-        ]);
-        if (cancelled) return;
-        if (wallet) {
-          setBudget(wallet);
-          setPlan(wallet.plan);
-        } else if (prof?.plan) setPlan(prof.plan);
-        const signedInEmail = prof?.email ?? "";
-        setAuthEmail(signedInEmail);
-        if (profBilling) {
-          setProfile({ ...profBilling, email: signedInEmail || profBilling.email });
-        } else {
-          setProfile({ ...EMPTY_PROFILE, email: signedInEmail });
-        }
-        setMethods(Array.isArray(meths) ? meths : []);
-      } catch {
-        /* empty states render */
-      }
-      if (!cancelled) setLoading(false);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const set = (patch: Partial<BillingProfile>) =>
-    setProfile((p) => ({ ...p, ...patch }));
-
-  async function saveDetails() {
-    setDetailsTouched(true);
-    if (nameError || emailError || countryError) {
-      setBanner({ kind: "err", text: b.fieldsFirst });
-      return;
-    }
-    setBusy("profile");
-    setBanner(null);
-    try {
-      // Unmanaged fields (phone, address…) ride along untouched so nothing is wiped.
-      const updated = await saveBillingProfile({
-        full_name: (profile.full_name ?? "").trim() || null,
-        email: authEmail.trim() || null,
-        phone: profile.phone || null,
-        address_line1: profile.address_line1 || null,
-        address_line2: profile.address_line2 || null,
-        city: (profile.city ?? "").trim() || null,
-        region: profile.region || null,
-        postal_code: profile.postal_code || null,
-        country: countryVal || null,
-        tax_id: (profile.tax_id ?? "").trim() || null,
+  const addCardMutation = useMutation({
+    mutationFn: async (input: {
+      brand: string;
+      last4: string;
+      month: number;
+      year: number;
+      holder: string | undefined;
+      makeDefault: boolean;
+    }) => {
+      // 1) Tokenize through the gateway API (stub until real keys land).
+      const tok = await tokenizeCard({
+        brand: input.brand,
+        last4: input.last4,
+        exp_month: input.month,
+        exp_year: input.year,
+        holder_name: input.holder,
       });
-      setProfile(updated);
-      setDetailsTouched(false);
-      setBanner({ kind: "ok", text: b.saved });
-    } catch (e) {
-      setBanner({ kind: "err", text: e instanceof Error ? e.message.slice(0, 200) : b.saveFailed });
-    } finally {
-      setBusy(null);
-    }
-  }
+      // 2) Save the card-on-file record with the gateway token.
+      return addPaymentMethod({
+        brand: input.brand,
+        last4: input.last4,
+        exp_month: input.month,
+        exp_year: input.year,
+        holder_name: input.holder,
+        is_default: input.makeDefault || methods.length === 0,
+        provider: tok.provider,
+        provider_token: tok.token,
+      });
+    },
+    onSuccess: (created) => {
+      queryClient.setQueryData<PaymentMethod[]>(
+        queryKeys.billing.paymentMethods(),
+        (prev = []) => {
+          const next = [created, ...prev.filter((m) => m.id !== created.id)];
+          return created.is_default
+            ? next.map((m) => (m.id === created.id ? m : { ...m, is_default: false }))
+            : next;
+        },
+      );
+      setCardNumber("");
+      setExpiry("");
+      setHolder("");
+      setMakeDefault(false);
+      setCardTouched(false);
+      setShowAddCard(false);
+      setBanner({ kind: "ok", text: b.cardSaved });
+    },
+    onError: (e) => {
+      setBanner({
+        kind: "err",
+        text: e instanceof Error ? e.message.slice(0, 200) : b.cardFailed,
+      });
+    },
+    onSettled: () => setBusy(null),
+  });
+
+  const setDefaultMutation = useMutation({
+    mutationFn: setDefaultMethod,
+    onSuccess: (updated) => {
+      queryClient.setQueryData<PaymentMethod[]>(
+        queryKeys.billing.paymentMethods(),
+        (prev = []) =>
+          prev.map((m) =>
+            m.id === updated.id ? updated : { ...m, is_default: false },
+          ),
+      );
+    },
+    onSettled: () => setBusy(null),
+  });
+
+  const removeMethodMutation = useMutation({
+    mutationFn: removePaymentMethod,
+    onSuccess: (_data, id) => {
+      queryClient.setQueryData<PaymentMethod[]>(
+        queryKeys.billing.paymentMethods(),
+        (prev = []) => {
+          const remaining = prev.filter((m) => m.id !== id);
+          const wasDefault = prev.find((m) => m.id === id)?.is_default;
+          return wasDefault && remaining.length > 0
+            ? remaining.map((m, i) => (i === 0 ? { ...m, is_default: true } : m))
+            : remaining;
+        },
+      );
+    },
+    onSettled: () => setBusy(null),
+  });
 
   async function handleAddCard() {
     setCardTouched(true);
@@ -458,75 +386,25 @@ export default function BillingPage() {
     const last4 = digits.slice(-4);
     setBusy("add");
     setBanner(null);
-    try {
-      // 1) Tokenize through the gateway API (stub until real keys land).
-      const tok = await tokenizeCard({
-        brand,
-        last4,
-        exp_month: month,
-        exp_year: year,
-        holder_name: holder.trim() || undefined,
-      });
-      // 2) Save the card-on-file record with the gateway token.
-      const created = await addPaymentMethod({
-        brand,
-        last4,
-        exp_month: month,
-        exp_year: year,
-        holder_name: holder.trim() || undefined,
-        is_default: makeDefault || methods.length === 0,
-        provider: tok.provider,
-        provider_token: tok.token,
-      });
-      setMethods((prev) => {
-        const next = [created, ...prev.filter((m) => m.id !== created.id)];
-        return created.is_default
-          ? next.map((m) => (m.id === created.id ? m : { ...m, is_default: false }))
-          : next;
-      });
-      setCardNumber("");
-      setExpiry("");
-      setHolder("");
-      setMakeDefault(false);
-      setCardTouched(false);
-      setShowAddCard(false);
-      setBanner({ kind: "ok", text: b.cardSaved });
-    } catch (e) {
-      setBanner({ kind: "err", text: e instanceof Error ? e.message.slice(0, 200) : b.cardFailed });
-    } finally {
-      setBusy(null);
-    }
+    addCardMutation.mutate({
+      brand,
+      last4,
+      month,
+      year,
+      holder: holder.trim() || undefined,
+      makeDefault,
+    });
   }
 
-  async function handleSetDefault(id: string) {
+  function handleSetDefault(id: string) {
     setBusy(`default-${id}`);
-    try {
-      const updated = await setDefaultMethod(id);
-      setMethods((prev) => prev.map((m) => (m.id === id ? updated : { ...m, is_default: false })));
-    } catch {
-      /* badge corrects on reload */
-    } finally {
-      setBusy(null);
-    }
+    setDefaultMutation.mutate(id);
   }
 
-  async function handleRemove(id: string) {
+  function handleRemove(id: string) {
     setBusy(`remove-${id}`);
     setConfirmDelete(null);
-    try {
-      await removePaymentMethod(id);
-      const remaining = methods.filter((m) => m.id !== id);
-      const wasDefault = methods.find((m) => m.id === id)?.is_default;
-      setMethods(
-        wasDefault && remaining.length > 0
-          ? remaining.map((m, i) => (i === 0 ? { ...m, is_default: true } : m))
-          : remaining
-      );
-    } catch {
-      /* list corrects on reload */
-    } finally {
-      setBusy(null);
-    }
+    removeMethodMutation.mutate(id);
   }
 
   const lowBalance = budget !== null && budget.balance_cents < 200;
@@ -639,46 +517,6 @@ export default function BillingPage() {
               </div>
             </div>
           </div>
-
-          <Section title={b.detailsTitle} subtitle={b.detailsSubtitle}>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label={b.fullName} required error={detailsTouched ? nameError : null}>
-                <input value={profile.full_name ?? ""} onChange={(e) => set({ full_name: e.target.value })} disabled={busy !== null} placeholder="Sara Ahmed" className={fieldInput(detailsTouched && !!nameError)} />
-              </Field>
-              <Field label={b.billingEmail} required hint={b.signinHint} error={detailsTouched ? emailError : null}>
-                <input value={authEmail} disabled placeholder="you@example.com" inputMode="email" readOnly className={`${inputCls} cursor-not-allowed opacity-70`} />
-              </Field>
-              <Field label={b.country} required error={detailsTouched ? countryError : null}>
-                <select
-                  value={countryVal}
-                  onChange={(e) => set({ country: e.target.value })}
-                  disabled={busy !== null}
-                  className={fieldInput(detailsTouched && !!countryError)}
-                >
-                  <option value="">{b.selectCountry}</option>
-                  {COUNTRIES.map((c) => (
-                    <option key={c.code} value={c.code}>{c.code === "OTHER" ? b.other : (countryNames?.of(c.code) ?? c.name)}</option>
-                  ))}
-                </select>
-              </Field>
-              <Field label={b.city}>
-                <input value={profile.city ?? ""} onChange={(e) => set({ city: e.target.value })} disabled={busy !== null} placeholder="Riyadh" className={inputCls} />
-              </Field>
-              <div className="sm:col-span-2">
-                <Field label={b.taxId} hint={b.taxHint}>
-                  <input value={profile.tax_id ?? ""} onChange={(e) => set({ tax_id: e.target.value })} disabled={busy !== null} placeholder="e.g. 300123456700003" className={inputCls} />
-                </Field>
-              </div>
-            </div>
-            <p className="text-[11px] text-ink/40 dark:text-fog/40"><span className="font-bold text-coral">*</span> {b.required}</p>
-            <button
-              onClick={() => void saveDetails()}
-              disabled={busy !== null}
-              className="rounded-[8px] bg-deep-violet px-4 py-2 text-[12px] font-bold text-white transition hover:bg-deep-violet/90 disabled:opacity-40"
-            >
-              {busy === "profile" ? b.saving : b.saveDetails}
-            </button>
-          </Section>
 
           {PAYMENTS_ENABLED && (
           <Section title={b.methodsTitle} subtitle={b.methodsSubtitle}>
