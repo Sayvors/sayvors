@@ -226,6 +226,22 @@ class SubscriptionStatusIn(BaseModel):
     cancel_at_period_end: bool | None = None
 
 
+class SubscriptionDetailOut(BaseModel):
+    """Everything the subscription page renders, in one read."""
+
+    tenant_id: str
+    email: str | None = None
+    plan_slug: str | None = None
+    plan_name: str | None = None
+    plan_price_cents: int = 0
+    plan_included_credit_cents: int = 0
+    features: dict[str, bool] = Field(default_factory=dict)
+    subscription: SubscriptionOut | None = None
+    terms: list[SubscriptionTermOut] = Field(default_factory=list)
+    active_term: SubscriptionTermOut | None = None
+    grace_days: int = 3
+
+
 class TenantFeaturesIn(BaseModel):
     """Per-tenant feature overrides. True forces on, False forces off,
     null removes the key (inherit the plan again). Unknown keys are dropped."""

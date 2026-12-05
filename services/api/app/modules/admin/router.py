@@ -2612,6 +2612,7 @@ from ..billing.schemas import (
     PlanCreate,
     PlanOut,
     PlanUpdate,
+    SubscriptionDetailOut,
     SubscriptionStatusIn,
     SubscriptionTermIn,
     SubscriptionTermOut,
@@ -3448,6 +3449,67 @@ async def admin_subscription_terms(
         )
     ).scalars().all()
     return [_term_out(row) for row in rows]
+
+
+@router.get(
+    "/tenants/{tenant_id}/subscription-detail",
+    response_model=SubscriptionDetailOut,
+)
+async def admin_subscription_detail(
+    tenant_id: str,
+    _admin: dict = Depends(require_admin),
+    _rate_limit: None = Depends(admin_rate_limit),
+    db: AsyncSession = Depends(get_db),
+):
+    """Everything the subscription page needs in one read-only call."""
+    from ..billing.entitlements import get_entitlements
+    from ..billing.models import TenantSubscriptionTerm
+    from ..users.models import User
+
+    user = await db.get(User, tenant_id)
+    if user is None:
+        raise HTTPException(status_code=404, detail="Tenant not found.")
+
+    ent = await get_entitlements(tenant_id, db)
+    sub = (
+        await db.execute(
+            _select(TenantSubscription).where(TenantSubscription.tenant_id == tenant_id)
+        )
+    ).scalar_one_or_none()
+    rows = (
+        await db.execute(
+            _select(TenantSubscriptionTerm)
+            .where(TenantSubscriptionTerm.tenant_id == tenant_id)
+            .order_by(TenantSubscriptionTerm.period_start.desc())
+        )
+    ).scalars().all()
+
+    active_term = None
+    if sub is not None and sub.period_end is not None:
+        for row in rows:
+            if row.period_start <= sub.period_end:
+                active_term = row
+                break
+
+    return SubscriptionDetailOut(
+        tenant_id=tenant_id,
+        email=user.email,
+        plan_slug=ent.plan_slug,
+        plan_name=ent.plan_name,
+        plan_price_cents=0,
+        plan_included_credit_cents=ent.included_credit_cents,
+        features=ent.features,
+        subscription=(
+            _subscription_out(sub, await db.get(Plan, sub.plan_id), email=user.email)
+            if sub is not None
+            else None
+        ),
+        terms=[_term_out(row) for row in rows],
+        active_term=(_term_out(active_term) if active_term is not None else None),
+        grace_days=(
+            int((await admin_service.get_platform_config(db)).subscription_grace_days)
+        ),
+    )
 
 
 @router.post("/tenants/{tenant_id}/subscription-status", response_model=SubscriptionOut)

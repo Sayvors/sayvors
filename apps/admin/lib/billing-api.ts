@@ -225,6 +225,26 @@ export interface SubscriptionTerm {
   created_at: string;
 }
 
+export interface SubscriptionDetail {
+  tenant_id: string;
+  email: string | null;
+  plan_slug: string | null;
+  plan_name: string | null;
+  plan_price_cents: number;
+  plan_included_credit_cents: number;
+  features: Record<string, boolean>;
+  subscription: (TenantSubscriptionRow & TenantSubscriptionState) | null;
+  terms: SubscriptionTerm[];
+  active_term: SubscriptionTerm | null;
+  grace_days: number;
+}
+
+export async function fetchSubscriptionDetail(tenantId: string): Promise<SubscriptionDetail> {
+  return adminFetch<SubscriptionDetail>(
+    `/api/v1/admin/tenants/${encodeURIComponent(tenantId)}/subscription-detail`,
+  );
+}
+
 export async function fetchSubscriptionTerms(tenantId: string): Promise<SubscriptionTerm[]> {
   return adminFetch<SubscriptionTerm[]>(
     `/api/v1/admin/tenants/${encodeURIComponent(tenantId)}/subscription-terms`,

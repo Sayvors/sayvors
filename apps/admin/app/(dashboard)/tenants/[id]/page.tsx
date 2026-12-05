@@ -1025,30 +1025,27 @@ export default function AdminTenantDetailPage({ params }: { params: Promise<{ id
                   <p className="mt-1 text-[11px] text-ink/45">{c.note}</p>
                 </div>
               ))}
-              {/* Plan card — opens the per-tenant feature override modal. */}
-              <button
-                type="button"
-                onClick={() => { if (ent) openPlan(); else loadEntitlements(); }}
-                disabled={entLoading}
-                aria-haspopup={ent ? "dialog" : undefined}
-                aria-label={ent ? "Manage plan features for this tenant" : "Retry loading plan features"}
-                className={`group rounded-[2px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3.5 py-3 text-left transition hover:border-deep-violet disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS_RING}`}
+              {/* Plan card — links to the dedicated subscription page. */}
+              <Link
+                href={`/tenants/${encodeURIComponent(id)}/subscription`}
+                aria-label="Manage subscription for this tenant"
+                className={`group rounded-[2px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3.5 py-3 text-left transition hover:border-deep-violet ${FOCUS_RING}`}
               >
                 <span className="block text-[10px] font-bold uppercase tracking-[0.12em] text-ink/40">Plan</span>
-                <span className={`mt-1 block text-[18px] font-bold leading-none tabular-nums text-ink ${entError ? "!text-[12px] font-semibold text-amber-700" : ""}`}>
+                <span className="mt-1 block text-[18px] font-bold leading-none tabular-nums text-ink">
                   {entLoading ? "…" : ent ? ent.plan_name : "Unavailable"}
                 </span>
-                <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-ink/45">
-                  {ent && overrideCount > 0 ? (
-                    <span className="rounded-full bg-deep-violet/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-deep-violet">
-                      {overrideCount} override{overrideCount === 1 ? "" : "s"}
-                    </span>
-                  ) : null}
-                  <span className="transition group-hover:text-deep-violet">
-                    {entError ? "Retry" : "Manage features →"}
-                  </span>
+                <span className="mt-1 block text-[11px] text-ink/45">
+                  {ent?.subscription?.period_end
+                    ? `term ends ${fmtDate(ent.subscription.period_end)}`
+                    : entError
+                      ? "Retry"
+                      : "no paid term"}
                 </span>
-              </button>
+                <span className="mt-1.5 inline-flex items-center gap-1 text-[10.5px] font-semibold text-deep-violet opacity-0 transition group-hover:opacity-100">
+                  Manage subscription <span aria-hidden>→</span>
+                </span>
+              </Link>
             </div>
 
             {/* manual credit top-up */}
