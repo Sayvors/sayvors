@@ -395,7 +395,11 @@ async def send_password_reset_success_email(
             f"If this wasn't you, secure your account: {forgot_url}"
         ),
         kind="security",
-        idempotency_key=f"pwd-changed:{email}:{when_str}",
+        # The timestamp is second-granular; the body hash keeps two events in
+        # one second (different IP/device) from colliding on the provider key.
+        idempotency_key=(
+            f"pwd-changed:{email}:{when_str}:{hashlib.sha1(body.encode()).hexdigest()[:16]}"
+        ),
     )
 
 
@@ -425,7 +429,12 @@ async def send_account_exists_email(email: str, name: str) -> str:
             f"Sign in: {login_url}"
         ),
         kind="account_exists",
-        idempotency_key=f"exists:{email}:{datetime.now(timezone.utc):%Y-%m-%d}",
+        # Same content-addressing rule as welcome: never reuse a provider
+        # idempotency key for a different body.
+        idempotency_key=(
+            f"exists:{email}:{datetime.now(timezone.utc):%Y-%m-%d}:"
+            f"{hashlib.sha1(body.encode()).hexdigest()[:16]}"
+        ),
     )
 
 
@@ -453,7 +462,10 @@ async def send_welcome_email(email: str, name: str) -> str:
             f"Need help? {SUPPORT_EMAIL}"
         ),
         kind="welcome",
-        idempotency_key=f"welcome:{email}",
+        # Content-addressed: a resend with identical content dedupes, while a
+        # changed template/URL gets a new key instead of a Resend 409
+        # "idempotency key reused with a different body".
+        idempotency_key=f"welcome:{email}:{hashlib.sha1(html.encode()).hexdigest()[:20]}",
     )
 
 
