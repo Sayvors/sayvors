@@ -3,7 +3,13 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { fetchEmailStats, type EmailStats } from "@/lib/admin-api";
+import {
+  fetchDeadEmails,
+  fetchEmailStats,
+  requeueEmails,
+  type DeadEmail,
+  type EmailStats,
+} from "@/lib/admin-api";
 
 const FOCUS =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-deep-violet";
@@ -45,6 +51,9 @@ export default function EmailHealthPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  const [deadEmails, setDeadEmails] = useState<DeadEmail[]>([]);
+  const [deadBusy, setDeadBusy] = useState<string | null>(null);
+  const [deadError, setDeadError] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const refresh = useCallback(
@@ -64,6 +73,33 @@ export default function EmailHealthPage() {
     },
     [days],
   );
+
+  const loadDead = useCallback(async () => {
+    try {
+      setDeadEmails(await fetchDeadEmails(50));
+      setDeadError(null);
+    } catch (e) {
+      setDeadError(e instanceof Error ? e.message : "Could not load dead letters.");
+    }
+  }, []);
+
+  useEffect(() => {
+    const first = window.setTimeout(() => void loadDead(), 0);
+    return () => window.clearTimeout(first);
+  }, [loadDead]);
+
+  const retryEmails = async (ids?: string[]) => {
+    setDeadBusy(ids ? ids[0] : "all");
+    try {
+      await requeueEmails(ids);
+      setDeadError(null);
+      await Promise.all([loadDead(), refresh()]);
+    } catch (e) {
+      setDeadError(e instanceof Error ? e.message : "Could not retry emails.");
+    } finally {
+      setDeadBusy(null);
+    }
+  };
 
   useEffect(() => {
     // Defer the first fetch so the effect body does not synchronously set
@@ -257,6 +293,67 @@ export default function EmailHealthPage() {
           </div>
         </section>
       </div>
+
+      <section className="panel p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-[14px] font-bold text-ink">Dead letters</h2>
+            <p className="mt-0.5 text-[10.5px] text-ink/40">
+              Permanent failures keep their provider reason. Fix the cause first;
+              a retry starts with a fresh attempt budget.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void retryEmails()}
+            disabled={deadBusy !== null || deadEmails.length === 0}
+            className={`h-9 rounded-[2px] bg-deep-violet px-3 text-[12px] font-bold text-white disabled:opacity-40 ${FOCUS}`}
+          >
+            {deadBusy === "all" ? "Retrying..." : "Retry all"}
+          </button>
+        </div>
+
+        {deadError && (
+          <p role="alert" className="mt-3 rounded-[2px] border border-red-200 bg-red-50 px-3 py-2 text-[11.5px] text-red-800">
+            {deadError}
+          </p>
+        )}
+
+        {deadEmails.length === 0 ? (
+          <p className="mt-3 text-[12px] text-ink/45">No dead letters.</p>
+        ) : (
+          <ul className="mt-3 space-y-2">
+            {deadEmails.map((mail) => (
+              <li
+                key={mail.id}
+                className="flex flex-wrap items-start justify-between gap-2 rounded-[2px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-2"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[12px] font-semibold text-ink">
+                    {mail.subject || "(no subject)"}
+                  </p>
+                  <p className="truncate text-[11px] text-ink/45">
+                    {mail.to} · {mail.kind} · {mail.attempts} attempt{mail.attempts === 1 ? "" : "s"}
+                  </p>
+                  {mail.error && (
+                    <p className="mt-0.5 truncate text-[10.5px] text-red-700" title={mail.error}>
+                      {mail.error}
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void retryEmails([mail.id])}
+                  disabled={deadBusy !== null}
+                  className={`h-8 shrink-0 rounded-[2px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 text-[11.5px] font-semibold text-ink disabled:opacity-40 ${FOCUS}`}
+                >
+                  {deadBusy === mail.id ? "Retrying..." : "Retry"}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <div className="panel p-4 text-[11.5px] leading-relaxed text-ink/50">
         <p className="font-bold text-ink/70">What to check</p>

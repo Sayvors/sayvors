@@ -185,6 +185,32 @@ export async function fetchEmailStats(days: number): Promise<EmailStats> {
   );
 }
 
+export interface DeadEmail {
+  id: string;
+  to: string;
+  kind: string;
+  subject: string;
+  attempts: number;
+  error: string;
+  created_at: string | null;
+}
+
+export async function fetchDeadEmails(limit = 50): Promise<DeadEmail[]> {
+  const data = await adminFetch<{ emails: DeadEmail[] }>(
+    `/api/v1/admin/email/dead?limit=${limit}`,
+  );
+  return data.emails;
+}
+
+/** Requeue dead emails. Omit ids to retry the oldest batch. */
+export async function requeueEmails(ids?: string[]): Promise<number> {
+  const data = await adminFetch<{ requeued: number }>("/api/v1/admin/email/requeue", {
+    method: "POST",
+    body: JSON.stringify({ ids: ids ?? null }),
+  });
+  return data.requeued;
+}
+
 export interface EmailCampaign {
   id: string;
   name: string;

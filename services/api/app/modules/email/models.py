@@ -10,7 +10,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, Index, Integer, String, Text, text as sa_text
+from sqlalchemy import DateTime, Index, Integer, SmallInteger, String, Text, text as sa_text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -32,6 +32,14 @@ class EmailOutbox(Base):
         ),
         Index("ix_email_outbox_provider_id", "provider_id"),
         Index("ix_email_outbox_campaign", "campaign_id"),
+        # Claim order: auth/security mail jumps ahead of marketing. Partial on
+        # the only status the worker claims, so the index stays small.
+        Index(
+            "ix_email_outbox_priority_due",
+            "priority",
+            "next_attempt_at",
+            postgresql_where=sa_text("status = 'queued'"),
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
@@ -50,6 +58,11 @@ class EmailOutbox(Base):
     # queued | sending | sent | failed | dead | suppressed
     status: Mapped[str] = mapped_column(
         String(16), default="queued", server_default="queued", index=True
+    )
+    # Lower is claimed first. Transactional/auth mail (reset links, OTPs,
+    # security notices) must never wait behind a newsletter campaign.
+    priority: Mapped[int] = mapped_column(
+        SmallInteger, default=100, server_default="100"
     )
     attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     max_attempts: Mapped[int] = mapped_column(Integer, default=6, server_default="6")

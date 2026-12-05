@@ -36,6 +36,31 @@ REAP_INTERVAL_SECONDS = 60
 REAP_BATCH = 100
 UNSUBSCRIBE_PATH = "/api/v1/email/unsubscribe"
 
+# Claim priority: lower runs first. Recovery and security mail must not wait
+# behind a newsletter campaign's thousands of rows.
+PRIORITY_TRANSACTIONAL = 10
+PRIORITY_DEFAULT = 100
+PRIORITY_BULK = 200
+
+_TRANSACTIONAL_PRIORITY_KINDS = frozenset({
+    "auth.otp",
+    "password_reset",
+    "security",
+    "team_invite",
+    "welcome",
+    "billing",
+})
+
+
+def email_priority(kind: str, campaign_id: str | None = None) -> int:
+    """Priority for one outbox row. Campaign mail is always bulk, never
+    front-running a password reset even if its kind overlaps."""
+    if campaign_id:
+        return PRIORITY_BULK
+    if kind in _TRANSACTIONAL_PRIORITY_KINDS:
+        return PRIORITY_TRANSACTIONAL
+    return PRIORITY_DEFAULT
+
 
 def normalize_email(value: str | None) -> str | None:
     email = (value or "").strip().lower()
@@ -194,6 +219,7 @@ async def enqueue_email(
         idempotency_key=(idempotency_key[:160] if idempotency_key else None),
         campaign_id=campaign_id,
         max_attempts=max(1, min(int(max_attempts), 10)),
+        priority=email_priority(kind or "notification", campaign_id),
         next_attempt_at=_now(),
     )
     db.add(row)
@@ -299,17 +325,24 @@ async def _mark_failure(row_id: str, error: Exception) -> None:
         )
         if status == "dead":
             # Tell the admin console (bell) — best effort, never fail the worker.
+            # Auth-critical mail gets its own wording: a dead reset link or OTP
+            # means a real person cannot get back into their account.
+            auth_critical = row.kind in _TRANSACTIONAL_PRIORITY_KINDS
             try:
                 from ..admin.service import create_admin_notification
 
                 async with async_session() as n_db:
                     await create_admin_notification(
                         n_db,
-                        kind="error",
+                        kind="security" if auth_critical else "error",
                         severity="crit",
-                        title="Email permanently failed",
-                        body=f"A transactional email to {row.to_email[:120]} could not be delivered "
-                        f"({str(error)[:120]}). Check the outbox.",
+                        title=(
+                            f"{row.kind} email permanently failed"
+                            if auth_critical
+                            else "Email permanently failed"
+                        ),
+                        body=f"An email to {row.to_email[:120]} could not be delivered "
+                        f"({str(error)[:120]}). Check the outbox and retry it.",
                         href="/email",
                     )
             except Exception:  # noqa: BLE001
@@ -329,7 +362,8 @@ async def process_once(limit: int | None = None) -> int:
                     EmailOutbox.status == "queued",
                     EmailOutbox.next_attempt_at <= _now(),
                 )
-                .order_by(EmailOutbox.next_attempt_at)
+                # Priority first: a campaign backlog never delays a reset link.
+                .order_by(EmailOutbox.priority, EmailOutbox.next_attempt_at)
                 .limit(batch)
                 .with_for_update(skip_locked=True)
             )
@@ -491,6 +525,64 @@ async def apply_provider_event(
             detail=(detail or "")[:1000] or None,
         ))
     await db.commit()
+
+
+async def list_dead_emails(db: AsyncSession, *, limit: int = 50) -> list[dict]:
+    """Permanently failed rows for the admin retry tool, newest first."""
+    rows = (
+        await db.execute(
+            select(EmailOutbox)
+            .where(EmailOutbox.status == "dead")
+            .order_by(EmailOutbox.created_at.desc())
+            .limit(max(1, min(int(limit), 200)))
+        )
+    ).scalars().all()
+    return [
+        {
+            "id": row.id,
+            "to": row.to_email,
+            "kind": row.kind,
+            "subject": row.subject,
+            "attempts": row.attempts,
+            "error": (row.error or "")[:300],
+            "created_at": row.created_at.isoformat() if row.created_at else None,
+        }
+        for row in rows
+    ]
+
+
+async def requeue_emails(
+    db: AsyncSession, ids: list[str] | None = None, *, limit: int = 100
+) -> int:
+    """Return dead rows to the queue with a fresh retry budget.
+
+    Idempotent: only rows still ``dead`` change, so a double click cannot
+    resurrect an already-sent message. ``ids=None`` retries the oldest batch.
+    """
+    stmt = select(EmailOutbox).where(EmailOutbox.status == "dead")
+    if ids is not None:
+        if not ids:
+            return 0
+        stmt = stmt.where(EmailOutbox.id.in_(ids))
+    rows = (
+        await db.execute(
+            stmt.order_by(EmailOutbox.created_at)
+            .limit(max(1, min(int(limit), 200)))
+            .with_for_update(skip_locked=True)
+        )
+    ).scalars().all()
+    for row in rows:
+        row.status = "queued"
+        row.attempts = 0
+        row.next_attempt_at = _now()
+        row.claimed_at = None
+        row.error = None
+        db.add(EmailEvent(
+            outbox_id=row.id, email=row.to_email, type="queued",
+            detail="admin requeue",
+        ))
+    await db.commit()
+    return len(rows)
 
 
 async def email_stats(db: AsyncSession, days: int = 7) -> dict:
