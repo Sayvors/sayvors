@@ -276,6 +276,52 @@ class Plan(Base):
     )
 
 
+class TenantSubscriptionTerm(Base):
+    """Immutable history of one purchased (or granted) subscription term.
+
+    The live TenantSubscription row is a cache of the current term; this table
+    is what finance reconciles. ``monthly_amount_cents`` is the prepaid amount
+    divided across the covered months (the last month absorbs rounding), so
+    month-by-month revenue recognition needs no recomputation.
+    """
+
+    __tablename__ = "tenant_subscription_terms"
+    __table_args__ = (
+        Index("ix_tenant_subscription_terms_tenant_start", "tenant_id", "period_start"),
+        Index(
+            "uq_tenant_subscription_terms_idem",
+            "tenant_id",
+            "idempotency_key",
+            unique=True,
+            postgresql_where=text("idempotency_key IS NOT NULL"),
+            sqlite_where=text("idempotency_key IS NOT NULL"),
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    tenant_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    plan_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    # Snapshot: plans can be renamed/retired, old invoices must still read.
+    plan_slug: Mapped[str] = mapped_column(String(40))
+    plan_name: Mapped[str] = mapped_column(String(80))
+    months: Mapped[int] = mapped_column(Integer)
+    amount_cents: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    monthly_amount_cents: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    period_start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    period_end: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # wire | manual | gateway
+    payment_method: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    payment_reference: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    idempotency_key: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    created_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+
+
 class TenantFinanceMonth(Base):
     """Admin bookkeeping: one row per tenant per month.
 
@@ -337,6 +383,24 @@ class TenantSubscription(Base):
     status: Mapped[str] = mapped_column(String(16), default="active", server_default="active")
     period_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     period_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Length of the latest purchased term (1, 3, 7, 12 months …). Manual wire
+    # transfers set this; period_end is what access is enforced against.
+    interval_months: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Amount prepaid for the latest term, in cents. The immutable term history
+    # lives in tenant_subscription_terms; finance divides it across months.
+    paid_amount_cents: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    # Wire/manual terms never charge themselves. Gateway-backed terms can.
+    auto_renew: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    cancel_at_period_end: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    # wire | manual | gateway
+    payment_method: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    last_payment_reference: Mapped[str | None] = mapped_column(String(120), nullable=True)
     # admin_id or 'signup' / 'promo' / 'backfill'
     granted_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # Promo override expiry.

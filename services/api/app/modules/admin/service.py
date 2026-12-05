@@ -49,8 +49,9 @@ async def update_platform_config(
     *,
     banner_vision_model: str | None = None,
     banner_decision_model: str | None = None,
+    subscription_grace_days: int | None = None,
 ) -> "PlatformConfig":
-    """Save admin changes to platform-wide AI settings.
+    """Save admin changes to platform-wide settings.
 
     ``None`` means "leave untouched"; an empty string clears the setting.
     """
@@ -61,6 +62,8 @@ async def update_platform_config(
     if banner_decision_model is not None:
         model = (banner_decision_model or "").strip()
         row.banner_decision_model = model or None
+    if subscription_grace_days is not None:
+        row.subscription_grace_days = max(0, min(int(subscription_grace_days), 90))
     await db.commit()
     await db.refresh(row)
     return row

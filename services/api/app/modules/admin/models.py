@@ -52,6 +52,12 @@ class PlatformConfig(Base):
     # vision verdict, when present) and writes the final suitability call.
     # Any enabled model qualifies; NULL keeps the built-in weighted scoring.
     banner_decision_model: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Days after a paid term's period_end before plan access stops. Covers a
+    # late wire transfer without letting a lapsed tenant ride free. Admin-owned
+    # and DB-backed so changing it needs no deploy.
+    subscription_grace_days: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=3, server_default="3"
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),

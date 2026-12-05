@@ -165,6 +165,12 @@ class SubscriptionOut(BaseModel):
     status: str
     period_start: datetime | None = None
     period_end: datetime | None = None
+    interval_months: int | None = None
+    paid_amount_cents: int = 0
+    auto_renew: bool = False
+    cancel_at_period_end: bool = False
+    payment_method: str | None = None
+    last_payment_reference: str | None = None
     granted_by: str | None = None
     granted_until: datetime | None = None
     features_override: dict = Field(default_factory=dict)
@@ -178,6 +184,46 @@ class GrantPlanIn(BaseModel):
     granted_until: datetime | None = None
     note: str | None = Field(default=None, max_length=500)
     idempotency_key: str | None = Field(default=None, max_length=160)
+
+
+class SubscriptionTermIn(BaseModel):
+    """One wire-transfer purchase: plan, term length and the money received.
+
+    ``amount_cents`` is the total prepaid; the term history divides it across
+    the covered months for finance. Omit ``start_at`` to extend from the
+    current period_end (or start now when the term lapsed).
+    """
+
+    plan_slug: str = Field(..., min_length=1, max_length=40)
+    months: int = Field(..., ge=1, le=36)
+    amount_cents: int = Field(default=0, ge=0, le=100_000_000)
+    payment_method: str = Field(default="wire", max_length=20)
+    payment_reference: str | None = Field(default=None, max_length=120)
+    note: str | None = Field(default=None, max_length=500)
+    idempotency_key: str | None = Field(default=None, max_length=160)
+    start_at: datetime | None = None
+
+
+class SubscriptionTermOut(BaseModel):
+    id: str
+    tenant_id: str
+    plan_slug: str
+    plan_name: str
+    months: int
+    amount_cents: int
+    monthly_amount_cents: int
+    period_start: datetime
+    period_end: datetime
+    payment_method: str | None = None
+    payment_reference: str | None = None
+    note: str | None = None
+    created_by: str | None = None
+    created_at: datetime
+
+
+class SubscriptionStatusIn(BaseModel):
+    status: str = Field(..., pattern="^(active|canceled|expired)$")
+    cancel_at_period_end: bool | None = None
 
 
 class TenantFeaturesIn(BaseModel):
