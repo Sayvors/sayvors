@@ -573,7 +573,6 @@ function InviteForm({ roles, catalog, members, channels, membersCount, onInvited
   const [roleId, setRoleId] = useState("");
   const [channelLevels, setChannelLevels] = useState<Record<string, string>>({});
   const [showChannels, setShowChannels] = useState(false);
-  const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const { t, locale } = useI18n();
@@ -584,7 +583,18 @@ function InviteForm({ roles, catalog, members, channels, membersCount, onInvited
   const normalized = email.trim().toLowerCase();
   const emailValid = EMAIL_RE.test(normalized);
   const duplicate = normalized ? members.find((m) => m.email.toLowerCase() === normalized) : undefined;
-  const canSend = emailValid && !!roleId && !duplicate && !sending;
+  const inviteMutation = useMutation({
+    mutationFn: async () => {
+      const payload = Object.fromEntries(
+        Object.entries(channelLevels).filter(([, v]) => v === "view" || v === "edit"),
+      );
+      return apiFetch("/api/v1/team/invites", {
+        method: "POST",
+        body: JSON.stringify({ email: normalized, role_id: roleId, channel_levels: payload }),
+      });
+    },
+  });
+  const canSend = emailValid && !!roleId && !duplicate && !inviteMutation.isPending;
   const overrideCount = Object.values(channelLevels).filter((v) => v === "view" || v === "edit").length;
 
   const setAllChannels = (lvl: string) => {
@@ -594,22 +604,14 @@ function InviteForm({ roles, catalog, members, channels, membersCount, onInvited
   };
 
   const handleSubmit = async () => {
-    setSending(true); setError(""); setSuccess("");
+    setError(""); setSuccess("");
     try {
-      const payload = Object.fromEntries(
-        Object.entries(channelLevels).filter(([, v]) => v === "view" || v === "edit"),
-      );
-      const data = await apiFetch("/api/v1/team/invites", {
-        method: "POST",
-        body: JSON.stringify({ email: normalized, role_id: roleId, channel_levels: payload }),
-      });
+      const data = await inviteMutation.mutateAsync();
       setSuccess(fill(tm.inviteSent, { email: data.email || normalized }));
       setEmail(""); setRoleId(""); setChannelLevels({}); setShowChannels(false);
       onInvited();
     } catch (e) {
       setError(errText(e, tm.errFallback));
-    } finally {
-      setSending(false);
     }
   };
 
@@ -650,7 +652,7 @@ function InviteForm({ roles, catalog, members, channels, membersCount, onInvited
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:col-span-2 xl:col-span-1 xl:justify-end">
           <button type="button" onClick={handleSubmit} disabled={!canSend} className={BTN_PRIMARY}>
-            {sending ? tm.sending : tm.send}
+            {inviteMutation.isPending ? tm.sending : tm.send}
           </button>
         </div>
       </div>
@@ -724,7 +726,6 @@ function RoleBuilder({ editing, catalog, onDone }: { editing: TeamRoleOption | n
   const [selected, setSelected] = useState<string[]>(editing?.permissions ?? []);
   const [openAreas, setOpenAreas] = useState<Record<string, boolean>>({});
   const [query, setQuery] = useState("");
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
@@ -760,32 +761,39 @@ function RoleBuilder({ editing, catalog, onDone }: { editing: TeamRoleOption | n
     );
   };
 
-  const canSave = (isSystem || name.trim().length > 0) && selected.length > 0 && !busy;
-
-  const handleSave = async () => {
-    setBusy(true); setError(""); setSuccess("");
-    try {
+  const roleMutation = useMutation({
+    mutationFn: async () => {
       if (editing) {
-        const data = await apiFetch(`/api/v1/team/roles/${editing.id}`, {
+        return apiFetch(`/api/v1/team/roles/${editing.id}`, {
           method: "PATCH",
           body: JSON.stringify(
             isSystem ? { permissions: selected } : { name: name.trim(), permissions: selected },
           ),
         });
-        setSuccess(fill(tm.roleUpdated, { name: data.name }));
-      } else {
-        const data = await apiFetch("/api/v1/team/roles", {
-          method: "POST",
-          body: JSON.stringify({ name: name.trim(), permissions: selected }),
-        });
-        setSuccess(fill(tm.roleCreated, { name: data.name }));
       }
+      return apiFetch("/api/v1/team/roles", {
+        method: "POST",
+        body: JSON.stringify({ name: name.trim(), permissions: selected }),
+      });
+    },
+  });
+
+  const canSave =
+    (isSystem || name.trim().length > 0) && selected.length > 0 && !roleMutation.isPending;
+
+  const handleSave = async () => {
+    setError(""); setSuccess("");
+    try {
+      const data = await roleMutation.mutateAsync();
+      setSuccess(
+        editing
+          ? fill(tm.roleUpdated, { name: data.name })
+          : fill(tm.roleCreated, { name: data.name }),
+      );
       setName(""); setSelected([]);
       onDone();
     } catch (e) {
       setError(errText(e, tm.errFallback));
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -811,7 +819,7 @@ function RoleBuilder({ editing, catalog, onDone }: { editing: TeamRoleOption | n
             {selected.length === 1 ? tm.selOne : fill(tm.selN, { n: fmt(selected.length) })}
           </span>
           <button type="button" onClick={handleSave} disabled={!canSave} className={BTN_PRIMARY}>
-            {busy ? tm.saving : editing ? tm.saveChanges : selected.length ? fill(tm.createWith, { n: fmt(selected.length) }) : tm.createBtn}
+            {roleMutation.isPending ? tm.saving : editing ? tm.saveChanges : selected.length ? fill(tm.createWith, { n: fmt(selected.length) }) : tm.createBtn}
           </button>
           {editing && (
             <button type="button" onClick={onDone} className={BTN_GHOST}>{tm.cancelBtn}</button>
