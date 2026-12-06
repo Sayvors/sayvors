@@ -8,6 +8,7 @@ import { apiFetch } from "@/lib/api-rag";
 import { approveReply, editReply, fetchOverview, generateReply, regenerateReply, retryReply, type ReviewReplyDTO } from "@/lib/api-analytics";
 import { dedupeBusinesses } from "@/lib/channel-identity";
 import GlanceStrip from "@/components/dashboard/GlanceStrip";
+import QuickAccess from "@/components/dashboard/QuickAccess";
 import LatestReviewsCard from "@/components/dashboard/LatestReviewsCard";
 import NewFeatureBanner from "@/components/dashboard/NewFeatureBanner";
 import ReviewTicketsCard from "@/components/dashboard/ReviewTicketsCard";
@@ -1456,6 +1457,8 @@ export default function DashboardPage() {
       {/* <ReviewPipelineTester /> */}
 
       <GlanceStrip />
+
+      <QuickAccess />
 
       {/* Newest reviews last: the glance numbers are the summary, this is the
           detail you open when something needs a reply. */}

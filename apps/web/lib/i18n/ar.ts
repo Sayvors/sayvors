@@ -4823,6 +4823,15 @@ const ar: Dict = {
       today: "اليوم",
       daysOld: (n: number) => `${n} يوم`,
     },
+    quickAccess: {
+      title: "وصول سريع",
+      verification: "التوثيق",
+      team: "الفريق",
+      settings: "الإعدادات",
+      channels: "القنوات",
+      billing: "الفواتير",
+      locations: "المواقع",
+    },
     glance: {
       messages: "الرسائل",
       notConnected: "غير متصل",

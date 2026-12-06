@@ -4816,6 +4816,15 @@ const en = {
       today: "today",
       daysOld: (n: number) => `${n}d old`,
     },
+    quickAccess: {
+      title: "Quick access",
+      verification: "Verification",
+      team: "Team",
+      settings: "Settings",
+      channels: "Channels",
+      billing: "Billing",
+      locations: "Locations",
+    },
     glance: {
       messages: "Messages",
       notConnected: "Not connected",

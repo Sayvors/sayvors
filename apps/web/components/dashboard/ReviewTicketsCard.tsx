@@ -125,6 +125,11 @@ export default function ReviewTicketsCard() {
   const loading = isPending;
   const errorMessage = isError ? (error instanceof Error ? error.message : t.dashboard.reviewTickets.loading) : null;
 
+  // An empty queue is noise on the home dashboard: the attention strip already
+  // says "all clear". The card returns the moment a ticket exists, or when the
+  // queue failed (an owner should see that, not a silent gap).
+  if (!errorMessage && stats.total === 0) return null;
+
   return (
     <section
       aria-label="t.dashboard.reviewTickets.title"
@@ -191,13 +196,6 @@ export default function ReviewTicketsCard() {
         {!loading && errorMessage && (
           <p className="mt-3 text-[12px] font-medium text-coral">
             {t.dashboard.reviewTickets.unavailable + ": " + errorMessage}
-          </p>
-        )}
-
-        {!loading && !errorMessage && stats.total === 0 && (
-          <p className="mt-3 flex items-center gap-2.5 rounded-[8px] bg-ink/[0.02] px-4 py-3 text-[12px] text-ink/55 dark:bg-fog/[0.03] dark:text-fog/55">
-            <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
-            {t.dashboard.reviewTickets.noTickets}
           </p>
         )}
 
