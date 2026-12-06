@@ -766,6 +766,7 @@ const en = {
       verificationTipPhone: "Phone menus (IVR) can't receive the code.",
       verificationTipSearchConsoleTitle: "Connect your website in Search Console",
       verificationTipSearchConsole: "This often makes Google verify you instantly.",
+      verificationTipSearchConsoleLink: "Open Search Console",
       verificationTipVideoTitle: "If video is offered, record one clean take",
       verificationTipVideo: "30s or more: street sign → your signboard → inside the shop.",
       verificationTipDocsTitle: "Have your papers ready",

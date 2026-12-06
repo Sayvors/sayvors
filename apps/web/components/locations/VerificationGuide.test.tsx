@@ -17,6 +17,9 @@ describe("VerificationGuide", () => {
 
     expect(screen.getByText("Get verified faster")).toBeInTheDocument();
     expect(screen.getByText("Connect your website in Search Console")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Open Search Console/ }),
+    ).toHaveAttribute("href", "https://search.google.com/search-console");
     expect(screen.getByText("Don't edit while you wait")).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Open Google Business Profile" }),

@@ -768,6 +768,7 @@ const ar: Dict = {
       verificationTipPhone: "الرد الآلي (IVR) لا يستقبل رمز التحقق.",
       verificationTipSearchConsoleTitle: "اربط موقعك في Search Console",
       verificationTipSearchConsole: "غالبًا يجعل Google يوثّقك فورًا.",
+      verificationTipSearchConsoleLink: "افتح Search Console",
       verificationTipVideoTitle: "إن توفر الفيديو، سجّل مرة واحدة واضحة",
       verificationTipVideo: "٣٠ ثانية أو أكثر: لوحة الشارع ← لوحة متجرك ← من الداخل.",
       verificationTipDocsTitle: "جهّز أوراقك",

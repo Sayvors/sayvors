@@ -9,6 +9,8 @@ type GuideCopy = ReturnType<typeof useI18n>["t"]["analytics"]["locations"];
 interface Tip {
   title: keyof GuideCopy;
   body: keyof GuideCopy;
+  /* Optional action: the tip is only useful if the owner can go do it. */
+  link?: { href: string; label: keyof GuideCopy };
 }
 
 /* Google's own verification guidance, compressed to one line each.
@@ -18,7 +20,14 @@ interface Tip {
 const UNVERIFIED_TIPS: Tip[] = [
   { title: "verificationTipNameTitle", body: "verificationTipName" },
   { title: "verificationTipPhoneTitle", body: "verificationTipPhone" },
-  { title: "verificationTipSearchConsoleTitle", body: "verificationTipSearchConsole" },
+  {
+    title: "verificationTipSearchConsoleTitle",
+    body: "verificationTipSearchConsole",
+    link: {
+      href: "https://search.google.com/search-console",
+      label: "verificationTipSearchConsoleLink",
+    },
+  },
   { title: "verificationTipVideoTitle", body: "verificationTipVideo" },
   { title: "verificationTipDocsTitle", body: "verificationTipDocs" },
   { title: "verificationTipNoEditTitle", body: "verificationTipNoEdit" },
@@ -98,6 +107,16 @@ export default function VerificationGuide({ verified }: { verified: boolean }) {
                 <p className="text-[11.5px] leading-relaxed text-ink/55 dark:text-fog/55">
                   {copy[tip.body]}
                 </p>
+                {tip.link && (
+                  <a
+                    href={tip.link.href}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-0.5 inline-flex text-[11px] font-semibold text-deep-violet underline underline-offset-2 hover:text-deep-violet/80 dark:text-violet-soft"
+                  >
+                    {copy[tip.link.label]} ↗
+                  </a>
+                )}
               </div>
             </li>
           ))}
