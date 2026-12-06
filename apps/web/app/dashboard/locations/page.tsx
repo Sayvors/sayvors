@@ -19,6 +19,7 @@ import {
 import BulkEditSheet from "@/components/locations/BulkEditSheet";
 import CategoryPicker from "@/components/locations/CategoryPicker";
 import HQNetworkMap from "@/components/locations/HQNetworkMap";
+import VerificationGuide from "@/components/locations/VerificationGuide";
 import ServicesPanel from "@/app/dashboard/services/page";
 import { preferredLocationId } from "@/lib/location-selection";
 
@@ -1656,6 +1657,15 @@ const bulk: BulkScope | null = isBulk
         <p className="rounded-[8px] border border-ink/[0.06] bg-white/60 p-3 text-[12px] text-ink/50 dark:border-fog/[0.06] dark:bg-ink/60 dark:text-fog/50">
           {copy.multiLocationHint}
         </p>
+      )}
+
+      {/* Verification help: short tips, not an essay. Remount per branch so the
+          card opens fresh (expanded only while that branch is unverified). */}
+      {!isBulk && selectedLocation && (
+        <VerificationGuide
+          key={selectedLocation.id}
+          verified={selectedLocation.is_verified === true}
+        />
       )}
 
       {/* Bulk scope banner � unmissable: button labels and receipts repeat it */}
