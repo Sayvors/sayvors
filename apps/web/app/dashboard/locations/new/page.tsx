@@ -1195,7 +1195,7 @@ export default function NewLocationPage() {
                   the method Google offers decides how long it takes (phone or email is minutes;
                   video or postcard can take days). Customize meanwhile if you like.
                 </p>
-                <VerificationGuide verified={false} />
+                <VerificationGuide verified={false} actionHref={null} />
                 <Link
                   href="/dashboard/locations"
                   className="inline-flex text-[12px] font-semibold text-ink/50 underline underline-offset-2 hover:text-ink dark:text-fog/50 dark:hover:text-fog"

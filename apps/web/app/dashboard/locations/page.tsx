@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import * as Sentry from "@sentry/nextjs";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -1419,6 +1419,14 @@ const bulk: BulkScope | null = isBulk
     { key: "services", label: copy.tabServices },
   ];
 
+  // Visual grouping only: profile fields, then hours, then reach. The keys and
+  // handlers are untouched; this only decides the order the buttons appear in.
+  const tabGroups: string[][] = [
+    ["details", "categories", "description", "attributes"],
+    ["hours", "special-hours", "more-hours"],
+    ["service-area", "services"],
+  ];
+
   // Google's review queue: the sections the merchant changed that are not
   // live yet. Single-branch mode reads the polled profile; bulk mode groups
   // the loaded branch profiles and is refreshed immediately after a fan-out.
@@ -1571,83 +1579,92 @@ const bulk: BulkScope | null = isBulk
           )}
         </div>
 
-        {/* Toolbar row: location selector + actions */}
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2">
-            <select
-              value={selectedId ?? ""}
-              onChange={(e) => {
-                setSelectedId(e.target.value);
-                setLastBulkFail(null);
-              }}
-              className="rounded-[8px] border border-ink/[0.08] bg-white py-2 pl-3 pr-9 text-[13px] text-ink dark:border-fog/[0.08] dark:bg-ink dark:text-fog"
-            >
-              {locations.length > 1 && (
-                <option value={ALL}>{copy.allBranches.replace("{count}", String(locations.length))}</option>
+        {/* Branch switcher + actions. Same values and handlers as before:
+            this pass only changes the surface. */}
+        <div className="rounded-[12px] border border-ink/[0.07] bg-white p-3 shadow-[0_18px_40px_-32px_rgba(61,29,110,0.45)] dark:border-fog/[0.07] dark:bg-[#1d1636] dark:shadow-none sm:p-4">
+          <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+            <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center">
+              <div className="relative min-w-0 flex-1 sm:max-w-[380px]">
+                <select
+                  aria-label={copy.title}
+                  value={selectedId ?? ""}
+                  onChange={(e) => {
+                    setSelectedId(e.target.value);
+                    setLastBulkFail(null);
+                  }}
+                  className="h-10 w-full appearance-none rounded-[8px] border border-ink/[0.08] bg-white pl-3 pr-9 text-[13px] font-semibold text-ink outline-none transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-deep-violet dark:border-fog/[0.08] dark:bg-ink dark:text-fog"
+                >
+                  {locations.length > 1 && (
+                    <option value={ALL}>{copy.allBranches.replace("{count}", String(locations.length))}</option>
+                  )}
+                  {groups.map((g) => (
+                    <option key={g.id} value={groupValue(g.id)}>
+                      {g.name} ({g.listing_ids.filter((id) => locations.some((l) => l.id === id)).length})
+                    </option>
+                  ))}
+                  {locations.map((loc) => (
+                    <option key={loc.id} value={loc.id}>
+                      {loc.name} — {loc.is_verified ? copy.verified : copy.unverified}
+                    </option>
+                  ))}
+                  {locations.length === 0 && <option value="">{copy.noLocations}</option>}
+                </select>
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden className="pointer-events-none absolute end-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink/35 dark:text-fog/35">
+                  <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </div>
+              {!isBulk && selectedLocation && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <VerificationBadge
+                    verified={selectedLocation.is_verified === true}
+                    copy={copy}
+                  />
+                  {selectedMapsUrl && (
+                    <a
+                      href={selectedMapsUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      title={`${copy.viewOnMaps}: ${selectedLocation.name}`}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-[8px] px-2.5 text-[11.5px] font-semibold text-ink/60 transition hover:bg-ink/[0.04] hover:text-deep-violet dark:text-fog/60 dark:hover:bg-fog/[0.06] dark:hover:text-violet-soft"
+                    >
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-3.5 w-3.5" aria-hidden>
+                        <path d="M12 21s7-5.1 7-11a7 7 0 1 0-14 0c0 5.9 7 11 7 11Z" strokeLinejoin="round" />
+                        <circle cx="12" cy="10" r="2.5" />
+                      </svg>
+                      {copy.viewOnMaps}
+                    </a>
+                  )}
+                </div>
               )}
-              {groups.map((g) => (
-                <option key={g.id} value={groupValue(g.id)}>
-                  {g.name} ({g.listing_ids.filter((id) => locations.some((l) => l.id === id)).length})
-                </option>
-              ))}
-              {locations.map((loc) => (
-                <option key={loc.id} value={loc.id}>
-                  {loc.name} — {loc.is_verified ? copy.verified : copy.unverified}
-                </option>
-              ))}
-              {locations.length === 0 && <option value="">{copy.noLocations}</option>}
-            </select>
-            {!isBulk && selectedLocation && (
-              <>
-                <VerificationBadge
-                  verified={selectedLocation.is_verified === true}
-                  copy={copy}
-                />
-                {selectedMapsUrl && (
-                  <a
-                    href={selectedMapsUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    title={`${copy.viewOnMaps}: ${selectedLocation.name}`}
-                    className="inline-flex items-center gap-1.5 rounded-[8px] border border-ink/[0.08] bg-white px-3 py-2 text-[12px] font-semibold text-ink/70 transition hover:border-deep-violet/30 hover:text-deep-violet dark:border-fog/[0.08] dark:bg-ink dark:text-fog/70 dark:hover:text-violet-soft"
-                  >
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-3.5 w-3.5" aria-hidden>
-                      <path d="M12 21s7-5.1 7-11a7 7 0 1 0-14 0c0 5.9 7 11 7 11Z" strokeLinejoin="round" />
-                      <circle cx="12" cy="10" r="2.5" />
-                    </svg>
-                    {copy.viewOnMaps}
-                  </a>
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+              <button
+                onClick={() => setGroupsOpen(true)}
+                className="inline-flex h-9 items-center justify-center rounded-[8px] border border-ink/[0.08] bg-white px-3.5 text-[12px] font-semibold text-ink/70 transition hover:bg-ink/[0.04] dark:border-fog/[0.08] dark:bg-ink dark:text-fog/70 dark:hover:bg-fog/[0.06]"
+              >
+                {copy.manageGroups}
+                {groups.length > 0 && (
+                  <span className="ms-1.5 rounded-full bg-deep-violet/10 px-1.5 py-0.5 text-[10px] font-bold text-deep-violet dark:bg-violet-soft/15 dark:text-violet-soft">
+                    {groups.length}
+                  </span>
                 )}
-              </>
-            )}
-            <button
-              onClick={() => setGroupsOpen(true)}
-              className="rounded-[8px] border border-ink/[0.08] bg-white px-3.5 py-2 text-[12px] font-semibold text-ink/70 transition hover:bg-ink/[0.04] dark:border-fog/[0.08] dark:bg-ink dark:text-fog/70"
-            >
-              {copy.manageGroups}
-              {groups.length > 0 && (
-                <span className="ms-1.5 rounded-full bg-deep-violet/10 px-1.5 py-0.5 text-[10px] font-bold text-deep-violet">
-                  {groups.length}
-                </span>
-              )}
-            </button>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => router.push("/dashboard/locations/new")}
-              title={copy.createLocationTitle}
-              data-tour="add-location"
-              className="rounded-[8px] bg-deep-violet px-3.5 py-2 text-[12px] font-semibold text-white shadow-sm transition hover:bg-deep-violet/90"
-            >
-              {copy.createLocation}
-            </button>
-            <button
-              onClick={() => setBulkEditOpen(true)}
-              title="Bulk edit locations via CSV"
-              className="rounded-[8px] border border-ink/[0.08] bg-white px-3.5 py-2 text-[12px] font-semibold text-ink/70 transition hover:bg-ink/[0.04] dark:border-fog/[0.08] dark:bg-ink dark:text-fog/70"
-            >
-              Bulk edit (CSV)
-            </button>
+              </button>
+              <button
+                onClick={() => setBulkEditOpen(true)}
+                title="Bulk edit locations via CSV"
+                className="inline-flex h-9 items-center justify-center rounded-[8px] border border-ink/[0.08] bg-white px-3.5 text-[12px] font-semibold text-ink/70 transition hover:bg-ink/[0.04] dark:border-fog/[0.08] dark:bg-ink dark:text-fog/70 dark:hover:bg-fog/[0.06]"
+              >
+                Bulk edit (CSV)
+              </button>
+              <button
+                onClick={() => router.push("/dashboard/locations/new")}
+                title={copy.createLocationTitle}
+                data-tour="add-location"
+                className="col-span-2 inline-flex h-9 items-center justify-center rounded-[8px] bg-deep-violet px-3.5 text-[12px] font-semibold text-white shadow-sm transition hover:bg-deep-violet/90 dark:bg-violet-soft dark:text-ink dark:hover:bg-violet-soft/90 sm:col-span-1"
+              >
+                {copy.createLocation}
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -1803,30 +1820,44 @@ const bulk: BulkScope | null = isBulk
               onJump={setActiveTab}
             />
           )}
-          {/* Tabs (google-updates is per-branch, hidden in bulk) */}
-          <div className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
-            <div role="tablist" className="flex gap-1 rounded-[8px] bg-ink/[0.03] p-1 dark:bg-fog/[0.04]">
-              {tabs.map((tab) => (
-                <button
-                  key={tab.key}
-                  role="tab"
-                  aria-selected={activeTab === tab.key}
-                  onClick={() => setActiveTab(tab.key)}
-                  title={pendingTabs.has(tab.key) ? copy.pendingTabHint : undefined}
-                  className={`min-h-9 whitespace-nowrap rounded-lg px-3 py-1.5 text-[12px] font-semibold outline-none transition focus-visible:ring-2 focus-visible:ring-deep-violet/40 ${
-                    activeTab === tab.key
-                      ? "bg-white text-deep-violet shadow-sm dark:bg-ink dark:text-fog"
-                      : "text-ink/45 hover:text-ink/70 dark:text-fog/45"
-                  }`}
-                >
-                  {tab.label}
-                  {pendingTabs.has(tab.key) && (
+          {/* Tabs, grouped by what they edit (same keys and handlers). */}
+          <div className="-mx-1 overflow-x-auto px-1 pb-1 lg:overflow-visible">
+            <div role="tablist" className="flex w-max gap-1 rounded-[8px] bg-ink/[0.03] p-1 dark:bg-fog/[0.04] lg:w-full lg:flex-wrap">
+              {tabGroups.map((group, index) => (
+                <Fragment key={index}>
+                  {index > 0 && (
                     <span
                       aria-hidden
-                      className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-amber-500 align-middle"
+                      className="mx-1 h-5 w-px shrink-0 self-center bg-ink/10 dark:bg-fog/10"
                     />
                   )}
-                </button>
+                  {group.map((key) => {
+                    const tab = tabs.find((item) => item.key === key);
+                    if (!tab) return null;
+                    return (
+                      <button
+                        key={tab.key}
+                        role="tab"
+                        aria-selected={activeTab === tab.key}
+                        onClick={() => setActiveTab(tab.key)}
+                        title={pendingTabs.has(tab.key) ? copy.pendingTabHint : undefined}
+                        className={`min-h-9 whitespace-nowrap rounded-[6px] px-3 py-1.5 text-[12px] font-semibold outline-none transition focus-visible:ring-2 focus-visible:ring-deep-violet/40 ${
+                          activeTab === tab.key
+                            ? "bg-white text-deep-violet shadow-sm dark:bg-ink dark:text-fog"
+                            : "text-ink/45 hover:bg-white/60 hover:text-ink/70 dark:text-fog/45 dark:hover:bg-ink/40"
+                        }`}
+                      >
+                        {tab.label}
+                        {pendingTabs.has(tab.key) && (
+                          <span
+                            aria-hidden
+                            className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-amber-500 align-middle"
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
+                </Fragment>
               ))}
             </div>
           </div>

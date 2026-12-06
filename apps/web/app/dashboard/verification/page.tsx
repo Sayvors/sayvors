@@ -358,7 +358,9 @@ function VerificationPageContent() {
               </select>
             </section>
 
-            <VerificationGuide verified={verified} />
+            {/* Already on the verification page: the guide's header action
+                would link to itself. */}
+            <VerificationGuide verified={verified} actionHref={null} />
 
             <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-4 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-3">

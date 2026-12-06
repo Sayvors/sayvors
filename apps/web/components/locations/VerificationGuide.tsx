@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
@@ -42,7 +43,15 @@ const VERIFIED_TIPS: Tip[] = [
   { title: "verificationTipIssuesTitle", body: "verificationTipIssues" },
 ];
 
-export default function VerificationGuide({ verified }: { verified: boolean }) {
+export default function VerificationGuide({
+  verified,
+  /* Where the header action goes. Defaults to Sayvors' own verification page;
+     pass null where that link would be a no-op or a duplicate. */
+  actionHref = "/dashboard/verification",
+}: {
+  verified: boolean;
+  actionHref?: string | null;
+}) {
   const { t } = useI18n();
   const copy = t.analytics.locations;
   // Unverified profiles need the help up front; verified ones get a quiet card.
@@ -73,14 +82,14 @@ export default function VerificationGuide({ verified }: { verified: boolean }) {
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <a
-            href="https://business.google.com/"
-            target="_blank"
-            rel="noreferrer"
-            className="rounded-[8px] border border-ink/[0.08] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-ink/70 transition hover:border-deep-violet/30 hover:text-deep-violet dark:border-fog/[0.08] dark:bg-ink dark:text-fog/70 dark:hover:text-violet-soft"
-          >
-            {copy.verificationGuideOpenProfile}
-          </a>
+          {actionHref && (
+            <Link
+              href={actionHref}
+              className="rounded-[8px] border border-ink/[0.08] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-ink/70 transition hover:border-deep-violet/30 hover:text-deep-violet dark:border-fog/[0.08] dark:bg-ink dark:text-fog/70 dark:hover:text-violet-soft"
+            >
+              {copy.verificationGuideOpenVerification}
+            </Link>
+          )}
           <button
             type="button"
             onClick={() => setOpen((value) => !value)}

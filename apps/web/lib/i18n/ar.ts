@@ -761,7 +761,7 @@ const ar: Dict = {
       verificationGuideVerifiedSubtitle: "عادات صغيرة تمنع الإيقاف المؤقت أو التعليق.",
       verificationGuideExpand: "عرض النصائح",
       verificationGuideCollapse: "إخفاء النصائح",
-      verificationGuideOpenProfile: "فتح Google Business Profile",
+      verificationGuideOpenVerification: "افتح التوثيق",
       verificationTipNameTitle: "طابق الاسم تمامًا",
       verificationTipName: "اللوحة والشعار وملف Google يجب أن تحمل نفس الاسم.",
       verificationTipPhoneTitle: "يجب أن يرد شخص على الهاتف",

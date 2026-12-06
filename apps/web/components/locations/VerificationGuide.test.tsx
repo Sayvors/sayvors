@@ -22,8 +22,14 @@ describe("VerificationGuide", () => {
     ).toHaveAttribute("href", "https://search.google.com/search-console");
     expect(screen.getByText("Don't edit while you wait")).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Open Google Business Profile" }),
-    ).toHaveAttribute("href", "https://business.google.com/");
+      screen.getByRole("link", { name: "Open verification" }),
+    ).toHaveAttribute("href", "/dashboard/verification");
+  });
+
+  it("drops the header action where it would be a no-op", () => {
+    render(<VerificationGuide verified actionHref={null} />);
+
+    expect(screen.queryByRole("link", { name: "Open verification" })).not.toBeInTheDocument();
   });
 
   it("shows the keep-it tips for a verified branch, collapsed by default", async () => {

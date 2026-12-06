@@ -759,7 +759,7 @@ const en = {
       verificationGuideVerifiedSubtitle: "Small habits that avoid a pause or suspension.",
       verificationGuideExpand: "Show tips",
       verificationGuideCollapse: "Hide tips",
-      verificationGuideOpenProfile: "Open Google Business Profile",
+      verificationGuideOpenVerification: "Open verification",
       verificationTipNameTitle: "Match your name exactly",
       verificationTipName: "Sign, logo and Google profile must say the same thing.",
       verificationTipPhoneTitle: "Your phone must be answered by a person",
