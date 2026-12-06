@@ -4,9 +4,9 @@ import Link from "next/link";
 
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
-/* The six places an owner opens between tasks. Kept as a hairline ledger so it
- * reads as one control, not six more cards. Labels are translated; the routes
- * are the stable dashboard paths. */
+/* The six places an owner opens between tasks. One hairline panel, each cell
+ * a real tile: icon, label, and a chevron that only shows on hover/focus --
+ * so the row reads as navigation, not as six more KPI cards. */
 
 function Icon({ children }: { children: React.ReactNode }) {
   return (
@@ -17,7 +17,7 @@ function Icon({ children }: { children: React.ReactNode }) {
       strokeWidth="1.7"
       strokeLinecap="round"
       strokeLinejoin="round"
-      className="h-4 w-4"
+      className="h-[18px] w-[18px]"
       aria-hidden
     >
       {children}
@@ -84,7 +84,8 @@ export default function QuickAccess() {
       aria-label={copy.title}
       className="overflow-hidden rounded-[12px] border border-ink/[0.07] bg-white shadow-[0_18px_40px_-32px_rgba(61,29,110,0.45)] dark:border-fog/[0.07] dark:bg-[#1d1636] dark:shadow-none"
     >
-      <div className="border-b border-ink/[0.06] px-4 py-2.5 dark:border-fog/[0.06]">
+      <div className="flex items-center gap-2 border-b border-ink/[0.06] px-4 py-3 dark:border-fog/[0.06]">
+        <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-deep-violet dark:bg-violet-soft" />
         <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.18em] text-ink/40 dark:text-fog/40">
           {copy.title}
         </p>
@@ -94,13 +95,25 @@ export default function QuickAccess() {
           <Link
             key={item.href}
             href={item.href}
-            className="group flex min-w-0 items-center gap-2.5 bg-white px-3.5 py-3 outline-none transition hover:bg-deep-violet/[0.03] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-deep-violet dark:bg-[#1d1636] dark:hover:bg-violet-soft/[0.05]"
+            className="group flex min-w-0 flex-col gap-2.5 bg-white p-4 outline-none transition hover:bg-[#FAF8FE] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-deep-violet dark:bg-[#1d1636] dark:hover:bg-violet-soft/[0.05]"
           >
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-deep-violet/[0.06] text-deep-violet transition group-hover:bg-deep-violet group-hover:text-white dark:bg-violet-soft/[0.08] dark:text-violet-soft dark:group-hover:bg-violet-soft dark:group-hover:text-ink">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-deep-violet/[0.07] text-deep-violet shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] transition group-hover:bg-deep-violet group-hover:text-white group-hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_6px_14px_-6px_rgba(61,29,110,0.55)] dark:bg-violet-soft/[0.08] dark:text-violet-soft dark:shadow-none dark:group-hover:bg-violet-soft dark:group-hover:text-ink">
               {item.icon}
             </span>
-            <span className="truncate text-[12px] font-semibold text-ink dark:text-fog">
-              {item.label}
+            <span className="flex items-center justify-between gap-1">
+              <span className="truncate text-[12.5px] font-semibold text-ink dark:text-fog">
+                {item.label}
+              </span>
+              <svg
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                aria-hidden
+                className="h-3 w-3 shrink-0 text-ink/20 transition group-hover:translate-x-0.5 group-hover:text-deep-violet dark:text-fog/25 dark:group-hover:text-violet-soft"
+              >
+                <path d="M5.5 3l5 5-5 5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
             </span>
           </Link>
         ))}
