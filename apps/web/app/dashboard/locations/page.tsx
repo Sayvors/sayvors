@@ -1216,6 +1216,21 @@ export default function LocationsPage() {
 
    const selectedLocation = isBulk ? null : (locations.find((l) => l.id === selectedId) ?? locations[0] ?? null);
 
+   // Google Maps link for the selected location. The synced maps_url is exact;
+   // the search fallback still lands the user on the right place when a
+   // location has no Google listing yet (unverified branches).
+   const selectedMapsUrl = useMemo(() => {
+     if (!selectedLocation) return null;
+     const direct = snapshots[selectedLocation.id]?.maps_url ?? null;
+     if (direct) return direct;
+     const query = [selectedLocation.name, selectedLocation.address]
+       .filter(Boolean)
+       .join(" ");
+     return query
+       ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`
+       : null;
+   }, [selectedLocation, snapshots]);
+
    // Keep the displayed snapshot scoped to the selected branch.
    useEffect(() => {
      if (!selectedId || isBulk) return;
@@ -1582,10 +1597,27 @@ const bulk: BulkScope | null = isBulk
               {locations.length === 0 && <option value="">{copy.noLocations}</option>}
             </select>
             {!isBulk && selectedLocation && (
-              <VerificationBadge
-                verified={selectedLocation.is_verified === true}
-                copy={copy}
-              />
+              <>
+                <VerificationBadge
+                  verified={selectedLocation.is_verified === true}
+                  copy={copy}
+                />
+                {selectedMapsUrl && (
+                  <a
+                    href={selectedMapsUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    title={`${copy.viewOnMaps}: ${selectedLocation.name}`}
+                    className="inline-flex items-center gap-1.5 rounded-[8px] border border-ink/[0.08] bg-white px-3 py-2 text-[12px] font-semibold text-ink/70 transition hover:border-deep-violet/30 hover:text-deep-violet dark:border-fog/[0.08] dark:bg-ink dark:text-fog/70 dark:hover:text-violet-soft"
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-3.5 w-3.5" aria-hidden>
+                      <path d="M12 21s7-5.1 7-11a7 7 0 1 0-14 0c0 5.9 7 11 7 11Z" strokeLinejoin="round" />
+                      <circle cx="12" cy="10" r="2.5" />
+                    </svg>
+                    {copy.viewOnMaps}
+                  </a>
+                )}
+              </>
             )}
             <button
               onClick={() => setGroupsOpen(true)}
