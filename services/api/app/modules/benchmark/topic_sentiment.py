@@ -275,11 +275,14 @@ async def _refresh_saved(db: AsyncSession, saved: BenchmarkPlace, window_days: i
     return True
 
 
-def _is_classified(saved: BenchmarkPlace) -> bool:
-    topics = saved.review_topics or []
+def _topics_classified(topics: list | None) -> bool:
     return bool(topics) and any(
         isinstance(t, dict) and t.get("classified") == "model" for t in topics
     )
+
+
+def _is_classified(saved: BenchmarkPlace) -> bool:
+    return _topics_classified(saved.review_topics)
 
 
 async def refresh_due_topic_sentiment(
@@ -287,33 +290,49 @@ async def refresh_due_topic_sentiment(
 ) -> dict[str, int]:
     """Recompute topic sentiment for up to ``limit`` unclassified saved places.
 
-    A dedicated factory with ``expire_on_commit=False`` is used for the whole
-    pass: committing or rolling back after each place expires ORM attributes on
-    the shared ``async_session`` default, and the next row's ``reviews`` read
-    then attempts a synchronous lazy-load inside the async loop
-    (MissingGreenlet). Keeping attributes live lets a batch make progress even
-    when DB connections are slow or flaky.
+    Each place runs in its own short-lived session. A rollback (or a crashed
+    connection) expires every ORM attribute regardless of
+    ``expire_on_commit``; sharing one session meant the next place's
+    ``reviews`` read attempted a synchronous lazy-load inside the async loop
+    (MissingGreenlet) and killed the whole batch. Per-place sessions also keep
+    one bad row from poisoning the rest of the pass.
     """
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
+    rows = (
+        await db.execute(
+            select(BenchmarkPlace.id, BenchmarkPlace.review_topics).limit(
+                max(1, int(limit) * 4)
+            )
+        )
+    ).all()
+    pending_ids = [
+        pid for pid, topics in rows if not _topics_classified(topics)
+    ][: max(1, int(limit))]
+    if not pending_ids:
+        return {"places": 0, "refreshed": 0}
+
     session_factory = async_sessionmaker(db.bind, expire_on_commit=False)
-    async with session_factory() as db:
-        rows = (
-            await db.execute(select(BenchmarkPlace).limit(max(1, int(limit) * 4)))
-        ).scalars().all()
-        pending = [p for p in rows if not _is_classified(p)][: max(1, int(limit))]
-        refreshed = 0
-        for saved in pending:
+    refreshed = 0
+    for place_id in pending_ids:
+        async with session_factory() as place_db:
+            saved = await place_db.get(BenchmarkPlace, place_id)
+            if saved is None or _is_classified(saved):
+                continue
             try:
-                if await _refresh_saved(db, saved, limits.DEFAULT_REVIEW_WINDOW_DAYS):
-                    await db.commit()
+                if await _refresh_saved(
+                    place_db, saved, limits.DEFAULT_REVIEW_WINDOW_DAYS
+                ):
+                    await place_db.commit()
                     refreshed += 1
                 else:
-                    await db.rollback()
+                    await place_db.rollback()
             except Exception:
-                logger.exception("topic sentiment refresh failed for %s", saved.id)
-                await db.rollback()
-    return {"places": len(pending), "refreshed": refreshed}
+                # Log the plain id: touching ORM attributes after a failure can
+                # itself raise MissingGreenlet and hide the real error.
+                logger.exception("topic sentiment refresh failed for %s", place_id)
+                await place_db.rollback()
+    return {"places": len(pending_ids), "refreshed": refreshed}
 
 
 # Fast cadence while places are still due (fresh deploy catch-up); quiet

@@ -64,11 +64,28 @@ async def test_refresh_saved_uses_model_and_persists(db, monkeypatch):
 
 
 async def test_refresh_multi_place_batch_no_missing_greenlet(db, monkeypatch):
-    """Committing after each place must not expire the next row's attributes."""
+    """A rollback after one place must not expire the next row's attributes.
+
+    The first place has nothing to classify (so the loop rolls back), the
+    second must still be processed in the same pass. Before the per-place
+    sessions this raised MissingGreenlet on the second row.
+    """
     monkeypatch.setattr(topic_sentiment, "_load_agent", lambda: object())
     monkeypatch.setattr(topic_sentiment, "_classify", _fake_classify)
     now = datetime.now(timezone.utc)
-    for idx in range(3):
+
+    barren = await service.save_place(
+        db,
+        "11111111-1111-1111-1111-111111111111",
+        place_id="topic-batch-barren",
+        label="Barren",
+        review_count=0,
+    )
+    barren.review_topics = []
+    barren.reviews = []
+    await db.commit()
+
+    for idx in range(2):
         saved = await service.save_place(
             db,
             "11111111-1111-1111-1111-111111111111",
@@ -83,10 +100,10 @@ async def test_refresh_multi_place_batch_no_missing_greenlet(db, monkeypatch):
         ]
         await db.commit()
 
-    # All three are unclassified; a single pass must not raise MissingGreenlet.
     result = await topic_sentiment.refresh_due_topic_sentiment(db, limit=10)
     assert result["places"] >= 3
-    assert result["refreshed"] >= 3
+    # The two valid places still completed after the barren one rolled back.
+    assert result["refreshed"] >= 2
 
 
 async def test_refresh_falls_back_when_model_unavailable(db, monkeypatch):
