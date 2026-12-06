@@ -163,10 +163,14 @@ async def translate_topic_keywords_with_llm(
     out: dict[str, str] = {}
     missing: list[str] = []
     for kw in cleaned:
+        norm = _normalize(kw)
         try:
-            cached = await cache_get(f"bm:topic-ar:{_normalize(kw)}")
+            cached = await cache_get(f"bm:topic-ar:{norm}")
             if cached:
                 out[kw] = str(cached)
+                continue
+            # A recent failure backs off instead of hammering the provider.
+            if await cache_get(f"bm:topic-ar:fail:{norm}"):
                 continue
         except Exception:
             pass
@@ -218,8 +222,93 @@ async def translate_topic_keywords_with_llm(
                     pass
     except Exception as exc:
         logger.warning("Topic Arabic translation failed: %s", exc)
+        # Back off 10 minutes for the whole batch, then retry on the next run.
+        for kw in missing[:_ARABIC_LABEL_BATCH]:
+            try:
+                await cache_set(f"bm:topic-ar:fail:{_normalize(kw)}", "1", 600)
+            except Exception:
+                pass
 
     return out
+
+
+# Bounded warmer: per run, at most this many places and keywords are scanned.
+_WARM_PLACES = 200
+_WARM_KEYWORDS = 60
+
+
+async def warm_topic_arabic_labels(
+    db: AsyncSession, *, limit_keywords: int = _WARM_KEYWORDS
+) -> dict[str, int]:
+    """Translate missing Arabic labels in the background, billed per tenant.
+
+    The due set is derived (stored topics + focused keywords), so there is no
+    queue to lose: a keyword is due exactly while it is rendered somewhere and
+    absent from the cache. Failures are negative-cached by the translate call
+    and retried on the next run. Returns counts for the worker log/metrics.
+    """
+    from .models import BenchmarkPlace, FocusedKeyword
+
+    by_tenant: dict[str, set[str]] = {}
+
+    places = (
+        await db.execute(
+            select(BenchmarkPlace)
+            .order_by(BenchmarkPlace.updated_at.desc())
+            .limit(_WARM_PLACES)
+        )
+    ).scalars().all()
+    for place in places:
+        tid = str(place.tenant_id or "")
+        if not tid:
+            continue
+        for topic in place.review_topics or []:
+            if not isinstance(topic, dict):
+                continue
+            kw = str(topic.get("keyword") or "").strip()
+            if kw:
+                by_tenant.setdefault(tid, set()).add(kw)
+
+    for row in (
+        await db.execute(
+            select(FocusedKeyword)
+            .order_by(FocusedKeyword.created_at.desc())
+            .limit(_WARM_PLACES)
+        )
+    ).scalars():
+        tid = str(row.tenant_id or "")
+        kw = str(row.keyword or "").strip()
+        if tid and kw:
+            by_tenant.setdefault(tid, set()).add(kw)
+
+    translated = 0
+    tenants = 0
+    budget = max(1, int(limit_keywords))
+    for tenant_id, keywords in by_tenant.items():
+        if budget <= 0:
+            break
+        batch = sorted(keywords)[:budget]
+        budget -= len(batch)
+        tenants += 1
+        labels = await translate_topic_keywords_with_llm(db, tenant_id, batch)
+        translated += len(labels)
+    return {"tenants": tenants, "translated": translated}
+
+
+async def run_topic_label_worker() -> None:
+    """Hourly warmer for Arabic topic labels (bounded, per-tenant billing)."""
+    from ...database import async_session
+
+    interval_seconds = 60 * 60
+    while True:
+        try:
+            async with async_session() as db:
+                result = await warm_topic_arabic_labels(db)
+            if result.get("translated"):
+                logger.info("Arabic topic labels warmed: %s", result)
+        except Exception:
+            logger.exception("Arabic topic label worker failed")
+        await asyncio.sleep(interval_seconds)
 
 
 def _merge_dynamic_synonyms(keyword: str, synonyms: list[str]) -> None:
