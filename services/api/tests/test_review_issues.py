@@ -994,6 +994,7 @@ async def test_append_adds_generic_sales_link_for_a_question(
     )
     assert "wa.me/15556259436" in out
     assert "?text=" not in out  # no ticket code on a sales link
+    assert out.rsplit("\n", 1)[-1] == "https://wa.me/15556259436"
 
 
 async def test_append_skips_sales_link_for_praise(db, channel_id, user_id):
@@ -1026,6 +1027,9 @@ async def test_append_adds_link_for_needs_attention(db, channel_id, user_id):
     assert f"text=%23{code}" in out
     # The base reply survives untouched, on its own line.
     assert out.startswith("We are sorry about the cold food.\n")
+    # The URL is the final line, alone and unpunctuated: linkifiers need a
+    # clean token, and a wrapped URL is hard to copy on a phone.
+    assert out.rsplit("\n", 1)[-1] == f"https://wa.me/15556259436?text=%23{code}"
 
 
 async def test_append_skips_an_expired_code(db, channel_id, user_id):
@@ -1100,6 +1104,8 @@ async def test_append_speaks_the_review_language(db, channel_id, user_id):
     )
     assert "واتساب" in out
     assert "wa.me/15556259436" in out
+    # Isolated from the RTL sentence so bidi cannot reorder it.
+    assert out.rsplit("\n", 1)[-1].startswith("https://wa.me/15556259436")
 
 
 async def test_append_degrades_on_failure(db, channel_id, user_id):

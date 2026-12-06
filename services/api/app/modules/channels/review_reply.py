@@ -59,6 +59,18 @@ _LINK_LINES = {
 _REPLY_MAX_CHARS = 4000
 
 
+def _link_block(line: str, link: str) -> str:
+    """Invitation line, then the bare URL on its own line.
+
+    Review replies render as plain text and a URL is linkified only when it is
+    a clean standalone token. Glued to a colon, or to Arabic text that reorders
+    around it in bidi rendering, it can arrive unclickable; and a URL wrapped
+    mid-way is hard to select on a phone. One URL per line, no trailing
+    punctuation, is the most linkifier- and copy-friendly form there is.
+    """
+    return f"{line}\n{link}"
+
+
 async def _append_handoff_link(
     text: str,
     db: AsyncSession,
@@ -129,7 +141,7 @@ async def _append_handoff_link(
             return text
         lang = _review_language(review_text)
         line = _LINK_LINES.get(lang, (_HANDOFF_LINE_EN, _SALES_LINE_EN))[0]
-        addition = f"{line} {link}"
+        addition = _link_block(line, link)
         if len(text) + len(addition) + 1 > _REPLY_MAX_CHARS:
             return text
         return f"{text}\n{addition}"
@@ -198,7 +210,7 @@ async def _append_sales_link(
         link = f"https://wa.me/{number}"
         lang = _review_language(review_text)
         line = _LINK_LINES.get(lang, (_HANDOFF_LINE_EN, _SALES_LINE_EN))[1]
-        addition = f"{line} {link}"
+        addition = _link_block(line, link)
         if len(text) + len(addition) + 1 > _REPLY_MAX_CHARS:
             return text
         return f"{text}\n{addition}"
