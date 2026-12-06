@@ -277,10 +277,17 @@ async def _refresh_saved(db: AsyncSession, saved: BenchmarkPlace, window_days: i
         )
     except Exception as exc:
         logger.warning("topic synonym expansion skipped: %s", exc)
+    # The vocabulary/LLM phase is done: close its transaction so inference runs
+    # with no idle-in-transaction window. Nothing written yet, so this is safe.
+    await db.commit()
 
     try:
         agent = await asyncio.to_thread(_load_agent)
-        counted = _recount_with_model(topic_list, reviews, agent)
+        # ONNX inference is CPU-bound: run it off the event loop so Kafka
+        # consumer heartbeats and web requests keep flowing during a batch.
+        counted = await asyncio.to_thread(
+            _recount_with_model, topic_list, reviews, agent
+        )
     except TopicSentimentUnavailable:
         # Rule fallback computed from rating; keep existing counts.
         counted = topics._recount(topic_list, reviews)
@@ -357,6 +364,11 @@ async def refresh_due_topic_sentiment(
             saved = await place_db.get(BenchmarkPlace, place_id)
             if saved is None or _is_classified(saved):
                 continue
+            # End the read transaction BEFORE the slow work. Model inference and
+            # the synonym LLM call can take minutes; an open idle transaction is
+            # killed by Postgres idle_in_transaction_session_timeout and the
+            # final commit then fails. expire_on_commit=False keeps the row usable.
+            await place_db.commit()
             try:
                 if await _refresh_saved(
                     place_db, saved, limits.DEFAULT_REVIEW_WINDOW_DAYS
