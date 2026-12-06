@@ -63,6 +63,32 @@ async def test_refresh_saved_uses_model_and_persists(db, monkeypatch):
     assert counts["service"]["negative"] == 1
 
 
+async def test_refresh_multi_place_batch_no_missing_greenlet(db, monkeypatch):
+    """Committing after each place must not expire the next row's attributes."""
+    monkeypatch.setattr(topic_sentiment, "_load_agent", lambda: object())
+    monkeypatch.setattr(topic_sentiment, "_classify", _fake_classify)
+    now = datetime.now(timezone.utc)
+    for idx in range(3):
+        saved = await service.save_place(
+            db,
+            "11111111-1111-1111-1111-111111111111",
+            place_id=f"topic-batch-{idx}",
+            label=f"Batch {idx}",
+            review_count=1,
+        )
+        saved.review_topics = [{"id": "t1", "keyword": "service", "total": 0}]
+        saved.reviews = [
+            {"review_id": f"a{idx}", "text": "good service", "rating": 5,
+             "publish_time": now.isoformat()},
+        ]
+        await db.commit()
+
+    # All three are unclassified; a single pass must not raise MissingGreenlet.
+    result = await topic_sentiment.refresh_due_topic_sentiment(db, limit=10)
+    assert result["places"] >= 3
+    assert result["refreshed"] >= 3
+
+
 async def test_refresh_falls_back_when_model_unavailable(db, monkeypatch):
     def _boom():
         raise topic_sentiment.TopicSentimentUnavailable("no model")

@@ -285,22 +285,34 @@ def _is_classified(saved: BenchmarkPlace) -> bool:
 async def refresh_due_topic_sentiment(
     db: AsyncSession, *, limit: int, now=None
 ) -> dict[str, int]:
-    """Recompute topic sentiment for up to ``limit`` unclassified saved places."""
-    rows = (
-        await db.execute(select(BenchmarkPlace).limit(max(1, int(limit) * 4)))
-    ).scalars().all()
-    pending = [p for p in rows if not _is_classified(p)][: max(1, int(limit))]
-    refreshed = 0
-    for saved in pending:
-        try:
-            if await _refresh_saved(db, saved, limits.DEFAULT_REVIEW_WINDOW_DAYS):
-                await db.commit()
-                refreshed += 1
-            else:
+    """Recompute topic sentiment for up to ``limit`` unclassified saved places.
+
+    A dedicated factory with ``expire_on_commit=False`` is used for the whole
+    pass: committing or rolling back after each place expires ORM attributes on
+    the shared ``async_session`` default, and the next row's ``reviews`` read
+    then attempts a synchronous lazy-load inside the async loop
+    (MissingGreenlet). Keeping attributes live lets a batch make progress even
+    when DB connections are slow or flaky.
+    """
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    session_factory = async_sessionmaker(db.bind, expire_on_commit=False)
+    async with session_factory() as db:
+        rows = (
+            await db.execute(select(BenchmarkPlace).limit(max(1, int(limit) * 4)))
+        ).scalars().all()
+        pending = [p for p in rows if not _is_classified(p)][: max(1, int(limit))]
+        refreshed = 0
+        for saved in pending:
+            try:
+                if await _refresh_saved(db, saved, limits.DEFAULT_REVIEW_WINDOW_DAYS):
+                    await db.commit()
+                    refreshed += 1
+                else:
+                    await db.rollback()
+            except Exception:
+                logger.exception("topic sentiment refresh failed for %s", saved.id)
                 await db.rollback()
-        except Exception:
-            logger.exception("topic sentiment refresh failed for %s", saved.id)
-            await db.rollback()
     return {"places": len(pending), "refreshed": refreshed}
 
 
