@@ -52,6 +52,7 @@ from .modules.user_feedback.router import router as feedback_router
 from .modules.email.router import router as email_router
 from .modules.email import models as _email_models  # noqa: F401 (registers tables)
 from .modules.review_engine.router import router as review_engine_router
+from .modules.review_engine.public_router import router as review_engine_public_router
 from .modules.review_engine.csv_router import router as csv_router
 from .modules.assistant.router import router as assistant_router
 from .modules.assistant import personas as assistant_personas  # noqa: F401
@@ -772,6 +773,7 @@ app.include_router(admin_router)
 app.include_router(feedback_router)
 app.include_router(email_router)
 app.include_router(review_engine_router)
+app.include_router(review_engine_public_router)
 app.include_router(csv_router)
 app.include_router(assistant_router)
 app.include_router(notifications_router)

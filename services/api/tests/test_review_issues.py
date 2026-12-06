@@ -1023,13 +1023,16 @@ async def test_append_adds_link_for_needs_attention(db, channel_id, user_id):
     out = await _append_handoff_link(
         "We are sorry about the cold food.", db, ch, "r", "The food was cold"
     )
-    assert "wa.me/15556259436" in out
-    assert f"text=%23{code}" in out
     # The base reply survives untouched, on its own line.
     assert out.startswith("We are sorry about the cold food.\n")
-    # The URL is the final line, alone and unpunctuated: linkifiers need a
-    # clean token, and a wrapped URL is hard to copy on a phone.
-    assert out.rsplit("\n", 1)[-1] == f"https://wa.me/15556259436?text=%23{code}"
+    # The short URL is the final line, alone and unpunctuated: linkifiers need
+    # a clean token, and it stays typeable when the platform shows plain text.
+    from app.config import settings
+
+    assert (
+        out.rsplit("\n", 1)[-1]
+        == f"{settings.FRONTEND_URL.rstrip('/')}/r/{code}"
+    )
 
 
 async def test_append_skips_an_expired_code(db, channel_id, user_id):
@@ -1093,6 +1096,7 @@ async def test_append_is_idempotent(db, channel_id, user_id):
     )
     again = await _append_handoff_link(once, db, ch, "r", "The food was cold")
     assert again == once
+    assert again.count("/r/") == 1
 
 
 async def test_append_speaks_the_review_language(db, channel_id, user_id):
@@ -1102,10 +1106,13 @@ async def test_append_speaks_the_review_language(db, channel_id, user_id):
     out = await _append_handoff_link(
         "نعتذر عن تجربتك.", db, ch, "r", "الطعام كان بارداً"
     )
+    from app.config import settings
+
     assert "واتساب" in out
-    assert "wa.me/15556259436" in out
     # Isolated from the RTL sentence so bidi cannot reorder it.
-    assert out.rsplit("\n", 1)[-1].startswith("https://wa.me/15556259436")
+    assert out.rsplit("\n", 1)[-1].startswith(
+        f"{settings.FRONTEND_URL.rstrip('/')}/r/"
+    )
 
 
 async def test_append_degrades_on_failure(db, channel_id, user_id):
@@ -1153,7 +1160,7 @@ async def test_generate_auto_reply_appends_the_link(db, channel_id, user_id, mon
         db, review_id="r",
     )
     assert out.startswith("Sorry about the cold food.\n")
-    assert f"text=%23{code}" in out
+    assert out.rsplit("\n", 1)[-1].endswith(f"/r/{code}")
 
 
 async def test_mock_auto_reply_still_appends_the_link(
@@ -1182,8 +1189,7 @@ async def test_mock_auto_reply_still_appends_the_link(
         SimpleNamespace(model=None, handoff_link_enabled=True), ch, 1,
         "The food was cold", "Ali", db, review_id="r",
     )
-    assert f"text=%23{code}" in out
-    assert "wa.me/15556259436" in out
+    assert out.rsplit("\n", 1)[-1].endswith(f"/r/{code}")
 
 
 async def test_generate_auto_reply_appends_generic_sales_link(
@@ -1256,7 +1262,7 @@ async def test_append_defaults_on_without_the_flag(db, channel_id, user_id):
     out = await _append_handoff_link(
         "We are sorry.", db, ch, "r", "cold food", config=SimpleNamespace(model=None)
     )
-    assert "wa.me/" in out
+    assert "/r/" in out
 
 
 async def test_generate_auto_reply_honors_the_toggle(db, user_id, monkeypatch):

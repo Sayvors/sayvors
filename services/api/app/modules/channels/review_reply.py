@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ...config import settings
 from ..llm.gateway import ProviderError
 from .models import AutoReplyConfig
 
@@ -111,7 +112,11 @@ async def _append_handoff_link(
     try:
         from sqlalchemy import or_, select
 
-        from ..review_engine.handoff import tenant_whatsapp_number, wa_me_link
+        from ..review_engine.handoff import (
+            handoff_short_link,
+            tenant_whatsapp_number,
+            wa_me_link,
+        )
         from .models import ReviewIssue
 
         now = datetime.now(timezone.utc)
@@ -136,8 +141,18 @@ async def _append_handoff_link(
         number = await tenant_whatsapp_number(
             db, tenant_id=getattr(channel, "user_id", None)
         )
-        link = wa_me_link(number or "", code)
-        if not link:
+        if not number:
+            return text
+        # Prefer the short public link: it is typeable and copyable when the
+        # review platform renders the reply as unlinked text. The number
+        # lookup above still gates it, so a tenant without WhatsApp never
+        # publishes a dead link.
+        link = handoff_short_link(settings.FRONTEND_URL, code) or wa_me_link(
+            number, code
+        )
+        # A reply that already carries this exact link must never grow a
+        # second one (regeneration, retries, the manual edit path).
+        if not link or link in text:
             return text
         lang = _review_language(review_text)
         line = _LINK_LINES.get(lang, (_HANDOFF_LINE_EN, _SALES_LINE_EN))[0]

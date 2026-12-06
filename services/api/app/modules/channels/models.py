@@ -1172,6 +1172,28 @@ class ReviewIssue(Base):
         return tag if not self.summary else f"{tag} -- {self.summary}"
 
 
+class HandoffLink(Base):
+    """Permanent code → tenant map behind the public short review link.
+
+    ``ReviewIssue.handoff_code`` is rotated in place when it expires, so a
+    public review reply printed with the old code would otherwise carry a
+    token that matches nothing. A review reply never expires, so its link
+    must not either: this table is append-only and rotation only ever adds
+    rows. ``code`` is the same non-secret 6-8 character token (globally
+    random); ``tenant_id`` is who the chat belongs to; ``issue_id`` is kept
+    for support and audit only.
+    """
+
+    __tablename__ = "handoff_links"
+
+    code: Mapped[str] = mapped_column(String(16), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(36), index=True, nullable=False)
+    issue_id: Mapped[str] = mapped_column(String(36), index=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+
+
 
 
 

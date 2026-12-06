@@ -284,6 +284,32 @@ async def _code_ttl_days(
     return max(1, min(MAX_CODE_TTL_DAYS, int(raw)))
 
 
+async def _remember_short_link(
+    db: AsyncSession, *, code: str, tenant_id: str, issue_id: str
+) -> None:
+    """Persist code → tenant for the public short link (best effort).
+
+    Append-only: the row survives code rotation so an old review reply's link
+    still opens the tenant's chat. A concurrent writer with the same code is
+    impossible in practice (codes are globally random) but harmless if it
+    happens: the mapping is immutable, so the loser ignores the PK conflict.
+    """
+    from sqlalchemy import select
+
+    from ..channels.models import HandoffLink
+
+    try:
+        exists = (
+            await db.execute(select(HandoffLink.code).where(HandoffLink.code == code))
+        ).scalar_one_or_none()
+        if exists:
+            return
+        async with db.begin_nested():
+            db.add(HandoffLink(code=code, tenant_id=tenant_id, issue_id=issue_id))
+    except IntegrityError:
+        logger.info("short link %s already recorded by another writer", code)
+
+
 async def ensure_handoff_code(
     db: AsyncSession, *, tenant_id: str, issue
 ) -> str | None:
@@ -335,6 +361,11 @@ async def ensure_handoff_code(
                 .execution_options(synchronize_session=False)
             )).scalar_one_or_none()
             if won is not None:
+                # Recorded in the same transaction as the mint: the short link
+                # must exist at least as long as the code it points at.
+                await _remember_short_link(
+                    db, code=code, tenant_id=tenant_id, issue_id=issue.id
+                )
                 await db.commit()
                 await db.refresh(issue)
                 # Post-commit on purpose: the queue must never show a code the
@@ -431,6 +462,20 @@ async def tenant_whatsapp_number(db: AsyncSession, *, tenant_id: str) -> str | N
     return digits or None
 
 
+def handoff_short_link(base_url: str | None, code: str | None) -> str:
+    """Short public link (``<web>/r/<code>``) for a handoff code, or "".
+
+    Shorter than the wa.me URL, so it survives being shown as plain text: a
+    customer can read it off a screenshot and type it. The web route resolves
+    it back to the tenant's WhatsApp chat via ``resolve_short_link``.
+    """
+    base = (base_url or "").strip().rstrip("/")
+    canon = _normalize_code(code)
+    if not base or canon is None:
+        return ""
+    return f"{base}/r/{canon}"
+
+
 def wa_me_link(number: str, code: str) -> str:
     """The deep link a customer taps: WhatsApp opens with ``#CODE`` prefilled.
 
@@ -452,6 +497,57 @@ def wa_me_link(number: str, code: str) -> str:
     if not digits:
         return ""
     return f"https://wa.me/{digits}?text={quote(f'#{code}')}"
+
+
+async def resolve_short_link(db: AsyncSession, code: str) -> str | None:
+    """Where a public ``/r/<code>`` link should send the customer, or None.
+
+    The mapping table is checked first, so links printed before a code rotated
+    still work. While the ticket's current code is live and unused the chat is
+    prefilled with it (one tap plus send); an expired, used or rotated code
+    opens the plain chat instead of a dead end -- the assistant then handles
+    the customer like any other inbound message.
+
+    None means the code is unknown (or the tenant has no WhatsApp number yet),
+    which the caller renders as a not-found rather than a wrong business.
+    """
+    from sqlalchemy import select
+
+    from ..channels.models import HandoffLink, ReviewIssue
+
+    canon = _normalize_code(code)
+    if canon is None:
+        return None
+
+    tenant_id = (
+        await db.execute(
+            select(HandoffLink.tenant_id).where(HandoffLink.code == canon)
+        )
+    ).scalar_one_or_none()
+    issue = (
+        await db.execute(
+            select(ReviewIssue).where(ReviewIssue.handoff_code == canon)
+        )
+    ).scalar_one_or_none()
+
+    if tenant_id is None:
+        if issue is None:
+            return None
+        # Legacy code minted before the mapping table existed: it still
+        # resolves while the issue holds it.
+        tenant_id = issue.tenant_id
+
+    number = await tenant_whatsapp_number(db, tenant_id=tenant_id)
+    digits = re.sub(r"\D", "", str(number or ""))
+    if not digits:
+        return None
+
+    live = (
+        issue is not None
+        and not handoff_code_expired(issue.handoff_code_expires_at)
+        and issue.handoff_code_used_at is None
+    )
+    return wa_me_link(digits, canon) if live else f"https://wa.me/{digits}"
 
 
 async def resolve_and_advance(
