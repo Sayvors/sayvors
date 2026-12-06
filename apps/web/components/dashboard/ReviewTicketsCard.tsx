@@ -128,7 +128,7 @@ export default function ReviewTicketsCard() {
   return (
     <section
       aria-label="t.dashboard.reviewTickets.title"
-      className="rounded-[8px] border border-ink/[0.08] bg-white p-4 shadow-sm shadow-ink/[0.04] dark:border-fog/[0.08] dark:bg-[#1d1636] dark:shadow-none"
+      className="rounded-[12px] border border-ink/[0.07] bg-white p-4 shadow-[0_18px_40px_-32px_rgba(61,29,110,0.45)] dark:border-fog/[0.07] dark:bg-[#1d1636] dark:shadow-none"
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
         <button
@@ -153,7 +153,7 @@ export default function ReviewTicketsCard() {
         >
           <span className="min-w-0 flex-1">
             <span className="flex flex-wrap items-center gap-2">
-              <span className="text-[14px] font-bold tracking-wide text-ink dark:text-fog">
+              <span className="text-[14px] font-bold tracking-tight text-ink dark:text-fog">
                 {t.dashboard.reviewTickets.title}
               </span>
               {collapsed && (
@@ -195,14 +195,15 @@ export default function ReviewTicketsCard() {
         )}
 
         {!loading && !errorMessage && stats.total === 0 && (
-          <p className="mt-3 rounded-[8px] border border-dashed border-ink/10 bg-ink/[0.02] px-4 py-4 text-center text-[12px] text-ink/55 dark:border-fog/10 dark:bg-fog/[0.03] dark:text-fog/55">
+          <p className="mt-3 flex items-center gap-2.5 rounded-[8px] bg-ink/[0.02] px-4 py-3 text-[12px] text-ink/55 dark:bg-fog/[0.03] dark:text-fog/55">
+            <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
             {t.dashboard.reviewTickets.noTickets}
           </p>
         )}
 
         {!loading && !errorMessage && stats.total > 0 && (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-            <span className="text-[22px] font-bold tabular-nums text-ink dark:text-fog">
+            <span className="font-mono text-[22px] font-semibold tracking-[-0.02em] tabular-nums text-ink dark:text-fog">
               {t.dashboard.reviewTickets.tickets(stats.total)}
             </span>
             {stats.oldestTicket && (

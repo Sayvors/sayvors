@@ -45,21 +45,21 @@ export default function LatestReviewsCard() {
       aria-labelledby="latest-reviews-title"
       className="mx-auto w-full max-w-5xl"
     >
-      <header className="mb-3 flex items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2.5">
+      <header className="mb-3 flex items-end justify-between gap-3 border-b border-ink/[0.08] pb-2.5 dark:border-fog/[0.08]">
+        <div className="min-w-0">
           <h2
             id="latest-reviews-title"
-            className="truncate text-[14px] font-bold text-[var(--ui-ink)]"
+            className="truncate text-[14px] font-bold tracking-tight text-[var(--ui-ink)]"
           >
             {lr.title}
           </h2>
-          <p className="hidden truncate text-[11.5px] text-[var(--ui-ink-2)] sm:block">
+          <p className="mt-0.5 hidden truncate text-[11.5px] text-[var(--ui-ink-2)] sm:block">
             {lr.subtitle}
           </p>
         </div>
         <Link
           href="/dashboard/reviews"
-          className="inline-flex shrink-0 items-center gap-1 rounded-[8px] border border-[var(--ui-line)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ui-ink)] outline-none transition hover:border-deep-violet/30 hover:text-deep-violet focus-visible:outline focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet"
+          className="inline-flex shrink-0 items-center gap-1 text-[11px] font-bold text-deep-violet underline-offset-4 outline-none transition hover:underline focus-visible:outline focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet dark:text-violet-soft"
         >
           {lr.viewAll}
           <span aria-hidden>→</span>
