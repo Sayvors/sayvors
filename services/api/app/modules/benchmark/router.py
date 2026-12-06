@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ...core.deps import get_db
 from ..billing.entitlements import check_feature
 from ..redis.service import cache_get, cache_set
-from ..team.context import TenantContext, require_perm, tenant_id_of
+from ..team.context import TenantContext, get_context, require_perm, tenant_id_of
 from . import ai, boq, compare, focused_keywords, limits, mapsearch, monthly_summaries, outscraper, place_cache, places, service, theme_service, topics
 from .summary import distribution as metric_distribution, north_star, pressure_scores
 
@@ -484,6 +484,22 @@ async def benchmark_themes(
         )
     except compare.CompareError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
+
+
+@router.get("/topic-labels", response_model=dict)
+async def benchmark_topic_labels(
+    keywords: list[str] = Query(..., min_length=1, max_length=80),
+    ctx: TenantContext = Depends(get_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """Arabic display labels for topic keywords (AI, cached 30 days).
+
+    Not plan-gated: it returns no tenant data, only translations of the
+    keywords the caller already sees. The English keyword remains the key.
+    """
+    tenant_id = tenant_id_of(ctx.user)
+    labels = await topics.translate_topic_keywords_with_llm(db, tenant_id, keywords)
+    return {"labels": labels, "lang": "ar"}
 
 
 @router.get("/topics", response_model=dict)

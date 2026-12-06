@@ -25,6 +25,7 @@ import asyncio
 import logging
 import os
 import threading
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -237,11 +238,13 @@ async def _refresh_saved(db: AsyncSession, saved: BenchmarkPlace, window_days: i
     # Always prefer the full Google topic vocabulary; classified saved topics
     # may be a subset (only matched ones) and must not shrink the vocabulary.
     topic_list: list[dict[str, Any]] = []
+    topic_fetch_failed = False
     feature = compare.boq.feature_id(saved.maps_url)
     if feature:
         try:
             topic_list = await topics._cached_topic_names(feature)
         except Exception as exc:
+            topic_fetch_failed = True
             logger.warning("topics fetch failed for %s: %s", feature, exc)
     if not topic_list:
         # Fallback to saved topics, ignoring the no-matches sentinel.
@@ -250,7 +253,21 @@ async def _refresh_saved(db: AsyncSession, saved: BenchmarkPlace, window_days: i
             if isinstance(t, dict) and not t.get("_sentinel")
         ]
     if not topic_list or not reviews:
-        return False
+        # A failed topic fetch is transient: retry next cycle, do not sentinel.
+        if topic_fetch_failed and reviews:
+            return False
+        # Processed, but nothing to classify yet. Without a sentinel the row
+        # stays "due" forever (worker churn every cycle) even though a rerun
+        # cannot produce a different answer. Record when we checked so a new
+        # review or topic can make it due again after RECHECK_DAYS.
+        saved.review_topics = [
+            {
+                "classified": "model",
+                "_sentinel": "no_matches",
+                "checked_at": datetime.now(timezone.utc).isoformat(),
+            }
+        ]
+        return True
 
     # Fast, cached LLM expansion: translate topic keywords to bilingual
     # match terms once so Arabic reviews match English Google topics.
@@ -275,46 +292,113 @@ async def _refresh_saved(db: AsyncSession, saved: BenchmarkPlace, window_days: i
     return True
 
 
+# A no-data sentinel is rechecked after this many days, so newly arrived
+# reviews or Google topics eventually get a fresh attempt.
+RECHECK_SENTINEL_DAYS = 7
+
+
+def _topics_classified(topics: list | None) -> bool:
+    if not topics:
+        return False
+    for topic in topics:
+        if not isinstance(topic, dict) or topic.get("classified") != "model":
+            continue
+        if not topic.get("_sentinel"):
+            return True
+        checked = topic.get("checked_at")
+        if not checked:
+            # Sentinel written by an older build: trust it once.
+            return True
+        try:
+            when = datetime.fromisoformat(str(checked))
+        except ValueError:
+            return True
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=timezone.utc)
+        return datetime.now(timezone.utc) - when < timedelta(days=RECHECK_SENTINEL_DAYS)
+    return False
+
+
 def _is_classified(saved: BenchmarkPlace) -> bool:
-    topics = saved.review_topics or []
-    return bool(topics) and any(
-        isinstance(t, dict) and t.get("classified") == "model" for t in topics
-    )
+    return _topics_classified(saved.review_topics)
 
 
 async def refresh_due_topic_sentiment(
     db: AsyncSession, *, limit: int, now=None
 ) -> dict[str, int]:
-    """Recompute topic sentiment for up to ``limit`` unclassified saved places."""
+    """Recompute topic sentiment for up to ``limit`` unclassified saved places.
+
+    Each place runs in its own short-lived session. A rollback (or a crashed
+    connection) expires every ORM attribute regardless of
+    ``expire_on_commit``; sharing one session meant the next place's
+    ``reviews`` read attempted a synchronous lazy-load inside the async loop
+    (MissingGreenlet) and killed the whole batch. Per-place sessions also keep
+    one bad row from poisoning the rest of the pass.
+    """
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
     rows = (
-        await db.execute(select(BenchmarkPlace).limit(max(1, int(limit) * 4)))
-    ).scalars().all()
-    pending = [p for p in rows if not _is_classified(p)][: max(1, int(limit))]
+        await db.execute(
+            select(BenchmarkPlace.id, BenchmarkPlace.review_topics).limit(
+                max(1, int(limit) * 4)
+            )
+        )
+    ).all()
+    pending_ids = [
+        pid for pid, topics in rows if not _topics_classified(topics)
+    ][: max(1, int(limit))]
+    if not pending_ids:
+        return {"places": 0, "refreshed": 0}
+
+    session_factory = async_sessionmaker(db.bind, expire_on_commit=False)
     refreshed = 0
-    for saved in pending:
-        try:
-            if await _refresh_saved(db, saved, limits.DEFAULT_REVIEW_WINDOW_DAYS):
-                await db.commit()
-                refreshed += 1
-            else:
-                await db.rollback()
-        except Exception:
-            logger.exception("topic sentiment refresh failed for %s", saved.id)
-            await db.rollback()
-    return {"places": len(pending), "refreshed": refreshed}
+    for place_id in pending_ids:
+        async with session_factory() as place_db:
+            saved = await place_db.get(BenchmarkPlace, place_id)
+            if saved is None or _is_classified(saved):
+                continue
+            try:
+                if await _refresh_saved(
+                    place_db, saved, limits.DEFAULT_REVIEW_WINDOW_DAYS
+                ):
+                    await place_db.commit()
+                    refreshed += 1
+                else:
+                    await place_db.rollback()
+            except Exception:
+                # Log the plain id: touching ORM attributes after a failure can
+                # itself raise MissingGreenlet and hide the real error.
+                logger.exception("topic sentiment refresh failed for %s", place_id)
+                await place_db.rollback()
+    return {"places": len(pending_ids), "refreshed": refreshed}
+
+
+# Fast cadence while places are still due (fresh deploy catch-up); quiet
+# cadence when nothing is pending so an idle worker costs almost nothing.
+BUSY_INTERVAL_SECONDS = 60
+IDLE_INTERVAL_SECONDS = 15 * 60
 
 
 async def run_topic_sentiment_worker() -> None:
-    """Periodic bounded worker: one place at a time, model loaded once."""
+    """Periodic bounded worker: one place at a time, model loaded once.
+
+    Polls every minute while any place is due, then backs off to 15 minutes
+    when the backlog is clear. This makes a fresh deployment catch up fast
+    without keeping an idle worker awake at full rate forever.
+    """
     from ...database import async_session
 
-    interval_seconds = 15 * 60
     while True:
+        interval_seconds = IDLE_INTERVAL_SECONDS
         try:
             async with async_session() as db:
                 result = await refresh_due_topic_sentiment(db, limit=25)
             if result.get("places"):
                 logger.info("Topic sentiment refreshed: %s", result)
+                # Work existed this cycle (processed, failed to process, or new
+                # arrivals since). Keep the fast cadence until a cycle finds
+                # nothing due.
+                interval_seconds = BUSY_INTERVAL_SECONDS
         except Exception:
             logger.exception("topic sentiment worker failed")
         await asyncio.sleep(interval_seconds)

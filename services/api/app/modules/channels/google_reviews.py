@@ -1066,6 +1066,17 @@ class GoogleReviewsClient:
             ("dailyRange.endDate.day", str(end_date.day)),
         ]
         resp = await self._authed_request("GET", url, params=params)
+        if resp.status_code == 403:
+            # Google's wording ("The caller does not have permission") does not
+            # say what to do. 403 here means the account behind the token cannot
+            # read this location's performance data, or the API is disabled.
+            raise GoogleReviewsError(
+                "Performance API denied (403 PERMISSION_DENIED): the connected "
+                "Google account may not manage this location, or the Business "
+                "Profile Performance API is not enabled for the project. "
+                "Reconnect Google for this location or check the Cloud console.",
+                403,
+            )
         if resp.status_code != 200:
             raise GoogleReviewsError(
                 f"fetch_performance_timeseries failed ({resp.status_code}): {resp.text[:300]}",

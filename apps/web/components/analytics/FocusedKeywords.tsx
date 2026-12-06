@@ -7,10 +7,12 @@ import {
   fetchFocusedAvailableTopics,
   fetchFocusedKeywordInsights,
   fetchFocusedKeywords,
+  fetchTopicLabels,
   removeFocusedKeyword,
   type FocusedKeywordInsight,
 } from "@/lib/api-benchmark";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import { topicLabelWithArabic } from "@/lib/topic-translations";
 
 const FOCUS =
   "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#3D1D6E]";
@@ -45,6 +47,8 @@ function KeywordRow({
   readOnly,
   onRemove,
   copy,
+  locale,
+  aiLabels,
 }: {
   keyword: string;
   insight: FocusedKeywordInsight;
@@ -53,7 +57,10 @@ function KeywordRow({
   readOnly: boolean;
   onRemove: () => void;
   copy: ReturnType<typeof useI18n>["t"]["analytics"]["focusedKeywords"];
+  locale: string;
+  aiLabels: Record<string, string>;
 }) {
+  const label = topicLabelWithArabic(keyword, locale, aiLabels);
   const total = Math.max(0, insight.total);
   const positivePct = share(insight.positive, total);
   const neutralPct = share(insight.neutral, total);
@@ -65,9 +72,9 @@ function KeywordRow({
         <span
           dir="auto"
           className="min-w-0 flex-1 truncate text-[12px] font-semibold text-[var(--ui-ink)]"
-          title={keyword}
+          title={label}
         >
-          {keyword}
+          {label}
         </span>
         {total > 0 ? (
           <span className="shrink-0 text-[10px] tabular-nums text-[var(--ui-ink-2)]">
@@ -147,7 +154,7 @@ function KeywordRow({
 }
 
 export default function FocusedKeywords({ readOnly = false }: { readOnly?: boolean }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const copy = t.analytics.focusedKeywords;
   const queryClient = useQueryClient();
   const [value, setValue] = useState("");
@@ -184,6 +191,16 @@ export default function FocusedKeywords({ readOnly = false }: { readOnly?: boole
     () => new Set(keywords.map((item) => item.keyword.toLocaleLowerCase())),
     [keywords],
   );
+
+  const isArabic = locale.toLowerCase().startsWith("ar");
+  const labelsQuery = useQuery({
+    queryKey: ["benchmark", "topic-labels", keywords.map((k) => k.keyword).join("|")],
+    queryFn: () => fetchTopicLabels(keywords.map((k) => k.keyword)),
+    enabled: isArabic && keywords.length > 0,
+    staleTime: 30 * 24 * 60 * 60 * 1000,
+    retry: false,
+  });
+  const aiLabels = labelsQuery.data ?? {};
 
   const suggestions = useMemo(() => {
     const needle = value.trim().toLocaleLowerCase();
@@ -384,6 +401,8 @@ export default function FocusedKeywords({ readOnly = false }: { readOnly?: boole
               readOnly={readOnly}
               onRemove={() => void remove(item)}
               copy={copy}
+              locale={locale}
+              aiLabels={aiLabels}
             />
           ))}
         </ul>

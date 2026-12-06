@@ -96,6 +96,16 @@ function mockQueries({
         refetch: query.refetch,
       } as never;
     }
+    if (key.startsWith("benchmark:topic-labels")) {
+      // Disabled in the English test locale; no labels needed.
+      return {
+        data: undefined,
+        isPending: false,
+        isSuccess: false,
+        isError: false,
+        refetch: query.refetch,
+      } as never;
+    }
     throw new Error(`unexpected query key ${key}`);
   });
 }
