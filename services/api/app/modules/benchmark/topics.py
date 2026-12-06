@@ -128,12 +128,15 @@ _TOPIC_SYNONYMS: dict[str, set[str]] = {
 _DYNAMIC_SYNONYMS: dict[str, set[str]] = {}
 _DYNAMIC_SYNONYMS_LOCK = __import__("threading").Lock()
 _LLM_SYNONYM_CACHE_TTL = 7 * 24 * 60 * 60
+# Keywords per LLM call: keeps the JSON answer inside max_tokens.
+_SYNONYM_BATCH = 5
 
 # Arabic display labels from the LLM, cached per keyword. Display only: the
 # English keyword stays the canonical key for matching, counting and storage.
 # 30 days because a topic name's translation never changes.
 _ARABIC_LABEL_CACHE_TTL = 30 * 24 * 60 * 60
-_ARABIC_LABEL_BATCH = 40
+# Keywords per LLM call: keeps the JSON answer inside max_tokens.
+_ARABIC_LABEL_BATCH = 15
 
 
 async def translate_topic_keywords_with_llm(
@@ -179,53 +182,66 @@ async def translate_topic_keywords_with_llm(
     if not missing:
         return out
 
-    prompt = (
-        "Return JSON only: an object mapping each English Google-review topic "
-        "keyword to a short natural Arabic label (1-4 words). Keep brand names "
-        "in Latin script. No explanations.\nKeywords: "
-        + json.dumps(missing[:_ARABIC_LABEL_BATCH], ensure_ascii=False)
-    )
     try:
         model = await resolve_tenant_model(db)
-        resp = await asyncio.wait_for(
-            complete(
-                model=model,
-                messages=[LLMMessage(role="user", content=prompt)],
-                system_prompt="You return strict JSON: {\"English keyword\":\"Arabic label\"}",
-                temperature=0.1,
-                max_tokens=400,
-                tenant_id=tenant_id,
-                purpose="benchmark.topic_arabic",
-            ),
-            timeout=8.0,
+    except Exception as exc:
+        logger.warning("Topic Arabic model resolution failed: %s", exc)
+        return out
+
+    # Chunked like the synonyms: a long answer would otherwise be truncated
+    # into invalid JSON and every keyword in the call would be lost.
+    for start in range(0, len(missing), _ARABIC_LABEL_BATCH):
+        chunk = missing[start : start + _ARABIC_LABEL_BATCH]
+        prompt = (
+            "Return JSON only: an object mapping each English Google-review topic "
+            "keyword to a short natural Arabic label (1-4 words). Keep brand names "
+            "in Latin script. No explanations.\nKeywords: "
+            + json.dumps(chunk, ensure_ascii=False)
         )
-        text = (resp.content or "").strip()
-        if text.startswith("```"):
-            text = text.strip("`")
-            if text.lower().startswith("json"):
-                text = text[4:].strip()
-        data = json.loads(text)
-        if isinstance(data, dict):
-            for kw in missing[:_ARABIC_LABEL_BATCH]:
-                label = data.get(kw) or data.get(_normalize(kw)) or ""
-                label = str(label).strip()[:80]
-                if not label:
-                    continue
-                out[kw] = label
+        try:
+            resp = await asyncio.wait_for(
+                complete(
+                    model=model,
+                    messages=[LLMMessage(role="user", content=prompt)],
+                    system_prompt="You return strict JSON: {\"English keyword\":\"Arabic label\"}",
+                    temperature=0.1,
+                    max_tokens=500,
+                    tenant_id=tenant_id,
+                    purpose="benchmark.topic_arabic",
+                ),
+                timeout=8.0,
+            )
+            text = (resp.content or "").strip()
+            if text.startswith("```"):
+                text = text.strip("`")
+                if text.lower().startswith("json"):
+                    text = text[4:].strip()
+            data = json.loads(text)
+        except Exception as exc:
+            logger.warning(
+                "Topic Arabic translation failed for %d keyword(s): %s", len(chunk), exc
+            )
+            # Back off 10 minutes, then retry on the next run.
+            for kw in chunk:
                 try:
-                    await cache_set(
-                        f"bm:topic-ar:{_normalize(kw)}",
-                        label,
-                        _ARABIC_LABEL_CACHE_TTL,
-                    )
+                    await cache_set(f"bm:topic-ar:fail:{_normalize(kw)}", "1", 600)
                 except Exception:
                     pass
-    except Exception as exc:
-        logger.warning("Topic Arabic translation failed: %s", exc)
-        # Back off 10 minutes for the whole batch, then retry on the next run.
-        for kw in missing[:_ARABIC_LABEL_BATCH]:
+            continue
+        if not isinstance(data, dict):
+            continue
+        for kw in chunk:
+            label = data.get(kw) or data.get(_normalize(kw)) or ""
+            label = str(label).strip()[:80]
+            if not label:
+                continue
+            out[kw] = label
             try:
-                await cache_set(f"bm:topic-ar:fail:{_normalize(kw)}", "1", 600)
+                await cache_set(
+                    f"bm:topic-ar:{_normalize(kw)}",
+                    label,
+                    _ARABIC_LABEL_CACHE_TTL,
+                )
             except Exception:
                 pass
 
@@ -363,45 +379,65 @@ async def expand_topic_keywords_with_llm(
     if not missing:
         return out
 
-    prompt = (
-        "Return JSON only. For each Google review topic keyword, give 2-5 short "
-        "Arabic or English words/phrases that appear in reviews about that topic. "
-        "No explanations.\nKeywords: " + json.dumps(missing, ensure_ascii=False)
-    )
+    # Small chunks: a 12-keyword answer with 5 synonyms each overruns a small
+    # token budget and comes back as truncated (unterminated) JSON. One bad
+    # chunk then only loses its own keywords, and max_tokens has headroom.
+    model = None
     try:
         model = await resolve_tenant_model(db)
-        resp = await asyncio.wait_for(
-            complete(
-                model=model,
-                messages=[LLMMessage(role="user", content=prompt)],
-                system_prompt="You return strict JSON: {\"keyword\":[\"synonym\",...]}",
-                temperature=0.1,
-                max_tokens=300,
-                tenant_id=tenant_id,
-                purpose="benchmark.topic_synonyms",
-            ),
-            timeout=8.0,
-        )
-        text = (resp.content or "").strip()
-        # be tolerant of fenced json
-        if text.startswith("```"):
-            text = text.strip("`")
-            if text.lower().startswith("json"):
-                text = text[4:].strip()
-        data = json.loads(text)
-        if isinstance(data, dict):
-            for kw in missing:
-                vals = data.get(kw) or data.get(_normalize(kw)) or []
-                if isinstance(vals, list):
-                    clean_vals = [str(v).strip()[:40] for v in vals if str(v).strip()][:6]
-                    out[kw] = clean_vals
-                    _merge_dynamic_synonyms(kw, clean_vals)
-                    try:
-                        await cache_set(f"bm:topic-syn:{_normalize(kw)}", json.dumps(clean_vals, ensure_ascii=False), _LLM_SYNONYM_CACHE_TTL)
-                    except Exception:
-                        pass
     except Exception as exc:
-        logger.warning("Topic synonym expansion failed: %s", exc)
+        logger.warning("Topic synonym model resolution failed: %s", exc)
+        return out
+
+    for start in range(0, len(missing), _SYNONYM_BATCH):
+        chunk = missing[start : start + _SYNONYM_BATCH]
+        prompt = (
+            "Return JSON only. For each Google review topic keyword, give 2-4 short "
+            "Arabic or English words/phrases that appear in reviews about that topic. "
+            "No explanations.\nKeywords: " + json.dumps(chunk, ensure_ascii=False)
+        )
+        try:
+            resp = await asyncio.wait_for(
+                complete(
+                    model=model,
+                    messages=[LLMMessage(role="user", content=prompt)],
+                    system_prompt="You return strict JSON: {\"keyword\":[\"synonym\",...]}",
+                    temperature=0.1,
+                    max_tokens=500,
+                    tenant_id=tenant_id,
+                    purpose="benchmark.topic_synonyms",
+                ),
+                timeout=8.0,
+            )
+            text = (resp.content or "").strip()
+            # be tolerant of fenced json
+            if text.startswith("```"):
+                text = text.strip("`")
+                if text.lower().startswith("json"):
+                    text = text[4:].strip()
+            data = json.loads(text)
+        except Exception as exc:
+            logger.warning("Topic synonym expansion failed for %d keyword(s): %s", len(chunk), exc)
+            continue
+        if not isinstance(data, dict):
+            continue
+        for kw in chunk:
+            vals = data.get(kw) or data.get(_normalize(kw)) or []
+            if not isinstance(vals, list):
+                continue
+            clean_vals = [str(v).strip()[:40] for v in vals if str(v).strip()][:6]
+            if not clean_vals:
+                continue
+            out[kw] = clean_vals
+            _merge_dynamic_synonyms(kw, clean_vals)
+            try:
+                await cache_set(
+                    f"bm:topic-syn:{_normalize(kw)}",
+                    json.dumps(clean_vals, ensure_ascii=False),
+                    _LLM_SYNONYM_CACHE_TTL,
+                )
+            except Exception:
+                pass
 
     return out
 
