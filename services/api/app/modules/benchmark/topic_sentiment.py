@@ -316,17 +316,32 @@ async def refresh_due_topic_sentiment(
     return {"places": len(pending), "refreshed": refreshed}
 
 
+# Fast cadence while places are still due (fresh deploy catch-up); quiet
+# cadence when nothing is pending so an idle worker costs almost nothing.
+BUSY_INTERVAL_SECONDS = 60
+IDLE_INTERVAL_SECONDS = 15 * 60
+
+
 async def run_topic_sentiment_worker() -> None:
-    """Periodic bounded worker: one place at a time, model loaded once."""
+    """Periodic bounded worker: one place at a time, model loaded once.
+
+    Polls every minute while any place is due, then backs off to 15 minutes
+    when the backlog is clear. This makes a fresh deployment catch up fast
+    without keeping an idle worker awake at full rate forever.
+    """
     from ...database import async_session
 
-    interval_seconds = 15 * 60
     while True:
+        interval_seconds = IDLE_INTERVAL_SECONDS
         try:
             async with async_session() as db:
                 result = await refresh_due_topic_sentiment(db, limit=25)
             if result.get("places"):
                 logger.info("Topic sentiment refreshed: %s", result)
+                # Work existed this cycle (processed, failed to process, or new
+                # arrivals since). Keep the fast cadence until a cycle finds
+                # nothing due.
+                interval_seconds = BUSY_INTERVAL_SECONDS
         except Exception:
             logger.exception("topic sentiment worker failed")
         await asyncio.sleep(interval_seconds)
