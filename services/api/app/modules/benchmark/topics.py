@@ -129,6 +129,98 @@ _DYNAMIC_SYNONYMS: dict[str, set[str]] = {}
 _DYNAMIC_SYNONYMS_LOCK = __import__("threading").Lock()
 _LLM_SYNONYM_CACHE_TTL = 7 * 24 * 60 * 60
 
+# Arabic display labels from the LLM, cached per keyword. Display only: the
+# English keyword stays the canonical key for matching, counting and storage.
+# 30 days because a topic name's translation never changes.
+_ARABIC_LABEL_CACHE_TTL = 30 * 24 * 60 * 60
+_ARABIC_LABEL_BATCH = 40
+
+
+async def translate_topic_keywords_with_llm(
+    db, tenant_id: str, keywords: list[str]
+) -> dict[str, str]:
+    """English topic keyword -> short Arabic label, cached per keyword.
+
+    Google supplies English topic names; Arabic-interface users need a gloss.
+    One batched LLM call fills the misses, each answer cached in Redis for 30
+    days, so a topic is translated once and then free. Failures return partial
+    results (or {}) and never break the page.
+    """
+    from ..llm.gateway import LLMMessage, complete, resolve_tenant_model
+
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for kw in keywords[:_ARABIC_LABEL_BATCH * 2]:
+        k = str(kw or "").strip()
+        nk = _normalize(k)
+        if not k or not nk or nk in seen:
+            continue
+        seen.add(nk)
+        cleaned.append(k)
+    if not cleaned:
+        return {}
+
+    out: dict[str, str] = {}
+    missing: list[str] = []
+    for kw in cleaned:
+        try:
+            cached = await cache_get(f"bm:topic-ar:{_normalize(kw)}")
+            if cached:
+                out[kw] = str(cached)
+                continue
+        except Exception:
+            pass
+        missing.append(kw)
+
+    if not missing:
+        return out
+
+    prompt = (
+        "Return JSON only: an object mapping each English Google-review topic "
+        "keyword to a short natural Arabic label (1-4 words). Keep brand names "
+        "in Latin script. No explanations.\nKeywords: "
+        + json.dumps(missing[:_ARABIC_LABEL_BATCH], ensure_ascii=False)
+    )
+    try:
+        model = await resolve_tenant_model(db)
+        resp = await asyncio.wait_for(
+            complete(
+                model=model,
+                messages=[LLMMessage(role="user", content=prompt)],
+                system_prompt="You return strict JSON: {\"English keyword\":\"Arabic label\"}",
+                temperature=0.1,
+                max_tokens=400,
+                tenant_id=tenant_id,
+                purpose="benchmark.topic_arabic",
+            ),
+            timeout=8.0,
+        )
+        text = (resp.content or "").strip()
+        if text.startswith("```"):
+            text = text.strip("`")
+            if text.lower().startswith("json"):
+                text = text[4:].strip()
+        data = json.loads(text)
+        if isinstance(data, dict):
+            for kw in missing[:_ARABIC_LABEL_BATCH]:
+                label = data.get(kw) or data.get(_normalize(kw)) or ""
+                label = str(label).strip()[:80]
+                if not label:
+                    continue
+                out[kw] = label
+                try:
+                    await cache_set(
+                        f"bm:topic-ar:{_normalize(kw)}",
+                        label,
+                        _ARABIC_LABEL_CACHE_TTL,
+                    )
+                except Exception:
+                    pass
+    except Exception as exc:
+        logger.warning("Topic Arabic translation failed: %s", exc)
+
+    return out
+
 
 def _merge_dynamic_synonyms(keyword: str, synonyms: list[str]) -> None:
     norm_key = _normalize(keyword)

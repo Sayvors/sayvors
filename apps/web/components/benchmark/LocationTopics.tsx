@@ -1,16 +1,18 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import LogoLoader from "@/components/LogoLoader";
 import {
   addFocusedKeyword,
   fetchFocusedKeywords,
+  fetchTopicLabels,
   type ReviewTopicSubject,
   type ReviewTopicsResponse,
 } from "@/lib/api-benchmark";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import type { Dict } from "@/lib/i18n/en";
+import { topicLabelWithArabic } from "@/lib/topic-translations";
 
 const FOCUS =
   "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#3D1D6E]";
@@ -166,7 +168,26 @@ export default function LocationTopics({
   cumulative?: Record<string, { positive: number; neutral: number; negative: number } | null>;
   embedded?: boolean;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const isArabic = locale.toLowerCase().startsWith("ar");
+  const allKeywords = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          (data?.subjects ?? []).flatMap((s) => s.topics.map((x) => x.keyword)),
+        ),
+      ),
+    [data],
+  );
+  // AI labels, cached 30 days server-side; the static map covers the gap.
+  const labelsQuery = useQuery({
+    queryKey: ["benchmark", "topic-labels", allKeywords.join("|")],
+    queryFn: () => fetchTopicLabels(allKeywords),
+    enabled: isArabic && allKeywords.length > 0,
+    staleTime: 30 * 24 * 60 * 60 * 1000,
+    retry: false,
+  });
+  const aiLabels = labelsQuery.data ?? {};
   const b = t.benchmark;
   const c = t.benchmark.compare;
   const titleId = useId();
@@ -330,7 +351,7 @@ export default function LocationTopics({
                               <div key={topic.id}>
                                 <div className="flex items-start justify-between gap-2">
                                   <p dir="auto" className="break-words text-[13px] font-semibold leading-snug text-[#14101F]">
-                                    {topic.keyword}
+                                    {topicLabelWithArabic(topic.keyword, locale, aiLabels)}
                                   </p>
                                   <FocusButton
                                     keyword={topic.keyword}

@@ -494,6 +494,13 @@ export function fetchReviewTopics(
   });
 }
 
+/** Arabic display labels for topic keywords (AI, cached server-side). */
+export async function fetchTopicLabels(keywords: string[]): Promise<Record<string, string>> {
+  const q = keywords.map((k) => `keywords=${encodeURIComponent(k)}`).join("&");
+  const data = await apiFetch(`/api/v1/benchmark/topic-labels?${q}`);
+  return (data?.labels ?? {}) as Record<string, string>;
+}
+
 /* ── Dynamic review themes ─────────────────────────────────────────────── */
 
 export type ReviewThemeStatus = "ready" | "pending" | "unavailable" | "error";
