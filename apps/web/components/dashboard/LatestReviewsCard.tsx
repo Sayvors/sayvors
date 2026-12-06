@@ -43,7 +43,7 @@ export default function LatestReviewsCard() {
   return (
     <section
       aria-labelledby="latest-reviews-title"
-      className="mx-auto w-full max-w-5xl"
+      className="w-full"
     >
       <header className="mb-3 flex items-end justify-between gap-3 border-b border-ink/[0.08] pb-2.5 dark:border-fog/[0.08]">
         <div className="min-w-0">
