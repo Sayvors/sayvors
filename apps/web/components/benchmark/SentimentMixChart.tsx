@@ -33,7 +33,7 @@ function VerticalBars({
     <div
       role="img"
       aria-label={`${name}: ${Math.round(shares.positive)}% ${labels.positive}, ${Math.round(shares.neutral)}% ${labels.neutral}, ${Math.round(shares.negative)}% ${labels.negative}`}
-      className="mt-6 flex items-end justify-center gap-6"
+      className="mt-6 flex items-end justify-center gap-4 sm:gap-6"
       style={{ height: 200 }}
     >
       {bars.map((bar) => {
@@ -108,7 +108,9 @@ export default function SentimentMixChart({
       {available.length === 0 ? (
         <ChartEmpty label={c.noDataAvailable} className="mt-4 h-24" />
       ) : (
-        <div className="mt-4 grid gap-5 [grid-template-columns:repeat(auto-fit,minmax(400px,1fr))]">
+        // min(400px,100%): a hard 400px minimum is wider than a phone's
+        // content column and overflowed the page.
+        <div className="mt-4 grid gap-5 [grid-template-columns:repeat(auto-fit,minmax(min(400px,100%),1fr))]">
           {available.map((subject) => {
             const shares = sentimentShares(subject);
             const name = subject.name || subject.key;
@@ -117,15 +119,17 @@ export default function SentimentMixChart({
             return (
               <article
                 key={subject.key}
-                className={`flex flex-col rounded-[16px] border bg-white p-7 shadow-[0_1px_3px_rgba(20,16,31,0.05)] ${
+                className={`flex flex-col rounded-[16px] border bg-white p-4 shadow-[0_1px_3px_rgba(20,16,31,0.05)] sm:p-7 ${
                   subject.key === mainKey ? "border-[#3D1D6E]/30" : "border-[var(--ui-line)]"
                 }`}
               >
-                <header className="flex items-start justify-between gap-4 border-b border-[var(--ui-line)] pb-5">
+                <header className="flex flex-col gap-3 border-b border-[var(--ui-line)] pb-4 sm:flex-row sm:items-start sm:justify-between sm:gap-4 sm:pb-5">
                   <div className="min-w-0 flex-1">
+                    {/* Wrap instead of truncate: on a phone the name had two
+                        words of room next to the Maps button. */}
                     <p
                       dir="auto"
-                      className="truncate text-[17px] font-bold leading-snug text-[#14101F]"
+                      className="line-clamp-2 break-words text-[15px] font-bold leading-snug text-[#14101F] sm:text-[17px]"
                       title={name}
                     >
                       {name}
@@ -149,7 +153,7 @@ export default function SentimentMixChart({
                       rel="noopener noreferrer"
                       aria-label={`${b.openInGoogleMaps}: ${name}`}
                       title={b.openInGoogleMaps}
-                      className={`inline-flex shrink-0 items-center gap-2 rounded-[10px] border border-[#3D1D6E]/15 bg-[#FBFAFF] px-4 py-2.5 text-[12px] font-semibold text-[#3D1D6E] transition hover:border-[#3D1D6E]/30 hover:bg-[#F4F2F7] ${FOCUS}`}
+                      className={`inline-flex shrink-0 items-center gap-2 self-start rounded-[10px] border border-[#3D1D6E]/15 bg-[#FBFAFF] px-3 py-2 text-[11.5px] font-semibold text-[#3D1D6E] transition hover:border-[#3D1D6E]/30 hover:bg-[#F4F2F7] sm:px-4 sm:py-2.5 sm:text-[12px] ${FOCUS}`}
                     >
                       <svg viewBox="0 0 16 16" fill="none" className="h-4 w-4" aria-hidden>
                         <path
