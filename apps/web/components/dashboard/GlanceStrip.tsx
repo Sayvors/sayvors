@@ -240,7 +240,7 @@ export default function GlanceStrip() {
           <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.18em] text-ink/40 dark:text-fog/40">{t.dashboard.glance.messages}</p>
           <Image src="/meta.png" alt="Meta" width={32} height={32} />
         </div>
-        <p className="mt-1 font-mono text-[32px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-ink dark:text-fog sm:text-[36px]">{totalMsgs}</p>
+        <p className="mt-1 font-mono text-[44px] font-semibold leading-none tracking-[-0.04em] tabular-nums text-ink dark:text-fog sm:text-[52px]">{totalMsgs}</p>
         <div className="mt-3 space-y-2">
           {visiblePlatforms.map(({ key, label, bg, text, border }) => {
             const linked = channels.filter((c) => c.platform === key);
@@ -275,7 +275,7 @@ export default function GlanceStrip() {
             <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.18em] text-ink/40 dark:text-fog/40">{t.dashboard.glance.leads}</p>
             <Image src="/leads.png" alt="Leads" width={32} height={32} />
           </div>
-          <p className="mt-1 font-mono text-[32px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-ink dark:text-fog sm:text-[36px]">{leadStats ? leadStats.total : "-"}</p>
+          <p className="mt-1 font-mono text-[44px] font-semibold leading-none tracking-[-0.04em] tabular-nums text-ink dark:text-fog sm:text-[52px]">{leadStats ? leadStats.total : "-"}</p>
           {leadStats ? (
             <div className="mt-3 space-y-1.5">
               <div className="flex items-center justify-between text-[12px]">
@@ -309,7 +309,7 @@ export default function GlanceStrip() {
             <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.18em] text-ink/40 dark:text-fog/40">{t.dashboard.glance.reviews}</p>
             <Image src="/google-review.png" alt="Google Reviews" width={32} height={32} />
           </div>
-          <p className="mt-1 font-mono text-[32px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-ink dark:text-fog sm:text-[36px]">{totalReviews ?? "-"}</p>
+          <p className="mt-1 font-mono text-[44px] font-semibold leading-none tracking-[-0.04em] tabular-nums text-ink dark:text-fog sm:text-[52px]">{totalReviews ?? "-"}</p>
           <p className="mt-2 text-[11px] text-ink/45 dark:text-fog/45">
             {t.dashboard.glance.branches.replace("{count}", String(biz.length))}
           </p>
@@ -321,7 +321,7 @@ export default function GlanceStrip() {
           <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.18em] text-ink/40 dark:text-fog/40">{t.dashboard.glance.avgRating}</p>
           <Image src="/google-business.png" alt="Google Business" width={32} height={32} />
         </div>
-        <p className="mt-1 font-mono text-[32px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-amber-500 sm:text-[36px]">{avgRating != null ? avgRating.toFixed(1) : "-"}</p>
+        <p className="mt-1 font-mono text-[44px] font-semibold leading-none tracking-[-0.04em] tabular-nums text-amber-500 sm:text-[52px]">{avgRating != null ? avgRating.toFixed(1) : "-"}</p>
         <p className="mt-2 text-[11px] text-ink/45 dark:text-fog/45">
           {t.dashboard.glance.branches.replace("{count}", String(biz.length))}
         </p>
@@ -337,7 +337,7 @@ export default function GlanceStrip() {
               <path d="M3 9h18M8 2v4M16 2v4" />
             </svg>
           </div>
-          <p className="mt-1 font-mono text-[32px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-ink dark:text-fog sm:text-[36px]">{postStats ? postStats.total : "-"}</p>
+          <p className="mt-1 font-mono text-[44px] font-semibold leading-none tracking-[-0.04em] tabular-nums text-ink dark:text-fog sm:text-[52px]">{postStats ? postStats.total : "-"}</p>
           {postStats ? (
             <div className="mt-3 space-y-1.5">
               <div className="flex items-center justify-between text-[12px]">
