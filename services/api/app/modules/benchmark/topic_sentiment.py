@@ -25,6 +25,7 @@ import asyncio
 import logging
 import os
 import threading
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -237,11 +238,13 @@ async def _refresh_saved(db: AsyncSession, saved: BenchmarkPlace, window_days: i
     # Always prefer the full Google topic vocabulary; classified saved topics
     # may be a subset (only matched ones) and must not shrink the vocabulary.
     topic_list: list[dict[str, Any]] = []
+    topic_fetch_failed = False
     feature = compare.boq.feature_id(saved.maps_url)
     if feature:
         try:
             topic_list = await topics._cached_topic_names(feature)
         except Exception as exc:
+            topic_fetch_failed = True
             logger.warning("topics fetch failed for %s: %s", feature, exc)
     if not topic_list:
         # Fallback to saved topics, ignoring the no-matches sentinel.
@@ -250,7 +253,21 @@ async def _refresh_saved(db: AsyncSession, saved: BenchmarkPlace, window_days: i
             if isinstance(t, dict) and not t.get("_sentinel")
         ]
     if not topic_list or not reviews:
-        return False
+        # A failed topic fetch is transient: retry next cycle, do not sentinel.
+        if topic_fetch_failed and reviews:
+            return False
+        # Processed, but nothing to classify yet. Without a sentinel the row
+        # stays "due" forever (worker churn every cycle) even though a rerun
+        # cannot produce a different answer. Record when we checked so a new
+        # review or topic can make it due again after RECHECK_DAYS.
+        saved.review_topics = [
+            {
+                "classified": "model",
+                "_sentinel": "no_matches",
+                "checked_at": datetime.now(timezone.utc).isoformat(),
+            }
+        ]
+        return True
 
     # Fast, cached LLM expansion: translate topic keywords to bilingual
     # match terms once so Arabic reviews match English Google topics.
@@ -275,10 +292,31 @@ async def _refresh_saved(db: AsyncSession, saved: BenchmarkPlace, window_days: i
     return True
 
 
+# A no-data sentinel is rechecked after this many days, so newly arrived
+# reviews or Google topics eventually get a fresh attempt.
+RECHECK_SENTINEL_DAYS = 7
+
+
 def _topics_classified(topics: list | None) -> bool:
-    return bool(topics) and any(
-        isinstance(t, dict) and t.get("classified") == "model" for t in topics
-    )
+    if not topics:
+        return False
+    for topic in topics:
+        if not isinstance(topic, dict) or topic.get("classified") != "model":
+            continue
+        if not topic.get("_sentinel"):
+            return True
+        checked = topic.get("checked_at")
+        if not checked:
+            # Sentinel written by an older build: trust it once.
+            return True
+        try:
+            when = datetime.fromisoformat(str(checked))
+        except ValueError:
+            return True
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=timezone.utc)
+        return datetime.now(timezone.utc) - when < timedelta(days=RECHECK_SENTINEL_DAYS)
+    return False
 
 
 def _is_classified(saved: BenchmarkPlace) -> bool:

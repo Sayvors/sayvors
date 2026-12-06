@@ -106,6 +106,47 @@ async def test_refresh_multi_place_batch_no_missing_greenlet(db, monkeypatch):
     assert result["refreshed"] >= 2
 
 
+async def test_no_data_place_is_sentineled_and_stops_looping(db, monkeypatch):
+    """A place with no reviews must be marked processed, not stay due forever."""
+    now = datetime.now(timezone.utc)
+    saved = await service.save_place(
+        db,
+        "11111111-1111-1111-1111-111111111111",
+        place_id="topic-nodata",
+        label="No data",
+        review_count=0,
+    )
+    saved.review_topics = [{"id": "t1", "keyword": "service", "total": 0}]
+    saved.reviews = []
+    await db.commit()
+
+    first = await topic_sentiment.refresh_due_topic_sentiment(db, limit=10)
+    await db.refresh(saved)
+    assert first["refreshed"] >= 1
+    sentinel = saved.review_topics[0]
+    assert sentinel["_sentinel"] == "no_matches"
+    assert sentinel.get("checked_at")
+
+    # Classified now, so the next pass no longer picks it up.
+    second = await topic_sentiment.refresh_due_topic_sentiment(db, limit=10)
+    assert second["places"] == 0
+
+
+def test_sentinel_is_rechecked_after_the_window():
+    from datetime import timedelta
+
+    fresh = [{
+        "classified": "model", "_sentinel": "no_matches",
+        "checked_at": datetime.now(timezone.utc).isoformat(),
+    }]
+    stale = [{
+        "classified": "model", "_sentinel": "no_matches",
+        "checked_at": (datetime.now(timezone.utc) - timedelta(days=8)).isoformat(),
+    }]
+    assert topic_sentiment._topics_classified(fresh) is True
+    assert topic_sentiment._topics_classified(stale) is False
+
+
 async def test_refresh_falls_back_when_model_unavailable(db, monkeypatch):
     def _boom():
         raise topic_sentiment.TopicSentimentUnavailable("no model")
