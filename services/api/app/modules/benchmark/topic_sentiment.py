@@ -385,32 +385,56 @@ async def refresh_due_topic_sentiment(
     return {"places": len(pending_ids), "refreshed": refreshed}
 
 
-# Fast cadence while places are still due (fresh deploy catch-up); quiet
-# cadence when nothing is pending so an idle worker costs almost nothing.
+# Fast cadence while places are being classified; back off when a cycle made
+# no progress (a failing place would otherwise be retried every minute,
+# re-running the LLM expansion and model inference forever).
 BUSY_INTERVAL_SECONDS = 60
 IDLE_INTERVAL_SECONDS = 15 * 60
+
+
+def next_worker_interval(
+    *, places: int, refreshed: int, no_progress_cycles: int
+) -> tuple[int, int]:
+    """(sleep seconds, new no-progress streak) for one finished cycle.
+
+    Progress resets to the fast cadence. Pending work with no progress doubles
+    the wait up to the idle interval. An empty queue goes straight to idle.
+    """
+    if refreshed > 0:
+        return BUSY_INTERVAL_SECONDS, 0
+    if places > 0:
+        streak = no_progress_cycles + 1
+        interval = min(BUSY_INTERVAL_SECONDS * (2 ** (streak - 1)), IDLE_INTERVAL_SECONDS)
+        return interval, streak
+    return IDLE_INTERVAL_SECONDS, 0
 
 
 async def run_topic_sentiment_worker() -> None:
     """Periodic bounded worker: one place at a time, model loaded once.
 
-    Polls every minute while any place is due, then backs off to 15 minutes
-    when the backlog is clear. This makes a fresh deployment catch up fast
-    without keeping an idle worker awake at full rate forever.
+    Fast cadence while classification makes progress, exponential backoff when
+    a cycle finds work but finishes none, and the quiet cadence when the
+    backlog is clear.
     """
     from ...database import async_session
 
+    no_progress_cycles = 0
     while True:
         interval_seconds = IDLE_INTERVAL_SECONDS
         try:
             async with async_session() as db:
                 result = await refresh_due_topic_sentiment(db, limit=25)
-            if result.get("places"):
-                logger.info("Topic sentiment refreshed: %s", result)
-                # Work existed this cycle (processed, failed to process, or new
-                # arrivals since). Keep the fast cadence until a cycle finds
-                # nothing due.
-                interval_seconds = BUSY_INTERVAL_SECONDS
+            places = int(result.get("places", 0))
+            refreshed = int(result.get("refreshed", 0))
+            interval_seconds, no_progress_cycles = next_worker_interval(
+                places=places,
+                refreshed=refreshed,
+                no_progress_cycles=no_progress_cycles,
+            )
+            if places:
+                logger.info(
+                    "Topic sentiment pass: %s (next in %ss)", result, interval_seconds
+                )
         except Exception:
             logger.exception("topic sentiment worker failed")
         await asyncio.sleep(interval_seconds)
