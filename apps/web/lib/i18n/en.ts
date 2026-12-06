@@ -5370,6 +5370,8 @@ const en = {
       noSuggestions: "No suggestions left.",
       removeFromProfile: "Remove from profile",
       noServiceData: "No service data yet.",
+      filterPlaceholder: "Filter services…",
+      noMatches: "No services match your filter.",
       offered: "Offered",
       notOffered: "Not offered",
       toggleOffered: "Toggle offered status",

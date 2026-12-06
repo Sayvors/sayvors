@@ -5376,6 +5376,8 @@ const ar: Dict = {
       noSuggestions: "لا توجد اقتراحات متبقية.",
       removeFromProfile: "إزالة من الملف",
       noServiceData: "لا توجد بيانات خدمات بعد.",
+      filterPlaceholder: "تصفية الخدمات…",
+      noMatches: "لا توجد خدمات تطابق التصفية.",
       offered: "مُقدَّمة",
       notOffered: "غير مُقدَّمة",
       toggleOffered: "تبديل حالة تقديم الخدمة",
