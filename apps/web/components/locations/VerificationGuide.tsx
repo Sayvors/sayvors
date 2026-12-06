@@ -114,7 +114,8 @@ export default function VerificationGuide({ verified }: { verified: boolean }) {
                     rel="noreferrer"
                     className="mt-0.5 inline-flex text-[11px] font-semibold text-deep-violet underline underline-offset-2 hover:text-deep-violet/80 dark:text-violet-soft"
                   >
-                    {copy[tip.link.label]} ↗
+                    {/* Never render a bare arrow if a locale lags behind. */}
+                    {copy[tip.link.label] || "Search Console"} ↗
                   </a>
                 )}
               </div>
