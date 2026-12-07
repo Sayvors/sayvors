@@ -8,6 +8,9 @@ import {
   deleteDatabank,
   listDocuments,
   listCrawlSources,
+  uploadFile,
+  previewCrawl,
+  createCrawlSource,
   fetchActivity,
   retryDocuments,
   previewDocument,
@@ -427,6 +430,17 @@ function DatabankPageContent() {
   const [deleting, setDeleting] = useState(false);
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<string>("all");
+  // Add-source bar: files, website pages or pasted text into THIS bank.
+  const [sourceMode, setSourceMode] = useState<"files" | "website" | "text" | null>(null);
+  const [uploading, setUploading] = useState<string[]>([]);
+  const [sourceError, setSourceError] = useState<string | null>(null);
+  const [crawlUrl, setCrawlUrl] = useState("");
+  const [crawlPreviewBusy, setCrawlPreviewBusy] = useState(false);
+  const [crawlCandidates, setCrawlCandidates] = useState<{ url: string; title?: string | null }[]>([]);
+  const [crawlSelected, setCrawlSelected] = useState<Set<string>>(new Set());
+  const [crawlSaving, setCrawlSaving] = useState(false);
+  const [pasteName, setPasteName] = useState("");
+  const [pasteText, setPasteText] = useState("");
 
   useEffect(() => {
     if (!selectedId && databanks.length > 0) setSelectedId(databanks[0].id);
@@ -509,6 +523,94 @@ function DatabankPageContent() {
   async function refreshDocs() {
     if (!selectedId) return;
     await queryClient.invalidateQueries({ queryKey: ["databanks", "docs", selectedId] });
+  }
+
+  /** Every source we add must move the docs, crawl, activity and bank counts. */
+  async function refreshSources() {
+    if (!selectedId) return;
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["databanks", "docs", selectedId] }),
+      queryClient.invalidateQueries({ queryKey: ["databanks", "crawl", selectedId] }),
+      queryClient.invalidateQueries({ queryKey: ["databanks", "activity", selectedId] }),
+      queryClient.invalidateQueries({ queryKey: ["databanks", "list"] }),
+    ]);
+  }
+
+  /** Many files at once, one request each (the API takes one file per call). */
+  async function handleUploadFiles(fileList: FileList | null) {
+    if (!selectedId || !fileList?.length) return;
+    const files = Array.from(fileList);
+    setSourceError(null);
+    setUploading(files.map((file) => file.name));
+    try {
+      for (const file of files) await uploadFile(selectedId, file);
+      await refreshSources();
+    } catch (e) {
+      setSourceError(e instanceof Error ? e.message : "Upload failed.");
+    } finally {
+      setUploading([]);
+    }
+  }
+
+  async function previewSite() {
+    const url = crawlUrl.trim();
+    if (!url) return;
+    setCrawlPreviewBusy(true);
+    setSourceError(null);
+    try {
+      const data = await previewCrawl(url, "subtree", 100);
+      const items = (data?.candidates ?? []) as { url: string; title?: string | null }[];
+      setCrawlCandidates(items);
+      setCrawlSelected(new Set(items.map((item) => item.url)));
+    } catch (e) {
+      setSourceError(e instanceof Error ? e.message : "Could not preview this site.");
+    } finally {
+      setCrawlPreviewBusy(false);
+    }
+  }
+
+  async function addWebsite() {
+    if (!selectedId || crawlSelected.size === 0) return;
+    setCrawlSaving(true);
+    setSourceError(null);
+    try {
+      await createCrawlSource(selectedId, {
+        url: crawlUrl.trim(),
+        scope: "subtree",
+        max_pages: crawlSelected.size,
+        urls: Array.from(crawlSelected),
+        sync_enabled: false,
+      });
+      await refreshSources();
+      setCrawlCandidates([]);
+      setCrawlSelected(new Set());
+      setCrawlUrl("");
+      setSourceMode(null);
+    } catch (e) {
+      setSourceError(e instanceof Error ? e.message : "Could not add the website.");
+    } finally {
+      setCrawlSaving(false);
+    }
+  }
+
+  async function addPastedText() {
+    const body = pasteText.trim();
+    if (!selectedId || !body) return;
+    const base = (pasteName.trim() || "note").replace(/[^\w\- ]+/g, "").slice(0, 60) || "note";
+    const file = new File([body], `${base}.txt`, { type: "text/plain" });
+    setSourceError(null);
+    setUploading([file.name]);
+    try {
+      await uploadFile(selectedId, file);
+      await refreshSources();
+      setPasteName("");
+      setPasteText("");
+      setSourceMode(null);
+    } catch (e) {
+      setSourceError(e instanceof Error ? e.message : "Could not add the text.");
+    } finally {
+      setUploading([]);
+    }
   }
 
   async function handleRetryDoc(docId: string) {
@@ -812,6 +914,148 @@ function DatabankPageContent() {
                   {d.detail.addSource}
                 </Link>
               </div>
+            </div>
+
+            {/* Add sources into THIS bank: files, website pages, pasted text */}
+            <div className="border-b border-ink/[0.07] px-4 py-3 dark:border-fog/[0.07] sm:px-5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {([
+                  ["files", d.detail.sourceFiles],
+                  ["website", d.detail.sourceWebsite],
+                  ["text", d.detail.sourceText],
+                ] as const).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={sourceMode === mode}
+                    onClick={() => {
+                      setSourceMode(sourceMode === mode ? null : mode);
+                      setSourceError(null);
+                    }}
+                    className={`rounded-[6px] px-2.5 py-1.5 text-[11px] font-bold transition ${
+                      sourceMode === mode
+                        ? "bg-deep-violet text-white"
+                        : "bg-ink/[0.04] text-ink/55 hover:bg-ink/[0.07] dark:bg-fog/[0.06] dark:text-fog/55 dark:hover:bg-fog/[0.1]"
+                    }`}
+                  >
+                    + {label}
+                  </button>
+                ))}
+                {uploading.length > 0 && (
+                  <span className="text-[11px] font-semibold text-deep-violet dark:text-violet-light">
+                    {d.detail.sourceUploading} {uploading.length}
+                  </span>
+                )}
+              </div>
+
+              {sourceMode === "files" && (
+                <label className="mt-2 flex cursor-pointer flex-col items-center rounded-[8px] border border-dashed border-deep-violet/25 px-3 py-4 text-center transition hover:bg-deep-violet/[0.02]">
+                  <span className="text-[11.5px] font-semibold text-ink/60 dark:text-fog/60">
+                    {d.detail.sourceFilesHint}
+                  </span>
+                  <input
+                    type="file"
+                    multiple
+                    accept=".pdf,.docx,.txt,.md,.csv,.xlsx"
+                    className="hidden"
+                    onChange={(e) => void handleUploadFiles(e.target.files)}
+                  />
+                </label>
+              )}
+
+              {sourceMode === "website" && (
+                <div className="mt-2 space-y-2">
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <input
+                      value={crawlUrl}
+                      onChange={(e) => setCrawlUrl(e.target.value)}
+                      placeholder="https://example.com"
+                      aria-label={d.detail.sourceWebsite}
+                      className="min-w-0 flex-1 rounded-[8px] border border-ink/[0.08] bg-white px-3 py-2 text-[12px] text-ink outline-none transition focus:border-deep-violet/30 dark:border-fog/[0.08] dark:bg-[#1d1636] dark:text-fog"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void previewSite()}
+                      disabled={crawlPreviewBusy || !crawlUrl.trim()}
+                      className="rounded-[8px] border border-ink/[0.08] px-3 py-2 text-[11.5px] font-semibold text-ink/60 transition hover:bg-ink/[0.03] disabled:opacity-40 dark:border-fog/[0.08] dark:text-fog/60 dark:hover:bg-fog/[0.05]"
+                    >
+                      {crawlPreviewBusy ? "…" : d.detail.sourcePreview}
+                    </button>
+                  </div>
+                  <p className="text-[10.5px] text-ink/40 dark:text-fog/40">{d.detail.sourceWebsiteHint}</p>
+                  {crawlCandidates.length > 0 && (
+                    <>
+                      <div className="max-h-44 overflow-y-auto rounded-[8px] border border-ink/[0.06] bg-white p-1.5 dark:border-fog/[0.07] dark:bg-[#1d1636]">
+                        {crawlCandidates.map((candidate) => (
+                          <label
+                            key={candidate.url}
+                            className="flex cursor-pointer items-center gap-2 rounded-[6px] px-2 py-1.5 text-[11.5px] transition hover:bg-ink/[0.03] dark:hover:bg-fog/[0.05]"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={crawlSelected.has(candidate.url)}
+                              onChange={() =>
+                                setCrawlSelected((prev) => {
+                                  const next = new Set(prev);
+                                  if (next.has(candidate.url)) next.delete(candidate.url);
+                                  else next.add(candidate.url);
+                                  return next;
+                                })
+                              }
+                              className="h-3.5 w-3.5 accent-[#3D1D6E]"
+                            />
+                            <span className="min-w-0 flex-1 truncate text-ink/70 dark:text-fog/70" title={candidate.url}>
+                              {candidate.url}
+                            </span>
+                          </label>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void addWebsite()}
+                        disabled={crawlSaving || crawlSelected.size === 0}
+                        className="rounded-[8px] bg-deep-violet px-3 py-2 text-[11.5px] font-bold text-white transition hover:bg-deep-violet/90 disabled:opacity-40"
+                      >
+                        {d.detail.sourceAddPages.replace("{count}", String(crawlSelected.size))}
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+
+              {sourceMode === "text" && (
+                <div className="mt-2 space-y-2">
+                  <input
+                    value={pasteName}
+                    onChange={(e) => setPasteName(e.target.value)}
+                    placeholder={d.detail.sourceTextName}
+                    aria-label={d.detail.sourceTextName}
+                    className="w-full rounded-[8px] border border-ink/[0.08] bg-white px-3 py-2 text-[12px] text-ink outline-none transition focus:border-deep-violet/30 dark:border-fog/[0.08] dark:bg-[#1d1636] dark:text-fog"
+                  />
+                  <textarea
+                    value={pasteText}
+                    onChange={(e) => setPasteText(e.target.value)}
+                    rows={4}
+                    placeholder={d.detail.sourceTextBody}
+                    aria-label={d.detail.sourceTextBody}
+                    className="w-full resize-y rounded-[8px] border border-ink/[0.08] bg-white px-3 py-2 text-[12px] text-ink outline-none transition focus:border-deep-violet/30 dark:border-fog/[0.08] dark:bg-[#1d1636] dark:text-fog"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void addPastedText()}
+                    disabled={!pasteText.trim() || uploading.length > 0}
+                    className="rounded-[8px] bg-deep-violet px-3 py-2 text-[11.5px] font-bold text-white transition hover:bg-deep-violet/90 disabled:opacity-40"
+                  >
+                    {d.detail.sourceTextAdd}
+                  </button>
+                </div>
+              )}
+
+              {sourceError && (
+                <p role="alert" className="mt-2 text-[11px] font-semibold text-coral">
+                  {sourceError}
+                </p>
+              )}
             </div>
 
             {/* Crawler sources (live page-level progress) */}

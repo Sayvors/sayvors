@@ -462,7 +462,7 @@ export default function CreateDatabankPage() {
                         <input
                           type="file"
                           multiple
-                          accept=".pdf,.docx,.txt,.md,.csv,.xlsx,.xls,.sql"
+                          accept=".pdf,.docx,.txt,.md,.csv,.xlsx"
                           className="hidden"
                           onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
                         />
