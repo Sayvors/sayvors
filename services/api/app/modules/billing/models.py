@@ -398,6 +398,10 @@ class TenantFinanceMonth(Base):
     # admin's confirmed figure, so a received payment is a SUGGESTION the admin
     # accepts in one click and never an overwrite of a reconciliation.
     payments_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    # Revenue EARNED this month: each prepaid term's amount spread evenly over
+    # its days, prorated to the days of this month it covers. `payments_cents`
+    # is cash (the whole term on the day it was paid); this is the accrual view.
+    recognized_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     collected_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     # unpaid | paid | partial
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="unpaid", server_default="unpaid")

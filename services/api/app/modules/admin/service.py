@@ -19,6 +19,11 @@ from .models import PlatformConfig
 
 logger = logging.getLogger(__name__)
 
+
+def _aware_dt(value: datetime) -> datetime:
+    """SQLite hands back naive datetimes even for DateTime(timezone=True)."""
+    return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
+
 _booted_at = datetime.now(timezone.utc)
 
 # Repeated informational events (e.g. a script re-requesting the same plan)
@@ -969,8 +974,39 @@ async def ensure_finance_rows(db: AsyncSession, month: str) -> int:
             )
         ).all()
     }
+    # Revenue earned in the month: each term's amount spread evenly over its
+    # days, prorated to the days of this month it covers. Accrual, next to the
+    # cash above; a term paid in one month is still earned over its whole life.
+    recognized_by_tenant: dict[str, int] = {}
+    terms_in_window = (
+        await db.execute(
+            _select(
+                TenantSubscriptionTerm.tenant_id,
+                TenantSubscriptionTerm.amount_cents,
+                TenantSubscriptionTerm.period_start,
+                TenantSubscriptionTerm.period_end,
+            ).where(
+                TenantSubscriptionTerm.period_start < end_dt,
+                TenantSubscriptionTerm.period_end > start_dt,
+            )
+        )
+    ).all()
+    for tid, term_amount, term_start, term_end in terms_in_window:
+        term_start = _aware_dt(term_start)
+        term_end = _aware_dt(term_end)
+        total_days = (term_end - term_start).days
+        if total_days <= 0:
+            continue
+        overlap_days = (
+            min(term_end, end_dt) - max(term_start, start_dt)
+        ).days
+        if overlap_days <= 0:
+            continue
+        recognized_by_tenant[tid] = recognized_by_tenant.get(tid, 0) + round(
+            int(term_amount or 0) * overlap_days / total_days
+        )
 
-    for tid in tenant_ids | usage_ids | set(payments_by_tenant):
+    for tid in tenant_ids | usage_ids | set(payments_by_tenant) | set(recognized_by_tenant):
         plan = (
             await db.execute(
                 _select(Plan)
@@ -1006,6 +1042,7 @@ async def ensure_finance_rows(db: AsyncSession, month: str) -> int:
             credits_used_cents=credits_cents,
             actual_cost_micro=actual_micro,
             payments_cents=payments_by_tenant.get(tid, 0),
+            recognized_cents=recognized_by_tenant.get(tid, 0),
         )
         stmt = stmt.on_conflict_do_update(
             index_elements=[TenantFinanceMonth.tenant_id, TenantFinanceMonth.month],
@@ -1016,6 +1053,7 @@ async def ensure_finance_rows(db: AsyncSession, month: str) -> int:
                 "credits_used_cents": stmt.excluded.credits_used_cents,
                 "actual_cost_micro": stmt.excluded.actual_cost_micro,
                 "payments_cents": stmt.excluded.payments_cents,
+                "recognized_cents": stmt.excluded.recognized_cents,
                 "updated_at": _func.now(),
             },
         )
@@ -1064,6 +1102,7 @@ async def list_financials(
                 _func.coalesce(_func.sum(TenantFinanceMonth.collected_cents), 0),
                 _func.coalesce(_func.sum(TenantFinanceMonth.actual_cost_micro), 0),
                 _func.coalesce(_func.sum(TenantFinanceMonth.payments_cents), 0),
+                _func.coalesce(_func.sum(TenantFinanceMonth.recognized_cents), 0),
             ).where(TenantFinanceMonth.month == start)
         )
     ).first()
@@ -1084,6 +1123,7 @@ async def list_financials(
             "credits_used_cents": row.credits_used_cents,
             "actual_cost_micro": row.actual_cost_micro,
             "payments_cents": row.payments_cents,
+            "recognized_cents": row.recognized_cents,
             "collected_cents": row.collected_cents,
             "status": row.status,
             "adjustments": row.adjustments or {},
@@ -1094,6 +1134,7 @@ async def list_financials(
     collected_cents = int(totals[1] or 0)
     infra_cost_micro = int(totals[2] or 0)
     payments_cents = int(totals[3] or 0)
+    recognized_cents = int(totals[4] or 0)
     return {
         "month": month,
         "items": items,
@@ -1102,6 +1143,7 @@ async def list_financials(
             "expected_revenue_cents": expected_cents,
             "collected_cents": collected_cents,
             "payments_cents": payments_cents,
+            "recognized_cents": recognized_cents,
             "infra_cost_micro": infra_cost_micro,
             # column (cents → micro) minus real delivered cost.
             "margin_micro": expected_cents * 10_000 - infra_cost_micro,

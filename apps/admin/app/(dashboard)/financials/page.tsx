@@ -151,7 +151,9 @@ export default function FinancialsPage() {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
         {card("Expected revenue", totals ? fmtDollars(totals.expected_revenue_cents) : "—")}
         {card("Received (auto)", totals ? fmtDollars(totals.payments_cents) : "—", true,
-          "From purchased terms")}
+          "Cash from purchased terms")}
+        {card("Recognized (earned)", totals ? fmtDollars(totals.recognized_cents) : "—", true,
+          "Term spread by days")}
         {card("Collected (confirmed)", totals ? fmtDollars(totals.collected_cents) : "—", true,
           "Marked by an admin")}
         {card(
@@ -175,6 +177,7 @@ export default function FinancialsPage() {
               <th className="px-3 py-2">Plan</th>
               <th className="px-3 py-2">Billed</th>
               <th className="px-3 py-2">Received</th>
+              <th className="px-3 py-2">Recognized</th>
               <th className="px-3 py-2">Credits used</th>
               <th className="px-3 py-2">Actual cost</th>
               <th className="px-3 py-2">Collected</th>
@@ -184,9 +187,9 @@ export default function FinancialsPage() {
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={9} className="px-3 py-6 text-center text-ink/40">Loading…</td></tr>
+              <tr><td colSpan={10} className="px-3 py-6 text-center text-ink/40">Loading…</td></tr>
             ) : items.length === 0 ? (
-              <tr><td colSpan={9} className="px-3 py-6 text-center text-ink/40">No rows for this month.</td></tr>
+              <tr><td colSpan={10} className="px-3 py-6 text-center text-ink/40">No rows for this month.</td></tr>
             ) : (
               items.map((row) => (
                 <tr key={`${row.tenant_id}-${row.month}`} className="border-b border-[var(--ui-line)] last:border-0">
@@ -212,6 +215,7 @@ export default function FinancialsPage() {
                       <span className="text-ink/35">—</span>
                     )}
                   </td>
+                  <td className="px-3 py-2 text-ink/60 tabular-nums">{fmtDollars(row.recognized_cents)}</td>
                   <td className="px-3 py-2 text-ink/60 tabular-nums">{fmtDollars(row.credits_used_cents)}</td>
                   <td className="px-3 py-2 text-ink/60 tabular-nums">{fmtMicro(row.actual_cost_micro)}</td>
                   <td className="px-3 py-2 tabular-nums text-ink">
