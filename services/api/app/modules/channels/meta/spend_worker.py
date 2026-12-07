@@ -21,6 +21,36 @@ MAX_BATCH = 200
 MAX_CONCURRENCY = 4
 MAX_FETCH_ATTEMPTS = 3
 BACKOFF_SECONDS = (1, 2)
+# One admin alert per outage streak, not one per daily retry.
+_failure_streak = 0
+
+
+async def _alert_spend_sync(reason: str) -> None:
+    """Tell the operator console once while the sync keeps failing.
+
+    A silently dead spend sync means quotas and spend facts quietly go stale,
+    so the first failure of a streak raises an admin notification (the console
+    bell). Repeats inside the same streak are only logged, and the streak
+    resets on the first clean pass.
+    """
+    global _failure_streak
+    _failure_streak += 1
+    if _failure_streak > 1:
+        return
+    try:
+        from ...admin.service import create_admin_notification
+
+        async with async_session() as db:
+            await create_admin_notification(
+                db,
+                kind="system",
+                severity="warning",
+                title="WhatsApp spend sync is failing",
+                body=reason[:300],
+                href="/revenue",
+            )
+    except Exception:  # noqa: BLE001 - an alert must never break the worker
+        logger.exception("WhatsApp spend sync alert could not be written")
 
 
 async def _fetch_with_retries(adapter, waba_id: str, token: str, start, end) -> dict:
@@ -128,16 +158,24 @@ async def sync_due_wabas(
 
 
 async def run_whatsapp_spend_worker() -> None:
+    global _failure_streak
     cursor = ""
     while True:
         try:
             result = await sync_due_wabas(after_id=cursor)
             logger.info("WhatsApp spend sync: %s", result)
+            if result["errors"]:
+                await _alert_spend_sync(
+                    f"{result['errors']} WABA(s) failed in the last pass"
+                )
+            else:
+                _failure_streak = 0
             cursor = result["next_cursor"]
             if cursor:
                 # Drain the bounded keyset pages, then wait for the next daily
                 # cycle. Every active WABA is visited without an offset scan.
                 continue
-        except Exception:
+        except Exception as exc:
             logger.exception("WhatsApp spend sync pass failed")
+            await _alert_spend_sync(f"pass failed: {type(exc).__name__}: {exc}")
         await asyncio.sleep(DAILY_INTERVAL_SECONDS)
