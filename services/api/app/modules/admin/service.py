@@ -894,9 +894,10 @@ async def get_billing_overview(db: AsyncSession) -> list[dict]:
 async def ensure_finance_rows(db: AsyncSession, month: str) -> int:
     """Upsert monthly finance rows for every tenant with activity in the month.
 
-    Activity = a subscription row OR any metered LLM usage event in that
-    month. Auto-fields (plan snapshot, credits used, actual cost) are
-    recomputed; admin fields (status/collected/adjustments/note) are kept.
+    Activity = a subscription row, a received payment OR any metered LLM usage
+    event in that month. Auto-fields (plan snapshot, credits used, actual cost,
+    received payments) are recomputed; admin fields
+    (status/collected/adjustments/note) are kept.
     """
     from datetime import date as _date
 
@@ -906,7 +907,12 @@ async def ensure_finance_rows(db: AsyncSession, month: str) -> int:
 
     import uuid
 
-    from ..billing.models import Plan, TenantFinanceMonth, TenantSubscription
+    from ..billing.models import (
+        Plan,
+        TenantFinanceMonth,
+        TenantSubscription,
+        TenantSubscriptionTerm,
+    )
     from ..llm.models import LLMUsageEvent
     from ..users.models import User
 
@@ -919,6 +925,8 @@ async def ensure_finance_rows(db: AsyncSession, month: str) -> int:
         end = _date(year + 1, 1, 1)
     else:
         end = _date(year, month_num + 1, 1)
+    start_dt = datetime(year, month_num, 1, tzinfo=timezone.utc)
+    end_dt = datetime(end.year, end.month, 1, tzinfo=timezone.utc)
 
     tenant_ids = set(
         (
@@ -942,7 +950,27 @@ async def ensure_finance_rows(db: AsyncSession, month: str) -> int:
             )
         ).scalars().all()
     )
-    for tid in tenant_ids | usage_ids:
+    # Cash received in the month: the full price of every term purchased then.
+    # Cash basis (not the term's monthly recognition) because this column is
+    # what the admin reconciles against the bank.
+    payments_by_tenant = {
+        tid: int(total or 0)
+        for tid, total in (
+            await db.execute(
+                _select(
+                    TenantSubscriptionTerm.tenant_id,
+                    _func.coalesce(_func.sum(TenantSubscriptionTerm.amount_cents), 0),
+                )
+                .where(
+                    TenantSubscriptionTerm.created_at >= start_dt,
+                    TenantSubscriptionTerm.created_at < end_dt,
+                )
+                .group_by(TenantSubscriptionTerm.tenant_id)
+            )
+        ).all()
+    }
+
+    for tid in tenant_ids | usage_ids | set(payments_by_tenant):
         plan = (
             await db.execute(
                 _select(Plan)
@@ -977,6 +1005,7 @@ async def ensure_finance_rows(db: AsyncSession, month: str) -> int:
             plan_price_cents=price_cents,
             credits_used_cents=credits_cents,
             actual_cost_micro=actual_micro,
+            payments_cents=payments_by_tenant.get(tid, 0),
         )
         stmt = stmt.on_conflict_do_update(
             index_elements=[TenantFinanceMonth.tenant_id, TenantFinanceMonth.month],
@@ -986,6 +1015,7 @@ async def ensure_finance_rows(db: AsyncSession, month: str) -> int:
                 "plan_price_cents": stmt.excluded.plan_price_cents,
                 "credits_used_cents": stmt.excluded.credits_used_cents,
                 "actual_cost_micro": stmt.excluded.actual_cost_micro,
+                "payments_cents": stmt.excluded.payments_cents,
                 "updated_at": _func.now(),
             },
         )
@@ -1033,6 +1063,7 @@ async def list_financials(
                 _func.coalesce(_func.sum(TenantFinanceMonth.plan_price_cents), 0),
                 _func.coalesce(_func.sum(TenantFinanceMonth.collected_cents), 0),
                 _func.coalesce(_func.sum(TenantFinanceMonth.actual_cost_micro), 0),
+                _func.coalesce(_func.sum(TenantFinanceMonth.payments_cents), 0),
             ).where(TenantFinanceMonth.month == start)
         )
     ).first()
@@ -1052,6 +1083,7 @@ async def list_financials(
             "billed_cents": billed_cents,
             "credits_used_cents": row.credits_used_cents,
             "actual_cost_micro": row.actual_cost_micro,
+            "payments_cents": row.payments_cents,
             "collected_cents": row.collected_cents,
             "status": row.status,
             "adjustments": row.adjustments or {},
@@ -1061,6 +1093,7 @@ async def list_financials(
     expected_cents = int(totals[0] or 0)
     collected_cents = int(totals[1] or 0)
     infra_cost_micro = int(totals[2] or 0)
+    payments_cents = int(totals[3] or 0)
     return {
         "month": month,
         "items": items,
@@ -1068,6 +1101,7 @@ async def list_financials(
         "totals": {
             "expected_revenue_cents": expected_cents,
             "collected_cents": collected_cents,
+            "payments_cents": payments_cents,
             "infra_cost_micro": infra_cost_micro,
             # column (cents → micro) minus real delivered cost.
             "margin_micro": expected_cents * 10_000 - infra_cost_micro,
@@ -1122,6 +1156,7 @@ async def patch_finance(
         "month": start.isoformat(),
         "status": row.status,
         "collected_cents": row.collected_cents,
+        "payments_cents": row.payments_cents,
         "adjustments": row.adjustments or {},
         "note": row.note,
     }
