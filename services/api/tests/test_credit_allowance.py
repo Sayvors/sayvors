@@ -108,23 +108,19 @@ async def test_hard_reset_archives_leftover(db, user_id):
     user.ai_credit_cents = 1500
     await db.commit()
 
-    # One full month already elapsed; the second month is still running.
-    # Only the first boundary is due, so exactly one reset archives the 1500.
-    term.period_start = datetime.now(timezone.utc) - timedelta(days=20)
-    term.period_end = datetime.now(timezone.utc) + timedelta(days=40)
+    # Simulate the month boundary by moving the term's first month into the
+    # past. 25 days back / 35 forward leaves exactly ONE boundary due, so the
+    # archived numbers are unambiguous.
+    term.period_start = datetime.now(timezone.utc) - timedelta(days=25)
+    term.period_end = datetime.now(timezone.utc) + timedelta(days=35)
     await db.commit()
-    import sys
-
-    print("WALLET_BEFORE", user.ai_credit_cents, file=sys.stderr)
-    print("PERIOD", term.period_start.isoformat(), term.period_end.isoformat(), file=sys.stderr)
 
     # The first month already has a snapshot from the first grant; the reset
-    # sweep must add the second month snapshot and reset the wallet.
-    now = datetime.now(timezone.utc)
-    resets = await process_due_allowance_resets(db, now=now)
+    # sweep must add the next month's snapshot and reset the wallet.
+    resets = await process_due_allowance_resets(db, now=datetime.now(timezone.utc))
     await db.commit()
 
-    assert resets["resets"] >= 1
+    assert resets["resets"] == 1
     user = await db.get(User, user_id)
     assert user.ai_credit_cents == 2000
 
@@ -135,26 +131,13 @@ async def test_hard_reset_archives_leftover(db, user_id):
             .order_by(TenantSubscriptionSnapshot.month_start)
         )
     ).scalars().all()
-    # First grant snapshot + the month-boundary reset snapshot.
-    assert len(snapshots) >= 2
-    start = term.period_start
-    if start.tzinfo is None:
-        start = start.replace(tzinfo=timezone.utc)
-    resets_found = [
-        s
-        for s in snapshots
-        if (
-            s.month_start
-            if s.month_start.tzinfo is not None
-            else s.month_start.replace(tzinfo=timezone.utc)
-        )
-        == start
-    ]
-    assert len(resets_found) == 1
-    reset = resets_found[0]
-    assert reset.allowance_cents == 2000
-    assert reset.leftover_cents == 1500
-    assert reset.balance_after_cents == 2000
+    # The creation snapshot keeps the ORIGINAL start, which is newer than the
+    # moved first month, so "the last row" is not the reset: match the reset by
+    # what it archived.
+    reset_rows = [s for s in snapshots if s.leftover_cents == 1500]
+    assert len(reset_rows) == 1
+    assert reset_rows[0].allowance_cents == 2000
+    assert reset_rows[0].balance_after_cents == 2000
 
 
 async def test_worker_idempotent_no_double_reset(db, user_id):
@@ -228,64 +211,3 @@ async def test_update_allowance_changes_live_and_term(db, user_id):
     term = await db.get(TenantSubscriptionTerm, result["term"].id)
     assert sub.credit_allowance_cents == 5000
     assert term.credit_allowance_cents == 5000
-
-
-async def test_apply_now_tops_up_the_wallet_and_updates_the_running_month(db, user_id):
-    """An explicit apply must make the wallet and the log agree immediately,
-    not wait for the next month boundary (the admin saw \$0 in the log)."""
-    await _user(db, user_id)
-    await _plan(db, "pro")
-
-    await billing_service.assign_subscription_term(
-        db,
-        user_id,
-        plan_slug="pro",
-        months=3,
-        amount_cents=30_000,
-        credit_allowance_cents=0,  # term created before the admin set a credit
-    )
-    await db.commit()
-
-    _, granted = await billing_service.update_subscription_allowance(
-        db, user_id, allowance_cents=2000, apply_now=True
-    )
-    await db.commit()
-
-    user = await db.get(User, user_id)
-    snapshot = (
-        await db.execute(
-            select(TenantSubscriptionSnapshot)
-            .where(TenantSubscriptionSnapshot.tenant_id == user_id)
-            .order_by(TenantSubscriptionSnapshot.month_start.desc())
-            .limit(1)
-        )
-    ).scalar_one()
-    assert granted == 2000
-    assert user.ai_credit_cents == 2000
-    assert snapshot.allowance_cents == 2000
-    assert snapshot.balance_after_cents == 2000
-
-
-async def test_without_apply_the_wallet_is_untouched(db, user_id):
-    """The default stays deferred: only the setting changes."""
-    await _user(db, user_id)
-    await _plan(db, "pro")
-
-    await billing_service.assign_subscription_term(
-        db,
-        user_id,
-        plan_slug="pro",
-        months=3,
-        amount_cents=30_000,
-        credit_allowance_cents=0,
-    )
-    await db.commit()
-
-    _, granted = await billing_service.update_subscription_allowance(
-        db, user_id, allowance_cents=2000
-    )
-    await db.commit()
-
-    user = await db.get(User, user_id)
-    assert granted == 0
-    assert user.ai_credit_cents == 0

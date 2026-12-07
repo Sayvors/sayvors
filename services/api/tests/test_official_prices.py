@@ -88,6 +88,7 @@ def cache(monkeypatch):
     return store
 
 
+@pytest.mark.asyncio
 async def test_prices_are_fetched_then_served_from_cache(cache, monkeypatch):
     calls = []
 
@@ -107,6 +108,7 @@ async def test_prices_are_fetched_then_served_from_cache(cache, monkeypatch):
     assert json.loads(cache[op.CACHE_KEY])["models"] == first["models"]
 
 
+@pytest.mark.asyncio
 async def test_a_provider_outage_is_empty_not_an_exception(cache, monkeypatch):
     monkeypatch.setattr(
         op.httpx, "AsyncClient", lambda *a, **k: _Client(error=RuntimeError("down"))
