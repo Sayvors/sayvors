@@ -19,6 +19,12 @@ import {
 
 const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-deep-violet";
 
+// Display-only conversion: one Sayvors token is $0.001, so $1 = 1,000 tokens.
+// The wallet and every stored amount stay in USD cents.
+const SAYVORS_TOKENS_PER_USD = 1000;
+const tokensFor = (cents: number) =>
+  Math.round((Math.max(0, cents) / 100) * SAYVORS_TOKENS_PER_USD);
+
 function fmtCents(c: number): string {
   const sign = c < 0 ? "-" : "";
   return `${sign}$${(Math.abs(c) / 100).toFixed(2)}`;
@@ -98,7 +104,11 @@ export default function TenantSubscriptionPage({ params }: { params: Promise<{ i
       setCfg(c);
       setPlanSlug(d.plan_slug ?? "");
       setGraceDays(String(c.subscription_grace_days));
-      setAllowanceDraft(String(d.active_term?.credit_allowance_cents ?? d.subscription?.credit_allowance_cents ?? 0));
+      // The input is in USD (it is labelled USD and saved ×100); the API
+      // stores cents, so convert on the way in and out.
+      setAllowanceDraft(
+        (((d.active_term?.credit_allowance_cents ?? d.subscription?.credit_allowance_cents ?? 0)) / 100).toFixed(2),
+      );
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load subscription.");
     } finally {
@@ -275,7 +285,8 @@ export default function TenantSubscriptionPage({ params }: { params: Promise<{ i
           <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-ink/40">AI credit each month</p>
           <p className="mt-2 text-[15px] font-bold text-ink">{fmtCents(allowance)}</p>
           <p className="mt-1 text-[11.5px] text-ink/50">
-            The wallet resets to this at each month boundary. Leftover is archived, never carried.
+            = {tokensFor(allowance).toLocaleString()} Sayvors tokens · the wallet resets to this
+            each month; leftover is archived, never carried.
           </p>
         </div>
       </section>
@@ -288,6 +299,10 @@ export default function TenantSubscriptionPage({ params }: { params: Promise<{ i
             <p className="mt-1 max-w-2xl text-[12px] leading-relaxed text-ink/50">
               Not money: what the tenant can spend on AI each month. The wallet resets to it at every
               month boundary; unused credit expires and is archived below.
+            </p>
+            <p className="mt-1.5 font-mono text-[10.5px] text-ink/45">
+              {tokensFor(Math.round(Number(allowanceDraft || "0") * 100)).toLocaleString()} Sayvors
+              tokens · formula: USD × 1,000 (1 token = $0.001)
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -434,6 +449,9 @@ export default function TenantSubscriptionPage({ params }: { params: Promise<{ i
               <label className="mb-1 block text-[11px] font-semibold text-ink/55">AI credit each month</label>
               <p className="flex h-10 items-center rounded-[2px] border border-[var(--ui-line)] bg-ink/[0.02] px-2.5 text-[12px] font-semibold text-ink">
                 {fmtCents(Math.max(0, Math.round(Number(allowanceDraft || "0") * 100)))}
+                <span className="ms-2 font-normal text-ink/45">
+                  · {tokensFor(Math.round(Number(allowanceDraft || "0") * 100)).toLocaleString()} tokens
+                </span>
               </p>
               <p className="mt-1 text-[10.5px] text-ink/45">
                 Edit it in the AI credit card above; the term records the same value.
