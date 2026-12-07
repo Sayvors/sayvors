@@ -25,6 +25,29 @@ export async function fetchPricing(): Promise<PricingRateRow[]> {
   return adminFetch<PricingRateRow[]>("/api/v1/admin/pricing");
 }
 
+export interface OfficialModelPrice {
+  id: string;
+  name: string;
+  input_cents_per_million: number;
+  output_cents_per_million: number;
+}
+
+export interface OfficialPricesResponse {
+  source: "openrouter" | "unavailable" | string;
+  fetched_at: string | null;
+  models: OfficialModelPrice[];
+  error?: string;
+}
+
+/** OpenRouter's published prices. Reference only — never used to bill. */
+export async function fetchOfficialPrices(
+  refresh = false,
+): Promise<OfficialPricesResponse> {
+  return adminFetch<OfficialPricesResponse>(
+    `/api/v1/admin/pricing/official?refresh=${refresh ? "true" : "false"}`,
+  );
+}
+
 export async function savePricing(
   kind: PricingKind,
   key: string,

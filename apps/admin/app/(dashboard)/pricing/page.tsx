@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  fetchOfficialPrices,
   fetchPricing,
   savePricing,
+  type OfficialPricesResponse,
   type PricingKind,
   type PricingRateRow,
 } from "@/lib/pricing-api";
@@ -72,6 +74,10 @@ export default function AdminPricingPage() {
   // Only the provider we actually route through is shown by default; the
   // other rows stay in the table, just hidden behind this toggle.
   const [showAllProviders, setShowAllProviders] = useState(false);
+  // Official OpenRouter prices: reference for judging a custom rate.
+  const [official, setOfficial] = useState<OfficialPricesResponse | null>(null);
+  const [officialBusy, setOfficialBusy] = useState(false);
+  const [officialQuery, setOfficialQuery] = useState("");
 
   const load = useCallback(() => {
     setLoading(true);
@@ -90,6 +96,23 @@ export default function AdminPricingPage() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  const loadOfficial = useCallback((refresh = false) => {
+    setOfficialBusy(true);
+    fetchOfficialPrices(refresh)
+      .then(setOfficial)
+      .catch((e) =>
+        setOfficial({
+          source: "unavailable",
+          fetched_at: null,
+          models: [],
+          error: e instanceof Error ? e.message : "Could not load official prices.",
+        }),
+      )
+      .finally(() => setOfficialBusy(false));
+  }, []);
+
+  useEffect(() => { loadOfficial(); }, [loadOfficial]);
 
   const llmProviders = useMemo(() => {
     const byKey = new Map<string, LlmProvider>();
@@ -140,6 +163,44 @@ export default function AdminPricingPage() {
       6000,
   );
   const multiplier = marginBp >= 10_000 ? 2.5 : 10_000 / (10_000 - marginBp);
+
+  // What we charge for the OpenRouter family: the family rate times the
+  // margin multiplier. Unsaved edits in the inputs are reflected so the
+  // comparison updates while an admin experiments.
+  const openrouterRate = (kind: "llm_input" | "llm_output") => {
+    const row = rows.find((r) => r.kind === kind && r.key === "openrouter");
+    if (!row) return 0;
+    const value = Number(draft[`${kind}:openrouter`] ?? row.unit_price_cents);
+    return Number.isFinite(value) ? value : 0;
+  };
+  const ourChargeIn = openrouterRate("llm_input") * multiplier;
+  const ourChargeOut = openrouterRate("llm_output") * multiplier;
+  const officialModels = useMemo(() => {
+    const list = official?.models ?? [];
+    const q = officialQuery.trim().toLowerCase();
+    return q
+      ? list.filter(
+          (m) => m.id.toLowerCase().includes(q) || m.name.toLowerCase().includes(q),
+        )
+      : list;
+  }, [official, officialQuery]);
+  const OFFICIAL_SHOWN = 25;
+  // Worst of input/output: a model is only "healthy" if neither side sells
+  // below what the provider charges.
+  const priceVerdict = (officialIn: number, officialOut: number) => {
+    const pairs = [
+      [officialIn, ourChargeIn],
+      [officialOut, ourChargeOut],
+    ].filter(([cost]) => cost > 0);
+    if (pairs.length === 0) return null;
+    const margins = pairs.map(([cost, price]) => (price > 0 ? 1 - cost / price : -1));
+    const worst = Math.min(...margins);
+    if (worst < 0)
+      return { label: "below cost", className: "bg-red-50 text-red-700 ring-1 ring-red-200" };
+    if (worst < 0.4)
+      return { label: `${Math.round(worst * 100)}% margin`, className: "bg-amber-50 text-amber-700 ring-1 ring-amber-200" };
+    return { label: `${Math.round(worst * 100)}% margin`, className: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200" };
+  };
 
   const save = useCallback(async (row: PricingRateRow) => {
     const raw = draft[`${row.kind}:${row.key}`];
@@ -508,6 +569,130 @@ export default function AdminPricingPage() {
                 );
               })}
             </div>
+          </section>
+
+          <section className="panel p-4 sm:p-5" aria-labelledby="official-prices">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 id="official-prices" className="text-[13px] font-bold text-ink">
+                  Official OpenRouter prices
+                </h2>
+                <p className="mt-1 max-w-2xl text-[11px] leading-relaxed text-ink/50">
+                  What OpenRouter publishes for each model (¢ per 1M tokens), next to what we
+                  charge for the OpenRouter family. Reference only: nothing here bills a tenant.
+                  {official?.fetched_at ? ` Updated ${new Date(official.fetched_at).toLocaleString()}.` : ""}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <span
+                  className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${
+                    official?.source === "openrouter"
+                      ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+                      : official?.source === "unavailable"
+                        ? "bg-red-50 text-red-700 ring-1 ring-red-200"
+                        : "bg-ink/[0.05] text-ink/50"
+                  }`}
+                >
+                  {official?.source === "openrouter"
+                    ? `${official.models.length} models`
+                    : official?.source === "unavailable"
+                      ? "unavailable"
+                      : "loading…"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => loadOfficial(true)}
+                  disabled={officialBusy}
+                  className={`rounded-[2px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-3 py-1.5 text-[11px] font-semibold text-ink/60 transition hover:border-deep-violet hover:text-deep-violet disabled:opacity-50 ${FOCUS_RING}`}
+                >
+                  {officialBusy ? "Refreshing…" : "Refresh"}
+                </button>
+              </div>
+            </div>
+
+            {official && official.models.length > 0 && (
+              <>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <input
+                    value={officialQuery}
+                    onChange={(e) => setOfficialQuery(e.target.value)}
+                    placeholder="Search a model…"
+                    aria-label="Search official prices"
+                    className={`${INPUT} max-w-xs ${FOCUS_RING}`}
+                  />
+                  <p className="text-[10.5px] text-ink/40">
+                    We charge {usd(ourChargeIn)} in / {usd(ourChargeOut)} out per 1M
+                    {marginBp > 0 ? ` (margin ${(marginBp / 100).toFixed(0)}%)` : ""}.
+                  </p>
+                </div>
+                <div className="mt-3 overflow-x-auto rounded-[2px] border border-[var(--ui-line)]">
+                  <table className="w-full min-w-[640px] text-[12px]">
+                    <thead>
+                      <tr className="border-b border-[var(--ui-line)] bg-ink/[0.02] text-left text-[10px] font-bold uppercase tracking-[0.12em] text-ink/40">
+                        <th className="px-3 py-2">Model</th>
+                        <th className="px-3 py-2 text-right">Official in</th>
+                        <th className="px-3 py-2 text-right">Official out</th>
+                        <th className="px-3 py-2 text-right">We charge in</th>
+                        <th className="px-3 py-2 text-right">We charge out</th>
+                        <th className="px-3 py-2">Verdict</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--ui-line)]">
+                      {officialModels.slice(0, OFFICIAL_SHOWN).map((model) => {
+                        const verdict = priceVerdict(
+                          model.input_cents_per_million,
+                          model.output_cents_per_million,
+                        );
+                        return (
+                          <tr key={model.id} className="hover:bg-ink/[0.02]">
+                            <td className="max-w-[280px] px-3 py-2">
+                              <p className="truncate font-semibold text-ink" title={model.id}>
+                                {model.id}
+                              </p>
+                              <p className="truncate text-[10px] text-ink/35">{model.name}</p>
+                            </td>
+                            <td className="px-3 py-2 text-right tabular-nums text-ink/70">
+                              {usd(model.input_cents_per_million)}
+                            </td>
+                            <td className="px-3 py-2 text-right tabular-nums text-ink/70">
+                              {usd(model.output_cents_per_million)}
+                            </td>
+                            <td className="px-3 py-2 text-right tabular-nums text-ink/50">
+                              {usd(ourChargeIn)}
+                            </td>
+                            <td className="px-3 py-2 text-right tabular-nums text-ink/50">
+                              {usd(ourChargeOut)}
+                            </td>
+                            <td className="px-3 py-2">
+                              {verdict ? (
+                                <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${verdict.className}`}>
+                                  {verdict.label}
+                                </span>
+                              ) : (
+                                <span className="text-[10px] text-ink/30">free</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                {officialModels.length > OFFICIAL_SHOWN && (
+                  <p className="mt-2 text-[10.5px] text-ink/40">
+                    Showing {OFFICIAL_SHOWN} of {officialModels.length} models
+                    {officialQuery ? ` matching “${officialQuery}”` : ""} — search to narrow it.
+                  </p>
+                )}
+              </>
+            )}
+
+            {official?.source === "unavailable" && (
+              <p className="mt-3 rounded-[2px] border border-red-200 bg-red-50 px-3 py-2 text-[11.5px] font-medium text-red-700">
+                Could not load OpenRouter’s price list
+                {official.error ? `: ${official.error}` : "."} Our own rates above are unaffected.
+              </p>
+            )}
           </section>
 
           {voiceGroups.map((group) => (

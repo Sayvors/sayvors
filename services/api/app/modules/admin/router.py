@@ -2647,6 +2647,22 @@ async def admin_whatsapp_spend(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+@router.get("/pricing/official")
+async def admin_official_pricing(
+    refresh: bool = Query(False),
+    _admin: dict = Depends(require_admin),
+    _rate_limit: None = Depends(admin_rate_limit),
+):
+    """OpenRouter's published model prices, for comparison with our rates.
+
+    Reference only: read-only, cached a day, and an outage returns an empty
+    list instead of failing the page.
+    """
+    from ..billing.official_prices import openrouter_prices
+
+    return await openrouter_prices(refresh=refresh)
+
+
 @router.get("/financials")
 async def admin_financials(
     month: str = Query(..., pattern="^\\d{4}-\\d{2}$"),
