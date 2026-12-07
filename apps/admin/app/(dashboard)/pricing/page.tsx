@@ -17,8 +17,8 @@ const INPUT =
 
 const VOICE_KINDS: PricingKind[] = ["asr_minute", "tts_kchar"];
 const KIND_HELP: Record<PricingKind, string> = {
-  llm_input: "What the tenant pays for prompt tokens. Defaults are provider pass-through.",
-  llm_output: "What the tenant pays for completion tokens.",
+  llm_input: "Cost of 1M input (prompt) tokens. The tenant pays this × the margin multiplier.",
+  llm_output: "Cost of 1M output (completion) tokens. The tenant pays this × the margin multiplier.",
   asr_minute: "Charged per started minute of audio. 0 = voice transcription is free.",
   tts_kchar: "Charged per 1,000 characters spoken. 0 = voice replies are free.",
   sc_per_usd: "Sayvors Credits per US dollar. 1,000 means 1 SC = $0.001.",
@@ -26,7 +26,7 @@ const KIND_HELP: Record<PricingKind, string> = {
   infra_cost_micro_usd: "Attributable infrastructure cost added to every billable call, in micro-USD.",
 };
 const LLM_HELP =
-  "Prompt and completion rates in one row. Defaults are provider pass-through; 0 turns a meter off.";
+  "Input and output rates in one row. Input = the prompt we send; output = the completion the model writes. 0 turns a meter off.";
 
 type LlmProvider = {
   key: string;
@@ -312,12 +312,15 @@ export default function AdminPricingPage() {
       </div>
 
       <div className="rounded-[2px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3.5 py-3 text-[12px] leading-relaxed text-ink/70">
-        <b className="font-bold text-ink">How the math works:</b> a call costs
-        <code className="mx-1 rounded bg-ink/[0.05] px-1">prompt_tokens / 1M × input rate</code>
+        <b className="font-bold text-ink">How the math works:</b> one call costs
+        <code className="mx-1 rounded bg-ink/[0.05] px-1">input tokens / 1M × input rate</code>
         +
-        <code className="mx-1 rounded bg-ink/[0.05] px-1">completion_tokens / 1M × output rate</code>,
-        rounded up to the next cent. Voice is post-paid: minutes × the ASR rate, charged after the
-        note is transcribed. A rate of <b className="font-bold">0</b> means that meter is off.
+        <code className="mx-1 rounded bg-ink/[0.05] px-1">output tokens / 1M × output rate</code>
+        for its provider family, plus the per-call infra cost. The tenant is charged that
+        <b className="font-bold"> × the margin multiplier</b> (from the target margin below),
+        converted to Sayvors Credits at the SC rate, rounded up to the next cent. Voice is
+        post-paid: minutes × the ASR rate, charged after the note is transcribed. A rate of
+        <b className="font-bold">0</b> means that meter is off.
         <span className="mt-1 block text-ink/45">
           100 ¢ = $1.00. So 100 ¢/1M tokens = $1 per 1M tokens; the groq default of 15 ¢/1M =
           $0.15 per 1M, i.e. about 6.7M tokens per $1.
@@ -470,8 +473,8 @@ export default function AdminPricingPage() {
                         {provider.key}
                       </p>
                       <p className="text-[10px] text-ink/35">
-                        default {provider.input?.default_cents ?? "—"}¢ in ·{" "}
-                        {provider.output?.default_cents ?? "—"}¢ out
+                        default {provider.input?.default_cents ?? "—"}¢ input ·{" "}
+                        {provider.output?.default_cents ?? "—"}¢ output
                         {overridden ? " · overridden" : ""}
                       </p>
                     </div>
@@ -621,7 +624,7 @@ export default function AdminPricingPage() {
                     className={`${INPUT} max-w-xs ${FOCUS_RING}`}
                   />
                   <p className="text-[10.5px] text-ink/40">
-                    We charge {usd(ourChargeIn)} in / {usd(ourChargeOut)} out per 1M
+                    You charge the tenant {usd(ourChargeIn)} input / {usd(ourChargeOut)} output per 1M
                     {marginBp > 0 ? ` (margin ${(marginBp / 100).toFixed(0)}%)` : ""}.
                   </p>
                 </div>
@@ -630,10 +633,10 @@ export default function AdminPricingPage() {
                     <thead>
                       <tr className="border-b border-[var(--ui-line)] bg-ink/[0.02] text-left text-[10px] font-bold uppercase tracking-[0.12em] text-ink/40">
                         <th className="px-3 py-2">Model</th>
-                        <th className="px-3 py-2 text-right">Official in</th>
-                        <th className="px-3 py-2 text-right">Official out</th>
-                        <th className="px-3 py-2 text-right">We charge in</th>
-                        <th className="px-3 py-2 text-right">We charge out</th>
+                        <th className="px-3 py-2 text-right">Official input</th>
+                        <th className="px-3 py-2 text-right">Official output</th>
+                        <th className="px-3 py-2 text-right">You charge input</th>
+                        <th className="px-3 py-2 text-right">You charge output</th>
                         <th className="px-3 py-2">Verdict</th>
                       </tr>
                     </thead>
