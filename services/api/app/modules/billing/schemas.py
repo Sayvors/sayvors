@@ -174,6 +174,9 @@ class SubscriptionOut(BaseModel):
     granted_by: str | None = None
     granted_until: datetime | None = None
     features_override: dict = Field(default_factory=dict)
+    # AI credit granted at each month boundary. Serialized explicitly by the
+    # admin router; a missing field here silently returned 0 to the UI.
+    credit_allowance_cents: int = 0
     granted_credit_cents: int = 0
     balance_cents: int | None = None
     duplicate: bool = False

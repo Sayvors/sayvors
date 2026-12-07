@@ -3358,6 +3358,7 @@ def _subscription_out(sub, plan=None, *, email: str | None = None, **extra) -> S
         granted_by=sub.granted_by,
         granted_until=sub.granted_until,
         features_override=dict(sub.features_override or {}),
+        credit_allowance_cents=int(sub.credit_allowance_cents or 0),
         **extra,
     )
 
@@ -3371,6 +3372,7 @@ def _term_out(term) -> SubscriptionTermOut:
         months=term.months,
         amount_cents=term.amount_cents,
         monthly_amount_cents=term.monthly_amount_cents,
+        credit_allowance_cents=int(term.credit_allowance_cents or 0),
         period_start=term.period_start,
         period_end=term.period_end,
         payment_method=term.payment_method,
