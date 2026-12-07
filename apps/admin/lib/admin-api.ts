@@ -675,6 +675,8 @@ export interface FinanceRow {
   billed_cents: number;
   credits_used_cents: number;
   actual_cost_micro: number;
+  /** Cash received this month (auto, from purchased terms). */
+  payments_cents: number;
   collected_cents: number;
   status: "unpaid" | "paid" | "partial";
   adjustments: Record<string, unknown>;
@@ -688,6 +690,7 @@ export interface FinanceResponse {
   totals: {
     expected_revenue_cents: number;
     collected_cents: number;
+    payments_cents: number;
     infra_cost_micro: number;
     margin_micro: number;
     unpaid_count: number;

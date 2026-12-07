@@ -33,12 +33,8 @@ export const SECTIONS: { title: string; items: NavItem[] }[] = [
   {
     title: "Money",
     items: [
-      { href: "/billing", label: "Billing", desc: "Wallets & ledger", icon: "billing" },
-      { href: "/requests", label: "Requests", desc: "Top-ups & plan requests", icon: "billing" },
-      { href: "/budget-alarms", label: "Budget alarms", desc: "Low balances & debt", icon: "billing" },
-      { href: "/financials", label: "Financials", desc: "Monthly per-tenant finance", icon: "billing" },
-      { href: "/plans", label: "Plans", desc: "Plans & entitlements", icon: "billing" },
-      { href: "/pricing", label: "Pricing", desc: "Tokens & voice rates", icon: "billing" },
+      { href: "/revenue", label: "Revenue", desc: "Wallets, books, requests, alarms", icon: "billing" },
+      { href: "/plans-pricing", label: "Plans & pricing", desc: "Catalog, limits & rates", icon: "billing" },
       { href: "/usage", label: "Usage", desc: "Tokens & metering", icon: "usage" },
     ],
   },
