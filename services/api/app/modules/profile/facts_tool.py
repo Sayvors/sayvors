@@ -16,7 +16,7 @@ import logging
 import re
 
 from ..llm.gateway import ToolDefinition, ToolParameter
-from .facts_store import render_locations
+from .facts_store import render_hours_extras, render_locations
 
 logger = logging.getLogger(__name__)
 
@@ -84,7 +84,7 @@ _TOPIC_PATTERNS: tuple[tuple[str, re.Pattern], ...] = (
     )),
     ("locations", re.compile(
         r"\b(address|location|locations|where\s+are|branch(es)?|directions?|"
-        r"visit|come\s+to)\b|(عنوان|موقع|مواقع|فرع|فروع|وين|أين)",
+        r"maps?|pin|visit|come\s+to)\b|(عنوان|موقع|مواقع|فرع|فروع|وين|أين|خريطة|الخريطة)",
         re.IGNORECASE,
     )),
     ("website", re.compile(
@@ -171,6 +171,18 @@ def _team_text(facts: dict) -> str:
     return "\n".join(lines)
 
 
+def _value_text(value) -> str:
+    """One readable label from a service-area entry, service or attribute."""
+    if isinstance(value, dict):
+        for key in ("placeName", "name", "label", "value"):
+            if value.get(key):
+                return str(value[key]).strip()
+        return ""
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    return str(value).strip()
+
+
 def _locations_text(facts: dict) -> str:
     locations = facts.get("locations") or []
     if not locations:
@@ -180,8 +192,50 @@ def _locations_text(facts: dict) -> str:
         label = ", ".join(
             part for part in (loc.get("name"), loc.get("address")) if part
         ) or loc.get("listing_id") or "location"
-        schedule = loc.get("schedule") or "hours not set"
-        lines.append(f"- {label}: {schedule}")
+        lines.append(f"- {label}")
+        for key, name in (
+            ("phone", "phone"),
+            ("website", "website"),
+            ("maps_url", "map"),
+        ):
+            value = str(loc.get(key) or "").strip()
+            if value:
+                lines.append(f"  {name}: {value}")
+        schedule = loc.get("schedule")
+        lines.append(f"  hours: {schedule}" if schedule else "  hours: not set")
+        categories = loc.get("categories") or {}
+        primary = str(categories.get("primary") or "").strip()
+        additional = [
+            str(c).strip()
+            for c in categories.get("additional") or []
+            if str(c).strip()
+        ]
+        labels = [p for p in (primary, *additional) if p]
+        if labels:
+            lines.append("  categories: " + ", ".join(labels[:10]))
+        services = [_value_text(s) for s in loc.get("services") or []]
+        services = [s for s in services if s]
+        if services:
+            lines.append("  services: " + ", ".join(services[:20]))
+        description = str(loc.get("description") or "").strip()
+        if description:
+            lines.append(f"  about: {description[:600]}")
+        area = [_value_text(a) for a in loc.get("service_area") or []]
+        area = [a for a in area if a]
+        if area:
+            lines.append("  service area: " + ", ".join(area[:10]))
+        attributes = loc.get("attributes") or {}
+        if isinstance(attributes, dict):
+            pairs = [
+                f"{str(k).replace('_', ' ')}: {_value_text(v)}"
+                for k, v in list(attributes.items())[:15]
+                if _value_text(v)
+            ]
+            if pairs:
+                lines.append("  attributes: " + "; ".join(pairs))
+        opening = str(loc.get("opening_date") or "").strip()
+        if opening:
+            lines.append(f"  opening date: {opening}")
     return "\n".join(lines)
 
 
@@ -198,13 +252,28 @@ def _website_text(facts: dict) -> str:
 def _contact_text(facts: dict) -> str:
     contact = facts.get("contact") or {}
     lines: list[str] = []
-    if contact.get("address"):
-        lines.append(f"Address: {contact['address']}")
-    if contact.get("email"):
-        lines.append(f"Email: {contact['email']}")
+    for key, label in (
+        ("phone", "Phone"),
+        ("whatsapp", "WhatsApp"),
+        ("email", "Email"),
+        ("address", "Address"),
+    ):
+        value = str(contact.get(key) or "").strip()
+        if value:
+            lines.append(f"{label}: {value}")
     if contact.get("websites"):
         lines.append(f"Website: {', '.join(contact['websites'][:3])}")
     return "\n".join(lines)
+
+
+def _hours_text(facts: dict) -> str:
+    """Regular, special and more hours for every branch that has them."""
+    locations = facts.get("locations") or []
+    return "\n".join(
+        part
+        for part in (render_locations(locations), render_hours_extras(locations))
+        if part
+    )
 
 
 def _intake_text(facts: dict) -> str:
@@ -231,7 +300,7 @@ def render_topic(facts: dict, topic: str) -> str:
     """The text for one topic. "" when the fact is not configured."""
     topic = _ALIASES.get(str(topic or "").strip().lower(), str(topic or "").strip().lower())
     if topic == "hours":
-        text = render_locations(facts.get("locations") or [])
+        text = _hours_text(facts)
         if not text:
             return ""
         return (
@@ -256,6 +325,7 @@ def render_topic(facts: dict, topic: str) -> str:
     if topic == "all":
         parts = [
             _contact_text(facts),
+            _locations_text(facts),
             _services_text(facts),
             _team_text(facts),
             render_topic(facts, "hours"),

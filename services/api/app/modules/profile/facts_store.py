@@ -45,8 +45,12 @@ def _as_aware(value: datetime | None) -> datetime | None:
 
 
 def _slot_range(slot: dict) -> str:
+    if slot.get("all_day"):
+        return "open 24 hours"
     start = str(slot.get("start") or slot.get("open") or "").strip()
     end = str(slot.get("end") or slot.get("close") or "").strip()
+    if start == "00:00" and end == "24:00":
+        return "open 24 hours"
     return f"{start}–{end}" if start and end else ""
 
 
@@ -115,6 +119,101 @@ def _location_label(location: dict) -> str:
     return name or address or str(location.get("listing_id") or "location")
 
 
+def _first_set(*values):
+    """First non-empty value, in precedence order.
+
+    One helper for every merged field keeps the precedence identical across
+    hours, categories and descriptions: an empty dict must not shadow a real
+    value from the next source.
+    """
+    for value in values:
+        if value not in (None, "", [], {}):
+            return value
+    return None
+
+
+def _hours_sections(raw) -> dict:
+    """Normalise an hours blob to ``{regular, special, more}``.
+
+    Older shapes stored the weekly map at the top level (the legacy WhatsApp
+    profile), so a dict without section keys is regular hours.
+    """
+    if not isinstance(raw, dict) or not raw:
+        return {}
+    if any(key in raw for key in ("regular", "special", "more")):
+        return raw
+    return {"regular": raw}
+
+
+def _tod_hhmm(tod) -> str:
+    """A Google TimeOfDay as "HH:MM" ("24:00" is the end of the day)."""
+    if not isinstance(tod, dict):
+        return ""
+    hours = int(tod.get("hours") or 0)
+    minutes = int(tod.get("minutes") or 0)
+    return "24:00" if hours >= 24 else f"{hours:02d}:{minutes:02d}"
+
+
+def _special_hours_line(entry) -> str:
+    if not isinstance(entry, dict):
+        return ""
+    date = str(entry.get("date") or "").strip()
+    hours = str(entry.get("hours") or "").strip()
+    reason = str(entry.get("reason") or "").strip()
+    if not date or not hours:
+        return ""
+    text = f"{date} {hours.lower() if hours.lower() == 'closed' else hours}"
+    return f"{text} ({reason})" if reason else text
+
+
+def _more_hours_line(entry) -> str:
+    """One more-hours entry, accepting both stored shapes.
+
+    Saved metadata uses ``{type, open, close}``; the live Google snapshot
+    carries the raw ``{hoursTypeId, periods[]}`` shape.
+    """
+    if not isinstance(entry, dict):
+        return ""
+    label = str(entry.get("type") or entry.get("hoursTypeId") or "").strip()
+    label = label.replace("_", " ").title() if label else "More hours"
+    opened = str(entry.get("open") or "").strip()
+    closed = str(entry.get("close") or "").strip()
+    if not opened:
+        periods = entry.get("periods") or []
+        period = periods[0] if periods and isinstance(periods[0], dict) else {}
+        opened = _tod_hhmm(period.get("openTime"))
+        closed = _tod_hhmm(period.get("closeTime"))
+    if not opened:
+        return ""
+    return f"{label} {opened}–{closed}" if closed else f"{label} from {opened}"
+
+
+def render_hours_extras(locations: list[dict]) -> str:
+    """Special and more hours per branch, only for branches that have them."""
+    lines: list[str] = []
+    for loc in locations:
+        parts: list[str] = []
+        special = [
+            line
+            for line in (_special_hours_line(e) for e in loc.get("special_hours") or [])
+            if line
+        ]
+        if special:
+            parts.append("special: " + "; ".join(special[:12]))
+        more = [
+            line
+            for line in (_more_hours_line(e) for e in loc.get("more_hours") or [])
+            if line
+        ]
+        if more:
+            parts.append("more: " + "; ".join(more[:6]))
+        if parts:
+            lines.append(f"- {_location_label(loc)}: " + " | ".join(parts))
+    if not lines:
+        return ""
+    return "SPECIAL / MORE HOURS:\n" + "\n".join(lines)
+
+
 def render_locations(locations: list[dict]) -> str:
     """Multi-location hours, with identical schedules grouped.
 
@@ -157,8 +256,12 @@ async def _user_row(db, tenant_id: str):
     return await db.get(User, tenant_id)
 
 
-async def _whatsapp_profile(db, tenant_id: str) -> dict:
-    """Business profile stored from the tenant's WhatsApp number, if any."""
+async def _whatsapp_profile(db, tenant_id: str) -> tuple[dict, str]:
+    """Business profile stored from the tenant's WhatsApp number, if any.
+
+    Returns ``(business_profile, phone)``. The phone is the WhatsApp line the
+    customer already reached, so it is a business fact too.
+    """
     try:
         from ..channels.meta.models import MetaAsset
 
@@ -174,11 +277,14 @@ async def _whatsapp_profile(db, tenant_id: str) -> dict:
             )
         ).scalars().first()
         if asset is None:
-            return {}
-        return dict((asset.asset_metadata or {}).get("business_profile") or {})
+            return {}, ""
+        return (
+            dict((asset.asset_metadata or {}).get("business_profile") or {}),
+            str(asset.phone or "").strip(),
+        )
     except Exception as e:  # noqa: BLE001 - facts are an enhancement
         logger.warning("WhatsApp profile facts failed tenant=%s: %s", tenant_id, e)
-        return {}
+        return {}, ""
 
 
 async def _services(db, tenant_id: str) -> dict:
@@ -242,8 +348,15 @@ async def _team(db, tenant_id: str) -> list[dict]:
 
 
 async def _locations(db, tenant_id: str) -> list[dict]:
-    """Every native Google location with its address and normalised hours."""
+    """Every native Google location with everything the assistant may quote.
+
+    One precedence rule for every field: merchant override, then the local
+    profile the merchant saved, then the Google metadata stored on connect.
+    Hours add the cached Google live snapshot last, because the Hours tab
+    shows it when nothing was saved locally.
+    """
     try:
+        from ..locations.google_status import cached_current
         from ..locations.models import LocationBusinessOverride, LocationProfile
         from ..locations.service import (
             channel_meta,
@@ -287,33 +400,76 @@ async def _locations(db, tenant_id: str) -> list[dict]:
         # Merchant overrides win over Google: the owner may know hours are
         # stale or a category is wrong while Google's edit is still pending.
         override = by_override.get(listing_id)
-        hours = (
-            (override.hours or {})
-            if override and (override.hours or {})
-            else (profile.hours or {})
-        )
-        schedule = compress_schedule(normalise_schedule(hours))
-        name = (
-            (override.name or "").strip()
-            if override and override.name
-            else (channel.display_name or "").strip()
-        )
-        address = str(meta.get("address") or "").strip()
-        website = str(meta.get("website") or "").strip()
+        current = await cached_current(channel, listing_id)
+
+        profile_hours = _hours_sections(profile.hours)
+        override_hours = _hours_sections(override.hours) if override else {}
+        meta_hours = _hours_sections(meta.get("hours"))
+
+        regular = _first_set(
+            override_hours.get("regular"),
+            profile_hours.get("regular"),
+            meta_hours.get("regular"),
+            current.get("hours.regular"),
+        ) or {}
+        special = _first_set(
+            override.special_hours if override else None,
+            override_hours.get("special"),
+            profile_hours.get("special"),
+            meta_hours.get("special"),
+            current.get("hours.special"),
+        ) or []
+        more = _first_set(
+            override_hours.get("more"),
+            profile_hours.get("more"),
+            meta_hours.get("more"),
+            current.get("hours.more"),
+        ) or []
+
+        schedule = compress_schedule(normalise_schedule({"regular": regular}))
+        name = _first_set(
+            override.name if override else None,
+            channel.display_name,
+            current.get("name"),
+        ) or ""
+        categories = _first_set(
+            override.categories if override else None,
+            profile.categories,
+            meta.get("categories"),
+            current.get("categories"),
+        ) or {}
+        description = _first_set(
+            profile.description,
+            meta.get("description"),
+            current.get("description"),
+        ) or ""
+        attributes = _first_set(profile.attributes, meta.get("attributes")) or {}
+        service_area = _first_set(
+            profile.service_area, meta.get("service_area")
+        ) or []
         entry: dict = {
             "listing_id": listing_id,
-            "name": name,
-            "address": address,
-            "website": website,
+            "name": str(name).strip(),
+            "address": str(meta.get("address") or "").strip(),
+            "phone": str(_first_set(meta.get("phone"), current.get("phone")) or "").strip(),
+            "website": str(
+                _first_set(meta.get("website"), current.get("website")) or ""
+            ).strip(),
+            "maps_url": str(meta.get("maps_url") or "").strip(),
+            "description": str(description).strip(),
             "schedule": schedule,
+            "special_hours": list(special)[:30] if isinstance(special, list) else [],
+            "more_hours": list(more)[:10] if isinstance(more, list) else [],
+            "categories": dict(categories) if isinstance(categories, dict) else {},
+            "services": list(override.services or []) if override else [],
+            "attributes": dict(attributes) if isinstance(attributes, dict) else {},
+            "service_area": (
+                list(service_area)[:10] if isinstance(service_area, list) else []
+            ),
+            "opening_date": (
+                profile.opening_date.isoformat() if profile.opening_date else None
+            ),
         }
-        if override:
-            if override.categories:
-                entry["categories"] = override.categories
-            if override.services:
-                entry["services"] = list(override.services)
-            if override.special_hours:
-                entry["special_hours"] = list(override.special_hours)
         out.append(entry)
     return out
 
@@ -324,7 +480,7 @@ async def build_facts(db, tenant_id: str, user=None) -> dict:
     if user is None:
         return {"version": 1, "business": {}, "locations": []}
 
-    profile = await _whatsapp_profile(db, tenant_id)
+    profile, whatsapp_phone = await _whatsapp_profile(db, tenant_id)
     services = await _services(db, tenant_id)
     team = await _team(db, tenant_id)
     locations = await _locations(db, tenant_id)
@@ -395,6 +551,8 @@ async def build_facts(db, tenant_id: str, user=None) -> dict:
         "contact": {
             "address": str(profile.get("address") or "").strip(),
             "email": str(profile.get("email") or "").strip(),
+            "phone": str(getattr(user, "phone", "") or "").strip(),
+            "whatsapp": whatsapp_phone,
             "websites": [str(w).strip() for w in websites if str(w or "").strip()][:3],
         },
         "services": services,

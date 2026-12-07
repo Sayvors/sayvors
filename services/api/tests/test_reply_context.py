@@ -114,3 +114,26 @@ async def test_facts_tool_framing_for_the_whatsapp_surface(db, monkeypatch):
     )
     assert 'get_business_facts(topic="locations")' in ctx.render()
     assert "LOC-SLICE" in ctx.render()
+
+
+async def test_whatsapp_always_preloads_the_operational_core(db, monkeypatch):
+    """No keyword match still gets the hours, branches, contact and services.
+
+    "Malqa" or "map" match nothing; a customer must never hear that the
+    company does not know its own number or hours.
+    """
+    from app.modules.profile import facts_tool
+
+    _patch_sources(monkeypatch)
+    seen: list[str] = []
+    monkeypatch.setattr(facts_tool, "detect_topics", lambda text: [])
+    monkeypatch.setattr(
+        facts_tool,
+        "render_topic",
+        lambda facts, topic: seen.append(topic) or f"SLICE-{topic}",
+    )
+    ctx = await build_reply_context(
+        db, tenant_id="t1", surface="whatsapp", query="Malqa", facts_tool_framing=True
+    )
+    assert {"locations", "hours", "contact", "services"} <= set(seen)
+    assert "SLICE-hours" in ctx.render()
