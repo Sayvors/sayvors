@@ -8,9 +8,23 @@ interface ChatViewProps {
   conversation: Conversation;
   messages: Message[];
   onToggleAgent: (convId: string) => void;
+  /** Real send. When absent the composer is read-only. */
+  onSend?: (text: string) => Promise<void>;
+  sending?: boolean;
+  sendError?: string | null;
+  /** False when the thread has no address to reply to. */
+  canSend?: boolean;
 }
 
-export default function ChatView({ conversation, messages, onToggleAgent }: ChatViewProps) {
+export default function ChatView({
+  conversation,
+  messages,
+  onToggleAgent,
+  onSend,
+  sending = false,
+  sendError = null,
+  canSend = true,
+}: ChatViewProps) {
   const { t } = useI18n();
   const ws = t.channelHub.workspace;
   const [input, setInput] = useState("");
@@ -20,10 +34,11 @@ export default function ChatView({ conversation, messages, onToggleAgent }: Chat
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  const handleSend = () => {
-    if (!input.trim() || conversation.agentMode) return;
-    // Mock send — in real app this would send the message
+  const handleSend = async () => {
+    const text = input.trim();
+    if (!text || sending || !onSend || !canSend) return;
     setInput("");
+    await onSend(text);
   };
 
   return (
@@ -72,7 +87,7 @@ export default function ChatView({ conversation, messages, onToggleAgent }: Chat
               <div className={`max-w-[75%] rounded-[8px] px-4 py-2.5 ${
                 msg.role === "user"
                   ? "bg-white text-ink shadow-sm dark:bg-ink dark:text-fog dark:border dark:border-fog/[0.06]"
-                  : "bg-gradient-to-r from-deep-violet to-magenta text-white"
+                  : "bg-deep-violet text-white"
               }`}>
                 <p className="text-[13px]">{msg.content}</p>
                 <p className={`mt-1 text-[10px] ${msg.role === "user" ? "text-ink/30 dark:text-fog/30" : "text-white/50"}`}>
@@ -92,19 +107,28 @@ export default function ChatView({ conversation, messages, onToggleAgent }: Chat
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && handleSend()}
-            placeholder={conversation.agentMode ? ws.agentHandling : ws.typeMsg}
-            disabled={conversation.agentMode}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") void handleSend();
+            }}
+            placeholder={
+              !canSend ? ws.agentHandling : conversation.agentMode ? ws.agentHandling : ws.typeMsg
+            }
+            disabled={!onSend || !canSend || sending}
             className="flex-1 rounded-[8px] border border-ink/[0.08] bg-white px-4 py-2.5 text-[13px] text-ink outline-none transition placeholder:text-ink/30 focus:border-deep-violet/30 focus:ring-2 focus:ring-deep-violet/[0.06] disabled:cursor-not-allowed disabled:opacity-50 dark:border-fog/[0.08] dark:bg-ink dark:text-fog dark:placeholder:text-fog/30"
           />
           <button
-            onClick={handleSend}
-            disabled={conversation.agentMode || !input.trim()}
-            className="flex h-10 items-center justify-center rounded-[8px] bg-gradient-to-r from-deep-violet to-magenta px-5 text-[13px] font-semibold text-white transition hover:shadow-md active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+            onClick={() => void handleSend()}
+            disabled={!onSend || !canSend || sending || !input.trim()}
+            className="flex h-10 items-center justify-center rounded-[8px] bg-deep-violet px-5 text-[13px] font-semibold text-white transition hover:bg-deep-violet/90 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {ws.send}
+            {sending ? t.common.loading : ws.send}
           </button>
         </div>
+        {sendError && (
+          <p role="alert" className="mt-2 text-center text-[11px] font-semibold text-[#B3123A]">
+            {sendError}
+          </p>
+        )}
         {conversation.agentMode && (
           <p className="mt-2 text-center text-[11px] text-ink/30 dark:text-fog/30">
             {ws.agentAuto}

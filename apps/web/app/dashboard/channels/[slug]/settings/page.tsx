@@ -5,7 +5,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import Breadcrumbs from "@/components/Breadcrumbs";
-import { channels, agents } from "@/lib/channel-data";
+import { channels as channelCatalog } from "@/lib/channel-data";
+import { fetchChannels, getAutoReply, updateAutoReply } from "@/lib/api-channels";
 import { getProfile, updateResponseStyle, updateTypingIndicator } from "@/lib/api-profile";
 import { ChannelLogo } from "@/components/dashboard/ChannelLogos";
 import { useI18n } from "@/lib/i18n/I18nProvider";
@@ -14,64 +15,6 @@ function fill(s: string, vars: Record<string, string | number>): string {
   return Object.entries(vars).reduce(
     (out, [key, value]) => out.replaceAll(`{${key}}`, String(value)),
     s,
-  );
-}
-
-function Dropdown({
-  label,
-  value,
-  options,
-  onSelect,
-  renderOption,
-  renderSelected,
-}: {
-  label: string;
-  value: string;
-  options: Record<string, unknown>[];
-  onSelect: (id: string) => void;
-  renderOption: (opt: Record<string, unknown>) => React.ReactNode;
-  renderSelected: (opt: Record<string, unknown>) => React.ReactNode;
-}) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const selected = options.find((o) => o.id === value);
-
-  useEffect(() => {
-    function handleClick(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    }
-    document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
-  }, []);
-
-  return (
-    <div className="relative" ref={ref}>
-      <label className="mb-2 block text-[13px] font-semibold text-ink">{label}</label>
-      <button
-        onClick={() => setOpen(!open)}
-        className="flex w-full items-center gap-3 rounded-[8px] border-2 border-white bg-white/80 px-4 py-3 text-left transition hover:border-deep-violet/20 hover:bg-white"
-      >
-        {selected && renderSelected(selected)}
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className={`ml-auto h-4 w-4 text-ink/30 transition-transform ${open ? "rotate-180" : ""}`}>
-          <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </button>
-      {open && (
-        <div className="absolute left-0 right-0 z-50 mt-2 overflow-hidden rounded-[8px] border-2 border-white bg-white shadow-xl">
-          <div className="max-h-64 overflow-y-auto py-1">
-            {options.map((opt, i) => (
-              <button
-                key={(opt.id as string) || i}
-                onClick={() => { onSelect(opt.id as string); setOpen(false); }}
-                className={`flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-deep-violet/[0.04] ${opt.id === value ? "bg-deep-violet/[0.06]" : ""}`}
-              >
-                {renderOption(opt)}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
   );
 }
 
@@ -110,7 +53,40 @@ export default function ChannelSettingsPage() {
   const cs = t.channelHub.chanSettings;
   const params = useParams();
   const slug = params.slug as string;
-  const channel = channels.find((c) => c.slug === slug);
+  const channel = channelCatalog.find((c) => c.slug === slug);
+
+  // Real connection state and settings for this platform, from the API.
+  const channelsQuery = useQuery({
+    queryKey: ["channels", "all"] as const,
+    queryFn: fetchChannels,
+  });
+  const platform =
+    slug === "whatsapp" ? "whatsapp" : slug === "instagram" ? "instagram" : slug === "facebook" ? "facebook" : slug;
+  const platformChannels = (channelsQuery.data ?? []).filter((c) => c.platform === platform);
+  const connected = platformChannels.length > 0;
+  const primaryChannelId = platformChannels[0]?.id ?? null;
+
+  const autoReplyQuery = useQuery({
+    queryKey: ["channels", "autoreply", primaryChannelId] as const,
+    queryFn: () => getAutoReply(primaryChannelId as string),
+    enabled: !!primaryChannelId,
+  });
+  const [autoReplyBusy, setAutoReplyBusy] = useState(false);
+  const [autoReplyError, setAutoReplyError] = useState<string | null>(null);
+  const autoReply = autoReplyQuery.data?.enabled ?? false;
+  async function toggleAutoReply(next: boolean) {
+    if (!primaryChannelId || autoReplyBusy) return;
+    setAutoReplyBusy(true);
+    setAutoReplyError(null);
+    try {
+      await updateAutoReply(primaryChannelId, { enabled: next });
+      await autoReplyQuery.refetch();
+    } catch (e) {
+      setAutoReplyError(e instanceof Error ? e.message : "Could not save auto-reply.");
+    } finally {
+      setAutoReplyBusy(false);
+    }
+  }
 
   const RESPONSE_STYLE_OPTIONS = [
     {
@@ -125,8 +101,7 @@ export default function ChannelSettingsPage() {
     },
   ] as const;
 
-  const [selectedAgent, setSelectedAgent] = useState<string>(channel?.connected ? "support-bot" : "");
-  const [autoReply, setAutoReply] = useState(true);
+
 
   // Response style and typing indicator are real tenant-level settings
   // (per account, applying to every reply) — the rest of this page is still
@@ -214,13 +189,26 @@ export default function ChannelSettingsPage() {
           ]}
         />
         <div className="mt-3 flex items-center gap-3 sm:gap-4">
-          <div className="flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-[8px] bg-gradient-to-br shadow-md overflow-hidden" style={{ background: `linear-gradient(135deg, ${channel.color.includes("pink") ? "#E1306C" : channel.color.includes("green") ? "#25D366" : channel.color.includes("blue") ? "#1877F2" : channel.color.includes("sky") ? "#000000" : channel.color.includes("indigo") ? "#2AABEE" : "#0A66C2"}, ${channel.color.includes("pink") ? "#F77737" : channel.color.includes("green") ? "#128C7E" : channel.color.includes("blue") ? "#4267B2" : channel.color.includes("sky") ? "#000000" : channel.color.includes("indigo") ? "#229ED9" : "#0A66C2"})` }}>
+          {/* Solid brand tile: the platform's own colour, no gradient. */}
+          <div
+            className="flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-[8px] shadow-md overflow-hidden"
+            style={{
+              background:
+                slug === "whatsapp"
+                  ? "#25D366"
+                  : slug === "instagram"
+                    ? "#E1306C"
+                    : slug === "facebook"
+                      ? "#1877F2"
+                      : "#3D1D6E",
+            }}
+          >
             <ChannelLogo channel={slug} className="h-7 w-7 sm:h-8 sm:w-8" />
           </div>
           <div>
             <h1 className="text-[18px] sm:text-[20px] font-bold text-ink">{fill(cs.titleSuffix, { name: channel.name })}</h1>
             <p className="text-[12px] sm:text-[13px] text-ink/60">
-              {channel.connected ? cs.connected : cs.notConnected} &middot; {cs.configureChannel}
+              {connected ? cs.connected : cs.notConnected} &middot; {cs.configureChannel}
             </p>
           </div>
         </div>
@@ -229,52 +217,6 @@ export default function ChannelSettingsPage() {
       {/* Content */}
       <div className="flex-1 overflow-y-auto p-4 sm:p-6">
         <div className="mx-auto max-w-2xl space-y-6">
-
-          {/* ── Agent Selection ── */}
-          <section>
-            <h2 className="mb-1 text-[15px] font-bold text-ink">{cs.agentTitle}</h2>
-            <p className="mb-4 text-[13px] text-ink/60">{cs.agentSub}</p>
-            <Dropdown
-              label={cs.assignedAgent}
-              value={selectedAgent}
-              options={[{ id: "", name: cs.noAgent, status: "none" }, ...agents]}
-              onSelect={setSelectedAgent}
-              renderOption={(opt) => (
-                <>
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] bg-deep-violet/10">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-5 w-5 text-deep-violet">
-                      <rect x="3" y="11" width="18" height="10" rx="2" />
-                      <circle cx="12" cy="5" r="2" />
-                      <path d="M12 7v4M8 11v4M16 11v4" />
-                    </svg>
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <span className="text-[13px] font-semibold text-ink">{String(opt.name || cs.noAgent)}</span>
-                    {!opt.id && <p className="text-[11px] text-ink/50">{cs.manualMode}</p>}
-                  </div>
-                  {opt.id && "status" in opt && typeof opt.status === "string" && (
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${opt.status === "active" ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>
-                      {opt.status}
-                    </span>
-                  )}
-                </>
-              )}
-              renderSelected={(opt) => (
-                <>
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] bg-deep-violet/10">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-5 w-5 text-deep-violet">
-                      <rect x="3" y="11" width="18" height="10" rx="2" />
-                      <circle cx="12" cy="5" r="2" />
-                      <path d="M12 7v4M8 11v4M16 11v4" />
-                    </svg>
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <span className="text-[13px] font-semibold text-ink">{String(opt.name || cs.noAgent)}</span>
-                  </div>
-                </>
-              )}
-            />
-          </section>
 
           {/* ── Response Style (WhatsApp only) ── */}
           {isWhatsApp && (
@@ -346,9 +288,24 @@ export default function ChannelSettingsPage() {
             <h2 className="mb-1 text-[15px] font-bold text-ink">{cs.generalTitle}</h2>
             <p className="mb-4 text-[13px] text-ink/60">{cs.generalSub}</p>
             <div className="space-y-3">
-              <Toggle label={cs.autoReply} desc={cs.autoReplyDesc} checked={autoReply} onChange={() => setAutoReply(!autoReply)} />
+              <Toggle
+                label={cs.autoReply}
+                desc={
+                  primaryChannelId
+                    ? cs.autoReplyDesc
+                    : "Connect this channel first to change auto-reply."
+                }
+                checked={autoReply}
+                disabled={!primaryChannelId || autoReplyBusy || autoReplyQuery.isPending}
+                onChange={() => void toggleAutoReply(!autoReply)}
+              />
               <Toggle label={cs.typing} desc={cs.typingDesc} checked={typingIndicator} disabled={typingStatus === "saving"} onChange={() => toggleTypingIndicator(!typingIndicator)} />
             </div>
+            {autoReplyError && (
+              <p role="alert" className="mt-2 text-[12px] font-semibold text-red-600">
+                {autoReplyError}
+              </p>
+            )}
           </section>
 
           {/* ── Divider ── */}
@@ -361,20 +318,28 @@ export default function ChannelSettingsPage() {
             <div className="rounded-[8px] border-2 border-white bg-white/80 p-4 sm:p-5">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <span className={`h-3 w-3 rounded-full ${channel.connected ? "bg-emerald-500" : "bg-ink/20"}`} />
+                  <span className={`h-3 w-3 rounded-full ${connected ? "bg-emerald-500" : "bg-ink/20"}`} />
                   <div>
-                    <span className={`text-[14px] font-semibold ${channel.connected ? "text-emerald-600" : "text-ink/50"}`}>
-                      {channel.connected ? cs.connected : cs.disconnected}
+                    <span className={`text-[14px] font-semibold ${connected ? "text-emerald-600" : "text-ink/50"}`}>
+                      {channelsQuery.isPending
+                        ? "…"
+                        : connected
+                          ? cs.connected
+                          : cs.disconnected}
                     </span>
                     <p className="text-[11px] text-ink/45">
-                      {channel.connected ? cs.connOk : cs.connNeed}
+                      {connected ? cs.connOk : cs.connNeed}
+                      {platformChannels.length > 1 ? ` · ${platformChannels.length} branches` : ""}
                     </p>
                   </div>
                 </div>
-                {!channel.connected && (
-                  <button className="rounded-[8px] bg-deep-violet px-4 py-2 text-[12px] font-bold text-white shadow-md shadow-deep-violet/25 transition hover:bg-deep-violet/90 active:scale-[0.98]">
+                {channelsQuery.isSuccess && !connected && (
+                  <Link
+                    href="/dashboard/channels"
+                    className="rounded-[8px] bg-deep-violet px-4 py-2 text-[12px] font-bold text-white shadow-md shadow-deep-violet/25 transition hover:bg-deep-violet/90 active:scale-[0.98]"
+                  >
                     {cs.connectBtn}
-                  </button>
+                  </Link>
                 )}
               </div>
             </div>
@@ -393,9 +358,10 @@ export default function ChannelSettingsPage() {
         >
           Back
         </Link>
-        <button className="rounded-[8px] bg-deep-violet px-5 sm:px-6 py-2 sm:py-2.5 text-[12px] sm:text-[13px] font-bold text-white shadow-md shadow-deep-violet/25 transition hover:bg-deep-violet/90 hover:shadow-lg active:scale-[0.98]">
-          Save Changes
-        </button>
+        {/* Every setting on this page saves as you change it. */}
+        <span className="text-[11.5px] font-medium text-ink/40">
+          Changes save automatically
+        </span>
       </div>
     </div>
   );
