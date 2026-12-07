@@ -25,6 +25,7 @@ import asyncio
 import logging
 import os
 import threading
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -271,16 +272,19 @@ async def _refresh_saved(db: AsyncSession, saved: BenchmarkPlace, window_days: i
 
     # Fast, cached LLM expansion: translate topic keywords to bilingual
     # match terms once so Arabic reviews match English Google topics.
+    syn_start = time.monotonic()
     try:
         await topics.expand_topic_keywords_with_llm(
             db, str(saved.tenant_id), [str(t.get("keyword") or "") for t in topic_list]
         )
     except Exception as exc:
         logger.warning("topic synonym expansion skipped: %s", exc)
+    syn_ms = round((time.monotonic() - syn_start) * 1000)
     # The vocabulary/LLM phase is done: close its transaction so inference runs
     # with no idle-in-transaction window. Nothing written yet, so this is safe.
     await db.commit()
 
+    infer_start = time.monotonic()
     try:
         agent = await asyncio.to_thread(_load_agent)
         # ONNX inference is CPU-bound: run it off the event loop so Kafka
@@ -291,6 +295,11 @@ async def _refresh_saved(db: AsyncSession, saved: BenchmarkPlace, window_days: i
     except TopicSentimentUnavailable:
         # Rule fallback computed from rating; keep existing counts.
         counted = topics._recount(topic_list, reviews)
+    logger.info(
+        "topic sentiment profile place=%s topics=%d reviews=%d synonyms_ms=%d inference_ms=%d",
+        saved.id, len(topic_list), len(reviews), syn_ms,
+        round((time.monotonic() - infer_start) * 1000),
+    )
 
     # Empty classified list means "processed, no topics matched in window".
     # Keep an explicit sentinel so the API/UI can distinguish "not yet

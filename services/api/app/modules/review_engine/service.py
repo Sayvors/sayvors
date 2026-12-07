@@ -396,6 +396,17 @@ async def process_review(
     t0 = time.monotonic()
     log_id = str(uuid.uuid4())
 
+    # Per-stage wall time, emitted once at the end. Timing only: `mark` never
+    # touches control flow, so profiling cannot change what the engine does.
+    profile: dict[str, float] = {}
+    lap = time.monotonic()
+
+    def mark(stage: str) -> None:
+        nonlocal lap
+        now = time.monotonic()
+        profile[stage] = round((now - lap) * 1000)
+        lap = now
+
     # Resolve model: explicit override, else the channel's Automations model.
     # Raises ValueError if none configured. No silent defaults.
     model, model_source = await _resolve_engine_model(req, tenant_id, db)
@@ -419,16 +430,19 @@ async def process_review(
         or channel_bank
     )
 
+    mark("resolve")
     # Step 1: Analyze review (errors propagate — no rule-based cover-up)
     analysis, analysis_stats = await analyze_review(req.review_text, req.rating, req.reviewer_name, model,
                                                        tenant_id=tenant_id, channel_id=req.channel_id)
 
+    mark("analyze")
     # Step 2: Extract concrete complaint facts (deterministic)
     issues = extract_issues(req.review_text, analysis)
 
     # Step 3: Search strategies, then resolve conflicts (eligibility gating)
     matched = await search_strategies(analysis, req.channel, db)
     strategies, suppressed = resolve_strategy_conflicts(matched, analysis, req.review_text)
+    mark("rules")
 
     # Step 4: Strategy-declared evidence, fulfilled by the Retrieval Layer.
     # Owner identity first — retrieved evidence corroborates it.
@@ -436,11 +450,14 @@ async def process_review(
         _identity = await _layer_identity(db, tenant_id, req.channel_id)
     except Exception:
         _identity = ""
+    mark("identity")
     needs = evidence_needs_for(analysis, strategies)
     (evidence_parts, has_offer_data, offer_texts, has_product_data,
      evidence_calls) = await _gather_evidence(
         needs, tenant_id, req.channel_id, db, bank_id=channel_bank)
+    mark("evidence")
     _facts_block = await _business_facts_block(db, tenant_id)
+    mark("facts")
     business_context_parts: list[str] = (
         ([_identity] if _identity else [])
         + ([_facts_block] if _facts_block else [])
@@ -503,6 +520,7 @@ async def process_review(
         det_verdict, has_product_data))
     if relevance.verdict == "off_topic":
         logger.info("Review flagged off-topic: %s", relevance.reason)
+    mark("relevance")
 
     # Step 5: Prune unsatisfiable strategies BEFORE generation.
     # A strategy whose hard dependency came back empty — or whose offer
@@ -536,6 +554,7 @@ async def process_review(
             "answer NO plainly in one clause and point at what the business DOES offer instead."
         )
     requirements.extend(marketing_requirements(prefs))
+    mark("prepare")
 
     # Step 4: Get channel policy + brand voice
     channel_policy = CHANNEL_POLICIES.get(req.channel, CHANNEL_POLICIES["google_review"])
@@ -582,6 +601,7 @@ async def process_review(
             dialect=dialect_entry,
             reply_language=prefs["reply_language"],
         )
+        mark(f"generate{iteration}")
 
         # Validate against the REVIEW (issues, fulfillment), not just the response
         validation = validate_response(
@@ -595,6 +615,7 @@ async def process_review(
             relevance_verdict=relevance.verdict,
             off_topic_product=analysis.product_reference,
         )
+        mark(f"validate{iteration}")
 
         if validation.passed:
             break
@@ -649,6 +670,11 @@ async def process_review(
         )
         write_db.add(log_entry)
         await write_db.commit()
+        mark("log")
+
+    logger.info(
+        "review engine profile (ms): %s total=%d model=%s", profile, total_latency, model
+    )
 
     return ReviewEngineResponse(
         response_text=generated.response_text,
