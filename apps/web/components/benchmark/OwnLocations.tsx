@@ -103,7 +103,9 @@ export default function OwnLocations() {
           {b.connectGoogle}
         </p>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2">
+        // Explicit one column: an implicit track sizes to the card's
+        // max-content (nowrap lines), which overflowed a 320px screen.
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {locations.map((location) => (
             <article
               key={location.id}

@@ -7,6 +7,10 @@ MAX_XLSX_ROWS = 200_000
 
 
 async def parse_xlsx(content: bytes) -> str:
+    # Bound the inflate BEFORE openpyxl expands the zip into memory.
+    from ..service import assert_safe_zip_container
+
+    assert_safe_zip_container(content, label="XLSX")
     wb = openpyxl.load_workbook(BytesIO(content), read_only=True, data_only=True)
     chunks = []
     rows_seen = 0

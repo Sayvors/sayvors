@@ -9,7 +9,12 @@ from app.modules.admin.service import (
     list_financials,
     patch_finance,
 )
-from app.modules.billing.models import Plan, TenantFinanceMonth, TenantSubscription
+from app.modules.billing.models import (
+    Plan,
+    TenantFinanceMonth,
+    TenantSubscription,
+    TenantSubscriptionTerm,
+)
 from app.modules.llm.models import LLMUsageEvent
 from app.modules.users.models import User
 
@@ -55,6 +60,63 @@ async def test_ensure_creates_row_and_rollup(db, user_id):
     assert row["plan_price_cents"] > 0
     assert row["credits_used_cents"] == 3
     assert row["status"] == "unpaid"
+
+
+async def test_received_payments_are_rolled_up_as_a_suggestion(db, user_id):
+    """Money received this month is computed, but never overwrites the
+    admin's confirmed status/collected fields."""
+    await _seed(db, user_id)
+    db.add(TenantSubscriptionTerm(
+        tenant_id=user_id,
+        plan_slug="pro",
+        plan_name="Pro",
+        months=1,
+        amount_cents=50000,
+        monthly_amount_cents=50000,
+        period_start=datetime(2026, 11, 1, tzinfo=timezone.utc),
+        period_end=datetime(2026, 12, 1, tzinfo=timezone.utc),
+        created_at=datetime(2026, 11, 3, tzinfo=timezone.utc),
+    ))
+    await db.commit()
+
+    await ensure_finance_rows(db, MONTH)
+    result = await list_financials(db, MONTH)
+    row = next(i for i in result["items"] if i["tenant_id"] == user_id)
+
+    assert row["payments_cents"] == 50000
+    assert result["totals"]["payments_cents"] >= 50000
+    # Suggestion only: the confirmed fields are untouched.
+    assert row["status"] == "unpaid"
+    assert row["collected_cents"] == 0
+
+
+async def test_recognized_revenue_is_prorated_over_the_term(db, user_id):
+    """The whole payment is cash this month; only its share is earned."""
+    await _seed(db, user_id)
+    # 30 days of November, then 61 more into December: Nov earns ~30/91.
+    db.add(TenantSubscriptionTerm(
+        tenant_id=user_id,
+        plan_slug="pro",
+        plan_name="Pro",
+        months=3,
+        amount_cents=91000,
+        monthly_amount_cents=30333,
+        period_start=datetime(2026, 11, 16, tzinfo=timezone.utc),
+        period_end=datetime(2027, 2, 16, tzinfo=timezone.utc),
+        created_at=datetime(2026, 11, 10, tzinfo=timezone.utc),
+    ))
+    await db.commit()
+
+    await ensure_finance_rows(db, MONTH)
+    result = await list_financials(db, MONTH)
+    row = next(i for i in result["items"] if i["tenant_id"] == user_id)
+
+    # Cash: the full payment landed in November.
+    assert row["payments_cents"] == 91000
+    # Accrual: November covers Nov 16 -> Dec 1 = 15 of the 92 term days.
+    expected = round(91000 * 15 / 92)
+    assert abs(row["recognized_cents"] - expected) <= 1
+    assert 0 < row["recognized_cents"] < row["payments_cents"]
 
 
 async def test_patch_sets_status_collected_and_adjustments(db, user_id):

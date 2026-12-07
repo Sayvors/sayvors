@@ -152,14 +152,19 @@ export default function PeriodTable({
         <p className="mt-1 text-[11px] leading-relaxed text-[#3B2D5E]">{c.periodDesc}</p>
       </header>
 
-      <div className="mt-4 overflow-x-auto">
+      {/* A matrix cannot fit a phone; say so instead of letting the clipped
+          column look like a bug. Hidden when the table fits. */}
+      <p className="mt-3 text-[10px] font-semibold text-[#6F6685] sm:hidden">
+        {c.swipeToCompare}
+      </p>
+      <div className="mt-2 overflow-x-auto sm:mt-4">
         <table className="w-full border-collapse text-left" style={{ minWidth: 620 }}>
           <caption className="sr-only">{c.periodTitle(windowLabel)}</caption>
           <thead>
             <tr>
               <th
                 scope="col"
-                className="sticky left-0 z-10 w-[160px] border-b border-r border-[var(--ui-line)] bg-[#FAFAFB] px-3 py-2 text-[10px] font-bold uppercase tracking-wide text-[#3B2D5E]"
+                className="sticky left-0 z-10 w-[112px] border-b border-r border-[var(--ui-line)] bg-[#FAFAFB] px-2 py-2 text-[10px] font-bold uppercase tracking-wide text-[#3B2D5E] sm:w-[160px] sm:px-3"
               >
                 {c.business}
               </th>
@@ -167,11 +172,11 @@ export default function PeriodTable({
                 <th
                   key={subject.key}
                   scope="col"
-                  className={`min-w-[140px] border-b border-r border-[var(--ui-line)] px-3 py-2 align-bottom last:border-r-0 ${
+                  className={`min-w-[132px] border-b border-r border-[var(--ui-line)] px-3 py-2 align-bottom last:border-r-0 sm:min-w-[140px] ${
                     subject.key === mainKey ? "bg-[#F3EEFB]" : "bg-[#FAFAFB]"
                   }`}
                 >
-                  <span className="block truncate text-[11px] font-bold text-[#14101F]" title={subject.name ?? undefined}>
+                  <span className="line-clamp-2 block break-words text-[11px] font-bold text-[#14101F]" title={subject.name ?? undefined}>
                     {subject.name || "—"}
                   </span>
                   <span className="mt-0.5 block text-[9px] font-semibold text-[#6F6685]">
@@ -186,7 +191,7 @@ export default function PeriodTable({
               <tr key={row.key}>
                 <th
                   scope="row"
-                  className="sticky left-0 z-10 border-b border-r border-[var(--ui-line)] bg-white px-3 py-3 text-[11px] font-semibold text-[#14101F]"
+                  className="sticky left-0 z-10 border-b border-r border-[var(--ui-line)] bg-white px-2 py-2.5 text-[10.5px] font-semibold text-[#14101F] sm:px-3 sm:py-3 sm:text-[11px]"
                 >
                   {row.label}
                 </th>
@@ -205,7 +210,7 @@ export default function PeriodTable({
                         subject.key === mainKey ? "bg-[#FBF9FE]" : ""
                       }`}
                     >
-                      <span className={`block font-mono text-[18px] font-bold leading-tight tabular-nums ${toneClass}`}>
+                      <span className={`block font-mono text-[16px] font-bold leading-tight tabular-nums sm:text-[18px] ${toneClass}`}>
                         {cell.value}
                       </span>
                       {cell.note ? (

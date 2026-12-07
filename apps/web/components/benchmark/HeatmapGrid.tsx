@@ -118,8 +118,11 @@ export default function HeatmapGrid() {
           <h2 className="text-[14px] font-bold text-[var(--ui-ink)]">{b.marketHeatmap}</h2>
           <p className="text-[10px] text-[#3B2D5E]">{b.heatmapHint}</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex gap-1 overflow-x-auto rounded-[8px] border border-[var(--ui-line)] bg-white p-1">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          {/* min-w-0: as a flex child its automatic minimum is the full
+              button row, so on a narrow phone it pushed the section wider
+              instead of scrolling inside itself. */}
+          <div className="flex min-w-0 max-w-full gap-1 overflow-x-auto rounded-[8px] border border-[var(--ui-line)] bg-white p-1">
             {MODES.map((m) => (
               <button
                 key={m}

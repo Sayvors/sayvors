@@ -1,10 +1,12 @@
+import asyncio
 import csv
 import hashlib
 import json
 import os
 import uuid
+import zipfile
 from datetime import datetime, timezone
-from io import StringIO
+from io import BytesIO, StringIO
 
 from fastapi import UploadFile
 from sqlalchemy import func, select
@@ -117,17 +119,84 @@ async def delete_databank(
     return True
 
 
+# New uploads. `sql` is deliberately absent: it was only ever parsed as text,
+# so accepting it implied an execution that never happens. Existing sql
+# documents still parse through their stored parser.
+UPLOAD_EXTENSIONS = ("pdf", "docx", "txt", "md", "csv", "xlsx")
+# A parser runs on attacker-controlled bytes; without a bound one crafted file
+# can pin a worker forever.
+PARSE_TIMEOUT_SECONDS = 120
+# Zip containers (docx/xlsx) are checked BEFORE the library inflates them.
+MAX_CONTAINER_UNCOMPRESSED_BYTES = 200 * 1024 * 1024
+MAX_CONTAINER_RATIO = 100
+
+
+def sniff_error(ext: str, content: bytes) -> str | None:
+    """Why the bytes do not match the claimed extension, or None if they do.
+
+    The extension allowlist alone let a renamed file reach the wrong parser:
+    a PDF named .txt, or a zip named .pdf. Cheap signature checks close that.
+    """
+    head = content[:1024]
+    if ext == "pdf":
+        return None if b"%PDF" in head else "not a PDF (missing %PDF header)"
+    if ext in ("docx", "xlsx"):
+        return (
+            None
+            if content.startswith(b"PK\x03\x04")
+            else f"not a {ext.upper()} (missing zip header)"
+        )
+    # Text formats: a NUL byte or a known binary signature means it is not
+    # text, whatever the name says.
+    if b"\x00" in content[:4096]:
+        return "looks binary, not text"
+    for signature, what in (
+        (b"%PDF", "a PDF"),
+        (b"PK\x03\x04", "a zip container"),
+        (b"MZ", "a Windows executable"),
+        (b"\x7fELF", "a Linux executable"),
+    ):
+        if content.startswith(signature):
+            return f"looks like {what}, not text"
+    return None
+
+
+def assert_safe_zip_container(content: bytes, *, label: str) -> None:
+    """Reject a zip that expands too far, before any library opens it.
+
+    The row caps in the parsers bound what we READ; this bounds what the zip
+    itself can inflate into memory. Raises ValueError with a user-safe message.
+    """
+    try:
+        with zipfile.ZipFile(BytesIO(content)) as archive:
+            infos = archive.infolist()
+            total = sum(max(0, info.file_size) for info in infos)
+            compressed = sum(max(1, info.compress_size) for info in infos)
+    except zipfile.BadZipFile as exc:
+        raise ValueError(f"{label} is not a valid {label.lower()} archive.") from exc
+    if total > MAX_CONTAINER_UNCOMPRESSED_BYTES:
+        raise ValueError(
+            f"{label} expands to {total // (1024 * 1024)}MB, above the "
+            f"{MAX_CONTAINER_UNCOMPRESSED_BYTES // (1024 * 1024)}MB limit."
+        )
+    if compressed and total / compressed > MAX_CONTAINER_RATIO:
+        raise ValueError(f"{label} has a suspicious compression ratio.")
+
+
 async def upload_document(
     databank_id: str, file: UploadFile, user: User, db: AsyncSession
 ) -> Document:
     ext = (file.filename or "unknown").rsplit(".", 1)[-1].lower()
-    if ext not in ("pdf", "docx", "txt", "md", "csv", "xlsx", "sql"):
+    if ext not in UPLOAD_EXTENSIONS:
         raise ValueError(f"Unsupported file type: {ext}")
 
     max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
     content = await file.read(max_bytes + 1)
     if len(content) > max_bytes:
         raise ValueError(f"File too large. Maximum size is {settings.MAX_UPLOAD_SIZE_MB}MB.")
+    mismatch = sniff_error(ext, content)
+    if mismatch:
+        raise ValueError(f"File rejected: {mismatch}.")
 
     c_hash = hashlib.sha256(content).hexdigest()
 
@@ -578,7 +647,14 @@ async def _parse_document(doc: Document) -> str:
     except FileNotFoundError:
         raise FileNotFoundError(f"Document file not found: {doc.id}.{doc.file_type}")
 
-    return await parser(content)
+    try:
+        return await asyncio.wait_for(
+            parser(content), timeout=PARSE_TIMEOUT_SECONDS
+        )
+    except asyncio.TimeoutError as exc:
+        raise ValueError(
+            f"Parsing {doc.filename} timed out after {PARSE_TIMEOUT_SECONDS}s."
+        ) from exc
 
 
 def _record_embedding_usage(doc: Document, provider, texts: list[str], vectors: list) -> None:

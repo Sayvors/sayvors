@@ -20,7 +20,7 @@ export default function Greeting({ name }: { name: string }) {
   );
 
   return (
-    <h1 className="text-[20px] font-bold text-ink dark:text-fog sm:text-[22px]">
+    <h1 className="text-[24px] font-semibold leading-[1.12] tracking-[-0.02em] text-ink dark:text-fog sm:text-[30px]">
       <Typewriter phrases={phrases} label={`${phrases[0]}. Animated greeting.`} />
     </h1>
   );

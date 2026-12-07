@@ -207,7 +207,12 @@ async def upload_new_document(
     bank = await get_databank(databank_id, user, db)
     if not bank:
         raise HTTPException(status_code=404, detail="Databank not found")
-    doc = await upload_document(databank_id, file, user, db)
+    try:
+        doc = await upload_document(databank_id, file, user, db)
+    except ValueError as exc:
+        # Unsupported type, too large or content that does not match its name:
+        # the caller's mistake, not a server failure.
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     # Auto-process: parse, chunk, embed immediately
     try:
         await process_document(doc.id, user, db)

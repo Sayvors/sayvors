@@ -54,7 +54,7 @@ export default function FilesTab({
             </p>
           </div>
           <div className="flex flex-wrap justify-center gap-1.5 mt-1">
-            {["PDF", "DOCX", "TXT", "CSV", "SQL", "XLS"].map((ext) => (
+            {["PDF", "DOCX", "TXT", "MD", "CSV", "XLSX"].map((ext) => (
               <span key={ext} className="rounded-[8px] bg-ink/[0.04] px-2 py-0.5 text-[9px] font-semibold text-ink/40">
                 {ext}
               </span>
@@ -63,7 +63,7 @@ export default function FilesTab({
           <input
             type="file"
             multiple
-            accept=".pdf,.docx,.txt,.md,.csv,.xlsx,.xls,.sql"
+            accept=".pdf,.docx,.txt,.md,.csv,.xlsx"
             onChange={(e) => onUpload(e.target.files)}
             className="hidden"
           />

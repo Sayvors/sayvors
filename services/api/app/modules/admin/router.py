@@ -2647,6 +2647,22 @@ async def admin_whatsapp_spend(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+@router.get("/pricing/official")
+async def admin_official_pricing(
+    refresh: bool = Query(False),
+    _admin: dict = Depends(require_admin),
+    _rate_limit: None = Depends(admin_rate_limit),
+):
+    """OpenRouter's published model prices, for comparison with our rates.
+
+    Reference only: read-only, cached a day, and an outage returns an empty
+    list instead of failing the page.
+    """
+    from ..billing.official_prices import openrouter_prices
+
+    return await openrouter_prices(refresh=refresh)
+
+
 @router.get("/financials")
 async def admin_financials(
     month: str = Query(..., pattern="^\\d{4}-\\d{2}$"),
@@ -3246,12 +3262,36 @@ async def admin_save_pricing(
     The unit is fixed by ``kind``: cents per 1M tokens for LLM input/output,
     cents per audio minute for ASR, cents per 1k characters for TTS.
     """
-    from ..billing.pricing import save_rate
+    from ..billing.pricing import rate, save_rate
 
+    previous = rate(body.kind, body.key)
     try:
-        return await save_rate(db, body.kind, body.key, body.unit_price_cents)
+        saved = await save_rate(db, body.kind, body.key, body.unit_price_cents)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+    # Every rate change is recorded: the price decides what tenants are billed,
+    # so "who changed it, from what to what" must be answerable later.
+    try:
+        from .models import AdminAuditLog
+
+        db.add(
+            AdminAuditLog(
+                operator_id=_admin.get("operator_id"),
+                operator_username=_admin.get("username"),
+                action="pricing.update",
+                method="PUT",
+                path="/api/v1/admin/pricing",
+                status_code=200,
+                detail=(
+                    f"{body.kind}/{body.key}: {previous} -> {body.unit_price_cents} cents"
+                )[:500],
+            )
+        )
+        await db.commit()
+    except Exception as e:  # noqa: BLE001 - an audit failure must not undo the rate
+        logger.warning("Audit log write failed: %s", e)
+    return saved
 
 
 @router.get("/tenants/{tenant_id}/subscription", response_model=SubscriptionOut)
@@ -3358,6 +3398,7 @@ def _subscription_out(sub, plan=None, *, email: str | None = None, **extra) -> S
         granted_by=sub.granted_by,
         granted_until=sub.granted_until,
         features_override=dict(sub.features_override or {}),
+        credit_allowance_cents=int(sub.credit_allowance_cents or 0),
         **extra,
     )
 
@@ -3371,6 +3412,7 @@ def _term_out(term) -> SubscriptionTermOut:
         months=term.months,
         amount_cents=term.amount_cents,
         monthly_amount_cents=term.monthly_amount_cents,
+        credit_allowance_cents=int(term.credit_allowance_cents or 0),
         period_start=term.period_start,
         period_end=term.period_end,
         payment_method=term.payment_method,
@@ -3459,11 +3501,16 @@ async def admin_subscription_terms(
 )
 async def admin_subscription_detail(
     tenant_id: str,
+    snapshot_limit: int = Query(120, ge=1, le=2000),
     _admin: dict = Depends(require_admin),
     _rate_limit: None = Depends(admin_rate_limit),
     db: AsyncSession = Depends(get_db),
 ):
-    """Everything the subscription page needs in one read-only call."""
+    """Everything the subscription page needs in one read-only call.
+
+    ``snapshot_limit`` bounds the month-by-month credit log (one row per
+    month of every term); the page asks for more when the admin expands it.
+    """
     from ..billing.entitlements import get_entitlements
     from ..billing.models import TenantSubscriptionSnapshot, TenantSubscriptionTerm
     from ..users.models import User
@@ -3498,7 +3545,7 @@ async def admin_subscription_detail(
             _select(TenantSubscriptionSnapshot)
             .where(TenantSubscriptionSnapshot.tenant_id == tenant_id)
             .order_by(TenantSubscriptionSnapshot.month_start.desc())
-            .limit(120)
+            .limit(snapshot_limit)
         )
     ).scalars().all()
 
@@ -3574,19 +3621,28 @@ async def admin_update_subscription_allowance(
     from ..billing import service as billing_service
 
     try:
-        sub = await billing_service.update_subscription_allowance(
+        sub, granted = await billing_service.update_subscription_allowance(
             db,
             tenant_id,
             allowance_cents=body.allowance_cents,
             note=body.note,
             created_by=_admin.get("username") or "admin",
+            apply_now=body.apply_now,
         )
         await db.commit()
     except ValueError as exc:
         await db.rollback()
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     plan = await db.get(Plan, sub.plan_id)
-    return _subscription_out(sub, plan)
+    if granted:
+        # The Redis mirror is a cache of the wallet; refresh it after the commit
+        # so a budget check cannot read the pre-grant balance.
+        from ..billing.budget import sync_balance
+        from ..users.models import User
+
+        user = await db.get(User, tenant_id)
+        await sync_balance(tenant_id, int(user.ai_credit_cents or 0) if user else granted)
+    return _subscription_out(sub, plan, granted_credit_cents=granted)
 
 
 @router.put("/tenants/{tenant_id}/features", response_model=SubscriptionOut)

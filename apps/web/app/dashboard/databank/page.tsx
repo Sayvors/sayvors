@@ -8,6 +8,9 @@ import {
   deleteDatabank,
   listDocuments,
   listCrawlSources,
+  uploadFile,
+  previewCrawl,
+  createCrawlSource,
   fetchActivity,
   retryDocuments,
   previewDocument,
@@ -222,10 +225,10 @@ function BusinessProfileCard() {
   const busy = saving || regenerating;
 
   return (
-    <div className="rounded-[8px] border border-card-border bg-card shadow-sm">
-      <div className="flex flex-col gap-3 border-b border-card-border px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+    <div className="rounded-[8px] border border-ink/[0.07] dark:border-fog/[0.07] bg-white dark:bg-[#1d1636] shadow-sm">
+      <div className="flex flex-col gap-3 border-b border-ink/[0.07] dark:border-fog/[0.07] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-[8px] bg-gradient-to-br from-deep-violet to-violet-light text-white shadow-sm">
+          <div className="flex h-9 w-9 items-center justify-center rounded-[8px] bg-deep-violet text-white shadow-sm">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4.5 w-4.5">
               <path d="M4 19.5A2.5 2.5 0 016.5 17H20" />
               <path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z" />
@@ -259,7 +262,7 @@ function BusinessProfileCard() {
               onClick={() => void handleRegenerate()}
               disabled={busy}
               title={d.regenTitle}
-              className="inline-flex items-center gap-1.5 rounded-[8px] border border-card-border bg-card px-3 py-2 text-[11px] font-bold text-foreground/60 transition hover:bg-foreground/[0.04] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-[8px] border border-ink/[0.07] dark:border-fog/[0.07] bg-white dark:bg-[#1d1636] px-3 py-2 text-[11px] font-bold text-foreground/60 transition hover:bg-foreground/[0.04] disabled:opacity-50"
             >
               {regenerating ? (
                 <>
@@ -302,33 +305,33 @@ function BusinessProfileCard() {
       {editing ? (
         <div className="space-y-3 px-5 py-4">
           <div>
-            <label className="text-[10px] font-bold uppercase tracking-widest text-foreground/40">{d.summary}</label>
+            <label className="font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{d.summary}</label>
             <textarea
               value={form.summary ?? ""}
               onChange={(e) => setForm({ ...form, summary: e.target.value })}
               rows={3}
               placeholder={d.summaryPh}
-              className="mt-1 w-full resize-none rounded-[8px] border border-card-border bg-foreground/[0.03] px-3 py-2 text-[12px] font-medium text-foreground placeholder:text-foreground/30 outline-none focus:border-deep-violet/40 focus:bg-card"
+              className="mt-1 w-full resize-none rounded-[8px] border border-ink/[0.07] dark:border-fog/[0.07] bg-foreground/[0.03] px-3 py-2 text-[12px] font-medium text-foreground placeholder:text-foreground/30 outline-none focus:border-deep-violet/40 focus:bg-white dark:bg-[#1d1636]"
             />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             {PROFILE_FIELD_META.map((f) => (
               <div key={f.key}>
-                <label className="text-[10px] font-bold uppercase tracking-widest text-foreground/40">{profileFieldLabel(f.key, d.fields)}</label>
+                <label className="font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{profileFieldLabel(f.key, d.fields)}</label>
                 {f.textarea ? (
                   <textarea
                     value={form[f.key] ?? ""}
                     onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
                     rows={2}
                     placeholder={f.placeholder}
-                    className="mt-1 w-full resize-none rounded-[8px] border border-card-border bg-foreground/[0.03] px-3 py-2 text-[12px] font-medium text-foreground placeholder:text-foreground/30 outline-none focus:border-deep-violet/40 focus:bg-card"
+                    className="mt-1 w-full resize-none rounded-[8px] border border-ink/[0.07] dark:border-fog/[0.07] bg-foreground/[0.03] px-3 py-2 text-[12px] font-medium text-foreground placeholder:text-foreground/30 outline-none focus:border-deep-violet/40 focus:bg-white dark:bg-[#1d1636]"
                   />
                 ) : (
                   <input
                     value={form[f.key] ?? ""}
                     onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
                     placeholder={f.placeholder}
-                    className="mt-1 w-full rounded-[8px] border border-card-border bg-foreground/[0.03] px-3 py-2 text-[12px] font-medium text-foreground placeholder:text-foreground/30 outline-none focus:border-deep-violet/40 focus:bg-card"
+                    className="mt-1 w-full rounded-[8px] border border-ink/[0.07] dark:border-fog/[0.07] bg-foreground/[0.03] px-3 py-2 text-[12px] font-medium text-foreground placeholder:text-foreground/30 outline-none focus:border-deep-violet/40 focus:bg-white dark:bg-[#1d1636]"
                   />
                 )}
               </div>
@@ -427,6 +430,17 @@ function DatabankPageContent() {
   const [deleting, setDeleting] = useState(false);
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<string>("all");
+  // Add-source bar: files, website pages or pasted text into THIS bank.
+  const [sourceMode, setSourceMode] = useState<"files" | "website" | "text" | null>(null);
+  const [uploading, setUploading] = useState<string[]>([]);
+  const [sourceError, setSourceError] = useState<string | null>(null);
+  const [crawlUrl, setCrawlUrl] = useState("");
+  const [crawlPreviewBusy, setCrawlPreviewBusy] = useState(false);
+  const [crawlCandidates, setCrawlCandidates] = useState<{ url: string; title?: string | null }[]>([]);
+  const [crawlSelected, setCrawlSelected] = useState<Set<string>>(new Set());
+  const [crawlSaving, setCrawlSaving] = useState(false);
+  const [pasteName, setPasteName] = useState("");
+  const [pasteText, setPasteText] = useState("");
 
   useEffect(() => {
     if (!selectedId && databanks.length > 0) setSelectedId(databanks[0].id);
@@ -511,6 +525,105 @@ function DatabankPageContent() {
     await queryClient.invalidateQueries({ queryKey: ["databanks", "docs", selectedId] });
   }
 
+  /** Open the in-bank source bar and bring it into view. */
+  function openSourceBar(mode: "files" | "website" | "text") {
+    setSourceMode(mode);
+    setSourceError(null);
+    requestAnimationFrame(() => {
+      document
+        .getElementById("add-source-bar")
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  }
+
+  /** Every source we add must move the docs, crawl, activity and bank counts. */
+  async function refreshSources() {
+    if (!selectedId) return;
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["databanks", "docs", selectedId] }),
+      queryClient.invalidateQueries({ queryKey: ["databanks", "crawl", selectedId] }),
+      queryClient.invalidateQueries({ queryKey: ["databanks", "activity", selectedId] }),
+      queryClient.invalidateQueries({ queryKey: ["databanks", "list"] }),
+    ]);
+  }
+
+  /** Many files at once, one request each (the API takes one file per call). */
+  async function handleUploadFiles(fileList: FileList | null) {
+    if (!selectedId || !fileList?.length) return;
+    const files = Array.from(fileList);
+    setSourceError(null);
+    setUploading(files.map((file) => file.name));
+    try {
+      for (const file of files) await uploadFile(selectedId, file);
+      await refreshSources();
+    } catch (e) {
+      setSourceError(e instanceof Error ? e.message : "Upload failed.");
+    } finally {
+      setUploading([]);
+    }
+  }
+
+  async function previewSite() {
+    const url = crawlUrl.trim();
+    if (!url) return;
+    setCrawlPreviewBusy(true);
+    setSourceError(null);
+    try {
+      const data = await previewCrawl(url, "subtree", 100);
+      const items = (data?.candidates ?? []) as { url: string; title?: string | null }[];
+      setCrawlCandidates(items);
+      setCrawlSelected(new Set(items.map((item) => item.url)));
+    } catch (e) {
+      setSourceError(e instanceof Error ? e.message : "Could not preview this site.");
+    } finally {
+      setCrawlPreviewBusy(false);
+    }
+  }
+
+  async function addWebsite() {
+    if (!selectedId || crawlSelected.size === 0) return;
+    setCrawlSaving(true);
+    setSourceError(null);
+    try {
+      await createCrawlSource(selectedId, {
+        url: crawlUrl.trim(),
+        scope: "subtree",
+        max_pages: crawlSelected.size,
+        urls: Array.from(crawlSelected),
+        sync_enabled: false,
+      });
+      await refreshSources();
+      setCrawlCandidates([]);
+      setCrawlSelected(new Set());
+      setCrawlUrl("");
+      setSourceMode(null);
+    } catch (e) {
+      setSourceError(e instanceof Error ? e.message : "Could not add the website.");
+    } finally {
+      setCrawlSaving(false);
+    }
+  }
+
+  async function addPastedText() {
+    const body = pasteText.trim();
+    if (!selectedId || !body) return;
+    const base = (pasteName.trim() || "note").replace(/[^\w\- ]+/g, "").slice(0, 60) || "note";
+    const file = new File([body], `${base}.txt`, { type: "text/plain" });
+    setSourceError(null);
+    setUploading([file.name]);
+    try {
+      await uploadFile(selectedId, file);
+      await refreshSources();
+      setPasteName("");
+      setPasteText("");
+      setSourceMode(null);
+    } catch (e) {
+      setSourceError(e instanceof Error ? e.message : "Could not add the text.");
+    } finally {
+      setUploading([]);
+    }
+  }
+
   async function handleRetryDoc(docId: string) {
     if (!selectedId) return;
     setProcessing(docId);
@@ -582,71 +695,79 @@ function DatabankPageContent() {
     <div className="h-full overflow-y-auto bg-background">
       <div className="space-y-6 p-4 sm:p-6">
         {/* Company Header */}
-        <div className="overflow-hidden rounded-[8px] border border-card-border bg-card shadow-sm">
-          <div className="bg-gradient-to-r from-deep-violet via-[#4c2a8a] to-violet-light px-6 py-5">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-4">
-                <div className="flex h-11 w-11 items-center justify-center rounded-[8px] bg-white/15 text-white backdrop-blur ring-1 ring-white/20">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-6 w-6">
-                    <ellipse cx="12" cy="5" rx="9" ry="3" />
-                    <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" />
-                    <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
-                  </svg>
-                </div>
-                <div>
-                  <h1 className="text-[20px] font-bold tracking-tight text-white sm:text-[22px]">{d.title}</h1>
-                  <p className="mt-0.5 text-[12px] font-medium text-white/70 sm:text-[13px]">
-                    {d.subtitle}
-                  </p>
-                </div>
-              </div>
-              <Link
-                href="/dashboard/databank/new"
-                className="inline-flex items-center justify-center gap-1.5 self-start rounded-[8px] bg-white px-4 py-2.5 text-[12px] font-bold text-deep-violet shadow-sm transition hover:bg-white/90 active:scale-[0.98] sm:self-auto"
-              >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" className="h-3.5 w-3.5">
-                  <path d="M12 5v14M5 12h14" strokeLinecap="round" />
-                </svg>
-                {d.new}
-              </Link>
-            </div>
-            <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="rounded-[8px] bg-white/10 px-3 py-3 ring-1 ring-white/10 backdrop-blur">
-                <div className="text-[10px] font-bold uppercase tracking-widest text-white/60">{d.stats.databanks}</div>
-                <div className="mt-1 text-[20px] font-bold text-white">{databanks.length}</div>
-              </div>
-              <div className="rounded-[8px] bg-white/10 px-3 py-3 ring-1 ring-white/10 backdrop-blur">
-                <div className="text-[10px] font-bold uppercase tracking-widest text-white/60">{d.stats.documents}</div>
-                <div className="mt-1 text-[20px] font-bold text-white">{totalDocs}</div>
-              </div>
-              <div className="rounded-[8px] bg-white/10 px-3 py-3 ring-1 ring-white/10 backdrop-blur">
-                <div className="text-[10px] font-bold uppercase tracking-widest text-white/60">{d.stats.storage}</div>
-                <div className="mt-1 text-[20px] font-bold text-white">{formatBytes(totalSize)}</div>
-              </div>
-              <div className="rounded-[8px] bg-white/10 px-3 py-3 ring-1 ring-white/10 backdrop-blur">
-                <div className="text-[10px] font-bold uppercase tracking-widest text-white/60">{d.stats.aiReady}</div>
-                <div className="mt-1 flex items-baseline gap-1.5 text-[20px] font-bold text-white">
-                  {readyDocs}
-                  <span className="text-[11px] font-medium text-white/60">{fill(d.stats.inView, { count: docs.length })}</span>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 px-6 py-3 text-[11px] font-medium text-foreground/50">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-emerald" /> {d.live.indexing}
-            </span>
-            <span className="text-foreground/20">•</span>
-            <span>{d.live.private}</span>
-            <span className="ml-auto hidden items-center gap-1 text-foreground/40 sm:inline-flex">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-3.5 w-3.5">
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                <path d="M9 12l2 2 4-4" />
+        <div className="overflow-hidden rounded-[12px] border border-ink/[0.07] bg-white shadow-[0_18px_40px_-32px_rgba(61,29,110,0.45)] dark:border-fog/[0.07] dark:bg-[#1d1636] dark:shadow-none">
+        <div className="flex flex-col gap-4 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-5">
+          <div className="flex min-w-0 items-center gap-3.5">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] bg-deep-violet text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] dark:bg-violet-soft dark:text-ink">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-5.5 w-5.5" aria-hidden>
+                <ellipse cx="12" cy="5" rx="9" ry="3" />
+                <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" />
+                <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
               </svg>
-              {d.live.enterprise}
-            </span>
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-[20px] font-bold leading-none tracking-tight text-ink dark:text-fog sm:text-[22px]">
+                {d.title}
+              </h1>
+              <p className="mt-1 text-[12px] text-ink/50 dark:text-fog/50 sm:text-[13px]">
+                {d.subtitle}
+              </p>
+            </div>
           </div>
+          <Link
+            href="/dashboard/databank/new"
+            className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 self-start rounded-[8px] bg-deep-violet px-4 text-[12px] font-bold text-white shadow-sm transition hover:bg-deep-violet/90 active:translate-y-px sm:self-auto dark:bg-violet-soft dark:text-ink dark:hover:bg-violet-soft/90"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" className="h-3.5 w-3.5" aria-hidden>
+              <path d="M12 5v14M5 12h14" strokeLinecap="round" />
+            </svg>
+            {d.new}
+          </Link>
         </div>
+
+        {/* The four totals as one hairline ledger, matching the dashboard. */}
+        <div className="grid grid-cols-2 gap-px border-t border-ink/[0.06] bg-ink/[0.06] dark:border-fog/[0.06] dark:bg-fog/[0.06] sm:grid-cols-4">
+          {[
+            { label: d.stats.databanks, value: String(databanks.length) },
+            { label: d.stats.documents, value: String(totalDocs) },
+            { label: d.stats.storage, value: formatBytes(totalSize) },
+            {
+              label: d.stats.aiReady,
+              value: `${readyDocs}`,
+              note: fill(d.stats.inView, { count: docs.length }),
+            },
+          ].map((stat) => (
+            <div key={stat.label} className="bg-white px-4 py-3 dark:bg-[#1d1636]">
+              <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-ink/40 dark:text-fog/40">
+                {stat.label}
+              </p>
+              <p className="mt-1.5 font-mono text-[24px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-ink dark:text-fog">
+                {stat.value}
+                {stat.note ? (
+                  <span className="ms-1.5 font-sans text-[10.5px] font-medium tracking-normal text-ink/35 dark:text-fog/35">
+                    {stat.note}
+                  </span>
+                ) : null}
+              </p>
+            </div>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 border-t border-ink/[0.06] px-4 py-2.5 text-[11px] font-medium text-ink/45 dark:border-fog/[0.06] dark:text-fog/45 sm:px-6">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> {d.live.indexing}
+          </span>
+          <span className="text-ink/20">•</span>
+          <span>{d.live.private}</span>
+          <span className="ml-auto hidden items-center gap-1 text-ink/35 sm:inline-flex">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-3.5 w-3.5" aria-hidden>
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              <path d="M9 12l2 2 4-4" />
+            </svg>
+            {d.live.enterprise}
+          </span>
+        </div>
+      </div>
 
         <IntakeProgressCard />
 
@@ -665,7 +786,7 @@ function DatabankPageContent() {
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
             {loading
               ? Array.from({ length: 4 }).map((_, i) => (
-                  <div key={i} className="animate-pulse rounded-[8px] border border-card-border bg-card p-5">
+                  <div key={i} className="animate-pulse rounded-[8px] border border-ink/[0.07] dark:border-fog/[0.07] bg-white dark:bg-[#1d1636] p-5">
                     <div className="h-10 w-10 rounded-[8px] bg-foreground/[0.06]" />
                     <div className="mt-4 h-4 w-32 rounded-[8px] bg-foreground/[0.06]" />
                     <div className="mt-2 h-3 w-20 rounded-[8px] bg-foreground/[0.04]" />
@@ -686,10 +807,10 @@ function DatabankPageContent() {
                         }
                       }}
                       className={[
-                        "group relative overflow-hidden rounded-[8px] border bg-card p-5 text-left transition-all",
+                        "group relative overflow-hidden rounded-[8px] border bg-white dark:bg-[#1d1636] p-5 text-left transition-all",
                         isSelected
                           ? "border-deep-violet shadow-lg shadow-deep-violet/10 ring-1 ring-deep-violet/10"
-                          : "border-card-border hover:border-deep-violet/20 hover:shadow-md",
+                          : "border-ink/[0.07] dark:border-fog/[0.07] hover:border-deep-violet/20 hover:shadow-md",
                       ].join(" ")}
                     >
                       {isSelected && <div className="absolute inset-x-0 top-0 h-1 bg-deep-violet" />}
@@ -746,8 +867,8 @@ function DatabankPageContent() {
         </div>
 
         {!loading && databanks.length === 0 && (
-          <div className="flex flex-col items-center justify-center rounded-[8px] border-2 border-dashed border-deep-violet/15 bg-card px-6 py-16 text-center shadow-sm">
-            <div className="flex h-16 w-16 items-center justify-center rounded-[8px] bg-gradient-to-br from-deep-violet to-violet-light text-white shadow-lg shadow-deep-violet/20">
+          <div className="flex flex-col items-center justify-center rounded-[8px] border border-dashed border-deep-violet/25 bg-white dark:bg-[#1d1636] px-6 py-16 text-center shadow-sm">
+            <div className="flex h-16 w-16 items-center justify-center rounded-[8px] bg-deep-violet text-white shadow-lg shadow-deep-violet/20">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-8 w-8">
                 <ellipse cx="12" cy="5" rx="9" ry="3" />
                 <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" />
@@ -772,8 +893,8 @@ function DatabankPageContent() {
 
         {/* Selected databank detail */}
         {selected && (
-          <div className="overflow-hidden rounded-[8px] border border-card-border bg-card shadow-sm">
-            <div className="flex flex-col gap-3 border-b border-card-border bg-foreground/[0.02] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="overflow-hidden rounded-[8px] border border-ink/[0.07] dark:border-fog/[0.07] bg-white dark:bg-[#1d1636] shadow-sm">
+            <div className="flex flex-col gap-3 border-b border-ink/[0.07] dark:border-fog/[0.07] bg-foreground/[0.02] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-3">
                 <div
                   className="flex h-10 w-10 items-center justify-center rounded-[8px] text-white shadow-sm"
@@ -794,21 +915,164 @@ function DatabankPageContent() {
                 <span className="hidden items-center gap-1.5 rounded-[8px] bg-emerald/10 px-3 py-1 text-[11px] font-bold text-emerald ring-1 ring-emerald/30 sm:inline-flex">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald" /> {d.detail.live}
                 </span>
-                <Link
-                  href="/dashboard/databank/new"
+                <button
+                  type="button"
+                  onClick={() => openSourceBar("files")}
                   className="inline-flex items-center gap-1.5 rounded-[8px] bg-deep-violet px-3.5 py-2 text-[12px] font-bold text-white shadow-sm transition hover:bg-deep-violet/90"
                 >
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3.5 w-3.5">
                     <path d="M12 5v14M5 12h14" strokeLinecap="round" />
                   </svg>
                   {d.detail.addSource}
-                </Link>
+                </button>
               </div>
+            </div>
+
+            {/* Add sources into THIS bank: files, website pages, pasted text */}
+            <div id="add-source-bar" className="border-b border-ink/[0.07] px-4 py-3 dark:border-fog/[0.07] sm:px-5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {([
+                  ["files", d.detail.sourceFiles],
+                  ["website", d.detail.sourceWebsite],
+                  ["text", d.detail.sourceText],
+                ] as const).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={sourceMode === mode}
+                    onClick={() => {
+                      setSourceMode(sourceMode === mode ? null : mode);
+                      setSourceError(null);
+                    }}
+                    className={`rounded-[6px] px-2.5 py-1.5 text-[11px] font-bold transition ${
+                      sourceMode === mode
+                        ? "bg-deep-violet text-white"
+                        : "bg-ink/[0.04] text-ink/55 hover:bg-ink/[0.07] dark:bg-fog/[0.06] dark:text-fog/55 dark:hover:bg-fog/[0.1]"
+                    }`}
+                  >
+                    + {label}
+                  </button>
+                ))}
+                {uploading.length > 0 && (
+                  <span className="text-[11px] font-semibold text-deep-violet dark:text-violet-light">
+                    {d.detail.sourceUploading} {uploading.length}
+                  </span>
+                )}
+              </div>
+
+              {sourceMode === "files" && (
+                <label className="mt-2 flex cursor-pointer flex-col items-center rounded-[8px] border border-dashed border-deep-violet/25 px-3 py-4 text-center transition hover:bg-deep-violet/[0.02]">
+                  <span className="text-[11.5px] font-semibold text-ink/60 dark:text-fog/60">
+                    {d.detail.sourceFilesHint}
+                  </span>
+                  <input
+                    type="file"
+                    multiple
+                    accept=".pdf,.docx,.txt,.md,.csv,.xlsx"
+                    className="hidden"
+                    onChange={(e) => void handleUploadFiles(e.target.files)}
+                  />
+                </label>
+              )}
+
+              {sourceMode === "website" && (
+                <div className="mt-2 space-y-2">
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <input
+                      value={crawlUrl}
+                      onChange={(e) => setCrawlUrl(e.target.value)}
+                      placeholder="https://example.com"
+                      aria-label={d.detail.sourceWebsite}
+                      className="min-w-0 flex-1 rounded-[8px] border border-ink/[0.08] bg-white px-3 py-2 text-[12px] text-ink outline-none transition focus:border-deep-violet/30 dark:border-fog/[0.08] dark:bg-[#1d1636] dark:text-fog"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void previewSite()}
+                      disabled={crawlPreviewBusy || !crawlUrl.trim()}
+                      className="rounded-[8px] border border-ink/[0.08] px-3 py-2 text-[11.5px] font-semibold text-ink/60 transition hover:bg-ink/[0.03] disabled:opacity-40 dark:border-fog/[0.08] dark:text-fog/60 dark:hover:bg-fog/[0.05]"
+                    >
+                      {crawlPreviewBusy ? "…" : d.detail.sourcePreview}
+                    </button>
+                  </div>
+                  <p className="text-[10.5px] text-ink/40 dark:text-fog/40">{d.detail.sourceWebsiteHint}</p>
+                  {crawlCandidates.length > 0 && (
+                    <>
+                      <div className="max-h-44 overflow-y-auto rounded-[8px] border border-ink/[0.06] bg-white p-1.5 dark:border-fog/[0.07] dark:bg-[#1d1636]">
+                        {crawlCandidates.map((candidate) => (
+                          <label
+                            key={candidate.url}
+                            className="flex cursor-pointer items-center gap-2 rounded-[6px] px-2 py-1.5 text-[11.5px] transition hover:bg-ink/[0.03] dark:hover:bg-fog/[0.05]"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={crawlSelected.has(candidate.url)}
+                              onChange={() =>
+                                setCrawlSelected((prev) => {
+                                  const next = new Set(prev);
+                                  if (next.has(candidate.url)) next.delete(candidate.url);
+                                  else next.add(candidate.url);
+                                  return next;
+                                })
+                              }
+                              className="h-3.5 w-3.5 accent-[#3D1D6E]"
+                            />
+                            <span className="min-w-0 flex-1 truncate text-ink/70 dark:text-fog/70" title={candidate.url}>
+                              {candidate.url}
+                            </span>
+                          </label>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void addWebsite()}
+                        disabled={crawlSaving || crawlSelected.size === 0}
+                        className="rounded-[8px] bg-deep-violet px-3 py-2 text-[11.5px] font-bold text-white transition hover:bg-deep-violet/90 disabled:opacity-40"
+                      >
+                        {d.detail.sourceAddPages.replace("{count}", String(crawlSelected.size))}
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+
+              {sourceMode === "text" && (
+                <div className="mt-2 space-y-2">
+                  <input
+                    value={pasteName}
+                    onChange={(e) => setPasteName(e.target.value)}
+                    placeholder={d.detail.sourceTextName}
+                    aria-label={d.detail.sourceTextName}
+                    className="w-full rounded-[8px] border border-ink/[0.08] bg-white px-3 py-2 text-[12px] text-ink outline-none transition focus:border-deep-violet/30 dark:border-fog/[0.08] dark:bg-[#1d1636] dark:text-fog"
+                  />
+                  <textarea
+                    value={pasteText}
+                    onChange={(e) => setPasteText(e.target.value)}
+                    rows={4}
+                    placeholder={d.detail.sourceTextBody}
+                    aria-label={d.detail.sourceTextBody}
+                    className="w-full resize-y rounded-[8px] border border-ink/[0.08] bg-white px-3 py-2 text-[12px] text-ink outline-none transition focus:border-deep-violet/30 dark:border-fog/[0.08] dark:bg-[#1d1636] dark:text-fog"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void addPastedText()}
+                    disabled={!pasteText.trim() || uploading.length > 0}
+                    className="rounded-[8px] bg-deep-violet px-3 py-2 text-[11.5px] font-bold text-white transition hover:bg-deep-violet/90 disabled:opacity-40"
+                  >
+                    {d.detail.sourceTextAdd}
+                  </button>
+                </div>
+              )}
+
+              {sourceError && (
+                <p role="alert" className="mt-2 text-[11px] font-semibold text-coral">
+                  {sourceError}
+                </p>
+              )}
             </div>
 
             {/* Crawler sources (live page-level progress) */}
             {crawlSources.length > 0 && (
-              <div className="space-y-2 border-b border-card-border bg-foreground/[0.015] px-5 py-4">
+              <div className="space-y-2 border-b border-ink/[0.07] dark:border-fog/[0.07] bg-foreground/[0.015] px-5 py-4">
                 {crawlSources.map((s) => {
                   const counts = s.page_status_counts ?? {};
                   const crawled = (counts.crawled ?? 0) + (counts.unchanged ?? 0);
@@ -818,7 +1082,7 @@ function DatabankPageContent() {
                   const pct = total > 0 ? Math.round((crawled / total) * 100) : 0;
                   const busy = s.last_status === "running";
                   return (
-                    <div key={s.id} className="rounded-[8px] border border-card-border bg-card px-3.5 py-3">
+                    <div key={s.id} className="rounded-[8px] border border-ink/[0.07] dark:border-fog/[0.07] bg-white dark:bg-[#1d1636] px-3.5 py-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex min-w-0 items-center gap-2">
                           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4 shrink-0 text-deep-violet">
@@ -874,12 +1138,12 @@ function DatabankPageContent() {
 
             {/* Activity (organized log: ingest, crawls, failures) */}
             {activity.length > 0 && (
-              <div className="border-b border-card-border bg-foreground/[0.015] px-5 py-4">
+              <div className="border-b border-ink/[0.07] dark:border-fog/[0.07] bg-foreground/[0.015] px-5 py-4">
                 <div className="mb-3 flex items-center gap-2">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4 text-foreground/40">
                     <path d="M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 003.4 0" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
-                  <span className="text-[11px] font-bold uppercase tracking-widest text-foreground/40">{d.activity.title}</span>
+                  <span className="font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{d.activity.title}</span>
                 </div>
                 <div className="max-h-56 space-y-1.5 overflow-y-auto pr-1">
                   {activity.map((ev, i) => {
@@ -892,7 +1156,7 @@ function DatabankPageContent() {
                       ev.type === "ingest" ? d.activity.ingest :
                       d.activity.error;
                     return (
-                      <div key={`${ev.type}-${ev.at ?? i}-${i}`} className="flex items-start gap-2.5 rounded-[8px] bg-card px-3 py-2 ring-1 ring-card-border">
+                      <div key={`${ev.type}-${ev.at ?? i}-${i}`} className="flex items-start gap-2.5 rounded-[8px] bg-white dark:bg-[#1d1636] px-3 py-2 ring-1 ring-card-border">
                         <span className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${dot}`} />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
@@ -916,29 +1180,29 @@ function DatabankPageContent() {
             )}
 
             {/* Stats */}
-            <div className="grid grid-cols-3 divide-x divide-card-border border-b border-card-border bg-foreground/[0.015]">
+            <div className="grid grid-cols-3 divide-x divide-card-border border-b border-ink/[0.07] dark:border-fog/[0.07] bg-foreground/[0.015]">
               <div className="px-5 py-4">
-                <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-foreground/40">
+                <div className="flex items-center gap-1.5 font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-3 w-3">
                     <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
                     <path d="M14 2v6h6" />
                   </svg>
                   {d.detail.documents}
                 </div>
-                <div className="mt-1 text-[22px] font-bold tracking-tight text-foreground">{selected.doc_count ?? docs.length}</div>
+                <div className="mt-1 font-mono text-[26px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground">{selected.doc_count ?? docs.length}</div>
               </div>
               <div className="px-5 py-4">
-                <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-foreground/40">
+                <div className="flex items-center gap-1.5 font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-3 w-3">
                     <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" />
                     <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
                   </svg>
                   {d.detail.storage}
                 </div>
-                <div className="mt-1 text-[22px] font-bold tracking-tight text-foreground">{formatBytes(selected.total_size ?? 0)}</div>
+                <div className="mt-1 font-mono text-[26px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground">{formatBytes(selected.total_size ?? 0)}</div>
               </div>
               <div className="px-5 py-4">
-                <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-foreground/40">
+                <div className="flex items-center gap-1.5 font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">
                   <span className="h-2 w-2 rounded-full bg-emerald" /> {d.detail.aiSearch}
                 </div>
                 <div className="mt-1 text-[13px] font-bold">
@@ -954,7 +1218,7 @@ function DatabankPageContent() {
             </div>
 
             {/* Toolbar */}
-            <div className="flex flex-col gap-3 border-b border-card-border bg-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-3 border-b border-ink/[0.07] dark:border-fog/[0.07] bg-white dark:bg-[#1d1636] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex flex-1 items-center gap-2">
                 <div className="relative flex-1 sm:max-w-xs">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-foreground/30">
@@ -965,13 +1229,13 @@ function DatabankPageContent() {
                     value={q}
                     onChange={(e) => setQ(e.target.value)}
                     placeholder={d.detail.searchPh}
-                    className="w-full rounded-[8px] border border-card-border bg-foreground/[0.03] py-2 pl-8 pr-3 text-[12px] font-medium text-foreground placeholder:text-foreground/30 outline-none transition focus:border-deep-violet/30 focus:bg-card"
+                    className="w-full rounded-[8px] border border-ink/[0.07] dark:border-fog/[0.07] bg-foreground/[0.03] py-2 pl-8 pr-3 text-[12px] font-medium text-foreground placeholder:text-foreground/30 outline-none transition focus:border-deep-violet/30 focus:bg-white dark:bg-[#1d1636]"
                   />
                 </div>
                 <select
                   value={filter}
                   onChange={(e) => setFilter(e.target.value)}
-                  className="rounded-[8px] border border-card-border bg-card px-2.5 py-2 text-[12px] font-semibold text-foreground/60 outline-none focus:border-deep-violet/30"
+                  className="rounded-[8px] border border-ink/[0.07] dark:border-fog/[0.07] bg-white dark:bg-[#1d1636] px-2.5 py-2 text-[12px] font-semibold text-foreground/60 outline-none focus:border-deep-violet/30"
                 >
                   <option value="all">{d.detail.statuses.all}</option>
                   <option value="ready">{d.detail.statuses.ready}</option>
@@ -1023,9 +1287,13 @@ function DatabankPageContent() {
                   {q || filter !== "all" ? d.detail.trySearch : d.detail.uploadCsv}
                 </p>
                 {!q && filter === "all" && (
-                  <Link href="/dashboard/databank/new" className="mt-4 inline-flex items-center gap-1.5 rounded-[8px] bg-accent-soft px-4 py-2 text-[12px] font-bold text-deep-violet transition hover:bg-deep-violet/15 dark:text-violet-light">
+                  <button
+                    type="button"
+                    onClick={() => openSourceBar("files")}
+                    className="mt-4 inline-flex items-center gap-1.5 rounded-[8px] bg-accent-soft px-4 py-2 text-[12px] font-bold text-deep-violet transition hover:bg-deep-violet/15 dark:text-violet-light"
+                  >
                     {d.detail.addFirst}
-                  </Link>
+                  </button>
                 )}
               </div>
             ) : (
@@ -1033,12 +1301,12 @@ function DatabankPageContent() {
                 <div className="overflow-x-auto">
                   <table className="w-full">
                     <thead>
-                      <tr className="border-b border-card-border bg-foreground/[0.02] text-left">
-                        <th className="px-4 py-2.5 text-[10px] font-bold uppercase tracking-widest text-foreground/40">{d.detail.file}</th>
-                        <th className="hidden px-3 py-2.5 text-[10px] font-bold uppercase tracking-widest text-foreground/40 sm:table-cell">{d.detail.type}</th>
-                        <th className="px-3 py-2.5 text-[10px] font-bold uppercase tracking-widest text-foreground/40">{d.detail.size}</th>
-                        <th className="px-3 py-2.5 text-[10px] font-bold uppercase tracking-widest text-foreground/40">{d.detail.status}</th>
-                        <th className="px-4 py-2.5 text-right text-[10px] font-bold uppercase tracking-widest text-foreground/40">{d.detail.actions}</th>
+                      <tr className="border-b border-ink/[0.07] dark:border-fog/[0.07] bg-foreground/[0.02] text-left">
+                        <th className="px-4 py-2.5 font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{d.detail.file}</th>
+                        <th className="hidden px-3 py-2.5 font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40 sm:table-cell">{d.detail.type}</th>
+                        <th className="px-3 py-2.5 font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{d.detail.size}</th>
+                        <th className="px-3 py-2.5 font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{d.detail.status}</th>
+                        <th className="px-4 py-2.5 text-right font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{d.detail.actions}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-card-border">
@@ -1093,7 +1361,7 @@ function DatabankPageContent() {
                                 <button
                                   type="button"
                                   onClick={() => togglePreview(doc.id)}
-                                  className={`rounded-[8px] px-2.5 py-1 text-[11px] font-semibold transition ${previewDocId === doc.id ? "bg-foreground text-background" : "border border-card-border bg-card text-foreground/60 hover:bg-foreground/[0.04]"}`}
+                                  className={`rounded-[8px] px-2.5 py-1 text-[11px] font-semibold transition ${previewDocId === doc.id ? "bg-foreground text-background" : "border border-ink/[0.07] dark:border-fog/[0.07] bg-white dark:bg-[#1d1636] text-foreground/60 hover:bg-foreground/[0.04]"}`}
                                 >
                                   {previewDocId === doc.id ? d.detail.hide : d.detail.view}
                                 </button>
@@ -1122,8 +1390,8 @@ function DatabankPageContent() {
                                 ) : !preview ? (
                                   <p className="py-2 text-center text-[12px] text-foreground/40">{d.detail.previewFail}</p>
                                 ) : preview.kind === "table" ? (
-                                  <div className="overflow-hidden rounded-[8px] border border-card-border bg-card shadow-sm">
-                                    <div className="flex items-center justify-between border-b border-card-border bg-foreground/[0.02] px-3 py-2">
+                                  <div className="overflow-hidden rounded-[8px] border border-ink/[0.07] dark:border-fog/[0.07] bg-white dark:bg-[#1d1636] shadow-sm">
+                                    <div className="flex items-center justify-between border-b border-ink/[0.07] dark:border-fog/[0.07] bg-foreground/[0.02] px-3 py-2">
                                       <span className="text-[11px] font-bold text-foreground/60">
                                         {fill(d.detail.rowsCols, { rows: preview.total, cols: preview.columns?.length ?? 0 })}
                                       </span>
@@ -1132,7 +1400,7 @@ function DatabankPageContent() {
                                     <div className="overflow-x-auto">
                                       <table className="w-full text-[12px]">
                                         <thead>
-                                          <tr className="border-b border-card-border bg-foreground/[0.03]">
+                                          <tr className="border-b border-ink/[0.07] dark:border-fog/[0.07] bg-foreground/[0.03]">
                                             {(preview.columns ?? []).map((col) => (
                                               <th key={col} className="whitespace-nowrap px-3 py-2 text-left text-[11px] font-bold text-foreground/60">
                                                 {col}
@@ -1154,12 +1422,12 @@ function DatabankPageContent() {
                                       </table>
                                     </div>
                                     {preview.total > preview.page_size && (
-                                      <div className="flex items-center justify-between border-t border-card-border bg-foreground/[0.015] px-3 py-2">
+                                      <div className="flex items-center justify-between border-t border-ink/[0.07] dark:border-fog/[0.07] bg-foreground/[0.015] px-3 py-2">
                                         <button
                                           type="button"
                                           disabled={previewPage <= 1 || previewLoading}
                                           onClick={() => void loadPreview(doc.id, previewPage - 1)}
-                                          className="rounded-[8px] border border-card-border bg-card px-3 py-1.5 text-[11px] font-semibold text-foreground/60 transition hover:bg-foreground/[0.03] disabled:opacity-30"
+                                          className="rounded-[8px] border border-ink/[0.07] dark:border-fog/[0.07] bg-white dark:bg-[#1d1636] px-3 py-1.5 text-[11px] font-semibold text-foreground/60 transition hover:bg-foreground/[0.03] disabled:opacity-30"
                                         >
                                           {d.detail.prev}
                                         </button>
@@ -1170,7 +1438,7 @@ function DatabankPageContent() {
                                           type="button"
                                           disabled={previewPage >= Math.ceil(preview.total / preview.page_size) || previewLoading}
                                           onClick={() => void loadPreview(doc.id, previewPage + 1)}
-                                          className="rounded-[8px] border border-card-border bg-card px-3 py-1.5 text-[11px] font-semibold text-foreground/60 transition hover:bg-foreground/[0.03] disabled:opacity-30"
+                                          className="rounded-[8px] border border-ink/[0.07] dark:border-fog/[0.07] bg-white dark:bg-[#1d1636] px-3 py-1.5 text-[11px] font-semibold text-foreground/60 transition hover:bg-foreground/[0.03] disabled:opacity-30"
                                         >
                                           {d.detail.next}
                                         </button>
@@ -1178,7 +1446,7 @@ function DatabankPageContent() {
                                     )}
                                   </div>
                                 ) : (
-                                  <div className="rounded-[8px] border border-card-border bg-card p-4 shadow-sm">
+                                  <div className="rounded-[8px] border border-ink/[0.07] dark:border-fog/[0.07] bg-white dark:bg-[#1d1636] p-4 shadow-sm">
                                     <p className="mb-3 text-[11px] font-bold uppercase tracking-wide text-foreground/40">
                                       {fill(d.detail.chunks, { count: preview.total })}
                                     </p>
@@ -1214,11 +1482,11 @@ function DatabankPageContent() {
           role="alertdialog"
           aria-modal="true"
           aria-label={d.deleteModal.aria}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/40 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/40 p-4"
           onClick={() => !deleting && setConfirmDeleteId(null)}
         >
           <div
-            className="w-full max-w-md rounded-[8px] border border-card-border bg-card p-5 shadow-2xl"
+            className="w-full max-w-md rounded-[8px] border border-ink/[0.07] dark:border-fog/[0.07] bg-white dark:bg-[#1d1636] p-5 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex h-10 w-10 items-center justify-center rounded-[8px] bg-coral/10 text-coral">

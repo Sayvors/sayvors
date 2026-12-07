@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  fetchOfficialPrices,
   fetchPricing,
   savePricing,
+  type OfficialPricesResponse,
   type PricingKind,
   type PricingRateRow,
 } from "@/lib/pricing-api";
@@ -15,8 +17,8 @@ const INPUT =
 
 const VOICE_KINDS: PricingKind[] = ["asr_minute", "tts_kchar"];
 const KIND_HELP: Record<PricingKind, string> = {
-  llm_input: "What the tenant pays for prompt tokens. Defaults are provider pass-through.",
-  llm_output: "What the tenant pays for completion tokens.",
+  llm_input: "Cost of 1M input (prompt) tokens. The tenant pays this × the margin multiplier.",
+  llm_output: "Cost of 1M output (completion) tokens. The tenant pays this × the margin multiplier.",
   asr_minute: "Charged per started minute of audio. 0 = voice transcription is free.",
   tts_kchar: "Charged per 1,000 characters spoken. 0 = voice replies are free.",
   sc_per_usd: "Sayvors Credits per US dollar. 1,000 means 1 SC = $0.001.",
@@ -24,7 +26,7 @@ const KIND_HELP: Record<PricingKind, string> = {
   infra_cost_micro_usd: "Attributable infrastructure cost added to every billable call, in micro-USD.",
 };
 const LLM_HELP =
-  "Prompt and completion rates in one row. Defaults are provider pass-through; 0 turns a meter off.";
+  "Input and output rates in one row. Input = the prompt we send; output = the completion the model writes. 0 turns a meter off.";
 
 type LlmProvider = {
   key: string;
@@ -34,6 +36,20 @@ type LlmProvider = {
 };
 
 const usd = (cents: number) => `$${(cents / 100).toFixed(cents < 100 ? 4 : 2)}`;
+
+/** Cents -> an editable dollar string ("150" -> "1.5", "0.15" -> "0.0015"). */
+function dollarsInput(cents: number): string {
+  const value = Number((cents / 100).toFixed(6));
+  return Number.isFinite(value) ? String(value) : "0";
+}
+
+/** An editable dollar string -> cents, keeping fractional cents (0.0015 -> 0.15). */
+function toCents(dollars: string): number {
+  const value = Number(dollars);
+  if (!Number.isFinite(value)) return 0;
+  // Four decimals of a cent is finer than any provider's per-token price.
+  return Math.round(value * 100 * 10_000) / 10_000;
+}
 
 function tokensPerDollar(cents: number): string {
   if (!Number.isFinite(cents) || cents <= 0) return "free";
@@ -69,6 +85,13 @@ export default function AdminPricingPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  // Only the provider we actually route through is shown by default; the
+  // other rows stay in the table, just hidden behind this toggle.
+  const [showAllProviders, setShowAllProviders] = useState(false);
+  // Official OpenRouter prices: reference for judging a custom rate.
+  const [official, setOfficial] = useState<OfficialPricesResponse | null>(null);
+  const [officialBusy, setOfficialBusy] = useState(false);
+  const [officialQuery, setOfficialQuery] = useState("");
 
   const load = useCallback(() => {
     setLoading(true);
@@ -88,6 +111,23 @@ export default function AdminPricingPage() {
 
   useEffect(() => { load(); }, [load]);
 
+  const loadOfficial = useCallback((refresh = false) => {
+    setOfficialBusy(true);
+    fetchOfficialPrices(refresh)
+      .then(setOfficial)
+      .catch((e) =>
+        setOfficial({
+          source: "unavailable",
+          fetched_at: null,
+          models: [],
+          error: e instanceof Error ? e.message : "Could not load official prices.",
+        }),
+      )
+      .finally(() => setOfficialBusy(false));
+  }, []);
+
+  useEffect(() => { loadOfficial(); }, [loadOfficial]);
+
   const llmProviders = useMemo(() => {
     const byKey = new Map<string, LlmProvider>();
     for (const row of rows) {
@@ -97,8 +137,17 @@ export default function AdminPricingPage() {
       else provider.output = row;
       byKey.set(row.key, provider);
     }
-    return [...byKey.values()];
+    return [...byKey.values()].sort((a, b) => {
+      // OpenRouter first so the visible-by-default row is at the top.
+      if (a.key === "openrouter") return -1;
+      if (b.key === "openrouter") return 1;
+      return a.key.localeCompare(b.key);
+    });
   }, [rows]);
+  const openrouterOnly = llmProviders.filter((provider) => provider.key === "openrouter");
+  // Never hide everything: if OpenRouter has no rows, fall back to the list.
+  const visibleProviders =
+    showAllProviders || openrouterOnly.length === 0 ? llmProviders : openrouterOnly;
 
   const voiceGroups = useMemo(
     () =>
@@ -128,6 +177,44 @@ export default function AdminPricingPage() {
       6000,
   );
   const multiplier = marginBp >= 10_000 ? 2.5 : 10_000 / (10_000 - marginBp);
+
+  // What we charge for the OpenRouter family: the family rate times the
+  // margin multiplier. Unsaved edits in the inputs are reflected so the
+  // comparison updates while an admin experiments.
+  const openrouterRate = (kind: "llm_input" | "llm_output") => {
+    const row = rows.find((r) => r.kind === kind && r.key === "openrouter");
+    if (!row) return 0;
+    const value = Number(draft[`${kind}:openrouter`] ?? row.unit_price_cents);
+    return Number.isFinite(value) ? value : 0;
+  };
+  const ourChargeIn = openrouterRate("llm_input") * multiplier;
+  const ourChargeOut = openrouterRate("llm_output") * multiplier;
+  const officialModels = useMemo(() => {
+    const list = official?.models ?? [];
+    const q = officialQuery.trim().toLowerCase();
+    return q
+      ? list.filter(
+          (m) => m.id.toLowerCase().includes(q) || m.name.toLowerCase().includes(q),
+        )
+      : list;
+  }, [official, officialQuery]);
+  const OFFICIAL_SHOWN = 25;
+  // Worst of input/output: a model is only "healthy" if neither side sells
+  // below what the provider charges.
+  const priceVerdict = (officialIn: number, officialOut: number) => {
+    const pairs = [
+      [officialIn, ourChargeIn],
+      [officialOut, ourChargeOut],
+    ].filter(([cost]) => cost > 0);
+    if (pairs.length === 0) return null;
+    const margins = pairs.map(([cost, price]) => (price > 0 ? 1 - cost / price : -1));
+    const worst = Math.min(...margins);
+    if (worst < 0)
+      return { label: "below cost", className: "bg-red-50 text-red-700 ring-1 ring-red-200" };
+    if (worst < 0.4)
+      return { label: `${Math.round(worst * 100)}% margin`, className: "bg-amber-50 text-amber-700 ring-1 ring-amber-200" };
+    return { label: `${Math.round(worst * 100)}% margin`, className: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200" };
+  };
 
   const save = useCallback(async (row: PricingRateRow) => {
     const raw = draft[`${row.kind}:${row.key}`];
@@ -239,12 +326,15 @@ export default function AdminPricingPage() {
       </div>
 
       <div className="rounded-[2px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3.5 py-3 text-[12px] leading-relaxed text-ink/70">
-        <b className="font-bold text-ink">How the math works:</b> a call costs
-        <code className="mx-1 rounded bg-ink/[0.05] px-1">prompt_tokens / 1M × input rate</code>
+        <b className="font-bold text-ink">How the math works:</b> one call costs
+        <code className="mx-1 rounded bg-ink/[0.05] px-1">input tokens / 1M × input rate</code>
         +
-        <code className="mx-1 rounded bg-ink/[0.05] px-1">completion_tokens / 1M × output rate</code>,
-        rounded up to the next cent. Voice is post-paid: minutes × the ASR rate, charged after the
-        note is transcribed. A rate of <b className="font-bold">0</b> means that meter is off.
+        <code className="mx-1 rounded bg-ink/[0.05] px-1">output tokens / 1M × output rate</code>
+        for its provider family, plus the per-call infra cost. The tenant is charged that
+        <b className="font-bold"> × the margin multiplier</b> (from the target margin below),
+        converted to Sayvors Credits at the SC rate, rounded up to the next cent. Voice is
+        post-paid: minutes × the ASR rate, charged after the note is transcribed. A rate of
+        <b className="font-bold">0</b> means that meter is off.
         <span className="mt-1 block text-ink/45">
           100 ¢ = $1.00. So 100 ¢/1M tokens = $1 per 1M tokens; the groq default of 15 ¢/1M =
           $0.15 per 1M, i.e. about 6.7M tokens per $1.
@@ -330,9 +420,29 @@ export default function AdminPricingPage() {
                   {LLM_HELP}
                 </p>
               </div>
-              <p className="text-[10px] font-medium text-ink/35">
-                Input + output · one save per provider
-              </p>
+              <div className="text-right">
+                <p className="text-[10px] font-medium text-ink/35">
+                  Input + output · one save per provider
+                </p>
+                {llmProviders.length > visibleProviders.length && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllProviders(true)}
+                    className={`mt-1 text-[10px] font-bold text-deep-violet hover:underline ${FOCUS_RING}`}
+                  >
+                    Show all providers ({llmProviders.length})
+                  </button>
+                )}
+                {showAllProviders && llmProviders.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllProviders(false)}
+                    className={`mt-1 text-[10px] font-bold text-deep-violet hover:underline ${FOCUS_RING}`}
+                  >
+                    Show OpenRouter only
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="mt-3 overflow-hidden rounded-[2px] border border-[var(--ui-line)]">
@@ -341,20 +451,20 @@ export default function AdminPricingPage() {
                 <span>
                   Input{" "}
                   <span className="font-medium normal-case tracking-normal text-ink/30">
-                    ¢/1M
+                    $/1M
                   </span>
                 </span>
                 <span>
                   Output{" "}
                   <span className="font-medium normal-case tracking-normal text-ink/30">
-                    ¢/1M
+                    $/1M
                   </span>
                 </span>
                 <span>Per $1</span>
                 <span className="sr-only">Save</span>
               </div>
 
-              {llmProviders.map((provider) => {
+              {visibleProviders.map((provider) => {
                 const inputId = `llm_input:${provider.key}`;
                 const outputId = `llm_output:${provider.key}`;
                 const inputValue = Number(
@@ -377,8 +487,9 @@ export default function AdminPricingPage() {
                         {provider.key}
                       </p>
                       <p className="text-[10px] text-ink/35">
-                        default {provider.input?.default_cents ?? "—"}¢ in ·{" "}
-                        {provider.output?.default_cents ?? "—"}¢ out
+                        default{" "}
+                        {provider.input ? usd(provider.input.default_cents) : "—"} input ·{" "}
+                        {provider.output ? usd(provider.output.default_cents) : "—"} output
                         {overridden ? " · overridden" : ""}
                       </p>
                     </div>
@@ -388,26 +499,28 @@ export default function AdminPricingPage() {
                         htmlFor={`llm-${provider.key}-input`}
                         className="mb-1 block text-[9px] font-bold uppercase tracking-[0.12em] text-ink/40 sm:hidden"
                       >
-                        Input ¢/1M
+                        Input $/1M
                       </label>
                       {provider.input ? (
                         <input
                           id={`llm-${provider.key}-input`}
                           type="number"
                           min={0}
-                          step="0.01"
-                          value={
-                            draft[inputId] ??
-                            String(provider.input.unit_price_cents)
-                          }
+                          step="0.0001"
+                          value={dollarsInput(
+                            Number(
+                              draft[inputId] ??
+                                provider.input.unit_price_cents,
+                            ),
+                          )}
                           onChange={(e) =>
                             setDraft((prev) => ({
                               ...prev,
-                              [inputId]: e.target.value,
+                              [inputId]: String(toCents(e.target.value)),
                             }))
                           }
                           className={`${INPUT} ${FOCUS_RING}`}
-                          aria-label={`${provider.key} input rate in cents per 1M tokens`}
+                          aria-label={`${provider.key} input rate in dollars per 1M tokens`}
                         />
                       ) : (
                         <p className="text-[12px] text-ink/30">—</p>
@@ -419,26 +532,28 @@ export default function AdminPricingPage() {
                         htmlFor={`llm-${provider.key}-output`}
                         className="mb-1 block text-[9px] font-bold uppercase tracking-[0.12em] text-ink/40 sm:hidden"
                       >
-                        Output ¢/1M
+                        Output $/1M
                       </label>
                       {provider.output ? (
                         <input
                           id={`llm-${provider.key}-output`}
                           type="number"
                           min={0}
-                          step="0.01"
-                          value={
-                            draft[outputId] ??
-                            String(provider.output.unit_price_cents)
-                          }
+                          step="0.0001"
+                          value={dollarsInput(
+                            Number(
+                              draft[outputId] ??
+                                provider.output.unit_price_cents,
+                            ),
+                          )}
                           onChange={(e) =>
                             setDraft((prev) => ({
                               ...prev,
-                              [outputId]: e.target.value,
+                              [outputId]: String(toCents(e.target.value)),
                             }))
                           }
                           className={`${INPUT} ${FOCUS_RING}`}
-                          aria-label={`${provider.key} output rate in cents per 1M tokens`}
+                          aria-label={`${provider.key} output rate in dollars per 1M tokens`}
                         />
                       ) : (
                         <p className="text-[12px] text-ink/30">—</p>
@@ -448,7 +563,7 @@ export default function AdminPricingPage() {
                     <div className="text-[11px] leading-4 text-ink/45">
                       {provider.input ? (
                         <p>
-                          in ≈{" "}
+                          input ≈{" "}
                           {perDollar(
                             Number.isFinite(inputValue) ? inputValue : 0,
                           )}
@@ -456,7 +571,7 @@ export default function AdminPricingPage() {
                       ) : null}
                       {provider.output ? (
                         <p>
-                          out ≈{" "}
+                          output ≈{" "}
                           {perDollar(
                             Number.isFinite(outputValue) ? outputValue : 0,
                           )}
@@ -478,6 +593,130 @@ export default function AdminPricingPage() {
             </div>
           </section>
 
+          <section className="panel p-4 sm:p-5" aria-labelledby="official-prices">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 id="official-prices" className="text-[13px] font-bold text-ink">
+                  Official OpenRouter prices
+                </h2>
+                <p className="mt-1 max-w-2xl text-[11px] leading-relaxed text-ink/50">
+                  What OpenRouter publishes for each model ($ per 1M tokens), next to what we
+                  charge the tenant. Reference only: nothing here bills a tenant.
+                  {official?.fetched_at ? ` Updated ${new Date(official.fetched_at).toLocaleString()}.` : ""}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <span
+                  className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${
+                    official?.source === "openrouter"
+                      ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+                      : official?.source === "unavailable"
+                        ? "bg-red-50 text-red-700 ring-1 ring-red-200"
+                        : "bg-ink/[0.05] text-ink/50"
+                  }`}
+                >
+                  {official?.source === "openrouter"
+                    ? `${official.models.length} models`
+                    : official?.source === "unavailable"
+                      ? "unavailable"
+                      : "loading…"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => loadOfficial(true)}
+                  disabled={officialBusy}
+                  className={`rounded-[2px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-3 py-1.5 text-[11px] font-semibold text-ink/60 transition hover:border-deep-violet hover:text-deep-violet disabled:opacity-50 ${FOCUS_RING}`}
+                >
+                  {officialBusy ? "Refreshing…" : "Refresh"}
+                </button>
+              </div>
+            </div>
+
+            {official && official.models.length > 0 && (
+              <>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <input
+                    value={officialQuery}
+                    onChange={(e) => setOfficialQuery(e.target.value)}
+                    placeholder="Search a model…"
+                    aria-label="Search official prices"
+                    className={`${INPUT} max-w-xs ${FOCUS_RING}`}
+                  />
+                  <p className="text-[10.5px] text-ink/40">
+                    You charge the tenant {usd(ourChargeIn)} input / {usd(ourChargeOut)} output per 1M
+                    {marginBp > 0 ? ` (margin ${(marginBp / 100).toFixed(0)}%)` : ""}.
+                  </p>
+                </div>
+                <div className="mt-3 overflow-x-auto rounded-[2px] border border-[var(--ui-line)]">
+                  <table className="w-full min-w-[640px] text-[12px]">
+                    <thead>
+                      <tr className="border-b border-[var(--ui-line)] bg-ink/[0.02] text-left text-[10px] font-bold uppercase tracking-[0.12em] text-ink/40">
+                        <th className="px-3 py-2">Model</th>
+                        <th className="px-3 py-2 text-right">Official input</th>
+                        <th className="px-3 py-2 text-right">Official output</th>
+                        <th className="px-3 py-2 text-right">You charge input</th>
+                        <th className="px-3 py-2 text-right">You charge output</th>
+                        <th className="px-3 py-2">Verdict</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--ui-line)]">
+                      {officialModels.slice(0, OFFICIAL_SHOWN).map((model) => {
+                        const verdict = priceVerdict(
+                          model.input_cents_per_million,
+                          model.output_cents_per_million,
+                        );
+                        return (
+                          <tr key={model.id} className="hover:bg-ink/[0.02]">
+                            <td className="max-w-[280px] px-3 py-2">
+                              <p className="truncate font-semibold text-ink" title={model.id}>
+                                {model.id}
+                              </p>
+                              <p className="truncate text-[10px] text-ink/35">{model.name}</p>
+                            </td>
+                            <td className="px-3 py-2 text-right tabular-nums text-ink/70">
+                              {usd(model.input_cents_per_million)}
+                            </td>
+                            <td className="px-3 py-2 text-right tabular-nums text-ink/70">
+                              {usd(model.output_cents_per_million)}
+                            </td>
+                            <td className="px-3 py-2 text-right tabular-nums text-ink/50">
+                              {usd(ourChargeIn)}
+                            </td>
+                            <td className="px-3 py-2 text-right tabular-nums text-ink/50">
+                              {usd(ourChargeOut)}
+                            </td>
+                            <td className="px-3 py-2">
+                              {verdict ? (
+                                <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${verdict.className}`}>
+                                  {verdict.label}
+                                </span>
+                              ) : (
+                                <span className="text-[10px] text-ink/30">free</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                {officialModels.length > OFFICIAL_SHOWN && (
+                  <p className="mt-2 text-[10.5px] text-ink/40">
+                    Showing {OFFICIAL_SHOWN} of {officialModels.length} models
+                    {officialQuery ? ` matching “${officialQuery}”` : ""} — search to narrow it.
+                  </p>
+                )}
+              </>
+            )}
+
+            {official?.source === "unavailable" && (
+              <p className="mt-3 rounded-[2px] border border-red-200 bg-red-50 px-3 py-2 text-[11.5px] font-medium text-red-700">
+                Could not load OpenRouter’s price list
+                {official.error ? `: ${official.error}` : "."} Our own rates above are unaffected.
+              </p>
+            )}
+          </section>
+
           {voiceGroups.map((group) => (
             <section key={group.kind} className="panel p-4 sm:p-5" aria-labelledby={`kind-${group.kind}`}>
               <h2 id={`kind-${group.kind}`} className="text-[13px] font-bold text-ink">{group.label}</h2>
@@ -485,7 +724,7 @@ export default function AdminPricingPage() {
               <div className="mt-3 overflow-hidden rounded-[2px] border border-[var(--ui-line)]">
                 <div className="hidden grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.4fr)_auto] gap-3 border-b border-[var(--ui-line)] bg-ink/[0.02] px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-ink/40 sm:grid">
                   <span>Key</span>
-                  <span>Rate ({group.kind === "asr_minute" ? "US ¢/min" : "US ¢/1k chars"})</span>
+                  <span>Rate ({group.kind === "asr_minute" ? "US $/min" : "US $/1k chars"})</span>
                   <span>Means</span>
                   <span className="sr-only">Save</span>
                 </div>
@@ -500,17 +739,19 @@ export default function AdminPricingPage() {
                       <div className="min-w-0">
                         <p className="truncate text-[12px] font-bold text-ink">{row.key}</p>
                         <p className="text-[10px] text-ink/35">
-                          default {row.default_cents}¢{row.overridden ? " · overridden" : ""}
+                          default {usd(row.default_cents)}{row.overridden ? " · overridden" : ""}
                         </p>
                       </div>
                       <input
                         type="number"
                         min={0}
-                        step="0.01"
-                        value={draft[id] ?? String(row.unit_price_cents)}
-                        onChange={(e) => setDraft((prev) => ({ ...prev, [id]: e.target.value }))}
+                        step="0.0001"
+                        value={dollarsInput(Number(draft[id] ?? row.unit_price_cents))}
+                        onChange={(e) =>
+                          setDraft((prev) => ({ ...prev, [id]: String(toCents(e.target.value)) }))
+                        }
                         className={`${INPUT} ${FOCUS_RING}`}
-                        aria-label={`${row.label} ${row.key} rate in cents`}
+                        aria-label={`${row.label} ${row.key} rate in dollars`}
                       />
                       <p className="text-[11px] text-ink/45">{explain(row.kind, Number.isFinite(value) ? value : 0)}</p>
                       <button

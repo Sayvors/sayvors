@@ -122,3 +122,43 @@ async def test_batch_limit_bounds_provider_calls(db, monkeypatch):
     )
     assert result["synced"] == 2
     assert len(adapter.calls) == 2
+
+
+# --- alerting ---------------------------------------------------------------
+
+
+class _DummySession:
+    async def __aenter__(self):
+        return object()
+
+    async def __aexit__(self, *exc):
+        return False
+
+
+async def test_one_admin_alert_per_failing_streak(monkeypatch):
+    """A dead sync must be visible in the console, but a daily retry must not
+    spam it: one notification per streak, cleared by a clean pass."""
+    from app.modules.channels.meta import spend_worker
+
+    written: list[dict] = []
+
+    async def fake_notify(_db, **kwargs):
+        written.append(kwargs)
+
+    monkeypatch.setattr(
+        "app.modules.admin.service.create_admin_notification", fake_notify
+    )
+    monkeypatch.setattr(spend_worker, "async_session", lambda: _DummySession())
+    monkeypatch.setattr(spend_worker, "_failure_streak", 0)
+
+    await spend_worker._alert_spend_sync("boom")
+    await spend_worker._alert_spend_sync("boom again")
+
+    assert len(written) == 1
+    assert written[0]["severity"] == "warning"
+    assert "boom" in written[0]["body"]
+
+    # A clean pass resets the streak, so the NEXT outage alerts again.
+    spend_worker._failure_streak = 0
+    await spend_worker._alert_spend_sync("new outage")
+    assert len(written) == 2

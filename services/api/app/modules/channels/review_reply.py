@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ...config import settings
 from ..llm.gateway import ProviderError
 from .models import AutoReplyConfig
 
@@ -59,6 +60,18 @@ _LINK_LINES = {
 _REPLY_MAX_CHARS = 4000
 
 
+def _link_block(line: str, link: str) -> str:
+    """Invitation line, then the bare URL on its own line.
+
+    Review replies render as plain text and a URL is linkified only when it is
+    a clean standalone token. Glued to a colon, or to Arabic text that reorders
+    around it in bidi rendering, it can arrive unclickable; and a URL wrapped
+    mid-way is hard to select on a phone. One URL per line, no trailing
+    punctuation, is the most linkifier- and copy-friendly form there is.
+    """
+    return f"{line}\n{link}"
+
+
 async def _append_handoff_link(
     text: str,
     db: AsyncSession,
@@ -99,7 +112,11 @@ async def _append_handoff_link(
     try:
         from sqlalchemy import or_, select
 
-        from ..review_engine.handoff import tenant_whatsapp_number, wa_me_link
+        from ..review_engine.handoff import (
+            handoff_short_link,
+            tenant_whatsapp_number,
+            wa_me_link,
+        )
         from .models import ReviewIssue
 
         now = datetime.now(timezone.utc)
@@ -124,12 +141,22 @@ async def _append_handoff_link(
         number = await tenant_whatsapp_number(
             db, tenant_id=getattr(channel, "user_id", None)
         )
-        link = wa_me_link(number or "", code)
-        if not link:
+        if not number:
+            return text
+        # Prefer the short public link: it is typeable and copyable when the
+        # review platform renders the reply as unlinked text. The number
+        # lookup above still gates it, so a tenant without WhatsApp never
+        # publishes a dead link.
+        link = handoff_short_link(settings.FRONTEND_URL, code) or wa_me_link(
+            number, code
+        )
+        # A reply that already carries this exact link must never grow a
+        # second one (regeneration, retries, the manual edit path).
+        if not link or link in text:
             return text
         lang = _review_language(review_text)
         line = _LINK_LINES.get(lang, (_HANDOFF_LINE_EN, _SALES_LINE_EN))[0]
-        addition = f"{line} {link}"
+        addition = _link_block(line, link)
         if len(text) + len(addition) + 1 > _REPLY_MAX_CHARS:
             return text
         return f"{text}\n{addition}"
@@ -198,7 +225,7 @@ async def _append_sales_link(
         link = f"https://wa.me/{number}"
         lang = _review_language(review_text)
         line = _LINK_LINES.get(lang, (_HANDOFF_LINE_EN, _SALES_LINE_EN))[1]
-        addition = f"{line} {link}"
+        addition = _link_block(line, link)
         if len(text) + len(addition) + 1 > _REPLY_MAX_CHARS:
             return text
         return f"{text}\n{addition}"

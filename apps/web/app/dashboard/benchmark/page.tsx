@@ -415,7 +415,10 @@ export default function BenchmarkPage() {
           </p>
         ) : (
           <>
-          <div className="grid gap-4 sm:grid-cols-2">
+          {/* Explicit one column on phones: an implicit `auto` track sizes to
+              the card's max-content (a nowrap address line), which made the
+              whole page 573px wide on a 390px screen. */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {visibleSaved.map((place) => {
               const detailsReady = isSavedPlaceReady(place);
               const benchReady = isSavedPlaceBenchmarkReady(place);

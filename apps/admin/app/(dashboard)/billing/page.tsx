@@ -6,6 +6,7 @@ import {
   fetchBillingOverview,
   type BillingOverviewRow,
 } from "@/lib/billing-api";
+import TenantMoneyDrawer from "@/components/money/TenantMoneyDrawer";
 
 const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-deep-violet";
 
@@ -61,6 +62,8 @@ export default function BillingOverviewPage() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<FilterKey>("all");
   const [sort, setSort] = useState<"balance" | "held" | "email">("balance");
+  // One tenant's money in a side panel, without losing the table position.
+  const [drawerTenant, setDrawerTenant] = useState<{ id: string; email: string } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -228,7 +231,14 @@ export default function BillingOverviewPage() {
                     <tr key={r.tenant_id} className="transition hover:bg-ink/[0.02]">
                       <td className="px-4 py-3">
                         <div className="min-w-0">
-                          <p className="truncate font-semibold text-ink" title={r.email}>{r.email}</p>
+                          <button
+                            type="button"
+                            onClick={() => setDrawerTenant({ id: r.tenant_id, email: r.email })}
+                            title={`${r.email} · open money details`}
+                            className={`max-w-full truncate text-left font-semibold text-ink hover:text-deep-violet hover:underline ${FOCUS_RING}`}
+                          >
+                            {r.email}
+                          </button>
                           <p className="truncate font-mono text-[10px] text-ink/35" title={r.tenant_id}>{r.tenant_id.slice(0, 8)}…{r.tenant_id.slice(-4)}</p>
                         </div>
                       </td>
@@ -286,6 +296,14 @@ export default function BillingOverviewPage() {
       <p className="pb-2 text-center text-[11px] text-ink/25">
         {filtered.length} of {rows.length} tenants shown · Balances are authoritative in Postgres · Redis is a cache
       </p>
+
+      {drawerTenant && (
+        <TenantMoneyDrawer
+          tenantId={drawerTenant.id}
+          email={drawerTenant.email}
+          onClose={() => setDrawerTenant(null)}
+        />
+      )}
     </div>
   );
 }

@@ -132,6 +132,31 @@ async def test_no_data_place_is_sentineled_and_stops_looping(db, monkeypatch):
     assert second["places"] == 0
 
 
+def test_worker_backoff_does_not_hammer_a_stuck_place():
+    """No progress must back off to the idle interval, not stay at 60s."""
+    interval = None
+    streak = 0
+    for _ in range(6):
+        interval, streak = topic_sentiment.next_worker_interval(
+            places=1, refreshed=0, no_progress_cycles=streak
+        )
+    assert interval == topic_sentiment.IDLE_INTERVAL_SECONDS
+
+    # Progress resets to the fast cadence.
+    interval, streak = topic_sentiment.next_worker_interval(
+        places=1, refreshed=1, no_progress_cycles=streak
+    )
+    assert interval == topic_sentiment.BUSY_INTERVAL_SECONDS
+    assert streak == 0
+
+    # Empty queue idles immediately.
+    interval, streak = topic_sentiment.next_worker_interval(
+        places=0, refreshed=0, no_progress_cycles=3
+    )
+    assert interval == topic_sentiment.IDLE_INTERVAL_SECONDS
+    assert streak == 0
+
+
 def test_sentinel_is_rechecked_after_the_window():
     from datetime import timedelta
 

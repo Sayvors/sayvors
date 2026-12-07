@@ -16,6 +16,7 @@ import {
 import { GBP_DASHBOARD_URL } from "@/lib/google-links";
 import LogoLoader from "@/components/LogoLoader";
 import GoogleBusinessLogo from "@/components/channels/GoogleBusinessLogo";
+import VerificationGuide from "@/components/locations/VerificationGuide";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import type { Dict } from "@/lib/i18n/en";
 
@@ -356,6 +357,10 @@ function VerificationPageContent() {
                 ))}
               </select>
             </section>
+
+            {/* Already on the verification page: the guide's header action
+                would link to itself. */}
+            <VerificationGuide verified={verified} actionHref={null} />
 
             <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-4 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-3">

@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
+
 import ChannelHeader, { type ChannelTab } from "./ChannelHeader";
-import ChatList from "./ChatList";
-import ChatView from "./ChatView";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import AnalyticsTab from "./tabs/AnalyticsTab";
 import ProfileTab from "./tabs/ProfileTab";
@@ -11,13 +12,9 @@ import AdsTab from "./tabs/AdsTab";
 import LeadsBoard from "@/components/leads/LeadsBoard";
 import CallsTab from "./tabs/CallsTab";
 import LogsTab from "./tabs/LogsTab";
-import {
-  channels as initialChannels,
-  conversationsByChannel,
-  messagesByConversation,
-  type Channel,
-  type Conversation,
-} from "@/lib/channel-data";
+import InboxView from "@/app/dashboard/inbox/InboxView";
+import { channels as channelCatalog } from "@/lib/channel-data";
+import { apiFetch } from "@/lib/api-rag";
 
 function fill(s: string, vars: Record<string, string | number>): string {
   return Object.entries(vars).reduce(
@@ -26,6 +23,20 @@ function fill(s: string, vars: Record<string, string | number>): string {
   );
 }
 
+/** URL slug -> the platform string the API stores on a channel. */
+const PLATFORM_BY_SLUG: Record<string, string> = {
+  whatsapp: "whatsapp",
+  instagram: "instagram",
+  facebook: "facebook",
+};
+
+type ApiChannel = {
+  id: string;
+  platform: string;
+  display_name: string | null;
+  status: string;
+};
+
 interface ChannelWorkspaceProps {
   slug: string;
 }
@@ -33,30 +44,24 @@ interface ChannelWorkspaceProps {
 export default function ChannelWorkspace({ slug }: ChannelWorkspaceProps) {
   const { t } = useI18n();
   const ws = t.channelHub.workspace;
-  const [channelData, setChannelData] = useState<Channel[]>(initialChannels);
-  const [selectedConvId, setSelectedConvId] = useState<string | null>(null);
-  const [conversations, setConversations] = useState<Record<string, Conversation[]>>(conversationsByChannel);
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState<ChannelTab>("inbox");
 
-  const channel = channelData.find((c) => c.slug === slug);
-  const channelConversations = conversations[slug] || [];
-  const selectedConversation = channelConversations.find((c) => c.id === selectedConvId);
-  const selectedMessages = selectedConvId ? messagesByConversation[selectedConvId] || [] : [];
+  const channel = channelCatalog.find((c) => c.slug === slug);
+  const platform = PLATFORM_BY_SLUG[slug] ?? slug;
 
-  const handleToggleAgent = (convId: string) => {
-    setConversations((prev) => ({
-      ...prev,
-      [slug]: (prev[slug] || []).map((c) =>
-        c.id === convId ? { ...c, agentMode: !c.agentMode } : c
-      ),
-    }));
-  };
-
-  const handleConnect = () => {
-    setChannelData((prev) =>
-      prev.map((c) => (c.slug === slug ? { ...c, connected: true } : c))
-    );
-  };
+  // Real connection state: a channel row for this platform, from the API.
+  const channelsQuery = useQuery({
+    queryKey: ["channels", "all"],
+    queryFn: async () => {
+      const data = await apiFetch("/api/v1/channels?limit=100");
+      return ((data?.channels ?? []) as ApiChannel[]).filter(
+        (row) => row.platform === platform,
+      );
+    },
+    staleTime: 60_000,
+  });
+  const connected = (channelsQuery.data ?? []).length > 0;
 
   if (!channel) {
     return (
@@ -66,15 +71,15 @@ export default function ChannelWorkspace({ slug }: ChannelWorkspaceProps) {
     );
   }
 
-  // State A: Not connected
-  if (!channel.connected) {
+  // State A: not connected (from the API, not a local toggle).
+  if (channelsQuery.isSuccess && !connected) {
     return (
       <div className="flex h-full flex-col">
         <div className="flex-1 overflow-y-auto p-6">
           <div className="mx-auto max-w-md">
             <div className="rounded-[8px] border-2 border-white bg-white/80 p-6">
               <div className="flex flex-col items-center text-center">
-                <div className={`flex h-16 w-16 items-center justify-center rounded-[8px] bg-gradient-to-br ${channel.color} text-[32px] text-white shadow-lg`}>
+                <div className="flex h-16 w-16 items-center justify-center rounded-[8px] bg-deep-violet text-[32px] text-white shadow-lg">
                   {channel.icon}
                 </div>
                 <h2 className="mt-4 text-[18px] font-bold text-ink">{fill(ws.connectTitle, { name: channel.name })}</h2>
@@ -83,7 +88,6 @@ export default function ChannelWorkspace({ slug }: ChannelWorkspaceProps) {
                 </p>
               </div>
 
-              {/* Permissions */}
               <div className="mt-6">
                 <p className="text-[12px] font-semibold text-ink/60 mb-2">{ws.permsTitle}</p>
                 <div className="flex flex-wrap gap-1.5">
@@ -98,9 +102,8 @@ export default function ChannelWorkspace({ slug }: ChannelWorkspaceProps) {
                 </div>
               </div>
 
-              {/* Connect button */}
               <button
-                onClick={handleConnect}
+                onClick={() => router.push("/dashboard/channels")}
                 className="mt-6 flex w-full items-center justify-center gap-2 rounded-[8px] bg-deep-violet px-6 py-3 text-[13px] font-bold text-white shadow-lg shadow-deep-violet/25 transition hover:bg-deep-violet/90 active:scale-[0.98]"
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
@@ -117,10 +120,19 @@ export default function ChannelWorkspace({ slug }: ChannelWorkspaceProps) {
     );
   }
 
-  // Connected — render based on active tab
+  if (channelsQuery.isPending) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <p className="text-[13px] text-ink/40">{t.common.loading}</p>
+      </div>
+    );
+  }
+
+  // Connected: the inbox tab is the ONE inbox (same component as
+  // /dashboard/channels/inbox), pre-filtered to this platform. The other tabs
+  // are unchanged.
   return (
     <div className="flex h-full flex-col bg-[#f3f0ff]">
-      {/* Header with tabs */}
       <ChannelHeader
         channelName={channel.name}
         channelSlug={slug}
@@ -128,41 +140,8 @@ export default function ChannelWorkspace({ slug }: ChannelWorkspaceProps) {
         onTabChange={setActiveTab}
       />
 
-      {/* Tab content */}
       <div className="flex-1 overflow-hidden">
-        {activeTab === "inbox" && (
-          <div className="flex h-full">
-            {/* Chat list panel */}
-            <div className={`${selectedConversation ? "hidden md:flex" : "flex"} w-full flex-col md:w-80 md:min-w-[320px]`}>
-              <ChatList
-                conversations={channelConversations}
-                selectedId={selectedConvId}
-                onSelect={setSelectedConvId}
-              />
-            </div>
-
-            {/* Chat view panel */}
-            {selectedConversation ? (
-              <div className="flex flex-1 flex-col">
-                <ChatView
-                  conversation={selectedConversation}
-                  messages={selectedMessages}
-                  onToggleAgent={handleToggleAgent}
-                />
-              </div>
-            ) : (
-              <div className="hidden flex-1 flex-col items-center justify-center bg-white/40 md:flex">
-                <div className="flex h-16 w-16 items-center justify-center rounded-[8px] bg-deep-violet/[0.06]">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="h-8 w-8 text-deep-violet/30">
-                    <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" />
-                  </svg>
-                </div>
-                <p className="mt-4 text-[13px] font-semibold text-ink/40">{ws.emptyTitle}</p>
-                <p className="mt-1 text-[11px] text-ink/30">{ws.emptyBody}</p>
-              </div>
-            )}
-          </div>
-        )}
+        {activeTab === "inbox" && <InboxView initialPlatform={platform} />}
 
         {activeTab === "analytics" && (
           <div className="h-full overflow-y-auto">
@@ -184,10 +163,7 @@ export default function ChannelWorkspace({ slug }: ChannelWorkspaceProps) {
 
         {activeTab === "leads" && (
           <div className="h-full overflow-y-auto">
-            {/* Real, API-backed board. This slot previously rendered a
-                hardcoded mock with invented scores (92/85/78) and
-                hot/warm/cold statuses, which implied a ranking system that
-                never existed. */}
+            {/* Real, API-backed board. */}
             <LeadsBoard />
           </div>
         )}

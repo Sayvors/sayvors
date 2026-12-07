@@ -8,6 +8,7 @@ import { apiFetch } from "@/lib/api-rag";
 import { approveReply, editReply, fetchOverview, generateReply, regenerateReply, retryReply, type ReviewReplyDTO } from "@/lib/api-analytics";
 import { dedupeBusinesses } from "@/lib/channel-identity";
 import GlanceStrip from "@/components/dashboard/GlanceStrip";
+import QuickAccess from "@/components/dashboard/QuickAccess";
 import LatestReviewsCard from "@/components/dashboard/LatestReviewsCard";
 import NewFeatureBanner from "@/components/dashboard/NewFeatureBanner";
 import ReviewTicketsCard from "@/components/dashboard/ReviewTicketsCard";
@@ -618,11 +619,11 @@ function AttentionQueue() {
       <section
       aria-label="Needs attention"
       data-tour="attention"
-      className={`rounded-[8px] border-2 bg-white p-4 dark:bg-[#1d1636] ${allClear ? "border-emerald-200/60 dark:border-emerald-400/20" : "border-white dark:border-[#2a2148]"}`}
+      className={`rounded-[12px] border bg-white shadow-[0_18px_40px_-32px_rgba(61,29,110,0.45)] dark:bg-[#1d1636] dark:shadow-none ${allClear ? "border-emerald-500/15 px-4 py-3" : "border-coral/25 p-4"}`}
     >
-      <div className="mb-2 flex items-center gap-2">
+      <div className={`${allClear ? "" : "mb-2 "}flex items-center gap-2`}>
         <span className={`h-2 w-2 rounded-full ${allClear ? "bg-emerald-500" : "bg-coral"}`} aria-hidden />
-        <h2 className="text-[14px] font-bold text-ink dark:text-fog">{allClear ? t.dashboard.attention.allClear : t.dashboard.attention.needsAttention}</h2>
+        <h2 className="text-[13px] font-semibold tracking-tight text-ink dark:text-fog">{allClear ? t.dashboard.attention.allClear : t.dashboard.attention.needsAttention}</h2>
         {allClear && <span className="text-[12px] text-ink/45 dark:text-fog/45">{t.dashboard.attention.nothingUrgent}</span>}
       </div>
       {!allClear && (
@@ -1431,13 +1432,22 @@ export default function DashboardPage() {
         </section>
       )}
 
-      {/* Header */}
-      <div>
-        <Greeting name={user?.first_name ?? t.dashboard.greetingFallback} />
-        <p className="mt-0.5 text-[12px] sm:text-[13px] text-ink/65 dark:text-fog/65">
-          {t.dashboard.subtitle}
+      {/* Masthead: greeting on the left, the day on the right. */}
+      <header className="flex flex-wrap items-end justify-between gap-2 border-b border-ink/[0.08] pb-4 dark:border-fog/[0.08]">
+        <div className="min-w-0">
+          <Greeting name={user?.first_name ?? t.dashboard.greetingFallback} />
+          <p className="mt-1 text-[12px] text-ink/60 dark:text-fog/60 sm:text-[13px]">
+            {t.dashboard.subtitle}
+          </p>
+        </div>
+        <p className="hidden font-mono text-[10px] uppercase tracking-[0.16em] text-ink/35 dark:text-fog/35 sm:block">
+          {new Date().toLocaleDateString(undefined, {
+            weekday: "short",
+            day: "2-digit",
+            month: "short",
+          })}
         </p>
-      </div>
+      </header>
 
       {/* Needs attention — the daily driver */}
       <AttentionQueue />
@@ -1447,6 +1457,8 @@ export default function DashboardPage() {
       {/* <ReviewPipelineTester /> */}
 
       <GlanceStrip />
+
+      <QuickAccess />
 
       {/* Newest reviews last: the glance numbers are the summary, this is the
           detail you open when something needs a reply. */}

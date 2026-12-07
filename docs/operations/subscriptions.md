@@ -10,18 +10,41 @@ the money is recognized month by month.
 | --- | --- |
 | `tenant_subscriptions` | Live state: plan, status, `period_start/end`, `interval_months`, latest `paid_amount_cents`, payment reference. |
 | `tenant_subscription_terms` | Immutable history: one row per purchase with months, amount, period and who recorded it. Never edited. |
-| `tenant_finance_month` | Admin bookkeeping per month (existing). |
+| `tenant_finance_month` | Admin bookkeeping per month: cash `payments_cents`, earned `recognized_cents`, confirmed `collected_cents`, real cost and the admin's status/notes. |
+| `tenant_subscription_snapshots` | Per-month credit audit: allowance, spent, leftover wiped, balance after the reset. |
 
 `monthly_amount_cents` on a term is `amount_cents // months`; the final month
 absorbs the remainder. Finance reads the term table, not the live row.
 
+### Cash, earned and confirmed are three different numbers
+
+| Column | Meaning |
+| --- | --- |
+| `payments_cents` | **Cash**: the whole term price in the month it was paid. |
+| `recognized_cents` | **Earned**: the term amount spread over its days, prorated to the month. |
+| `collected_cents` | **Confirmed by an admin** after reconciling the bank. |
+
+They are never added together. The admin UI shows "Received" with the gap to
+"Collected" (`unconfirmed` / `over` / `settled`) and offers a one-click
+confirmation; it never overwrites a manual reconciliation.
+
 ## Admin flow (wire transfer)
 
 1. Money arrives in the bank account.
-2. Admin console → tenant → **Plan features** → **Paid term (wire transfer)**.
-3. Pick the plan, the term length (presets 1/3/6/7/12 or any 1–36), the amount
-   received in USD, the bank reference and an optional note.
+2. Admin console → tenant → **Subscription**, or Money → **Revenue**.
+3. Pick the plan, the term length (presets 1/3/6/7/12 or any 1–36), the **total**
+   amount received in USD (not per month: the form previews the per-month
+   figure), the monthly AI-credit allowance, the bank reference and an optional
+   note.
 4. Confirm. The term is appended and `period_end` moves.
+
+While a term is running the form is locked (a second payment would silently
+extend it): cancel or expire first, or tick **Extend it anyway**.
+
+The monthly AI-credit allowance is separate from the money: the wallet is hard
+reset to it at each month boundary and the leftover is archived, never
+carried. **Save allowance** can also apply the change to the running month
+(top-up + log row) instead of waiting for the next boundary.
 
 Behaviour:
 
@@ -52,6 +75,20 @@ stays intact and assigning a new term restores access immediately.
 In the same panel: **Reactivate**, **Cancel at end** (keeps access to
 `period_end`), **Expire now** (cuts access immediately). All are reversible by
 assigning a new term.
+
+## Money section in the admin console
+
+Sidebar: **Revenue** (tabs: Wallets, Monthly books, Requests, Alarms),
+**Plans & pricing** (tabs: Plan catalog, Rates) and **Usage**. The old pages
+still work at their own URLs.
+
+- **Rates** are what we charge per provider family; the tenant pays
+  `rate × margin multiplier` (`margin_bp`, 6000 = 60%). Every rate change is
+  written to the admin audit log (`pricing.update`) with old → new.
+- **Official OpenRouter prices** are shown next to ours as a reference only
+  (fetched from its public model list, cached a day). They never bill anyone.
+- **Financials** also offers a per-tenant money drawer (wallet, term,
+  allowance, recent months and ledger) from the tenant name.
 
 ## What is not automated yet
 

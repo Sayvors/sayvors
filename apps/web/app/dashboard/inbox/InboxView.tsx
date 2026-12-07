@@ -326,7 +326,9 @@ function replyWindowOpen(thread: InboxThread | null): boolean {
   return Date.now() < expires.getTime();
 }
 
-export default function InboxView() {
+/** The one inbox. `initialPlatform` pre-filters it for a channel hub link
+ *  ("instagram", "whatsapp"…) so a channel page opens its own conversations. */
+export default function InboxView({ initialPlatform }: { initialPlatform?: string } = {}) {
   const { t, locale } = useI18n();
   const u = t.dashboard.inbox;
   const localeTag = locale === "ar" ? "ar-SA" : "en-US";
@@ -343,7 +345,7 @@ export default function InboxView() {
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [listActionError, setListActionError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
-  const [platformFilter, setPlatformFilter] = useState<string>("all");
+  const [platformFilter, setPlatformFilter] = useState<string>(initialPlatform ?? "all");
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [messages, setMessages] = useState<InboxMessage[]>([]);
   const [loadedKey, setLoadedKey] = useState<string | null>(null);

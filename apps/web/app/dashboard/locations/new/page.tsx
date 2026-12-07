@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import CategoryPicker from "@/components/locations/CategoryPicker";
 import LocationPinMap, { type LatLng } from "@/components/locations/LocationPinMap";
 import MapPinFallback from "@/components/locations/MapPinFallback";
+import VerificationGuide from "@/components/locations/VerificationGuide";
 import LogoLoader from "@/components/LogoLoader";
 import { apiFetch } from "@/lib/api-rag";
 import { useAuth } from "@/lib/auth-context";
@@ -1179,13 +1180,22 @@ export default function NewLocationPage() {
                   hours, description and photos now; the edits become visible after verification.
                 </p>
                 <div className="flex flex-col gap-2 sm:flex-row">
-                  <Link href={verifyHref} className="btn-primary flex flex-1 items-center justify-center">
+                  <Link href={verifyHref} className="btn-primary flex flex-1 items-center justify-center gap-2">
                     Verify with Google
+                    <span className="rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide">
+                      Recommended
+                    </span>
                   </Link>
                   <Link href={customizeHref} className="btn-secondary flex flex-1 items-center justify-center">
                     Customize profile
                   </Link>
                 </div>
+                <p className="text-[11.5px] leading-relaxed text-ink/50 dark:text-fog/50">
+                  Recommended: start with verification. Your profile is hidden until it passes, and
+                  the method Google offers decides how long it takes (phone or email is minutes;
+                  video or postcard can take days). Customize meanwhile if you like.
+                </p>
+                <VerificationGuide verified={false} actionHref={null} />
                 <Link
                   href="/dashboard/locations"
                   className="inline-flex text-[12px] font-semibold text-ink/50 underline underline-offset-2 hover:text-ink dark:text-fog/50 dark:hover:text-fog"

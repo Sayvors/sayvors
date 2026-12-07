@@ -393,6 +393,15 @@ class TenantFinanceMonth(Base):
     plan_price_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     credits_used_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     actual_cost_micro: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    # Money actually received this month, summed from purchased subscription
+    # terms (cash basis). Recomputed automatically; `collected_cents` stays the
+    # admin's confirmed figure, so a received payment is a SUGGESTION the admin
+    # accepts in one click and never an overwrite of a reconciliation.
+    payments_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    # Revenue EARNED this month: each prepaid term's amount spread evenly over
+    # its days, prorated to the days of this month it covers. `payments_cents`
+    # is cash (the whole term on the day it was paid); this is the accrual view.
+    recognized_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     collected_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     # unpaid | paid | partial
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="unpaid", server_default="unpaid")

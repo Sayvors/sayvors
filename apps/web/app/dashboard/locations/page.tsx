@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import * as Sentry from "@sentry/nextjs";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -19,6 +19,7 @@ import {
 import BulkEditSheet from "@/components/locations/BulkEditSheet";
 import CategoryPicker from "@/components/locations/CategoryPicker";
 import HQNetworkMap from "@/components/locations/HQNetworkMap";
+import VerificationGuide from "@/components/locations/VerificationGuide";
 import ServicesPanel from "@/app/dashboard/services/page";
 import { preferredLocationId } from "@/lib/location-selection";
 
@@ -219,7 +220,7 @@ function TemplatePicker({
   const nameOf = (key: string) =>
     (copy as unknown as Record<string, string>)[key] ?? key;
   return (
-    <div className="flex flex-wrap items-end gap-2 rounded-[8px] border border-ink/[0.08] bg-ink/[0.02] p-3 dark:border-fog/[0.08] dark:bg-fog/[0.02]">
+    <div className="flex flex-wrap items-end gap-2 rounded-[10px] border border-ink/[0.06] bg-ink/[0.02] p-3 dark:border-fog/[0.06] dark:bg-fog/[0.03]">
       <label className="min-w-[200px] flex-1">
         <span className="mb-1 block text-[10px] font-bold uppercase tracking-[0.12em] text-ink/45 dark:text-fog/45">
           {copy.templatesLabel}
@@ -289,8 +290,8 @@ function GoogleCurrentPanel({
   const lines = googleCurrentLines(section, value, copy);
   if (!lines.length) return null;
   return (
-    <div className="rounded-[8px] border border-sky-500/20 bg-sky-500/[0.05] p-3">
-      <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-sky-700 dark:text-sky-300">
+    <div className="rounded-[10px] border border-ink/[0.06] border-s-[3px] border-s-sky-400/70 bg-ink/[0.015] p-3 dark:border-fog/[0.06] dark:border-s-sky-400/50 dark:bg-fog/[0.03]">
+      <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-sky-700 dark:text-sky-300">
         {copy.currentOnGoogle}
       </p>
       <ul className="mt-1.5 space-y-0.5 text-[12px] text-ink/70 dark:text-fog/70">
@@ -334,8 +335,8 @@ function BulkGoogleCurrentPanel({
 }) {
   if (!rows || rows.length === 0) return null;
   return (
-    <div className="rounded-[8px] border border-sky-500/20 bg-sky-500/[0.05] p-3">
-      <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-sky-700 dark:text-sky-300">
+    <div className="rounded-[10px] border border-ink/[0.06] border-s-[3px] border-s-sky-400/70 bg-ink/[0.015] p-3 dark:border-fog/[0.06] dark:border-s-sky-400/50 dark:bg-fog/[0.03]">
+      <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-sky-700 dark:text-sky-300">
         {copy.currentOnGoogle}
       </p>
       <ul className="mt-1.5 space-y-1 text-[12px] text-ink/70 dark:text-fog/70">
@@ -467,8 +468,9 @@ function SourceBadge({
   return (
     <span
       title={title ?? undefined}
-      className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${BADGE_STYLES[resolved]}`}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[9.5px] font-bold uppercase tracking-[0.08em] ${BADGE_STYLES[resolved]}`}
     >
+      <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-current" />
       {label}
     </span>
   );
@@ -596,7 +598,7 @@ function PendingChanges({
 }) {
   if (items.length === 0) return null;
   return (
-    <div className="rounded-[8px] border border-amber-300/70 bg-amber-50 px-3.5 py-2.5 dark:border-amber-500/30 dark:bg-amber-500/10">
+    <div className="rounded-[10px] border border-amber-300/60 border-s-[3px] border-s-amber-500 bg-amber-50/70 px-3.5 py-2.5 dark:border-amber-500/25 dark:border-s-amber-400 dark:bg-amber-500/10">
       <div className="flex flex-wrap items-center gap-2">
         <span aria-hidden className="h-2 w-2 rounded-full bg-amber-500" />
         <span className="text-[12px] font-bold text-amber-800 dark:text-amber-300">
@@ -739,7 +741,7 @@ function CompletenessCard({
         </p>
       </div>
       <div className="mt-2 h-2 overflow-hidden rounded-full bg-ink/[0.06] dark:bg-fog/[0.06]">
-        <div className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all" style={{ width: `${(done / essentials.length) * 100}%` }} />
+        <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${(done / essentials.length) * 100}%` }} />
       </div>
       <ul className="mt-3 grid gap-1.5 sm:grid-cols-2">
         {essentials.map((e) => (
@@ -1216,6 +1218,21 @@ export default function LocationsPage() {
 
    const selectedLocation = isBulk ? null : (locations.find((l) => l.id === selectedId) ?? locations[0] ?? null);
 
+   // Google Maps link for the selected location. The synced maps_url is exact;
+   // the search fallback still lands the user on the right place when a
+   // location has no Google listing yet (unverified branches).
+   const selectedMapsUrl = useMemo(() => {
+     if (!selectedLocation) return null;
+     const direct = snapshots[selectedLocation.id]?.maps_url ?? null;
+     if (direct) return direct;
+     const query = [selectedLocation.name, selectedLocation.address]
+       .filter(Boolean)
+       .join(" ");
+     return query
+       ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`
+       : null;
+   }, [selectedLocation, snapshots]);
+
    // Keep the displayed snapshot scoped to the selected branch.
    useEffect(() => {
      if (!selectedId || isBulk) return;
@@ -1403,6 +1420,14 @@ const bulk: BulkScope | null = isBulk
     { key: "services", label: copy.tabServices },
   ];
 
+  // Visual grouping only: profile fields, then hours, then reach. The keys and
+  // handlers are untouched; this only decides the order the buttons appear in.
+  const tabGroups: string[][] = [
+    ["details", "categories", "description", "attributes"],
+    ["hours", "special-hours", "more-hours"],
+    ["service-area", "services"],
+  ];
+
   // Google's review queue: the sections the merchant changed that are not
   // live yet. Single-branch mode reads the polled profile; bulk mode groups
   // the loaded branch profiles and is refreshed immediately after a fan-out.
@@ -1555,66 +1580,92 @@ const bulk: BulkScope | null = isBulk
           )}
         </div>
 
-        {/* Toolbar row: location selector + actions */}
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2">
-            <select
-              value={selectedId ?? ""}
-              onChange={(e) => {
-                setSelectedId(e.target.value);
-                setLastBulkFail(null);
-              }}
-              className="rounded-[8px] border border-ink/[0.08] bg-white py-2 pl-3 pr-9 text-[13px] text-ink dark:border-fog/[0.08] dark:bg-ink dark:text-fog"
-            >
-              {locations.length > 1 && (
-                <option value={ALL}>{copy.allBranches.replace("{count}", String(locations.length))}</option>
+        {/* Branch switcher + actions. Same values and handlers as before:
+            this pass only changes the surface. */}
+        <div className="rounded-[12px] border border-ink/[0.07] bg-white p-3 shadow-[0_18px_40px_-32px_rgba(61,29,110,0.45)] dark:border-fog/[0.07] dark:bg-[#1d1636] dark:shadow-none sm:p-4">
+          <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+            <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center">
+              <div className="relative min-w-0 flex-1 sm:max-w-[380px]">
+                <select
+                  aria-label={copy.title}
+                  value={selectedId ?? ""}
+                  onChange={(e) => {
+                    setSelectedId(e.target.value);
+                    setLastBulkFail(null);
+                  }}
+                  className="h-10 w-full appearance-none rounded-[8px] border border-ink/[0.08] bg-white pl-3 pr-9 text-[13px] font-semibold text-ink outline-none transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-deep-violet dark:border-fog/[0.08] dark:bg-ink dark:text-fog"
+                >
+                  {locations.length > 1 && (
+                    <option value={ALL}>{copy.allBranches.replace("{count}", String(locations.length))}</option>
+                  )}
+                  {groups.map((g) => (
+                    <option key={g.id} value={groupValue(g.id)}>
+                      {g.name} ({g.listing_ids.filter((id) => locations.some((l) => l.id === id)).length})
+                    </option>
+                  ))}
+                  {locations.map((loc) => (
+                    <option key={loc.id} value={loc.id}>
+                      {loc.name} — {loc.is_verified ? copy.verified : copy.unverified}
+                    </option>
+                  ))}
+                  {locations.length === 0 && <option value="">{copy.noLocations}</option>}
+                </select>
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden className="pointer-events-none absolute end-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink/35 dark:text-fog/35">
+                  <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </div>
+              {!isBulk && selectedLocation && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <VerificationBadge
+                    verified={selectedLocation.is_verified === true}
+                    copy={copy}
+                  />
+                  {selectedMapsUrl && (
+                    <a
+                      href={selectedMapsUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      title={`${copy.viewOnMaps}: ${selectedLocation.name}`}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-[8px] px-2.5 text-[11.5px] font-semibold text-ink/60 transition hover:bg-ink/[0.04] hover:text-deep-violet dark:text-fog/60 dark:hover:bg-fog/[0.06] dark:hover:text-violet-soft"
+                    >
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-3.5 w-3.5" aria-hidden>
+                        <path d="M12 21s7-5.1 7-11a7 7 0 1 0-14 0c0 5.9 7 11 7 11Z" strokeLinejoin="round" />
+                        <circle cx="12" cy="10" r="2.5" />
+                      </svg>
+                      {copy.viewOnMaps}
+                    </a>
+                  )}
+                </div>
               )}
-              {groups.map((g) => (
-                <option key={g.id} value={groupValue(g.id)}>
-                  {g.name} ({g.listing_ids.filter((id) => locations.some((l) => l.id === id)).length})
-                </option>
-              ))}
-              {locations.map((loc) => (
-                <option key={loc.id} value={loc.id}>
-                  {loc.name} — {loc.is_verified ? copy.verified : copy.unverified}
-                </option>
-              ))}
-              {locations.length === 0 && <option value="">{copy.noLocations}</option>}
-            </select>
-            {!isBulk && selectedLocation && (
-              <VerificationBadge
-                verified={selectedLocation.is_verified === true}
-                copy={copy}
-              />
-            )}
-            <button
-              onClick={() => setGroupsOpen(true)}
-              className="rounded-[8px] border border-ink/[0.08] bg-white px-3.5 py-2 text-[12px] font-semibold text-ink/70 transition hover:bg-ink/[0.04] dark:border-fog/[0.08] dark:bg-ink dark:text-fog/70"
-            >
-              {copy.manageGroups}
-              {groups.length > 0 && (
-                <span className="ms-1.5 rounded-full bg-deep-violet/10 px-1.5 py-0.5 text-[10px] font-bold text-deep-violet">
-                  {groups.length}
-                </span>
-              )}
-            </button>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => router.push("/dashboard/locations/new")}
-              title={copy.createLocationTitle}
-              data-tour="add-location"
-              className="rounded-[8px] bg-deep-violet px-3.5 py-2 text-[12px] font-semibold text-white shadow-sm transition hover:bg-deep-violet/90"
-            >
-              {copy.createLocation}
-            </button>
-            <button
-              onClick={() => setBulkEditOpen(true)}
-              title="Bulk edit locations via CSV"
-              className="rounded-[8px] border border-ink/[0.08] bg-white px-3.5 py-2 text-[12px] font-semibold text-ink/70 transition hover:bg-ink/[0.04] dark:border-fog/[0.08] dark:bg-ink dark:text-fog/70"
-            >
-              Bulk edit (CSV)
-            </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+              <button
+                onClick={() => setGroupsOpen(true)}
+                className="inline-flex h-9 items-center justify-center rounded-[8px] border border-ink/[0.08] bg-white px-3.5 text-[12px] font-semibold text-ink/70 transition hover:bg-ink/[0.04] dark:border-fog/[0.08] dark:bg-ink dark:text-fog/70 dark:hover:bg-fog/[0.06]"
+              >
+                {copy.manageGroups}
+                {groups.length > 0 && (
+                  <span className="ms-1.5 rounded-full bg-deep-violet/10 px-1.5 py-0.5 text-[10px] font-bold text-deep-violet dark:bg-violet-soft/15 dark:text-violet-soft">
+                    {groups.length}
+                  </span>
+                )}
+              </button>
+              <button
+                onClick={() => setBulkEditOpen(true)}
+                title="Bulk edit locations via CSV"
+                className="inline-flex h-9 items-center justify-center rounded-[8px] border border-ink/[0.08] bg-white px-3.5 text-[12px] font-semibold text-ink/70 transition hover:bg-ink/[0.04] dark:border-fog/[0.08] dark:bg-ink dark:text-fog/70 dark:hover:bg-fog/[0.06]"
+              >
+                Bulk edit (CSV)
+              </button>
+              <button
+                onClick={() => router.push("/dashboard/locations/new")}
+                title={copy.createLocationTitle}
+                data-tour="add-location"
+                className="col-span-2 inline-flex h-9 items-center justify-center rounded-[8px] bg-deep-violet px-3.5 text-[12px] font-semibold text-white shadow-sm transition hover:bg-deep-violet/90 dark:bg-violet-soft dark:text-ink dark:hover:bg-violet-soft/90 sm:col-span-1"
+              >
+                {copy.createLocation}
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -1624,6 +1675,15 @@ const bulk: BulkScope | null = isBulk
         <p className="rounded-[8px] border border-ink/[0.06] bg-white/60 p-3 text-[12px] text-ink/50 dark:border-fog/[0.06] dark:bg-ink/60 dark:text-fog/50">
           {copy.multiLocationHint}
         </p>
+      )}
+
+      {/* Verification help: short tips, not an essay. Remount per branch so the
+          card opens fresh (expanded only while that branch is unverified). */}
+      {!isBulk && selectedLocation && (
+        <VerificationGuide
+          key={selectedLocation.id}
+          verified={selectedLocation.is_verified === true}
+        />
       )}
 
       {/* Bulk scope banner � unmissable: button labels and receipts repeat it */}
@@ -1761,30 +1821,44 @@ const bulk: BulkScope | null = isBulk
               onJump={setActiveTab}
             />
           )}
-          {/* Tabs (google-updates is per-branch, hidden in bulk) */}
-          <div className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
-            <div role="tablist" className="flex gap-1 rounded-[8px] bg-ink/[0.03] p-1 dark:bg-fog/[0.04]">
-              {tabs.map((tab) => (
-                <button
-                  key={tab.key}
-                  role="tab"
-                  aria-selected={activeTab === tab.key}
-                  onClick={() => setActiveTab(tab.key)}
-                  title={pendingTabs.has(tab.key) ? copy.pendingTabHint : undefined}
-                  className={`min-h-9 whitespace-nowrap rounded-lg px-3 py-1.5 text-[12px] font-semibold outline-none transition focus-visible:ring-2 focus-visible:ring-deep-violet/40 ${
-                    activeTab === tab.key
-                      ? "bg-white text-deep-violet shadow-sm dark:bg-ink dark:text-fog"
-                      : "text-ink/45 hover:text-ink/70 dark:text-fog/45"
-                  }`}
-                >
-                  {tab.label}
-                  {pendingTabs.has(tab.key) && (
+          {/* Tabs, grouped by what they edit (same keys and handlers). */}
+          <div className="-mx-1 overflow-x-auto px-1 pb-1 lg:overflow-visible">
+            <div role="tablist" className="flex w-max gap-1 rounded-[8px] bg-ink/[0.03] p-1 dark:bg-fog/[0.04] lg:w-full lg:flex-wrap">
+              {tabGroups.map((group, index) => (
+                <Fragment key={index}>
+                  {index > 0 && (
                     <span
                       aria-hidden
-                      className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-amber-500 align-middle"
+                      className="mx-1 h-5 w-px shrink-0 self-center bg-ink/10 dark:bg-fog/10"
                     />
                   )}
-                </button>
+                  {group.map((key) => {
+                    const tab = tabs.find((item) => item.key === key);
+                    if (!tab) return null;
+                    return (
+                      <button
+                        key={tab.key}
+                        role="tab"
+                        aria-selected={activeTab === tab.key}
+                        onClick={() => setActiveTab(tab.key)}
+                        title={pendingTabs.has(tab.key) ? copy.pendingTabHint : undefined}
+                        className={`min-h-9 whitespace-nowrap rounded-[6px] px-3 py-1.5 text-[12px] font-semibold outline-none transition focus-visible:ring-2 focus-visible:ring-deep-violet/40 ${
+                          activeTab === tab.key
+                            ? "bg-white text-deep-violet shadow-sm dark:bg-ink dark:text-fog"
+                            : "text-ink/45 hover:bg-white/60 hover:text-ink/70 dark:text-fog/45 dark:hover:bg-ink/40"
+                        }`}
+                      >
+                        {tab.label}
+                        {pendingTabs.has(tab.key) && (
+                          <span
+                            aria-hidden
+                            className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-amber-500 align-middle"
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
+                </Fragment>
               ))}
             </div>
           </div>
@@ -1802,7 +1876,7 @@ const bulk: BulkScope | null = isBulk
           )}
 
           {/* Tab content */}
-          <div className="rounded-[8px] border border-ink/[0.06] bg-white p-4 sm:p-5 dark:border-fog/[0.06] dark:bg-ink">
+          <div className="rounded-[12px] border border-ink/[0.07] bg-white p-4 shadow-[0_18px_40px_-32px_rgba(61,29,110,0.45)] dark:border-fog/[0.07] dark:bg-[#1d1636] dark:shadow-none sm:p-6">
             {activeTab === "details" && (
               <DetailsTab
                 location={selectedLocation}
@@ -2290,7 +2364,7 @@ function DetailsTab({
           </div>
         </Field>
       )}
-      <div className="pt-2 sm:flex sm:justify-end">
+      <div className="sticky bottom-0 z-10 -mx-4 -mb-4 mt-4 flex justify-end rounded-b-[11px] border-t border-ink/[0.06] bg-white px-4 py-3 dark:border-fog/[0.06] dark:bg-[#1d1636] sm:-mx-6 sm:-mb-6 sm:px-6">
         <button onClick={handleSave} disabled={saving || profile?.status === "expired"} className="btn-primary w-full justify-center sm:w-auto">
           {saving
             ? <span className="inline-flex items-center gap-1.5"><LogoLoader size={14} /> {copy.saving}</span>
@@ -2401,7 +2475,7 @@ function CategoriesTab({ initial, onSave, bulk, copy, synced, status, reason, cu
         />
       </Field>
       {pendingAdditional() && <PendingDiff {...pendingAdditional()!} copy={copy} />}
-      <div className="pt-2 sm:flex sm:justify-end">
+      <div className="sticky bottom-0 z-10 -mx-4 -mb-4 mt-4 flex justify-end rounded-b-[11px] border-t border-ink/[0.06] bg-white px-4 py-3 dark:border-fog/[0.06] dark:bg-[#1d1636] sm:-mx-6 sm:-mb-6 sm:px-6">
         <button onClick={handleSave} disabled={saving} className="btn-primary disabled:opacity-50">
           {saving
             ? copy.saving
@@ -2538,7 +2612,7 @@ function HoursTab({ initial, onSave, bulk, copy, synced, status, reason, current
       )}
       <div className="space-y-2">
         {HOURS_DAYS.map((day) => (
-          <div key={day} className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-ink/[0.06] bg-ink/[0.02] p-3 sm:flex-nowrap dark:border-fog/[0.06] dark:bg-fog/[0.02] ${pendingDay(day) ? PENDING_ROW_CLASS : ""}`}>
+          <div key={day} className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[10px] border border-ink/[0.06] bg-ink/[0.02] p-3 sm:flex-nowrap dark:border-fog/[0.06] dark:bg-fog/[0.02] ${pendingDay(day) ? PENDING_ROW_CLASS : ""}`}>
             <span className="w-24 shrink-0 text-[13px] font-medium text-ink dark:text-fog">{dayLabel(day, copy)}</span>
             <label className="flex items-center gap-1.5">
               <input
@@ -2581,7 +2655,7 @@ function HoursTab({ initial, onSave, bulk, copy, synced, status, reason, current
           {error}
         </p>
       ) : null}
-      <div className="pt-2 sm:flex sm:justify-end">
+      <div className="sticky bottom-0 z-10 -mx-4 -mb-4 mt-4 flex justify-end rounded-b-[11px] border-t border-ink/[0.06] bg-white px-4 py-3 dark:border-fog/[0.06] dark:bg-[#1d1636] sm:-mx-6 sm:-mb-6 sm:px-6">
         <button onClick={handleSave} disabled={saving} className="btn-primary disabled:opacity-50">
           {saving
             ? copy.saving
@@ -2684,7 +2758,7 @@ function SpecialHoursTab({ initial, onSave, bulk, copy, synced, status, reason, 
         <CurrentPanel section="hours.special" current={current} bulkRows={bulkCurrent} copy={copy} />
       )}
       {entries.map((entry, i) => (
-        <div key={i} className={`grid grid-cols-1 items-start gap-3 rounded-lg border border-ink/[0.06] bg-ink/[0.02] p-3 sm:grid-cols-[150px_150px_1fr_auto] dark:border-fog/[0.06] dark:bg-fog/[0.02] ${pendingEntry(entry, i) ? PENDING_ROW_CLASS : ""}`}>
+        <div key={i} className={`grid grid-cols-1 items-start gap-3 rounded-[10px] border border-ink/[0.06] bg-ink/[0.02] p-3 sm:grid-cols-[150px_150px_1fr_auto] dark:border-fog/[0.06] dark:bg-fog/[0.02] ${pendingEntry(entry, i) ? PENDING_ROW_CLASS : ""}`}>
           <input type="date" value={entry.date} onChange={(e) => updateEntry(i, "date", e.target.value)} className="input-field" />
           {/* "09:00 - 17:00" / "closed" are Google wire values � not translated. */}
           <input value={entry.hours} onChange={(e) => updateEntry(i, "hours", e.target.value)} placeholder="09:00 - 17:00" className="input-field" />
@@ -2700,7 +2774,7 @@ function SpecialHoursTab({ initial, onSave, bulk, copy, synced, status, reason, 
         </div>
       ))}
       <button onClick={addEntry} className="btn-secondary">{copy.addSpecialHours}</button>
-      <div className="pt-2 sm:flex sm:justify-end">
+      <div className="sticky bottom-0 z-10 -mx-4 -mb-4 mt-4 flex justify-end rounded-b-[11px] border-t border-ink/[0.06] bg-white px-4 py-3 dark:border-fog/[0.06] dark:bg-[#1d1636] sm:-mx-6 sm:-mb-6 sm:px-6">
         <button onClick={handleSave} disabled={saving} className="btn-primary disabled:opacity-50">
           {saving
             ? copy.saving
@@ -2812,7 +2886,7 @@ function MoreHoursTab({ initial, onSave, bulk, copy, synced, status, reason, cur
         <p className="text-[12px] text-ink/35 dark:text-fog/35">{copy.moreHoursEmpty}</p>
       )}
       {entries.map((entry, i) => (
-        <div key={i} className={`grid grid-cols-1 items-center gap-3 rounded-lg border border-ink/[0.06] bg-ink/[0.02] p-3 sm:grid-cols-[150px_120px_auto_120px_auto] dark:border-fog/[0.06] dark:bg-fog/[0.02] ${pendingEntry(entry, i) ? PENDING_ROW_CLASS : ""}`}>
+        <div key={i} className={`grid grid-cols-1 items-center gap-3 rounded-[10px] border border-ink/[0.06] bg-ink/[0.02] p-3 sm:grid-cols-[150px_120px_auto_120px_auto] dark:border-fog/[0.06] dark:bg-fog/[0.02] ${pendingEntry(entry, i) ? PENDING_ROW_CLASS : ""}`}>
           <select value={entry.type} onChange={(e) => updateEntry(i, "type", e.target.value)} className="input-field">
             {/* value stays the English wire value; only the label is localised */}
             {MORE_HOURS_OPTIONS.map((opt) => (
@@ -2833,7 +2907,7 @@ function MoreHoursTab({ initial, onSave, bulk, copy, synced, status, reason, cur
         </div>
       ))}
       <button onClick={addEntry} className="btn-secondary">{copy.addMoreHours}</button>
-      <div className="pt-2 sm:flex sm:justify-end">
+      <div className="sticky bottom-0 z-10 -mx-4 -mb-4 mt-4 flex justify-end rounded-b-[11px] border-t border-ink/[0.06] bg-white px-4 py-3 dark:border-fog/[0.06] dark:bg-[#1d1636] sm:-mx-6 sm:-mb-6 sm:px-6">
         <button onClick={handleSave} disabled={saving} className="btn-primary disabled:opacity-50">
           {saving
             ? copy.saving
@@ -2922,7 +2996,7 @@ function ServiceAreaTab({ initial, onSave, bulk, copy, synced, status, reason, c
         <input value={newArea} onChange={(e) => setNewArea(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addArea()} placeholder={copy.serviceAreaPlaceholder} className="input-field" />
         <button onClick={addArea} className="btn-secondary">{copy.add}</button>
       </div>
-      <div className="pt-2 sm:flex sm:justify-end">
+      <div className="sticky bottom-0 z-10 -mx-4 -mb-4 mt-4 flex justify-end rounded-b-[11px] border-t border-ink/[0.06] bg-white px-4 py-3 dark:border-fog/[0.06] dark:bg-[#1d1636] sm:-mx-6 sm:-mb-6 sm:px-6">
         <button onClick={handleSave} disabled={saving} className="btn-primary disabled:opacity-50">
           {saving
             ? copy.saving
@@ -3017,7 +3091,7 @@ function AttributesTab({ initial, onSave, bulk, copy, synced, status, reason, cu
       <div className="space-y-3">
         {Object.entries(attrs).length === 0 && <p className="text-[12px] text-ink/35 dark:text-fog/35">{copy.attributesEmpty}</p>}
         {Object.entries(attrs).map(([key, value]) => (
-          <div key={key} className={`grid grid-cols-[1fr_160px_auto] items-center gap-3 rounded-lg p-2 ${pendingAttr(key, value) ? PENDING_ROW_CLASS : ""}`}>
+          <div key={key} className={`grid grid-cols-[1fr_160px_auto] items-center gap-3 rounded-[10px] p-2 ${pendingAttr(key, value) ? PENDING_ROW_CLASS : ""}`}>
             {/* key is Google's attribute vocabulary (matched against ATTRIBUTE_IDS) � stays English */}
             <span className="truncate text-[13px] font-medium text-ink dark:text-fog" title={key}>{key}</span>
             <input
@@ -3050,7 +3124,7 @@ function AttributesTab({ initial, onSave, bulk, copy, synced, status, reason, cu
         </select>
         <button onClick={addAttr} className="btn-secondary justify-self-start sm:justify-self-auto">{copy.add}</button>
       </div>
-      <div className="pt-2 sm:flex sm:justify-end">
+      <div className="sticky bottom-0 z-10 -mx-4 -mb-4 mt-4 flex justify-end rounded-b-[11px] border-t border-ink/[0.06] bg-white px-4 py-3 dark:border-fog/[0.06] dark:bg-[#1d1636] sm:-mx-6 sm:-mb-6 sm:px-6">
         <button onClick={handleSave} disabled={saving} className="btn-primary disabled:opacity-50">
           {saving
             ? copy.saving
@@ -3144,7 +3218,7 @@ function DescriptionTab({ initial, initialOpeningDate, onSave, bulk, copy, synce
           <CurrentPanel section="opening_date" current={current} bulkRows={bulkCurrent} copy={copy} />
         </div>
       )}
-      <div className="pt-2 sm:flex sm:justify-end">
+      <div className="sticky bottom-0 z-10 -mx-4 -mb-4 mt-4 flex justify-end rounded-b-[11px] border-t border-ink/[0.06] bg-white px-4 py-3 dark:border-fog/[0.06] dark:bg-[#1d1636] sm:-mx-6 sm:-mb-6 sm:px-6">
         <button onClick={handleSave} disabled={saving} className="btn-primary disabled:opacity-50">
           {saving
             ? copy.saving
@@ -3355,8 +3429,12 @@ function GroupsModal({
 function SectionTitle({ title, subtitle }: { title: string; subtitle: string }) {
   return (
     <div className="mb-1">
-      <h3 className="text-[14px] font-semibold text-ink dark:text-fog">{title}</h3>
-      <p className="text-[12px] text-ink/40 dark:text-fog/40">{subtitle}</p>
+      <h3 className="text-[16px] font-bold tracking-tight text-ink dark:text-fog">
+        {title}
+      </h3>
+      <p className="mt-0.5 max-w-2xl text-[11.5px] leading-relaxed text-ink/45 dark:text-fog/45">
+        {subtitle}
+      </p>
     </div>
   );
 }
@@ -3364,7 +3442,7 @@ function SectionTitle({ title, subtitle }: { title: string; subtitle: string }) 
 function Field({ label, children, varies }: { label: string; children: React.ReactNode; varies?: boolean }) {
   return (
     <div>
-      <label className="mb-1 block text-[12px] font-medium text-ink/60 dark:text-fog/60">
+      <label className="mb-1.5 flex items-center text-[11.5px] font-semibold text-ink/60 dark:text-fog/60">
         {label}
         {varies ? <VariesBadge /> : null}
       </label>
