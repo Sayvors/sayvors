@@ -320,7 +320,7 @@ export default function TemplatesPanel() {
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [filter, setFilter] = useState<"all" | "approved" | "utility">("all");
+  const [filter, setFilter] = useState<"all" | "approved" | "pending" | "rejected" | "utility">("all");
   const [editing, setEditing] = useState<WhatsAppTemplate | "new" | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
@@ -421,14 +421,18 @@ export default function TemplatesPanel() {
   };
 
   const visible = useMemo(() => {
-    if (filter === "approved") {
-      return templates.filter((t) => t.status === "approved");
+    // Status filters first: "approved"/"pending"/"rejected" are the review
+    // states; "utility" is a category view across all statuses.
+    if (filter === "approved" || filter === "pending" || filter === "rejected") {
+      return templates.filter((t) => t.status === filter);
     }
     if (filter === "utility") {
       return templates.filter((t) => t.category === "utility");
     }
     return templates;
   }, [templates, filter]);
+
+  const rejectedCount = templates.filter((t) => t.status === "rejected").length;
 
   const counts = useMemo(
     () => ({
@@ -506,7 +510,7 @@ export default function TemplatesPanel() {
 
       <section className={CARD}>
         <div className="flex flex-wrap items-center gap-2 border-b border-[var(--wa-border)] px-4 py-2.5">
-          {(["all", "approved", "utility"] as const).map((key) => (
+          {(["all", "approved", "pending", "rejected", "utility"] as const).map((key) => (
             <button
               key={key}
               type="button"
@@ -518,7 +522,7 @@ export default function TemplatesPanel() {
                   : "text-[var(--wa-text-2)] hover:text-[var(--wa-text)]"
               }`}
             >
-              {tp.filters[key]}
+              {key === "pending" || key === "rejected" ? tp.status[key] : tp.filters[key]}
             </button>
           ))}
           <span className="me-auto text-[11px] text-[var(--wa-text-3)]">

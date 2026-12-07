@@ -79,6 +79,25 @@ expansion, broken archive, refused `.sql`, renamed file).
 - Audit log entries for upload/delete.
 - A dashboard metric: documents by scan status.
 
+## Media retention (planned, not implemented)
+
+Attachments received or sent on messaging channels are stored in object
+storage and the message rows keep their media metadata. `retention.py` already
+prunes webhook events, notifications, usage events, jobs and competitor history,
+but there is no media pass, so the binary files grow without bound.
+
+Constraints before writing one:
+- Meta's own media URLs expire (about 30 days), so a local copy is the only
+  lasting copy: deleting early breaks the inbox history.
+- Deleting is irreversible customer data. The window must be a named config
+  value (e.g. `MEDIA_RETENTION_DAYS`, default 90), not a hardcoded number.
+- The pass deletes the stored object first, then clears the media fields on the
+  message row (content text stays), in bounded batches like the other tables.
+- A tenant that exports or is under a legal hold must be excluded.
+
+Until that exists, storage growth is bounded only by the object store's own
+lifecycle rules, if any are configured on the bucket.
+
 ## What we deliberately do NOT do
 - We do not execute uploaded files (no SQL, no macros, no binaries).
 - We do not serve originals back to end users.
