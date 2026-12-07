@@ -16,11 +16,17 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 const STEPS = ["Welcome", "Connect", "Your business", "Databank", "Auto-Reply"];
 const STORAGE_KEY = "onboarding_step";
 
+const X_CONNECT_ENABLED =
+  process.env.NEXT_PUBLIC_X_CONNECT_ENABLED === "true";
+
 const channels = [
   { name: "Google Reviews", slug: "google", icon: "\u2B50", color: "from-amber-400 to-orange-500", soon: false },
-  // { name: "Instagram", slug: "instagram", icon: "\u{1F4F7}", color: "from-purple-500 to-pink-500", soon: true },
-  // { name: "Facebook Messenger", slug: "facebook", icon: "\u{1F4AC}", color: "from-blue-500 to-blue-600", soon: true },
-  // { name: "X / Twitter", slug: "x", icon: "X", color: "from-ink to-ink dark:from-fog dark:to-fog", soon: true },
+  // Instagram/Facebook connect live on the channels hub. X is behind its own
+  // env flag: off in staging/production, on in local development while the
+  // integration is built. It stays "soon" until a real connect flow exists.
+  ...(X_CONNECT_ENABLED
+    ? [{ name: "X / Twitter", slug: "x", icon: "X", color: "from-ink to-ink dark:from-fog dark:to-fog", soon: true }]
+    : []),
 ];
 
 const CONFETTI_COLORS = ["#7C3AED", "#D946EF", "#F97316", "#10B981", "#3B82F6", "#EAB308"];

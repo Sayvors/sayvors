@@ -2858,6 +2858,9 @@ async def admin_config_health(_admin=Depends(require_admin)):
             item("META_FACEBOOK_CONNECT_ENABLED", "true" if settings.META_FACEBOOK_CONNECT_ENABLED else ""),
             item("META_INSTAGRAM_CONNECT_ENABLED", "true" if settings.META_INSTAGRAM_CONNECT_ENABLED else ""),
         ]},
+        {"group": "X (Twitter)", "items": [
+            item("X_CONNECT_ENABLED", "true" if settings.X_CONNECT_ENABLED else ""),
+        ]},
         {"group": "Storage", "items": [
             item("AWS_S3_BUCKET", settings.AWS_S3_BUCKET),
             item("AWS_S3_ENDPOINT_URL", settings.AWS_S3_ENDPOINT_URL),

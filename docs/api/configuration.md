@@ -143,8 +143,10 @@ Native Google Business Profile OAuth is the only product path (reviews, replies,
 | `META_GRAPH_API_VERSION` | `v26.0` | Meta Graph API version. |
 | `META_FACEBOOK_CONNECT_ENABLED` | `false` | Open new Facebook OAuth connections. Existing connections keep working. |
 | `META_INSTAGRAM_CONNECT_ENABLED` | `false` | Open new Instagram OAuth connections. Existing connections keep working. |
+| `X_CONNECT_ENABLED` | `false` | Open new X (Twitter) connections. Off in staging/production, on in local development while the integration is built. |
 | `NEXT_PUBLIC_META_FACEBOOK_CONNECT_ENABLED` | `false` | Browser flag for the Facebook Connect card; must be set at web build time. |
 | `NEXT_PUBLIC_META_INSTAGRAM_CONNECT_ENABLED` | `false` | Browser flag for the Instagram Connect card; must be set at web build time. |
+| `NEXT_PUBLIC_X_CONNECT_ENABLED` | `false` | Browser flag for the X (Twitter) entry point; must be set at web build time. |
 | `META_OAUTH_REDIRECT_URI` | Local API callback | Meta OAuth callback registered with Meta. |
 | `META_WEBHOOK_VERIFY_TOKEN` | Empty | Shared secret used to verify Meta webhook setup. |
 | `META_WHATSAPP_CONFIG_ID` | Empty | WhatsApp Embedded Signup configuration. |

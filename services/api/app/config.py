@@ -445,6 +445,11 @@ class Settings(BaseSettings):
     # are false; only the Connect flow is gated (UI + API + callback).
     META_FACEBOOK_CONNECT_ENABLED: bool = False
     META_INSTAGRAM_CONNECT_ENABLED: bool = False
+    # New X (Twitter) connections. Same contract as the Meta flags: gates the
+    # Connect entry point only, never existing channels or their messages.
+    # Off in staging/production, on in local development while the integration
+    # is being built.
+    X_CONNECT_ENABLED: bool = False
     META_OAUTH_REDIRECT_URI: str = "http://localhost:8000/api/v1/meta/facebook/callback"
     META_WEBHOOK_VERIFY_TOKEN: str = ""
     # Embedded Signup v4 Builder configuration id (App Dashboard ->
