@@ -600,8 +600,8 @@ export default function AdminPricingPage() {
                   Official OpenRouter prices
                 </h2>
                 <p className="mt-1 max-w-2xl text-[11px] leading-relaxed text-ink/50">
-                  What OpenRouter publishes for each model (¢ per 1M tokens), next to what we
-                  charge for the OpenRouter family. Reference only: nothing here bills a tenant.
+                  What OpenRouter publishes for each model ($ per 1M tokens), next to what we
+                  charge the tenant. Reference only: nothing here bills a tenant.
                   {official?.fetched_at ? ` Updated ${new Date(official.fetched_at).toLocaleString()}.` : ""}
                 </p>
               </div>
