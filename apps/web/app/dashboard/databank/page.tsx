@@ -222,8 +222,8 @@ function BusinessProfileCard() {
   const busy = saving || regenerating;
 
   return (
-    <div className="rounded-[8px] border border-card-border bg-card shadow-sm">
-      <div className="flex flex-col gap-3 border-b border-card-border px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+    <div className="rounded-[8px] border border-ink/[0.07] dark:border-fog/[0.07] bg-white dark:bg-[#1d1636] shadow-sm">
+      <div className="flex flex-col gap-3 border-b border-ink/[0.07] dark:border-fog/[0.07] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded-[8px] bg-deep-violet text-white shadow-sm">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4.5 w-4.5">
@@ -259,7 +259,7 @@ function BusinessProfileCard() {
               onClick={() => void handleRegenerate()}
               disabled={busy}
               title={d.regenTitle}
-              className="inline-flex items-center gap-1.5 rounded-[8px] border border-card-border bg-card px-3 py-2 text-[11px] font-bold text-foreground/60 transition hover:bg-foreground/[0.04] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-[8px] border border-ink/[0.07] dark:border-fog/[0.07] bg-white dark:bg-[#1d1636] px-3 py-2 text-[11px] font-bold text-foreground/60 transition hover:bg-foreground/[0.04] disabled:opacity-50"
             >
               {regenerating ? (
                 <>
@@ -302,33 +302,33 @@ function BusinessProfileCard() {
       {editing ? (
         <div className="space-y-3 px-5 py-4">
           <div>
-            <label className="text-[10px] font-bold uppercase tracking-widest text-foreground/40">{d.summary}</label>
+            <label className="font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{d.summary}</label>
             <textarea
               value={form.summary ?? ""}
               onChange={(e) => setForm({ ...form, summary: e.target.value })}
               rows={3}
               placeholder={d.summaryPh}
-              className="mt-1 w-full resize-none rounded-[8px] border border-card-border bg-foreground/[0.03] px-3 py-2 text-[12px] font-medium text-foreground placeholder:text-foreground/30 outline-none focus:border-deep-violet/40 focus:bg-card"
+              className="mt-1 w-full resize-none rounded-[8px] border border-ink/[0.07] dark:border-fog/[0.07] bg-foreground/[0.03] px-3 py-2 text-[12px] font-medium text-foreground placeholder:text-foreground/30 outline-none focus:border-deep-violet/40 focus:bg-white dark:bg-[#1d1636]"
             />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             {PROFILE_FIELD_META.map((f) => (
               <div key={f.key}>
-                <label className="text-[10px] font-bold uppercase tracking-widest text-foreground/40">{profileFieldLabel(f.key, d.fields)}</label>
+                <label className="font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{profileFieldLabel(f.key, d.fields)}</label>
                 {f.textarea ? (
                   <textarea
                     value={form[f.key] ?? ""}
                     onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
                     rows={2}
                     placeholder={f.placeholder}
-                    className="mt-1 w-full resize-none rounded-[8px] border border-card-border bg-foreground/[0.03] px-3 py-2 text-[12px] font-medium text-foreground placeholder:text-foreground/30 outline-none focus:border-deep-violet/40 focus:bg-card"
+                    className="mt-1 w-full resize-none rounded-[8px] border border-ink/[0.07] dark:border-fog/[0.07] bg-foreground/[0.03] px-3 py-2 text-[12px] font-medium text-foreground placeholder:text-foreground/30 outline-none focus:border-deep-violet/40 focus:bg-white dark:bg-[#1d1636]"
                   />
                 ) : (
                   <input
                     value={form[f.key] ?? ""}
                     onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
                     placeholder={f.placeholder}
-                    className="mt-1 w-full rounded-[8px] border border-card-border bg-foreground/[0.03] px-3 py-2 text-[12px] font-medium text-foreground placeholder:text-foreground/30 outline-none focus:border-deep-violet/40 focus:bg-card"
+                    className="mt-1 w-full rounded-[8px] border border-ink/[0.07] dark:border-fog/[0.07] bg-foreground/[0.03] px-3 py-2 text-[12px] font-medium text-foreground placeholder:text-foreground/30 outline-none focus:border-deep-violet/40 focus:bg-white dark:bg-[#1d1636]"
                   />
                 )}
               </div>
@@ -673,7 +673,7 @@ function DatabankPageContent() {
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
             {loading
               ? Array.from({ length: 4 }).map((_, i) => (
-                  <div key={i} className="animate-pulse rounded-[8px] border border-card-border bg-card p-5">
+                  <div key={i} className="animate-pulse rounded-[8px] border border-ink/[0.07] dark:border-fog/[0.07] bg-white dark:bg-[#1d1636] p-5">
                     <div className="h-10 w-10 rounded-[8px] bg-foreground/[0.06]" />
                     <div className="mt-4 h-4 w-32 rounded-[8px] bg-foreground/[0.06]" />
                     <div className="mt-2 h-3 w-20 rounded-[8px] bg-foreground/[0.04]" />
@@ -694,10 +694,10 @@ function DatabankPageContent() {
                         }
                       }}
                       className={[
-                        "group relative overflow-hidden rounded-[8px] border bg-card p-5 text-left transition-all",
+                        "group relative overflow-hidden rounded-[8px] border bg-white dark:bg-[#1d1636] p-5 text-left transition-all",
                         isSelected
                           ? "border-deep-violet shadow-lg shadow-deep-violet/10 ring-1 ring-deep-violet/10"
-                          : "border-card-border hover:border-deep-violet/20 hover:shadow-md",
+                          : "border-ink/[0.07] dark:border-fog/[0.07] hover:border-deep-violet/20 hover:shadow-md",
                       ].join(" ")}
                     >
                       {isSelected && <div className="absolute inset-x-0 top-0 h-1 bg-deep-violet" />}
@@ -754,7 +754,7 @@ function DatabankPageContent() {
         </div>
 
         {!loading && databanks.length === 0 && (
-          <div className="flex flex-col items-center justify-center rounded-[8px] border-2 border-dashed border-deep-violet/15 bg-card px-6 py-16 text-center shadow-sm">
+          <div className="flex flex-col items-center justify-center rounded-[8px] border border-dashed border-deep-violet/25 bg-white dark:bg-[#1d1636] px-6 py-16 text-center shadow-sm">
             <div className="flex h-16 w-16 items-center justify-center rounded-[8px] bg-deep-violet text-white shadow-lg shadow-deep-violet/20">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-8 w-8">
                 <ellipse cx="12" cy="5" rx="9" ry="3" />
@@ -780,8 +780,8 @@ function DatabankPageContent() {
 
         {/* Selected databank detail */}
         {selected && (
-          <div className="overflow-hidden rounded-[8px] border border-card-border bg-card shadow-sm">
-            <div className="flex flex-col gap-3 border-b border-card-border bg-foreground/[0.02] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="overflow-hidden rounded-[8px] border border-ink/[0.07] dark:border-fog/[0.07] bg-white dark:bg-[#1d1636] shadow-sm">
+            <div className="flex flex-col gap-3 border-b border-ink/[0.07] dark:border-fog/[0.07] bg-foreground/[0.02] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-3">
                 <div
                   className="flex h-10 w-10 items-center justify-center rounded-[8px] text-white shadow-sm"
@@ -816,7 +816,7 @@ function DatabankPageContent() {
 
             {/* Crawler sources (live page-level progress) */}
             {crawlSources.length > 0 && (
-              <div className="space-y-2 border-b border-card-border bg-foreground/[0.015] px-5 py-4">
+              <div className="space-y-2 border-b border-ink/[0.07] dark:border-fog/[0.07] bg-foreground/[0.015] px-5 py-4">
                 {crawlSources.map((s) => {
                   const counts = s.page_status_counts ?? {};
                   const crawled = (counts.crawled ?? 0) + (counts.unchanged ?? 0);
@@ -826,7 +826,7 @@ function DatabankPageContent() {
                   const pct = total > 0 ? Math.round((crawled / total) * 100) : 0;
                   const busy = s.last_status === "running";
                   return (
-                    <div key={s.id} className="rounded-[8px] border border-card-border bg-card px-3.5 py-3">
+                    <div key={s.id} className="rounded-[8px] border border-ink/[0.07] dark:border-fog/[0.07] bg-white dark:bg-[#1d1636] px-3.5 py-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex min-w-0 items-center gap-2">
                           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4 shrink-0 text-deep-violet">
@@ -882,12 +882,12 @@ function DatabankPageContent() {
 
             {/* Activity (organized log: ingest, crawls, failures) */}
             {activity.length > 0 && (
-              <div className="border-b border-card-border bg-foreground/[0.015] px-5 py-4">
+              <div className="border-b border-ink/[0.07] dark:border-fog/[0.07] bg-foreground/[0.015] px-5 py-4">
                 <div className="mb-3 flex items-center gap-2">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4 text-foreground/40">
                     <path d="M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 003.4 0" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
-                  <span className="text-[11px] font-bold uppercase tracking-widest text-foreground/40">{d.activity.title}</span>
+                  <span className="font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{d.activity.title}</span>
                 </div>
                 <div className="max-h-56 space-y-1.5 overflow-y-auto pr-1">
                   {activity.map((ev, i) => {
@@ -900,7 +900,7 @@ function DatabankPageContent() {
                       ev.type === "ingest" ? d.activity.ingest :
                       d.activity.error;
                     return (
-                      <div key={`${ev.type}-${ev.at ?? i}-${i}`} className="flex items-start gap-2.5 rounded-[8px] bg-card px-3 py-2 ring-1 ring-card-border">
+                      <div key={`${ev.type}-${ev.at ?? i}-${i}`} className="flex items-start gap-2.5 rounded-[8px] bg-white dark:bg-[#1d1636] px-3 py-2 ring-1 ring-card-border">
                         <span className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${dot}`} />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
@@ -924,29 +924,29 @@ function DatabankPageContent() {
             )}
 
             {/* Stats */}
-            <div className="grid grid-cols-3 divide-x divide-card-border border-b border-card-border bg-foreground/[0.015]">
+            <div className="grid grid-cols-3 divide-x divide-card-border border-b border-ink/[0.07] dark:border-fog/[0.07] bg-foreground/[0.015]">
               <div className="px-5 py-4">
-                <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-foreground/40">
+                <div className="flex items-center gap-1.5 font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-3 w-3">
                     <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
                     <path d="M14 2v6h6" />
                   </svg>
                   {d.detail.documents}
                 </div>
-                <div className="mt-1 text-[22px] font-bold tracking-tight text-foreground">{selected.doc_count ?? docs.length}</div>
+                <div className="mt-1 font-mono text-[26px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground">{selected.doc_count ?? docs.length}</div>
               </div>
               <div className="px-5 py-4">
-                <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-foreground/40">
+                <div className="flex items-center gap-1.5 font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-3 w-3">
                     <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" />
                     <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
                   </svg>
                   {d.detail.storage}
                 </div>
-                <div className="mt-1 text-[22px] font-bold tracking-tight text-foreground">{formatBytes(selected.total_size ?? 0)}</div>
+                <div className="mt-1 font-mono text-[26px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground">{formatBytes(selected.total_size ?? 0)}</div>
               </div>
               <div className="px-5 py-4">
-                <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-foreground/40">
+                <div className="flex items-center gap-1.5 font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">
                   <span className="h-2 w-2 rounded-full bg-emerald" /> {d.detail.aiSearch}
                 </div>
                 <div className="mt-1 text-[13px] font-bold">
@@ -962,7 +962,7 @@ function DatabankPageContent() {
             </div>
 
             {/* Toolbar */}
-            <div className="flex flex-col gap-3 border-b border-card-border bg-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-3 border-b border-ink/[0.07] dark:border-fog/[0.07] bg-white dark:bg-[#1d1636] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex flex-1 items-center gap-2">
                 <div className="relative flex-1 sm:max-w-xs">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-foreground/30">
@@ -973,13 +973,13 @@ function DatabankPageContent() {
                     value={q}
                     onChange={(e) => setQ(e.target.value)}
                     placeholder={d.detail.searchPh}
-                    className="w-full rounded-[8px] border border-card-border bg-foreground/[0.03] py-2 pl-8 pr-3 text-[12px] font-medium text-foreground placeholder:text-foreground/30 outline-none transition focus:border-deep-violet/30 focus:bg-card"
+                    className="w-full rounded-[8px] border border-ink/[0.07] dark:border-fog/[0.07] bg-foreground/[0.03] py-2 pl-8 pr-3 text-[12px] font-medium text-foreground placeholder:text-foreground/30 outline-none transition focus:border-deep-violet/30 focus:bg-white dark:bg-[#1d1636]"
                   />
                 </div>
                 <select
                   value={filter}
                   onChange={(e) => setFilter(e.target.value)}
-                  className="rounded-[8px] border border-card-border bg-card px-2.5 py-2 text-[12px] font-semibold text-foreground/60 outline-none focus:border-deep-violet/30"
+                  className="rounded-[8px] border border-ink/[0.07] dark:border-fog/[0.07] bg-white dark:bg-[#1d1636] px-2.5 py-2 text-[12px] font-semibold text-foreground/60 outline-none focus:border-deep-violet/30"
                 >
                   <option value="all">{d.detail.statuses.all}</option>
                   <option value="ready">{d.detail.statuses.ready}</option>
@@ -1041,12 +1041,12 @@ function DatabankPageContent() {
                 <div className="overflow-x-auto">
                   <table className="w-full">
                     <thead>
-                      <tr className="border-b border-card-border bg-foreground/[0.02] text-left">
-                        <th className="px-4 py-2.5 text-[10px] font-bold uppercase tracking-widest text-foreground/40">{d.detail.file}</th>
-                        <th className="hidden px-3 py-2.5 text-[10px] font-bold uppercase tracking-widest text-foreground/40 sm:table-cell">{d.detail.type}</th>
-                        <th className="px-3 py-2.5 text-[10px] font-bold uppercase tracking-widest text-foreground/40">{d.detail.size}</th>
-                        <th className="px-3 py-2.5 text-[10px] font-bold uppercase tracking-widest text-foreground/40">{d.detail.status}</th>
-                        <th className="px-4 py-2.5 text-right text-[10px] font-bold uppercase tracking-widest text-foreground/40">{d.detail.actions}</th>
+                      <tr className="border-b border-ink/[0.07] dark:border-fog/[0.07] bg-foreground/[0.02] text-left">
+                        <th className="px-4 py-2.5 font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{d.detail.file}</th>
+                        <th className="hidden px-3 py-2.5 font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40 sm:table-cell">{d.detail.type}</th>
+                        <th className="px-3 py-2.5 font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{d.detail.size}</th>
+                        <th className="px-3 py-2.5 font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{d.detail.status}</th>
+                        <th className="px-4 py-2.5 text-right font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{d.detail.actions}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-card-border">
@@ -1101,7 +1101,7 @@ function DatabankPageContent() {
                                 <button
                                   type="button"
                                   onClick={() => togglePreview(doc.id)}
-                                  className={`rounded-[8px] px-2.5 py-1 text-[11px] font-semibold transition ${previewDocId === doc.id ? "bg-foreground text-background" : "border border-card-border bg-card text-foreground/60 hover:bg-foreground/[0.04]"}`}
+                                  className={`rounded-[8px] px-2.5 py-1 text-[11px] font-semibold transition ${previewDocId === doc.id ? "bg-foreground text-background" : "border border-ink/[0.07] dark:border-fog/[0.07] bg-white dark:bg-[#1d1636] text-foreground/60 hover:bg-foreground/[0.04]"}`}
                                 >
                                   {previewDocId === doc.id ? d.detail.hide : d.detail.view}
                                 </button>
@@ -1130,8 +1130,8 @@ function DatabankPageContent() {
                                 ) : !preview ? (
                                   <p className="py-2 text-center text-[12px] text-foreground/40">{d.detail.previewFail}</p>
                                 ) : preview.kind === "table" ? (
-                                  <div className="overflow-hidden rounded-[8px] border border-card-border bg-card shadow-sm">
-                                    <div className="flex items-center justify-between border-b border-card-border bg-foreground/[0.02] px-3 py-2">
+                                  <div className="overflow-hidden rounded-[8px] border border-ink/[0.07] dark:border-fog/[0.07] bg-white dark:bg-[#1d1636] shadow-sm">
+                                    <div className="flex items-center justify-between border-b border-ink/[0.07] dark:border-fog/[0.07] bg-foreground/[0.02] px-3 py-2">
                                       <span className="text-[11px] font-bold text-foreground/60">
                                         {fill(d.detail.rowsCols, { rows: preview.total, cols: preview.columns?.length ?? 0 })}
                                       </span>
@@ -1140,7 +1140,7 @@ function DatabankPageContent() {
                                     <div className="overflow-x-auto">
                                       <table className="w-full text-[12px]">
                                         <thead>
-                                          <tr className="border-b border-card-border bg-foreground/[0.03]">
+                                          <tr className="border-b border-ink/[0.07] dark:border-fog/[0.07] bg-foreground/[0.03]">
                                             {(preview.columns ?? []).map((col) => (
                                               <th key={col} className="whitespace-nowrap px-3 py-2 text-left text-[11px] font-bold text-foreground/60">
                                                 {col}
@@ -1162,12 +1162,12 @@ function DatabankPageContent() {
                                       </table>
                                     </div>
                                     {preview.total > preview.page_size && (
-                                      <div className="flex items-center justify-between border-t border-card-border bg-foreground/[0.015] px-3 py-2">
+                                      <div className="flex items-center justify-between border-t border-ink/[0.07] dark:border-fog/[0.07] bg-foreground/[0.015] px-3 py-2">
                                         <button
                                           type="button"
                                           disabled={previewPage <= 1 || previewLoading}
                                           onClick={() => void loadPreview(doc.id, previewPage - 1)}
-                                          className="rounded-[8px] border border-card-border bg-card px-3 py-1.5 text-[11px] font-semibold text-foreground/60 transition hover:bg-foreground/[0.03] disabled:opacity-30"
+                                          className="rounded-[8px] border border-ink/[0.07] dark:border-fog/[0.07] bg-white dark:bg-[#1d1636] px-3 py-1.5 text-[11px] font-semibold text-foreground/60 transition hover:bg-foreground/[0.03] disabled:opacity-30"
                                         >
                                           {d.detail.prev}
                                         </button>
@@ -1178,7 +1178,7 @@ function DatabankPageContent() {
                                           type="button"
                                           disabled={previewPage >= Math.ceil(preview.total / preview.page_size) || previewLoading}
                                           onClick={() => void loadPreview(doc.id, previewPage + 1)}
-                                          className="rounded-[8px] border border-card-border bg-card px-3 py-1.5 text-[11px] font-semibold text-foreground/60 transition hover:bg-foreground/[0.03] disabled:opacity-30"
+                                          className="rounded-[8px] border border-ink/[0.07] dark:border-fog/[0.07] bg-white dark:bg-[#1d1636] px-3 py-1.5 text-[11px] font-semibold text-foreground/60 transition hover:bg-foreground/[0.03] disabled:opacity-30"
                                         >
                                           {d.detail.next}
                                         </button>
@@ -1186,7 +1186,7 @@ function DatabankPageContent() {
                                     )}
                                   </div>
                                 ) : (
-                                  <div className="rounded-[8px] border border-card-border bg-card p-4 shadow-sm">
+                                  <div className="rounded-[8px] border border-ink/[0.07] dark:border-fog/[0.07] bg-white dark:bg-[#1d1636] p-4 shadow-sm">
                                     <p className="mb-3 text-[11px] font-bold uppercase tracking-wide text-foreground/40">
                                       {fill(d.detail.chunks, { count: preview.total })}
                                     </p>
@@ -1222,11 +1222,11 @@ function DatabankPageContent() {
           role="alertdialog"
           aria-modal="true"
           aria-label={d.deleteModal.aria}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/40 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/40 p-4"
           onClick={() => !deleting && setConfirmDeleteId(null)}
         >
           <div
-            className="w-full max-w-md rounded-[8px] border border-card-border bg-card p-5 shadow-2xl"
+            className="w-full max-w-md rounded-[8px] border border-ink/[0.07] dark:border-fog/[0.07] bg-white dark:bg-[#1d1636] p-5 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex h-10 w-10 items-center justify-center rounded-[8px] bg-coral/10 text-coral">
