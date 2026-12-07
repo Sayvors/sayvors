@@ -228,3 +228,64 @@ async def test_update_allowance_changes_live_and_term(db, user_id):
     term = await db.get(TenantSubscriptionTerm, result["term"].id)
     assert sub.credit_allowance_cents == 5000
     assert term.credit_allowance_cents == 5000
+
+
+async def test_apply_now_tops_up_the_wallet_and_updates_the_running_month(db, user_id):
+    """An explicit apply must make the wallet and the log agree immediately,
+    not wait for the next month boundary (the admin saw \$0 in the log)."""
+    await _user(db, user_id)
+    await _plan(db, "pro")
+
+    await billing_service.assign_subscription_term(
+        db,
+        user_id,
+        plan_slug="pro",
+        months=3,
+        amount_cents=30_000,
+        credit_allowance_cents=0,  # term created before the admin set a credit
+    )
+    await db.commit()
+
+    _, granted = await billing_service.update_subscription_allowance(
+        db, user_id, allowance_cents=2000, apply_now=True
+    )
+    await db.commit()
+
+    user = await db.get(User, user_id)
+    snapshot = (
+        await db.execute(
+            select(TenantSubscriptionSnapshot)
+            .where(TenantSubscriptionSnapshot.tenant_id == user_id)
+            .order_by(TenantSubscriptionSnapshot.month_start.desc())
+            .limit(1)
+        )
+    ).scalar_one()
+    assert granted == 2000
+    assert user.ai_credit_cents == 2000
+    assert snapshot.allowance_cents == 2000
+    assert snapshot.balance_after_cents == 2000
+
+
+async def test_without_apply_the_wallet_is_untouched(db, user_id):
+    """The default stays deferred: only the setting changes."""
+    await _user(db, user_id)
+    await _plan(db, "pro")
+
+    await billing_service.assign_subscription_term(
+        db,
+        user_id,
+        plan_slug="pro",
+        months=3,
+        amount_cents=30_000,
+        credit_allowance_cents=0,
+    )
+    await db.commit()
+
+    _, granted = await billing_service.update_subscription_allowance(
+        db, user_id, allowance_cents=2000
+    )
+    await db.commit()
+
+    user = await db.get(User, user_id)
+    assert granted == 0
+    assert user.ai_credit_cents == 0

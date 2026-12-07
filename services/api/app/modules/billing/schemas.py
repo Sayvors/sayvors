@@ -236,6 +236,9 @@ class SubscriptionAllowanceIn(BaseModel):
 
     allowance_cents: int = Field(..., ge=0, le=100_000_000)
     note: str | None = Field(default=None, max_length=500)
+    # Also top the wallet up to the new allowance now and update the running
+    # month's log row, instead of waiting for the next month boundary.
+    apply_now: bool = False
 
 
 class SubscriptionDetailOut(BaseModel):

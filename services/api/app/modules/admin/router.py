@@ -3576,19 +3576,28 @@ async def admin_update_subscription_allowance(
     from ..billing import service as billing_service
 
     try:
-        sub = await billing_service.update_subscription_allowance(
+        sub, granted = await billing_service.update_subscription_allowance(
             db,
             tenant_id,
             allowance_cents=body.allowance_cents,
             note=body.note,
             created_by=_admin.get("username") or "admin",
+            apply_now=body.apply_now,
         )
         await db.commit()
     except ValueError as exc:
         await db.rollback()
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     plan = await db.get(Plan, sub.plan_id)
-    return _subscription_out(sub, plan)
+    if granted:
+        # The Redis mirror is a cache of the wallet; refresh it after the commit
+        # so a budget check cannot read the pre-grant balance.
+        from ..billing.budget import sync_balance
+        from ..users.models import User
+
+        user = await db.get(User, tenant_id)
+        await sync_balance(tenant_id, int(user.ai_credit_cents or 0) if user else granted)
+    return _subscription_out(sub, plan, granted_credit_cents=granted)
 
 
 @router.put("/tenants/{tenant_id}/features", response_model=SubscriptionOut)

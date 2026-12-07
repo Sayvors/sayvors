@@ -256,10 +256,14 @@ export interface SubscriptionDetail {
 export async function updateSubscriptionAllowance(
   tenantId: string,
   allowanceCents: number,
-): Promise<TenantSubscriptionRow> {
-  return adminFetch<TenantSubscriptionRow>(
+  applyNow = false,
+): Promise<TenantSubscriptionRow & { granted_credit_cents?: number }> {
+  return adminFetch<TenantSubscriptionRow & { granted_credit_cents?: number }>(
     `/api/v1/admin/tenants/${encodeURIComponent(tenantId)}/subscription-allowance`,
-    { method: "POST", body: JSON.stringify({ allowance_cents: allowanceCents }) },
+    {
+      method: "POST",
+      body: JSON.stringify({ allowance_cents: allowanceCents, apply_now: applyNow }),
+    },
   );
 }
 

@@ -738,13 +738,17 @@ async def update_subscription_allowance(
     allowance_cents: int,
     note: str | None = None,
     created_by: str | None = None,
-) -> TenantSubscription:
+    apply_now: bool = False,
+) -> tuple[TenantSubscription, int]:
     """Change the monthly AI-credit allowance for the current term.
 
-    The wallet is not rewritten mid-month: the new allowance takes effect at
-    the next month boundary (or immediately for a fresh term that has not
-    settled yet). The change is recorded on the live row and the active term
-    snapshot for audit.
+    By default the wallet is not rewritten mid-month: the new allowance takes
+    effect at the next month boundary. ``apply_now`` (an explicit admin choice)
+    also tops the wallet up to the new allowance and rewrites the in-progress
+    month's snapshot, so the credit log and the wallet agree immediately.
+
+    Returns the subscription and the cents granted to the wallet now (0 when
+    nothing was applied).
     """
     if not 0 <= int(allowance_cents) <= 100_000_000:
         raise ValueError("Allowance out of range.")
@@ -771,8 +775,83 @@ async def update_subscription_allowance(
     ).scalar_one_or_none()
     if term is not None:
         term.credit_allowance_cents = int(allowance_cents)
+
+    granted = 0
+    if apply_now and term is not None:
+        granted = await _apply_allowance_to_current_month(
+            db, tenant_id, term_id=term.id,
+            allowance_cents=int(allowance_cents),
+            note=note, created_by=created_by,
+        )
     await db.flush()
-    return sub
+    return sub, granted
+
+
+async def _apply_allowance_to_current_month(
+    db: AsyncSession,
+    tenant_id: str,
+    *,
+    term_id: str,
+    allowance_cents: int,
+    note: str | None,
+    created_by: str | None,
+) -> int:
+    """Top the wallet up to an allowance and update the in-progress snapshot.
+
+    Only the month that is running right now is touched: closed months are
+    history. The top-up is the difference to the allowance (never a negative
+    adjustment), recorded in the ledger like any grant so the wallet and the
+    audit trail stay in step. Returns the granted cents.
+    """
+    from uuid import uuid4
+
+    from ..users.models import User
+    from .ledger import BillingEvent
+    from .models import TenantSubscriptionSnapshot
+
+    now = datetime.now(timezone.utc)
+    snapshot = (
+        await db.execute(
+            select(TenantSubscriptionSnapshot)
+            .where(
+                TenantSubscriptionSnapshot.term_id == term_id,
+                TenantSubscriptionSnapshot.month_start <= now,
+                TenantSubscriptionSnapshot.month_end > now,
+            )
+            .order_by(TenantSubscriptionSnapshot.month_start.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if snapshot is None:
+        # No month is running (term has not started or already ended): the
+        # allowance applies when the next month opens.
+        return 0
+
+    user = (
+        await db.execute(select(User).where(User.id == tenant_id).with_for_update())
+    ).scalar_one_or_none()
+    if user is None:
+        return 0
+
+    granted = max(0, allowance_cents - int(user.ai_credit_cents or 0))
+    if granted:
+        user.ai_credit_cents = int(user.ai_credit_cents or 0) + granted
+        db.add(
+            BillingEvent(
+                id=str(uuid4()),
+                tenant_id=tenant_id,
+                kind="credit_adjust",
+                status="posted",
+                amount_cents=granted,
+                reserved_cents=0,
+                balance_after_cents=int(user.ai_credit_cents),
+                note=(note or "AI-credit allowance applied to the current month")[:500],
+                created_by=created_by,
+            )
+        )
+    snapshot.allowance_cents = allowance_cents
+    snapshot.balance_after_cents = int(user.ai_credit_cents or 0)
+    return granted
 
 
 async def set_subscription_status(

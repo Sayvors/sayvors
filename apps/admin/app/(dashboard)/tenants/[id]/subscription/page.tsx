@@ -87,6 +87,9 @@ export default function TenantSubscriptionPage({ params }: { params: Promise<{ i
 
   // Allowance editing (changes next month's credit).
   const [allowanceDraft, setAllowanceDraft] = useState("");
+  // Default on: an admin who edits the allowance expects to see it in the
+  // wallet and the log now, not silently next month.
+  const [applyNow, setApplyNow] = useState(true);
   const [allowanceBusy, setAllowanceBusy] = useState(false);
   const [allowanceMsg, setAllowanceMsg] = useState<string | null>(null);
   const [allowanceError, setAllowanceError] = useState<string | null>(null);
@@ -180,15 +183,22 @@ export default function TenantSubscriptionPage({ params }: { params: Promise<{ i
     setAllowanceError(null);
     setAllowanceMsg(null);
     try {
-      await updateSubscriptionAllowance(id, cents);
-      setAllowanceMsg("Saved — the new allowance applies from the next month.");
+      const saved = await updateSubscriptionAllowance(id, cents, applyNow);
+      const granted = saved?.granted_credit_cents ?? 0;
+      setAllowanceMsg(
+        granted > 0
+          ? `Saved and applied now: ${fmtCents(granted)} added to the wallet; the log row for this month was updated.`
+          : applyNow
+            ? "Saved — no running month to apply it to, so it starts with the next month."
+            : "Saved — the new allowance applies from the next month.",
+      );
       await load();
     } catch (e) {
       setAllowanceError(e instanceof Error ? e.message : "Could not save the allowance.");
     } finally {
       setAllowanceBusy(false);
     }
-  }, [id, allowanceDraft, load]);
+  }, [id, allowanceDraft, applyNow, load]);
 
   const saveGrace = useCallback(async () => {
     const days = Number(graceDays);
@@ -314,7 +324,7 @@ export default function TenantSubscriptionPage({ params }: { params: Promise<{ i
               tokens · formula: USD × 1,000 (1 token = $0.001)
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <input
               value={allowanceDraft}
               onChange={(e) => setAllowanceDraft(e.target.value)}
@@ -322,6 +332,15 @@ export default function TenantSubscriptionPage({ params }: { params: Promise<{ i
               aria-label="Monthly AI credit allowance in USD"
               className="h-10 w-32 rounded-[2px] border border-[var(--ui-line-strong)] bg-white px-2.5 text-[12px] text-ink outline-none focus:border-deep-violet"
             />
+            <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-ink/60">
+              <input
+                type="checkbox"
+                checked={applyNow}
+                onChange={(e) => setApplyNow(e.target.checked)}
+                className="h-3.5 w-3.5 accent-[#3D1D6E]"
+              />
+              Apply to this month too
+            </label>
             <button
               type="button"
               onClick={() => void saveAllowance()}
