@@ -37,6 +37,20 @@ type LlmProvider = {
 
 const usd = (cents: number) => `$${(cents / 100).toFixed(cents < 100 ? 4 : 2)}`;
 
+/** Cents -> an editable dollar string ("150" -> "1.5", "0.15" -> "0.0015"). */
+function dollarsInput(cents: number): string {
+  const value = Number((cents / 100).toFixed(6));
+  return Number.isFinite(value) ? String(value) : "0";
+}
+
+/** An editable dollar string -> cents, keeping fractional cents (0.0015 -> 0.15). */
+function toCents(dollars: string): number {
+  const value = Number(dollars);
+  if (!Number.isFinite(value)) return 0;
+  // Four decimals of a cent is finer than any provider's per-token price.
+  return Math.round(value * 100 * 10_000) / 10_000;
+}
+
 function tokensPerDollar(cents: number): string {
   if (!Number.isFinite(cents) || cents <= 0) return "free";
   const tokens = (1_000_000 * 100) / cents;
@@ -437,13 +451,13 @@ export default function AdminPricingPage() {
                 <span>
                   Input{" "}
                   <span className="font-medium normal-case tracking-normal text-ink/30">
-                    ¢/1M
+                    $/1M
                   </span>
                 </span>
                 <span>
                   Output{" "}
                   <span className="font-medium normal-case tracking-normal text-ink/30">
-                    ¢/1M
+                    $/1M
                   </span>
                 </span>
                 <span>Per $1</span>
@@ -473,8 +487,9 @@ export default function AdminPricingPage() {
                         {provider.key}
                       </p>
                       <p className="text-[10px] text-ink/35">
-                        default {provider.input?.default_cents ?? "—"}¢ input ·{" "}
-                        {provider.output?.default_cents ?? "—"}¢ output
+                        default{" "}
+                        {provider.input ? usd(provider.input.default_cents) : "—"} input ·{" "}
+                        {provider.output ? usd(provider.output.default_cents) : "—"} output
                         {overridden ? " · overridden" : ""}
                       </p>
                     </div>
@@ -484,26 +499,28 @@ export default function AdminPricingPage() {
                         htmlFor={`llm-${provider.key}-input`}
                         className="mb-1 block text-[9px] font-bold uppercase tracking-[0.12em] text-ink/40 sm:hidden"
                       >
-                        Input ¢/1M
+                        Input $/1M
                       </label>
                       {provider.input ? (
                         <input
                           id={`llm-${provider.key}-input`}
                           type="number"
                           min={0}
-                          step="0.01"
-                          value={
-                            draft[inputId] ??
-                            String(provider.input.unit_price_cents)
-                          }
+                          step="0.0001"
+                          value={dollarsInput(
+                            Number(
+                              draft[inputId] ??
+                                provider.input.unit_price_cents,
+                            ),
+                          )}
                           onChange={(e) =>
                             setDraft((prev) => ({
                               ...prev,
-                              [inputId]: e.target.value,
+                              [inputId]: String(toCents(e.target.value)),
                             }))
                           }
                           className={`${INPUT} ${FOCUS_RING}`}
-                          aria-label={`${provider.key} input rate in cents per 1M tokens`}
+                          aria-label={`${provider.key} input rate in dollars per 1M tokens`}
                         />
                       ) : (
                         <p className="text-[12px] text-ink/30">—</p>
@@ -515,26 +532,28 @@ export default function AdminPricingPage() {
                         htmlFor={`llm-${provider.key}-output`}
                         className="mb-1 block text-[9px] font-bold uppercase tracking-[0.12em] text-ink/40 sm:hidden"
                       >
-                        Output ¢/1M
+                        Output $/1M
                       </label>
                       {provider.output ? (
                         <input
                           id={`llm-${provider.key}-output`}
                           type="number"
                           min={0}
-                          step="0.01"
-                          value={
-                            draft[outputId] ??
-                            String(provider.output.unit_price_cents)
-                          }
+                          step="0.0001"
+                          value={dollarsInput(
+                            Number(
+                              draft[outputId] ??
+                                provider.output.unit_price_cents,
+                            ),
+                          )}
                           onChange={(e) =>
                             setDraft((prev) => ({
                               ...prev,
-                              [outputId]: e.target.value,
+                              [outputId]: String(toCents(e.target.value)),
                             }))
                           }
                           className={`${INPUT} ${FOCUS_RING}`}
-                          aria-label={`${provider.key} output rate in cents per 1M tokens`}
+                          aria-label={`${provider.key} output rate in dollars per 1M tokens`}
                         />
                       ) : (
                         <p className="text-[12px] text-ink/30">—</p>
@@ -544,7 +563,7 @@ export default function AdminPricingPage() {
                     <div className="text-[11px] leading-4 text-ink/45">
                       {provider.input ? (
                         <p>
-                          in ≈{" "}
+                          input ≈{" "}
                           {perDollar(
                             Number.isFinite(inputValue) ? inputValue : 0,
                           )}
@@ -552,7 +571,7 @@ export default function AdminPricingPage() {
                       ) : null}
                       {provider.output ? (
                         <p>
-                          out ≈{" "}
+                          output ≈{" "}
                           {perDollar(
                             Number.isFinite(outputValue) ? outputValue : 0,
                           )}
@@ -705,7 +724,7 @@ export default function AdminPricingPage() {
               <div className="mt-3 overflow-hidden rounded-[2px] border border-[var(--ui-line)]">
                 <div className="hidden grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.4fr)_auto] gap-3 border-b border-[var(--ui-line)] bg-ink/[0.02] px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-ink/40 sm:grid">
                   <span>Key</span>
-                  <span>Rate ({group.kind === "asr_minute" ? "US ¢/min" : "US ¢/1k chars"})</span>
+                  <span>Rate ({group.kind === "asr_minute" ? "US $/min" : "US $/1k chars"})</span>
                   <span>Means</span>
                   <span className="sr-only">Save</span>
                 </div>
@@ -720,17 +739,19 @@ export default function AdminPricingPage() {
                       <div className="min-w-0">
                         <p className="truncate text-[12px] font-bold text-ink">{row.key}</p>
                         <p className="text-[10px] text-ink/35">
-                          default {row.default_cents}¢{row.overridden ? " · overridden" : ""}
+                          default {usd(row.default_cents)}{row.overridden ? " · overridden" : ""}
                         </p>
                       </div>
                       <input
                         type="number"
                         min={0}
-                        step="0.01"
-                        value={draft[id] ?? String(row.unit_price_cents)}
-                        onChange={(e) => setDraft((prev) => ({ ...prev, [id]: e.target.value }))}
+                        step="0.0001"
+                        value={dollarsInput(Number(draft[id] ?? row.unit_price_cents))}
+                        onChange={(e) =>
+                          setDraft((prev) => ({ ...prev, [id]: String(toCents(e.target.value)) }))
+                        }
                         className={`${INPUT} ${FOCUS_RING}`}
-                        aria-label={`${row.label} ${row.key} rate in cents`}
+                        aria-label={`${row.label} ${row.key} rate in dollars`}
                       />
                       <p className="text-[11px] text-ink/45">{explain(row.kind, Number.isFinite(value) ? value : 0)}</p>
                       <button

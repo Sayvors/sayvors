@@ -3262,12 +3262,36 @@ async def admin_save_pricing(
     The unit is fixed by ``kind``: cents per 1M tokens for LLM input/output,
     cents per audio minute for ASR, cents per 1k characters for TTS.
     """
-    from ..billing.pricing import save_rate
+    from ..billing.pricing import rate, save_rate
 
+    previous = rate(body.kind, body.key)
     try:
-        return await save_rate(db, body.kind, body.key, body.unit_price_cents)
+        saved = await save_rate(db, body.kind, body.key, body.unit_price_cents)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+    # Every rate change is recorded: the price decides what tenants are billed,
+    # so "who changed it, from what to what" must be answerable later.
+    try:
+        from .models import AdminAuditLog
+
+        db.add(
+            AdminAuditLog(
+                operator_id=_admin.get("operator_id"),
+                operator_username=_admin.get("username"),
+                action="pricing.update",
+                method="PUT",
+                path="/api/v1/admin/pricing",
+                status_code=200,
+                detail=(
+                    f"{body.kind}/{body.key}: {previous} -> {body.unit_price_cents} cents"
+                )[:500],
+            )
+        )
+        await db.commit()
+    except Exception as e:  # noqa: BLE001 - an audit failure must not undo the rate
+        logger.warning("Audit log write failed: %s", e)
+    return saved
 
 
 @router.get("/tenants/{tenant_id}/subscription", response_model=SubscriptionOut)
