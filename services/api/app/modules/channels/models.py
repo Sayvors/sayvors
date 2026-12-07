@@ -1367,3 +1367,23 @@ class ConnectImportEvent(Base):
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )
 
+
+class XOAuthTransaction(Base):
+    """Server-side X OAuth state: tenant binding, PKCE verifier, one-time use.
+
+    The browser carries only an opaque ``state``; the verifier and the tenant
+    live here, hashed and expiring, so a crafted callback URL can neither
+    choose the tenant nor replay a finished connect.
+    """
+
+    __tablename__ = "x_oauth_transactions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    tenant_id: Mapped[str] = mapped_column(String(36), index=True)
+    state_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    code_verifier: Mapped[str] = mapped_column(String(128))
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )

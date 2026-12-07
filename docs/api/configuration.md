@@ -144,6 +144,12 @@ Native Google Business Profile OAuth is the only product path (reviews, replies,
 | `META_FACEBOOK_CONNECT_ENABLED` | `false` | Open new Facebook OAuth connections. Existing connections keep working. |
 | `META_INSTAGRAM_CONNECT_ENABLED` | `false` | Open new Instagram OAuth connections. Existing connections keep working. |
 | `X_CONNECT_ENABLED` | `false` | Open new X (Twitter) connections. Off in staging/production, on in local development while the integration is built. |
+| `X_CLIENT_ID` | Empty | OAuth 2.0 client id from the X Developer Console (Web App client). |
+| `X_CLIENT_SECRET` | Empty | OAuth 2.0 client secret; also keys webhook CRC/signature checks. Server-side only. |
+| `X_REDIRECT_URI` | Local API callback | Exact callback registered with X; must match character for character. |
+| `X_WEBHOOK_ID` | Empty | App-wide webhook id registered with `POST /2/webhooks`. |
+| `X_WEBHOOK_URL` | Empty | Public HTTPS webhook URL (no port) used when registering it. |
+| `X_DAILY_BUDGET_USD` | `5` | Per-tenant daily X spend ceiling in USD; `0` disables the guard (dev only). |
 | `NEXT_PUBLIC_META_FACEBOOK_CONNECT_ENABLED` | `false` | Browser flag for the Facebook Connect card; must be set at web build time. |
 | `NEXT_PUBLIC_META_INSTAGRAM_CONNECT_ENABLED` | `false` | Browser flag for the Instagram Connect card; must be set at web build time. |
 | `NEXT_PUBLIC_X_CONNECT_ENABLED` | `false` | Browser flag for the X (Twitter) entry point; must be set at web build time. |

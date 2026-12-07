@@ -450,6 +450,14 @@ class Settings(BaseSettings):
     # Off in staging/production, on in local development while the integration
     # is being built.
     X_CONNECT_ENABLED: bool = False
+    # OAuth 2.0 PKCE (X's only supported flow; OAuth 1.0a retires 2027-01-31).
+    X_CLIENT_ID: str = ""
+    X_CLIENT_SECRET: str = ""
+    X_REDIRECT_URI: str = "http://localhost:8000/api/v1/channels/x/callback"
+    # App-wide webhook and the daily spend guard; both are used from Phase 1.
+    X_WEBHOOK_ID: str = ""
+    X_WEBHOOK_URL: str = ""
+    X_DAILY_BUDGET_USD: float = 5.0
     META_OAUTH_REDIRECT_URI: str = "http://localhost:8000/api/v1/meta/facebook/callback"
     META_WEBHOOK_VERIFY_TOKEN: str = ""
     # Embedded Signup v4 Builder configuration id (App Dashboard ->

@@ -1,0 +1,111 @@
+"""X connection API: start the OAuth flow, handle the callback, list accounts.
+
+Tenant scope always comes from the authenticated context (or the server-side
+OAuth state), never from a query parameter.
+"""
+from __future__ import annotations
+
+import logging
+
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import RedirectResponse
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ....config import settings
+from ....core.deps import get_current_user, get_db
+from ....modules.team.context import TenantContext, require_perm, tenant_id_of
+from ...users.models import User
+from ..models import Channel
+from . import service as _service
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/api/v1/channels/x", tags=["x"])
+
+# Echo only known codes back to the browser: a crafted callback URL must not
+# be able to put arbitrary text in the redirect query.
+_ERROR_CODES = {
+    "access_denied", "missing_code", "invalid_state", "token_exchange_failed",
+    "provider_disabled", "server_error",
+}
+
+
+def _safe_error(error: str | None) -> str:
+    return error if error in _ERROR_CODES else "oauth_error"
+
+
+def _hub_url() -> str:
+    return f"{settings.FRONTEND_URL.rstrip('/')}/dashboard/channels/x"
+
+
+@router.post("/connect")
+async def connect(
+    ctx: TenantContext = Depends(require_perm("channels.connect")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Create the OAuth transaction and return the URL the browser opens."""
+    if not settings.X_CONNECT_ENABLED:
+        raise HTTPException(403, "X connections are paused for now.")
+    try:
+        url = await _service.start_connect(db, tenant_id_of(user))
+    except _service.XConnectError as e:
+        raise HTTPException(503, str(e))
+    return {"authorize_url": url}
+
+
+@router.get("/callback")
+async def callback(
+    code: str | None = None,
+    state: str | None = None,
+    error: str | None = None,
+    db: AsyncSession = Depends(get_db),
+):
+    """X's redirect target. Public by nature; the state is the credential."""
+    if error:
+        return RedirectResponse(f"{_hub_url()}?x_error={_safe_error(error)}")
+    if not code or not state:
+        return RedirectResponse(f"{_hub_url()}?x_error=missing_code")
+    try:
+        channel = await _service.complete_connect(db, state=state, code=code)
+    except _service.XConnectError:
+        return RedirectResponse(f"{_hub_url()}?x_error=invalid_state")
+    except Exception as e:  # noqa: BLE001 - never show provider detail to a browser
+        logger.error("X OAuth exchange failed: %s", type(e).__name__)
+        return RedirectResponse(f"{_hub_url()}?x_error=token_exchange_failed")
+    return RedirectResponse(
+        f"{_hub_url()}?x_connected={channel.platform_user_id}"
+    )
+
+
+@router.get("/status")
+async def status(
+    ctx: TenantContext = Depends(require_perm("channels.view")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Connected X accounts for this tenant, for the hub page."""
+    rows = (
+        await db.execute(
+            select(Channel)
+            .where(
+                Channel.user_id == tenant_id_of(user),
+                Channel.platform == "x",
+            )
+            .order_by(Channel.created_at)
+        )
+    ).scalars().all()
+    return {
+        "enabled": bool(settings.X_CONNECT_ENABLED),
+        "accounts": [
+            {
+                "id": row.id,
+                "display_name": row.display_name,
+                "avatar_url": row.avatar_url,
+                "status": row.status,
+                "platform_user_id": row.platform_user_id,
+            }
+            for row in rows
+        ],
+    }
