@@ -29,39 +29,34 @@ the API). The mitigating fact is that originals are stored privately and never
 downloaded by end users, so malware cannot be executed through Sayvors. It is
 still a gap worth closing for defense in depth (see P1).
 
-## Real gaps, by severity
+## Upload validation (implemented)
 
-### P0 - cheap to close, real DoS/crash risk
-1. **No content sniffing.** A `.txt` that is really a PDF (or an executable)
-   reaches the wrong parser because only the extension is checked.
-2. **ZIP decompression is unbounded.** DOCX/XLSX are zip containers: the row
-   caps bound what we *read*, not what the library *inflates*. A small file can
-   expand to gigabytes in memory.
-3. **PDF parsing has no timeout.** `pypdfium2` runs on attacker-controlled bytes
-   inside the request path; a pathological PDF can hang a worker.
-4. **`.sql` in the allowlist** implies we execute it; we only read it as text.
+`rag/service.py` owns these; they run before anything is stored or parsed.
+
+| Check | Rule |
+| --- | --- |
+| Extension | `UPLOAD_EXTENSIONS`: `pdf, docx, txt, md, csv, xlsx`. `.sql` is refused for new uploads because it was only ever read as text. |
+| Signature | `sniff_error`: PDF must contain `%PDF` in the first 1 KB; DOCX/XLSX must start with the zip header `PK\x03\x04`; text types are refused if they contain a NUL byte or start with a known binary signature (`%PDF`, `PK`, `MZ`, ELF). |
+| Size | `MAX_UPLOAD_SIZE_MB`, read with `max + 1` bytes so an oversized file is detected without buffering it whole. |
+| Zip expansion | `assert_safe_zip_container` (called by the DOCX and XLSX parsers): rejects archives above 200 MB uncompressed or with a compression ratio above 100:1, before the library inflates them. |
+| Parse time | `asyncio.wait_for(..., PARSE_TIMEOUT_SECONDS=120)` around every parser; a timeout fails the document with a readable error instead of pinning a worker. |
+| HTTP errors | A rejected upload answers `422` with the reason, never a `500`. |
+
+Tests: `tests/test_rag_upload_security.py` (sniffing, zip bomb, over-cap
+expansion, broken archive, refused `.sql`, renamed file).
+
+## Remaining gaps
 
 ### P1 - defense in depth
-5. **No malware scanning** of stored files (ClamAV sidecar + quarantine status).
-6. **No rate limit or per-tenant storage quota** documented on the upload route.
+1. **No malware scanning** of stored files (ClamAV sidecar + quarantine status).
+2. **No rate limit or per-tenant storage quota** documented on the upload route.
 
 ### P2 - prompt injection
-7. Retrieved chunks are untrusted text inserted into LLM prompts. The review
+3. Retrieved chunks are untrusted text inserted into LLM prompts. The review
    engine wraps untrusted text in explicit delimiters; the RAG answer path
    should do the same (data, never instructions) with tests.
 
 ## Plan
-
-### Phase 0 - harden the upload path (no new services)
-- Sniff the first bytes against the claimed extension
-  (`pdf: %PDF`, `docx/xlsx: PK\x03\x04`, text types: valid UTF-8) and reject a
-  mismatch with a 422.
-- Before parsing a zip container, sum `ZipInfo.file_size` and reject above a cap
-  (e.g. 200 MB) or when the compression ratio is absurd (> 100:1).
-- Run each parser with an `asyncio.wait_for` timeout; a timeout marks the
-  document `failed` with a clear error instead of hanging.
-- Remove `sql` from the allowlist unless a real data-import need exists.
-- Tests: renamed PDF, zip bomb, timeout, allowed types.
 
 ### Phase 1 - malware scanning
 - Add a `ClamAV` sidecar (docker-compose) and a `scan_status`
