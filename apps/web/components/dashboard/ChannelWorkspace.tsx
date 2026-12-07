@@ -1,12 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 
 import ChannelHeader, { type ChannelTab } from "./ChannelHeader";
-import ChatList from "./ChatList";
-import ChatView from "./ChatView";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import AnalyticsTab from "./tabs/AnalyticsTab";
 import ProfileTab from "./tabs/ProfileTab";
@@ -14,16 +12,9 @@ import AdsTab from "./tabs/AdsTab";
 import LeadsBoard from "@/components/leads/LeadsBoard";
 import CallsTab from "./tabs/CallsTab";
 import LogsTab from "./tabs/LogsTab";
+import InboxView from "@/app/dashboard/inbox/InboxView";
 import { channels as channelCatalog } from "@/lib/channel-data";
 import { apiFetch } from "@/lib/api-rag";
-import {
-  fetchInboxThreads,
-  fetchThreadMessages,
-  sendInboxMessage,
-  setInboxThreadMode,
-  type InboxMessage,
-  type InboxThread,
-} from "@/lib/api-inbox";
 
 function fill(s: string, vars: Record<string, string | number>): string {
   return Object.entries(vars).reduce(
@@ -46,60 +37,6 @@ type ApiChannel = {
   status: string;
 };
 
-function initialOf(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  return (
-    parts
-      .slice(0, 2)
-      .map((part) => part[0])
-      .join("")
-      .toUpperCase() || "?"
-  );
-}
-
-/** Compact age: "now", "5m", "3h", "12 Mar". */
-function shortWhen(iso: string): string {
-  const then = new Date(iso).getTime();
-  if (!Number.isFinite(then)) return "";
-  const minutes = Math.max(0, Math.floor((Date.now() - then) / 60_000));
-  if (minutes < 1) return "now";
-  if (minutes < 60) return `${minutes}m`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h`;
-  const days = Math.floor(hours / 24);
-  if (days < 7) return `${days}d`;
-  return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
-}
-
-function threadName(thread: InboxThread): string {
-  return thread.display_name || thread.contact_phone || "Customer";
-}
-
-function toConversation(thread: InboxThread) {
-  const name = threadName(thread);
-  return {
-    id: thread.key,
-    name,
-    avatar: initialOf(name),
-    lastMsg: thread.last_message,
-    time: shortWhen(thread.last_message_at),
-    unread: (thread.unread ?? 0) > 0,
-    agentMode: thread.mode !== "human",
-  };
-}
-
-function toMessage(message: InboxMessage) {
-  return {
-    id: message.id,
-    role: message.direction === "inbound" ? ("user" as const) : ("agent" as const),
-    content: message.content || `[${message.content_type}]`,
-    time: new Date(message.created_at).toLocaleTimeString(undefined, {
-      hour: "2-digit",
-      minute: "2-digit",
-    }),
-  };
-}
-
 interface ChannelWorkspaceProps {
   slug: string;
 }
@@ -108,12 +45,7 @@ export default function ChannelWorkspace({ slug }: ChannelWorkspaceProps) {
   const { t } = useI18n();
   const ws = t.channelHub.workspace;
   const router = useRouter();
-  const queryClient = useQueryClient();
-  const [selectedConvId, setSelectedConvId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<ChannelTab>("inbox");
-  const [sendError, setSendError] = useState<string | null>(null);
-  const [sending, setSending] = useState(false);
-  const [modeBusy, setModeBusy] = useState(false);
 
   const channel = channelCatalog.find((c) => c.slug === slug);
   const platform = PLATFORM_BY_SLUG[slug] ?? slug;
@@ -129,76 +61,7 @@ export default function ChannelWorkspace({ slug }: ChannelWorkspaceProps) {
     },
     staleTime: 60_000,
   });
-  const connectedChannels = channelsQuery.data ?? [];
-  const connected = connectedChannels.length > 0;
-  const channelIds = useMemo(
-    () => new Set(connectedChannels.map((row) => row.id)),
-    [connectedChannels],
-  );
-
-  const inboxEnabled = connected && activeTab === "inbox";
-  const threadsQuery = useQuery({
-    queryKey: ["inbox", "threads", slug],
-    queryFn: () => fetchInboxThreads("", false, { limit: 200 }),
-    enabled: inboxEnabled,
-    refetchInterval: 30_000,
-  });
-  const threads = useMemo(
-    () => (threadsQuery.data?.threads ?? []).filter((thread) => channelIds.has(thread.channel_id)),
-    [threadsQuery.data, channelIds],
-  );
-  const conversations = useMemo(() => threads.map(toConversation), [threads]);
-  const selectedThread = threads.find((thread) => thread.key === selectedConvId) ?? null;
-  const selectedConversation =
-    conversations.find((conv) => conv.id === selectedConvId) ?? null;
-
-  const messagesQuery = useQuery({
-    queryKey: ["inbox", "messages", selectedThread?.channel_id, selectedThread?.contact_phone],
-    queryFn: () =>
-      fetchThreadMessages(selectedThread!.channel_id, selectedThread!.contact_phone),
-    enabled: inboxEnabled && !!selectedThread,
-    refetchInterval: 15_000,
-  });
-  const messages = useMemo(
-    () => (messagesQuery.data?.messages ?? []).map(toMessage),
-    [messagesQuery.data],
-  );
-
-  const handleToggleAgent = async () => {
-    if (!selectedThread || modeBusy) return;
-    setModeBusy(true);
-    try {
-      const next = selectedThread.mode === "human" ? "ai" : "human";
-      await setInboxThreadMode(selectedThread.channel_id, selectedThread.contact_phone, next);
-      await queryClient.invalidateQueries({ queryKey: ["inbox", "threads", slug] });
-    } finally {
-      setModeBusy(false);
-    }
-  };
-
-  const handleSend = async (text: string) => {
-    if (!selectedThread?.contact_phone || sending) return;
-    setSending(true);
-    setSendError(null);
-    try {
-      await sendInboxMessage({
-        channelId: selectedThread.channel_id,
-        contactPhone: selectedThread.contact_phone,
-        contactName: selectedThread.display_name,
-        content: text,
-      });
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: ["inbox", "messages", selectedThread.channel_id, selectedThread.contact_phone],
-        }),
-        queryClient.invalidateQueries({ queryKey: ["inbox", "threads", slug] }),
-      ]);
-    } catch (e) {
-      setSendError(e instanceof Error ? e.message : "Could not send the message.");
-    } finally {
-      setSending(false);
-    }
-  };
+  const connected = (channelsQuery.data ?? []).length > 0;
 
   if (!channel) {
     return (
@@ -265,7 +128,9 @@ export default function ChannelWorkspace({ slug }: ChannelWorkspaceProps) {
     );
   }
 
-  // Connected: real inbox, the rest of the tabs unchanged.
+  // Connected: the inbox tab is the ONE inbox (same component as
+  // /dashboard/channels/inbox), pre-filtered to this platform. The other tabs
+  // are unchanged.
   return (
     <div className="flex h-full flex-col bg-[#f3f0ff]">
       <ChannelHeader
@@ -276,41 +141,7 @@ export default function ChannelWorkspace({ slug }: ChannelWorkspaceProps) {
       />
 
       <div className="flex-1 overflow-hidden">
-        {activeTab === "inbox" && (
-          <div className="flex h-full">
-            <div className={`${selectedConversation ? "hidden md:flex" : "flex"} w-full flex-col md:w-80 md:min-w-[320px]`}>
-              <ChatList
-                conversations={conversations}
-                selectedId={selectedConvId}
-                onSelect={setSelectedConvId}
-              />
-            </div>
-
-            {selectedConversation ? (
-              <div className="flex flex-1 flex-col">
-                <ChatView
-                  conversation={selectedConversation}
-                  messages={messages}
-                  onToggleAgent={() => void handleToggleAgent()}
-                  onSend={handleSend}
-                  sending={sending}
-                  sendError={sendError}
-                  canSend={!!selectedThread?.contact_phone}
-                />
-              </div>
-            ) : (
-              <div className="hidden flex-1 flex-col items-center justify-center bg-white/40 md:flex">
-                <div className="flex h-16 w-16 items-center justify-center rounded-[8px] bg-deep-violet/[0.06]">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="h-8 w-8 text-deep-violet/30">
-                    <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" />
-                  </svg>
-                </div>
-                <p className="mt-4 text-[13px] font-semibold text-ink/40">{ws.emptyTitle}</p>
-                <p className="mt-1 text-[11px] text-ink/30">{ws.emptyBody}</p>
-              </div>
-            )}
-          </div>
-        )}
+        {activeTab === "inbox" && <InboxView initialPlatform={platform} />}
 
         {activeTab === "analytics" && (
           <div className="h-full overflow-y-auto">
@@ -332,10 +163,7 @@ export default function ChannelWorkspace({ slug }: ChannelWorkspaceProps) {
 
         {activeTab === "leads" && (
           <div className="h-full overflow-y-auto">
-            {/* Real, API-backed board. This slot previously rendered a
-                hardcoded mock with invented scores (92/85/78) and
-                hot/warm/cold statuses, which implied a ranking system that
-                never existed. */}
+            {/* Real, API-backed board. */}
             <LeadsBoard />
           </div>
         )}

@@ -8,25 +8,6 @@ export interface Channel {
   scopes: string[];
 }
 
-export interface Conversation {
-  id: string;
-  name: string;
-  avatar: string;
-  lastMsg: string;
-  time: string;
-  unread: boolean;
-  agentMode: boolean;
-}
-
-export interface Message {
-  /** Mock rows use a number; real inbox rows use their UUID. */
-  id: number | string;
-  role: "user" | "agent";
-  content: string;
-  time: string;
-}
-
-
 export const channels: Channel[] = [
   {
     slug: "instagram",
