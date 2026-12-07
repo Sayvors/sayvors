@@ -3501,11 +3501,16 @@ async def admin_subscription_terms(
 )
 async def admin_subscription_detail(
     tenant_id: str,
+    snapshot_limit: int = Query(120, ge=1, le=2000),
     _admin: dict = Depends(require_admin),
     _rate_limit: None = Depends(admin_rate_limit),
     db: AsyncSession = Depends(get_db),
 ):
-    """Everything the subscription page needs in one read-only call."""
+    """Everything the subscription page needs in one read-only call.
+
+    ``snapshot_limit`` bounds the month-by-month credit log (one row per
+    month of every term); the page asks for more when the admin expands it.
+    """
     from ..billing.entitlements import get_entitlements
     from ..billing.models import TenantSubscriptionSnapshot, TenantSubscriptionTerm
     from ..users.models import User
@@ -3540,7 +3545,7 @@ async def admin_subscription_detail(
             _select(TenantSubscriptionSnapshot)
             .where(TenantSubscriptionSnapshot.tenant_id == tenant_id)
             .order_by(TenantSubscriptionSnapshot.month_start.desc())
-            .limit(120)
+            .limit(snapshot_limit)
         )
     ).scalars().all()
 

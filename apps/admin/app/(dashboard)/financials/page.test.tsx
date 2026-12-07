@@ -85,7 +85,10 @@ describe("FinancialsPage WhatsApp spend", () => {
 
     render(<FinancialsPage />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Use received" }));
+    // The gap is visible before acting: received is not confirmed yet.
+    // fmtDollars drops trailing zeros, so match the amount loosely.
+    expect(await screen.findByText(/^\+\$100(\.00)? unconfirmed$/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Use received" }));
 
     await waitFor(() =>
       expect(mockPatch).toHaveBeenCalledWith("tenant-1", expect.any(String), {

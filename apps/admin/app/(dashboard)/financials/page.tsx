@@ -100,12 +100,25 @@ export default function FinancialsPage() {
     }
   };
 
-  const card = (label: string, value: string, ok = true) => (
+  const card = (label: string, value: string, ok = true, note?: string) => (
     <div className="panel p-4">
       <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-ink/45">{label}</p>
       <p className={`mt-1 text-[22px] font-black tabular-nums ${ok ? "text-ink" : "text-red-700"}`}>{value}</p>
+      {note ? <p className="mt-1 text-[10.5px] text-ink/40">{note}</p> : null}
     </div>
   );
+
+  /** Received minus confirmed: what still needs a human decision. */
+  const reconcile = (received: number, collected: number) => {
+    const diff = received - collected;
+    if (received <= 0 && collected <= 0) return null;
+    if (diff > 0)
+      return { label: `+${fmtDollars(diff)} unconfirmed`, cls: "bg-amber-50 text-amber-700 ring-1 ring-amber-200" };
+    if (diff < 0)
+      return { label: `${fmtDollars(diff)} over`, cls: "bg-red-50 text-red-700 ring-1 ring-red-200" };
+    return { label: "settled", cls: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200" };
+  };
+  const totalsGap = totals ? totals.payments_cents - totals.collected_cents : 0;
 
   return (
     <div className="space-y-5">
@@ -134,10 +147,18 @@ export default function FinancialsPage() {
         <p role="alert" className="rounded-[2px] border border-red-200 bg-red-50 px-3 py-2 text-[12px] font-medium text-red-700">{error}</p>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
         {card("Expected revenue", totals ? fmtDollars(totals.expected_revenue_cents) : "—")}
-        {card("Received (auto)", totals ? fmtDollars(totals.payments_cents) : "—")}
-        {card("Collected (confirmed)", totals ? fmtDollars(totals.collected_cents) : "—")}
+        {card("Received (auto)", totals ? fmtDollars(totals.payments_cents) : "—", true,
+          "From purchased terms")}
+        {card("Collected (confirmed)", totals ? fmtDollars(totals.collected_cents) : "—", true,
+          "Marked by an admin")}
+        {card(
+          "Unconfirmed",
+          totals ? fmtDollars(totalsGap) : "—",
+          totalsGap >= 0,
+          totalsGap === 0 ? "Received = collected" : "Received − collected",
+        )}
         {card("Infra + provider cost", totals ? fmtMicro(totals.infra_cost_micro) : "—")}
         {card("Margin (billed − cost)", totals ? fmtMicro(totals.margin_micro) : "—",
           (totals?.margin_micro ?? 0) >= 0)}
@@ -188,7 +209,17 @@ export default function FinancialsPage() {
                   </td>
                   <td className="px-3 py-2 text-ink/60 tabular-nums">{fmtDollars(row.credits_used_cents)}</td>
                   <td className="px-3 py-2 text-ink/60 tabular-nums">{fmtMicro(row.actual_cost_micro)}</td>
-                  <td className="px-3 py-2 font-semibold tabular-nums text-ink">{fmtDollars(row.collected_cents)}</td>
+                  <td className="px-3 py-2 tabular-nums text-ink">
+                    <span className="font-semibold">{fmtDollars(row.collected_cents)}</span>
+                    {(() => {
+                      const r = reconcile(row.payments_cents, row.collected_cents);
+                      return r ? (
+                        <span className={`ms-1.5 rounded-full px-1.5 py-0.5 text-[9.5px] font-bold ${r.cls}`}>
+                          {r.label}
+                        </span>
+                      ) : null;
+                    })()}
+                  </td>
                   <td className="px-3 py-2">
                     <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${STATUS_CHIP[row.status]}`}>
                       {row.status}

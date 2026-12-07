@@ -87,6 +87,9 @@ export default function TenantSubscriptionPage({ params }: { params: Promise<{ i
 
   // Allowance editing (changes next month's credit).
   const [allowanceDraft, setAllowanceDraft] = useState("");
+  // The credit log is one row per month of every term; the page asks for more
+  // only when the admin expands it past the first page.
+  const [snapshotLimit, setSnapshotLimit] = useState(120);
   // Default on: an admin who edits the allowance expects to see it in the
   // wallet and the log now, not silently next month.
   const [applyNow, setApplyNow] = useState(true);
@@ -99,7 +102,7 @@ export default function TenantSubscriptionPage({ params }: { params: Promise<{ i
     setError(null);
     try {
       const [d, p, c] = await Promise.all([
-        fetchSubscriptionDetail(id),
+        fetchSubscriptionDetail(id, snapshotLimit),
         fetchPlans(),
         fetchSubscriptionConfig(),
       ]);
@@ -118,7 +121,7 @@ export default function TenantSubscriptionPage({ params }: { params: Promise<{ i
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, snapshotLimit]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -373,10 +376,21 @@ export default function TenantSubscriptionPage({ params }: { params: Promise<{ i
             </span>
           </span>
           <span className="shrink-0 text-[11px] font-semibold text-ink/40">
-            {detail.snapshots.length} months
+            {detail.snapshots.length >= snapshotLimit ? `${snapshotLimit}+ months` : `${detail.snapshots.length} months`}
           </span>
         </summary>
         <div className="border-t border-[var(--ui-line)]" />
+        {detail.snapshots.length >= snapshotLimit && snapshotLimit < 2000 && (
+          <div className="border-b border-[var(--ui-line)] px-5 py-2 text-right">
+            <button
+              type="button"
+              onClick={() => setSnapshotLimit(2000)}
+              className={`text-[11px] font-bold text-deep-violet hover:underline ${FOCUS_RING}`}
+            >
+              Load the full history
+            </button>
+          </div>
+        )}
         {detail.snapshots.length === 0 ? (
           <p className="px-5 py-8 text-center text-[12px] text-ink/45">
             No month records yet — they appear as each month of the term completes.
