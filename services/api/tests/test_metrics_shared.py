@@ -18,7 +18,10 @@ def test_shared_file_is_visible_in_another_worker():
         app_main._observe_request(0.01)
         os._exit(0)
     os.waitpid(pid, 0)
-    assert app_main._metrics_snapshot()["count"] == before + 1
+    # The metrics file is shared by every xdist worker, so another test can
+    # increment it between the two reads. The contract is that the child's
+    # write is visible, not that it is the only write.
+    assert app_main._metrics_snapshot()["count"] >= before + 1
 
 
 def test_histogram_quantile_interpolates_inside_the_bucket():
@@ -38,16 +41,18 @@ def test_observe_request_updates_all_three_counters():
     before = app_main._metrics_snapshot()
     app_main._observe_request(0.03)
     after = app_main._metrics_snapshot()
-    assert after["count"] == before["count"] + 1
+    # Other xdist workers write to the same shared file, so only the lower
+    # bound is ours to assert.
+    assert after["count"] >= before["count"] + 1
     assert after["latency_sum"] >= before["latency_sum"] + 0.03
-    assert sum(after["buckets"]) == sum(before["buckets"]) + 1
+    assert sum(after["buckets"]) >= sum(before["buckets"]) + 1
 
 
 def test_observe_request_tracks_status_classes():
     before = app_main._metrics_snapshot()["statuses"]
     app_main._observe_request(0.01, 503)
     after = app_main._metrics_snapshot()["statuses"]
-    assert after["5xx"] == before["5xx"] + 1
+    assert after["5xx"] >= before["5xx"] + 1
 
 
 def test_metrics_endpoint_exposes_status_classes(client):
