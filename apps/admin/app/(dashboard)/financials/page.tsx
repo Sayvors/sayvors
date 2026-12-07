@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { fetchFinancials, patchFinance, type FinanceResponse, type FinanceRow } from "@/lib/admin-api";
 import WhatsAppSpendPanel from "@/components/financials/WhatsAppSpendPanel";
+import TenantMoneyDrawer from "@/components/money/TenantMoneyDrawer";
 
 /* Admin financials: per-tenant monthly finance rows + rollups. Admin marks
  * paid, sets collected amounts and adds extra-cost adjustments/notes. */
@@ -42,6 +42,7 @@ export default function FinancialsPage() {
   const [edExtra, setEdExtra] = useState("");
   const [edNote, setEdNote] = useState("");
   const [saving, setSaving] = useState(false);
+  const [drawerTenant, setDrawerTenant] = useState<{ id: string; email: string | null } | null>(null);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -190,12 +191,16 @@ export default function FinancialsPage() {
               items.map((row) => (
                 <tr key={`${row.tenant_id}-${row.month}`} className="border-b border-[var(--ui-line)] last:border-0">
                   <td className="px-3 py-2">
-                    <Link
-                      href={`/tenants/${encodeURIComponent(row.tenant_id)}#billing`}
-                      className="font-medium text-ink hover:text-deep-violet hover:underline"
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDrawerTenant({ id: row.tenant_id, email: row.email })
+                      }
+                      title="Open this tenant's money"
+                      className={`font-medium text-ink hover:text-deep-violet hover:underline ${FOCUS_RING}`}
                     >
                       {row.email ?? row.tenant_id}
-                    </Link>
+                    </button>
                     <p className="font-mono text-[10px] text-ink/40">{row.tenant_id}</p>
                   </td>
                   <td className="px-3 py-2 text-ink/70">{row.plan_name ?? "—"}</td>
@@ -309,6 +314,14 @@ export default function FinancialsPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {drawerTenant && (
+        <TenantMoneyDrawer
+          tenantId={drawerTenant.id}
+          email={drawerTenant.email}
+          onClose={() => setDrawerTenant(null)}
+        />
       )}
     </div>
   );
