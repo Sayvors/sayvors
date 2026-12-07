@@ -69,6 +69,9 @@ export default function AdminPricingPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  // Only the provider we actually route through is shown by default; the
+  // other rows stay in the table, just hidden behind this toggle.
+  const [showAllProviders, setShowAllProviders] = useState(false);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -97,8 +100,17 @@ export default function AdminPricingPage() {
       else provider.output = row;
       byKey.set(row.key, provider);
     }
-    return [...byKey.values()];
+    return [...byKey.values()].sort((a, b) => {
+      // OpenRouter first so the visible-by-default row is at the top.
+      if (a.key === "openrouter") return -1;
+      if (b.key === "openrouter") return 1;
+      return a.key.localeCompare(b.key);
+    });
   }, [rows]);
+  const openrouterOnly = llmProviders.filter((provider) => provider.key === "openrouter");
+  // Never hide everything: if OpenRouter has no rows, fall back to the list.
+  const visibleProviders =
+    showAllProviders || openrouterOnly.length === 0 ? llmProviders : openrouterOnly;
 
   const voiceGroups = useMemo(
     () =>
@@ -330,9 +342,29 @@ export default function AdminPricingPage() {
                   {LLM_HELP}
                 </p>
               </div>
-              <p className="text-[10px] font-medium text-ink/35">
-                Input + output · one save per provider
-              </p>
+              <div className="text-right">
+                <p className="text-[10px] font-medium text-ink/35">
+                  Input + output · one save per provider
+                </p>
+                {llmProviders.length > visibleProviders.length && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllProviders(true)}
+                    className={`mt-1 text-[10px] font-bold text-deep-violet hover:underline ${FOCUS_RING}`}
+                  >
+                    Show all providers ({llmProviders.length})
+                  </button>
+                )}
+                {showAllProviders && llmProviders.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllProviders(false)}
+                    className={`mt-1 text-[10px] font-bold text-deep-violet hover:underline ${FOCUS_RING}`}
+                  >
+                    Show OpenRouter only
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="mt-3 overflow-hidden rounded-[2px] border border-[var(--ui-line)]">
@@ -354,7 +386,7 @@ export default function AdminPricingPage() {
                 <span className="sr-only">Save</span>
               </div>
 
-              {llmProviders.map((provider) => {
+              {visibleProviders.map((provider) => {
                 const inputId = `llm_input:${provider.key}`;
                 const outputId = `llm_output:${provider.key}`;
                 const inputValue = Number(
