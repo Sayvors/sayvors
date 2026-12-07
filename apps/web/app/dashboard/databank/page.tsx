@@ -225,7 +225,7 @@ function BusinessProfileCard() {
     <div className="rounded-[8px] border border-card-border bg-card shadow-sm">
       <div className="flex flex-col gap-3 border-b border-card-border px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-[8px] bg-gradient-to-br from-deep-violet to-violet-light text-white shadow-sm">
+          <div className="flex h-9 w-9 items-center justify-center rounded-[8px] bg-deep-violet text-white shadow-sm">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4.5 w-4.5">
               <path d="M4 19.5A2.5 2.5 0 016.5 17H20" />
               <path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z" />
@@ -582,71 +582,79 @@ function DatabankPageContent() {
     <div className="h-full overflow-y-auto bg-background">
       <div className="space-y-6 p-4 sm:p-6">
         {/* Company Header */}
-        <div className="overflow-hidden rounded-[8px] border border-card-border bg-card shadow-sm">
-          <div className="bg-gradient-to-r from-deep-violet via-[#4c2a8a] to-violet-light px-6 py-5">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-4">
-                <div className="flex h-11 w-11 items-center justify-center rounded-[8px] bg-white/15 text-white backdrop-blur ring-1 ring-white/20">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-6 w-6">
-                    <ellipse cx="12" cy="5" rx="9" ry="3" />
-                    <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" />
-                    <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
-                  </svg>
-                </div>
-                <div>
-                  <h1 className="text-[20px] font-bold tracking-tight text-white sm:text-[22px]">{d.title}</h1>
-                  <p className="mt-0.5 text-[12px] font-medium text-white/70 sm:text-[13px]">
-                    {d.subtitle}
-                  </p>
-                </div>
-              </div>
-              <Link
-                href="/dashboard/databank/new"
-                className="inline-flex items-center justify-center gap-1.5 self-start rounded-[8px] bg-white px-4 py-2.5 text-[12px] font-bold text-deep-violet shadow-sm transition hover:bg-white/90 active:scale-[0.98] sm:self-auto"
-              >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" className="h-3.5 w-3.5">
-                  <path d="M12 5v14M5 12h14" strokeLinecap="round" />
-                </svg>
-                {d.new}
-              </Link>
-            </div>
-            <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="rounded-[8px] bg-white/10 px-3 py-3 ring-1 ring-white/10 backdrop-blur">
-                <div className="text-[10px] font-bold uppercase tracking-widest text-white/60">{d.stats.databanks}</div>
-                <div className="mt-1 text-[20px] font-bold text-white">{databanks.length}</div>
-              </div>
-              <div className="rounded-[8px] bg-white/10 px-3 py-3 ring-1 ring-white/10 backdrop-blur">
-                <div className="text-[10px] font-bold uppercase tracking-widest text-white/60">{d.stats.documents}</div>
-                <div className="mt-1 text-[20px] font-bold text-white">{totalDocs}</div>
-              </div>
-              <div className="rounded-[8px] bg-white/10 px-3 py-3 ring-1 ring-white/10 backdrop-blur">
-                <div className="text-[10px] font-bold uppercase tracking-widest text-white/60">{d.stats.storage}</div>
-                <div className="mt-1 text-[20px] font-bold text-white">{formatBytes(totalSize)}</div>
-              </div>
-              <div className="rounded-[8px] bg-white/10 px-3 py-3 ring-1 ring-white/10 backdrop-blur">
-                <div className="text-[10px] font-bold uppercase tracking-widest text-white/60">{d.stats.aiReady}</div>
-                <div className="mt-1 flex items-baseline gap-1.5 text-[20px] font-bold text-white">
-                  {readyDocs}
-                  <span className="text-[11px] font-medium text-white/60">{fill(d.stats.inView, { count: docs.length })}</span>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 px-6 py-3 text-[11px] font-medium text-foreground/50">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-emerald" /> {d.live.indexing}
-            </span>
-            <span className="text-foreground/20">•</span>
-            <span>{d.live.private}</span>
-            <span className="ml-auto hidden items-center gap-1 text-foreground/40 sm:inline-flex">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-3.5 w-3.5">
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                <path d="M9 12l2 2 4-4" />
+        <div className="overflow-hidden rounded-[12px] border border-ink/[0.07] bg-white shadow-[0_18px_40px_-32px_rgba(61,29,110,0.45)] dark:border-fog/[0.07] dark:bg-[#1d1636] dark:shadow-none">
+        <div className="flex flex-col gap-4 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-5">
+          <div className="flex min-w-0 items-center gap-3.5">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] bg-deep-violet text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] dark:bg-violet-soft dark:text-ink">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-5.5 w-5.5" aria-hidden>
+                <ellipse cx="12" cy="5" rx="9" ry="3" />
+                <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" />
+                <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
               </svg>
-              {d.live.enterprise}
-            </span>
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-[20px] font-bold leading-none tracking-tight text-ink dark:text-fog sm:text-[22px]">
+                {d.title}
+              </h1>
+              <p className="mt-1 text-[12px] text-ink/50 dark:text-fog/50 sm:text-[13px]">
+                {d.subtitle}
+              </p>
+            </div>
           </div>
+          <Link
+            href="/dashboard/databank/new"
+            className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 self-start rounded-[8px] bg-deep-violet px-4 text-[12px] font-bold text-white shadow-sm transition hover:bg-deep-violet/90 active:translate-y-px sm:self-auto dark:bg-violet-soft dark:text-ink dark:hover:bg-violet-soft/90"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" className="h-3.5 w-3.5" aria-hidden>
+              <path d="M12 5v14M5 12h14" strokeLinecap="round" />
+            </svg>
+            {d.new}
+          </Link>
         </div>
+
+        {/* The four totals as one hairline ledger, matching the dashboard. */}
+        <div className="grid grid-cols-2 gap-px border-t border-ink/[0.06] bg-ink/[0.06] dark:border-fog/[0.06] dark:bg-fog/[0.06] sm:grid-cols-4">
+          {[
+            { label: d.stats.databanks, value: String(databanks.length) },
+            { label: d.stats.documents, value: String(totalDocs) },
+            { label: d.stats.storage, value: formatBytes(totalSize) },
+            {
+              label: d.stats.aiReady,
+              value: `${readyDocs}`,
+              note: fill(d.stats.inView, { count: docs.length }),
+            },
+          ].map((stat) => (
+            <div key={stat.label} className="bg-white px-4 py-3 dark:bg-[#1d1636]">
+              <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-ink/40 dark:text-fog/40">
+                {stat.label}
+              </p>
+              <p className="mt-1.5 font-mono text-[24px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-ink dark:text-fog">
+                {stat.value}
+                {stat.note ? (
+                  <span className="ms-1.5 font-sans text-[10.5px] font-medium tracking-normal text-ink/35 dark:text-fog/35">
+                    {stat.note}
+                  </span>
+                ) : null}
+              </p>
+            </div>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 border-t border-ink/[0.06] px-4 py-2.5 text-[11px] font-medium text-ink/45 dark:border-fog/[0.06] dark:text-fog/45 sm:px-6">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> {d.live.indexing}
+          </span>
+          <span className="text-ink/20">•</span>
+          <span>{d.live.private}</span>
+          <span className="ml-auto hidden items-center gap-1 text-ink/35 sm:inline-flex">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-3.5 w-3.5" aria-hidden>
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              <path d="M9 12l2 2 4-4" />
+            </svg>
+            {d.live.enterprise}
+          </span>
+        </div>
+      </div>
 
         <IntakeProgressCard />
 
@@ -747,7 +755,7 @@ function DatabankPageContent() {
 
         {!loading && databanks.length === 0 && (
           <div className="flex flex-col items-center justify-center rounded-[8px] border-2 border-dashed border-deep-violet/15 bg-card px-6 py-16 text-center shadow-sm">
-            <div className="flex h-16 w-16 items-center justify-center rounded-[8px] bg-gradient-to-br from-deep-violet to-violet-light text-white shadow-lg shadow-deep-violet/20">
+            <div className="flex h-16 w-16 items-center justify-center rounded-[8px] bg-deep-violet text-white shadow-lg shadow-deep-violet/20">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-8 w-8">
                 <ellipse cx="12" cy="5" rx="9" ry="3" />
                 <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" />
