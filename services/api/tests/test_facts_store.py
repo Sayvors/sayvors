@@ -122,6 +122,17 @@ def test_compress_groups_consecutive_days():
     )
 
 
+def test_all_day_hours_say_open_24_hours():
+    schedule = normalise_schedule({"regular": {
+        "Monday": {"open": "00:00", "close": "00:00", "all_day": True},
+        "Tuesday": {"open": "00:00", "close": "24:00"},
+        "Wednesday": {"closed": True},
+    }})
+    assert schedule["mon"] == "open 24 hours"
+    assert schedule["tue"] == "open 24 hours"
+    assert schedule["wed"] == "closed"
+
+
 def test_three_locations_two_schedules_are_listed_per_branch():
     locations = [
         {"name": "Al-Malaz", "address": "Riyadh", "schedule": "Mon–Thu 09:00–17:00"},
@@ -170,6 +181,153 @@ async def test_legacy_whatsapp_hours_become_a_location(db):
     # Rendering is what the assistant sees: it must contain the real hours.
     text = render_locations(facts["locations"])
     assert "09:00–17:00" in text
+
+
+@pytest.mark.asyncio
+async def test_google_live_hours_fill_missing_profile_hours(db):
+    """The Hours tab shows Google's current values; the assistant must too.
+
+    A branch with no saved hours is not "hours not set" when Google has a
+    cached snapshot: the reply must contain the same hours the merchant sees.
+    """
+    import time
+
+    from app.modules.channels.models import Channel
+    from app.modules.locations import google_status
+    from app.modules.locations.models import LocationProfile
+
+    google_status.reset_process_state()
+    try:
+        await _seed(db)
+        profile = await db.get(LocationProfile, "facts-loc-a")
+        profile.hours = {}
+        await db.commit()
+        channel = await db.get(Channel, "facts-conn-loc-a")
+        await google_status._cache_set(
+            google_status._cache_key(channel, "loc-a"),
+            {
+                "ok": True,
+                "sections": {},
+                "current": {"hours.regular": LATE},
+                "fetched_at": time.time(),
+                "ttl": 300,
+            },
+        )
+
+        facts = await build_facts(db, TENANT)
+
+        al_malaz = next(
+            loc for loc in facts["locations"] if loc["listing_id"] == "loc-a"
+        )
+        assert al_malaz["schedule"] == "Mon–Sun 10:00–22:00"
+        assert "10:00–22:00" in render_locations(facts["locations"])
+    finally:
+        google_status.reset_process_state()
+
+
+@pytest.mark.asyncio
+async def test_missing_profile_hours_without_google_cache_stay_unset(db):
+    """No saved hours and no cached snapshot: the honest answer is unchanged."""
+    from app.modules.locations import google_status
+    from app.modules.locations.models import LocationProfile
+
+    google_status.reset_process_state()
+    try:
+        await _seed(db)
+        profile = await db.get(LocationProfile, "facts-loc-a")
+        profile.hours = {}
+        await db.commit()
+
+        facts = await build_facts(db, TENANT)
+
+        al_malaz = next(
+            loc for loc in facts["locations"] if loc["listing_id"] == "loc-a"
+        )
+        assert al_malaz["schedule"] == ""
+        assert "- Al-Malaz (Riyadh): hours not set" in render_locations(
+            facts["locations"]
+        )
+    finally:
+        google_status.reset_process_state()
+
+
+@pytest.mark.asyncio
+async def test_location_facts_carry_contact_links_and_merchant_overrides(db):
+    """Every branch field is present, with one documented precedence."""
+    from app.modules.channels.models import Channel
+    from app.modules.locations.models import (
+        LocationBusinessOverride,
+        LocationProfile,
+    )
+
+    await _seed(db)
+    profile = await db.get(LocationProfile, "facts-loc-a")
+    profile.description = "Profile description"
+    profile.categories = {
+        "primary": "Software company",
+        "additional": ["Web design"],
+    }
+    profile.attributes = {"wheelchair_accessible": True}
+    channel = await db.get(Channel, "facts-conn-loc-a")
+    meta = json.loads(channel.metadata_json)
+    meta.update({
+        "phone": "+966 11 000 0000",
+        "website": "https://branch.sayvors.com",
+        "maps_url": "https://maps.google.com/?q=24.7,46.6",
+        "description": "Google description",
+        "hours": {
+            "regular": WEEKDAY,
+            "special": [
+                {"date": "2026-12-10", "hours": "closed", "reason": "Holiday"}
+            ],
+            "more": [{"type": "Breakfast", "open": "08:00", "close": "10:00"}],
+        },
+    })
+    channel.metadata_json = json.dumps(meta)
+    db.add(LocationBusinessOverride(
+        id="facts-override-a", user_id=TENANT, listing_id="loc-a",
+        name="Al Malqa HQ", services=[{"label": "Consulting"}],
+        hours={"regular": LATE},
+        special_hours=[
+            {"date": "2026-12-11", "hours": "10:00 - 14:00", "reason": "Event"}
+        ],
+    ))
+    await db.commit()
+
+    facts = await build_facts(db, TENANT)
+    loc = next(l for l in facts["locations"] if l["listing_id"] == "loc-a")
+
+    assert loc["name"] == "Al Malqa HQ"  # merchant override wins
+    assert loc["phone"] == "+966 11 000 0000"
+    assert loc["website"] == "https://branch.sayvors.com"
+    assert loc["maps_url"] == "https://maps.google.com/?q=24.7,46.6"
+    assert loc["description"] == "Profile description"  # profile before Google
+    assert loc["schedule"] == "Mon–Sun 10:00–22:00"  # override hours
+    assert loc["special_hours"] == [
+        {"date": "2026-12-11", "hours": "10:00 - 14:00", "reason": "Event"}
+    ]
+    assert loc["services"] == [{"label": "Consulting"}]
+    assert loc["attributes"] == {"wheelchair_accessible": True}
+
+    locations_text = await run_facts_tool(db, TENANT, "locations")
+    assert "Al Malqa HQ" in locations_text
+    assert "phone: +966 11 000 0000" in locations_text
+    assert "map: https://maps.google.com/?q=24.7,46.6" in locations_text
+    assert "about: Profile description" in locations_text
+
+    hours_text = await run_facts_tool(db, TENANT, "hours")
+    assert "special: 2026-12-11 10:00 - 14:00 (Event)" in hours_text
+    assert "more: Breakfast 08:00–10:00" in hours_text
+
+
+@pytest.mark.asyncio
+async def test_contact_facts_include_the_whatsapp_number(db):
+    await _seed(db)
+
+    facts = await build_facts(db, TENANT)
+
+    assert facts["contact"]["whatsapp"] == "+1555"
+    assert "WhatsApp: +1555" in await run_facts_tool(db, TENANT, "contact")
 
 
 @pytest.mark.asyncio
@@ -252,6 +410,7 @@ def test_render_topic_aliases_are_accepted():
         ("What services do you offer?", ["services"]),
         ("Who is your CEO?", ["team"]),
         ("Can I get your email?", ["contact"]),
+        ("Can I get the map link?", ["locations", "website"]),
         ("What are your hours and where are you?", ["hours", "locations"]),
         ("I want to build an e-commerce store", []),
     ],

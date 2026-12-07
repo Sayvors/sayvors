@@ -46,6 +46,13 @@ SURFACE_SOURCES: dict[str, tuple[str, ...]] = {
 # branch list or the hours even when the review text never mentions them.
 REVIEW_FACT_TOPICS = ("locations", "hours", "contact", "website", "services")
 
+# The WhatsApp assistant preloads these on every turn. Keyword detection alone
+# misses too much ("Malqa", "map", a bare phone number), and a customer who
+# hears "I don't have that" about the company's own hours or number reads it as
+# a business that does not know itself. Special/more hours and the map link
+# ride along with their topics.
+CORE_FACT_TOPICS = ("locations", "hours", "contact", "services")
+
 
 @dataclass
 class ReplyContext:
@@ -102,6 +109,11 @@ async def build_reply_context(
             facts = await get_facts(db, tenant_id)
             parts = [render_core(facts)]
             topics = list(facts_topics) if facts_topics else detect_topics(query)
+            if facts_tool_framing:
+                # The operational core is never optional on a conversational
+                # surface: a branch named without a keyword, or a question
+                # phrased as "the Malqa one", must still get the real facts.
+                topics = list(dict.fromkeys([*topics, *CORE_FACT_TOPICS]))
             if facts_tool_framing and topics:
                 slices = []
                 for topic in topics:

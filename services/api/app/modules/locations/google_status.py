@@ -256,6 +256,25 @@ async def snapshot(channel, listing_id: str, *, force: bool = False) -> dict:
                 await _release_remote_lock(redis, key)
 
 
+async def cached_current(channel, listing_id: str) -> dict:
+    """The live values from the cached snapshot, without refreshing.
+
+    The Locations page shows Google's ``current`` values next to each field,
+    so a merchant who never saved hours locally still sees them. The reply
+    path needs the same answer, but it must never spend Google quota for it:
+    this reads the cache only and returns ``{}`` when nothing fresh is
+    cached. Freshness matches ``snapshot``'s cache semantics, so hours from
+    an expired process-local entry are not presented as current.
+    """
+    cached = await _cache_get(_cache_key(channel, listing_id))
+    if not cached or not cached.get("ok", True):
+        return {}
+    if not _is_fresh(cached, time.time()):
+        return {}
+    current = cached.get("current")
+    return dict(current) if isinstance(current, dict) else {}
+
+
 # ── View shaping ─────────────────────────────────────────────────────────
 
 
