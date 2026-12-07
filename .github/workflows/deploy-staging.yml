@@ -65,10 +65,15 @@ jobs:
       # Working-tree scan only (--no-git): catches newly committed secrets
       # without failing on historical audit-doc mentions of old findings.
       - name: Gitleaks secret scan
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          set -e
-          tag=$(curl -sSL -o /dev/null -w '%{url_effective}' https://github.com/gitleaks/gitleaks/releases/latest | grep -o '[^/]*$')
-          curl -sSL --fail "https://github.com/gitleaks/gitleaks/releases/download/${tag}/gitleaks_${tag#v}_linux_x64.tar.gz" | tar xz -C /tmp gitleaks
+          set -euo pipefail
+          # Anonymous release downloads are rate-limited (HTTP 429, which made
+          # tar read an empty stream). The job token raises the limit.
+          gh release download --repo gitleaks/gitleaks \
+            --pattern 'gitleaks_*_linux_x64.tar.gz' --dir /tmp --clobber
+          tar xzf /tmp/gitleaks_*_linux_x64.tar.gz -C /tmp gitleaks
           /tmp/gitleaks detect --no-git --source . -v --redact --config .gitleaks.toml
 
   build:
