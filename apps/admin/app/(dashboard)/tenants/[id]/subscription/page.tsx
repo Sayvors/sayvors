@@ -75,6 +75,7 @@ export default function TenantSubscriptionPage({ params }: { params: Promise<{ i
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [replaceTerm, setReplaceTerm] = useState(false);
   const idemRef = useRef("");
 
   // Lifecycle.
@@ -146,6 +147,7 @@ export default function TenantSubscriptionPage({ params }: { params: Promise<{ i
       });
       idemRef.current = "";
       setAmount(""); setReference(""); setNote("");
+      setReplaceTerm(false);
       setMessage("Term saved. The tenant’s access now runs through the new end date.");
       await load();
     } catch (e) {
@@ -235,6 +237,13 @@ export default function TenantSubscriptionPage({ params }: { params: Promise<{ i
   const monthsNum = Math.max(1, Number(months) || 1);
   const amountCents = Math.max(0, Math.round(Number(amount || "0") * 100));
   const perMonthPreview = Math.floor(amountCents / monthsNum);
+  // One running term at a time: a second payment while the first still runs
+  // silently extends it, which is exactly what confused the admin. Lock the
+  // form until the current term is canceled or expired, with an explicit
+  // opt-out for the legitimate "extend" case.
+  const termActive =
+    !!sub && sub.status === "active" && !!sub.period_end && new Date(sub.period_end) > new Date();
+  const formLocked = termActive && !replaceTerm;
 
   return (
     <div className="space-y-5">
@@ -389,11 +398,51 @@ export default function TenantSubscriptionPage({ params }: { params: Promise<{ i
           received and the AI credit for each month. The tenant gets the full plan for every month of the term.
         </p>
 
+        {termActive && (
+          <div className="mt-3 rounded-[2px] border border-amber-200 bg-amber-50 px-3.5 py-3 text-[11.5px] text-amber-900">
+            <p className="font-bold">
+              A term is already active until {fmtDate(sub?.period_end ?? null)}.
+            </p>
+            <p className="mt-1 text-amber-800/80">
+              Cancel or expire it first, then record the next payment. Otherwise a new
+              payment extends the current term.
+            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void changeStatus("canceled")}
+                disabled={lifecycleBusy}
+                className={`rounded-[2px] border border-amber-300 bg-white px-3 py-1.5 text-[11px] font-semibold text-amber-900 disabled:opacity-40 ${FOCUS_RING}`}
+              >
+                Cancel at end
+              </button>
+              <button
+                type="button"
+                onClick={() => void changeStatus("expired")}
+                disabled={lifecycleBusy}
+                className={`rounded-[2px] border border-red-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-red-700 disabled:opacity-40 ${FOCUS_RING}`}
+              >
+                Expire now
+              </button>
+              <label className="ms-auto flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold">
+                <input
+                  type="checkbox"
+                  checked={replaceTerm}
+                  onChange={(e) => setReplaceTerm(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-[#3D1D6E]"
+                />
+                Extend it anyway
+              </label>
+            </div>
+          </div>
+        )}
+
         <div className="mt-4 grid gap-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-[11px] font-semibold text-ink/55">Plan</label>
               <select
+                disabled={formLocked}
                 value={planSlug}
                 onChange={(e) => setPlanSlug(e.target.value)}
                 aria-label="Plan"
@@ -412,6 +461,7 @@ export default function TenantSubscriptionPage({ params }: { params: Promise<{ i
                     key={m}
                     type="button"
                     onClick={() => setMonths(String(m))}
+                    disabled={formLocked}
                     className={`h-10 rounded-full border px-3 text-[11.5px] font-semibold transition ${months === String(m) ? "border-deep-violet bg-deep-violet text-white" : "border-[var(--ui-line)] text-ink/60 hover:border-deep-violet/40"}`}
                   >
                     {m} mo
@@ -421,6 +471,7 @@ export default function TenantSubscriptionPage({ params }: { params: Promise<{ i
                   type="number"
                   min={1}
                   max={36}
+                  disabled={formLocked}
                   value={months}
                   onChange={(e) => setMonths(e.target.value)}
                   aria-label="Months"
@@ -431,6 +482,7 @@ export default function TenantSubscriptionPage({ params }: { params: Promise<{ i
             <div>
               <label className="mb-1 block text-[11px] font-semibold text-ink/55">Amount received (USD)</label>
               <input
+                disabled={formLocked}
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 inputMode="decimal"
@@ -461,7 +513,7 @@ export default function TenantSubscriptionPage({ params }: { params: Promise<{ i
               <button
                 type="button"
                 onClick={() => void assign()}
-                disabled={busy}
+                disabled={busy || formLocked}
                 className={`h-10 rounded-[2px] bg-ink px-4 text-[12px] font-bold text-white transition hover:bg-ink/85 disabled:opacity-40 ${FOCUS_RING}`}
               >
                 {busy ? "Saving…" : "Assign term"}
@@ -471,6 +523,7 @@ export default function TenantSubscriptionPage({ params }: { params: Promise<{ i
 
           <div className="grid gap-3 lg:grid-cols-2">
             <input
+              disabled={formLocked}
               value={reference}
               onChange={(e) => setReference(e.target.value)}
               placeholder="Bank / wire reference"
@@ -478,6 +531,7 @@ export default function TenantSubscriptionPage({ params }: { params: Promise<{ i
               className="h-10 rounded-[2px] border border-[var(--ui-line-strong)] bg-white px-2.5 text-[12px] text-ink outline-none focus:border-deep-violet"
             />
             <input
+              disabled={formLocked}
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder="Note (optional)"
