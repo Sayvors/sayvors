@@ -89,6 +89,20 @@ export async function fetchPublishTargets(): Promise<PublishTargetSet> {
           locationId: c.listing_id ?? null,
         });
       });
+    // X accounts are ordinary channels; one target per connected account.
+    // The asset id is the X user id (platform_user_id == listing_key on
+    // connect), because that is what the publish pipeline resolves by.
+    channels
+      .filter((c) => c.platform === "x" && c.status === "active")
+      .forEach((c) => {
+        const assetId = c.listing_id ?? c.id;
+        social.push({
+          id: `x:${assetId}`,
+          platform: "x",
+          name: c.display_name ?? "X account",
+          handle: c.listing_id ?? null,
+        });
+      });
   }
 
   return { social, google };

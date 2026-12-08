@@ -167,6 +167,12 @@ async def handle_post_publish(job: Job, db: AsyncSession) -> dict | None:
         provider = _provider_for(platform)
         if provider is None:
             raise ValueError(f"no publish provider for platform: {platform}")
+        if platform == "x":
+            # X access tokens live two hours; refresh (and persist) before use
+            # so a scheduled Post never fails on an expired token.
+            from ...channels.x.service import fresh_access_token
+
+            access_token = await fresh_access_token(db, channel)
         result = await provider.publish_post(
             token=access_token or "",
             asset_id=external_asset_id,
@@ -489,9 +495,12 @@ async def _resolve_channel(
 
 def _provider_for(platform: str):
     """Return the provider instance for a platform, or None if unsupported."""
+    from ...channels.x.publish import XAdapter
+
     providers = {
         "whatsapp": WhatsAppAdapter(),
         "facebook": FacebookAdapter(),
         "instagram": InstagramAdapter(),
+        "x": XAdapter(),
     }
     return providers.get(platform)

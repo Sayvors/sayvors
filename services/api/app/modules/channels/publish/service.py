@@ -51,10 +51,13 @@ def is_removable_method(method: str | None) -> bool:
 
 def provider_for(platform: str):
     """Return the provider instance for a platform, or None if unsupported."""
+    from ..x.publish import XAdapter
+
     providers = {
         "whatsapp": WhatsAppAdapter(),
         "facebook": FacebookAdapter(),
         "instagram": InstagramAdapter(),
+        "x": XAdapter(),
     }
     return providers.get(platform)
 
@@ -130,6 +133,10 @@ async def delete_published_from_platform(
     provider = provider_for(platform)
     if provider is None:
         raise ValueError(f"delete not supported for {platform}")
+    if platform == "x" and channel is not None:
+        from ..x.service import fresh_access_token
+
+        access_token = await fresh_access_token(db, channel)
     return await provider.delete_post(access_token or "", post_id)
 
 

@@ -11,8 +11,10 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-vi.mock("@/app/dashboard/inbox/InboxView", () => ({
-  default: () => <div>INBOX-FOR-X</div>,
+vi.mock("./MentionsTab", () => ({
+  default: ({ channelId }: { channelId: string }) => (
+    <div>MENTIONS-FOR-{channelId}</div>
+  ),
 }));
 
 const ACCOUNT = {
@@ -50,19 +52,37 @@ describe("X hub", () => {
     );
   });
 
-  it("shows the account header and the X inbox", () => {
+  it("is management only: no DM or Post surface of its own", () => {
     renderHub([ACCOUNT]);
 
-    expect(screen.getByText(/@sayvors/)).toBeInTheDocument();
-    expect(screen.getByText("INBOX-FOR-X")).toBeInTheDocument();
+    expect(screen.getAllByText(/@sayvors/).length).toBeGreaterThan(0);
+    // DMs and Posts live in the shared inbox / publish screens.
+    expect(screen.getByRole("link", { name: "Inbox (DMs)" })).toHaveAttribute(
+      "href",
+      "/dashboard/channels/inbox",
+    );
+    expect(screen.getByRole("link", { name: "Publish a Post" })).toHaveAttribute(
+      "href",
+      "/dashboard/channels/publish",
+    );
+    expect(screen.queryByRole("button", { name: "DMs" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Posts" })).not.toBeInTheDocument();
   });
 
-  it("profile tab is read-only and points at x.com", () => {
+  it("mentions tab is the real management queue", () => {
     renderHub([ACCOUNT]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Profile" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mentions" }));
 
-    expect(screen.getByText(/Editing your X profile isn't available/)).toBeInTheDocument();
+    expect(screen.getByText("MENTIONS-FOR-c1")).toBeInTheDocument();
+  });
+
+  it("profile is read-only and points at x.com", () => {
+    renderHub([ACCOUNT]);
+
+    expect(
+      screen.getByText(/Editing your X profile isn't available/),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open on X" })).toHaveAttribute(
       "href",

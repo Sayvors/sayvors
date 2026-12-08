@@ -238,7 +238,14 @@ export const PLATFORM_META: Record<PlatformKey, PlatformMeta> = {
   facebook: { label: "Facebook", captionMax: 5000, video: true, enabled: true },
   instagram: { label: "Instagram", captionMax: 2200, video: true, enabled: true },
   google_reviews: { label: "Google Business Profile", captionMax: 1500, video: false, enabled: true },
-  x: { label: "X", captionMax: 280, video: true, enabled: false },
+  x: {
+    label: "X",
+    captionMax: 280,
+    video: true,
+    // Off until the X app is enrolled and connected; the flag is public and
+    // must be set at web build time, like the Meta connect flags.
+    enabled: process.env.NEXT_PUBLIC_X_CONNECT_ENABLED === "true",
+  },
   tiktok: { label: "TikTok", captionMax: 2200, video: true, enabled: false },
   linkedin: { label: "LinkedIn", captionMax: 3000, video: true, enabled: false },
   telegram: { label: "Telegram", captionMax: 4096, video: true, enabled: false },

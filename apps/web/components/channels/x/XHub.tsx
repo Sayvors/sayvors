@@ -2,28 +2,164 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import InboxView from "@/app/dashboard/inbox/InboxView";
+import { apiFetch } from "@/lib/api-rag";
+import { useUpdateChannelConfig } from "@/lib/mutation-hooks";
 import { fetchXStatus, xStatusQueryKey } from "@/lib/x-status";
 import PlatformMark from "../PlatformMark";
+import MentionsTab from "./MentionsTab";
 
-const TABS = ["DMs", "Mentions", "Posts", "Profile"] as const;
+const TABS = ["Overview", "Mentions", "Settings"] as const;
 type Tab = (typeof TABS)[number];
 
-function EmptyState({ title, body }: { title: string; body: string }) {
+const AUTOREPLY_KEY = (channelId: string) => ["channels", "autoreply", channelId];
+
+function Card({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mx-auto mt-10 max-w-md rounded-[8px] border border-ink/[0.06] bg-white p-6 text-center dark:border-fog/[0.06] dark:bg-ink">
-      <p className="text-[14px] font-bold text-ink dark:text-fog">{title}</p>
-      <p className="mt-2 text-[12px] leading-relaxed text-ink/50 dark:text-fog/50">
-        {body}
+    <div className="rounded-[8px] border border-ink/[0.06] bg-white p-4 dark:border-fog/[0.06] dark:bg-ink sm:p-5">
+      {children}
+    </div>
+  );
+}
+
+function ProfileTab({ account }: { account: NonNullable<Awaited<ReturnType<typeof fetchXStatus>>["accounts"][number]> }) {
+  const handle = account.username ? `@${account.username}` : account.platform_user_id;
+  return (
+    <Card>
+      <div className="flex items-center gap-4">
+        <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-deep-violet/[0.08] text-[18px] font-bold text-deep-violet">
+          {(account.display_name || handle).slice(0, 1).toUpperCase()}
+        </div>
+        <div className="min-w-0">
+          <p className="truncate text-[16px] font-bold text-ink dark:text-fog">
+            {account.display_name || handle}
+          </p>
+          <p className="truncate text-[12px] text-ink/45 dark:text-fog/45">{handle}</p>
+          {typeof account.followers === "number" && (
+            <p className="text-[11px] text-ink/40 dark:text-fog/40">
+              {account.followers.toLocaleString()} followers
+            </p>
+          )}
+        </div>
+      </div>
+
+      {account.description && (
+        <p className="mt-4 whitespace-pre-wrap text-[13px] leading-relaxed text-ink/65 dark:text-fog/65">
+          {account.description}
+        </p>
+      )}
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        {account.username && (
+          <a
+            href={`https://x.com/${account.username}`}
+            target="_blank"
+            rel="noreferrer"
+            className="rounded-[8px] border border-ink/10 px-3 py-1.5 text-[11px] font-semibold text-ink/60 transition hover:bg-ink/[0.03] dark:border-fog/10 dark:text-fog/60"
+          >
+            Open on X
+          </a>
+        )}
+      </div>
+
+      <p className="mt-4 border-t border-ink/[0.06] pt-3 text-[11px] leading-relaxed text-ink/35 dark:border-fog/[0.08] dark:text-fog/35">
+        Editing your X profile isn&apos;t available through X&apos;s API. Change it
+        on x.com and this card updates on the next sync.
       </p>
+    </Card>
+  );
+}
+
+function SettingsTab({ channelId }: { channelId: string }) {
+  const queryClient = useQueryClient();
+  const updateConfig = useUpdateChannelConfig();
+  const [notice, setNotice] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+
+  const configQuery = useQuery({
+    queryKey: AUTOREPLY_KEY(channelId),
+    queryFn: () =>
+      apiFetch(`/api/v1/channels/${channelId}/autoreply`) as Promise<{
+        enabled: boolean;
+      }>,
+  });
+  const enabled = configQuery.data?.enabled ?? true;
+
+  const toggle = async (next: boolean) => {
+    setNotice(null);
+    try {
+      await updateConfig.mutateAsync({ channelId, body: { enabled: next } });
+      setNotice({ kind: "ok", text: next ? "AI replies are on." : "AI replies are off." });
+    } catch (e) {
+      setNotice({
+        kind: "err",
+        text: e instanceof Error ? e.message : "Could not save the setting",
+      });
+    }
+  };
+
+  return (
+    <div className="space-y-3">
+      <Card>
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <p className="text-[13px] font-bold text-ink dark:text-fog">
+              Let the AI answer DMs
+            </p>
+            <p className="mt-0.5 text-[11px] leading-relaxed text-ink/45 dark:text-fog/45">
+              When off, incoming X DMs are still stored in the inbox but never
+              answered automatically. Public mentions are never answered
+              automatically.
+            </p>
+          </div>
+          <button
+            role="switch"
+            aria-checked={enabled}
+            aria-label="AI replies"
+            onClick={() => void toggle(!enabled)}
+            disabled={configQuery.isPending || updateConfig.isPending}
+            className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:opacity-40 ${
+              enabled ? "bg-deep-violet" : "bg-ink/15 dark:bg-fog/15"
+            }`}
+          >
+            <span
+              className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${
+                enabled ? "left-[22px]" : "left-0.5"
+              }`}
+            />
+          </button>
+        </div>
+        {notice && (
+          <p
+            role="status"
+            className={`mt-3 text-[11px] font-semibold ${
+              notice.kind === "ok" ? "text-emerald-600" : "text-red-600"
+            }`}
+          >
+            {notice.text}
+          </p>
+        )}
+      </Card>
+
+      <Card>
+        <p className="text-[13px] font-bold text-ink dark:text-fog">Connection</p>
+        <p className="mt-0.5 text-[11px] leading-relaxed text-ink/45 dark:text-fog/45">
+          Sign in again from the connect screen if the account shows expired or
+          you need to switch accounts.
+        </p>
+        <Link
+          href="/dashboard/channels/x/connect"
+          className="mt-3 inline-block rounded-[8px] border border-ink/10 px-3 py-1.5 text-[11px] font-semibold text-ink/60 transition hover:bg-ink/[0.03] dark:border-fog/10 dark:text-fog/60"
+        >
+          Connect or switch account
+        </Link>
+      </Card>
     </div>
   );
 }
 
 export default function XHub() {
-  const [tab, setTab] = useState<Tab>("DMs");
+  const [tab, setTab] = useState<Tab>("Overview");
   const query = useQuery({
     queryKey: xStatusQueryKey,
     queryFn: fetchXStatus,
@@ -45,9 +181,7 @@ export default function XHub() {
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-[8px] border border-ink/[0.06] bg-white dark:border-fog/[0.08] dark:bg-ink">
           <PlatformMark platform="x" size={26} />
         </div>
-        <p className="mt-3 text-[16px] font-bold text-ink dark:text-fog">
-          Connect X
-        </p>
+        <p className="mt-3 text-[16px] font-bold text-ink dark:text-fog">Connect X</p>
         <p className="mt-1 text-[12px] text-ink/50 dark:text-fog/50">
           Link the X account this business uses to read and answer its DMs and
           mentions.
@@ -86,10 +220,10 @@ export default function XHub() {
           </p>
         </div>
         <Link
-          href="/dashboard/channels/x/settings"
+          href="/dashboard/channels/inbox"
           className="rounded-[8px] border border-ink/10 px-3 py-1.5 text-[11px] font-semibold text-ink/60 transition hover:bg-ink/[0.03] dark:border-fog/10 dark:text-fog/60"
         >
-          Settings
+          Open inbox
         </Link>
       </header>
 
@@ -110,77 +244,44 @@ export default function XHub() {
       </nav>
 
       <div className="flex-1 overflow-hidden bg-[#f7f5fb] dark:bg-[#0f0c16]">
-        {tab === "DMs" && <InboxView initialPlatform="x" />}
-
-        {tab === "Mentions" && (
-          <div className="h-full overflow-y-auto px-4">
-            <EmptyState
-              title="No mentions yet"
-              body="Mentions and replies are collected by the X activity worker. Once the next phase lands they will be listed here to answer."
-            />
-          </div>
-        )}
-
-        {tab === "Posts" && (
-          <div className="h-full overflow-y-auto px-4">
-            <EmptyState
-              title="Nothing published"
-              body="Composing and scheduling X Posts is a later phase. For now, publish from x.com and the account profile here stays in sync."
-            />
-          </div>
-        )}
-
-        {tab === "Profile" && (
+        {tab === "Overview" && (
           <div className="h-full overflow-y-auto p-4 sm:p-6">
-            <div className="mx-auto max-w-xl rounded-[8px] border border-ink/[0.06] bg-white p-5 dark:border-fog/[0.06] dark:bg-ink">
-              <div className="flex items-center gap-4">
-                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-deep-violet/[0.08] text-[18px] font-bold text-deep-violet">
-                  {(account.display_name || handle).slice(0, 1).toUpperCase()}
-                </div>
-                <div className="min-w-0">
-                  <p className="truncate text-[16px] font-bold text-ink dark:text-fog">
-                    {account.display_name || handle}
-                  </p>
-                  <p className="truncate text-[12px] text-ink/45 dark:text-fog/45">
-                    {handle}
-                  </p>
-                  {typeof account.followers === "number" && (
-                    <p className="text-[11px] text-ink/40 dark:text-fog/40">
-                      {account.followers.toLocaleString()} followers
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              {account.description && (
-                <p className="mt-4 whitespace-pre-wrap text-[13px] leading-relaxed text-ink/65 dark:text-fog/65">
-                  {account.description}
+            <div className="mx-auto max-w-2xl space-y-3">
+              <ProfileTab account={account} />
+              <Card>
+                <p className="text-[13px] font-bold text-ink dark:text-fog">
+                  Where X lives in Sayvors
                 </p>
-              )}
-
-              <div className="mt-5 flex flex-wrap gap-2">
-                {account.username && (
-                  <a
-                    href={`https://x.com/${account.username}`}
-                    target="_blank"
-                    rel="noreferrer"
+                <p className="mt-1 text-[11px] leading-relaxed text-ink/45 dark:text-fog/45">
+                  This page manages the X account. Customer DMs are answered in
+                  the shared inbox, and Posts are composed from the publish
+                  screen like every other channel.
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Link
+                    href="/dashboard/channels/inbox"
                     className="rounded-[8px] border border-ink/10 px-3 py-1.5 text-[11px] font-semibold text-ink/60 transition hover:bg-ink/[0.03] dark:border-fog/10 dark:text-fog/60"
                   >
-                    Open on X
-                  </a>
-                )}
-                <Link
-                  href="/dashboard/channels/x/settings"
-                  className="rounded-[8px] border border-ink/10 px-3 py-1.5 text-[11px] font-semibold text-ink/60 transition hover:bg-ink/[0.03] dark:border-fog/10 dark:text-fog/60"
-                >
-                  Sayvors settings
-                </Link>
-              </div>
+                    Inbox (DMs)
+                  </Link>
+                  <Link
+                    href="/dashboard/channels/publish"
+                    className="rounded-[8px] border border-ink/10 px-3 py-1.5 text-[11px] font-semibold text-ink/60 transition hover:bg-ink/[0.03] dark:border-fog/10 dark:text-fog/60"
+                  >
+                    Publish a Post
+                  </Link>
+                </div>
+              </Card>
+            </div>
+          </div>
+        )}
 
-              <p className="mt-4 border-t border-ink/[0.06] pt-3 text-[11px] leading-relaxed text-ink/35 dark:border-fog/[0.08] dark:text-fog/35">
-                Editing your X profile isn&apos;t available through X&apos;s API.
-                Change it on x.com and this card updates on the next sync.
-              </p>
+        {tab === "Mentions" && <MentionsTab channelId={account.id} />}
+
+        {tab === "Settings" && (
+          <div className="h-full overflow-y-auto p-4 sm:p-6">
+            <div className="mx-auto max-w-2xl">
+              <SettingsTab channelId={account.id} />
             </div>
           </div>
         )}

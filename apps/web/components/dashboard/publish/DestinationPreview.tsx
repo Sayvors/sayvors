@@ -515,6 +515,16 @@ export default function DestinationPreview({
         return <WhatsAppStatusPreview target={target} media={media} caption={caption} crop={crop} />;
       case "google_reviews":
         return <GooglePostPreview target={target} method={method} media={media} caption={caption} description={description} crop={crop} />;
+      case "x":
+        return (
+          <GenericPreview
+            label={`${target.handle ? `@${target.handle}` : target.name} · Post`}
+            media={media}
+            caption={caption}
+            description={description}
+            crop={crop}
+          />
+        );
       default:
         return (
           <GenericPreview
