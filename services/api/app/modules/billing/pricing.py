@@ -82,8 +82,23 @@ KIND_META: dict[str, dict[str, str]] = {
 # Provider families the LLM meter knows. Keep in sync with budget._family.
 LLM_FAMILIES: tuple[str, ...] = (
     "groq", "openai", "openrouter", "anthropic", "google", "gemini",
-    "mistral", "zhipu", "zhipu-coding", "ollama", "local", "mock", "unknown",
+    "mistral", "zhipu", "zhipu-coding", "grok", "kimi", "deepseek",
+    "ollama", "local", "mock", "unknown",
 )
+
+# Families that genuinely cost nothing because the model runs on our own or a
+# test machine. Every other unpriced family uses the conservative fallback
+# below - never zero.
+ZERO_COST_FAMILIES: frozenset[str] = frozenset({"local", "ollama", "mock"})
+
+# What an unknown family is priced at (cents per 1M tokens). Deliberately
+# expensive: undercharging is a silent loss, overcharging is visible and can be
+# corrected by the admin rate card. Without this, an unpriced family settled at
+# 0 and refunded the hold while the operator paid the provider (H-10 audit).
+_UNKNOWN_FAMILY_FALLBACK: dict[str, float] = {
+    LLM_INPUT: 300.0,
+    LLM_OUTPUT: 1500.0,
+}
 
 # Defaults: the pre-existing pass-through LLM table (USD cents per 1M tokens)
 # and 0 for voice (not billed). (kind, key) -> cents per unit.
@@ -108,6 +123,14 @@ DEFAULTS: dict[tuple[str, str], float] = {
     (LLM_OUTPUT, "zhipu"): 220.0,
     (LLM_INPUT, "zhipu-coding"): 60.0,
     (LLM_OUTPUT, "zhipu-coding"): 220.0,
+    # Families that used to fall through to zero. Conservative on purpose:
+    # the admin rate card is the place to correct them.
+    (LLM_INPUT, "grok"): 200.0,
+    (LLM_OUTPUT, "grok"): 800.0,
+    (LLM_INPUT, "kimi"): 60.0,
+    (LLM_OUTPUT, "kimi"): 240.0,
+    (LLM_INPUT, "deepseek"): 30.0,
+    (LLM_OUTPUT, "deepseek"): 120.0,
     (LLM_INPUT, "ollama"): 0.0,
     (LLM_OUTPUT, "ollama"): 0.0,
     (LLM_INPUT, "local"): 0.0,
@@ -185,7 +208,14 @@ def invalidate() -> None:
 
 
 def rate(kind: str, key: str) -> float:
-    return float(_rates.get((kind, key), DEFAULTS.get((kind, key), 0.0)))
+    explicit = _rates.get((kind, key), DEFAULTS.get((kind, key)))
+    if explicit is not None:
+        return float(explicit)
+    # An unpriced LLM family must never be free: a zero settle refunds the
+    # hold while we still pay the provider (H-10).
+    if kind in (LLM_INPUT, LLM_OUTPUT) and key not in ZERO_COST_FAMILIES:
+        return _UNKNOWN_FAMILY_FALLBACK[kind]
+    return 0.0
 
 
 def llm_cost_cents(

@@ -108,7 +108,9 @@ async def test_complete_records_event(engine, db, usage_factory):
     assert (e.prompt_tokens, e.completion_tokens, e.total_tokens) == (10, 20, 30)
     assert e.status == "ok"
     assert e.latency_ms >= 0
-    assert e.cost_cents == 0  # fake family is free
+    # An unpriced family is charged conservatively, never settled at zero:
+    # a zero settle refunds the hold while we still pay the provider (H-10).
+    assert e.cost_cents > 0
     assert e.ledger_id is not None
 
 
