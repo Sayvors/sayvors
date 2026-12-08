@@ -4121,8 +4121,8 @@ keyword_tsquery("what is the price of the beans?")
     </tr>
     <tr>
       <td class="num">H-6</td><td><span class="chip high">High</span></td><td>SSRF</td>
-      <td><strong>SSRF via raw <code>httpx</code> on tenant URLs:</strong> <code>source_url</code> is fetched with redirect-following, no DNS pinning and full body buffering in the Google media upload (found independently by three reviewers). <span class="path">channels/router.py:4695-4712</span></td>
-      <td><span class="chip warn">Open</span></td>
+      <td><strong>SSRF via raw <code>httpx</code> on tenant URLs:</strong> <code>source_url</code> is fetched with redirect-following, no DNS pinning and full body buffering in the Google media upload (found independently by three reviewers). <strong>Fixed 2026-12-08:</strong> the route uses <code>fetch_pinned_media</code> (pinned DNS, every redirect hop validated, 5 MB streaming cap) off the event loop, and every failure returns one generic message instead of the exception text. <span class="path">channels/router.py:4695-4712 · tests/test_google_media_upload_ssrf.py</span></td>
+      <td><span class="chip ok">Fixed 2026-12-08</span></td>
     </tr>
     <tr>
       <td class="num">H-7</td><td><span class="chip high">High</span></td><td>SSRF</td>
