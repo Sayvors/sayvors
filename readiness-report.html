@@ -4116,8 +4116,8 @@ keyword_tsquery("what is the price of the beans?")
     </tr>
     <tr>
       <td class="num">H-5</td><td><span class="chip high">High</span></td><td>Sessions</td>
-      <td><strong>SPA logout revokes nothing server-side:</strong> the web app sends no Bearer header and the endpoint never reads the refresh cookie → refresh token keeps rotating and the access token stays valid up to 12 h. <span class="path">auth/router.py:234-248 · auth/service.py:585-620 · apps/web/lib/auth-context.tsx:252-256</span></td>
-      <td><span class="chip warn">Open</span></td>
+      <td><strong>SPA logout revokes nothing server-side:</strong> the web app sends no Bearer header and the endpoint never reads the refresh cookie → refresh token keeps rotating and the access token stays valid up to 12 h. <strong>Fixed 2026-12-08:</strong> logout reads the access and refresh tokens from the httpOnly cookies (body still supported for API clients), blacklists the presented access jti and deletes the refresh row; logout-all still bumps <code>token_version</code>. <span class="path">auth/router.py:223-260 · auth/service.py:622-657 · tests/test_admin_auth.py</span></td>
+      <td><span class="chip ok">Fixed 2026-12-08</span></td>
     </tr>
     <tr>
       <td class="num">H-6</td><td><span class="chip high">High</span></td><td>SSRF</td>
