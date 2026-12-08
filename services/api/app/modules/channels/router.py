@@ -2967,10 +2967,14 @@ class _ConnectTicketOut(BaseModel):
 
 @router.post("/google/connect-ticket", response_model=_ConnectTicketOut)
 async def create_google_connect_ticket(
+    ctx: TenantContext = Depends(require_perm("channels.connect")),
     user: User = Depends(get_current_user),
 ):
     """Mint a 120-second single-use ticket for the browser-navigable
     /google/connect endpoint, so long-lived access JWTs never appear in URLs.
+
+    Requires ``channels.connect`` like every other connect path: a team member
+    without that permission (e.g. a viewer) must not bind a Google account.
     """
     import secrets
     from datetime import datetime, timedelta
@@ -3007,6 +3011,7 @@ async def google_connect(
     ticket: str | None = Query(None, description="Single-use connect ticket from POST /google/connect-ticket"),
     next: str | None = Query(None, description="Frontend path to return to after connect (e.g. /onboarding)"),
     user: User = Depends(get_current_user_or_query_token),
+    db: AsyncSession = Depends(get_db),
 ):
     """Start the Google OAuth flow. Open this URL in the browser.
 
@@ -3017,6 +3022,15 @@ async def google_connect(
     import re
     from .google_reviews import build_auth_url
 
+    # Whichever auth carried the caller, binding a Google account is a
+    # team-permission action; the ticket path checks it at mint time, the
+    # header path has to check it here.
+    connect_ctx = await get_context(user, db)
+    if not connect_ctx.has("channels.connect"):
+        raise HTTPException(
+            status_code=403,
+            detail="You do not have permission to connect channels.",
+        )
     if not settings.GOOGLE_CLIENT_ID:
         raise HTTPException(
             status_code=503,
@@ -3081,6 +3095,13 @@ async def google_callback(
     user_id, next_path = _verify_google_oauth_state(state)
     if not user_id:
         return RedirectResponse(f"{base}?google_error=invalid_state")
+    # Channels belong to the TENANT, never to the employee who happened to
+    # click connect: an employee's row would survive their removal from the
+    # team and sit outside the owner's plan and visibility (H-8).
+    connector = await db.get(User, user_id)
+    if connector is None:
+        return RedirectResponse(f"{base}?google_error=invalid_state")
+    tenant_id = tenant_id_of(connector)
     if next_path:
         base = cfg.FRONTEND_URL.rstrip("/") + next_path
 
@@ -3110,11 +3131,11 @@ async def google_callback(
     # creating new ones once the tenant hits their plan's max_locations.
     from ..billing.entitlements import get_entitlements as _get_entitlements
 
-    _ent = await _get_entitlements(user_id, db)
+    _ent = await _get_entitlements(tenant_id, db)
     _existing_locs = (
         await db.execute(
             select(Channel).where(
-                Channel.user_id == user_id,
+                Channel.user_id == tenant_id,
                 Channel.platform == "google_reviews",
                 Channel.status.in_(("active",)),
             )
@@ -3168,21 +3189,21 @@ async def google_callback(
             import json as _json
 
             key = location_id
-            matching = await _find_by_key(db, user_id, "google_reviews", key)
+            matching = await _find_by_key(db, tenant_id, "google_reviews", key)
             if matching is None:
                 # Cap check: only block brand-new locations. Re-consent of an
                 # existing location (matching row) must always be allowed.
                 if not _ent.location_quota_ok(_existing_loc_count):
                     logger.info(
-                        "Google connect: location cap reached for user %s (%d/%s)",
-                        user_id, _existing_loc_count, _ent.max_locations,
+                        "Google connect: location cap reached for tenant %s (%d/%s)",
+                        tenant_id, _existing_loc_count, _ent.max_locations,
                     )
                     continue
                 # Legacy rows predate listing_key: fall back to a metadata
                 # scan once, and heal the row so next time hits the index.
                 legacy = await db.execute(
                     select(Channel).where(
-                        Channel.user_id == user_id,
+                        Channel.user_id == tenant_id,
                         Channel.platform == "google_reviews",
                     )
                 )
@@ -3241,7 +3262,7 @@ async def google_callback(
             loc_meta = loc.get("metadata") or {}
             channel = Channel(
                 id=str(_uuid.uuid4()),
-                user_id=user_id,
+                user_id=tenant_id,
                 platform="google_reviews",
                 platform_user_id=account_id,
                 display_name=title,
@@ -3276,7 +3297,7 @@ async def google_callback(
                 # Lost the race to a parallel callback: discard our copy
                 # and reuse the winner's row (healing tokens as usual).
                 db.expunge(channel)
-                matching = await _find_by_key(db, user_id, "google_reviews", key)
+                matching = await _find_by_key(db, tenant_id, "google_reviews", key)
                 if matching is not None and refresh_token:
                     matching.access_token = encrypt_token(access_token)
                     matching.refresh_token = encrypt_token(refresh_token)
@@ -3294,14 +3315,14 @@ async def google_callback(
     # Reconnect restores the same rows; rebuild the assistant's location facts.
     from ..profile.facts_store import rebuild_facts_safe
 
-    await rebuild_facts_safe(db, user_id)
-    logger.info("Google Reviews connect: created %d channels for user %s", created, user_id)
+    await rebuild_facts_safe(db, tenant_id)
+    logger.info(
+        "Google Reviews connect: created %d channels for tenant %s", created, tenant_id
+    )
     import_session = None
     try:
         from .connect_import import create_session
 
-        connector = await db.get(User, user_id)
-        tenant_id = tenant_id_of(connector) if connector is not None else user_id
         import_session = await create_session(db, tenant_id)
     except Exception as e:  # noqa: BLE001
         logger.warning("Could not create connect import session: %s", e)
