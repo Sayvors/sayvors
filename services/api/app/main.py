@@ -801,6 +801,15 @@ from .core.storage import get_media as _get_media
 
 _os.makedirs(settings.MEDIA_DIR, exist_ok=True)
 
+# Types the browser may render inline. Everything else is served as an opaque
+# download: media is tenant-uploaded, and an inline text/html or SVG from the
+# API origin would run script in that origin (the audit's XSS finding).
+_INLINE_MEDIA_TYPES = {
+    "image/jpeg", "image/png", "image/webp", "image/gif", "image/avif",
+    "video/mp4", "video/quicktime", "video/webm",
+    "audio/mpeg", "audio/ogg", "audio/wav", "audio/mp4",
+}
+
 
 @app.get(settings.MEDIA_PUBLIC_PATH + "/{tenant_id}/{key:path}", name="media-files")
 async def _public_media(tenant_id: str, key: str):
@@ -813,8 +822,12 @@ async def _public_media(tenant_id: str, key: str):
         # Storage errors must not leak credentials or bucket names to callers.
         logger.exception("Public media read failed for %s/%s", tenant_id, key)
         raise _HTTPException(status_code=404, detail="Media not found") from None
-    content_type = _mimetypes.guess_type(key)[0] or "application/octet-stream"
-    return Response(content=data, media_type=content_type)
+    guessed = _mimetypes.guess_type(key)[0] or "application/octet-stream"
+    content_type = guessed if guessed in _INLINE_MEDIA_TYPES else "application/octet-stream"
+    headers = {"X-Content-Type-Options": "nosniff"}
+    if content_type == "application/octet-stream":
+        headers["Content-Disposition"] = 'attachment; filename="media"'
+    return Response(content=data, media_type=content_type, headers=headers)
 
 
 # ── Health & readiness endpoints ───────────────────────────────────────

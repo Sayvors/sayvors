@@ -113,13 +113,16 @@ async def test_mark_thread_read_clears_the_server_counter(db, user_id):
     await db.commit()
 
     class _Ctx:
+        def __init__(self, user):
+            self.user = user
+
         def channel_level(self, _channel_id: str) -> str:
             return "view"
 
     result = await mark_thread_read(
         channel_id=CHANNEL_ID,
         contact_phone=CONTACT,
-        ctx=_Ctx(),
+        ctx=_Ctx(await db.get(User, user_id)),
         db=db,
     )
 

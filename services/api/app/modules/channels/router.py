@@ -1534,6 +1534,22 @@ async def get_channel_messages(
 _inbox_router = APIRouter(prefix="/api/v1/inbox", tags=["inbox"])
 
 
+async def _require_owned_channel(
+    db: AsyncSession, ctx: TenantContext, channel_id: str
+) -> None:
+    """404 unless this tenant owns the channel and the member may see it.
+
+    ``channel_level`` is a role default, not an ownership proof: an owner gets
+    "edit" for ANY channel id, so a foreign id used to pass and let one tenant
+    read or mutate another's thread (2026-12-08 audit, H-2/H-3). One indexed
+    SELECT closes it; the same rule the delete route already applied.
+    """
+    if ctx.channel_level(channel_id) == "none":
+        raise HTTPException(status_code=404, detail="Channel not found")
+    if await get_channel(channel_id, ctx.user, db) is None:
+        raise HTTPException(status_code=404, detail="Channel not found")
+
+
 @_inbox_router.post("/ws-ticket")
 async def create_ws_ticket(
     user: User = Depends(get_current_user),
@@ -1746,8 +1762,7 @@ async def inbox_thread_messages(
     response's `next_cursor` walks further back until null. Fetch one extra
     row to tell whether an older page exists without a second query.
     """
-    if ctx.channel_level(channel_id) == "none":
-        raise HTTPException(status_code=404, detail="Channel not found")
+    await _require_owned_channel(db, ctx, channel_id)
     phone = None if contact_phone == UNKNOWN_THREAD_KEY else contact_phone
     try:
         msgs = await list_thread_messages(
@@ -1792,8 +1807,7 @@ async def mark_thread_read(
     agent had read kept its counter forever. Idempotent and tenant-scoped via
     ``channel_level``.
     """
-    if ctx.channel_level(channel_id) == "none":
-        raise HTTPException(status_code=404, detail="Channel not found")
+    await _require_owned_channel(db, ctx, channel_id)
     phone = None if contact_phone == UNKNOWN_THREAD_KEY else contact_phone
     contact_hash = hash_contact_phone(phone) if phone is not None else None
     await db.execute(
@@ -2313,8 +2327,7 @@ async def inbox_thread_update_category(
     The tenant can override the auto-assigned category. Updates every message
     in the thread so the inbox filter reflects the change immediately.
     """
-    if ctx.channel_level(channel_id) == "none":
-        raise HTTPException(status_code=404, detail="Channel not found")
+    await _require_owned_channel(db, ctx, channel_id)
     phone = None if contact_phone == UNKNOWN_THREAD_KEY else contact_phone
     from sqlalchemy import update
 
@@ -2347,8 +2360,7 @@ async def inbox_thread_archive(
     Soft delete: sets archived_at on the ChannelThread row. The thread and
     its messages are preserved and reappear when unarchived.
     """
-    if ctx.channel_level(channel_id) == "none":
-        raise HTTPException(status_code=404, detail="Channel not found")
+    await _require_owned_channel(db, ctx, channel_id)
     phone = None if contact_phone == UNKNOWN_THREAD_KEY else contact_phone
     from sqlalchemy import update
 
@@ -2381,12 +2393,7 @@ async def inbox_thread_delete(
     Destructive: removes every channel_messages row for this (channel,
     contact) and the channel_threads summary row. Cannot be undone.
     """
-    if ctx.channel_level(channel_id) == "none":
-        raise HTTPException(status_code=404, detail="Channel not found")
-    # channel_level is a role default, not an ownership check — without this a
-    # member of one tenant could delete another tenant's conversation by id.
-    if await get_channel(channel_id, ctx.user, db) is None:
-        raise HTTPException(status_code=404, detail="Channel not found")
+    await _require_owned_channel(db, ctx, channel_id)
     phone = None if contact_phone == UNKNOWN_THREAD_KEY else contact_phone
     phone_hash = hash_contact_phone(phone) if phone else None
     from sqlalchemy import delete
@@ -2432,8 +2439,7 @@ async def inbox_thread_pin(
     db: AsyncSession = Depends(get_db),
 ):
     """Pin or unpin a thread. Body: {"pinned": true|false}."""
-    if ctx.channel_level(channel_id) == "none":
-        raise HTTPException(status_code=404, detail="Channel not found")
+    await _require_owned_channel(db, ctx, channel_id)
     phone = None if contact_phone == UNKNOWN_THREAD_KEY else contact_phone
     phone_hash = hash_contact_phone(phone) if phone else None
     from sqlalchemy import update
