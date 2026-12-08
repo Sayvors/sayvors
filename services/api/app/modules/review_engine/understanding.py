@@ -7,6 +7,7 @@ import time
 from app.core.language import customer_review_text, detect_language
 
 from ..llm.gateway import LLMMessage, ProviderError, complete
+from .sanitize import neutralise
 from .schemas import ReviewAnalysis
 
 logger = logging.getLogger(__name__)
@@ -193,6 +194,15 @@ async def analyze_review(
     for field in ("issue_type", "product_reference", "product_reference_en",
                   "customer_request", "language"):
         data[field] = _clean_placeholder(data.get(field))
+    # These fields are echoed back into the generator prompt as trusted
+    # lines, so review-derived text must arrive inert (no delimiter forgery,
+    # no control characters, bounded length).
+    for field, limit in (
+        ("issue_type", 60), ("product_reference", 80),
+        ("product_reference_en", 80), ("customer_request", 200),
+    ):
+        if data.get(field):
+            data[field] = neutralise(data[field], limit)
 
     analysis = ReviewAnalysis(
         sentiment=data.get("sentiment", "neutral"),
@@ -301,6 +311,6 @@ def _rule_based_analysis(review_text: str, rating: int) -> ReviewAnalysis:
         issue_type=issue_type,
         product_reference=product_ref,
         urgency=urgency,
-        customer_request=review_text[:200] if review_text else None,
+        customer_request=neutralise(review_text, 200) if review_text else None,
         language=detect_language(customer_review_text(review_text)).code if review_text else "en",
     )

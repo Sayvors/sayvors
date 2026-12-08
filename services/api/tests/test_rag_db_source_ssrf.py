@@ -53,7 +53,17 @@ async def test_the_driver_dials_the_pinned_ip_not_the_hostname(monkeypatch):
     driver: whatever resolved the name cannot be asked again."""
     seen: dict = {}
 
+    class _Txn:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
     class _Conn:
+        def transaction(self, *, readonly=False):
+            return _Txn()
+
         async def fetch(self, sql, *args):
             return []
 

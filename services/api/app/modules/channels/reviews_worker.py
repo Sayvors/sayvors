@@ -1277,6 +1277,10 @@ async def _refresh_edited_review_reply(
         bool(getattr(config, "edited_review_autopost", False))
         and getattr(config, "approval_mode", "auto") != "approval"
         and review.rating >= config.min_rating_auto
+        # Same gate as a fresh reply: a reply the engine flagged (failed
+        # validation, off-topic, injection-suspected review) is never posted
+        # publicly without a human.
+        and not needs_review
     )
     status = "pending_approval"
     reply_state = None
