@@ -3,30 +3,15 @@
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 
-import { apiFetch } from "@/lib/api-rag";
+import { fetchXStatus, xStatusQueryKey } from "@/lib/x-status";
 import PlatformMark from "./PlatformMark";
-
-interface XAccount {
-  id: string;
-  display_name: string | null;
-  avatar_url: string | null;
-  status: string;
-  platform_user_id: string;
-}
-
-interface XStatus {
-  enabled: boolean;
-  accounts: XAccount[];
-}
-
-export const xStatusQueryKey = ["x", "status"] as const;
 
 /** The X card is only built into the app when its public flag is on. */
 export default function XConnection() {
   const enabled = process.env.NEXT_PUBLIC_X_CONNECT_ENABLED === "true";
   const query = useQuery({
     queryKey: xStatusQueryKey,
-    queryFn: () => apiFetch("/api/v1/channels/x/status") as Promise<XStatus>,
+    queryFn: fetchXStatus,
     enabled,
     staleTime: 60_000,
   });
