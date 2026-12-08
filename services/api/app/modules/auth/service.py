@@ -80,6 +80,30 @@ async def _grant_trial(user: User, db: AsyncSession) -> None:
     await grant_trial_credit(user, db)
 
 
+def _rotate_unproven_password(user: User) -> bool:
+    """Discard a pending password that nobody has proved ownership of.
+
+    Two paths leave a password on an account the email owner may not be the
+    author of: a second signup targeting the same unverified email
+    (``reregistered_at``), or a provider sign-in linking by email. Once the
+    mailbox owner proves ownership (OTP, verification link, Google/Facebook),
+    keeping the old password valid would let its author log in as them
+    (signup pre-hijacking, 2026-12-08 audit H-4).
+
+    ``token_version`` is bumped too, so any access or refresh token minted for
+    the old credential dies. Verified accounts are untouched: there the email
+    owner already proved ownership when they set the password.
+    """
+    import secrets
+
+    if user.email_verified:
+        return False
+    user.password_hash = hash_password(secrets.token_urlsafe(32))
+    user.token_version = (user.token_version or 0) + 1
+    user.reregistered_at = None
+    return True
+
+
 async def _notify_existing_signup(user: User) -> None:
     """Send the mailbox owner an actionable email for a duplicate signup.
 
@@ -109,6 +133,12 @@ async def signup(body: SignupRequest, db: AsyncSession, user_agent: str, ip: str
     existing = await db.execute(select(User).where(User.email == body.email))
     user = existing.scalar_one_or_none()
     if user is not None:
+        if not user.email_verified:
+            # A second signup for the same pending email: the mailbox owner is
+            # not necessarily whoever set the password. Record it so the next
+            # email-ownership proof discards the unproven password (H-4).
+            user.reregistered_at = datetime.now(timezone.utc)
+            await db.commit()
         await _notify_existing_signup(user)
         return {"message": SIGNUP_GENERIC_MESSAGE}
 
@@ -353,6 +383,10 @@ async def google_login(claims: dict, db: AsyncSession,
                 # Decision 1A: link — existing password account adopts Google.
                 if user.google_sub is None:
                     user.google_sub = sub
+                # Google proved email ownership; a password set on an
+                # unverified account was never proved and must not survive the
+                # link (H-4). Verified accounts keep theirs.
+                _rotate_unproven_password(user)
                 _adopt_provider_avatar(user, "google", picture)
             else:
                 user = User(
@@ -424,6 +458,9 @@ async def facebook_login(profile: dict, db: AsyncSession,
                 # Link — existing password account adopts Facebook.
                 if user.facebook_id is None:
                     user.facebook_id = fb_id
+                # Facebook proved email ownership: discard an unproven pending
+                # password (H-4); verified accounts keep theirs.
+                _rotate_unproven_password(user)
                 _adopt_provider_avatar(user, "facebook", picture)
             else:
                 user = User(
@@ -928,7 +965,16 @@ async def verify_email(token: str, db: AsyncSession) -> bool:
     )
     db_verification = result.scalar_one_or_none()
 
-    if not db_verification or db_verification.expires_at < datetime.now(timezone.utc):
+    if db_verification is not None:
+        expires_at = db_verification.expires_at
+        if expires_at is not None and expires_at.tzinfo is None:
+            # SQLite drops tzinfo; stored UTC is UTC.
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if (
+        not db_verification
+        or db_verification.expires_at is None
+        or expires_at < datetime.now(timezone.utc)
+    ):
         raise ValueError(INVALID_VERIFICATION_MESSAGE)
 
     db_verification.used = True
@@ -938,6 +984,10 @@ async def verify_email(token: str, db: AsyncSession) -> bool:
     if not user:
         raise ValueError(INVALID_VERIFICATION_MESSAGE)
 
+    # Same rule as the OTP path: proving the mailbox discards a password that
+    # a second signup left unproven (H-4).
+    if user.reregistered_at is not None:
+        _rotate_unproven_password(user)
     user.email_verified = True
     await db.commit()
 
@@ -970,6 +1020,11 @@ async def verify_signup_otp(
     if not await verify_otp(email, code):
         raise ValueError(INVALID_OTP_MESSAGE)
     just_verified = True
+    # A second signup may have targeted this pending email: its password is
+    # unproven, so proving the mailbox now discards it (H-4). The session
+    # below is minted for the verified owner either way.
+    if user.reregistered_at is not None:
+        _rotate_unproven_password(user)
     user.email_verified = True
     user.last_active_at = datetime.now(timezone.utc)
     await log_email_verified(user.id, user.email)

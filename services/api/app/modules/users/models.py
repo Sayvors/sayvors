@@ -79,6 +79,14 @@ class User(Base):
     # Google identity (sign-in with Google). Non-NULL google_sub ⇒ the account
     # authenticates via Google; password_hash stays a random unusable value.
     google_sub: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True, index=True)
+    # Set when a SECOND signup targets this still-unverified email: someone
+    # other than the pending account's creator may own the mailbox. The next
+    # email-ownership proof (OTP or link) then discards the unproven password,
+    # closing the signup pre-hijack takeover (2026-12-08 audit H-4). NULL for
+    # every normal signup, whose password is untouched.
+    reregistered_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     # The effective avatar every surface renders. It mirrors the provider or
     # upload URL selected in avatar_source; keeping it as one column means
     # existing consumers (auth/me, admin, future email templates) never have
