@@ -4141,8 +4141,8 @@ keyword_tsquery("what is the price of the beans?")
     </tr>
     <tr>
       <td class="num">H-10</td><td><span class="chip high">High</span></td><td>Cost</td>
-      <td><strong>Unpriced model families are free and unlimited:</strong> <code>grok</code>, <code>kimi</code> and <code>deepseek</code> have no rate entry and unknown families price at 0, so each call refunds the hold while the operator pays the provider. <span class="path">billing/pricing.py:83-138, 187-188</span></td>
-      <td><span class="chip warn">Open</span></td>
+      <td><strong>Unpriced model families are free and unlimited:</strong> <code>grok</code>, <code>kimi</code> and <code>deepseek</code> have no rate entry and unknown families price at 0, so each call refunds the hold while the operator pays the provider. <strong>Fixed 2026-12-08:</strong> the three families have conservative default rates, and any unpriced family now falls back to a high conservative rate instead of 0 (only <code>local</code>/<code>ollama</code>/<code>mock</code> are explicitly free). <span class="path">billing/pricing.py:83-138, 187-188 · tests/test_pricing.py</span></td>
+      <td><span class="chip ok">Fixed 2026-12-08</span></td>
     </tr>
   </table></div>
 
