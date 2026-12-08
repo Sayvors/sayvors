@@ -21,6 +21,7 @@ from sqlalchemy.exc import IntegrityError
 
 from ....database import async_session
 from ..models import Channel, ChannelMessage, XWebhookEvent
+from ..service import encrypt_contact_phone
 from .normalizer import InboundDm, normalize_dm
 
 logger = logging.getLogger(__name__)
@@ -62,7 +63,7 @@ async def ingest_dm(db, channel: Channel, dm: InboundDm) -> bool:
         content=dm.text,
         content_type="text",
         status="delivered",
-        contact_phone=dm.sender_id,
+        contact_phone=encrypt_contact_phone(dm.sender_id),
         contact_phone_hash=hashlib.sha256(dm.sender_id.encode()).hexdigest(),
         contact_name=dm.sender_name,
     )
@@ -102,8 +103,14 @@ async def process_envelope(db, envelope: dict) -> None:
     ).scalars().first()
 
     if channel is not None and row.event_type == "dm.received":
+        from .consumer import handle_inbound_dm
+
         for dm in normalize_dm(data, connected_user_id=connected_user_id):
             await ingest_dm(db, channel, dm)
+            # Re-drive even when the row already existed: a crash between
+            # storing and replying leaves ai_reply_status=pending, and a
+            # redelivery is the only retry X's transport gives us.
+            await handle_inbound_dm(db, channel, dm)
     elif channel is None:
         logger.warning("x event has no channel user=%s", connected_user_id)
 

@@ -447,6 +447,12 @@ async def send_message(
             provider_msg_id, error = await _dispatch_instagram(
                 db, user, channel, contact_phone, body.content
             )
+        elif channel.platform == "x":
+            from .x.send import dispatch_x
+
+            provider_msg_id, error = await dispatch_x(
+                db, channel, contact_phone, body.content
+            )
         else:
             provider_msg_id, error = await _dispatch_whatsapp(
                 db, user, channel, contact_phone, body.content,
