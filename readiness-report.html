@@ -4080,8 +4080,199 @@ keyword_tsquery("what is the price of the beans?")
   <p class="note"><strong>Minimal MVP files (when implemented):</strong> <code>apps/web/components/AuthForm.tsx</code>, <code>apps/web/lib/auth-context.tsx</code>, <code>apps/web/lib/i18n/locales.ts</code>, <code>apps/web/lib/i18n/I18nProvider.tsx</code>, <code>services/api/app/modules/auth/schemas.py</code>, <code>services/api/app/modules/auth/service.py</code>, profile language schema/service alignment, and Ask Sayvors prompt tests. <strong>This pass:</strong> only readiness report updated and Ask Sayvors language default fixed; no signup language selector implemented.</p>
 </section>
 
+<section id="sec-audit-2026-12-08">
+  <div class="eyebrow">2026-12-08 · security audit</div>
+  <h2>Full security audit — 20 parallel reviewers</h2>
+  <p><strong>Method:</strong> twenty read-only reviewers, one per attack surface (auth core, sessions, RBAC/tenancy, admin, accounts/OTP, email, files/storage, SSRF, secrets, crypto, webhooks, rate limiting/spam, LLM cost, prompt injection/RAG, database/PII, Redis/Kafka/workers, frontend, infrastructure/containers, dependencies, billing), each reconciled against the earlier passes in <code>security-audits/</code> and <code>docs/security/</code>. <strong>No application code was changed in this pass.</strong> Every item below is open unless marked otherwise.</p>
+  <p><span class="chip crit">1 critical (conditional)</span> <span class="chip high">10 high</span> <span class="chip med">45+ medium</span> <span class="chip low">~60 low / observations</span> <span class="chip ok">core foundations verified solid</span></p>
+
+  <h3>Critical / High</h3>
+  <div class="scroll"><table>
+    <tr><th>ID</th><th>Sev</th><th>Area</th><th>Finding</th><th>Status</th></tr>
+    <tr>
+      <td class="num">C-1</td><td><span class="chip crit">Crit*</span></td><td>Files</td>
+      <td><strong>Unauthenticated arbitrary file read via <code>/media-files</code></strong> on a local-disk media backend (<code>MEDIA_FORCE_LOCAL</code> or no bucket configured). <code>tenant_id</code> is joined into the path unvalidated; on Windows <code>GET /media-files/..%5C..%5C../.env</code> escapes the media root (verified end-to-end). <code>services/api/.env</code> sits three levels up → JWT/Fernet secrets → full platform compromise; also an NTLM-hash leak via a UNC host and XSS via served HTML. Production S3 is not affected. <strong>Fixed 2026-12-08:</strong> the tenant segment must be one safe path segment, every backend is scoped to it, the resolved local path must stay under the media root, and <code>/media-files</code> serves only an allowlist inline (<code>nosniff</code>; anything else as an attachment). <span class="path">main.py:800-812 · core/storage.py:396-399 · tests/test_media_public_route.py</span></td>
+      <td><span class="chip ok">Fixed 2026-12-08</span></td>
+    </tr>
+    <tr>
+      <td class="num">H-1</td><td><span class="chip high">High</span></td><td>Admin</td>
+      <td><strong>Operator role is cosmetic:</strong> <code>require_admin</code> returns <code>role</code> but no endpoint enforces it, so any operator can set themselves <code>superadmin</code>, reset a peer's password, or deactivate every other operator (admin-plane lockout). <span class="path">core/deps.py:90-134 · admin/router.py:2446-2564</span></td>
+      <td><span class="chip warn">Open</span></td>
+    </tr>
+    <tr>
+      <td class="num">H-2</td><td><span class="chip high">High</span></td><td>Tenancy</td>
+      <td><strong>Cross-tenant inbox read:</strong> <code>GET /inbox/threads/{channel}/{phone}?before=x</code> skips the ownership check, then <code>_thread_state</code> queries by bare <code>channel_id</code> → another tenant's decrypted conversation summary/state. <strong>Fixed 2026-12-08:</strong> one <code>_require_owned_channel</code> guard (role level + an indexed ownership SELECT) on the thread read, mark-read, category, archive, pin and delete routes. <span class="path">channels/router.py:1731-1861 · tests/test_inbox_tenant_ownership.py</span></td>
+      <td><span class="chip ok">Fixed 2026-12-08</span></td>
+    </tr>
+    <tr>
+      <td class="num">H-3</td><td><span class="chip high">High</span></td><td>Tenancy</td>
+      <td><strong>Cross-tenant inbox writes:</strong> mark-read / archive / pin / category update by <code>channel_id</code> with no ownership check (the sibling delete route already carries the guard). <strong>Fixed 2026-12-08:</strong> same <code>_require_owned_channel</code> guard on every one of those routes; a foreign channel id answers 404. <span class="path">channels/router.py:1782, 2304, 2338, 2427 · tests/test_inbox_tenant_ownership.py</span></td>
+      <td><span class="chip ok">Fixed 2026-12-08</span></td>
+    </tr>
+    <tr>
+      <td class="num">H-4</td><td><span class="chip high">High</span></td><td>Accounts</td>
+      <td><strong>Signup pre-hijacking → account takeover:</strong> an attacker pre-registers the victim's email with their own password; the victim's OTP verification (or Google link) keeps that password valid → attacker logs in to the victim's account. <span class="path">auth/service.py:108-124, 948-1024, 342-377</span></td>
+      <td><span class="chip warn">Open</span></td>
+    </tr>
+    <tr>
+      <td class="num">H-5</td><td><span class="chip high">High</span></td><td>Sessions</td>
+      <td><strong>SPA logout revokes nothing server-side:</strong> the web app sends no Bearer header and the endpoint never reads the refresh cookie → refresh token keeps rotating and the access token stays valid up to 12 h. <span class="path">auth/router.py:234-248 · auth/service.py:585-620 · apps/web/lib/auth-context.tsx:252-256</span></td>
+      <td><span class="chip warn">Open</span></td>
+    </tr>
+    <tr>
+      <td class="num">H-6</td><td><span class="chip high">High</span></td><td>SSRF</td>
+      <td><strong>SSRF via raw <code>httpx</code> on tenant URLs:</strong> <code>source_url</code> is fetched with redirect-following, no DNS pinning and full body buffering in the Google media upload (found independently by three reviewers). <span class="path">channels/router.py:4695-4712</span></td>
+      <td><span class="chip warn">Open</span></td>
+    </tr>
+    <tr>
+      <td class="num">H-7</td><td><span class="chip high">High</span></td><td>SSRF</td>
+      <td><strong>RAG DB-source guard is validation-time only:</strong> the hostname is re-resolved by the driver at connect time (DNS-rebinding TOCTOU), and the retrieval path calls the connector with no guard at all. <span class="path">rag/connectors.py:88-177 · retrieval/mechanisms.py:268-302</span></td>
+      <td><span class="chip warn">Open</span></td>
+    </tr>
+    <tr>
+      <td class="num">H-8</td><td><span class="chip high">High</span></td><td>AuthZ</td>
+      <td><strong>Google OAuth connect bypasses <code>channels.connect</code></strong> and stores channels under the employee's own user id against their personal plan; the access survives the employee's removal from the team. <span class="path">channels/router.py:2962, 3105-3117, 3236-3239</span></td>
+      <td><span class="chip warn">Open</span></td>
+    </tr>
+    <tr>
+      <td class="num">H-9</td><td><span class="chip high">High</span></td><td>Secrets</td>
+      <td><strong>Third-party Localith API key recoverable from git history</strong> (still present in five commits; deleting it later does not remove it). Rotate the key. <span class="path">.agents/project-context.md @ 4459a8a3, cde123a7, 23f9c45c, 41ab4e18, c2ba4bc4</span></td>
+      <td><span class="chip warn">Open</span></td>
+    </tr>
+    <tr>
+      <td class="num">H-10</td><td><span class="chip high">High</span></td><td>Cost</td>
+      <td><strong>Unpriced model families are free and unlimited:</strong> <code>grok</code>, <code>kimi</code> and <code>deepseek</code> have no rate entry and unknown families price at 0, so each call refunds the hold while the operator pays the provider. <span class="path">billing/pricing.py:83-138, 187-188</span></td>
+      <td><span class="chip warn">Open</span></td>
+    </tr>
+  </table></div>
+
+  <h3>Medium (grouped)</h3>
+  <div class="scroll"><table>
+    <tr><th>Group</th><th>Items</th><th>n</th></tr>
+    <tr><td><strong>Auth &amp; accounts</strong></td>
+      <td>Login enumeration oracle (timing, &gt;72-byte password <code>ValueError</code>, lockout message); lockout DoS that re-locks after expiry; email case not canonicalized (duplicate rows, social-login 500); suspension gate skipped for Google/Facebook/OTP sessions; non-atomic refresh rotation; reuse detection leaves minted access tokens valid; Facebook token check blocks the event loop; reset tokens: siblings survive, consume non-atomic; global admin login lockout (admin-plane DoS); admin backup download/delete accept any S3 key.</td>
+      <td class="num">10</td></tr>
+    <tr><td><strong>Email &amp; webhooks</strong></td>
+      <td>HTML injection into OTP (<code>purpose</code>), invite and escalation emails; OAuth <code>state</code> not bound to the initiating browser (consent phishing); Meta asset pre-claiming via client-supplied WABA/phone IDs; 100 MB unauthenticated bodies on the Resend and ops webhooks.</td>
+      <td class="num">4</td></tr>
+    <tr><td><strong>Tenancy &amp; API</strong></td>
+      <td>Billing permissions unenforced; several tenant-wide modules (RAG, storage, publish, LLM) enforce no team permission; mutating routes behind read-level <code>.view</code>; location-cap check-then-create race.</td>
+      <td class="num">4</td></tr>
+    <tr><td><strong>Data, files &amp; privacy</strong></td>
+      <td><code>email_outbox</code>/<code>email_events</code> never purged (every address and body kept); unbounded Pillow decode (decompression bomb on the event loop); RAG parse timeout cannot interrupt synchronous parsers.</td>
+      <td class="num">3</td></tr>
+    <tr><td><strong>Cost &amp; abuse</strong></td>
+      <td>Trial credit farmable ($10/account, no CAPTCHA, granted before verification); embeddings unmetered and unquota'd; duplicate RAG ingest runs; shared stream-usage state across tenants; insights worker calls the LLM with <code>tenant_id=None</code>; TTS unmetered and no per-tenant job caps; <code>/readyz</code> tears down the shared Kafka producer; crawl preview pins the default executor; benchmark calls unthrottled.</td>
+      <td class="num">9</td></tr>
+    <tr><td><strong>Infra, secrets &amp; supply chain</strong></td>
+      <td>Account-wide runtime IAM (<code>S3FullAccess</code>, <code>SecretsManagerReadWrite</code>); Redis and Kafka unauthenticated/PLAINTEXT on a flat network; placeholder <code>CHANNEL_ENCRYPTION_KEY</code> passes the production gate; Python build/CI ignore <code>uv.lock</code>; deploy workflow runs an unsigned latest gitleaks binary with mutable action tags.</td>
+      <td class="num">5</td></tr>
+    <tr><td><strong>AI safety</strong></td>
+      <td>Review text laundered into trusted prompt fields → auto-posted public replies; the "read-only" SQL guard is a denylist and model-generated SQL runs on the tenant's live database.</td>
+      <td class="num">2</td></tr>
+  </table></div>
+
+  <h3>Low / observations (selected)</h3>
+  <ul>
+    <li><strong>Frontend (all Low):</strong> backslash open redirect in <code>postAuthPath</code> (a correct helper exists unused); tenant URLs in <code>href</code> without a scheme allowlist; admin template HTML via <code>innerHTML</code>; unescaped business name in a sandboxed iframe; CSP missing <code>base-uri</code>/<code>form-action</code>; broad <code>next/image</code> allowlist.</li>
+    <li><strong>Email &amp; OTP:</strong> OTP in the hidden preheader (lock-screen/inbox preview leak); OTP burning; no per-IP OTP cap across addresses; invite resend unthrottled.</li>
+    <li><strong>Files &amp; sessions:</strong> presigned private-document URLs valid up to 7 days; inbox inline type is an SVG denylist; 12 h access tokens; cookies shared across <code>*.sayvors.com</code>; WebSocket still accepts <code>?token=</code>.</li>
+    <li><strong>Secrets &amp; crypto:</strong> no rotation path for encrypted credentials; provider API keys accepted in query strings; GlitchTip key reused across environments; tracked dev DB password; <code>ENVIRONMENT</code> defaults to <code>development</code>; <code>.gitignore</code> lacks key-material patterns.</li>
+    <li><strong>Data &amp; privacy:</strong> no Postgres row-level security; DB TLS not enforced at boot; several PII columns plaintext; email addresses in logs.</li>
+    <li><strong>Infra &amp; ops:</strong> <code>/metrics</code> public in the app; mutable image tags; admin logout CSRF-exempt; best-effort admin audit trail; Kafka topic enumeration by any user; WebSocket ticket get-then-delete race.</li>
+  </ul>
+
+  <h3>Reconciliation with earlier passes</h3>
+  <p><strong>Re-verified fixed in the current tree:</strong> the open email relay, OTP brute force, webhook fail-open, admin login XFF spoofing, <code>DEMO_MODE</code> cross-tenant reads, Redis eviction policy, tenant writes to the global strategy table, and the WhatsApp status-media SSRF (pinned fetcher). The four inbox thread mutations above are regressions relative to the already-fixed <code>inbox_thread_delete</code>.</p>
+  <p><strong>Prior docs that are stale — do not trust them:</strong> <code>docs/security/authentication.md</code> (token lifetimes and limits), <code>docs/security/data-protection.md</code> (describes AES-GCM; the code uses Fernet), and the frontend claims in <code>security-audits/00-audit-scope-and-architecture.md</code>.</p>
+  <p class="note"><strong>Scope limits:</strong> reviewers read code; no scanner (<code>semgrep</code>, <code>gitleaks</code>, <code>pip-audit</code>, <code>bandit</code>) was installed in this environment, and only <code>npm audit</code>/OSV were available for dependencies. Nothing was built, deployed or executed against a live service.</p>
+
+  <h3>Recommended order</h3>
+  <ol>
+    <li><strong>Immediately:</strong> rotate the Localith key and the admin password; fix the <code>/media-files</code> traversal; enforce admin roles; close the two inbox cross-tenant gaps; fix logout revocation; replace the two raw SSRF fetchers.</li>
+    <li><strong>Next:</strong> signup pre-hijack; Google connect permission; LLM pricing fallback; Redis/Kafka auth and network split; placeholder-key validation; webhook body caps; OAuth state session binding.</li>
+    <li><strong>Then:</strong> billing permissions, refresh atomicity, trial-credit identity binding, centralized email escaping, email-table retention, lockfile enforcement in CI.</li>
+  </ol>
+
+  <div class="card good">
+    <h3>Verified solid</h3>
+    <ul>
+      <li><strong>Auth primitives:</strong> bcrypt(12), JWT algorithms pinned at every decode site, type-claim separation, hashed bearer tokens, refresh reuse detection, <code>token_version</code> revocation, fail-closed rate limits.</li>
+      <li><strong>Webhook ingress:</strong> Meta HMAC, Resend Svix with a timestamp window, Google Pub/Sub OIDC with pinned audience and service account; tenant identity always re-resolved from the database, never from payloads.</li>
+      <li><strong>SQL:</strong> no SQL injection found; every raw-SQL value bound, pgvector parameterized, purge/export driven by ORM metadata.</li>
+      <li><strong>Billing ledger:</strong> row-locked wallet mutations, idempotency indexes, atomic WhatsApp quota.</li>
+      <li><strong>Crypto:</strong> CSPRNG for every security value, constant-time comparisons, Fernet for stored credentials, no tokens in localStorage.</li>
+      <li><strong>Workers &amp; queues:</strong> no insecure deserialization, parameterized Lua, tenant-scoped Redis keys, atomic job claims.</li>
+      <li><strong>Containers &amp; repo:</strong> non-root images, loopback-only dev ports, strict <code>.dockerignore</code>, no env file ever tracked or in history, least-privilege deploy workflow.</li>
+    </ul>
+  </div>
+
+  <p class="note">No fixes were implemented in this pass. Each High has a concrete remediation in the reviewer notes; ask for any subset and it can be implemented with tests.</p>
+</section>
+
+<section id="sec-x-integration">
+  <div class="eyebrow">2026-12-07 → 2026-12-08 · X (Twitter) integration</div>
+  <h2>X (Twitter) integration</h2>
+  <p><span class="chip ok">auth shipped</span> <span class="chip ok">inbound DMs</span> <span class="chip ok">AI replies</span> <span class="chip ok">mentions</span> <span class="chip ok">publish adapter</span> <span class="chip ok">management hub</span> <span class="chip warn">live connect blocked by X enrollment</span></p>
+  <p>Built against the live X API v2 docs (<code>docs.x.com</code>, OpenAPI 2.175). The flag <code>X_CONNECT_ENABLED</code> (API) / <code>NEXT_PUBLIC_X_CONNECT_ENABLED</code> (web) is on in local development and off in staging/production until the X app is enrolled with API credits. The plan with every phase and task is <code>docs/plans/2026-12-07-x-twitter-integration.md</code>.</p>
+
+  <div class="scroll"><table>
+    <tr><th>Area</th><th>What shipped</th><th>Files</th><th>Status</th></tr>
+    <tr>
+      <td class="num">Auth</td>
+      <td>OAuth 2.0 PKCE (S256), server-side state (hashed, tenant-bound, single-use, 10 min), confidential-client token exchange, rotating refresh with row lock, encrypted tokens on the <code>Channel</code> row, connect/callback/status endpoints.</td>
+      <td class="path">channels/x/oauth.py, service.py, router.py; migration 20261207170000</td>
+      <td><span class="chip ok">Shipped</span></td>
+    </tr>
+    <tr>
+      <td class="num">Inbound</td>
+      <td>Webhook ingress with CRC-before-signing, HMAC-SHA256 over the raw body, 1 MB cap, rate limit, raw event ledger + transactional outbox, <code>x-events</code> topic and worker, XAA subscriptions on connect, bounded 15-minute DM polling with cursor and per-channel lock.</td>
+      <td class="path">channels/x/webhooks.py, webhook_router.py, activity.py, events_worker.py, poll_worker.py; migration 20261208120000</td>
+      <td><span class="chip ok">Shipped</span></td>
+    </tr>
+    <tr>
+      <td class="num">Replies</td>
+      <td>Inbound DMs answer through the shared reply generator with the auto-reply switch, conversation mode, 10-minute reply window, burst collapsing and lifecycle status; outbound DMs stored encrypted; per-tenant daily spend cap with X's published unit prices; X branch in the inbox human-send path.</td>
+      <td class="path">channels/x/consumer.py, send.py, budget.py</td>
+      <td><span class="chip ok">Shipped</span></td>
+    </tr>
+    <tr>
+      <td class="num">Mentions</td>
+      <td>Mention/reply/quote/repost events and mentions backfill stored idempotently (unique channel+Post, persisted cursor, bounded pages); draft-first public replies with an atomic claim, no retry on ambiguous sends; tenant-scoped mentions API and UI queue.</td>
+      <td class="path">channels/x/mentions.py, mentions_router.py, normalizer.py; migration 20261208150000</td>
+      <td><span class="chip ok">Shipped</span></td>
+    </tr>
+    <tr>
+      <td class="num">Publish</td>
+      <td>X is a destination in the shared publish pipeline: X targets from connected channels, Post creation with image or chunked-video media upload, deletion, token refresh before publish/delete.</td>
+      <td class="path">channels/x/publish.py, publish/service.py, jobs/handlers/post_publish.py</td>
+      <td><span class="chip ok">Shipped</span></td>
+    </tr>
+    <tr>
+      <td class="num">UI</td>
+      <td>Connect card + OAuth screen, management-only hub (Overview with read-only profile, Mentions queue, Settings with the AI DM switch), DMs in the shared inbox, Posts in the shared publish screen.</td>
+      <td class="path">apps/web/components/channels/x/, app/dashboard/channels/x/</td>
+      <td><span class="chip ok">Shipped</span></td>
+    </tr>
+    <tr>
+      <td class="num">Live connect</td>
+      <td>X returns <code>403 client-not-enrolled</code> on every v2 call until the developer app is attached to an enrolled Project with API credits (pay-per-use; no free tier). OAuth consent and the token exchange already succeed.</td>
+      <td class="path">X Developer Console → Project → API package</td>
+      <td><span class="chip warn">Blocked by X</span></td>
+    </tr>
+    <tr>
+      <td class="num">X Chat</td>
+      <td>Encrypted X Chat messages arrive as <code>chat.received</code> (a separate API + encryption SDK), not <code>dm.received</code>. The plan measures the split before committing; the DM integration does not claim coverage of them.</td>
+      <td class="path">docs/plans/2026-12-07-x-twitter-integration.md (Phase 6)</td>
+      <td><span class="chip med">Decision gate</span></td>
+    </tr>
+  </table></div>
+
+  <p class="note">Verified: 45+ X backend tests (OAuth, client, webhooks, normalizer, activity, events worker, polling, send, consumer, budget, mentions, publish), web X component tests, <code>tsc --noEmit</code> and <code>npm run build</code> clean, and the full backend suite green after each phase. Rate limits and per-use pricing (DM read $0.010, DM send $0.015, Post create $0.015/$0.200 with a URL) are the design constraints: webhook-first ingress, bounded polling, atomic reply claims and the spend cap.</p>
+</section>
+
 <footer>
-  Sayvors production-readiness audit - originally compiled 2026-10-11 (read-only), kept current since. The actionable ledger is <strong>34 original findings</strong> (SEC 11, SCALE 6, OPS 5, ANL 12: 32 resolved, 2 open), the <strong>7-finding INS pass</strong> (4 fixed, 3 open), and the <strong>55-alert dependency ledger</strong> (all closed); CVE-1/CVE-2 (Next.js/sharp) are fixed, CVE-3 (Redis 7) and CVE-4 (Kafka 3.8) remain open on the server images; sections 5-7 are the strategy answers. Per-item status reflects the working tree as of 2026-11-01; implementation details live in <code>docs/security/</code>. The 2026-10-25 pass added the INS ledger and the ordered code/infra/buy fix queue (§§11) and re-verified the resolved findings against the working tree. The 2026-10-26 pass added the dependency ledger (§§15) and closed all 55 Dependabot alerts the same day; the default branch was moved from <code>main</code> to <code>development</code> so Dependabot scans the branch where fixes land. The 2026-10-29 pass added the conversation-control and Instagram &rarr; WhatsApp ledger (&sect;17, 16 items plus a deferred calling decision), including the silent-thread root cause (BUG-1 to BUG-4) and the outbox/publisher race that silently dropped inbound messages (BUG-5) found on staging. BUG-1/2/3, BUG-4, BUG-5, HAND-1 (the wa.me bridge), HAND-2 (templates + consent), HAND-3 (identity merge + carried context), HAND-4, HAND-5 (canonical lead labels), HAND-6 (catalog + public page), HAND-7 (databank grounding), HAND-8 (conversation mode), HAND-9 (stored context), HAND-10 (conversation/review assignment) and HAND-11 (cumulative memory) were fixed; all 16 are closed. The 2026-10-31 pass added the voice-note/ASR ledger (&sect;19): inbound voice notes are transcribed by the admin-managed engine and answered end to end, with billing for hosted minutes and moving the reply onto the job lanes still open. It also moved escalation from a per-message counter to urgency + a confused-return counter, and stopped information-only chats from creating CRM leads. It closed BUG-4: the inbox now shows the escalation clock, reminder state and auto-resume countdown, and an agent can hand the thread back with "Resume AI now" — including live over the realtime channel for an already-open thread. It also closed HAND-5: one stored lead category (wholesale/retail/booking/quote/support/info) is classified by the engine and rendered verbatim by the inbox, lead card, customer profile, digest and escalation email; <code>qualified</code> now requires a sellable category, with the auto-qualify set configurable per tenant. The same pass added the WhatsApp surface ledger (&sect;20): text and voice are verified end to end, with interactive messages, inbound media, QR codes and the remaining account surface listed as the next build order. The 2026-11-01 pass closed HAND-10: conversations, leads and review tickets now store an owner; <code>channels/assignment.py</code> validates tenant and channel access, sends one notification to the assignee and broadcasts the change, the inbox has an owner picker, and the inbox, leads board and review-ticket queue each have a "Mine" filter. Automatic round-robin and live presence were not built. It also closed HAND-11: a resolve drafts one scrubbed memory (summary, outcome, facts) into <code>/dashboard/memory</code>; only human-approved rows are retrieved into future replies, by bounded keyword overlap and always tenant-scoped. WA-4 shipped the API-supported half: quoted replies and reactions. Meta's Cloud API has no edit or delete-for-everyone endpoint, so a sent message can be corrected with a quoted follow-up and removed from this inbox locally — the UI never presents that as a customer-side retraction. The scoped audit (&sect;22) scores Google Reviews at ~90% and the WhatsApp conversation loop at ~90%, names the WhatsApp gaps with effort, and states the one thing that outranks all of them: an unproven backup on 152 migrations. The 2026-11-11 pass added the WhatsApp AI voice plan (&sect;28): diagnosis of the bounded/robotic tone (five concrete causes in <code>consumer.py:_system_prompt</code>), a 22-source research pass (<code>research-whatsapp-chatbot-human-tone-2026-11-11.md</code>), and a five-phase plan to rewrite the reply prompt's voice core, add a deterministic post-processing linter, upgrade the "human" split pass, tune and roll out behind a tenant flag, and add scoped tests. It touches only the WhatsApp AI path (<code>consumer.py</code>, <code>response_style.py</code>, new <code>chat_voice.py</code>) and cannot affect the Google reviews or posting pipelines; the four shared seams (LLM gateway, <code>AutoReplyConfig</code>, <code>review_engine.handoff</code> reverse direction, <code>channels/service.py</code> crypto) are documented and left alone. Status: planned, not started. The same pass added the security audit of the money/usage surface (&sect;29): 2 High (H-1 unlimited WhatsApp sends via uncounted review-request sends, H-2 trial credit farming at $10/signup via +tag email aliases), 1 Medium (M-1 unmetered LLM call in the WhatsApp thread classifier), 2 Low (L-1 grant_plan without idempotency key, L-2 billing-request dedupe race). Verified clean: no self-approval path (admin-only <code>require_admin</code> rejects user JWTs), no cross-tenant read on billing, credit reserve/settle row-locked and exactly-once, Redis-down fail-closed, all ~60 admin routes gated, all 25+ tenant LLM call sites pass <code>tenant_id</code> except M-1. Status: planned, not implemented. The same pass added the Google Reviews pipeline security audit + throughput analysis (&sect;30): 2 Medium (M-1 Pub/Sub push OIDC accepts any Google-signed token when the email pin is unset - availability attack on one tenant's Google quota; M-2 120s claim lock never renewed + no DB uniqueness on (channel_id, review_id) - double-processing race on long passes), 3 Low (L-1 sync-now triggers a poll across all tenants + leaks fleet stats; L-2 verify-posted mutates state under a view permission; L-3 test-review runs the full LLM pipeline unthrottled). Verified clean: push cannot poison data, removal detection not forgeable, tokens encrypted + never logged + scrubbed in GlitchTip, refresh races benign, OAuth connect flow solid, tenant isolation on every endpoint, publish bound to your own Google location, status transitions closed, public-reply leak controls, poll DB integrity. Throughput finding: no job queue for the reply pipeline - _handle_fetched_review runs classification + generation + optional Google POST + read-back inline, sequentially per review (~3-8s each; 100 reviews = 5-13 min); channel-level parallelism is only 5; the only bulk path is connect-time import (8 concurrent LLM generations platform-wide, up to 5000 items); the M-2 race exists because inline passes exceed the 120s lock. Status: planned, not implemented. The same pass added the multi-tenant website crawler plan (&sect;31): httpx + trafilatura core (research confirmed best extractor, F1 0.841), skip self-hosted Firecrawl (AGPL + 5-service stack) with Firecrawl Standard ($99/mo) as escape hatch, crawl_sources + crawl_pages tables with sync toggle/interval, sitemap-first discovery with per-domain token bucket + robots.txt + conditional GET, adaptive interval ladder (1h -&gt; 6h -&gt; 24h for unchanged pages - only ~15% change weekly), Postgres due-time scheduler with SKIP LOCKED + jitter + stale-first fairness (1000 sites = ~17 checks/min), heading-aware chunking, incremental sync via content_hash (fixes the duplicate-document bug on re-run), 8-12 days effort, one migration. Status: planned, not implemented.
+  Sayvors production-readiness audit - originally compiled 2026-10-11 (read-only), kept current since. The 2026-12-08 pass added the consolidated 20-reviewer security audit (see the 2026-12-08 security section): 1 critical-conditional, 10 high and 45+ medium findings, all open, with no application code changed in that pass. The actionable ledger is <strong>34 original findings</strong> (SEC 11, SCALE 6, OPS 5, ANL 12: 32 resolved, 2 open), the <strong>7-finding INS pass</strong> (4 fixed, 3 open), and the <strong>55-alert dependency ledger</strong> (all closed); CVE-1/CVE-2 (Next.js/sharp) are fixed, CVE-3 (Redis 7) and CVE-4 (Kafka 3.8) remain open on the server images; sections 5-7 are the strategy answers. Per-item status reflects the working tree as of 2026-11-01; implementation details live in <code>docs/security/</code>. The 2026-10-25 pass added the INS ledger and the ordered code/infra/buy fix queue (§§11) and re-verified the resolved findings against the working tree. The 2026-10-26 pass added the dependency ledger (§§15) and closed all 55 Dependabot alerts the same day; the default branch was moved from <code>main</code> to <code>development</code> so Dependabot scans the branch where fixes land. The 2026-10-29 pass added the conversation-control and Instagram &rarr; WhatsApp ledger (&sect;17, 16 items plus a deferred calling decision), including the silent-thread root cause (BUG-1 to BUG-4) and the outbox/publisher race that silently dropped inbound messages (BUG-5) found on staging. BUG-1/2/3, BUG-4, BUG-5, HAND-1 (the wa.me bridge), HAND-2 (templates + consent), HAND-3 (identity merge + carried context), HAND-4, HAND-5 (canonical lead labels), HAND-6 (catalog + public page), HAND-7 (databank grounding), HAND-8 (conversation mode), HAND-9 (stored context), HAND-10 (conversation/review assignment) and HAND-11 (cumulative memory) were fixed; all 16 are closed. The 2026-10-31 pass added the voice-note/ASR ledger (&sect;19): inbound voice notes are transcribed by the admin-managed engine and answered end to end, with billing for hosted minutes and moving the reply onto the job lanes still open. It also moved escalation from a per-message counter to urgency + a confused-return counter, and stopped information-only chats from creating CRM leads. It closed BUG-4: the inbox now shows the escalation clock, reminder state and auto-resume countdown, and an agent can hand the thread back with "Resume AI now" — including live over the realtime channel for an already-open thread. It also closed HAND-5: one stored lead category (wholesale/retail/booking/quote/support/info) is classified by the engine and rendered verbatim by the inbox, lead card, customer profile, digest and escalation email; <code>qualified</code> now requires a sellable category, with the auto-qualify set configurable per tenant. The same pass added the WhatsApp surface ledger (&sect;20): text and voice are verified end to end, with interactive messages, inbound media, QR codes and the remaining account surface listed as the next build order. The 2026-11-01 pass closed HAND-10: conversations, leads and review tickets now store an owner; <code>channels/assignment.py</code> validates tenant and channel access, sends one notification to the assignee and broadcasts the change, the inbox has an owner picker, and the inbox, leads board and review-ticket queue each have a "Mine" filter. Automatic round-robin and live presence were not built. It also closed HAND-11: a resolve drafts one scrubbed memory (summary, outcome, facts) into <code>/dashboard/memory</code>; only human-approved rows are retrieved into future replies, by bounded keyword overlap and always tenant-scoped. WA-4 shipped the API-supported half: quoted replies and reactions. Meta's Cloud API has no edit or delete-for-everyone endpoint, so a sent message can be corrected with a quoted follow-up and removed from this inbox locally — the UI never presents that as a customer-side retraction. The scoped audit (&sect;22) scores Google Reviews at ~90% and the WhatsApp conversation loop at ~90%, names the WhatsApp gaps with effort, and states the one thing that outranks all of them: an unproven backup on 152 migrations. The 2026-11-11 pass added the WhatsApp AI voice plan (&sect;28): diagnosis of the bounded/robotic tone (five concrete causes in <code>consumer.py:_system_prompt</code>), a 22-source research pass (<code>research-whatsapp-chatbot-human-tone-2026-11-11.md</code>), and a five-phase plan to rewrite the reply prompt's voice core, add a deterministic post-processing linter, upgrade the "human" split pass, tune and roll out behind a tenant flag, and add scoped tests. It touches only the WhatsApp AI path (<code>consumer.py</code>, <code>response_style.py</code>, new <code>chat_voice.py</code>) and cannot affect the Google reviews or posting pipelines; the four shared seams (LLM gateway, <code>AutoReplyConfig</code>, <code>review_engine.handoff</code> reverse direction, <code>channels/service.py</code> crypto) are documented and left alone. Status: planned, not started. The same pass added the security audit of the money/usage surface (&sect;29): 2 High (H-1 unlimited WhatsApp sends via uncounted review-request sends, H-2 trial credit farming at $10/signup via +tag email aliases), 1 Medium (M-1 unmetered LLM call in the WhatsApp thread classifier), 2 Low (L-1 grant_plan without idempotency key, L-2 billing-request dedupe race). Verified clean: no self-approval path (admin-only <code>require_admin</code> rejects user JWTs), no cross-tenant read on billing, credit reserve/settle row-locked and exactly-once, Redis-down fail-closed, all ~60 admin routes gated, all 25+ tenant LLM call sites pass <code>tenant_id</code> except M-1. Status: planned, not implemented. The same pass added the Google Reviews pipeline security audit + throughput analysis (&sect;30): 2 Medium (M-1 Pub/Sub push OIDC accepts any Google-signed token when the email pin is unset - availability attack on one tenant's Google quota; M-2 120s claim lock never renewed + no DB uniqueness on (channel_id, review_id) - double-processing race on long passes), 3 Low (L-1 sync-now triggers a poll across all tenants + leaks fleet stats; L-2 verify-posted mutates state under a view permission; L-3 test-review runs the full LLM pipeline unthrottled). Verified clean: push cannot poison data, removal detection not forgeable, tokens encrypted + never logged + scrubbed in GlitchTip, refresh races benign, OAuth connect flow solid, tenant isolation on every endpoint, publish bound to your own Google location, status transitions closed, public-reply leak controls, poll DB integrity. Throughput finding: no job queue for the reply pipeline - _handle_fetched_review runs classification + generation + optional Google POST + read-back inline, sequentially per review (~3-8s each; 100 reviews = 5-13 min); channel-level parallelism is only 5; the only bulk path is connect-time import (8 concurrent LLM generations platform-wide, up to 5000 items); the M-2 race exists because inline passes exceed the 120s lock. Status: planned, not implemented. The same pass added the multi-tenant website crawler plan (&sect;31): httpx + trafilatura core (research confirmed best extractor, F1 0.841), skip self-hosted Firecrawl (AGPL + 5-service stack) with Firecrawl Standard ($99/mo) as escape hatch, crawl_sources + crawl_pages tables with sync toggle/interval, sitemap-first discovery with per-domain token bucket + robots.txt + conditional GET, adaptive interval ladder (1h -&gt; 6h -&gt; 24h for unchanged pages - only ~15% change weekly), Postgres due-time scheduler with SKIP LOCKED + jitter + stale-first fairness (1000 sites = ~17 checks/min), heading-aware chunking, incremental sync via content_hash (fixes the duplicate-document bug on re-run), 8-12 days effort, one migration. Status: planned, not implemented.
  The same pass added the worker architecture reference (\u00a732): two deployables (API waiter + worker kitchen, <code>python -m app.workers</code>), ~24 named asyncio loops inside one worker process (meta-events-ai-replies, google-reviews-auto-reply, post-publisher, analytics consumer + 5 loops, job-runner 4 lanes, email outbox/campaigns, connect-import, lead-actions, lead-digest, escalation-sweeps, rag-ingest, reapers/rearmers, outbox-drainer). LLM speed is limited by provider rate limits and small per-loop constants (<code>_POLL_CONCURRENCY = 5</code>, RAG <code>Semaphore(4)</code>, sequential reviews), not worker count. Adding worker containers is safe for claim-based loops (SKIP LOCKED, outbox, reviews claim, connect-import leases) and Kafka consumers up to partition count; sequential-internal loops need constants fixed first. A second API instance with <code>RUN_BACKGROUND_WORKERS=false</code> is always safe; one with workers ON runs every loop twice (golden rule: workers ON in exactly one place). Recommended order: fix sequential hot spots, split by role via <code>WORKER_LOOPS</code>/<code>JOB_LANES</code> env vars, then add a second worker container, then partitions/pool sizing. Status: reference, no code change. The 2026-11-14 Google-connect pass fixed a staging 500 in <code>location_service_area</code> (connect callback crashed with <code>AttributeError: 'str' object has no attribute 'get'</code> when Google returned bare-string <code>serviceArea.places</code> entries; the parser now tolerates both object and string forms, dedupes, and skips blanks). The 2026-11-17 RAG assessment (&sect; RAG plan) rated the architecture sound but the retrieval path not best-in-class: reproduced Arabic punctuation and normalization defects in <code>keyword_tsquery</code>, stopwords with no score floor, plus no reranker, no conversation context in the query, five-oldest-databank scoping, an unused embedding cache and no prompt caching. Ordered plan: P0 query-side correctness shipped 2026-11-18 (punctuation, folding, stopwords, prefixes, score floor, diversity) (no re-indexing), P1 embeddings/chunking (requires re-indexing every databank), P2 a golden-set eval, P3 token-cost work. Status: proposal only, no code changed.</footer>
 
 </div>
