@@ -4096,8 +4096,8 @@ keyword_tsquery("what is the price of the beans?")
     </tr>
     <tr>
       <td class="num">H-1</td><td><span class="chip high">High</span></td><td>Admin</td>
-      <td><strong>Operator role is cosmetic:</strong> <code>require_admin</code> returns <code>role</code> but no endpoint enforces it, so any operator can set themselves <code>superadmin</code>, reset a peer's password, or deactivate every other operator (admin-plane lockout). <span class="path">core/deps.py:90-134 · admin/router.py:2446-2564</span></td>
-      <td><span class="chip warn">Open</span></td>
+      <td><strong>Operator role is cosmetic:</strong> <code>require_admin</code> returns <code>role</code> but no endpoint enforces it, so any operator can set themselves <code>superadmin</code>, reset a peer's password, or deactivate every other operator (admin-plane lockout). <strong>Fixed 2026-12-08:</strong> <code>require_superadmin</code> gates operator create/update; the last active superadmin can be neither demoted nor disabled (409). <span class="path">core/deps.py:90-134 · admin/router.py:2446-2564 · tests/test_admin_operators.py</span></td>
+      <td><span class="chip ok">Fixed 2026-12-08</span></td>
     </tr>
     <tr>
       <td class="num">H-2</td><td><span class="chip high">High</span></td><td>Tenancy</td>
@@ -4111,8 +4111,8 @@ keyword_tsquery("what is the price of the beans?")
     </tr>
     <tr>
       <td class="num">H-4</td><td><span class="chip high">High</span></td><td>Accounts</td>
-      <td><strong>Signup pre-hijacking → account takeover:</strong> an attacker pre-registers the victim's email with their own password; the victim's OTP verification (or Google link) keeps that password valid → attacker logs in to the victim's account. <span class="path">auth/service.py:108-124, 948-1024, 342-377</span></td>
-      <td><span class="chip warn">Open</span></td>
+      <td><strong>Signup pre-hijacking → account takeover:</strong> an attacker pre-registers the victim's email with their own password; the victim's OTP verification (or Google link) keeps that password valid → attacker logs in to the victim's account. <strong>Fixed 2026-12-08:</strong> a second signup for an unverified email marks the account (<code>users.reregistered_at</code>); the next mailbox proof (OTP, verification link, Google, Facebook) discards the unproven password and bumps <code>token_version</code>. Normal signups keep their password. <span class="path">auth/service.py · users/models.py · tests/test_auth_pre_hijack.py, tests/test_google_signin.py</span></td>
+      <td><span class="chip ok">Fixed 2026-12-08</span></td>
     </tr>
     <tr>
       <td class="num">H-5</td><td><span class="chip high">High</span></td><td>Sessions</td>
