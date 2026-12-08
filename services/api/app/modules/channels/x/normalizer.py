@@ -92,3 +92,98 @@ def _parse_ts(value) -> datetime:
         return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
     except (TypeError, ValueError):
         return datetime.now(timezone.utc)
+
+
+@dataclass(frozen=True)
+class InboundPost:
+    post_id: str
+    author_id: str
+    author_name: str
+    author_username: str
+    text: str
+    kind: str            # mention | reply | quote | repost
+    conversation_id: str | None
+    in_reply_to_post_id: str | None
+    referenced_post_id: str | None
+    created_at: datetime
+
+
+_KINDS = {
+    "post.mention.create": "mention",
+    "post.reply.create": "reply",
+    "post.quote.create": "quote",
+    "post.repost.create": "repost",
+}
+
+
+def normalize_post_event(
+    envelope: dict, *, connected_user_id: str
+) -> InboundPost | None:
+    """One XAA post event -> InboundPost, or None when it is not inbound.
+
+    Covers mentions, replies, quotes and reposts; the Events worker decides
+    which kinds are worth storing. The payload is a Post object and
+    ``includes.users`` carries the author.
+    """
+    kind = _KINDS.get(str(envelope.get("event_type") or ""))
+    payload = envelope.get("payload") or {}
+    post_id = str(payload.get("id") or "")
+    if kind is None or not post_id:
+        return None
+    author_id = str(payload.get("author_id") or "")
+    if not author_id or author_id == connected_user_id:
+        return None
+    users = {
+        str(user.get("id")): user
+        for user in (envelope.get("includes") or {}).get("users") or []
+    }
+    author = users.get(author_id) or {}
+    refs = payload.get("referenced_tweets") or []
+    referenced = str((refs[0] or {}).get("id") or "") if refs else ""
+    return InboundPost(
+        post_id=post_id,
+        author_id=author_id,
+        author_name=str(author.get("name") or author.get("username") or author_id),
+        author_username=str(author.get("username") or ""),
+        text=str(payload.get("text") or ""),
+        kind=kind,
+        conversation_id=str(payload.get("conversation_id") or "") or None,
+        in_reply_to_post_id=str(payload.get("in_reply_to_tweet_id") or "") or None,
+        referenced_post_id=referenced or None,
+        created_at=_parse_ts(payload.get("created_at")),
+    )
+
+
+def normalize_mention_item(
+    item: dict, users: dict, *, connected_user_id: str
+) -> InboundPost | None:
+    """One ``GET /2/users/:id/mentions`` item -> InboundPost.
+
+    The lookup endpoint returns Post objects with ``includes.users`` keyed by
+    author, not the XAA envelope. The referenced Post tells a reply from a
+    quote; no reference means a plain mention.
+    """
+    post_id = str(item.get("id") or "")
+    author_id = str(item.get("author_id") or "")
+    if not post_id or not author_id or author_id == connected_user_id:
+        return None
+    refs = item.get("referenced_tweets") or []
+    ref = refs[0] if refs and isinstance(refs[0], dict) else {}
+    kind = {
+        "replied_to": "reply",
+        "quoted": "quote",
+        "retweeted": "repost",
+    }.get(str(ref.get("type") or ""), "mention")
+    author = users.get(author_id) or {}
+    return InboundPost(
+        post_id=post_id,
+        author_id=author_id,
+        author_name=str(author.get("name") or author.get("username") or author_id),
+        author_username=str(author.get("username") or ""),
+        text=str(item.get("text") or ""),
+        kind=kind,
+        conversation_id=str(item.get("conversation_id") or "") or None,
+        in_reply_to_post_id=str(item.get("in_reply_to_tweet_id") or "") or None,
+        referenced_post_id=str(ref.get("id") or "") or None,
+        created_at=_parse_ts(item.get("created_at")),
+    )

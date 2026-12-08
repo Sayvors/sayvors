@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 COSTS_USD = {
     "dm_read": 0.010,
     "dm_create": 0.015,
+    "post_read": 0.005,
     "post_create": 0.015,
     "post_create_with_url": 0.200,
     "media_metadata": 0.005,

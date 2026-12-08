@@ -17,6 +17,7 @@ from ....database import async_session
 from ..models import Channel
 from .client import XClient
 from .events_worker import ingest_dm
+from .mentions import backfill_mentions
 from .normalizer import normalize_dm_event
 from .service import fresh_access_token
 
@@ -129,6 +130,16 @@ async def run_x_dm_poll_worker() -> None:
                             logger.info(
                                 "X poll stored=%d channel=%s", count, channel.id
                             )
+                        # Without a webhook there is no real-time mention
+                        # delivery, so the bounded backfill is the only path.
+                        # With one it would double-read (and double-pay).
+                        if not settings.X_WEBHOOK_ID:
+                            found = await backfill_mentions(db, channel)
+                            if found:
+                                logger.info(
+                                    "X mentions backfill stored=%d channel=%s",
+                                    found, channel.id,
+                                )
                     except Exception as e:  # noqa: BLE001 - one channel must not stop the rest
                         logger.warning(
                             "X poll failed channel=%s: %s", channel.id, e

@@ -111,6 +111,16 @@ async def process_envelope(db, envelope: dict) -> None:
             # storing and replying leaves ai_reply_status=pending, and a
             # redelivery is the only retry X's transport gives us.
             await handle_inbound_dm(db, channel, dm)
+    elif channel is not None and row.event_type in {
+        "post.mention.create", "post.reply.create",
+        "post.quote.create", "post.repost.create",
+    }:
+        from .mentions import upsert_mention
+        from .normalizer import normalize_post_event
+
+        post = normalize_post_event(data, connected_user_id=connected_user_id)
+        if post is not None:
+            await upsert_mention(db, channel, post)
     elif channel is None:
         logger.warning("x event has no channel user=%s", connected_user_id)
 
