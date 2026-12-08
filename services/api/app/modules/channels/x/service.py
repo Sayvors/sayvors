@@ -55,8 +55,12 @@ def _as_aware(value: datetime | None) -> datetime | None:
 async def start_connect(
     db: AsyncSession,
     tenant_id: str,
-) -> str:
-    """Create a one-time OAuth transaction; return X's authorize URL.
+) -> tuple[str, str]:
+    """Create a one-time OAuth transaction; return (authorize URL, nonce).
+
+    The nonce goes into the initiating browser's cookie (the router sets it);
+    only its hash is stored, so a state planted on another browser cannot
+    complete.
 
     Raises ``XConnectError`` when the feature is off or the app credentials
     are missing, so the router can answer 403/503 without leaking which.
@@ -66,6 +70,8 @@ async def start_connect(
     if not settings.X_CLIENT_ID or not settings.X_CLIENT_SECRET:
         raise XConnectError("X app credentials are not configured")
 
+    from ..oauth_binding import new_binding
+
     now = datetime.now(timezone.utc)
     # Bound the table: a pending row past its TTL can never be used again.
     await db.execute(
@@ -74,16 +80,18 @@ async def start_connect(
         )
     )
     state = secrets.token_urlsafe(32)
+    nonce, browser_hash = new_binding()
     verifier, challenge = oauth.pkce_pair()
     db.add(XOAuthTransaction(
         tenant_id=tenant_id,
         state_hash=_state_hash(state),
         code_verifier=verifier,
+        browser_hash=browser_hash,
         expires_at=now + STATE_TTL,
     ))
     await db.commit()
     logger.info("X connect started tenant=%s", tenant_id)
-    return oauth.authorize_url(state, challenge)
+    return oauth.authorize_url(state, challenge), nonce
 
 
 async def consume_transaction(
@@ -183,15 +191,23 @@ async def _get_or_create_channel(
     return channel
 
 
-async def complete_connect(db: AsyncSession, *, state: str, code: str) -> Channel:
+async def complete_connect(
+    db: AsyncSession, *, state: str, code: str, browser_nonce: str | None = None
+) -> Channel:
     """Consume the state, exchange the code, upsert the channel.
 
     The transaction is claimed before the network call, so a retried callback
     can never exchange the same code twice. A failure marks it failed instead
-    of leaving it reusable.
+    of leaving it reusable. The browser nonce must match the one stored at
+    start (absent only for rows created before binding shipped).
     """
     row = await consume_transaction(db, state)
     if row is None:
+        raise XConnectError("Invalid or expired X connect request")
+    from ..oauth_binding import matches
+
+    if not matches(row.browser_hash, browser_nonce):
+        logger.warning("X OAuth state rejected: browser binding mismatch")
         raise XConnectError("Invalid or expired X connect request")
 
     try:

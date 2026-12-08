@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,6 +18,7 @@ from ....core.deps import get_current_user, get_db
 from ....modules.team.context import TenantContext, require_perm, tenant_id_of
 from ...users.models import User
 from ..models import Channel
+from ..oauth_binding import clear_binding_cookie, read_binding, set_binding_cookie
 from . import service as _service
 from .client import XError
 
@@ -56,6 +57,7 @@ def _hub_url() -> str:
 
 @router.post("/connect")
 async def connect(
+    response: Response,
     ctx: TenantContext = Depends(require_perm("channels.connect")),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -64,14 +66,17 @@ async def connect(
     if not settings.X_CONNECT_ENABLED:
         raise HTTPException(403, "X connections are paused for now.")
     try:
-        url = await _service.start_connect(db, tenant_id_of(user))
+        url, nonce = await _service.start_connect(db, tenant_id_of(user))
     except _service.XConnectError as e:
         raise HTTPException(503, str(e))
+    # The nonce binds the state to THIS browser; the callback must present it.
+    set_binding_cookie(response, "x", nonce)
     return {"authorize_url": url}
 
 
 @router.get("/callback")
 async def callback(
+    request: Request,
     code: str | None = None,
     state: str | None = None,
     error: str | None = None,
@@ -79,21 +84,31 @@ async def callback(
 ):
     """X's redirect target. Public by nature; the state is the credential."""
     if error:
-        return RedirectResponse(f"{_hub_url()}?x_error={_safe_error(error)}")
+        resp = RedirectResponse(f"{_hub_url()}?x_error={_safe_error(error)}")
+        clear_binding_cookie(resp, "x")
+        return resp
     if not code or not state:
-        return RedirectResponse(f"{_hub_url()}?x_error=missing_code")
+        resp = RedirectResponse(f"{_hub_url()}?x_error=missing_code")
+        clear_binding_cookie(resp, "x")
+        return resp
     try:
-        channel = await _service.complete_connect(db, state=state, code=code)
+        channel = await _service.complete_connect(
+            db, state=state, code=code, browser_nonce=read_binding(request, "x")
+        )
     except _service.XConnectError:
-        return RedirectResponse(f"{_hub_url()}?x_error=invalid_state")
+        resp = RedirectResponse(f"{_hub_url()}?x_error=invalid_state")
+        clear_binding_cookie(resp, "x")
+        return resp
     except Exception as e:  # noqa: BLE001 - never show provider detail to a browser
         # The detail (X's status and message) belongs in the server log; the
         # browser only gets a fixed code from the allowlist above.
         logger.error("X OAuth exchange failed: %s", e)
-        return RedirectResponse(f"{_hub_url()}?x_error={_error_code(e)}")
-    return RedirectResponse(
-        f"{_hub_url()}?x_connected={channel.platform_user_id}"
-    )
+        resp = RedirectResponse(f"{_hub_url()}?x_error={_error_code(e)}")
+        clear_binding_cookie(resp, "x")
+        return resp
+    resp = RedirectResponse(f"{_hub_url()}?x_connected={channel.platform_user_id}")
+    clear_binding_cookie(resp, "x")
+    return resp
 
 
 @router.get("/status")

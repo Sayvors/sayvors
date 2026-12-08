@@ -89,7 +89,11 @@ async def test_a_callback_from_an_employee_creates_the_channel_for_the_tenant(
     monkeypatch.setattr(google_reviews.GoogleReviewsClient, "get_attributes", _attrs)
     monkeypatch.setattr(google_reviews.GoogleReviewsClient, "close", _close)
 
-    state = channels_router._google_oauth_state(employee.id, None)
+    from app.modules.channels.oauth_binding import new_binding
+
+    nonce, browser_hash = new_binding()
+    state = channels_router._google_oauth_state(employee.id, None, browser_hash)
+    client.cookies.set("oauth_bind_google", nonce)
 
     res = client.get(
         f"/api/v1/channels/google/callback?code=c&state={state}",
@@ -104,3 +108,35 @@ async def test_a_callback_from_an_employee_creates_the_channel_for_the_tenant(
     ).scalar_one()
     assert row.user_id == owner.id
     assert row.user_id != employee.id
+
+
+@pytest.mark.asyncio
+async def test_a_state_planted_in_another_browser_is_rejected(
+    client, db, monkeypatch
+):
+    """The callback must come from the browser that started the flow."""
+    from app.modules.channels import google_reviews, router as channels_router
+    from app.modules.channels.oauth_binding import new_binding
+
+    owner, _employee = await _seed_team(db)
+
+    async def _exchange(code, redirect_uri):
+        return {"access_token": "at", "refresh_token": "rt", "expires_in": 3600}
+
+    monkeypatch.setattr(google_reviews, "exchange_code", _exchange)
+
+    _nonce, browser_hash = new_binding()
+    state = channels_router._google_oauth_state(owner.id, None, browser_hash)
+    # A different browser (no matching cookie) presents the planted state.
+    client.cookies.set("oauth_bind_google", "someone-elses-browser")
+
+    res = client.get(
+        f"/api/v1/channels/google/callback?code=c&state={state}",
+        follow_redirects=False,
+    )
+
+    assert res.status_code in (302, 307)
+    assert "google_error=invalid_state" in res.headers["location"]
+    assert (
+        await db.execute(select(Channel).where(Channel.platform == "google_reviews"))
+    ).scalar_one_or_none() is None

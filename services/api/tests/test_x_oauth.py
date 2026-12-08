@@ -118,10 +118,12 @@ async def test_state_is_tenant_bound_one_time_and_tokens_are_encrypted(db, monke
     monkeypatch.setattr(oauth, "exchange_code", _tokens)
     monkeypatch.setattr(XClient, "get_me", _me)
 
-    url = await service.start_connect(db, "tenant-a")
+    url, nonce = await service.start_connect(db, "tenant-a")
     state = parse_qs(urlparse(url).query)["state"][0]
 
-    channel = await service.complete_connect(db, state=state, code="c1")
+    channel = await service.complete_connect(
+        db, state=state, code="c1", browser_nonce=nonce
+    )
     assert channel.user_id == "tenant-a"
     assert channel.platform == "x"
     assert channel.platform_user_id == "2244994945"
@@ -132,7 +134,37 @@ async def test_state_is_tenant_bound_one_time_and_tokens_are_encrypted(db, monke
     assert decrypt_token(channel.access_token) == "at"
 
     with pytest.raises(service.XConnectError):
-        await service.complete_connect(db, state=state, code="c2")
+        await service.complete_connect(
+            db, state=state, code="c2", browser_nonce=nonce
+        )
+
+
+@pytest.mark.asyncio
+async def test_a_state_planted_in_another_browser_is_rejected(db, monkeypatch):
+    """Consent phishing: the approve URL is opened by a different browser."""
+    monkeypatch.setattr(service.settings, "X_CONNECT_ENABLED", True)
+    monkeypatch.setattr(service.settings, "X_CLIENT_ID", "cid")
+    monkeypatch.setattr(service.settings, "X_CLIENT_SECRET", "csecret")
+    monkeypatch.setattr(oauth, "exchange_code", _tokens)
+    monkeypatch.setattr(XClient, "get_me", _me)
+
+    url, nonce = await service.start_connect(db, "tenant-a")
+    state = parse_qs(urlparse(url).query)["state"][0]
+
+    with pytest.raises(service.XConnectError):
+        await service.complete_connect(
+            db, state=state, code="c1", browser_nonce="someone-elses-browser"
+        )
+    with pytest.raises(service.XConnectError):
+        await service.complete_connect(db, state=state, code="c1", browser_nonce=None)
+
+    # A fresh flow in the right browser still completes.
+    url2, nonce2 = await service.start_connect(db, "tenant-a")
+    state2 = parse_qs(urlparse(url2).query)["state"][0]
+    channel = await service.complete_connect(
+        db, state=state2, code="c2", browser_nonce=nonce2
+    )
+    assert channel.platform == "x"
 
 
 @pytest.mark.asyncio
@@ -217,6 +249,10 @@ def test_connect_endpoint_returns_the_authorize_url(client, monkeypatch):
 
     assert res.status_code == 200
     assert res.json()["authorize_url"].startswith("https://x.com/i/oauth2/authorize?")
+    # The browser binding cookie is httpOnly and rides the same response.
+    cookie = res.headers.get("set-cookie", "")
+    assert "oauth_bind_x=" in cookie
+    assert "httponly" in cookie.lower()
 
 
 def test_callback_maps_an_api_forbidden_to_a_safe_code(client, monkeypatch):
@@ -224,7 +260,7 @@ def test_callback_maps_an_api_forbidden_to_a_safe_code(client, monkeypatch):
     from app.modules.channels.x import router as x_router
     from app.modules.channels.x.client import XError
 
-    async def _fail(db, *, state, code):
+    async def _fail(db, *, state, code, browser_nonce=None):
         raise XError(403, "client-not-enrolled")
 
     monkeypatch.setattr(x_router._service, "complete_connect", _fail)

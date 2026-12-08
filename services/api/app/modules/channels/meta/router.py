@@ -217,6 +217,7 @@ async def list_connections(
 async def start_connect(
     provider: str,
     request: Request,
+    response: Response,
     next_path: str | None = Query(None, alias="next", max_length=200),
     ctx: TenantContext = Depends(require_perm("channels.connect")),
     user: User = Depends(get_current_user),
@@ -240,14 +241,22 @@ async def start_connect(
         metadata["frontend_origin"] = origin
     if next_path and _SAFE_NEXT.fullmatch(next_path):
         metadata["next"] = next_path
+    # Bind the state to this browser: only its hash is stored, the nonce is an
+    # httpOnly cookie, so a state planted on another browser cannot complete.
+    from ..oauth_binding import new_binding, set_binding_cookie
+
+    nonce, browser_hash = new_binding()
+    metadata["oauth_binding"] = browser_hash
     try:
-        return await _service.start_connect(
+        entry = await _service.start_connect(
             db, tenant_id_of(user), provider, metadata or None
         )
     except ValueError:
         raise HTTPException(status_code=404, detail="Unknown Meta provider")
     except MetaAPIError as e:
         raise HTTPException(status_code=e.status_code, detail=e.public)
+    set_binding_cookie(response, provider, nonce)
+    return entry
 
 
 def _connect_enabled(provider: str) -> bool:
@@ -416,6 +425,7 @@ def _safe_meta_error(error: str | None) -> str:
 @router.get("/{provider}/callback")
 async def oauth_callback(
     provider: str,
+    request: Request,
     code: str | None = None,
     state: str | None = None,
     error: str | None = None,
@@ -449,8 +459,26 @@ async def oauth_callback(
         (txn.transaction_metadata or {}).get("next"),
         (txn.transaction_metadata or {}).get("frontend_origin"),
     )
+    # The state must come back from the browser that started the flow; a
+    # planted state would link the victim's account to the attacker's tenant.
+    from ..oauth_binding import clear_binding_cookie, matches, read_binding
+
+    if not matches(
+        (txn.transaction_metadata or {}).get("oauth_binding"),
+        read_binding(request, provider),
+    ):
+        logger.warning("Meta OAuth state rejected: browser binding mismatch provider=%s", provider)
+        resp = RedirectResponse(f"{base}?meta_error=invalid_state")
+        clear_binding_cookie(resp, provider)
+        return resp
+
+    def _redirect(url: str) -> RedirectResponse:
+        resp = RedirectResponse(url)
+        clear_binding_cookie(resp, provider)
+        return resp
+
     if not _connect_enabled(provider):
-        return RedirectResponse(f"{base}?meta_error=provider_disabled")
+        return _redirect(f"{base}?meta_error=provider_disabled")
 
     adapter = _service.get_adapter(provider)
     try:
@@ -460,7 +488,7 @@ async def oauth_callback(
     except MetaAPIError as e:
         logger.error("Meta OAuth exchange failed provider=%s: %s", provider, e.status_code)
         await _oauth.fail_transaction(db, txn.id)
-        return RedirectResponse(f"{base}?meta_error=token_exchange_failed")
+        return _redirect(f"{base}?meta_error=token_exchange_failed")
 
     if provider == "instagram":
         # IG messaging rides the parent Page's token, so the Facebook row
@@ -480,9 +508,7 @@ async def oauth_callback(
             },
             scopes=list(credentials.get("scopes", []) or []),
         )
-        return RedirectResponse(
-            f"{base}?meta_connected=facebook&next=instagram_select"
-        )
+        return _redirect(f"{base}?meta_connected=facebook&next=instagram_select")
 
     conn = await _service.store_connection(db, tenant_id, provider, credentials)
     try:
@@ -494,10 +520,8 @@ async def oauth_callback(
         logger.warning("Meta asset discovery failed provider=%s: %s", provider, e.status_code)
         # Surface the Graph status to the tenant (no secrets) instead of a
         # silent success with zero assets.
-        return RedirectResponse(
-            f"{base}?meta_connected={provider}&discovery_error={e.status_code}"
-        )
-    return RedirectResponse(f"{base}?meta_connected={provider}")
+        return _redirect(f"{base}?meta_connected={provider}&discovery_error={e.status_code}")
+    return _redirect(f"{base}?meta_connected={provider}")
 
 
 @router.get("/whatsapp/smb-sync-status")

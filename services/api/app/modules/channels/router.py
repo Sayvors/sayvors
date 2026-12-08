@@ -2921,8 +2921,15 @@ async def get_current_user_or_query_token(
     return user
 
 
-def _google_oauth_state(user_id: str, next_path: str | None = None) -> str:
-    """Short-lived signed state binding the OAuth round-trip to the user."""
+def _google_oauth_state(
+    user_id: str, next_path: str | None = None, binding_hash: str | None = None
+) -> str:
+    """Short-lived signed state binding the OAuth round-trip to the user.
+
+    ``bn`` is the hash of the initiating browser's cookie nonce: the callback
+    only accepts a state presented by the browser that started it. Optional
+    for server-side callers that never had a browser.
+    """
     import jwt as pyjwt
     import secrets
     from datetime import datetime, timedelta, timezone
@@ -2936,11 +2943,15 @@ def _google_oauth_state(user_id: str, next_path: str | None = None) -> str:
     }
     if next_path:
         payload["next"] = next_path
+    if binding_hash:
+        payload["bn"] = binding_hash
     return pyjwt.encode(payload, cfg.JWT_SECRET, algorithm=cfg.JWT_ALGORITHM)
 
 
-def _verify_google_oauth_state(state: str) -> tuple[str | None, str | None]:
-    """Returns (user_id, next_path) from a valid state token, else (None, None)."""
+def _verify_google_oauth_state(
+    state: str,
+) -> tuple[str | None, str | None, str | None]:
+    """(user_id, next_path, binding_hash) from a valid state, else Nones."""
     import re
     import jwt as pyjwt
     from ...config import settings as cfg
@@ -2948,13 +2959,13 @@ def _verify_google_oauth_state(state: str) -> tuple[str | None, str | None]:
     try:
         payload = pyjwt.decode(state, cfg.JWT_SECRET, algorithms=[cfg.JWT_ALGORITHM])
     except Exception:
-        return None, None
+        return None, None, None
     if payload.get("type") != "google_oauth":
-        return None, None
+        return None, None, None
     next_path = payload.get("next")
     if next_path and not re.fullmatch(r"/[A-Za-z0-9\-/_]*", next_path):
         next_path = None
-    return payload.get("sub"), next_path
+    return payload.get("sub"), next_path, payload.get("bn")
 
 
 GOOGLE_CONNECT_TICKET_TTL_SECONDS = 120
@@ -3038,10 +3049,17 @@ async def google_connect(
         )
     # Only allow safe relative frontend paths in the return-to
     safe_next = next if (next and re.fullmatch(r"/[A-Za-z0-9\-/_]*", next)) else None
-    state = _google_oauth_state(user.id, safe_next)
+    from .oauth_binding import new_binding, set_binding_cookie
+
+    nonce, browser_hash = new_binding()
+    state = _google_oauth_state(user.id, safe_next, browser_hash)
     url = build_auth_url(state, settings.GOOGLE_REVIEWS_REDIRECT_URI)
     from fastapi.responses import RedirectResponse
-    return RedirectResponse(url)
+
+    resp = RedirectResponse(url)
+    # The callback must come back from the same browser (consent phishing).
+    set_binding_cookie(resp, "google", nonce)
+    return resp
 
 
 _GOOGLE_ERROR_CODES = {
@@ -3057,6 +3075,7 @@ def _safe_google_error(error: str | None) -> str:
 
 @router.get("/google/callback")
 async def google_callback(
+    request: Request,
     code: str | None = None,
     state: str | None = None,
     error: str | None = None,
@@ -3092,9 +3111,19 @@ async def google_callback(
     if not code or not state:
         return RedirectResponse(f"{base}?google_error=missing_code")
 
-    user_id, next_path = _verify_google_oauth_state(state)
+    user_id, next_path, browser_hash = _verify_google_oauth_state(state)
     if not user_id:
         return RedirectResponse(f"{base}?google_error=invalid_state")
+    # The state must come back from the browser that started the flow: a
+    # planted state would otherwise link the victim's Google account to the
+    # attacker's tenant (consent phishing).
+    from .oauth_binding import clear_binding_cookie, matches, read_binding
+
+    if not matches(browser_hash, read_binding(request, "google")):
+        logger.warning("Google OAuth state rejected: browser binding mismatch")
+        resp = RedirectResponse(f"{base}?google_error=invalid_state")
+        clear_binding_cookie(resp, "google")
+        return resp
     # Channels belong to the TENANT, never to the employee who happened to
     # click connect: an employee's row would survive their removal from the
     # team and sit outside the owner's plan and visibility (H-8).
@@ -3329,7 +3358,9 @@ async def google_callback(
     redirect = f"{base}?google_connected={created}"
     if import_session is not None:
         redirect = f"{redirect}&import_session={import_session.id}"
-    return RedirectResponse(redirect)
+    resp = RedirectResponse(redirect)
+    clear_binding_cookie(resp, "google")
+    return resp
 
 
 def _channel_meta_meta(channel: Channel) -> dict:

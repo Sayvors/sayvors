@@ -1382,6 +1382,9 @@ class XOAuthTransaction(Base):
     tenant_id: Mapped[str] = mapped_column(String(36), index=True)
     state_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     code_verifier: Mapped[str] = mapped_column(String(128))
+    # sha256 of the nonce in the initiating browser's cookie; the callback must
+    # present it or the state could be planted on someone else's browser.
+    browser_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
