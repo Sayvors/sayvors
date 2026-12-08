@@ -736,3 +736,59 @@ async def test_logout_kills_presented_access_token(client, db, user_id):
     finally:
         if saved is not None:
             main_module.app.dependency_overrides[key] = saved
+
+
+@pytest.mark.asyncio
+async def test_logout_revokes_the_cookie_session(client, db, user_id, monkeypatch):
+    """H-5: the SPA sends no body token; the httpOnly cookies must be revoked.
+
+    Before the fix, logout with no Authorization header and no body refresh
+    token blacklisted nothing and deleted nothing, so the refresh cookie kept
+    rotating and the access token stayed valid.
+    """
+    from datetime import datetime, timedelta, timezone
+
+    from app.config import settings as cfg
+    from app.modules.auth import service as auth_service
+    from app.modules.auth.models import RefreshToken
+    from app.modules.users.models import User
+    from app.security import (
+        create_access_token,
+        create_refresh_token,
+        decode_token,
+        hash_token,
+    )
+    from sqlalchemy import select
+
+    db.add(User(id=user_id, email="cookie-logout@sayvors.com", first_name="C",
+                last_name="L", password_hash="x", onboarded=True))
+    raw_refresh = create_refresh_token(user_id)
+    db.add(RefreshToken(
+        user_id=user_id,
+        token_hash=hash_token(raw_refresh),
+        fingerprint="test-fingerprint",
+        expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+    ))
+    await db.commit()
+
+    blacklisted: list[tuple] = []
+
+    async def _record(jti, ttl):
+        blacklisted.append((jti, ttl))
+
+    monkeypatch.setattr(auth_service, "blacklist_token", _record)
+
+    access = create_access_token(user_id, 0)
+    client.cookies.set(cfg.ACCESS_COOKIE_NAME, access)
+    client.cookies.set(cfg.REFRESH_COOKIE_NAME, raw_refresh)
+
+    r = client.post("/api/v1/auth/logout", json={})
+
+    assert r.status_code == 200
+    assert blacklisted and blacklisted[0][0] == decode_token(access)["jti"]
+    remaining = (
+        await db.execute(
+            select(RefreshToken).where(RefreshToken.token_hash == hash_token(raw_refresh))
+        )
+    ).scalar_one_or_none()
+    assert remaining is None  # the session cannot be refreshed again

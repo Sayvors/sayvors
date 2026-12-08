@@ -222,14 +222,19 @@ async def refresh_endpoint(
 
 @router.post("/logout")
 async def logout_endpoint(
-    body: LogoutRequest,
     request: Request,
     response: Response,
+    body: LogoutRequest | None = None,
     user=Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
+    refresh_cookie: str | None = Cookie(default=None, alias=settings.REFRESH_COOKIE_NAME),
+    access_cookie: str | None = Cookie(default=None, alias=settings.ACCESS_COOKIE_NAME),
 ):
     # G1: extract the presented access token's jti + remaining TTL so
     # logout blacklists it — a stolen access token must not survive logout.
+    # The SPA keeps both tokens in httpOnly cookies (never readable by JS), so
+    # the cookie is read too: otherwise logout blacklisted nothing for the
+    # actual product and the refresh cookie kept rotating (H-5 audit).
     # Never fail the logout itself because of this best-effort step.
     _jti, _ttl = None, 0
     try:
@@ -237,14 +242,20 @@ async def logout_endpoint(
         from ...security import decode_token as _decode
 
         _auth = request.headers.get("authorization", "")
-        if _auth.lower().startswith("bearer "):
-            _payload = _decode(_auth[7:].strip())
+        _presented = (
+            _auth[7:].strip() if _auth.lower().startswith("bearer ") else access_cookie
+        )
+        if _presented:
+            _payload = _decode(_presented)
             if _payload.get("type") == "access" and _payload.get("sub") == user.id:
                 _jti = _payload.get("jti")
                 _ttl = max(0, int(_payload.get("exp", 0)) - int(datetime.now(_tz.utc).timestamp()))
     except Exception:
         pass
-    await logout(body.refresh_token, user.id, body.all_devices, db,
+    # The refresh token is the session: it comes from the body for API clients
+    # and from the httpOnly cookie for the browser.
+    _refresh = (body.refresh_token if body else None) or refresh_cookie
+    await logout(_refresh, user.id, bool(body and body.all_devices), db,
                  access_jti=_jti, access_ttl=_ttl)
     _clear_session_cookies(response)
     return {"message": "Logged out"}
