@@ -4698,24 +4698,27 @@ async def upload_google_media(
         else:
             # Direct byte upload to Google: fetch source bytes and upload via
             # startUpload/dataRef instead of passing sourceUrl to GBP.
+            # The fetcher is the SSRF-guarded one (pinned DNS, every redirect
+            # hop validated, hard byte cap): a tenant-supplied URL must never
+            # reach our internal network or buffer an unbounded body (H-6).
+            from ...core.pinned_http import fetch_pinned_media
+
             url = (source_url or "").strip()
             if not url.lower().startswith(("http://", "https://")):
                 raise HTTPException(status_code=400, detail="source_url must be an http(s) URL.")
-            import httpx
             try:
-                async with httpx.AsyncClient(timeout=20.0, follow_redirects=True) as hc:
-                    resp = await hc.get(url)
-                    resp.raise_for_status()
-                    data = resp.content
-            except Exception as exc:
-                raise HTTPException(status_code=400, detail=f"Could not fetch source_url: {exc}") from None
+                # The fetcher is blocking (httpcore); never run it on the loop.
+                data, fetched_type = await asyncio.to_thread(
+                    fetch_pinned_media, url, max_bytes=5 * 1024 * 1024
+                )
+            except Exception:  # noqa: BLE001 - one generic answer
+                # Unsafe URL, oversize body, bad status or transport failure:
+                # the same answer for every cause. Echoing the exception would
+                # turn this endpoint into an internal-network oracle.
+                raise HTTPException(status_code=400, detail="Could not fetch source_url.") from None
             if not data:
                 raise HTTPException(status_code=400, detail="Fetched image is empty.")
-            if len(data) > 5 * 1024 * 1024:
-                raise HTTPException(status_code=400, detail="Image is too large (max 5MB).")
-            ctype = (resp.headers.get("content-type") or "image/jpeg").split(";", 1)[0].strip()
-            if not ctype.startswith("image/"):
-                ctype = "image/jpeg"
+            ctype = fetched_type if fetched_type.startswith("image/") else "image/jpeg"
 
         async def _ref_and_upload() -> str:
             """Upload the bytes and return the resource name for the create."""
