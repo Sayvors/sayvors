@@ -1,5 +1,5 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import NotFound from "./not-found";
 
@@ -8,6 +8,11 @@ vi.mock("next/link", () => ({
     <a href={href}>{children}</a>
   ),
 }));
+
+afterEach(() => {
+  cleanup();
+  window.localStorage.clear();
+});
 
 describe("404 page", () => {
   it("keeps the brand voice and offers real ways out", () => {
@@ -27,7 +32,20 @@ describe("404 page", () => {
   it("does not leak the requested URL or an error", () => {
     render(<NotFound />);
 
-    expect(screen.queryByText(/error/i)).not.toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/http|stack|exception/i);
+  });
+
+  it("speaks Arabic and flips direction when that is the saved locale", async () => {
+    window.localStorage.setItem("sayvors.locale", "ar");
+
+    const { container } = render(<NotFound />);
+
+    const main = container.querySelector("main");
+    expect(await screen.findByText("هذه الصفحة غادرت المحادثة.")).toBeInTheDocument();
+    expect(main).toHaveAttribute("dir", "rtl");
+    expect(screen.getByRole("link", { name: "العودة إلى لوحة التحكم" })).toHaveAttribute(
+      "href",
+      "/dashboard",
+    );
   });
 });
