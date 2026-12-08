@@ -85,12 +85,40 @@ def validate_readonly_sql(sql: str, limit: int) -> str:
 
 # ── drivers ───────────────────────────────────────────────
 
+def _connect_host(cfg: DbConfig) -> str:
+    """The address the driver must dial (SSRF guard, no rebinding window).
+
+    Resolving here and connecting to the result means the address that was
+    checked is the address that is dialled: a hostname that rebinds after the
+    check cannot redirect the socket. Both drivers below connect without TLS,
+    so there is no SNI/certificate to preserve; if TLS is ever added, this must
+    keep the hostname for SNI while pinning the address for the socket.
+
+    This is the guard every path needs, including retrieval, which used to
+    call the drivers with no check at all.
+    """
+    from ...config import settings as _settings
+
+    if getattr(_settings, "RAG_DB_ALLOW_PRIVATE_HOSTS", False):
+        return cfg.host
+    host = (cfg.host or "").strip().rstrip(".")
+    if not host:
+        raise ValueError("Database host is required.")
+    from ...core.http import resolve_public_ips
+
+    ips = resolve_public_ips(host)
+    if not ips:
+        logger.warning("DB source host rejected (not publicly routable): %s", _redacted(cfg))
+        raise ValueError("Database host must be publicly reachable.")
+    return ips[0]
+
+
 async def _pg_fetch(cfg: DbConfig, sql: str, args: tuple = ()) -> tuple[list[str], list[tuple]]:
     import asyncpg
 
     conn = await asyncio.wait_for(
         asyncpg.connect(
-            host=cfg.host,
+            host=_connect_host(cfg),
             port=cfg.port,
             database=cfg.database,
             user=cfg.username,
@@ -114,7 +142,7 @@ async def _mysql_fetch(cfg: DbConfig, sql: str, args: tuple = ()) -> tuple[list[
 
     conn = await asyncio.wait_for(
         aiomysql.connect(
-            host=cfg.host,
+            host=_connect_host(cfg),
             port=cfg.port,
             db=cfg.database,
             user=cfg.username,
