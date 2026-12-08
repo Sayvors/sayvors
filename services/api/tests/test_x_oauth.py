@@ -217,3 +217,21 @@ def test_connect_endpoint_returns_the_authorize_url(client, monkeypatch):
 
     assert res.status_code == 200
     assert res.json()["authorize_url"].startswith("https://x.com/i/oauth2/authorize?")
+
+
+def test_callback_maps_an_api_forbidden_to_a_safe_code(client, monkeypatch):
+    """The browser gets a fixed code; X's detail stays in the server log."""
+    from app.modules.channels.x import router as x_router
+    from app.modules.channels.x.client import XError
+
+    async def _fail(db, *, state, code):
+        raise XError(403, "client-not-enrolled")
+
+    monkeypatch.setattr(x_router._service, "complete_connect", _fail)
+
+    res = client.get(
+        "/api/v1/channels/x/callback?code=c&state=s", follow_redirects=False
+    )
+
+    assert res.status_code in (302, 307)
+    assert "x_error=forbidden" in res.headers["location"]

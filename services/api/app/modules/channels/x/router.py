@@ -18,6 +18,7 @@ from ....modules.team.context import TenantContext, require_perm, tenant_id_of
 from ...users.models import User
 from ..models import Channel
 from . import service as _service
+from .client import XError
 
 logger = logging.getLogger(__name__)
 
@@ -27,12 +28,25 @@ router = APIRouter(prefix="/api/v1/channels/x", tags=["x"])
 # be able to put arbitrary text in the redirect query.
 _ERROR_CODES = {
     "access_denied", "missing_code", "invalid_state", "token_exchange_failed",
-    "provider_disabled", "server_error",
+    "provider_disabled", "server_error", "forbidden", "payment_required",
+    "rate_limited",
 }
 
 
 def _safe_error(error: str | None) -> str:
     return error if error in _ERROR_CODES else "oauth_error"
+
+
+def _error_code(error: Exception) -> str:
+    """A fixed, safe code for a failed X call (the detail stays in the log)."""
+    if isinstance(error, XError):
+        if error.status in (401, 403):
+            return "forbidden"
+        if error.status == 402:
+            return "payment_required"
+        if error.status == 429:
+            return "rate_limited"
+    return "token_exchange_failed"
 
 
 def _hub_url() -> str:
@@ -72,8 +86,10 @@ async def callback(
     except _service.XConnectError:
         return RedirectResponse(f"{_hub_url()}?x_error=invalid_state")
     except Exception as e:  # noqa: BLE001 - never show provider detail to a browser
-        logger.error("X OAuth exchange failed: %s", type(e).__name__)
-        return RedirectResponse(f"{_hub_url()}?x_error=token_exchange_failed")
+        # The detail (X's status and message) belongs in the server log; the
+        # browser only gets a fixed code from the allowlist above.
+        logger.error("X OAuth exchange failed: %s", e)
+        return RedirectResponse(f"{_hub_url()}?x_error={_error_code(e)}")
     return RedirectResponse(
         f"{_hub_url()}?x_connected={channel.platform_user_id}"
     )
