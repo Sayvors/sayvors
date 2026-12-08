@@ -30,6 +30,7 @@ from .modules.channels.meta.router import router as meta_router
 from .modules.channels.meta import spend_models as _spend_models  # noqa: F401
 from .modules.channels.meta.webhooks.router import router as meta_webhooks_router
 from .modules.channels.x.router import router as x_router
+from .modules.channels.x.webhook_router import router as x_webhooks_router
 from .modules.redis.router import router as redis_router
 from .modules.kafka.router import router as kafka_router
 from .modules.rag.router import router as rag_router
@@ -330,6 +331,7 @@ class CSRFMiddleware(BaseHTTPMiddleware):
             "/api/v1/email/webhook/",
             "/api/v1/email/unsubscribe",
             "/api/v1/channels/webhook/",
+            "/api/v1/channels/x/webhooks",
             "/api/v1/meta/webhooks",
             "/api/v1/team/invites/accept",  # token-in-body is the proof; works pre-auth
             "/health",
@@ -757,6 +759,7 @@ app.include_router(inbox_router)
 app.include_router(meta_router)
 app.include_router(meta_webhooks_router)
 app.include_router(x_router)
+app.include_router(x_webhooks_router)
 app.include_router(analytics_router)
 app.include_router(analytics_qa_router)
 app.include_router(analytics_abuse_router)

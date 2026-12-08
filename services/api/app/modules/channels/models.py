@@ -1387,3 +1387,38 @@ class XOAuthTransaction(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )
+
+class XWebhookEvent(Base):
+    """One raw XAA delivery, kept for replay and debugging.
+
+    ``event_uuid`` is X's delivery id and is unique: X retries and can deliver
+    duplicates, so the unique index is what makes ingestion idempotent.
+    """
+
+    __tablename__ = "x_webhook_events"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    event_uuid: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    event_type: Mapped[str] = mapped_column(String(64), index=True)
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)
+    received_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class XActivitySubscription(Base):
+    """One X Activity API subscription per (channel, event type)."""
+
+    __tablename__ = "x_activity_subscriptions"
+    __table_args__ = (
+        UniqueConstraint("channel_id", "event_type", name="uq_x_activity_channel_event"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    channel_id: Mapped[str] = mapped_column(String(36), index=True)
+    subscription_id: Mapped[str] = mapped_column(String(64), unique=True)
+    event_type: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )

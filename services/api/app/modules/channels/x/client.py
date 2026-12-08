@@ -42,7 +42,7 @@ class XClient:
     def _headers(self) -> dict:
         return {"Authorization": f"Bearer {self._token}"}
 
-    async def _get(self, path: str, params: dict | None = None) -> dict:
+    async def get(self, path: str, params: dict | None = None) -> dict:
         url = API_BASE + path
         if self._http is not None:
             resp = await self._http.get(url, params=params, headers=self._headers())
@@ -51,13 +51,22 @@ class XClient:
                 resp = await http.get(url, params=params, headers=self._headers())
         return self._unwrap(resp)
 
-    async def _post(self, path: str, body: dict) -> dict:
+    async def post(self, path: str, body: dict) -> dict:
         url = API_BASE + path
         if self._http is not None:
             resp = await self._http.post(url, json=body, headers=self._headers())
         else:
             async with httpx.AsyncClient(timeout=20) as http:
                 resp = await http.post(url, json=body, headers=self._headers())
+        return self._unwrap(resp)
+
+    async def delete(self, path: str) -> dict:
+        url = API_BASE + path
+        if self._http is not None:
+            resp = await self._http.delete(url, headers=self._headers())
+        else:
+            async with httpx.AsyncClient(timeout=20) as http:
+                resp = await http.delete(url, headers=self._headers())
         return self._unwrap(resp)
 
     @staticmethod
@@ -74,7 +83,7 @@ class XClient:
 
     async def get_me(self) -> dict:
         """The authenticated account, with the fields the profile UI shows."""
-        data = await self._get("/users/me", {
+        data = await self.get("/users/me", {
             "user.fields": (
                 "id,name,username,description,profile_image_url,"
                 "profile_banner_url,url,location,public_metrics,verified,"

@@ -220,6 +220,17 @@ async def complete_connect(db: AsyncSession, *, state: str, code: str) -> Channe
     await db.commit()
     await db.refresh(channel)
     logger.info("X connect completed tenant=%s channel=%s", row.tenant_id, channel.id)
+    # Best effort: without a webhook id there is nothing to subscribe to, and
+    # a subscription failure must not undo a good connection (polling covers
+    # DMs meanwhile).
+    try:
+        from .activity import ensure_subscriptions
+
+        await ensure_subscriptions(
+            db, channel=channel, user_token=tokens["access_token"]
+        )
+    except Exception as e:  # noqa: BLE001 - connect already succeeded
+        logger.warning("XAA subscriptions failed channel=%s: %s", channel.id, e)
     return channel
 
 

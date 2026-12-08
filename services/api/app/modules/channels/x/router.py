@@ -5,6 +5,7 @@ OAuth state), never from a query parameter.
 """
 from __future__ import annotations
 
+import json
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -114,14 +115,26 @@ async def status(
     ).scalars().all()
     return {
         "enabled": bool(settings.X_CONNECT_ENABLED),
-        "accounts": [
-            {
-                "id": row.id,
-                "display_name": row.display_name,
-                "avatar_url": row.avatar_url,
-                "status": row.status,
-                "platform_user_id": row.platform_user_id,
-            }
-            for row in rows
-        ],
+        "accounts": [_account_out(row) for row in rows],
+    }
+
+
+def _account_out(row: Channel) -> dict:
+    """Public account fields only; tokens never leave the server."""
+    try:
+        meta = json.loads(row.metadata_json or "{}")
+    except (TypeError, ValueError):
+        meta = {}
+    profile = meta.get("x_profile") or {}
+    metrics = profile.get("public_metrics") or {}
+    return {
+        "id": row.id,
+        "display_name": row.display_name,
+        "avatar_url": row.avatar_url,
+        "status": row.status,
+        "platform_user_id": row.platform_user_id,
+        "username": meta.get("username") or profile.get("username"),
+        "description": profile.get("description") or "",
+        "followers": metrics.get("followers_count"),
+        "profile_image_url": profile.get("profile_image_url") or row.avatar_url,
     }

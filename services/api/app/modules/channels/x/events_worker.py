@@ -1,0 +1,150 @@
+"""X events worker: Kafka consumer for inbound X webhook events.
+
+The webhook writes the raw XAA delivery to the ``x_webhook_events`` ledger and
+the same payload to the transactional outbox in one DB transaction. The relay
+publishes to ``x-events``; this worker consumes and normalises.
+
+Delivery rules mirror the Meta worker: one message per poll, commit after the
+DB outcome is durable, and idempotent handlers (X retries and duplicates).
+"""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import logging
+import uuid
+from datetime import datetime, timezone
+
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+
+from ....database import async_session
+from ..models import Channel, ChannelMessage, XWebhookEvent
+from .normalizer import InboundDm, normalize_dm
+
+logger = logging.getLogger(__name__)
+
+TOPIC = "x-events"
+GROUP_ID = "x-events-replier"
+
+
+def _decode_message(raw) -> dict | None:
+    try:
+        data = json.loads(raw.decode() if isinstance(raw, (bytes, bytearray)) else raw)
+    except (TypeError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+async def ingest_dm(db, channel: Channel, dm: InboundDm) -> bool:
+    """Store one inbound DM; False when the platform id was already seen.
+
+    X's user id goes in ``contact_phone``: it is the generic per-channel
+    contact identity the inbox/thread code already keys on. The partial
+    unique index on ``platform_message_id`` is the real dedupe; the pre-check
+    just avoids an expected IntegrityError.
+    """
+    seen = (
+        await db.execute(
+            select(ChannelMessage.id).where(
+                ChannelMessage.platform_message_id == dm.event_id
+            )
+        )
+    ).scalar_one_or_none()
+    if seen:
+        return False
+    message = ChannelMessage(
+        id=str(uuid.uuid4()),
+        channel_id=channel.id,
+        platform_message_id=dm.event_id,
+        direction="inbound",
+        content=dm.text,
+        content_type="text",
+        status="delivered",
+        contact_phone=dm.sender_id,
+        contact_phone_hash=hashlib.sha256(dm.sender_id.encode()).hexdigest(),
+        contact_name=dm.sender_name,
+    )
+    try:
+        async with db.begin_nested():
+            db.add(message)
+            await db.flush()
+    except IntegrityError:
+        # Another worker (webhook + poll) stored it first.
+        return False
+    return True
+
+
+async def process_envelope(db, envelope: dict) -> None:
+    """Handle one ``x-events`` outbox envelope (idempotent)."""
+    payload = envelope.get("payload") or {}
+    event_uuid = str(payload.get("event_uuid") or "")
+    if not event_uuid:
+        return
+    row = (
+        await db.execute(
+            select(XWebhookEvent).where(XWebhookEvent.event_uuid == event_uuid)
+        )
+    ).scalar_one_or_none()
+    if row is None or row.processed_at is not None:
+        return
+
+    data = row.payload or {}
+    connected_user_id = str((data.get("filter") or {}).get("user_id") or "")
+    channel = (
+        await db.execute(
+            select(Channel).where(
+                Channel.platform == "x",
+                Channel.platform_user_id == connected_user_id,
+            )
+        )
+    ).scalars().first()
+
+    if channel is not None and row.event_type == "dm.received":
+        for dm in normalize_dm(data, connected_user_id=connected_user_id):
+            await ingest_dm(db, channel, dm)
+    elif channel is None:
+        logger.warning("x event has no channel user=%s", connected_user_id)
+
+    row.processed_at = datetime.now(timezone.utc)
+    await db.commit()
+
+
+async def run_x_events_worker() -> None:
+    """Consume the x events stream until cancelled."""
+    from ...kafka import client as kafka_client
+
+    while True:
+        consumer = None
+        try:
+            if not kafka_client.is_kafka_available(GROUP_ID):
+                await asyncio.sleep(5)
+                continue
+            consumer = await kafka_client.create_consumer(
+                GROUP_ID, [TOPIC], max_poll_records=1,
+            )
+            async for msg in consumer:
+                envelope = _decode_message(msg.value)
+                if envelope is None:
+                    await consumer.commit()
+                    continue
+                async with async_session() as db:
+                    try:
+                        await process_envelope(db, envelope)
+                    except Exception:  # noqa: BLE001 - the outbox row retries
+                        logger.exception("x event failed; outbox retries")
+                await consumer.commit()
+        except asyncio.CancelledError:
+            if consumer is not None:
+                await consumer.stop()
+            raise
+        except Exception:
+            logger.exception("x events consumer failed - re-creating")
+            kafka_client.mark_kafka_unavailable(GROUP_ID)
+            if consumer is not None:
+                try:
+                    await consumer.stop()
+                except Exception:  # noqa: BLE001
+                    pass
+            await asyncio.sleep(5)
