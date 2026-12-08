@@ -28,6 +28,7 @@ const PLATFORM_BY_SLUG: Record<string, string> = {
   whatsapp: "whatsapp",
   instagram: "instagram",
   facebook: "facebook",
+  x: "x",
 };
 
 type ApiChannel = {

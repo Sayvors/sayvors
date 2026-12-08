@@ -10,11 +10,13 @@ import { useSearchParams } from "next/navigation";
 import { apiFetch } from "@/lib/api-rag";
 import LogoLoader from "@/components/LogoLoader";
 import MetaConnections from "@/components/channels/MetaConnections";
+import XConnection from "@/components/channels/XConnection";
 import WhatsAppUsageCard from "@/components/channels/WhatsAppUsageCard";
 import PlatformMark from "@/components/channels/PlatformMark";
 import { setActiveConnectImport } from "@/lib/connect-import";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const X_ENABLED = process.env.NEXT_PUBLIC_X_CONNECT_ENABLED === "true";
 
 interface ApiChannel {
   id: string;
@@ -568,6 +570,7 @@ function ConnectHub() {
         </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <MetaConnections onNotice={(kind, text) => setBanner({ kind, text })} />
+          {X_ENABLED && <XConnection />}
         </div>
         <WhatsAppUsageCard />
       </section>
