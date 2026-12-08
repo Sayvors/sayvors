@@ -153,3 +153,34 @@ def _account_out(row: Channel) -> dict:
         "followers": metrics.get("followers_count"),
         "profile_image_url": profile.get("profile_image_url") or row.avatar_url,
     }
+
+
+@router.post("/metrics/sync")
+async def sync_metrics(
+    channel_id: str,
+    ctx: TenantContext = Depends(require_perm("channels.view")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Refresh this X account's follower count and its published Posts' metrics.
+
+    Same work the daily worker does, on demand. Bounded and billable, so it
+    answers with what it actually fetched instead of pretending everything is
+    current when the budget is spent.
+    """
+    from .analytics import sync_followers, sync_post_metrics
+
+    channel = (
+        await db.execute(
+            select(Channel).where(
+                Channel.id == channel_id,
+                Channel.user_id == tenant_id_of(user),
+                Channel.platform == "x",
+            )
+        )
+    ).scalar_one_or_none()
+    if channel is None:
+        raise HTTPException(404, "X channel not found")
+    followers = await sync_followers(db, channel)
+    posts = await sync_post_metrics(db, tenant_id_of(user), channel)
+    return {"followers": followers, **posts}

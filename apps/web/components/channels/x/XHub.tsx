@@ -75,6 +75,29 @@ function SettingsTab({ channelId }: { channelId: string }) {
   const queryClient = useQueryClient();
   const updateConfig = useUpdateChannelConfig();
   const [notice, setNotice] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [metrics, setMetrics] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
+
+  const syncMetrics = async () => {
+    setSyncing(true);
+    setMetrics(null);
+    try {
+      const res = (await apiFetch(
+        `/api/v1/channels/x/metrics/sync?channel_id=${encodeURIComponent(channelId)}`,
+        { method: "POST" },
+      )) as { followers: number | null; synced: number; note: string | null };
+      const parts = [
+        res.followers !== null ? `${res.followers.toLocaleString()} followers` : null,
+        `${res.synced} post${res.synced === 1 ? "" : "s"} updated`,
+      ].filter(Boolean);
+      setMetrics(res.note ? `${res.note} (${parts.join(" · ")})` : parts.join(" · "));
+      void queryClient.invalidateQueries({ queryKey: xStatusQueryKey });
+    } catch (e) {
+      setMetrics(e instanceof Error ? e.message : "Could not refresh metrics");
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   const configQuery = useQuery({
     queryKey: AUTOREPLY_KEY(channelId),
@@ -137,6 +160,32 @@ function SettingsTab({ channelId }: { channelId: string }) {
             }`}
           >
             {notice.text}
+          </p>
+        )}
+      </Card>
+
+      <Card>
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <p className="text-[13px] font-bold text-ink dark:text-fog">
+              Refresh metrics
+            </p>
+            <p className="mt-0.5 text-[11px] leading-relaxed text-ink/45 dark:text-fog/45">
+              Re-reads your follower count and the public metrics of your
+              published Posts. Runs daily on its own too.
+            </p>
+          </div>
+          <button
+            onClick={() => void syncMetrics()}
+            disabled={syncing}
+            className="shrink-0 rounded-[8px] border border-ink/10 px-3 py-1.5 text-[11px] font-semibold text-ink/60 transition hover:bg-ink/[0.03] disabled:opacity-40 dark:border-fog/10 dark:text-fog/60"
+          >
+            {syncing ? "Refreshing…" : "Refresh"}
+          </button>
+        </div>
+        {metrics && (
+          <p role="status" className="mt-3 text-[11px] font-semibold text-ink/50 dark:text-fog/50">
+            {metrics}
           </p>
         )}
       </Card>
