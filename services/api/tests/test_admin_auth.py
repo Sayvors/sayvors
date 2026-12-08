@@ -146,8 +146,12 @@ async def test_admin_gate_rejects_anonymous(client):
 
 def test_every_admin_route_is_gated_except_login():
     """Regression guard: no future admin endpoint ships without the gate."""
-    from app.core.deps import require_admin
+    from app.core.deps import require_admin, require_superadmin
     from app.modules.admin.router import router as admin_router
+
+    # require_superadmin depends on require_admin and is strictly stronger,
+    # so a route carrying it is gated too.
+    gates = (require_admin, require_superadmin)
 
     assert admin_router.prefix == "/api/v1/admin"
     for route in admin_router.routes:
@@ -161,7 +165,7 @@ def test_every_admin_route_is_gated_except_login():
                 getattr(d, "dependency", getattr(d, "call", None))
                 for d in include_context.dependencies
             ]
-            assert require_admin in calls, (
+            assert any(gate in calls for gate in gates), (
                 f"included router {include_context.prefix} missing require_admin"
             )
             assert include_context.prefix == "/api/v1/admin"
@@ -177,7 +181,7 @@ def test_every_admin_route_is_gated_except_login():
             continue
         dependant = getattr(route, "dependant", None)
         calls = [getattr(d, "call", None) for d in (dependant.dependencies if dependant else [])]
-        assert require_admin in calls, f"{path} missing require_admin"
+        assert any(gate in calls for gate in gates), f"{path} missing require_admin"
 
 
 def test_admin_prefix_belongs_only_to_admin_router():

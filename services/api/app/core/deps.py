@@ -132,3 +132,20 @@ async def require_admin(
     if await is_token_blacklisted(payload.get("jti", "")):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Admin token revoked")
     return admin_ctx
+
+
+async def require_superadmin(admin: dict = Depends(require_admin)) -> dict:
+    """Operator-management gate: only a superadmin may change operators.
+
+    ``require_admin`` only proves *an* operator session. Without this, any
+    operator could promote themselves to superadmin, reset a peer's password
+    or deactivate everyone else (admin-plane takeover and lockout, 2026-12-08
+    audit H-1). The role is read from the operator row on every request, so a
+    demotion takes effect immediately.
+    """
+    if admin.get("role") != "superadmin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Superadmin required",
+        )
+    return admin

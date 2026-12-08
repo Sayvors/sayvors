@@ -296,3 +296,116 @@ def test_operator_create_validation(client):
         headers=headers,
     )
     assert r.status_code == 422
+
+
+# ── operator role enforcement (H-1, 2026-12-08 audit) ────────────────────
+
+
+def _operator_headers(operator_id: str) -> dict:
+    from app.security import create_admin_token
+
+    return {**_HOST, "Authorization": f"Bearer {create_admin_token(operator_id)}"}
+
+
+async def _add_operator(db, operator_id: str, username: str, role: str):
+    from app.modules.admin.models import PlatformOperator
+    from app.security import hash_password
+
+    row = PlatformOperator(
+        id=operator_id,
+        username=username,
+        password_hash=hash_password("password123"),
+        role=role,
+        is_active=True,
+    )
+    db.add(row)
+    await db.commit()
+    return row
+
+
+@pytest.mark.asyncio
+async def test_a_regular_operator_cannot_manage_operators(client, db):
+    op = await _add_operator(db, "op-regular-0000-0000-000000000001", "regular-op", "operator")
+    headers = _operator_headers(op.id)
+
+    # Reading is an admin tool; changing operators is not.
+    assert client.get("/api/v1/admin/operators", headers=headers).status_code == 200
+
+    escalate = client.patch(
+        f"/api/v1/admin/operators/{op.id}",
+        json={"role": "superadmin"},
+        headers=headers,
+    )
+    assert escalate.status_code == 403
+
+    create = client.post(
+        "/api/v1/admin/operators",
+        json={"username": "sneaky", "password": "password123", "role": "superadmin"},
+        headers=headers,
+    )
+    assert create.status_code == 403
+
+    from app.modules.admin.models import PlatformOperator
+
+    await db.refresh(op)
+    assert op.role == "operator"
+    assert (await db.get(PlatformOperator, op.id)).role == "operator"
+
+
+@pytest.mark.asyncio
+async def test_a_regular_operator_cannot_reset_a_peer_password(client, db):
+    op = await _add_operator(db, "op-regular-0000-0000-000000000002", "regular-2", "operator")
+    peer = await _add_operator(db, "op-peer-0000-0000-0000-000000000003", "peer", "operator")
+    headers = _operator_headers(op.id)
+
+    res = client.patch(
+        f"/api/v1/admin/operators/{peer.id}",
+        json={"password": "takenover123"},
+        headers=headers,
+    )
+
+    assert res.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_a_superadmin_can_manage_operators(client, db):
+    boss = await _add_operator(db, "op-super-0000-0000-000000000004", "boss", "superadmin")
+    op = await _add_operator(db, "op-regular-0000-0000-000000000005", "promote-me", "operator")
+    headers = _operator_headers(boss.id)
+
+    res = client.patch(
+        f"/api/v1/admin/operators/{op.id}", json={"role": "superadmin"}, headers=headers
+    )
+
+    assert res.status_code == 200
+    assert res.json()["role"] == "superadmin"
+
+
+@pytest.mark.asyncio
+async def test_the_last_active_superadmin_cannot_be_removed(client, db):
+    """Demoting or disabling the only active superadmin locks everyone out."""
+    boss = await _add_operator(db, "op-super-0000-0000-000000000006", "only-boss", "superadmin")
+    headers = _operator_headers(boss.id)
+
+    demote = client.patch(
+        f"/api/v1/admin/operators/{boss.id}", json={"role": "operator"}, headers=headers
+    )
+    disable = client.patch(
+        f"/api/v1/admin/operators/{boss.id}", json={"is_active": False}, headers=headers
+    )
+
+    assert demote.status_code == 409
+    assert disable.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_demoting_one_of_two_superadmins_is_allowed(client, db):
+    boss = await _add_operator(db, "op-super-0000-0000-000000000007", "boss-1", "superadmin")
+    second = await _add_operator(db, "op-super-0000-0000-000000000008", "boss-2", "superadmin")
+    headers = _operator_headers(boss.id)
+
+    res = client.patch(
+        f"/api/v1/admin/operators/{second.id}", json={"role": "operator"}, headers=headers
+    )
+
+    assert res.status_code == 200

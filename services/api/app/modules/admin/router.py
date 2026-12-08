@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...config import settings
-from ...core.deps import get_db, require_admin
+from ...core.deps import get_db, require_admin, require_superadmin
 from ...core.upstream_errors import upstream_http_error
 from ...security import create_admin_token, hash_password, verify_password
 from ..auth.rate_limit import rate_limit
@@ -2486,7 +2486,7 @@ async def list_operators(_admin=Depends(require_admin)):
 
 
 @router.post("/operators", response_model=OperatorOut, status_code=status.HTTP_201_CREATED)
-async def create_operator(body: OperatorCreate, _admin=Depends(require_admin)):
+async def create_operator(body: OperatorCreate, _admin=Depends(require_superadmin)):
     from sqlalchemy import select
 
     from ...database import async_session
@@ -2528,7 +2528,9 @@ async def create_operator(body: OperatorCreate, _admin=Depends(require_admin)):
 
 
 @router.patch("/operators/{operator_id}", response_model=OperatorOut)
-async def update_operator(operator_id: str, body: OperatorUpdate, _admin=Depends(require_admin)):
+async def update_operator(operator_id: str, body: OperatorUpdate, _admin=Depends(require_superadmin)):
+    from sqlalchemy import func, select
+
     from ...database import async_session
     from .models import AdminAuditLog, PlatformOperator
 
@@ -2536,6 +2538,29 @@ async def update_operator(operator_id: str, body: OperatorUpdate, _admin=Depends
         row = await db.get(PlatformOperator, operator_id)
         if row is None:
             raise HTTPException(status_code=404, detail="Operator not found.")
+        # Nobody - not even a superadmin - may remove the last active one:
+        # that would lock every human out of the admin plane permanently.
+        losing_rank = row.role == "superadmin" and row.is_active and (
+            (body.role is not None and body.role != "superadmin")
+            or body.is_active is False
+        )
+        if losing_rank:
+            remaining = (
+                await db.execute(
+                    select(func.count())
+                    .select_from(PlatformOperator)
+                    .where(
+                        PlatformOperator.role == "superadmin",
+                        PlatformOperator.is_active.is_(True),
+                        PlatformOperator.id != row.id,
+                    )
+                )
+            ).scalar_one()
+            if remaining == 0:
+                raise HTTPException(
+                    status_code=409,
+                    detail="At least one active superadmin must remain.",
+                )
         if body.is_active is not None:
             row.is_active = body.is_active
         if body.role is not None:
