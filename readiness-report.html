@@ -4126,8 +4126,8 @@ keyword_tsquery("what is the price of the beans?")
     </tr>
     <tr>
       <td class="num">H-7</td><td><span class="chip high">High</span></td><td>SSRF</td>
-      <td><strong>RAG DB-source guard is validation-time only:</strong> the hostname is re-resolved by the driver at connect time (DNS-rebinding TOCTOU), and the retrieval path calls the connector with no guard at all. <span class="path">rag/connectors.py:88-177 · retrieval/mechanisms.py:268-302</span></td>
-      <td><span class="chip warn">Open</span></td>
+      <td><strong>RAG DB-source guard is validation-time only:</strong> the hostname is re-resolved by the driver at connect time (DNS-rebinding TOCTOU), and the retrieval path calls the connector with no guard at all. <strong>Fixed 2026-12-08:</strong> the drivers resolve once, validate, and dial that validated IP, so a rebinding hostname cannot redirect the socket; every path (including retrieval) goes through the drivers, so every path is guarded. <span class="path">rag/connectors.py:88-177 · retrieval/mechanisms.py:268-302 · tests/test_rag_db_source_ssrf.py</span></td>
+      <td><span class="chip ok">Fixed 2026-12-08</span></td>
     </tr>
     <tr>
       <td class="num">H-8</td><td><span class="chip high">High</span></td><td>AuthZ</td>
