@@ -302,6 +302,17 @@ class InstagramCommentReplyIn(BaseModel):
     message: str = Field(..., min_length=1, max_length=2200)
 
 
+class InstagramAutomationIn(BaseModel):
+    """Partial update of one Instagram channel's comment Autopilot."""
+
+    enabled: bool | None = None
+    auto_reply: bool | None = None
+    auto_hide: bool | None = None
+    dry_run: bool | None = None
+    min_confidence: float | None = Field(None, ge=0.0, le=1.0)
+    daily_action_cap: int | None = Field(None, ge=0, le=1000)
+
+
 class InstagramCommentHideIn(BaseModel):
     hidden: bool = True
 

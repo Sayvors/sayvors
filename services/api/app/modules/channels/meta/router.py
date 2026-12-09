@@ -39,6 +39,7 @@ from .schemas import (
     InstagramAudienceOut,
     InstagramCommentActionOut,
     InstagramCommentHideIn,
+    InstagramAutomationIn,
     InstagramCommentReplyIn,
     InstagramCommentsOut,
     InstagramCaptionOut,
@@ -1479,6 +1480,66 @@ async def _stored_comment_out(row) -> InstagramStoredCommentOut:
         deleted_at=row.deleted_at,
         created_at=row.created_at,
     )
+
+
+@router.get("/instagram/{ig_id}/automation")
+async def get_instagram_automation(
+    ig_id: str,
+    ctx: TenantContext = Depends(require_perm("channels.view")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """This Instagram channel's comment Autopilot switches."""
+    from sqlalchemy import select
+
+    from ...channels.models import Channel
+    from .ig_automation import get_settings, settings_out
+
+    channel = (
+        await db.execute(
+            select(Channel).where(
+                Channel.user_id == tenant_id_of(user),
+                Channel.platform == "instagram",
+                Channel.platform_user_id == ig_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if channel is None:
+        raise HTTPException(status_code=404, detail="Instagram channel not found")
+    return settings_out(await get_settings(db, channel.id), channel.id)
+
+
+@router.put("/instagram/{ig_id}/automation")
+async def set_instagram_automation(
+    ig_id: str,
+    body: InstagramAutomationIn,
+    ctx: TenantContext = Depends(require_perm("channels.edit")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Update comment Autopilot for one Instagram channel (named fields only)."""
+    from sqlalchemy import select
+
+    from ...channels.models import Channel
+    from .ig_automation import get_or_create_settings, settings_out
+
+    channel = (
+        await db.execute(
+            select(Channel).where(
+                Channel.user_id == tenant_id_of(user),
+                Channel.platform == "instagram",
+                Channel.platform_user_id == ig_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if channel is None:
+        raise HTTPException(status_code=404, detail="Instagram channel not found")
+    row = await get_or_create_settings(db, channel.id)
+    for field, value in body.model_dump(exclude_none=True).items():
+        setattr(row, field, value)
+    await db.commit()
+    await db.refresh(row)
+    return settings_out(row, channel.id)
 
 
 @router.get("/instagram/{ig_id}/comments", response_model=InstagramCommentsOut)

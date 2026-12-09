@@ -1,0 +1,189 @@
+"""Instagram Autopilot: the gate, exactly-once execution and the settings API."""
+from datetime import datetime, timezone
+
+import pytest
+
+from app.modules.channels.meta.ig_automation import CommentDecision, gate
+from app.modules.channels.models import (
+    Channel,
+    ChannelComment,
+    InstagramAutomationSettings,
+)
+
+NOW = datetime.now(timezone.utc)
+
+
+# ── the pure gate ─────────────────────────────────────────────────────────
+
+
+def test_spam_is_hidden_and_never_answered():
+    raw = {"intent": "spam", "sentiment": "neutral", "should_reply": True,
+           "reply": "Buy now!", "should_hide": True, "confidence": 0.99}
+    d = gate(raw)
+    assert d.action == "hide" and d.reply_text is None
+
+
+def test_criticism_is_never_hidden_but_may_be_answered():
+    raw = {"intent": "complaint", "sentiment": "negative", "should_reply": True,
+           "reply": "Sorry about that - we are looking into it.",
+           "should_hide": True, "confidence": 0.9}
+    d = gate(raw)
+    assert d.action == "reply"  # the hide was vetoed for negative feedback
+    assert d.reply_text
+
+
+def test_a_negative_comment_with_no_reply_is_left_visible():
+    raw = {"intent": "complaint", "sentiment": "negative", "should_reply": False,
+           "should_hide": True, "confidence": 0.9}
+    assert gate(raw).action == "none"
+
+
+def test_low_confidence_escalates():
+    raw = {"intent": "question", "sentiment": "neutral", "should_reply": True,
+           "reply": "Yes!", "should_hide": False, "confidence": 0.3}
+    assert gate(raw, min_confidence=0.75).action == "escalate"
+
+
+def test_switches_only_remove_actions():
+    raw = {"intent": "praise", "sentiment": "positive", "should_reply": True,
+           "reply": "Thank you!", "should_hide": False, "confidence": 0.95}
+    assert gate(raw).action == "reply"
+    assert gate(raw, auto_reply=False).action == "none"
+
+
+# ── execute exactly once ─────────────────────────────────────────────────
+
+
+async def _seed(db):
+    channel = Channel(
+        id="ig-auto-ch", user_id="t1", platform="instagram",
+        platform_user_id="178", listing_key="178", status="active",
+        access_token="enc",
+    )
+    comment = ChannelComment(
+        id="ig-comment-1", channel_id=channel.id, platform_comment_id="c1",
+        media_id="m1", direction="inbound", content="Love the coffee!",
+        author_id="222", author_name="other", status="received",
+        platform_timestamp=NOW,
+    )
+    db.add(channel)
+    db.add(comment)
+    db.add(InstagramAutomationSettings(channel_id=channel.id, enabled=True))
+    await db.commit()
+    return channel, comment
+
+
+@pytest.mark.asyncio
+async def test_automate_replies_once_and_stores_the_outbound_row(db, monkeypatch):
+    channel, comment = await _seed(db)
+
+    async def fake_decide(db_, ch, c, settings):
+        return CommentDecision("reply", "Thank you!", 0.9, "praise")
+
+    monkeypatch.setattr("app.modules.channels.meta.ig_automation.decide", fake_decide)
+    monkeypatch.setattr(
+        "app.modules.channels.meta.ig_automation.decrypt_token", lambda v: "tok"
+    )
+    sent: list[str] = []
+
+    class _Adapter:
+        async def reply_to_comment(self, comment_id, token, message):
+            sent.append(message)
+            return "reply-1"
+
+        async def set_comment_hidden(self, comment_id, token, hidden=True):
+            raise AssertionError("no hide on a praise reply")
+
+    monkeypatch.setattr(
+        "app.modules.channels.meta.service.get_adapter", lambda p: _Adapter()
+    )
+
+    from app.modules.channels.meta import ig_automation
+
+    await ig_automation.automate(db, channel, comment)
+    await ig_automation.automate(db, channel, comment)  # replay: no second reply
+
+    assert sent == ["Thank you!"]
+    await db.refresh(comment)
+    assert comment.action_status == "done"
+    assert comment.decision == "reply"
+    outbound = (
+        await db.execute(
+            ChannelComment.__table__.select().where(
+                ChannelComment.parent_platform_comment_id == "c1"
+            )
+        )
+    ).all()
+    assert len(outbound) == 1
+
+
+@pytest.mark.asyncio
+async def test_dry_run_never_calls_meta(db, monkeypatch):
+    channel, comment = await _seed(db)
+    settings = (
+        await db.execute(
+            InstagramAutomationSettings.__table__.select().where(
+                InstagramAutomationSettings.channel_id == channel.id
+            )
+        )
+    ).first()
+    row = await db.get(InstagramAutomationSettings, settings[0])
+    row.dry_run = True
+    await db.commit()
+
+    async def fake_decide(db_, ch, c, s):
+        return CommentDecision("hide", None, 0.9, "spam")
+
+    monkeypatch.setattr("app.modules.channels.meta.ig_automation.decide", fake_decide)
+
+    def _never(provider):
+        raise AssertionError("no Meta call in dry run")
+
+    monkeypatch.setattr("app.modules.channels.meta.service.get_adapter", _never)
+
+    from app.modules.channels.meta import ig_automation
+
+    await ig_automation.automate(db, channel, comment)
+
+    await db.refresh(comment)
+    assert comment.action_status == "dry_run"
+
+
+# ── settings API ─────────────────────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_automation_settings_roundtrip_and_tenant_scope(
+    client, db, user_id, other_user_id,
+):
+    db.add(Channel(
+        id="ig-own", user_id=user_id, platform="instagram",
+        platform_user_id="178", listing_key="ig-own", status="active",
+    ))
+    db.add(Channel(
+        id="ig-other", user_id=other_user_id, platform="instagram",
+        platform_user_id="179", listing_key="ig-other", status="active",
+    ))
+    await db.commit()
+
+    got = client.get("/api/v1/meta/instagram/178/automation")
+    assert got.status_code == 200, got.text
+    assert got.json()["enabled"] is False
+
+    put = client.put(
+        "/api/v1/meta/instagram/178/automation",
+        json={"enabled": True, "auto_hide": False, "min_confidence": 0.9},
+    )
+    assert put.status_code == 200, put.text
+    assert put.json()["enabled"] is True
+    assert put.json()["auto_hide"] is False
+
+    foreign = client.put(
+        "/api/v1/meta/instagram/179/automation", json={"enabled": True}
+    )
+    assert foreign.status_code == 404
+
+    bad = client.put(
+        "/api/v1/meta/instagram/178/automation", json={"min_confidence": 2}
+    )
+    assert bad.status_code == 422

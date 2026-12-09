@@ -10,6 +10,7 @@ import {
   setInstagramCommentHidden,
   type InstagramStoredComment,
 } from "@/lib/api-meta";
+import { apiFetch } from "@/lib/api-rag";
 import { useInboxRealtime } from "@/lib/use-inbox-realtime";
 import { Avatar, INK, INK2, timeAgo } from "./ui";
 import { useI18n } from "@/lib/i18n/I18nProvider";
@@ -18,6 +19,125 @@ function fill(s: string, vars: Record<string, string | number>): string {
   return Object.entries(vars).reduce(
     (out, [key, value]) => out.replaceAll(`{${key}}`, String(value)),
     s,
+  );
+}
+
+interface IgAutomation {
+  enabled: boolean;
+  auto_reply: boolean;
+  auto_hide: boolean;
+  dry_run: boolean;
+  min_confidence: number;
+  daily_action_cap: number;
+}
+
+/**
+ * Autopilot controls for this IG account's comments. Replies when the AI is
+ * confident it helps; hides only spam/abuse (never criticism); escalates the
+ * rest to a human. Also switched globally from Auto Pilot in the profile menu.
+ */
+function AutopilotCard({ igId }: { igId: string }) {
+  const [settings, setSettings] = useState<IgAutomation | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    apiFetch(`/api/v1/meta/instagram/${encodeURIComponent(igId)}/automation`)
+      .then((s) => {
+        if (!cancelled) setSettings(s as IgAutomation);
+      })
+      .catch((e) => {
+        if (!cancelled) setError(e instanceof Error ? e.message : "Could not load Autopilot");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [igId]);
+
+  const patch = async (body: Partial<IgAutomation>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const next = await apiFetch(
+        `/api/v1/meta/instagram/${encodeURIComponent(igId)}/automation`,
+        { method: "PUT", body: JSON.stringify(body) },
+      );
+      setSettings(next as IgAutomation);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not save Autopilot");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const rows: { key: keyof IgAutomation; label: string; hint: string }[] = [
+    { key: "enabled", label: "Autopilot", hint: "Let the AI act on new comments automatically." },
+    { key: "auto_reply", label: "Reply to comments", hint: "Post a public reply when the AI is confident it helps." },
+    { key: "auto_hide", label: "Hide spam", hint: "Only spam and abuse. Criticism is never hidden." },
+    { key: "dry_run", label: "Dry run", hint: "Record what the AI would do without acting." },
+  ];
+
+  return (
+    <div className="mb-4 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="flex w-full items-center justify-between gap-3 text-start"
+      >
+        <span className="flex items-center gap-2">
+          <span className="text-[13px] font-semibold text-[var(--ui-ink)]">Autopilot</span>
+          <span
+            className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+              settings?.enabled
+                ? "bg-emerald-500/10 text-emerald-600"
+                : "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)]"
+            }`}
+          >
+            {settings?.enabled ? "On" : "Off"}
+          </span>
+        </span>
+        <span className="text-[11px] text-[var(--ui-ink-2)]">{open ? "Hide" : "Configure"}</span>
+      </button>
+      {open && (
+        <div className="mt-2 border-t border-[var(--ui-line)] pt-2">
+          {error && (
+            <p role="alert" className="mb-2 text-[12px] font-semibold text-red-600">{error}</p>
+          )}
+          {rows.map((r) => {
+            const checked = !!settings?.[r.key];
+            const disabled = busy || !settings || (r.key !== "enabled" && !settings.enabled);
+            return (
+              <div key={r.key} className="flex items-center justify-between gap-3 py-1.5">
+                <div className="min-w-0">
+                  <p className="text-[12px] font-semibold text-[var(--ui-ink)]">{r.label}</p>
+                  <p className="text-[11px] text-[var(--ui-ink-2)]">{r.hint}</p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={checked}
+                  aria-label={r.label}
+                  disabled={disabled}
+                  onClick={() => void patch({ [r.key]: !checked })}
+                  className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:opacity-40 ${
+                    checked ? "bg-[var(--ui-ink)]" : "bg-[var(--ui-line-strong)]"
+                  }`}
+                >
+                  <span
+                    className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${
+                      checked ? "left-[22px]" : "left-0.5"
+                    }`}
+                  />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -334,9 +454,10 @@ export default function CommentsTab({
   const rows = comments ?? [];
   if (rows.length === 0) {
     return (
-      <p className={`text-[13px] ${INK2}`}>
-        {m.empty}
-      </p>
+      <div>
+        <AutopilotCard igId={igId} />
+        <p className={`text-[13px] ${INK2}`}>{m.empty}</p>
+      </div>
     );
   }
 
@@ -355,6 +476,7 @@ export default function CommentsTab({
 
   return (
     <section>
+      <AutopilotCard igId={igId} />
       <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3">
         <h3 className={`text-[15px] font-semibold ${INK}`}>{m.title}</h3>
         <span className={`text-[12px] ${INK2}`}>

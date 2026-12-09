@@ -481,9 +481,45 @@ class ChannelComment(Base):
     deleted_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # Autopilot outcome for this comment (same contract as XMention):
+    # decision: reply | hide | none | escalate; action_status is claimed
+    # atomically before any Meta call so replays cannot act twice.
+    decision: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    decision_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    decision_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    action_status: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    action_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+
+class InstagramAutomationSettings(Base):
+    """Per-Instagram-channel Autopilot switches for comment automation.
+
+    Auto Pilot in the profile menu flips ``enabled`` for every Instagram
+    channel (like Google and X); the IG hub Comments tab exposes the
+    granular switches. ``auto_hide`` only ever applies to spam/abuse - a
+    complaint or criticism is answered, never hidden.
+    """
+
+    __tablename__ = "instagram_automation_settings"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    channel_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("channels.id", ondelete="CASCADE"), unique=True, index=True
+    )
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    auto_reply: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    auto_hide: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    dry_run: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    min_confidence: Mapped[float] = mapped_column(Float, default=0.75, server_default="0.75")
+    daily_action_cap: Mapped[int] = mapped_column(Integer, default=20, server_default="20")
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),

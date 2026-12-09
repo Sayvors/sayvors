@@ -1,0 +1,321 @@
+"""Autopilot for Instagram comments: classify, then reply or hide.
+
+Instagram's Graph API lets a business reply to a comment and hide/unhide it
+(there is no like or bookmark on another user's comment for a business
+account, so those actions simply do not exist here - unlike X).
+
+Two stages, like the X mention policy:
+
+1. ``decide`` asks the tenant's LLM to classify one comment and draft a reply,
+   grounded in the identity + business facts.
+2. ``gate`` is a pure rule layer over that answer. The model proposes, the
+   rules veto. The non-negotiable rule: **criticism is never hidden.** Hiding
+   is only for spam/abuse (and is reversible); a complaint gets an honest
+   answer or goes to a human.
+
+``automate`` claims ``action_status`` on the comment row before the LLM or any
+Graph call, so a webhook replay can never act twice.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import uuid
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import func, select, update
+
+from ..models import ChannelComment, InstagramAutomationSettings
+from ..service import decrypt_token, encrypt_message_content
+
+logger = logging.getLogger(__name__)
+
+# Only fresh comments are automated (backfill/history stays human).
+AUTOMATION_WINDOW = timedelta(hours=24)
+REPLY_MAX_CHARS = 300  # a comment reply is a conversation, not a caption
+
+_SYSTEM = (
+    "You triage public Instagram comments on a small business's own posts "
+    "and decide what the brand account should do. Reply with STRICT JSON "
+    "only, no other text: "
+    '{"intent": "praise|question|complaint|spam|abuse|neutral", '
+    '"sentiment": "positive|neutral|negative", '
+    '"should_reply": true|false, '
+    '"reply": "<public reply, max 300 chars, same language as the comment, '
+    'empty when not replying>", '
+    '"should_hide": true|false, '
+    '"confidence": <0..1>, "reason": "<max 200 chars>"}. '
+    "Rules: answer questions only from the business facts; never invent "
+    "services, prices, hours or offers. Complaints: acknowledge, stay calm, "
+    "never argue, never promise refunds; invite to DM when details are "
+    "needed. Praise: short genuine thank-you, no marketing. Spam or abuse: "
+    "hide, no reply. NEVER hide criticism, complaints or negative feedback - "
+    "hiding is only for spam, scams, harassment or abusive content. Replies "
+    "are public: no personal data, no em dashes, no hashtags unless asked. "
+    "confidence is how sure you are of the intent AND the reply."
+)
+
+
+@dataclass(frozen=True)
+class CommentDecision:
+    action: str  # reply | hide | none | escalate
+    reply_text: str | None
+    confidence: float
+    reason: str
+    intent: str = "neutral"
+    sentiment: str = "neutral"
+
+
+def gate(
+    raw: dict,
+    *,
+    min_confidence: float = 0.75,
+    auto_reply: bool = True,
+    auto_hide: bool = True,
+) -> CommentDecision:
+    """Pure rule layer: the model proposes, these rules dispose."""
+    intent = str(raw.get("intent") or "neutral").lower().strip()
+    sentiment = str(raw.get("sentiment") or "neutral").lower().strip()
+    if sentiment not in ("positive", "neutral", "negative"):
+        sentiment = "neutral"
+    try:
+        confidence = max(0.0, min(1.0, float(raw.get("confidence"))))
+    except (TypeError, ValueError):
+        confidence = 0.0
+    reason = str(raw.get("reason") or "")[:500]
+    reply = str(raw.get("reply") or "").strip()[:REPLY_MAX_CHARS]
+    should_reply = bool(raw.get("should_reply")) and bool(reply)
+    should_hide = bool(raw.get("should_hide"))
+
+    # Hiding is censorship for anything but spam/abuse, whatever the model says.
+    if sentiment == "negative" or intent == "complaint":
+        should_hide = False
+    if intent in ("spam", "abuse"):
+        return CommentDecision(
+            "hide" if auto_hide else "none", None, confidence,
+            reason or "spam", intent, sentiment,
+        )
+    if confidence < min_confidence:
+        return CommentDecision(
+            "escalate", None, confidence,
+            reason or "low confidence; needs a human", intent, sentiment,
+        )
+    if not auto_reply:
+        should_reply = False
+    if should_reply:
+        return CommentDecision("reply", reply, confidence, reason, intent, sentiment)
+    if should_hide and auto_hide:
+        return CommentDecision("hide", None, confidence, reason, intent, sentiment)
+    return CommentDecision("none", None, confidence, reason, intent, sentiment)
+
+
+def _parse_json(content: str) -> dict:
+    text = (content or "").strip()
+    if text.startswith("```"):
+        text = text.strip("`")
+        if text.lower().startswith("json"):
+            text = text[4:]
+    start, end = text.find("{"), text.rfind("}")
+    if start == -1 or end <= start:
+        raise ValueError("model returned no JSON object")
+    data = json.loads(text[start : end + 1])
+    if not isinstance(data, dict):
+        raise ValueError("model returned non-object JSON")
+    return data
+
+
+async def decide(db, channel, comment, settings=None) -> CommentDecision:
+    """Classify one comment and propose an action (never executes it)."""
+    from ....modules.llm.gateway import LLMMessage, complete, resolve_tenant_model
+    from ..retrieval.evidence import EvidenceNeed
+    from ..retrieval.layer import identity as _layer_identity
+    from ..retrieval.layer import retrieve_evidence
+
+    model_id = await resolve_tenant_model(db)
+    context_parts: list[str] = []
+    try:
+        identity_block = await _layer_identity(db, channel.user_id)
+        if identity_block:
+            context_parts.append(identity_block)
+    except Exception as e:  # noqa: BLE001 - triage can proceed without it
+        logger.warning("Business identity unavailable for IG comment policy: %s", e)
+
+    text = comment.content or ""
+    try:
+        from ..service import decrypt_message_content
+
+        text = decrypt_message_content(text) or ""
+    except Exception:  # noqa: BLE001 - keep the raw text
+        pass
+    try:
+        res = await retrieve_evidence(
+            [EvidenceNeed(kind="business_profile", query=text or "comment")],
+            tenant_id=channel.user_id, db=db,
+        )
+        rendered = (res.get("business_profile").rendered
+                    if res.get("business_profile") else "")
+        if rendered:
+            context_parts.append(
+                "Facts from the business Databank (use these for specifics):\n"
+                + rendered
+            )
+    except Exception as e:  # noqa: BLE001 - facts are optional
+        logger.warning("Databank facts unavailable for IG comment policy: %s", e)
+
+    user_msg = (
+        ("\n".join(context_parts) + "\n" if context_parts else "")
+        + "Write ONLY what the facts above support.\n"
+        f"Commenter: @{comment.author_name or comment.author_id or 'someone'}\n"
+        f"Comment:\n{text[:2000]}"
+    )
+    resp = await complete(
+        model=model_id,
+        messages=[LLMMessage(role="user", content=user_msg)],
+        system_prompt=_SYSTEM,
+        temperature=0.3,
+        max_tokens=1200,
+        tenant_id=channel.user_id,
+        purpose="instagram.comment_autopilot",
+    )
+    return gate(
+        _parse_json(resp.content or ""),
+        min_confidence=float(getattr(settings, "min_confidence", 0.75) or 0.75),
+        auto_reply=bool(getattr(settings, "auto_reply", True)),
+        auto_hide=bool(getattr(settings, "auto_hide", True)),
+    )
+
+
+# ── settings + execution ─────────────────────────────────────────────────
+
+
+async def get_settings(db, channel_id: str) -> InstagramAutomationSettings | None:
+    return (
+        await db.execute(
+            select(InstagramAutomationSettings).where(
+                InstagramAutomationSettings.channel_id == channel_id
+            )
+        )
+    ).scalar_one_or_none()
+
+
+def settings_out(row: InstagramAutomationSettings | None, channel_id: str) -> dict:
+    return {
+        "channel_id": channel_id,
+        "enabled": bool(getattr(row, "enabled", False)),
+        "auto_reply": bool(getattr(row, "auto_reply", True)),
+        "auto_hide": bool(getattr(row, "auto_hide", True)),
+        "dry_run": bool(getattr(row, "dry_run", False)),
+        "min_confidence": float(getattr(row, "min_confidence", 0.75) or 0.75),
+        "daily_action_cap": int(getattr(row, "daily_action_cap", 20) or 0),
+    }
+
+
+async def get_or_create_settings(db, channel_id: str) -> InstagramAutomationSettings:
+    row = await get_settings(db, channel_id)
+    if row is None:
+        row = InstagramAutomationSettings(channel_id=channel_id)
+        db.add(row)
+        await db.commit()
+        await db.refresh(row)
+    return row
+
+
+def _day_start() -> datetime:
+    return datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+async def automate(db, channel, comment) -> None:
+    """Decide and (unless dry-run) reply/hide for one comment, at most once."""
+    settings = await get_settings(db, channel.id)
+    if settings is None or not settings.enabled:
+        return
+    when = comment.platform_timestamp or comment.created_at
+    if when is not None:
+        aware = when if when.tzinfo else when.replace(tzinfo=timezone.utc)
+        if aware < datetime.now(timezone.utc) - AUTOMATION_WINDOW:
+            return
+
+    claimed = await db.execute(
+        update(ChannelComment)
+        .where(ChannelComment.id == comment.id, ChannelComment.action_status.is_(None))
+        .values(action_status="running")
+    )
+    await db.commit()
+    if (claimed.rowcount or 0) == 0:
+        return
+
+    try:
+        done_today = (
+            await db.execute(
+                select(func.count())
+                .select_from(ChannelComment)
+                .where(
+                    ChannelComment.channel_id == channel.id,
+                    ChannelComment.action_status == "done",
+                    ChannelComment.updated_at >= _day_start(),
+                )
+            )
+        ).scalar_one()
+        if int(done_today or 0) >= int(settings.daily_action_cap):
+            comment.action_status = "skipped"
+            comment.action_error = "daily automation cap reached"
+            await db.commit()
+            return
+
+        decision = await decide(db, channel, comment, settings)
+        comment.decision = decision.action
+        comment.decision_reason = decision.reason
+        comment.decision_confidence = decision.confidence
+        await db.commit()
+
+        if settings.dry_run:
+            comment.action_status = "dry_run"
+            await db.commit()
+            return
+        if decision.action in ("none", "escalate"):
+            comment.action_status = "skipped"
+            await db.commit()
+            return
+
+        from .service import get_adapter
+
+        token = decrypt_token(channel.access_token) if channel.access_token else ""
+        if not token:
+            raise RuntimeError("Instagram account has no access token stored")
+        adapter = get_adapter("instagram")
+
+        if decision.action == "hide":
+            await adapter.set_comment_hidden(comment.platform_comment_id, token, True)
+            comment.hidden = True
+        elif decision.action == "reply":
+            provider_id = await adapter.reply_to_comment(
+                comment.platform_comment_id, token, decision.reply_text
+            )
+            db.add(ChannelComment(
+                id=str(uuid.uuid4()),
+                channel_id=channel.id,
+                platform_comment_id=(provider_id or "")[:200] or None,
+                parent_platform_comment_id=comment.platform_comment_id,
+                media_id=comment.media_id,
+                direction="outbound",
+                # Same at-rest rule as inbound comments.
+                content=encrypt_message_content(decision.reply_text),
+                status="sent",
+            ))
+
+        comment.action_status = "done"
+        comment.action_error = None
+        await db.commit()
+    except Exception as e:  # noqa: BLE001 - recorded on the row, worker survives
+        logger.warning("IG comment automation failed comment=%s: %s", comment.id, e)
+        try:
+            await db.rollback()
+        except Exception:  # noqa: BLE001 - session already unusable
+            pass
+        try:
+            comment.action_status = "failed"
+            comment.action_error = str(e)[:500]
+            await db.commit()
+        except Exception:  # noqa: BLE001 - nothing left to record on
+            pass
