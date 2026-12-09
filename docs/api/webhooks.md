@@ -16,7 +16,7 @@ POST /api/v1/channels/webhook/{platform}
 |----------|--------|---------------------|
 | Facebook | `x-hub-signature-256` | HMAC-SHA256 |
 | Instagram | `x-hub-signature-256` | HMAC-SHA256 |
-| X (Twitter) | `x-twitter-webhooks-signature` | HMAC-SHA256 |
+| X (Twitter) | `X-Twitter-Webhooks-Signature-OAuth2` (legacy: `X-Twitter-Webhooks-Signature`) | HMAC-SHA256, base64 |
 | Telegram | `x-telegram-bot-api-secret-token` | Secret token |
 | WhatsApp | `x-hub-signature-256` | HMAC-SHA256 |
 | LinkedIn | `x-linkedin-signature` | HMAC-SHA256 |
@@ -60,10 +60,12 @@ async def verify_webhook_signature(platform: str, body: bytes, signature: str, c
         return hmac.compare_digest(expected, signature)
     
     elif platform == "x":
-        # Twitter uses HMAC-SHA256 with different format
-        expected = "sha256=" + hmac.new(
-            secret.encode(), body, hashlib.sha256
-        ).hexdigest()
+        # X signs with the app-wide OAuth 2.0 client secret and sends a
+        # BASE64 digest (not hex). Prefer the OAuth2 header; the legacy
+        # OAuth 1.0a header is accepted during migration.
+        expected = "sha256=" + base64.b64encode(
+            hmac.new(secret.encode(), body, hashlib.sha256).digest()
+        ).decode()
         return hmac.compare_digest(expected, signature)
     
     elif platform == "telegram":
@@ -160,22 +162,41 @@ Received via `POST /api/v1/channels/webhook/google_reviews` (OAuth notifications
 
 ### X (Twitter)
 
+X delivers events through the X Activity API (XAA) as JSON envelopes. The
+`event_uuid` is X's delivery id and is stored uniquely, because X retries and
+can deliver duplicates:
+
 ```json
 {
-  "tweet_create_events": [
-    {
-      "id": "1234567890",
-      "text": "@business Great product!",
-      "user": {
-        "id": "987654321",
-        "name": "John Doe",
-        "screen_name": "johndoe"
-      },
-      "created_at": "Mon Jan 15 10:30:00 +0000 2024"
+  "data": {
+    "event_uuid": "2080761390344937796",
+    "created_at": "2026-12-08T19:17:36.304Z",
+    "filter": { "user_id": "1111111111111111111" },
+    "event_type": "dm.received",
+    "tag": "sayvors:dm.received",
+    "payload": {
+      "direct_message_events": [
+        {
+          "type": "message_create",
+          "id": "2080765901528535096",
+          "created_timestamp": "1784928224372",
+          "message_create": {
+            "target": { "recipient_id": "1111111111111111111" },
+            "sender_id": "2222222222222222222",
+            "message_data": { "text": "hello!" }
+          }
+        }
+      ],
+      "users": {
+        "2222222222222222222": { "data": { "name": "Other", "username": "other" } }
+      }
     }
-  ]
+  }
 }
 ```
+
+Encrypted X Chat arrives as a different event (`chat.received`) and is not
+covered by the DM integration; see `docs/security/x-integration.md`.
 
 ## Registering Webhooks
 
@@ -195,11 +216,20 @@ Received via `POST /api/v1/channels/webhook/google_reviews` (OAuth notifications
 
 ### X (Twitter)
 
-1. Create Twitter App
-2. Enable Account Activity API (AAAPI)
-3. Register webhook: `POST /1.1/account_activity/all/{env}/webhooks.json`
-4. URL: `https://api.sayvors.com/api/v1/channels/webhook/x`
-5. CRC check handled automatically
+1. The X app (Developer Console → the app inside the Project) has a public
+   HTTPS webhook URL with no port; `X_CLIENT_ID` / `X_CLIENT_SECRET` are
+   configured.
+2. Register the webhook (it triggers X's CRC against
+   `/api/v1/channels/x/webhooks`, which answers with the client-secret HMAC):
+
+   ```bash
+   # from services/api
+   python ../../scripts/x_register_webhook.py
+   ```
+
+3. Put the printed id in `X_WEBHOOK_ID` and restart the API. Connecting an X
+   account then creates the Activity subscriptions (`dm.received`,
+   `post.mention.create`, `post.reply.create`) with the channel's user token.
 
 ### Telegram
 
@@ -241,14 +271,19 @@ curl -X POST http://localhost:8000/api/v1/channels/webhook/facebook \
 ### Generate Test Signature
 
 ```python
-import hmac
+import base64
 import hashlib
+import hmac
 
 secret = "your-webhook-secret"
 payload = b'{"test": "data"}'
 
-signature = "sha256=" + hmac.new(secret.encode(), payload, hashlib.sha256).hexdigest()
-print(signature)
+# Meta / Google style: hex digest
+print("sha256=" + hmac.new(secret.encode(), payload, hashlib.sha256).hexdigest())
+# X style: base64 digest
+print("sha256=" + base64.b64encode(
+    hmac.new(secret.encode(), payload, hashlib.sha256).digest()
+).decode())
 ```
 
 ## Security Best Practices
