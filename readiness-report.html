@@ -4213,7 +4213,7 @@ keyword_tsquery("what is the price of the beans?")
 <section id="sec-x-integration">
   <div class="eyebrow">2026-12-07 → 2026-12-08 · X (Twitter) integration</div>
   <h2>X (Twitter) integration</h2>
-  <p><span class="chip ok">auth shipped</span> <span class="chip ok">inbound DMs</span> <span class="chip ok">AI replies</span> <span class="chip ok">mentions</span> <span class="chip ok">publish adapter</span> <span class="chip ok">management hub</span> <span class="chip warn">live connect blocked by X enrollment</span></p>
+  <p><span class="chip ok">auth shipped</span> <span class="chip ok">inbound DMs</span> <span class="chip ok">AI replies</span> <span class="chip ok">mentions</span> <span class="chip ok">publish adapter</span> <span class="chip ok">management hub</span> <span class="chip ok">usage metering + limits</span> <span class="chip warn">live connect blocked by X enrollment</span></p>
   <p>Built against the live X API v2 docs (<code>docs.x.com</code>, OpenAPI 2.175). The flag <code>X_CONNECT_ENABLED</code> (API) / <code>NEXT_PUBLIC_X_CONNECT_ENABLED</code> (web) is on in local development and off in staging/production until the X app is enrolled with API credits. The plan with every phase and task is <code>docs/plans/2026-12-07-x-twitter-integration.md</code>.</p>
 
   <div class="scroll"><table>
@@ -4253,6 +4253,12 @@ keyword_tsquery("what is the price of the beans?")
       <td>Connect card + OAuth screen, management-only hub (Overview with read-only profile, Mentions queue, Settings with the AI DM switch), DMs in the shared inbox, Posts in the shared publish screen.</td>
       <td class="path">apps/web/components/channels/x/, app/dashboard/channels/x/</td>
       <td><span class="chip ok">Shipped</span></td>
+    </tr>
+    <tr>
+      <td class="num">Usage metering</td>
+      <td>Every X action is counted per tenant before it is made (<code>x_usage_daily</code> day rows, units + micro-USD cost; row-locked reservations so concurrent workers cannot overspend a cap). Monthly per-action caps (DMs sent, Posts, with-URL Posts, media uploads, deletes, mentions fetched, poll reads, profile reads) resolve tenant override → plan <code>x_limits</code> → code defaults, plus additive admin bonus actions that survive plan changes. Admins edit any tenant's absolute caps or grant +10/+20 bonuses from the tenant page; tenants see used/limit/remaining and estimated cost in the X hub. Inbound webhook events are metered but never blocked.</td>
+      <td class="path">channels/x/budget.py, channels/x/router.py, admin/router.py, apps/web XHub, apps/admin tenant page; migration 20261209090000</td>
+      <td><span class="chip ok">Shipped 2026-12-09</span></td>
     </tr>
     <tr>
       <td class="num">Live connect</td>
