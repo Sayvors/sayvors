@@ -396,6 +396,38 @@ def test_analytics_worker_runs_hourly():
 
 
 @pytest.mark.asyncio
+async def test_status_carries_follower_history_and_connected_since(client, db, user_id):
+    from datetime import date, timedelta
+
+    from app.modules.analytics.models import ChannelDailyMetric
+    from app.modules.channels.models import Channel
+
+    channel = Channel(
+        id="x-status-ch", user_id=user_id, platform="x", platform_user_id="111",
+        listing_key="111", status="active", metadata_json="{}",
+    )
+    db.add(channel)
+    today = date.today()
+    db.add_all([
+        ChannelDailyMetric(
+            id="fh-1", channel_id=channel.id, user_id=user_id,
+            date=today - timedelta(days=1), followers_count=10,
+        ),
+        ChannelDailyMetric(
+            id="fh-2", channel_id=channel.id, user_id=user_id,
+            date=today, followers_count=15,
+        ),
+    ])
+    await db.commit()
+
+    res = client.get("/api/v1/channels/x/status")
+    assert res.status_code == 200, res.text
+    account = res.json()["accounts"][0]
+    assert account["created_at"]
+    assert [p["followers"] for p in account["follower_history"]] == [10, 15]
+
+
+@pytest.mark.asyncio
 async def test_tenant_usage_endpoint_shows_own_numbers(client, db):
     res = client.get("/api/v1/channels/x/usage")
     assert res.status_code == 200, res.text

@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiFetch } from "@/lib/api-rag";
 import { useUpdateChannelConfig } from "@/lib/mutation-hooks";
-import { fetchXStatus, xStatusQueryKey, type XUsageSummary } from "@/lib/x-status";
+import { fetchXStatus, xStatusQueryKey, type XAccount, type XUsageSummary } from "@/lib/x-status";
 import PlatformMark from "../PlatformMark";
 import MentionsTab from "./MentionsTab";
 
@@ -19,6 +19,50 @@ function Card({ children }: { children: React.ReactNode }) {
   return (
     <div className="rounded-[8px] border border-ink/[0.06] bg-white p-4 dark:border-fog/[0.06] dark:bg-ink sm:p-5">
       {children}
+    </div>
+  );
+}
+
+function FollowerTrend({ history }: { history: { date: string; followers: number }[] }) {
+  if (history.length < 2) return null;
+  const values = history.map((p) => p.followers);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const range = Math.max(1, max - min);
+  const W = 260;
+  const H = 44;
+  const PAD = 3;
+  const points = history
+    .map((p, i) => {
+      const x = PAD + (i / (history.length - 1)) * (W - PAD * 2);
+      const y = H - PAD - ((p.followers - min) / range) * (H - PAD * 2);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(" ");
+  const delta = values[values.length - 1] - values[0];
+  return (
+    <div className="mt-4 border-t border-ink/[0.06] pt-3 dark:border-fog/[0.08]">
+      <div className="flex items-baseline justify-between gap-2">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-ink/40 dark:text-fog/40">
+          Followers · last 30 days
+        </p>
+        <p
+          className={`text-[11px] font-semibold tabular-nums ${
+            delta >= 0 ? "text-emerald-600" : "text-red-600"
+          }`}
+        >
+          {delta >= 0 ? "+" : ""}
+          {delta.toLocaleString()}
+        </p>
+      </div>
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className="mt-1 h-11 w-full"
+        role="img"
+        aria-label={`Follower trend: ${values[0].toLocaleString()} to ${values[values.length - 1].toLocaleString()} followers over ${history.length} days`}
+      >
+        <polyline points={points} fill="none" stroke="#3D1D6E" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+      </svg>
     </div>
   );
 }
@@ -63,9 +107,12 @@ function ProfileTab({ account }: { account: NonNullable<Awaited<ReturnType<typeo
         )}
       </div>
 
+      <FollowerTrend history={account.follower_history ?? []} />
+
       <p className="mt-4 border-t border-ink/[0.06] pt-3 text-[11px] leading-relaxed text-ink/35 dark:border-fog/[0.08] dark:text-fog/35">
         Editing your X profile isn&apos;t available through X&apos;s API. Change it
-        on x.com and this card updates on the next sync.
+        on x.com and this card updates automatically — profile changes arrive
+        by webhook, with the hourly sync as backstop.
       </p>
     </Card>
   );
@@ -94,6 +141,8 @@ function UsageCard({ usage }: { usage: XUsageSummary }) {
               : Math.min(100, Math.round((action.used / action.limit) * 100));
           const exhausted =
             action.limit !== null && action.remaining === 0;
+          const runningLow =
+            !exhausted && action.limit !== null && action.limit > 0 && pct >= 80;
           return (
             <div key={action.key}>
               <div className="flex items-baseline justify-between gap-2 text-[12px]">
@@ -117,17 +166,19 @@ function UsageCard({ usage }: { usage: XUsageSummary }) {
                   aria-label={`${action.label} usage`}
                 >
                   <div
-                    className={`h-full rounded-full ${exhausted ? "bg-red-500" : "bg-deep-violet"}`}
+                    className={`h-full rounded-full ${exhausted ? "bg-red-500" : runningLow ? "bg-amber-500" : "bg-deep-violet"}`}
                     style={{ width: `${Math.max(action.used > 0 ? 2 : 0, pct)}%` }}
                   />
                 </div>
               )}
-              <p className="mt-0.5 text-[11px] text-ink/40 dark:text-fog/40">
+              <p className={`mt-0.5 text-[11px] ${runningLow ? "font-semibold text-amber-600" : "text-ink/40 dark:text-fog/40"}`}>
                 {exhausted
                   ? "Limit reached — this pauses until next month."
-                  : action.remaining === null
-                    ? "No monthly cap on your plan."
-                    : `${action.remaining.toLocaleString()} left this month · $${action.cost_usd.toFixed(2)} so far`}
+                  : runningLow
+                    ? `Running low — ${action.remaining?.toLocaleString()} left this month.`
+                    : action.remaining === null
+                      ? "No monthly cap on your plan."
+                      : `${action.remaining.toLocaleString()} left this month · $${action.cost_usd.toFixed(2)} so far`}
               </p>
             </div>
           );
@@ -145,12 +196,28 @@ function UsageCard({ usage }: { usage: XUsageSummary }) {
   );
 }
 
-function SettingsTab({ channelId }: { channelId: string }) {
+function SettingsTab({ account }: { account: XAccount }) {
+  const channelId = account.id;
   const queryClient = useQueryClient();
   const updateConfig = useUpdateChannelConfig();
   const [notice, setNotice] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [metrics, setMetrics] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
+
+  const disconnect = useMutation({
+    mutationFn: () =>
+      apiFetch(`/api/v1/channels/${encodeURIComponent(channelId)}`, { method: "DELETE" }),
+    onSuccess: () => {
+      setNotice({ kind: "ok", text: "X disconnected. Its subscriptions were removed and the token revoked." });
+      void queryClient.invalidateQueries({ queryKey: xStatusQueryKey });
+    },
+    onError: (e) =>
+      setNotice({
+        kind: "err",
+        text: e instanceof Error ? e.message : "Could not disconnect X",
+      }),
+  });
 
   const syncMetrics = async () => {
     setSyncing(true);
@@ -246,7 +313,8 @@ function SettingsTab({ channelId }: { channelId: string }) {
             </p>
             <p className="mt-0.5 text-[11px] leading-relaxed text-ink/45 dark:text-fog/45">
               Re-reads your follower count and the public metrics of your
-              published Posts. Runs daily on its own too.
+              published Posts, with fresh numbers every time — repeat reads
+              on the same day cost nothing extra. Runs hourly on its own too.
             </p>
           </div>
           <button
@@ -267,15 +335,48 @@ function SettingsTab({ channelId }: { channelId: string }) {
       <Card>
         <p className="text-[13px] font-bold text-ink dark:text-fog">Connection</p>
         <p className="mt-0.5 text-[11px] leading-relaxed text-ink/45 dark:text-fog/45">
+          {account.created_at
+            ? `Connected since ${new Date(account.created_at).toLocaleDateString()}. `
+            : ""}
           Sign in again from the connect screen if the account shows expired or
           you need to switch accounts.
         </p>
-        <Link
-          href="/dashboard/channels/x/connect"
-          className="mt-3 inline-block rounded-[8px] border border-ink/10 px-3 py-1.5 text-[11px] font-semibold text-ink/60 transition hover:bg-ink/[0.03] dark:border-fog/10 dark:text-fog/60"
-        >
-          Connect or switch account
-        </Link>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Link
+            href="/dashboard/channels/x/connect"
+            className="inline-block rounded-[8px] border border-ink/10 px-3 py-1.5 text-[11px] font-semibold text-ink/60 transition hover:bg-ink/[0.03] dark:border-fog/10 dark:text-fog/60"
+          >
+            Connect or switch account
+          </Link>
+          {confirmingDisconnect ? (
+            <>
+              <button
+                onClick={() => disconnect.mutate()}
+                disabled={disconnect.isPending}
+                className="rounded-[8px] bg-red-600 px-3 py-1.5 text-[11px] font-bold text-white disabled:opacity-40"
+              >
+                {disconnect.isPending ? "Disconnecting…" : "Confirm disconnect"}
+              </button>
+              <button
+                onClick={() => setConfirmingDisconnect(false)}
+                className="text-[11px] font-semibold text-ink/45 underline underline-offset-2"
+              >
+                Cancel
+              </button>
+            </>
+          ) : (
+            <button
+              onClick={() => setConfirmingDisconnect(true)}
+              className="rounded-[8px] border border-red-200 px-3 py-1.5 text-[11px] font-semibold text-red-600 transition hover:bg-red-50 dark:border-red-500/30 dark:hover:bg-red-500/10"
+            >
+              Disconnect X
+            </button>
+          )}
+        </div>
+        <p className="mt-2 text-[11px] leading-relaxed text-ink/40 dark:text-fog/40">
+          Disconnecting removes this account&apos;s X subscriptions and revokes
+          its token, so X stops sending (and billing) events for it.
+        </p>
       </Card>
     </div>
   );
@@ -370,6 +471,26 @@ export default function XHub() {
         {tab === "Overview" && (
           <div className="h-full overflow-y-auto p-4 sm:p-6">
             <div className="mx-auto max-w-2xl space-y-3">
+              {account.status !== "active" && (
+                <div
+                  role="alert"
+                  className="rounded-[8px] border border-amber-200 bg-amber-50 p-4 dark:border-amber-500/30 dark:bg-amber-500/10"
+                >
+                  <p className="text-[13px] font-bold text-amber-800 dark:text-amber-300">
+                    This X connection needs attention
+                  </p>
+                  <p className="mt-1 text-[12px] leading-relaxed text-amber-700 dark:text-amber-200">
+                    The X token expired, so DMs and automation are paused for
+                    this account. Reconnect to resume — your history stays put.
+                  </p>
+                  <Link
+                    href="/dashboard/channels/x/connect"
+                    className="mt-3 inline-block rounded-[8px] bg-amber-600 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-amber-500"
+                  >
+                    Reconnect X
+                  </Link>
+                </div>
+              )}
               <ProfileTab account={account} />
               {query.data?.usage && <UsageCard usage={query.data.usage} />}
               <Card>
@@ -405,7 +526,7 @@ export default function XHub() {
         {tab === "Settings" && (
           <div className="h-full overflow-y-auto p-4 sm:p-6">
             <div className="mx-auto max-w-2xl">
-              <SettingsTab channelId={account.id} />
+              <SettingsTab account={account} />
             </div>
           </div>
         )}

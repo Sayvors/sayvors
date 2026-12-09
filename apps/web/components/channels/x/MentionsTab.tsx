@@ -31,18 +31,29 @@ export const mentionsQueryKey = (channelId: string) =>
 const PAGE = 50;
 const MAX_CHARS = 280;
 
+const FILTERS = [
+  { key: "all", label: "All" },
+  { key: "new", label: "New" },
+  { key: "drafted", label: "Drafted" },
+  { key: "sent", label: "Sent" },
+  { key: "discarded", label: "Discarded" },
+] as const;
+type MentionFilter = (typeof FILTERS)[number]["key"];
+
 export default function MentionsTab({ channelId }: { channelId: string }) {
   const queryClient = useQueryClient();
   const [limit, setLimit] = useState(PAGE);
+  const [filter, setFilter] = useState<MentionFilter>("all");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [confirming, setConfirming] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const query = useQuery({
-    queryKey: [...mentionsQueryKey(channelId), limit],
+    queryKey: [...mentionsQueryKey(channelId), limit, filter],
     queryFn: () =>
       apiFetch(
-        `/api/v1/channels/x/mentions?channel_id=${encodeURIComponent(channelId)}&limit=${limit}`,
+        `/api/v1/channels/x/mentions?channel_id=${encodeURIComponent(channelId)}&limit=${limit}` +
+          (filter === "all" ? "" : `&status=${filter}`),
       ) as Promise<MentionList>,
   });
 
@@ -80,15 +91,43 @@ export default function MentionsTab({ channelId }: { channelId: string }) {
     );
   }
 
+  const filterChips = (
+    <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter mentions by status">
+      {FILTERS.map((f) => (
+        <button
+          key={f.key}
+          onClick={() => {
+            setFilter(f.key);
+            setLimit(PAGE);
+          }}
+          aria-pressed={filter === f.key}
+          className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+            filter === f.key
+              ? "bg-deep-violet text-white"
+              : "border border-ink/10 text-ink/55 hover:bg-ink/[0.03] dark:border-fog/10 dark:text-fog/55"
+          }`}
+        >
+          {f.label}
+        </button>
+      ))}
+    </div>
+  );
+
   const items = query.data?.items ?? [];
   if (items.length === 0) {
     return (
-      <div className="mx-auto mt-10 max-w-md rounded-[8px] border border-ink/[0.06] bg-white p-6 text-center dark:border-fog/[0.06] dark:bg-ink">
-        <p className="text-[14px] font-bold text-ink dark:text-fog">No mentions yet</p>
-        <p className="mt-2 text-[12px] leading-relaxed text-ink/50 dark:text-fog/50">
-          New @mentions, replies and quotes of this account appear here to
-          answer.
-        </p>
+      <div className="mx-auto mt-10 max-w-md space-y-3">
+        {filterChips}
+        <div className="rounded-[8px] border border-ink/[0.06] bg-white p-6 text-center dark:border-fog/[0.06] dark:bg-ink">
+          <p className="text-[14px] font-bold text-ink dark:text-fog">
+            {filter === "all" ? "No mentions yet" : "No mentions with this status"}
+          </p>
+          <p className="mt-2 text-[12px] leading-relaxed text-ink/50 dark:text-fog/50">
+            {filter === "all"
+              ? "New @mentions, replies and quotes of this account appear here to answer."
+              : "Try another filter above."}
+          </p>
+        </div>
       </div>
     );
   }
@@ -96,6 +135,7 @@ export default function MentionsTab({ channelId }: { channelId: string }) {
   return (
     <div className="h-full overflow-y-auto p-4 sm:p-6">
       <div className="mx-auto max-w-2xl space-y-3">
+        {filterChips}
         {error && (
           <p role="alert" className="rounded-[8px] border border-red-200 bg-red-50 p-3 text-[12px] font-semibold text-red-700">
             {error}

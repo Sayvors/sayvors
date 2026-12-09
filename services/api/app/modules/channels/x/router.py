@@ -128,6 +128,34 @@ async def status(
             .order_by(Channel.created_at)
         )
     ).scalars().all()
+    # Follower trend from the daily metric rows the analytics pass writes —
+    # the hub sparkline reads it from this same fetch.
+    history: dict[str, list[dict]] = {}
+    if rows:
+        from datetime import datetime, timedelta, timezone
+
+        from ...analytics.models import ChannelDailyMetric
+
+        since = datetime.now(timezone.utc).date() - timedelta(days=30)
+        points = (
+            await db.execute(
+                select(
+                    ChannelDailyMetric.channel_id,
+                    ChannelDailyMetric.date,
+                    ChannelDailyMetric.followers_count,
+                )
+                .where(
+                    ChannelDailyMetric.channel_id.in_([r.id for r in rows]),
+                    ChannelDailyMetric.date >= since,
+                    ChannelDailyMetric.followers_count.is_not(None),
+                )
+                .order_by(ChannelDailyMetric.date)
+            )
+        ).all()
+        for channel_id, day, followers in points:
+            history.setdefault(str(channel_id), []).append(
+                {"date": day.isoformat(), "followers": int(followers)}
+            )
     # Usage rides along so the hub card renders from the same fetch. A
     # metering failure must not blank the connection status, hence the guard.
     try:
@@ -139,7 +167,9 @@ async def status(
         usage = None
     return {
         "enabled": bool(settings.X_CONNECT_ENABLED),
-        "accounts": [_account_out(row) for row in rows],
+        "accounts": [
+            _account_out(row, follower_history=history.get(row.id, [])) for row in rows
+        ],
         "usage": usage,
     }
 
@@ -156,7 +186,7 @@ async def usage(
     return await usage_summary(db, tenant_id_of(user))
 
 
-def _account_out(row: Channel) -> dict:
+def _account_out(row: Channel, follower_history: list[dict] | None = None) -> dict:
     """Public account fields only; tokens never leave the server."""
     try:
         meta = json.loads(row.metadata_json or "{}")
@@ -174,6 +204,8 @@ def _account_out(row: Channel) -> dict:
         "description": profile.get("description") or "",
         "followers": metrics.get("followers_count"),
         "profile_image_url": profile.get("profile_image_url") or row.avatar_url,
+        "created_at": row.created_at.isoformat() if row.created_at else None,
+        "follower_history": follower_history or [],
     }
 
 
@@ -186,7 +218,7 @@ async def sync_metrics(
 ):
     """Refresh this X account's follower count and its published Posts' metrics.
 
-    Same work the daily worker does, on demand. Bounded and billable, so it
+    Same work the hourly worker does, on demand. Bounded and billable, so it
     answers with what it actually fetched instead of pretending everything is
     current when the budget is spent.
     """

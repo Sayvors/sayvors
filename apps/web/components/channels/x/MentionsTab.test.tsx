@@ -87,4 +87,19 @@ describe("X mentions tab", () => {
 
     expect(await screen.findByText("No mentions yet")).toBeInTheDocument();
   });
+
+  it("status filter chips re-query with the status parameter", async () => {
+    mockedFetch.mockResolvedValue({ items: [MENTION], total: 1 });
+
+    renderTab();
+    await screen.findByText(MENTION.text);
+
+    fireEvent.click(screen.getByRole("button", { name: "Sent" }));
+
+    await waitFor(() =>
+      expect(mockedFetch).toHaveBeenCalledWith(
+        expect.stringContaining("status=sent"),
+      ),
+    );
+  });
 });

@@ -10,6 +10,8 @@ export interface XAccount {
   description?: string;
   followers?: number | null;
   profile_image_url?: string | null;
+  created_at?: string | null;
+  follower_history?: { date: string; followers: number }[];
 }
 
 export interface XUsageAction {

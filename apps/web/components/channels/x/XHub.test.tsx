@@ -1,9 +1,14 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { apiFetch } from "@/lib/api-rag";
 import { xStatusQueryKey } from "@/lib/x-status";
 import XHub from "./XHub";
+
+vi.mock("@/lib/api-rag", () => ({ apiFetch: vi.fn() }));
+
+const mockedFetch = vi.mocked(apiFetch);
 
 vi.mock("next/link", () => ({
   default: ({ href, children }: { href: string; children: React.ReactNode }) => (
@@ -40,7 +45,14 @@ function renderHub(accounts: object[] = [], usage?: object) {
   );
 }
 
-afterEach(cleanup);
+beforeEach(() => {
+  mockedFetch.mockResolvedValue({});
+});
+
+afterEach(() => {
+  cleanup();
+  mockedFetch.mockReset();
+});
 
 describe("X hub", () => {
   it("offers connect when no account is linked", () => {
@@ -104,6 +116,43 @@ describe("X hub", () => {
     expect(screen.getByText(/40 \/ 50/)).toBeInTheDocument();
     expect(screen.getByText(/10 left this month/)).toBeInTheDocument();
     expect(screen.getByText(/Limit reached/)).toBeInTheDocument();
+  });
+
+  it("trend, expired banner and disconnect are wired up", async () => {
+    renderHub([{
+      ...ACCOUNT,
+      created_at: "2026-11-01T00:00:00Z",
+      follower_history: [
+        { date: "2026-12-01", followers: 10 },
+        { date: "2026-12-08", followers: 13 },
+      ],
+    }]);
+
+    expect(screen.getByText("+3")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /Follower trend/ })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    expect(await screen.findByText(/Connected since/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Disconnect X" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm disconnect" }));
+
+    await waitFor(() =>
+      expect(mockedFetch).toHaveBeenCalledWith(
+        "/api/v1/channels/c1",
+        expect.objectContaining({ method: "DELETE" }),
+      ),
+    );
+  });
+
+  it("expired connections get a reconnect banner", () => {
+    renderHub([{ ...ACCOUNT, status: "expired" }]);
+
+    expect(screen.getByText(/needs attention/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Reconnect X" })).toHaveAttribute(
+      "href",
+      "/dashboard/channels/x/connect",
+    );
   });
 
   it("profile is read-only and points at x.com", () => {
