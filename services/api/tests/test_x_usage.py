@@ -428,6 +428,68 @@ async def test_status_carries_follower_history_and_connected_since(client, db, u
 
 
 @pytest.mark.asyncio
+async def test_usage_summary_includes_daily_cost_series(db):
+    await _tenant(db)
+    today = date.today()
+    db.add_all([
+        XUsageDaily(tenant_id=TENANT, day=today - timedelta(days=1), action="dm_create",
+                    units=2, cost_micro_usd=30_000),
+        XUsageDaily(tenant_id=TENANT, day=today, action="dm_create",
+                    units=1, cost_micro_usd=15_000),
+        XUsageDaily(tenant_id=TENANT, day=today, action="post_create",
+                    units=1, cost_micro_usd=15_000),
+    ])
+    await db.commit()
+
+    summary = await budget.usage_summary(db, TENANT)
+    assert summary["daily"] == [
+        {"date": (today - timedelta(days=1)).isoformat(), "units": 2, "cost_usd": 0.03},
+        {"date": today.isoformat(), "units": 2, "cost_usd": 0.03},
+    ]
+
+
+@pytest.mark.asyncio
+async def test_post_analytics_endpoint_lists_own_x_posts_with_totals(client, db, user_id):
+    from app.modules.jobs.models import Job, JobStatus
+
+    db.add_all([
+        Job(
+            id="job-x1", tenant_id=user_id, job_type="post.publish", lane="publishing",
+            lane_key="k1", status=JobStatus.succeeded,
+            payload={"platform": "x", "caption": "Hello world"},
+            result={"id": "9001", "metrics": {
+                "impression_count": 1200, "like_count": 30,
+                "reply_count": 4, "retweet_count": 5, "bookmark_count": 2,
+            }},
+        ),
+        Job(
+            id="job-fb", tenant_id=user_id, job_type="post.publish", lane="publishing",
+            lane_key="k2", status=JobStatus.succeeded,
+            payload={"platform": "facebook", "caption": "not x"},
+            result={"id": "fb1"},
+        ),
+        Job(
+            id="job-other", tenant_id="someone-else", job_type="post.publish",
+            lane="publishing", lane_key="k3", status=JobStatus.succeeded,
+            payload={"platform": "x", "caption": "not mine"},
+            result={"id": "9002", "metrics": {"impression_count": 99999}},
+        ),
+    ])
+    await db.commit()
+
+    res = client.get("/api/v1/channels/x/posts")
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["totals"] == {
+        "posts": 1, "impressions": 1200, "likes": 30,
+        "replies": 4, "reposts": 5, "bookmarks": 2,
+    }
+    assert body["posts"][0]["post_id"] == "9001"
+    assert body["posts"][0]["text"] == "Hello world"
+    assert body["posts"][0]["url"] == "https://x.com/i/status/9001"
+
+
+@pytest.mark.asyncio
 async def test_tenant_usage_endpoint_shows_own_numbers(client, db):
     res = client.get("/api/v1/channels/x/usage")
     assert res.status_code == 200, res.text

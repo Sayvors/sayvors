@@ -174,10 +174,12 @@ $0.010), so every X action is metered per tenant BEFORE it is made
   the $0.010/day read). Existing accounts gain the new subscriptions on
   reconnect.
 - **Visibility:** the tenant sees used/limit/remaining + estimated cost per
-  action in the X hub (`GET /channels/x/usage`, also embedded in `/status`);
-  an admin sees the same numbers with limit provenance on the tenant page
-  and edits absolute caps and bonus actions there
-  (`GET/PUT /admin/tenants/{id}/x-usage[/limits]`).
+  action in the X hub (`GET /channels/x/usage`, also embedded in `/status`),
+  their published Posts with live public metrics and totals
+  (`GET /channels/x/posts`), and a 30-day follower trend; an admin sees the
+  same numbers with limit provenance on the tenant page and edits absolute
+  caps and bonus actions there (`GET/PUT /admin/tenants/{id}/x-usage[/limits]`),
+  or plan-level caps on the Plans page (`plans.x_limits` via the plans API).
 - `X_DAILY_BUDGET_USD` remains as a global daily safety ceiling in Redis
   (`x:spend:<tenant>:<yyyy-mm-dd>`). It is a cost control, not a security
   control, so it fails open (with a warning) when Redis is unavailable rather

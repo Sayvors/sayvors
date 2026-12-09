@@ -37,6 +37,40 @@ export interface XUsageSummary {
   plan_name: string | null;
   total_cost_usd: number;
   actions: XUsageAction[];
+  daily?: { date: string; units: number; cost_usd: number }[];
+}
+
+export interface XPostItem {
+  post_id: string;
+  text: string;
+  published_at: string | null;
+  metrics: {
+    impression_count?: number;
+    like_count?: number;
+    reply_count?: number;
+    retweet_count?: number;
+    bookmark_count?: number;
+    quote_count?: number;
+  };
+  url: string;
+}
+
+export interface XPostAnalytics {
+  posts: XPostItem[];
+  totals: {
+    posts: number;
+    impressions: number;
+    likes: number;
+    replies: number;
+    reposts: number;
+    bookmarks: number;
+  };
+}
+
+export const xPostAnalyticsQueryKey = ["x", "post-analytics"] as const;
+
+export function fetchXPostAnalytics(): Promise<XPostAnalytics> {
+  return apiFetch("/api/v1/channels/x/posts?limit=5") as Promise<XPostAnalytics>;
 }
 
 export interface XStatus {

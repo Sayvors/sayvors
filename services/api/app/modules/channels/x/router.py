@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -184,6 +184,67 @@ async def usage(
     from .budget import usage_summary
 
     return await usage_summary(db, tenant_id_of(user))
+
+
+@router.get("/posts")
+async def post_analytics(
+    limit: int = Query(10, ge=1, le=50),
+    ctx: TenantContext = Depends(require_perm("channels.view")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """This tenant's published X Posts with their latest public metrics.
+
+    Post ids and metrics live on the publish jobs (the hourly analytics pass
+    writes metrics back onto each job's result), so the numbers always refer
+    to what was actually posted through Sayvors. Totals cover the newest
+    500 X publish jobs — the same bound the metrics sync applies.
+    """
+    from ...jobs.models import Job, JobStatus
+
+    jobs = (
+        await db.execute(
+            select(Job)
+            .where(
+                Job.tenant_id == tenant_id_of(user),
+                Job.job_type == "post.publish",
+                Job.status == JobStatus.succeeded,
+            )
+            .order_by(Job.updated_at.desc())
+            .limit(500)
+        )
+    ).scalars().all()
+    x_jobs = [
+        job for job in jobs
+        if (job.payload or {}).get("platform") == "x" and (job.result or {}).get("id")
+    ]
+
+    def _metric(job, key: str) -> int:
+        value = ((job.result or {}).get("metrics") or {}).get(key)
+        return int(value) if isinstance(value, (int, float)) else 0
+
+    posts = []
+    for job in x_jobs[:limit]:
+        post_id = str((job.result or {}).get("id"))
+        when = job.updated_at or job.created_at
+        posts.append({
+            "post_id": post_id,
+            "text": (job.payload or {}).get("caption") or (job.result or {}).get("text") or "",
+            "published_at": when.isoformat() if when else None,
+            "metrics": (job.result or {}).get("metrics") or {},
+            "url": f"https://x.com/i/status/{post_id}",
+        })
+    return {
+        "posts": posts,
+        "totals": {
+            "posts": len(x_jobs),
+            "impressions": sum(_metric(j, "impression_count") for j in x_jobs),
+            "likes": sum(_metric(j, "like_count") for j in x_jobs),
+            "replies": sum(_metric(j, "reply_count") for j in x_jobs),
+            "reposts": sum(_metric(j, "retweet_count") for j in x_jobs),
+            "bookmarks": sum(_metric(j, "bookmark_count") for j in x_jobs),
+        },
+    }
 
 
 def _account_out(row: Channel, follower_history: list[dict] | None = None) -> dict:

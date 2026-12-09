@@ -155,6 +155,40 @@ describe("X hub", () => {
     );
   });
 
+  it("post analytics card shows totals and recent posts with metrics", async () => {
+    mockedFetch.mockImplementation(async (url: unknown) =>
+      typeof url === "string" && url.includes("/channels/x/posts")
+        ? {
+            posts: [{
+              post_id: "9001", text: "Hello world", published_at: "2026-12-08T10:00:00Z",
+              metrics: { impression_count: 1200, like_count: 30, retweet_count: 5, reply_count: 4 },
+              url: "https://x.com/i/status/9001",
+            }],
+            totals: { posts: 3, impressions: 1200, likes: 30, replies: 4, reposts: 5, bookmarks: 2 },
+          }
+        : {},
+    );
+
+    renderHub([ACCOUNT]);
+
+    expect(await screen.findByText("Posts performance")).toBeInTheDocument();
+    expect(await screen.findByText("Hello world")).toBeInTheDocument();
+    expect(screen.getByText("1.2K")).toBeInTheDocument();
+    expect(screen.getByText(/1.2K impressions/)).toBeInTheDocument();
+  });
+
+  it("multiple connected accounts can be switched in the header", async () => {
+    renderHub([ACCOUNT, { ...ACCOUNT, id: "c2", username: "otherbiz", display_name: "Other Biz" }]);
+
+    const switcher = screen.getByLabelText("Connected X account");
+    expect(switcher).toBeInTheDocument();
+
+    fireEvent.change(switcher, { target: { value: "c2" } });
+
+    expect(await screen.findAllByText(/@otherbiz/)).toBeTruthy();
+    expect((screen.getByLabelText("Connected X account") as HTMLSelectElement).value).toBe("c2");
+  });
+
   it("profile is read-only and points at x.com", () => {
     renderHub([ACCOUNT]);
 

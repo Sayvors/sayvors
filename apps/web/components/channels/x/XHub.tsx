@@ -6,7 +6,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiFetch } from "@/lib/api-rag";
 import { useUpdateChannelConfig } from "@/lib/mutation-hooks";
-import { fetchXStatus, xStatusQueryKey, type XAccount, type XUsageSummary } from "@/lib/x-status";
+import {
+  fetchXPostAnalytics,
+  fetchXStatus,
+  xPostAnalyticsQueryKey,
+  xStatusQueryKey,
+  type XAccount,
+  type XUsageSummary,
+} from "@/lib/x-status";
 import PlatformMark from "../PlatformMark";
 import MentionsTab from "./MentionsTab";
 
@@ -118,6 +125,112 @@ function ProfileTab({ account }: { account: NonNullable<Awaited<ReturnType<typeo
   );
 }
 
+function fmtCompact(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
+  return String(n);
+}
+
+function AnalyticsCard() {
+  const query = useQuery({
+    queryKey: xPostAnalyticsQueryKey,
+    queryFn: fetchXPostAnalytics,
+    staleTime: 60_000,
+  });
+  const totals = query.data?.totals;
+  const posts = query.data?.posts ?? [];
+  return (
+    <Card>
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="text-[13px] font-bold text-ink dark:text-fog">Posts performance</p>
+        <Link
+          href="/dashboard/channels/publish"
+          className="text-[11px] font-semibold text-deep-violet underline underline-offset-2"
+        >
+          All posts
+        </Link>
+      </div>
+      {query.isPending ? (
+        <p className="mt-2 text-[12px] text-ink/40">Loading post metrics…</p>
+      ) : !totals || totals.posts === 0 ? (
+        <p className="mt-1 text-[12px] leading-relaxed text-ink/50 dark:text-fog/50">
+          No Posts published through Sayvors yet. Metrics here refresh hourly —
+          repeat reads on the same day cost nothing extra.
+        </p>
+      ) : (
+        <>
+          <dl className="mt-3 grid grid-cols-4 gap-2">
+            {[
+              { label: "Posts", value: totals.posts },
+              { label: "Impressions", value: totals.impressions },
+              { label: "Likes", value: totals.likes },
+              { label: "Replies", value: totals.replies },
+            ].map((s) => (
+              <div key={s.label} className="rounded-[8px] bg-ink/[0.03] px-2 py-2 text-center dark:bg-fog/[0.05]">
+                <dt className="text-[10px] font-semibold uppercase tracking-wide text-ink/40 dark:text-fog/40">
+                  {s.label}
+                </dt>
+                <dd className="mt-0.5 text-[15px] font-bold tabular-nums text-ink dark:text-fog">
+                  {fmtCompact(s.value)}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <ul className="mt-3 divide-y divide-ink/[0.06] dark:divide-fog/[0.08]">
+            {posts.map((post) => (
+              <li key={post.post_id} className="py-2.5">
+                <a
+                  href={post.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="block text-[12px] leading-relaxed text-ink/75 transition hover:text-ink dark:text-fog/75 dark:hover:text-fog"
+                >
+                  <span className="line-clamp-2">{post.text || "(no caption)"}</span>
+                </a>
+                <p className="mt-1 text-[11px] tabular-nums text-ink/40 dark:text-fog/40">
+                  {post.published_at
+                    ? `${new Date(post.published_at).toLocaleDateString()} · `
+                    : ""}
+                  {fmtCompact(post.metrics.impression_count ?? 0)} impressions ·{" "}
+                  {fmtCompact(post.metrics.like_count ?? 0)} likes ·{" "}
+                  {fmtCompact(post.metrics.retweet_count ?? 0)} reposts ·{" "}
+                  {fmtCompact(post.metrics.reply_count ?? 0)} replies
+                </p>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </Card>
+  );
+}
+
+function CostTrend({ daily }: { daily: XUsageSummary["daily"] }) {
+  const points = (daily ?? []).filter((d) => d.cost_usd > 0);
+  if (points.length < 2) return null;
+  const max = Math.max(...points.map((d) => d.cost_usd));
+  const W = 260;
+  const H = 36;
+  const PAD = 3;
+  const line = points
+    .map((d, i) => {
+      const x = PAD + (i / (points.length - 1)) * (W - PAD * 2);
+      const y = H - PAD - (d.cost_usd / Math.max(max, 0.000001)) * (H - PAD * 2);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(" ");
+  return (
+    <div className="mt-3 border-t border-ink/[0.06] pt-3 dark:border-fog/[0.08]">
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-ink/40 dark:text-fog/40">
+        Est. X cost per day · 30 days
+      </p>
+      <svg viewBox={`0 0 ${W} ${H}`} className="mt-1 h-9 w-full" role="img" aria-label="Daily estimated X cost trend">
+        <polyline points={line} fill="none" stroke="#B0338A" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+      </svg>
+    </div>
+  );
+}
+
 function UsageCard({ usage }: { usage: XUsageSummary }) {
   const limited = usage.actions.filter((a) => a.limited);
   const received = usage.actions.filter((a) => !a.limited && a.used > 0);
@@ -192,6 +305,7 @@ function UsageCard({ usage }: { usage: XUsageSummary }) {
           here but never blocked.
         </p>
       )}
+      <CostTrend daily={usage.daily} />
     </Card>
   );
 }
@@ -384,6 +498,7 @@ function SettingsTab({ account }: { account: XAccount }) {
 
 export default function XHub() {
   const [tab, setTab] = useState<Tab>("Overview");
+  const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null);
   const query = useQuery({
     queryKey: xStatusQueryKey,
     queryFn: fetchXStatus,
@@ -398,7 +513,11 @@ export default function XHub() {
     );
   }
 
-  const account = query.data?.accounts?.[0];
+  const accounts = query.data?.accounts ?? [];
+  const account =
+    accounts.find((a) => a.id === selectedAccountId) ??
+    accounts.find((a) => a.status === "active") ??
+    accounts[0];
   if (!account) {
     return (
       <div className="mx-auto mt-10 max-w-md rounded-[8px] border border-ink/[0.06] bg-white p-6 text-center dark:border-fog/[0.06] dark:bg-ink">
@@ -443,6 +562,25 @@ export default function XHub() {
             </span>
           </p>
         </div>
+        {accounts.length > 1 && (
+          <label className="sr-only" htmlFor="x-account-switcher">
+            Connected X account
+          </label>
+        )}
+        {accounts.length > 1 && (
+          <select
+            id="x-account-switcher"
+            value={account.id}
+            onChange={(e) => setSelectedAccountId(e.target.value)}
+            className="shrink-0 rounded-[8px] border border-ink/10 bg-white px-2 py-1.5 text-[11px] font-semibold text-ink/70 outline-none focus:border-deep-violet dark:border-fog/10 dark:bg-ink dark:text-fog/70"
+          >
+            {accounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.username ? `@${a.username}` : a.display_name || a.platform_user_id}
+              </option>
+            ))}
+          </select>
+        )}
         <Link
           href="/dashboard/channels/inbox"
           className="rounded-[8px] border border-ink/10 px-3 py-1.5 text-[11px] font-semibold text-ink/60 transition hover:bg-ink/[0.03] dark:border-fog/10 dark:text-fog/60"
@@ -493,6 +631,7 @@ export default function XHub() {
               )}
               <ProfileTab account={account} />
               {query.data?.usage && <UsageCard usage={query.data.usage} />}
+              <AnalyticsCard />
               <Card>
                 <p className="text-[13px] font-bold text-ink dark:text-fog">
                   Where X lives in Sayvors

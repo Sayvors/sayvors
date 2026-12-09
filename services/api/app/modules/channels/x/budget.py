@@ -552,6 +552,32 @@ async def usage_summary(db, tenant_id: str) -> dict:
     ).all()
     spent = {row[0]: (int(row[1] or 0), int(row[2] or 0)) for row in rows}
 
+    from datetime import timedelta
+
+    daily_rows = (
+        await db.execute(
+            select(
+                XUsageDaily.day,
+                func.coalesce(func.sum(XUsageDaily.units), 0),
+                func.coalesce(func.sum(XUsageDaily.cost_micro_usd), 0),
+            )
+            .where(
+                XUsageDaily.tenant_id == tenant_id,
+                XUsageDaily.day >= _today() - timedelta(days=29),
+            )
+            .group_by(XUsageDaily.day)
+            .order_by(XUsageDaily.day)
+        )
+    ).all()
+    daily = [
+        {
+            "date": day.isoformat(),
+            "units": int(units or 0),
+            "cost_usd": int(micro or 0) / 1_000_000,
+        }
+        for day, units, micro in daily_rows
+    ]
+
     actions = []
     total_micro = 0
     for action, spec in ACTION_SPECS.items():
@@ -580,4 +606,5 @@ async def usage_summary(db, tenant_id: str) -> dict:
         "plan_name": metering.plan_name,
         "total_cost_usd": total_micro / 1_000_000,
         "actions": actions,
+        "daily": daily,
     }
