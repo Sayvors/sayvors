@@ -5996,6 +5996,7 @@ const ar: Dict = {
         metaConnected: "تم ربط Meta ({provider})!",
         metaFailed: "فشل ربط Meta ({code}).",
         googleConnected: "تم ربط Google Business Profile! أُضيف {count} موقع.",
+        googleReconnected: "تم تحديث {count} موقع باتصال Google جديد.",
         googleFailed: "فشل ربط Google ({code}).",
       },
       actions: {

@@ -5990,6 +5990,7 @@ const en = {
         metaConnected: "Meta connected ({provider})!",
         metaFailed: "Meta connect failed ({code}).",
         googleConnected: "Google Business Profile connected! {count} location(s) added.",
+        googleReconnected: "{count} location(s) refreshed with a new Google connection.",
         googleFailed: "Google connect failed ({code}).",
       },
       actions: {

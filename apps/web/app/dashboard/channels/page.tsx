@@ -238,6 +238,7 @@ function ConnectHub() {
   const [confirmGoogleDisconnect, setConfirmGoogleDisconnect] = useState(false);
 
   const connectedCount = params.get("google_connected");
+  const reconnectedCount = params.get("google_reconnected");
   const googleError = params.get("google_error");
   const metaConnected = params.get("meta_connected");
   const metaError = params.get("meta_error");
@@ -295,13 +296,20 @@ function ConnectHub() {
       return { kind: "err" as const, text: metaErrorText };
     }
     if (connectedCount !== null) {
-      return { kind: "ok" as const, text: fill(ch.banners.googleConnected, { count: connectedCount }) };
+      const added = Number(connectedCount) || 0;
+      const healed = Number(reconnectedCount) || 0;
+      if (added === 0 && healed > 0) {
+        return { kind: "ok" as const, text: fill(ch.banners.googleReconnected, { count: healed }) };
+      }
+      const parts = [fill(ch.banners.googleConnected, { count: added })];
+      if (healed > 0) parts.push(fill(ch.banners.googleReconnected, { count: healed }));
+      return { kind: "ok" as const, text: parts.join(" ") };
     }
     if (googleErrorText) {
       return { kind: "err" as const, text: googleErrorText };
     }
     return null;
-  }, [connectedCount, googleError, googleErrorText, metaConnected, metaError, metaErrorText, metaNext, discoveryError, ch]);
+  }, [connectedCount, reconnectedCount, googleError, googleErrorText, metaConnected, metaError, metaErrorText, metaNext, discoveryError, ch]);
   const activeBanner = banner ?? (urlDismissed ? null : urlBanner);
 
   const dismissBanner = useCallback(() => {

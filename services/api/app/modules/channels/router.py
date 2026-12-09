@@ -3155,6 +3155,10 @@ async def google_callback(
         return RedirectResponse(f"{base}?google_error=no_business_account")
 
     created = 0
+    # Existing rows healed by a reconnect (fresh tokens, reactivated). The UI
+    # reports them separately from newly added locations: "0 added" next to 5
+    # working locations reads like a failure when it is a success.
+    reconnected = 0
 
     # Location cap: count existing google_reviews channels once, and stop
     # creating new ones once the tenant hits their plan's max_locations.
@@ -3280,6 +3284,7 @@ async def google_callback(
                     "profile_fields_checked": True,
                 })
                 matching.metadata_json = _json.dumps(existing_meta)
+                reconnected += 1
                 from .service import sync_google_services
 
                 await sync_google_services(
@@ -3346,7 +3351,8 @@ async def google_callback(
 
     await rebuild_facts_safe(db, tenant_id)
     logger.info(
-        "Google Reviews connect: created %d channels for tenant %s", created, tenant_id
+        "Google Reviews connect: created %d, reconnected %d channels for tenant %s",
+        created, reconnected, tenant_id,
     )
     import_session = None
     try:
@@ -3355,7 +3361,7 @@ async def google_callback(
         import_session = await create_session(db, tenant_id)
     except Exception as e:  # noqa: BLE001
         logger.warning("Could not create connect import session: %s", e)
-    redirect = f"{base}?google_connected={created}"
+    redirect = f"{base}?google_connected={created}&google_reconnected={reconnected}"
     if import_session is not None:
         redirect = f"{redirect}&import_session={import_session.id}"
     resp = RedirectResponse(redirect)
