@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { HQ, arcPath, coordsFromLink, initials, positionFor } from "./location-network";
+import {
+  HQ,
+  arcPath,
+  coordsFromLink,
+  globeArcAltitude,
+  globeFocus,
+  initials,
+  positionFor,
+  ratingRim,
+} from "./location-network";
 
 describe("location network coordinates", () => {
   it("parses coordinates from long Google Maps links", () => {
@@ -49,5 +58,33 @@ describe("location network coordinates", () => {
     expect(points[0]).toEqual(HQ);
     expect(points[24]).toEqual(target);
     expect(points.some((p) => p.lat !== HQ.lat && p.lng !== HQ.lng)).toBe(true);
+  });
+
+  it("bands pin colours by rating, shared by map and globe", () => {
+    expect(ratingRim(null)).toBe("#9C94AE");
+    expect(ratingRim(undefined)).toBe("#9C94AE");
+    expect(ratingRim(4.5)).toBe("#10A96B");
+    expect(ratingRim(3.5)).toBe("#F2B95E");
+    expect(ratingRim(3.4)).toBe("#C0392B");
+  });
+
+  it("keeps globe arcs flat locally and rises them with distance", () => {
+    const nearby = globeArcAltitude(HQ, { lat: HQ.lat + 0.01, lng: HQ.lng + 0.01 });
+    const makkah = globeArcAltitude(HQ, { lat: 21.4225, lng: 39.8262 });
+    const newYork = globeArcAltitude(HQ, { lat: 40.7128, lng: -74.006 });
+    expect(nearby).toBeLessThan(0.1);
+    expect(makkah).toBeGreaterThan(nearby);
+    expect(newYork).toBe(0.45); // capped, never balloons off the sphere
+  });
+
+  it("frames the globe on the network centroid, pulled back when spread", () => {
+    const local = globeFocus([HQ, { lat: 24.7136, lng: 46.6753 }]);
+    expect(local.lat).toBeCloseTo((HQ.lat + 24.7136) / 2, 3);
+    expect(local.altitude).toBe(1.15);
+
+    const spread = globeFocus([HQ, { lat: 40.7128, lng: -74.006 }]);
+    expect(spread.altitude).toBeGreaterThan(local.altitude);
+    expect(spread.altitude).toBeLessThanOrEqual(2.2);
+    expect(globeFocus([])).toEqual({ lat: HQ.lat, lng: HQ.lng, altitude: 1.6 });
   });
 });

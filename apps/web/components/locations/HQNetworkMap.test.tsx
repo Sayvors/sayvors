@@ -31,6 +31,16 @@ vi.mock("leaflet", () => ({
 
 vi.mock("leaflet/dist/leaflet.css", () => ({}));
 
+// The globe (three.js) is lazy-loaded via next/dynamic; stub it so the test
+// never pulls WebGL. Clicking the stub selects the first branch, like a pin.
+vi.mock("next/dynamic", () => ({
+  default: () => (props: any) => (
+    <div data-testid="globe" onClick={() => props.onSelect?.(props.points?.[0]?.id)}>
+      {props.points?.length ?? 0}
+    </div>
+  ),
+}));
+
 const labels: NetworkLabels = {
   title: "Business network",
   subtitle: "{count} connected",
@@ -42,6 +52,10 @@ const labels: NetworkLabels = {
   unverified: "Unverified",
   satellite: "Satellite",
   streets: "Streets",
+  globe: "Globe",
+  mapView: "Map",
+  globeHint: "Drag to spin",
+  globeUnavailable: "Globe unavailable",
   avgRating: "Avg {value}",
   totalReviews: "{count} reviews",
   reviewsWord: "reviews",
@@ -96,6 +110,34 @@ describe("HQNetworkMap", () => {
     expect(
       screen.getByRole("button", { name: "Zoom to branch" }),
     ).toBeInTheDocument();
+  });
+
+  it("shows the flat map by default and swaps to the globe on toggle", () => {
+    render(<HQNetworkMap locations={locations} labels={labels} />);
+    expect(screen.getByTestId("map")).toBeInTheDocument();
+    expect(screen.queryByTestId("globe")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Satellite" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Globe" }));
+
+    expect(screen.getByTestId("globe")).toBeInTheDocument();
+    expect(screen.getByTestId("globe")).toHaveTextContent("2");
+    expect(screen.queryByTestId("map")).not.toBeInTheDocument();
+    // Map-only chrome is hidden in globe view.
+    expect(screen.queryByRole("button", { name: "Satellite" })).not.toBeInTheDocument();
+    expect(screen.getByText("Drag to spin")).toBeInTheDocument();
+  });
+
+  it("opens the same detail panel from a globe point click", () => {
+    render(<HQNetworkMap locations={locations} labels={labels} />);
+    fireEvent.click(screen.getByRole("button", { name: "Globe" }));
+    fireEvent.click(screen.getByTestId("globe"));
+
+    expect(screen.getByRole("region", { name: "Al Malqa" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open location" })).toHaveAttribute(
+      "href",
+      "/dashboard/locations?channel=l1",
+    );
   });
 
   it("shows a connect action when there are no locations", () => {

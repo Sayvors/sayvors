@@ -6,11 +6,20 @@
  * health at a glance, and a detail panel that can open a branch. */
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import { MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from "react-leaflet";
-import { HQ, arcPath, initials, positionFor, type Point } from "@/lib/location-network";
+import { HQ, arcPath, initials, positionFor, ratingRim, type Point } from "@/lib/location-network";
 import "leaflet/dist/leaflet.css";
+
+/* Globe (three.js) only loads when the merchant picks Globe — Map stays the
+ * default and pays nothing for it. ssr:false is legal here: this is a Client
+ * Component (see next/dist/docs lazy-loading guide). */
+const LocationsGlobe = dynamic(() => import("./LocationsGlobe"), {
+  ssr: false,
+  loading: () => <div aria-hidden className="h-[440px] w-full animate-pulse bg-[#14101F]" />,
+});
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -36,6 +45,10 @@ export interface NetworkLabels {
   unverified: string;
   satellite: string;
   streets: string;
+  globe: string;
+  mapView: string;
+  globeHint: string;
+  globeUnavailable: string;
   avgRating: string;
   totalReviews: string;
   reviewsWord: string;
@@ -58,14 +71,6 @@ function escapeHtml(value: string): string {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
-}
-
-/** One calm rating band per pin. No gradients, no extra hues. */
-function ratingRim(rating: number | null | undefined): string {
-  if (rating == null) return "#9C94AE";
-  if (rating >= 4.5) return "#10A96B";
-  if (rating >= 3.5) return "#F2B95E";
-  return "#C0392B";
 }
 
 function hqIcon(label: string) {
@@ -125,6 +130,8 @@ export default function HQNetworkMap({
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   const [baseLayer, setBaseLayer] = useState<"satellite" | "streets">("satellite");
+  const [view, setView] = useState<"map" | "globe">("map");
+  const [globeFocus, setGlobeFocus] = useState<{ lat: number; lng: number; nonce: number } | null>(null);
   const [scope, setScope] = useState<"near" | "all">("near");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const mapRef = useRef<any>(null);
@@ -179,15 +186,37 @@ export default function HQNetworkMap({
     };
   }, [nodes, labels.avgRating, labels.totalReviews, labels.verifiedCount, labels.noRating]);
 
+  /* Globe always shows every branch — the near/HQ scope is a flat-map
+   * concept (a metro cluster at world zoom is one dot whatever we filter). */
+  const globePoints = useMemo(
+    () =>
+      nodes.map((node) => ({
+        id: node.loc.id,
+        name: node.loc.name,
+        lat: node.point.lat,
+        lng: node.point.lng,
+        rating: node.loc.rating ?? null,
+        verified: Boolean(node.loc.is_verified),
+      })),
+    [nodes],
+  );
+
   const closePanel = useCallback(() => setSelectedId(null), []);
   const handleMapReady = useCallback((map: any) => {
     mapRef.current = map;
   }, []);
-  const zoomTo = useCallback((point: Point) => {
-    const map = mapRef.current;
-    if (!map) return;
-    map.flyTo([point.lat, point.lng], Math.max(map.getZoom(), 14), { duration: 0.8 });
-  }, []);
+  const zoomTo = useCallback(
+    (point: Point) => {
+      if (view === "globe") {
+        setGlobeFocus({ lat: point.lat, lng: point.lng, nonce: Date.now() });
+        return;
+      }
+      const map = mapRef.current;
+      if (!map) return;
+      map.flyTo([point.lat, point.lng], Math.max(map.getZoom(), 14), { duration: 0.8 });
+    },
+    [view],
+  );
 
   useEffect(() => {
     if (!selected) return;
@@ -249,6 +278,31 @@ export default function HQNetworkMap({
           <div
             className="flex overflow-hidden rounded-[6px] border border-ink/[0.12] dark:border-fog/[0.12]"
             role="group"
+            aria-label="Network view"
+          >
+            {(["map", "globe"] as const).map((option) => (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={view === option}
+                onClick={() => setView(option)}
+                className={`px-2 py-1 transition ${FOCUS} ${
+                  view === option
+                    ? "bg-deep-violet text-white"
+                    : "bg-white text-ink/60 hover:bg-ink/[0.04] dark:bg-[#1d1636] dark:text-fog/60"
+                }`}
+              >
+                {option === "map" ? labels.mapView : labels.globe}
+              </button>
+            ))}
+          </div>
+          {view === "globe" ? (
+            <span className="hidden lg:inline">{labels.globeHint}</span>
+          ) : (
+            <>
+          <div
+            className="flex overflow-hidden rounded-[6px] border border-ink/[0.12] dark:border-fog/[0.12]"
+            role="group"
             aria-label="Network scope"
           >
             {(["near", "all"] as const).map((option) => (
@@ -288,6 +342,8 @@ export default function HQNetworkMap({
               </button>
             ))}
           </div>
+            </>
+          )}
           <span className="flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-[#B0338A]" /> {labels.hq}
           </span>
@@ -307,6 +363,16 @@ export default function HQNetworkMap({
       ) : (
         <>
           <div className="relative">
+            {view === "globe" ? (
+              <LocationsGlobe
+                points={globePoints}
+                selectedId={selectedId}
+                focusRequest={globeFocus}
+                unavailableLabel={labels.globeUnavailable}
+                hqLabel={labels.hq}
+                onSelect={setSelectedId}
+              />
+            ) : (
             <MapContainer
               center={[HQ.lat, HQ.lng]}
               zoom={10}
@@ -352,6 +418,7 @@ export default function HQNetworkMap({
               <FitNetwork points={fitPoints} />
               <MapBridge onReady={handleMapReady} />
             </MapContainer>
+            )}
 
             {selected ? (
               <div

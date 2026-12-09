@@ -78,6 +78,59 @@ export function positionFor(place: NetworkPlace, index: number): { point: Point;
   };
 }
 
+/** One calm rating band per pin. No gradients, no extra hues.
+ * Shared by the flat map pins and the globe points so both views agree. */
+export function ratingRim(rating: number | null | undefined): string {
+  if (rating == null) return "#9C94AE";
+  if (rating >= 4.5) return "#10A96B";
+  if (rating >= 3.5) return "#F2B95E";
+  return "#C0392B";
+}
+
+const MAX_ARC_ALTITUDE = 0.45;
+
+/** Great-circle angle between two points, in radians. */
+function angularDistance(a: Point, b: Point): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/**
+ * Globe arc height for a leg: a branch a few kilometres from HQ needs an
+ * almost flat arc or it would balloon off the sphere, while an
+ * intercontinental leg should rise clear of the surface (image 2 look).
+ */
+export function globeArcAltitude(a: Point, b: Point): number {
+  return Math.min(MAX_ARC_ALTITUDE, 0.06 + angularDistance(a, b) * 0.35);
+}
+
+/**
+ * Where the globe camera should start: the centroid of the network
+ * (circular mean for longitude, so the antimeridian cannot flip it),
+ * pulled back as the network spreads so every branch stays in frame.
+ */
+export function globeFocus(points: Point[]): { lat: number; lng: number; altitude: number } {
+  if (points.length === 0) return { lat: HQ.lat, lng: HQ.lng, altitude: 1.6 };
+  const lat = points.reduce((sum, p) => sum + p.lat, 0) / points.length;
+  const lngMean =
+    points.reduce((sum, p) => sum + Math.sin((p.lng * Math.PI) / 180), 0) / points.length;
+  const lngCos =
+    points.reduce((sum, p) => sum + Math.cos((p.lng * Math.PI) / 180), 0) / points.length;
+  let lng = (Math.atan2(lngMean, lngCos) * 180) / Math.PI;
+  if (lng <= -180) lng += 360;
+  const spread = Math.max(
+    ...points.map((p) => Math.hypot(p.lat - lat, p.lng - lng)),
+    0,
+  );
+  const altitude = Math.min(2.2, Math.max(1.15, 1.05 + spread / 60));
+  return { lat, lng, altitude };
+}
+
 /** Quadratic arc from HQ to a branch, bent so lines do not stack. */
 export function arcPath(a: Point, b: Point, index: number): Point[] {
   const bend = 0.18 + (index % 3) * 0.04;
