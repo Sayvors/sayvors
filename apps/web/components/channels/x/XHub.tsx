@@ -159,12 +159,14 @@ function AnalyticsCard() {
         </p>
       ) : (
         <>
-          <dl className="mt-3 grid grid-cols-4 gap-2">
+          <dl className="mt-3 grid grid-cols-3 gap-2">
             {[
               { label: "Posts", value: totals.posts },
               { label: "Impressions", value: totals.impressions },
               { label: "Likes", value: totals.likes },
               { label: "Replies", value: totals.replies },
+              { label: "Reposts", value: totals.reposts },
+              { label: "Bookmarks", value: totals.bookmarks },
             ].map((s) => (
               <div key={s.label} className="rounded-[8px] bg-ink/[0.03] px-2 py-2 text-center dark:bg-fog/[0.05]">
                 <dt className="text-[10px] font-semibold uppercase tracking-wide text-ink/40 dark:text-fog/40">
