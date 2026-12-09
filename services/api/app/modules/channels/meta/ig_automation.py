@@ -269,6 +269,23 @@ async def automate(db, channel, comment) -> None:
         comment.decision_confidence = decision.confidence
         await db.commit()
 
+        # Complaints and low-confidence comments become tickets for the branch
+        # (idempotent by comment id), even in dry-run: internal triage.
+        if decision.intent == "complaint" or decision.action == "escalate":
+            from ...tickets.service import open_ticket
+
+            await open_ticket(
+                db,
+                channel.user_id,
+                source="comment",
+                source_ref=comment.platform_comment_id or comment.id,
+                subject=f"Instagram comment from @{comment.author_name or comment.author_id or 'someone'}",
+                body=comment.content or "",
+                severity="high" if decision.action == "escalate" else "medium",
+                channel_id=channel.id,
+            )
+            await db.commit()
+
         if settings.dry_run:
             comment.action_status = "dry_run"
             await db.commit()

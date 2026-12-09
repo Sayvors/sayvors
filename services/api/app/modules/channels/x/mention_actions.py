@@ -118,6 +118,25 @@ async def automate(db, channel, mention) -> None:
         mention.decision_confidence = decision.confidence
         await db.commit()
 
+        # A complaint or a low-confidence mention is a business ticket, not
+        # just a row: open it in the unified queue (idempotent by Post id) so
+        # the right branch owns it with an SLA. Internal triage, so it happens
+        # even in dry-run.
+        if decision.intent == "complaint" or decision.action == "escalate":
+            from ...tickets.service import open_ticket
+
+            await open_ticket(
+                db,
+                channel.user_id,
+                source="mention",
+                source_ref=mention.post_id,
+                subject=f"X mention from @{mention.author_username or mention.author_id}",
+                body=mention.text or "",
+                severity="high" if decision.action == "escalate" else "medium",
+                channel_id=channel.id,
+            )
+            await db.commit()
+
         if settings.dry_run:
             mention.action_status = "dry_run"
             await db.commit()

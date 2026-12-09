@@ -39,6 +39,7 @@ const en = {
     media: "Media",
     posts: "Posts",
     reviews: "Reviews",
+    tickets: "Tickets",
     qa: "Q&A",
     menu: "Menu",
     attributes: "Attributes",

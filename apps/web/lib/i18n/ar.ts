@@ -40,6 +40,7 @@ const ar: Dict = {
     media: "الوسائط",
     posts: "المنشورات",
     reviews: "التقييمات",
+    tickets: "التذاكر",
     qa: "الأسئلة والأجوبة",
     menu: "القائمة",
     attributes: "الخصائص",
