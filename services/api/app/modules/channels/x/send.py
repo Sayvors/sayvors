@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import Channel, ChannelMessage
 from ..service import encrypt_contact_phone, encrypt_message_content
+from . import budget as x_budget
 from .client import XClient, XError
 from .service import fresh_access_token
 
@@ -74,6 +75,11 @@ async def dispatch_x(
     the outbound row so the inbox never shows a rejected DM as sent.
     """
     try:
+        # A human-sent DM costs the same X call as an AI one, so it draws on
+        # the same monthly cap; refusing here records the failure on the row.
+        meter = await x_budget.reserve(db, channel.user_id, "dm_create")
+        if not meter.allowed:
+            return "", (meter.reason or "X monthly limit reached")[:500]
         token = await fresh_access_token(db, channel)
         sent = await send_dm(
             XClient(token), participant_id=contact_id, text=text

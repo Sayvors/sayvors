@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiFetch } from "@/lib/api-rag";
 import { useUpdateChannelConfig } from "@/lib/mutation-hooks";
-import { fetchXStatus, xStatusQueryKey } from "@/lib/x-status";
+import { fetchXStatus, xStatusQueryKey, type XUsageSummary } from "@/lib/x-status";
 import PlatformMark from "../PlatformMark";
 import MentionsTab from "./MentionsTab";
 
@@ -67,6 +67,80 @@ function ProfileTab({ account }: { account: NonNullable<Awaited<ReturnType<typeo
         Editing your X profile isn&apos;t available through X&apos;s API. Change it
         on x.com and this card updates on the next sync.
       </p>
+    </Card>
+  );
+}
+
+function UsageCard({ usage }: { usage: XUsageSummary }) {
+  const limited = usage.actions.filter((a) => a.limited);
+  const received = usage.actions.filter((a) => !a.limited && a.used > 0);
+  return (
+    <Card>
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="text-[13px] font-bold text-ink dark:text-fog">X usage this month</p>
+        <p className="text-[11px] tabular-nums text-ink/45 dark:text-fog/45">
+          Est. X cost ${usage.total_cost_usd.toFixed(2)}
+        </p>
+      </div>
+      <p className="mt-0.5 text-[11px] leading-relaxed text-ink/45 dark:text-fog/45">
+        X charges Sayvors for every action below, so each one has a monthly
+        limit on your plan. Limits reset on the 1st.
+      </p>
+      <div className="mt-3 space-y-3">
+        {limited.map((action) => {
+          const pct =
+            action.limit === null || action.limit === 0
+              ? 0
+              : Math.min(100, Math.round((action.used / action.limit) * 100));
+          const exhausted =
+            action.limit !== null && action.remaining === 0;
+          return (
+            <div key={action.key}>
+              <div className="flex items-baseline justify-between gap-2 text-[12px]">
+                <span className="font-semibold text-ink/70 dark:text-fog/70">
+                  {action.label}
+                  {action.bonus > 0 && (
+                    <span className="ml-1 text-ink/40 dark:text-fog/40">(+{action.bonus} bonus)</span>
+                  )}
+                </span>
+                <span className={`tabular-nums ${exhausted ? "font-bold text-red-600" : "text-ink/50 dark:text-fog/50"}`}>
+                  {action.used.toLocaleString()} /{" "}
+                  {action.limit === null ? "unlimited" : action.limit.toLocaleString()}
+                </span>
+              </div>
+              {action.limit !== null && (
+                <div
+                  className="mt-1 h-1.5 overflow-hidden rounded-full bg-ink/[0.06] dark:bg-fog/[0.08]"
+                  role="progressbar"
+                  aria-valuenow={action.used}
+                  aria-valuemax={action.limit}
+                  aria-label={`${action.label} usage`}
+                >
+                  <div
+                    className={`h-full rounded-full ${exhausted ? "bg-red-500" : "bg-deep-violet"}`}
+                    style={{ width: `${Math.max(action.used > 0 ? 2 : 0, pct)}%` }}
+                  />
+                </div>
+              )}
+              <p className="mt-0.5 text-[11px] text-ink/40 dark:text-fog/40">
+                {exhausted
+                  ? "Limit reached — this pauses until next month."
+                  : action.remaining === null
+                    ? "No monthly cap on your plan."
+                    : `${action.remaining.toLocaleString()} left this month · $${action.cost_usd.toFixed(2)} so far`}
+              </p>
+            </div>
+          );
+        })}
+      </div>
+      {received.length > 0 && (
+        <p className="mt-3 border-t border-ink/[0.06] pt-3 text-[11px] leading-relaxed text-ink/40 dark:border-fog/[0.08] dark:text-fog/40">
+          Received this month:{" "}
+          {received.map((a) => `${a.used.toLocaleString()} ${a.label.toLowerCase()}`).join(" · ")}.
+          Incoming X events are billed by X on delivery, so they are counted
+          here but never blocked.
+        </p>
+      )}
     </Card>
   );
 }
@@ -297,6 +371,7 @@ export default function XHub() {
           <div className="h-full overflow-y-auto p-4 sm:p-6">
             <div className="mx-auto max-w-2xl space-y-3">
               <ProfileTab account={account} />
+              {query.data?.usage && <UsageCard usage={query.data.usage} />}
               <Card>
                 <p className="text-[13px] font-bold text-ink dark:text-fog">
                   Where X lives in Sayvors

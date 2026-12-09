@@ -236,6 +236,11 @@ async def complete_connect(
     await db.commit()
     await db.refresh(channel)
     logger.info("X connect completed tenant=%s channel=%s", row.tenant_id, channel.id)
+    # The users/me read above is billable; count it (best effort — metering
+    # must never undo a good connection).
+    from .budget import record as _record_usage
+
+    await _record_usage(db, row.tenant_id, "post_read", units=1)
     # Best effort: without a webhook id there is nothing to subscribe to, and
     # a subscription failure must not undo a good connection (polling covers
     # DMs meanwhile).

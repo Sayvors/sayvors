@@ -128,10 +128,32 @@ async def status(
             .order_by(Channel.created_at)
         )
     ).scalars().all()
+    # Usage rides along so the hub card renders from the same fetch. A
+    # metering failure must not blank the connection status, hence the guard.
+    try:
+        from .budget import usage_summary
+
+        usage = await usage_summary(db, tenant_id_of(user))
+    except Exception as e:  # noqa: BLE001 - status stays available without metering
+        logger.warning("X usage summary failed: %s", e)
+        usage = None
     return {
         "enabled": bool(settings.X_CONNECT_ENABLED),
         "accounts": [_account_out(row) for row in rows],
+        "usage": usage,
     }
+
+
+@router.get("/usage")
+async def usage(
+    ctx: TenantContext = Depends(require_perm("channels.view")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """This tenant's X usage vs monthly limits (own tenant only, from auth)."""
+    from .budget import usage_summary
+
+    return await usage_summary(db, tenant_id_of(user))
 
 
 def _account_out(row: Channel) -> dict:

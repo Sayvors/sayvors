@@ -15,6 +15,7 @@ from sqlalchemy import select
 from ....config import settings
 from ....database import async_session
 from ..models import Channel
+from . import budget
 from .client import XClient
 from .events_worker import ingest_dm
 from .mentions import backfill_mentions
@@ -88,7 +89,14 @@ async def poll_channel(db, channel: Channel) -> int:
     stored = 0
     newest = cursor
     while True:
+        # Every page is a billable DM read, including empty ones: peek stops
+        # the loop at the tenant's monthly cap (webhook delivery continues,
+        # it is metered separately and never blocked), record counts the
+        # page just fetched.
+        if not (await budget.peek(db, channel.user_id, "dm_read")).allowed:
+            break
         page = await client.get("/dm_events", params)
+        await budget.record(db, channel.user_id, "dm_read", units=1)
         users = (page.get("includes") or {}).get("users") or []
         for event in page.get("data") or []:
             dm = normalize_dm_event(

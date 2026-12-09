@@ -115,6 +115,8 @@ class PlanOut(BaseModel):
     max_regenerations_day: int | None = None
     max_quick_research_month: int | None = None
     max_deep_research_month: int | None = None
+    # Monthly X action caps by meter key; absent = code default, null = unlimited.
+    x_limits: dict = {}
     features: dict = {}
     is_active: bool
     sort_order: int
@@ -133,6 +135,7 @@ class PlanCreate(BaseModel):
     max_regenerations_day: int | None = Field(default=None, ge=1)
     max_quick_research_month: int | None = Field(default=None, ge=1)
     max_deep_research_month: int | None = Field(default=None, ge=1)
+    x_limits: dict = Field(default_factory=dict)
     features: dict = Field(default_factory=dict)
     is_active: bool = True
     sort_order: int = 0
@@ -150,6 +153,7 @@ class PlanUpdate(BaseModel):
     max_regenerations_day: int | None = Field(default=None)
     max_quick_research_month: int | None = Field(default=None)
     max_deep_research_month: int | None = Field(default=None)
+    x_limits: dict | None = None
     features: dict | None = None
     is_active: bool | None = None
     sort_order: int | None = None

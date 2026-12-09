@@ -91,10 +91,38 @@ outcome is durable.
 
 X bills the app owner per call (DM read $0.010, DM create $0.015, Post create
 $0.015/$0.200 with a URL, media metadata $0.005, `dm.received` webhook event
-$0.010). `X_DAILY_BUDGET_USD` caps a tenant's day in Redis
-(`x:spend:<tenant>:<yyyy-mm-dd>`). It is a cost control, not a security
-control, so it fails open (with a warning) when Redis is unavailable rather
-than muting the assistant.
+$0.010), so every X action is metered per tenant BEFORE it is made
+(`channels/x/budget.py`, the single choke point):
+
+- **Monthly per-action caps are the durable limit.** Units land in
+  `x_usage_daily` (one row per tenant/day/action, units + estimated bill in
+  micro-USD); the month total is the sum of the day rows. Reserving takes
+  today's row `FOR UPDATE`, so concurrent workers cannot both spend a
+  tenant's last unit at any worker count. A reserved unit is never refunded:
+  an ambiguously-failed X call may still have been billed, so refunding
+  would under-count real money.
+- **Limit resolution:** tenant override (`tenant_subscriptions.x_limits_override`)
+  → plan `plans.x_limits` → code defaults (`ACTION_SPECS`: e.g. 50 DMs, 50
+  Posts, 10 with-URL Posts, 500 mentions fetched, 1000 poll pages per month),
+  then the admin-granted `x_action_bonus` is added on top — so "give this
+  tenant 20 more DMs" is plan-independent and survives plan changes, exactly
+  like `message_bonus`. Explicit JSON `null` at any layer means unlimited.
+- **Outbound writes reserve before the call** (AI/human DMs, mention replies,
+  publish-job Posts + media uploads, Post deletes). **Page reads peek before
+  each fetch and record what landed** (DM polling, mentions backfill,
+  analytics batches). **Inbound webhook events are metered but never
+  blocked**: X bills them on delivery whether we process them or not, and
+  dropping a delivered DM to save a cent would lose a customer.
+- **Visibility:** the tenant sees used/limit/remaining + estimated cost per
+  action in the X hub (`GET /channels/x/usage`, also embedded in `/status`);
+  an admin sees the same numbers with limit provenance on the tenant page
+  and edits absolute caps and bonus actions there
+  (`GET/PUT /admin/tenants/{id}/x-usage[/limits]`).
+- `X_DAILY_BUDGET_USD` remains as a global daily safety ceiling in Redis
+  (`x:spend:<tenant>:<yyyy-mm-dd>`). It is a cost control, not a security
+  control, so it fails open (with a warning) when Redis is unavailable rather
+  than muting the assistant; the monthly DB caps fail closed, because a DB
+  that cannot count must not authorise spend it cannot see.
 
 Rate limits shape the design as much as price: DM read/send are 15 requests
 per 15 minutes per user, so webhooks are the primary ingress and polling is a

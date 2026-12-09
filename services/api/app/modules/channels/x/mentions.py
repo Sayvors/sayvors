@@ -19,7 +19,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from ..models import Channel, XMention
-from .budget import allow
+from . import budget
 from .client import XClient, XError, XRateLimited
 from .normalizer import InboundPost, normalize_mention_item
 from .service import fresh_access_token
@@ -96,10 +96,11 @@ async def backfill_mentions(
 
     One run is bounded to ``max_pages`` pages and advances a persisted
     ``since_id`` so the next run resumes instead of re-reading (and re-paying
-    for) the same Posts.
+    for) the same Posts. Fetching is metered in posts (what X bills for):
+    the monthly mentions cap is peeked before each page and the page's posts
+    are recorded after it lands, so a capped tenant stops paying for reads
+    instead of silently accumulating them.
     """
-    if not await allow(channel.user_id, "post_read"):
-        return 0
     token = await fresh_access_token(db, channel)
     client = XClient(token)
     meta = _meta(channel)
@@ -119,7 +120,13 @@ async def backfill_mentions(
     stored = 0
     newest = cursor
     for _ in range(max_pages):
+        if not (await budget.peek(db, channel.user_id, "mention_read")).allowed:
+            break
         page = await client.get(f"/users/{channel.platform_user_id}/mentions", params)
+        await budget.record(
+            db, channel.user_id, "mention_read",
+            units=max(1, len(page.get("data") or [])),
+        )
         users = {
             str(user.get("id")): user
             for user in (page.get("includes") or {}).get("users") or []
@@ -254,11 +261,15 @@ async def send_reply(
     await db.refresh(row)
 
     channel = await db.get(Channel, row.channel_id)
-    if not await allow(tenant_id, "post_create"):
+    meter = await budget.reserve(
+        db, tenant_id, budget.action_for_post(row.draft_text or draft)
+    )
+    if not meter.allowed:
+        reason = meter.reason or "X monthly limit reached"
         row.status = "drafted"
-        row.last_error = "X daily budget exhausted"
+        row.last_error = reason
         await db.commit()
-        raise ValueError("X daily budget exhausted")
+        raise ValueError(reason)
 
     try:
         token = await fresh_access_token(db, channel)

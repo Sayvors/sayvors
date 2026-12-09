@@ -262,6 +262,11 @@ class Plan(Base):
     max_campaign_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
     max_quick_research_month: Mapped[int | None] = mapped_column(Integer, nullable=True)
     max_deep_research_month: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Per-month X (Twitter) action caps by meter key (see
+    # channels/x/budget.ACTION_SPECS): absent key = code default, explicit
+    # null = unlimited for that action on this plan. Per-tenant overrides and
+    # bonuses layer on top in channels/x/budget.effective_limits.
+    x_limits: Mapped[dict] = mapped_column(JSONB, default=dict, server_default=text("'{}'"))
     # Feature flags / arbitrary limits.
     features: Mapped[dict] = mapped_column(JSONB, default=dict, server_default=text("'{}'"))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
@@ -479,6 +484,14 @@ class TenantSubscription(Base):
     channels_bonus: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, server_default="0"
     )
+    # Per-tenant X (Twitter) monthly caps by meter key. A present key is the
+    # tenant's absolute cap (explicit null stored as JSON null = unlimited);
+    # absent keys inherit plan x_limits, then the code defaults in
+    # channels/x/budget. x_action_bonus is the additive top-up an admin grants
+    # ("give this tenant 20 more DMs") and survives plan changes, exactly like
+    # message_bonus above.
+    x_limits_override: Mapped[dict] = mapped_column(JSONB, default=dict, server_default=text("'{}'"))
+    x_action_bonus: Mapped[dict] = mapped_column(JSONB, default=dict, server_default=text("'{}'"))
     # Legacy absolute overrides from before the additive model. The migration
     # converts them into bonuses and clears them; they are no longer read or
     # written. Kept physically so a rolling deploy cannot break old workers.

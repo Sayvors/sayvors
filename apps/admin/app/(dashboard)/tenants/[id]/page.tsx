@@ -22,6 +22,9 @@ import {
   fetchSubscriptionTerms,
   fetchTenantBilling,
   fetchTenantEntitlements,
+  fetchTenantXUsage,
+  saveTenantXLimits,
+  type XUsageSummary,
   grantTenantCredit,
   reconcileWallet,
   saveSubscriptionConfig,
@@ -187,6 +190,15 @@ export default function AdminTenantDetailPage({ params }: { params: Promise<{ id
   const [switching, setSwitching] = useState(false);
   const [switchMsg, setSwitchMsg] = useState<string | null>(null);
   const planSwitchKeyRef = useRef("");
+
+  // X (Twitter) usage metering: monthly caps + per-tenant overrides/bonuses.
+  const [xUsage, setXUsage] = useState<XUsageSummary | null>(null);
+  const [xLoading, setXLoading] = useState(true);
+  const [xError, setXError] = useState<string | null>(null);
+  const [xLimitDraft, setXLimitDraft] = useState<Record<string, string>>({});
+  const [xBonusDraft, setXBonusDraft] = useState<Record<string, string>>({});
+  const [xSaving, setXSaving] = useState(false);
+  const [xMsg, setXMsg] = useState<string | null>(null);
 
   // Paid term (wire transfer): months, money received and bank reference.
   const [terms, setTerms] = useState<SubscriptionTerm[]>([]);
@@ -399,6 +411,66 @@ export default function AdminTenantDetailPage({ params }: { params: Promise<{ id
       setSwitching(false);
     }
   }, [id, planSlugDraft, ent, planPlans, loadEntitlements, reloadBilling]);
+
+  // X usage + limits for this tenant.
+  const loadXUsage = useCallback(async () => {
+    setXLoading(true);
+    setXError(null);
+    try {
+      const next = await fetchTenantXUsage(id);
+      setXUsage(next);
+      const limits: Record<string, string> = {};
+      const bonuses: Record<string, string> = {};
+      for (const a of next.actions) {
+        if (a.has_override) limits[a.key] = a.override_limit === null ? "unlimited" : String(a.override_limit);
+        if (a.bonus > 0) bonuses[a.key] = String(a.bonus);
+      }
+      setXLimitDraft(limits);
+      setXBonusDraft(bonuses);
+      return next;
+    } catch (e) {
+      setXError(e instanceof Error ? e.message : "X usage load failed.");
+      return null;
+    } finally {
+      setXLoading(false);
+    }
+  }, [id]);
+
+  useEffect(() => { void loadXUsage(); }, [loadXUsage]);
+
+  const saveXLimits = useCallback(async () => {
+    if (!xUsage) return;
+    const limits: Record<string, number | null> = {};
+    const bonuses: Record<string, number> = {};
+    const clearLimits: string[] = [];
+    for (const a of xUsage.actions) {
+      const rawLimit = (xLimitDraft[a.key] ?? "").trim().toLowerCase();
+      if (rawLimit === "unlimited") limits[a.key] = null;
+      else if (rawLimit !== "") {
+        const n = Number(rawLimit);
+        if (!Number.isFinite(n) || n < 0) { setXError(`Limit for "${a.label}" must be a number, "unlimited", or blank.`); return; }
+        limits[a.key] = Math.round(n);
+      } else if (a.has_override) clearLimits.push(a.key);
+      const rawBonus = (xBonusDraft[a.key] ?? "").trim();
+      if (rawBonus !== "") {
+        const n = Number(rawBonus);
+        if (!Number.isFinite(n) || n < 0) { setXError(`Bonus for "${a.label}" must be 0 or more.`); return; }
+        bonuses[a.key] = Math.round(n);
+      }
+    }
+    setXSaving(true);
+    setXError(null);
+    setXMsg(null);
+    try {
+      await saveTenantXLimits(id, { limits, bonuses, clear_limits: clearLimits });
+      await loadXUsage();
+      setXMsg("X limits saved — the new caps apply immediately, including for usage already spent this month.");
+    } catch (e) {
+      setXError(e instanceof Error ? e.message : "Save failed.");
+    } finally {
+      setXSaving(false);
+    }
+  }, [id, xUsage, xLimitDraft, xBonusDraft, loadXUsage]);
 
   useEffect(() => {
     let cancelled = false;
@@ -982,6 +1054,131 @@ export default function AdminTenantDetailPage({ params }: { params: Promise<{ id
             <button onClick={retryUsage} className={`font-bold underline ${FOCUS_RING}`}>Retry</button>
             <span className="ml-1 text-amber-700/70">· Restart the API to enable full per-tenant history if needed.</span>
           </div>
+        ) : null}
+      </section>
+
+      {/* ── X (Twitter) usage metering & limits ───────────── */}
+      <section aria-labelledby="x-usage-heading" className="admin-rise panel p-4 sm:p-5" style={{ animationDelay: "225ms" }}>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <h2 id="x-usage-heading" className="text-[11px] font-bold uppercase tracking-[0.16em] text-ink/40">
+              X (Twitter) usage &amp; limits
+            </h2>
+            <p className="mt-1.5 text-[13px] font-medium leading-relaxed text-ink/60">
+              X bills Sayvors per action. Each tenant has a monthly cap per
+              action (plan default, your override, plus any bonus below).
+              Blank limit = inherit the plan; bonus stacks on top and survives
+              plan changes. Received events are billed by X on delivery, so
+              they are counted but never blocked.
+            </p>
+          </div>
+          <span className="shrink-0 rounded-full bg-deep-violet/10 px-2.5 py-1 text-[11px] font-bold tabular-nums text-deep-violet">
+            {xUsage ? `$${xUsage.total_cost_usd.toFixed(2)} est. this month` : "—"}
+          </span>
+        </div>
+
+        {xLoading ? (
+          <div className="mt-4 grid gap-2.5" aria-hidden aria-label="Loading X usage">
+            {[1, 2, 3].map((i) => <div key={i} className="h-12 animate-pulse rounded-[2px] bg-ink/[0.04]" />)}
+          </div>
+        ) : xError && !xUsage ? (
+          <div className="mt-4 rounded-[2px] border border-amber-200 bg-amber-50 px-3 py-2.5 text-[12px] leading-relaxed text-amber-800">
+            {xError} <button onClick={() => void loadXUsage()} className={`ml-1 font-bold underline ${FOCUS_RING}`}>Retry</button>
+          </div>
+        ) : xUsage ? (
+          <>
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full min-w-[640px] text-left text-[12px]">
+                <thead>
+                  <tr className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/40">
+                    <th className="pb-2 pr-3 font-bold">Action</th>
+                    <th className="pb-2 pr-3 font-bold">Used</th>
+                    <th className="pb-2 pr-3 font-bold">Effective limit</th>
+                    <th className="pb-2 pr-3 font-bold">Tenant limit</th>
+                    <th className="pb-2 pr-3 font-bold">Bonus actions</th>
+                    <th className="pb-2 font-bold">Cost</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {xUsage.actions.map((a) => (
+                    <tr key={a.key} className="border-t border-[var(--ui-line)] align-middle">
+                      <td className="py-2 pr-3 font-semibold text-ink">
+                        {a.label}
+                        {!a.limited && <span className="ml-1.5 text-[10px] font-bold uppercase tracking-wide text-ink/35">counted only</span>}
+                      </td>
+                      <td className="py-2 pr-3 tabular-nums text-ink/70">{a.used.toLocaleString()}</td>
+                      <td className="py-2 pr-3 tabular-nums text-ink/70">
+                        {a.limit === null ? "Unlimited" : a.limit.toLocaleString()}
+                        {a.bonus > 0 && <span className="text-ink/40"> (incl. +{a.bonus})</span>}
+                      </td>
+                      <td className="py-2 pr-3">
+                        {a.limited ? (
+                          <span className="flex items-center gap-1">
+                            <input
+                              aria-label={`Tenant limit for ${a.label}`}
+                              inputMode="text"
+                              placeholder={a.plan_limit === null ? "Unlimited" : String(a.plan_limit)}
+                              value={xLimitDraft[a.key] ?? ""}
+                              onChange={(e) => setXLimitDraft((prev) => ({ ...prev, [a.key]: e.target.value }))}
+                              className="h-8 w-24 rounded-[2px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2 text-[12px] tabular-nums focus:border-deep-violet focus:outline-none"
+                            />
+                            <span className="flex gap-1">
+                              {[10, 20].map((n) => (
+                                <button
+                                  key={n}
+                                  type="button"
+                                  onClick={() => setXBonusDraft((prev) => ({ ...prev, [a.key]: String((Number(prev[a.key] ?? a.bonus) || 0) + n) }))}
+                                  className={`rounded-[2px] border border-[var(--ui-line-strong)] px-1.5 py-1 text-[10px] font-bold text-ink/60 transition hover:border-deep-violet hover:text-deep-violet ${FOCUS_RING}`}
+                                  aria-label={`Add ${n} bonus ${a.label.toLowerCase()}`}
+                                >
+                                  +{n}
+                                </button>
+                              ))}
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="text-ink/35">—</span>
+                        )}
+                      </td>
+                      <td className="py-2 pr-3">
+                        {a.limited ? (
+                          <input
+                            aria-label={`Bonus actions for ${a.label}`}
+                            inputMode="numeric"
+                            placeholder="0"
+                            value={xBonusDraft[a.key] ?? ""}
+                            onChange={(e) => setXBonusDraft((prev) => ({ ...prev, [a.key]: e.target.value }))}
+                            className="h-8 w-20 rounded-[2px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2 text-[12px] tabular-nums focus:border-deep-violet focus:outline-none"
+                          />
+                        ) : (
+                          <span className="text-ink/35">—</span>
+                        )}
+                      </td>
+                      <td className="py-2 tabular-nums text-ink/70">${a.cost_usd.toFixed(2)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {xError && (
+              <div className="mt-3 rounded-[2px] border border-red-200 bg-red-50 px-3 py-2.5 text-[12px] leading-relaxed text-red-800">{xError}</div>
+            )}
+            {xMsg && (
+              <div className="mt-3 rounded-[2px] border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-[12px] leading-relaxed text-emerald-800">{xMsg}</div>
+            )}
+            <div className="mt-4 flex items-center gap-2">
+              <button
+                onClick={() => void saveXLimits()}
+                disabled={xSaving}
+                className={`rounded-[2px] bg-deep-violet px-4 py-2 text-[12px] font-bold text-white transition hover:bg-deep-violet/90 disabled:opacity-50 ${FOCUS_RING}`}
+              >
+                {xSaving ? "Saving…" : "Save X limits"}
+              </button>
+              <p className="text-[11px] text-ink/45">
+                Type a number for an absolute monthly cap, “unlimited” for no cap, or clear the field to inherit the plan ({xUsage.plan_name ?? "—"}).
+              </p>
+            </div>
+          </>
         ) : null}
       </section>
 

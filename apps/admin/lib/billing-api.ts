@@ -131,6 +131,7 @@ export interface AdminPlan {
   max_quick_research_month: number | null;
   max_deep_research_month: number | null;
   features: Record<string, boolean>;
+  x_limits?: Record<string, number | null>;
   is_active: boolean;
   sort_order: number;
 }
@@ -348,6 +349,59 @@ export interface TenantSubscriptionRow {
 export async function fetchTenantEntitlements(tenantId: string): Promise<TenantEntitlements> {
   return adminFetch<TenantEntitlements>(
     `/api/v1/admin/tenants/${encodeURIComponent(tenantId)}/entitlements`,
+  );
+}
+
+// ── Per-tenant X (Twitter) usage metering ─────────────────────────────────
+
+export interface XUsageAction {
+  key: string;
+  label: string;
+  unit_cost_usd: number;
+  limited: boolean;
+  used: number;
+  limit: number | null;
+  remaining: number | null;
+  cost_usd: number;
+  plan_limit: number | null;
+  default_limit: number | null;
+  has_override: boolean;
+  override_limit: number | null;
+  bonus: number;
+}
+
+export interface XUsageSummary {
+  tenant_id: string;
+  month: string;
+  plan_slug: string | null;
+  plan_name: string | null;
+  total_cost_usd: number;
+  actions: XUsageAction[];
+}
+
+export async function fetchTenantXUsage(tenantId: string): Promise<XUsageSummary> {
+  return adminFetch<XUsageSummary>(
+    `/api/v1/admin/tenants/${encodeURIComponent(tenantId)}/x-usage`,
+  );
+}
+
+/**
+ * Set one tenant's absolute X monthly caps and/or additive bonus actions.
+ * A null limit means unlimited for that action; ``clear_limits`` removes
+ * overrides so the plan value applies again. Bonuses stack on top of the
+ * effective (plan or override) limit and survive plan changes.
+ */
+export async function saveTenantXLimits(
+  tenantId: string,
+  input: {
+    limits?: Record<string, number | null>;
+    bonuses?: Record<string, number>;
+    clear_limits?: string[];
+  },
+): Promise<XUsageSummary> {
+  return adminFetch<XUsageSummary>(
+    `/api/v1/admin/tenants/${encodeURIComponent(tenantId)}/x-usage/limits`,
+    { method: "PUT", body: JSON.stringify(input) },
   );
 }
 

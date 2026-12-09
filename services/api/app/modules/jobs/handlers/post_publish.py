@@ -173,6 +173,22 @@ async def handle_post_publish(job: Job, db: AsyncSession) -> dict | None:
             from ...channels.x.service import fresh_access_token
 
             access_token = await fresh_access_token(db, channel)
+            # X bills per Post (and per media upload), so the tenant's monthly
+            # caps are reserved here, before any billable call. A refusal
+            # fails the job with the reason visible in the Posts feed; a job
+            # retry after a failed attempt reserves again, mirroring X
+            # billing each attempt.
+            from ...channels.x import budget as x_budget
+
+            meter = await x_budget.reserve(
+                db, job.tenant_id, x_budget.action_for_post(caption)
+            )
+            if not meter.allowed:
+                raise ValueError(meter.reason or "X monthly limit reached")
+            if media_url:
+                meter = await x_budget.reserve(db, job.tenant_id, "media_upload")
+                if not meter.allowed:
+                    raise ValueError(meter.reason or "X monthly limit reached")
         result = await provider.publish_post(
             token=access_token or "",
             asset_id=external_asset_id,

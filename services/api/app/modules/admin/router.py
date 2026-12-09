@@ -3151,6 +3151,7 @@ async def list_plans(_admin=Depends(require_admin)):
                 max_regenerations_day=r.max_regenerations_day,
                 max_quick_research_month=r.max_quick_research_month,
                 max_deep_research_month=r.max_deep_research_month,
+                x_limits=r.x_limits or {},
                 features=r.features or {}, is_active=r.is_active, sort_order=r.sort_order,
             )
             for r in rows
@@ -3167,6 +3168,12 @@ async def create_plan(body: PlanCreate, _admin=Depends(require_admin)):
         ).scalar_one_or_none()
         if existing is not None:
             raise HTTPException(status_code=409, detail="Plan slug already exists.")
+        try:
+            from ..channels.x.budget import sanitize_x_limits
+
+            clean_x_limits = sanitize_x_limits(body.x_limits)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         plan = Plan(
             slug=body.slug, name=body.name, description=body.description,
             price_cents=body.price_cents, included_credit_cents=body.included_credit_cents,
@@ -3176,6 +3183,7 @@ async def create_plan(body: PlanCreate, _admin=Depends(require_admin)):
             max_regenerations_day=body.max_regenerations_day,
             max_quick_research_month=body.max_quick_research_month,
             max_deep_research_month=body.max_deep_research_month,
+            x_limits=clean_x_limits,
             features=sanitize_features(body.features), is_active=body.is_active, sort_order=body.sort_order,
         )
         db.add(plan)
@@ -3187,6 +3195,7 @@ async def create_plan(body: PlanCreate, _admin=Depends(require_admin)):
             max_channels=plan.max_channels, max_messages_per_month=plan.max_messages_per_month,
             max_quick_research_month=plan.max_quick_research_month,
             max_deep_research_month=plan.max_deep_research_month,
+            x_limits=plan.x_limits or {},
             features=plan.features or {}, is_active=plan.is_active, sort_order=plan.sort_order,
         )
 
@@ -3221,6 +3230,14 @@ async def update_plan(plan_id: str, body: PlanUpdate, _admin=Depends(require_adm
             plan.max_quick_research_month = body.max_quick_research_month
         if "max_deep_research_month" in body.model_fields_set:
             plan.max_deep_research_month = body.max_deep_research_month
+        if body.x_limits is not None:
+            from ..channels.x.budget import sanitize_x_limits
+
+            try:
+                plan.x_limits = sanitize_x_limits(body.x_limits)
+            except ValueError as exc:
+                await db.rollback()
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
         if body.features is not None:
             plan.features = sanitize_features(body.features)
         if body.is_active is not None:
@@ -3238,6 +3255,7 @@ async def update_plan(plan_id: str, body: PlanUpdate, _admin=Depends(require_adm
             max_regenerations_day=plan.max_regenerations_day,
             max_quick_research_month=plan.max_quick_research_month,
             max_deep_research_month=plan.max_deep_research_month,
+            x_limits=plan.x_limits or {},
             features=plan.features or {}, is_active=plan.is_active, sort_order=plan.sort_order,
         )
 
@@ -3773,6 +3791,109 @@ async def get_tenant_entitlements(tenant_id: str, _admin=Depends(require_admin))
                 "last_payment_reference": sub.last_payment_reference,
             },
         }
+
+
+# ---------------------------------------------------------------------------
+# Per-tenant X (Twitter) usage metering + limits
+# ---------------------------------------------------------------------------
+
+
+class TenantXLimitsIn(BaseModel):
+    """Admin-set X caps for one tenant.
+
+    ``limits`` values are absolute monthly caps (null = unlimited for that
+    action); ``bonuses`` are additive top-ups ("give them 20 more DMs this
+    month" — bonuses persist across plan changes like message_bonus);
+    ``clear_limits`` removes override keys so the plan value applies again.
+    Only actions named here change; everything else inherits untouched.
+    """
+
+    limits: dict[str, int | None] = {}
+    bonuses: dict[str, int] = {}
+    clear_limits: list[str] = []
+
+
+@router.get("/tenants/{tenant_id}/x-usage")
+async def get_tenant_x_usage(tenant_id: str, _admin=Depends(require_admin)):
+    """This tenant's X usage vs effective limits, with limit provenance."""
+    from ...database import async_session
+    from ..channels.x.budget import usage_summary
+    from ..users.models import User
+
+    async with async_session() as db:
+        if await db.get(User, tenant_id) is None:
+            raise HTTPException(status_code=404, detail="Tenant not found.")
+        return await usage_summary(db, tenant_id)
+
+
+@router.put("/tenants/{tenant_id}/x-usage/limits")
+async def set_tenant_x_limits(
+    tenant_id: str, body: TenantXLimitsIn, _admin=Depends(require_admin)
+):
+    """Set/clear one tenant's absolute X caps and/or bonus actions.
+
+    Mirrors the features-override endpoint: a tenant with no subscription row
+    gets one on the effective plan so the override has somewhere to live.
+    """
+    from ...database import async_session
+    from ..billing.entitlements import get_effective_plan
+    from ..channels.x.budget import (
+        ACTION_SPECS,
+        sanitize_x_bonus,
+        sanitize_x_limits,
+        usage_summary,
+    )
+    from ..users.models import User
+
+    try:
+        clean_limits = sanitize_x_limits(body.limits)
+        clean_bonuses = sanitize_x_bonus(body.bonuses)
+        for key in body.clear_limits:
+            if key not in ACTION_SPECS:
+                raise ValueError(f"Unknown X action: {key}")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    async with async_session() as db:
+        if await db.get(User, tenant_id) is None:
+            raise HTTPException(status_code=404, detail="Tenant not found.")
+        sub = (
+            await db.execute(
+                _select(TenantSubscription).where(TenantSubscription.tenant_id == tenant_id)
+            )
+        ).scalar_one_or_none()
+        if sub is None:
+            plan, _s, _b, _u, _o = await get_effective_plan(tenant_id, db)
+            sub = TenantSubscription(
+                tenant_id=tenant_id,
+                plan_id=plan.id,
+                status="active",
+                granted_by=_admin.get("username") or "admin",
+            )
+            db.add(sub)
+            await db.flush()
+        overrides = dict(sub.x_limits_override or {})
+        for key in body.clear_limits:
+            overrides.pop(key, None)
+        overrides.update(clean_limits)
+        sub.x_limits_override = overrides
+
+        bonuses = dict(sub.x_action_bonus or {})
+        for key, value in (body.bonuses or {}).items():
+            if value and clean_bonuses.get(key):
+                bonuses[key] = clean_bonuses[key]
+            elif key in clean_bonuses:
+                bonuses[key] = clean_bonuses[key]
+            else:
+                bonuses.pop(key, None)
+        sub.x_action_bonus = bonuses
+        await db.commit()
+        logger.info(
+            "admin set X limits tenant=%s admin=%s limits=%s bonuses=%s clear=%s",
+            tenant_id, _admin.get("username"), clean_limits,
+            clean_bonuses, body.clear_limits,
+        )
+        return await usage_summary(db, tenant_id)
 
 
 # ---------------------------------------------------------------------------

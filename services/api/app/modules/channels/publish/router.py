@@ -707,6 +707,13 @@ async def batch_delete_published_posts(
                 failure = f"delete is not supported for {platform}"
             else:
                 try:
+                    if platform == "x":
+                        # Billable delete: draw on the monthly cap first.
+                        from ..x import budget as x_budget
+
+                        meter = await x_budget.reserve(db, tenant_id, "post_delete")
+                        if not meter.allowed:
+                            raise ValueError(meter.reason or "X monthly limit reached")
                     r = await provider.delete_post(access_token, post_id)
                     job_row.result = {
                         **(job_row.result or {}),
@@ -1030,6 +1037,13 @@ async def delete_published_post(
             await publisher.close()
     else:
         try:
+            if platform == "x":
+                # Billable delete: draw on the monthly cap first.
+                from ..x import budget as x_budget
+
+                meter = await x_budget.reserve(db, tenant_id, "post_delete")
+                if not meter.allowed:
+                    raise ValueError(meter.reason or "X monthly limit reached")
             delete_results.append(await provider.delete_post(access_token or "", post_id))
         except Exception as e:
             failure = str(e)[:200]

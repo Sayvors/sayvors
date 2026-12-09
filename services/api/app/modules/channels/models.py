@@ -1465,3 +1465,37 @@ class XMention(Base):
     reply_post_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     replied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
+
+class XUsageDaily(Base):
+    """One row per (tenant, day, metered action): the X money counter.
+
+    X bills the Sayvors app owner per call, so every X API action is counted
+    here BEFORE the call is made (see channels/x/budget.reserve), and the
+    monthly total is the sum of the day rows. The primary key is the lock:
+    reserving takes the row FOR UPDATE inside a transaction, so concurrent
+    workers can never both spend the last unit of a tenant's monthly cap.
+    Days (not months) keep rows small and let an admin see the trend; the
+    month sum reads one indexed range (tenant, action, day).
+    """
+
+    __tablename__ = "x_usage_daily"
+    __table_args__ = (
+        # Month-sum + admin rollups scan (tenant, action) over a day range.
+        Index("ix_x_usage_tenant_action_day", "tenant_id", "action", "day"),
+    )
+
+    tenant_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    # Meter key from channels/x/budget.ACTION_SPECS (dm_create, post_create…).
+    action: Mapped[str] = mapped_column(String(32), primary_key=True)
+    units: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    # Estimated X bill for these units, in micro-USD (1e-6 USD), so money sums
+    # stay exact integers: units * COSTS_USD[action] * 1_000_000.
+    cost_micro_usd: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc), nullable=False,
+    )

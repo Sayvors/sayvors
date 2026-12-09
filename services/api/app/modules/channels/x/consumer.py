@@ -80,8 +80,9 @@ async def handle_inbound_dm(db, channel, dm: InboundDm) -> None:
     if await get_mode(db, channel.id, dm.sender_id) != MODE_AI:
         await _close("skipped")
         return
-    if not await budget.allow(channel.user_id, "dm_create"):
-        await _close("failed", "X daily budget exhausted")
+    meter = await budget.reserve(db, channel.user_id, "dm_create")
+    if not meter.allowed:
+        await _close("failed", meter.reason or "X monthly limit reached")
         return
 
     try:

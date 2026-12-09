@@ -42,7 +42,8 @@ async def sync_followers(db: AsyncSession, channel) -> int | None:
     Also refreshes the stored profile snapshot: this is the only scheduled
     read the account gets, and the hub card renders from it.
     """
-    if not await budget.allow(channel.user_id, "post_read"):
+    meter = await budget.reserve(db, channel.user_id, "post_read")
+    if not meter.allowed:
         return None
     token = await fresh_access_token(db, channel)
     me = await XClient(token).get_me()
@@ -91,8 +92,9 @@ async def sync_post_metrics(
     what was actually posted, and the job result is updated in place.
     Returns ``{checked, synced, note}``.
     """
-    if not await budget.allow(tenant_id, "post_read"):
-        return {"checked": 0, "synced": 0, "note": "X daily budget exhausted"}
+    peek = await budget.peek(db, tenant_id, "post_read")
+    if not peek.allowed:
+        return {"checked": 0, "synced": 0, "note": peek.reason}
 
     jobs = (
         await db.execute(
@@ -116,10 +118,15 @@ async def sync_post_metrics(
     synced = 0
     ids = list(by_post)[:METRICS_MAX_POSTS]
     for start in range(0, len(ids), POST_IDS_PER_REQUEST):
+        if not (await budget.peek(db, tenant_id, "post_read")).allowed:
+            break
         batch = ids[start : start + POST_IDS_PER_REQUEST]
         page = await client.get(
             "/tweets", {"ids": ",".join(batch), "tweet.fields": POST_FIELDS}
         )
+        # Each batch request is one billable read, counted as it lands; the
+        # peek above stops the pass before the cap, this records the spend.
+        await budget.record(db, tenant_id, "post_read", units=1)
         for post in page.get("data") or []:
             job = by_post.get(str(post.get("id")))
             if job is None:

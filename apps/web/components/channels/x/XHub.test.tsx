@@ -28,11 +28,11 @@ const ACCOUNT = {
   followers: 12,
 };
 
-function renderHub(accounts: object[] = []) {
+function renderHub(accounts: object[] = [], usage?: object) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  client.setQueryData(xStatusQueryKey, { enabled: true, accounts });
+  client.setQueryData(xStatusQueryKey, { enabled: true, accounts, usage });
   return render(
     <QueryClientProvider client={client}>
       <XHub />
@@ -75,6 +75,35 @@ describe("X hub", () => {
     fireEvent.click(screen.getByRole("button", { name: "Mentions" }));
 
     expect(screen.getByText("MENTIONS-FOR-c1")).toBeInTheDocument();
+  });
+
+  it("usage card shows monthly use against the plan limit", () => {
+    renderHub([ACCOUNT], {
+      tenant_id: "t1",
+      month: "2026-12-01",
+      plan_slug: "free-trial",
+      plan_name: "Free Trial",
+      total_cost_usd: 0.75,
+      actions: [
+        {
+          key: "dm_create", label: "DM messages sent", unit_cost_usd: 0.015,
+          limited: true, used: 40, limit: 50, remaining: 10, cost_usd: 0.6,
+          plan_limit: 50, default_limit: 50, has_override: false,
+          override_limit: null, bonus: 0,
+        },
+        {
+          key: "post_create", label: "Posts published", unit_cost_usd: 0.015,
+          limited: true, used: 50, limit: 50, remaining: 0, cost_usd: 0.15,
+          plan_limit: 50, default_limit: 50, has_override: false,
+          override_limit: null, bonus: 0,
+        },
+      ],
+    });
+
+    expect(screen.getByText("X usage this month")).toBeInTheDocument();
+    expect(screen.getByText(/40 \/ 50/)).toBeInTheDocument();
+    expect(screen.getByText(/10 left this month/)).toBeInTheDocument();
+    expect(screen.getByText(/Limit reached/)).toBeInTheDocument();
   });
 
   it("profile is read-only and points at x.com", () => {

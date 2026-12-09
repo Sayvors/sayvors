@@ -103,10 +103,14 @@ async def process_envelope(db, envelope: dict) -> None:
     ).scalars().first()
 
     if channel is not None and row.event_type == "dm.received":
+        from . import budget
         from .consumer import handle_inbound_dm
 
         for dm in normalize_dm(data, connected_user_id=connected_user_id):
-            await ingest_dm(db, channel, dm)
+            # X bills each delivered dm.received event; count it for cost
+            # visibility. Metered, never blocked (record swallows its errors).
+            if await ingest_dm(db, channel, dm):
+                await budget.record(db, channel.user_id, "dm_received", units=1)
             # Re-drive even when the row already existed: a crash between
             # storing and replying leaves ai_reply_status=pending, and a
             # redelivery is the only retry X's transport gives us.
@@ -115,12 +119,13 @@ async def process_envelope(db, envelope: dict) -> None:
         "post.mention.create", "post.reply.create",
         "post.quote.create", "post.repost.create",
     }:
+        from . import budget
         from .mentions import upsert_mention
         from .normalizer import normalize_post_event
 
         post = normalize_post_event(data, connected_user_id=connected_user_id)
-        if post is not None:
-            await upsert_mention(db, channel, post)
+        if post is not None and await upsert_mention(db, channel, post) is not None:
+            await budget.record(db, channel.user_id, "mention_received", units=1)
     elif channel is None:
         logger.warning("x event has no channel user=%s", connected_user_id)
 

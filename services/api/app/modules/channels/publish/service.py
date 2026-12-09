@@ -137,6 +137,13 @@ async def delete_published_from_platform(
         from ..x.service import fresh_access_token
 
         access_token = await fresh_access_token(db, channel)
+        # Deleting a Post is a billable X call; draw on the tenant's monthly
+        # delete cap before making it (raise = caller records the failure).
+        from ..x import budget as x_budget
+
+        meter = await x_budget.reserve(db, channel.user_id, "post_delete")
+        if not meter.allowed:
+            raise ValueError(meter.reason or "X monthly limit reached")
     return await provider.delete_post(access_token or "", post_id)
 
 
