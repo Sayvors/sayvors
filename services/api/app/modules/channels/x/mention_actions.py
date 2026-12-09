@@ -1,0 +1,180 @@
+"""Execute the Autopilot decision for one X mention, exactly once.
+
+The mention row is the idempotency boundary: ``action_status`` is claimed with
+a conditional UPDATE (NULL -> running) before the LLM or any X call, so a
+webhook redelivery, a poll overlap or two workers can never like/reply to the
+same mention twice. A failure is recorded on the row, never raised into the
+event worker.
+
+Actions use only what X offers: like, reply and a private bookmark. Each
+billable call reserves the tenant's monthly meter first (like_create,
+bookmark; the reply goes through mentions.send_reply, which meters itself).
+"""
+from __future__ import annotations
+
+import logging
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import func, or_, select, update
+
+from ..models import XAutomationSettings, XMention
+from . import budget, mention_policy
+from .client import XClient
+from .service import fresh_access_token
+
+logger = logging.getLogger(__name__)
+
+_WINDOW = timedelta(hours=mention_policy.AUTOMATION_WINDOW_HOURS)
+
+
+def _as_aware(value: datetime | None) -> datetime | None:
+    if value is not None and value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value
+
+
+def _day_start() -> datetime:
+    now = datetime.now(timezone.utc)
+    return now.replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+async def get_settings(db, channel_id: str) -> XAutomationSettings | None:
+    return (
+        await db.execute(
+            select(XAutomationSettings).where(
+                XAutomationSettings.channel_id == channel_id
+            )
+        )
+    ).scalar_one_or_none()
+
+
+def settings_out(row: XAutomationSettings | None, channel_id: str) -> dict:
+    """The API shape with the safe defaults when no row exists yet."""
+    return {
+        "channel_id": channel_id,
+        "enabled": bool(getattr(row, "enabled", False)),
+        "auto_like": bool(getattr(row, "auto_like", True)),
+        "auto_reply": bool(getattr(row, "auto_reply", True)),
+        "dry_run": bool(getattr(row, "dry_run", False)),
+        "min_confidence": float(getattr(row, "min_confidence", 0.75) or 0.75),
+        "daily_action_cap": int(getattr(row, "daily_action_cap", 20) or 0),
+    }
+
+
+async def get_or_create_settings(db, channel_id: str) -> XAutomationSettings:
+    row = await get_settings(db, channel_id)
+    if row is None:
+        row = XAutomationSettings(channel_id=channel_id)
+        db.add(row)
+        await db.commit()
+        await db.refresh(row)
+    return row
+
+
+async def _actions_today(db, channel_id: str) -> int:
+    start = _day_start()
+    total = (
+        await db.execute(
+            select(func.count())
+            .select_from(XMention)
+            .where(
+                XMention.channel_id == channel_id,
+                or_(XMention.liked_at >= start, XMention.replied_at >= start),
+            )
+        )
+    ).scalar_one()
+    return int(total or 0)
+
+
+async def automate(db, channel, mention) -> None:
+    """Decide and (unless dry-run) act on one mention, at most once."""
+    settings = await get_settings(db, channel.id)
+    if settings is None or not settings.enabled:
+        return
+    created = _as_aware(mention.created_at)
+    if created is not None and created < datetime.now(timezone.utc) - _WINDOW:
+        # Backfill can return a month of history; only fresh mentions act.
+        return
+
+    claimed = await db.execute(
+        update(XMention)
+        .where(XMention.id == mention.id, XMention.action_status.is_(None))
+        .values(action_status="running")
+    )
+    await db.commit()
+    if (claimed.rowcount or 0) == 0:
+        return  # another delivery/worker owns it
+
+    try:
+        if await _actions_today(db, channel.id) >= int(settings.daily_action_cap):
+            mention.action_status = "skipped"
+            mention.action_error = "daily automation cap reached"
+            await db.commit()
+            return
+
+        decision = await mention_policy.decide(db, channel, mention, settings)
+        mention.decision = decision.action
+        mention.decision_reason = decision.reason
+        mention.decision_confidence = decision.confidence
+        await db.commit()
+
+        if settings.dry_run:
+            mention.action_status = "dry_run"
+            await db.commit()
+            return
+        if decision.action in ("none", "escalate"):
+            # escalate = low confidence: stays in the human draft queue.
+            mention.action_status = "skipped"
+            await db.commit()
+            return
+
+        token = await fresh_access_token(db, channel)
+        client = XClient(token)
+        user_id = channel.platform_user_id
+
+        if decision.action in ("like", "like_reply"):
+            meter = await budget.reserve(db, channel.user_id, "like_create")
+            if not meter.allowed:
+                mention.action_status = "skipped"
+                mention.action_error = meter.reason
+                await db.commit()
+                return
+            await client.post(f"/users/{user_id}/likes", {"tweet_id": mention.post_id})
+            mention.liked_at = datetime.now(timezone.utc)
+
+        if decision.action == "bookmark":
+            meter = await budget.reserve(db, channel.user_id, "bookmark")
+            if not meter.allowed:
+                mention.action_status = "skipped"
+                mention.action_error = meter.reason
+                await db.commit()
+                return
+            await client.post(
+                f"/users/{user_id}/bookmarks", {"tweet_id": mention.post_id}
+            )
+
+        if decision.reply_text:
+            from . import mentions as _mentions
+
+            await _mentions.send_reply(
+                db,
+                tenant_id=channel.user_id,
+                mention_id=mention.id,
+                text=decision.reply_text,
+            )
+
+        mention.action_status = "done"
+        mention.action_error = None
+        await db.commit()
+    except Exception as e:  # noqa: BLE001 - recorded on the row, worker survives
+        logger.warning("X mention automation failed mention=%s: %s", mention.id, e)
+        try:
+            await db.rollback()
+        except Exception:  # noqa: BLE001 - session already unusable
+            pass
+        try:
+            mention.action_status = "failed"
+            mention.action_error = str(e)[:500]
+            await db.commit()
+        except Exception:  # noqa: BLE001 - nothing left to record on
+            pass

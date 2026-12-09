@@ -10,6 +10,7 @@ import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import RedirectResponse
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -188,6 +189,68 @@ async def usage(
     from .budget import usage_summary
 
     return await usage_summary(db, tenant_id_of(user))
+
+
+class XAutomationIn(BaseModel):
+    """Partial update of one X channel's Autopilot settings."""
+
+    enabled: bool | None = None
+    auto_like: bool | None = None
+    auto_reply: bool | None = None
+    dry_run: bool | None = None
+    min_confidence: float | None = Field(None, ge=0.0, le=1.0)
+    daily_action_cap: int | None = Field(None, ge=0, le=1000)
+
+
+async def _owned_x_channel(db: AsyncSession, tenant_id: str, channel_id: str):
+    from ..models import Channel
+
+    channel = (
+        await db.execute(
+            select(Channel).where(
+                Channel.id == channel_id,
+                Channel.user_id == tenant_id,
+                Channel.platform == "x",
+            )
+        )
+    ).scalar_one_or_none()
+    if channel is None:
+        raise HTTPException(404, "X channel not found")
+    return channel
+
+
+@router.get("/automation")
+async def get_automation(
+    channel_id: str,
+    ctx: TenantContext = Depends(require_perm("channels.view")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """One X channel's Autopilot switches (safe defaults when unset)."""
+    from .mention_actions import get_settings, settings_out
+
+    channel = await _owned_x_channel(db, tenant_id_of(user), channel_id)
+    return settings_out(await get_settings(db, channel.id), channel.id)
+
+
+@router.put("/automation")
+async def set_automation(
+    channel_id: str,
+    body: XAutomationIn,
+    ctx: TenantContext = Depends(require_perm("channels.edit")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Update Autopilot for one X channel; only named fields change."""
+    from .mention_actions import get_or_create_settings, settings_out
+
+    channel = await _owned_x_channel(db, tenant_id_of(user), channel_id)
+    row = await get_or_create_settings(db, channel.id)
+    for field, value in body.model_dump(exclude_none=True).items():
+        setattr(row, field, value)
+    await db.commit()
+    await db.refresh(row)
+    return settings_out(row, channel.id)
 
 
 @router.get("/posts")

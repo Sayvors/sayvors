@@ -195,7 +195,13 @@ async def process_envelope(db, envelope: dict) -> None:
         post = normalize_post_event(data, connected_user_id=connected_user_id)
         if post is not None:
             await budget.record(db, channel.user_id, "mention_received", units=1)
-            await upsert_mention(db, channel, post)
+            stored = await upsert_mention(db, channel, post)
+            if stored is not None:
+                # Autopilot (when the tenant turned it on) decides like/reply/
+                # bookmark for this mention; it claims the row and never raises.
+                from .mention_actions import automate
+
+                await automate(db, channel, stored)
     elif channel is not None and row.event_type.startswith("profile.update."):
         from . import budget
 

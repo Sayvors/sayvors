@@ -135,8 +135,14 @@ async def backfill_mentions(
             post = normalize_mention_item(
                 item, users, connected_user_id=channel.platform_user_id
             )
-            if post is not None and await upsert_mention(db, channel, post):
+            stored_row = await upsert_mention(db, channel, post) if post else None
+            if stored_row is not None:
                 stored += 1
+                # Same Autopilot as the webhook path; the 24h window inside
+                # keeps old backfilled history in the human queue.
+                from .mention_actions import automate
+
+                await automate(db, channel, stored_row)
             newest = _newer(newest, str(item.get("id") or ""))
         next_token = (page.get("meta") or {}).get("next_token")
         if not next_token:

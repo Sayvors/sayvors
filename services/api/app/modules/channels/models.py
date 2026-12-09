@@ -7,6 +7,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     Enum,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -1465,6 +1466,47 @@ class XMention(Base):
     reply_post_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     replied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # Autopilot outcome for this mention. The decision is stored before any
+    # action runs and action_status is claimed atomically, so a redelivery,
+    # a poll overlap or two workers can never act on the same mention twice.
+    # decision: like | reply | like_reply | bookmark | none | escalate
+    decision: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    decision_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    decision_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # NULL = not decided; running -> done | failed | skipped | dry_run
+    action_status: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    liked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    action_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
+
+class XAutomationSettings(Base):
+    """Per-X-channel Autopilot switches for mention automation.
+
+    Auto Pilot in the profile menu flips ``enabled`` for every X channel
+    (alongside the Google channels it already covers); the X hub Settings tab
+    exposes the granular switches. Defaults are the safe side of the product:
+    replies and likes only on clearly-classified mentions (min_confidence),
+    and a daily cap so one viral mention cannot spend a tenant's month.
+    """
+
+    __tablename__ = "x_automation_settings"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    channel_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("channels.id", ondelete="CASCADE"), unique=True, index=True
+    )
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    auto_like: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    auto_reply: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    # When true the decision is recorded but nothing is sent/liked.
+    dry_run: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    min_confidence: Mapped[float] = mapped_column(Float, default=0.75, server_default="0.75")
+    daily_action_cap: Mapped[int] = mapped_column(Integer, default=20, server_default="20")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
 
 
 class XUsageDaily(Base):

@@ -31,6 +31,9 @@ class MentionOut(BaseModel):
     draft_text: str | None
     reply_post_id: str | None
     last_error: str | None
+    decision: str | None
+    decision_reason: str | None
+    action_status: str | None
     created_at: datetime
     url: str
 
@@ -63,6 +66,9 @@ def _out(row: XMention) -> MentionOut:
         draft_text=row.draft_text,
         reply_post_id=row.reply_post_id,
         last_error=row.last_error,
+        decision=row.decision,
+        decision_reason=row.decision_reason,
+        action_status=row.action_status,
         created_at=row.created_at,
         url=url,
     )

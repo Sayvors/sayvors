@@ -16,6 +16,9 @@ interface Mention {
   draft_text: string | null;
   reply_post_id: string | null;
   last_error: string | null;
+  decision: string | null;
+  decision_reason: string | null;
+  action_status: string | null;
   created_at: string;
   url: string;
 }
@@ -185,6 +188,21 @@ export default function MentionsTab({ channelId }: { channelId: string }) {
                 <span className="font-semibold uppercase tracking-wide text-ink/35 dark:text-fog/35">
                   {mention.status}
                 </span>
+                {mention.action_status && (
+                  <span
+                    title={mention.decision_reason ?? undefined}
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+                      mention.action_status === "done"
+                        ? "bg-emerald-500/10 text-emerald-600"
+                        : mention.action_status === "failed"
+                          ? "bg-red-500/10 text-red-600"
+                          : "bg-ink/[0.05] text-ink/45 dark:bg-fog/[0.06] dark:text-fog/45"
+                    }`}
+                  >
+                    AI {mention.decision ?? mention.action_status}
+                    {mention.action_status === "dry_run" ? " (dry run)" : ""}
+                  </span>
+                )}
                 {mention.reply_post_id && (
                   <a
                     href={`https://x.com/i/status/${mention.reply_post_id}`}

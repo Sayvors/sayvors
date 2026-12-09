@@ -12,6 +12,7 @@ import {
   xPostAnalyticsQueryKey,
   xStatusQueryKey,
   type XAccount,
+  type XAutomation,
   type XUsageSummary,
 } from "@/lib/x-status";
 import PlatformMark from "../PlatformMark";
@@ -21,6 +22,46 @@ const TABS = ["Overview", "Mentions", "Settings"] as const;
 type Tab = (typeof TABS)[number];
 
 const AUTOREPLY_KEY = (channelId: string) => ["channels", "autoreply", channelId];
+const AUTOMATION_KEY = (channelId: string) => ["x", "automation", channelId];
+
+function ToggleRow({
+  label,
+  hint,
+  checked,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  hint: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (next: boolean) => void;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-4 border-t border-ink/[0.06] py-3 first:border-0 first:pt-0 last:pb-0 dark:border-fog/[0.08]">
+      <div className="min-w-0">
+        <p className="text-[12px] font-bold text-ink dark:text-fog">{label}</p>
+        <p className="mt-0.5 text-[11px] leading-relaxed text-ink/45 dark:text-fog/45">{hint}</p>
+      </div>
+      <button
+        role="switch"
+        aria-checked={checked}
+        aria-label={label}
+        onClick={() => onChange(!checked)}
+        disabled={disabled}
+        className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:opacity-40 ${
+          checked ? "bg-deep-violet" : "bg-ink/15 dark:bg-fog/15"
+        }`}
+      >
+        <span
+          className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${
+            checked ? "left-[22px]" : "left-0.5"
+          }`}
+        />
+      </button>
+    </div>
+  );
+}
 
 function Card({ children }: { children: React.ReactNode }) {
   return (
@@ -378,6 +419,32 @@ function SettingsTab({ account }: { account: XAccount }) {
     }
   };
 
+  const automationQuery = useQuery({
+    queryKey: AUTOMATION_KEY(channelId),
+    queryFn: () =>
+      apiFetch(
+        `/api/v1/channels/x/automation?channel_id=${encodeURIComponent(channelId)}`,
+      ) as Promise<XAutomation>,
+  });
+  const saveAutomation = useMutation({
+    mutationFn: (patch: Partial<XAutomation>) =>
+      apiFetch(
+        `/api/v1/channels/x/automation?channel_id=${encodeURIComponent(channelId)}`,
+        { method: "PUT", body: JSON.stringify(patch) },
+      ),
+    onSuccess: () => {
+      setNotice({ kind: "ok", text: "Autopilot updated." });
+      void queryClient.invalidateQueries({ queryKey: AUTOMATION_KEY(channelId) });
+    },
+    onError: (e) =>
+      setNotice({
+        kind: "err",
+        text: e instanceof Error ? e.message : "Could not save Autopilot",
+      }),
+  });
+  const automation = automationQuery.data;
+  const automationBusy = automationQuery.isPending || saveAutomation.isPending;
+
   return (
     <div className="space-y-3">
       <Card>
@@ -418,6 +485,64 @@ function SettingsTab({ account }: { account: XAccount }) {
           >
             {notice.text}
           </p>
+        )}
+      </Card>
+
+      <Card>
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="text-[13px] font-bold text-ink dark:text-fog">Autopilot</p>
+          <span
+            className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+              automation?.enabled
+                ? "bg-emerald-500/10 text-emerald-600"
+                : "bg-ink/[0.05] text-ink/40 dark:bg-fog/[0.06] dark:text-fog/40"
+            }`}
+          >
+            {automation?.enabled ? "On" : "Off"}
+          </span>
+        </div>
+        <p className="mt-0.5 text-[11px] leading-relaxed text-ink/45 dark:text-fog/45">
+          When on, the AI triages each new mention: it decides whether to like
+          it, reply to it, or send it to you for a human answer. It never likes
+          a complaint, never argues, and never quotes or reposts. DM replies
+          follow the switch above. Also controlled by Auto Pilot in your
+          profile menu.
+        </p>
+        {automationQuery.isError ? (
+          <p role="alert" className="mt-2 text-[11px] font-semibold text-red-600">
+            Could not load Autopilot settings.
+          </p>
+        ) : (
+          <div className="mt-2">
+            <ToggleRow
+              label="Autopilot"
+              hint="Let the AI act on new mentions automatically."
+              checked={!!automation?.enabled}
+              disabled={automationBusy}
+              onChange={(next) => saveAutomation.mutate({ enabled: next })}
+            />
+            <ToggleRow
+              label="Reply to mentions"
+              hint="Post a public reply when the AI is confident it helps."
+              checked={!!automation?.auto_reply}
+              disabled={automationBusy || !automation?.enabled}
+              onChange={(next) => saveAutomation.mutate({ auto_reply: next })}
+            />
+            <ToggleRow
+              label="Like positive mentions"
+              hint="Never on complaints or abuse. Costs one X action each."
+              checked={!!automation?.auto_like}
+              disabled={automationBusy || !automation?.enabled}
+              onChange={(next) => saveAutomation.mutate({ auto_like: next })}
+            />
+            <ToggleRow
+              label="Dry run"
+              hint="Record what the AI would do without liking or replying."
+              checked={!!automation?.dry_run}
+              disabled={automationBusy || !automation?.enabled}
+              onChange={(next) => saveAutomation.mutate({ dry_run: next })}
+            />
+          </div>
         )}
       </Card>
 

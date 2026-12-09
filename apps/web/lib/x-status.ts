@@ -73,6 +73,16 @@ export function fetchXPostAnalytics(): Promise<XPostAnalytics> {
   return apiFetch("/api/v1/channels/x/posts?limit=5") as Promise<XPostAnalytics>;
 }
 
+export interface XAutomation {
+  channel_id: string;
+  enabled: boolean;
+  auto_like: boolean;
+  auto_reply: boolean;
+  dry_run: boolean;
+  min_confidence: number;
+  daily_action_cap: number;
+}
+
 export interface XStatus {
   enabled: boolean;
   accounts: XAccount[];

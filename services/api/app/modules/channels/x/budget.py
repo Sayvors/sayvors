@@ -116,6 +116,9 @@ ACTION_SPECS: dict[str, ActionSpec] = {
         "Profile changes received", 0.005, None, limited=False,
         redis_action="post_read",
     ),
+    # Autopilot reactions on mentions (User Interaction: Create / Bookmark).
+    "like_create": ActionSpec("Mentions liked", 0.015, 100),
+    "bookmark": ActionSpec("Mentions bookmarked", 0.005, 100),
 }
 
 

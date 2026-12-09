@@ -29,6 +29,8 @@ SCOPES = (
     "dm.read",
     "dm.write",
     "media.write",
+    "like.write",
+    "bookmark.write",
     "offline.access",
 )
 
