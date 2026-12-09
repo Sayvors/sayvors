@@ -74,13 +74,13 @@ describe("location network coordinates", () => {
     const newYork = globeArcAltitude(HQ, { lat: 40.7128, lng: -74.006 });
     expect(nearby).toBeLessThan(0.1);
     expect(makkah).toBeGreaterThan(nearby);
-    expect(newYork).toBe(0.45); // capped, never balloons off the sphere
+    expect(newYork).toBe(0.32); // capped, never balloons off the sphere
   });
 
   it("frames the globe on the network centroid, pulled back when spread", () => {
     const local = globeFocus([HQ, { lat: 24.7136, lng: 46.6753 }]);
     expect(local.lat).toBeCloseTo((HQ.lat + 24.7136) / 2, 3);
-    expect(local.altitude).toBe(1.15);
+    expect(local.altitude).toBe(0.85);
 
     const spread = globeFocus([HQ, { lat: 40.7128, lng: -74.006 }]);
     expect(spread.altitude).toBeGreaterThan(local.altitude);

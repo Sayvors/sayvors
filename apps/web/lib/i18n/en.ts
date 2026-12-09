@@ -667,7 +667,7 @@ const en = {
       networkStreets: "Streets",
       networkGlobe: "Globe",
       networkMapView: "Map",
-      networkGlobeHint: "Drag to spin · scroll to zoom",
+      networkGlobeHint: "Drag to spin · scroll to zoom · cyan arcs = verified",
       networkGlobeUnavailable: "The globe needs WebGL — switch to the Map view.",
       networkAvgRating: "Avg {value}",
       networkTotalReviews: "{count} reviews",

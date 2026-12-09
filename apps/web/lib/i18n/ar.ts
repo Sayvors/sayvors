@@ -669,7 +669,7 @@ const ar: Dict = {
       networkStreets: "الخرائط",
       networkGlobe: "الكرة الأرضية",
       networkMapView: "الخريطة",
-      networkGlobeHint: "اسحب للتدوير · مرّر للتكبير",
+      networkGlobeHint: "اسحب للتدوير · مرّر للتكبير · الأقواس السماوية = موثّق",
       networkGlobeUnavailable: "الكرة الأرضية تحتاج WebGL — بدّل إلى عرض الخريطة.",
       networkAvgRating: "المتوسط {value}",
       networkTotalReviews: "{count} مراجعة",

@@ -35,6 +35,22 @@ const ARC_VERIFIED = "#22D3EE";
 const ARC_UNVERIFIED = "#FBBF24";
 const HQ_COLOR = "#FF6E85"; // brand coral, dark-mode value — legible on night texture
 
+/** "#RRGGBB" -> [r, g, b], for building fading ring colours. */
+function hexToRgb(hex: string): [number, number, number] {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+interface RingDatum {
+  lat: number;
+  lng: number;
+  maxRadius: number;
+  period: number;
+  speed: number;
+  rgb: [number, number, number];
+  alpha: number;
+}
+
 function escapeHtml(value: string): string {
   return value
     .replace(/&/g, "&amp;")
@@ -101,14 +117,14 @@ export default function LocationsGlobe({
   /* Branch points + a distinct HQ point. Accessors below read these fields. */
   const globePoints = useMemo(
     () => [
-      { id: HQ_ID, name: hqLabel, lat: HQ.lat, lng: HQ.lng, color: HQ_COLOR, radius: 0.85, isHq: true },
+      { id: HQ_ID, name: hqLabel, lat: HQ.lat, lng: HQ.lng, color: HQ_COLOR, radius: 1.05, isHq: true },
       ...points.map((p) => ({
         id: p.id,
         name: p.name,
         lat: p.lat,
         lng: p.lng,
         color: ratingRim(p.rating),
-        radius: p.id === selectedId ? 0.75 : 0.5,
+        radius: p.id === selectedId ? 0.85 : 0.6,
         isHq: false,
       })),
     ],
@@ -128,6 +144,46 @@ export default function LocationsGlobe({
       })),
     [points],
   );
+
+  /* Labels only where they stay readable: HQ, the selected branch, and
+   * branches far enough from HQ that their sprite will not collide with
+   * the Riyadh cluster. Nearby branches still show as points with a hover
+   * tooltip, and the list below names every one. */
+  const labelPoints = useMemo(
+    () =>
+      globePoints.filter(
+        (p) =>
+          p.isHq ||
+          p.id === selectedId ||
+          Math.hypot(p.lat - HQ.lat, p.lng - HQ.lng) > 2,
+      ),
+    [globePoints, selectedId],
+  );
+
+  /* HQ gets two layered pulse rings (it is where the network is managed
+   * from, so it should read as the hub); the selected branch gets one in
+   * its rating colour. No rings under reduced motion. */
+  const rings = useMemo<RingDatum[]>(() => {
+    if (reducedMotion) return [];
+    const hqRgb = hexToRgb(HQ_COLOR);
+    const list: RingDatum[] = [
+      { lat: HQ.lat, lng: HQ.lng, maxRadius: 5, period: 1700, speed: 1.1, rgb: hqRgb, alpha: 0.9 },
+      { lat: HQ.lat, lng: HQ.lng, maxRadius: 8, period: 2800, speed: 0.7, rgb: hqRgb, alpha: 0.55 },
+    ];
+    const selected = points.find((p) => p.id === selectedId);
+    if (selected) {
+      list.push({
+        lat: selected.lat,
+        lng: selected.lng,
+        maxRadius: 4.5,
+        period: 1500,
+        speed: 1.3,
+        rgb: hexToRgb(ratingRim(selected.rating)),
+        alpha: 0.95,
+      });
+    }
+    return list;
+  }, [points, selectedId, reducedMotion]);
 
   /* Initial camera + controls: gentle auto-rotate until the user drags,
    * selects a branch, or has reduced motion on. Zoom is bounded so the
@@ -183,7 +239,7 @@ export default function LocationsGlobe({
           globeImageUrl="/globe/earth-night.jpg"
           backgroundColor="rgba(0,0,0,0)"
           atmosphereColor="#6B3FB5"
-          atmosphereAltitude={0.22}
+          atmosphereAltitude={0.25}
           showAtmosphere
           pointsData={globePoints}
           pointLat="lat"
@@ -211,12 +267,12 @@ export default function LocationsGlobe({
           arcEndLng="endLng"
           arcColor="color"
           arcAltitude="altitude"
-          arcStroke={0.35}
-          arcCurveResolution={48}
-          arcDashLength={reducedMotion ? 1 : 0.55}
-          arcDashGap={reducedMotion ? 0 : 0.45}
-          arcDashAnimateTime={reducedMotion ? 0 : 2200}
-          labelsData={globePoints}
+          arcStroke={0.55}
+          arcCurveResolution={64}
+          arcDashLength={reducedMotion ? 1 : 0.8}
+          arcDashGap={reducedMotion ? 0 : 0.2}
+          arcDashAnimateTime={reducedMotion ? 0 : 2600}
+          labelsData={labelPoints}
           labelLat="lat"
           labelLng="lng"
           labelText={(d: object) => {
@@ -224,8 +280,10 @@ export default function LocationsGlobe({
             return p.isHq ? "HQ" : initials(p.name ?? "");
           }}
           labelColor="#FFFFFF"
-          labelSize={1.15}
-          labelAltitude={0.02}
+          labelSize={(d: object) => ((d as { isHq?: boolean }).isHq ? 1.6 : 1.15)}
+          /* Float above the surface or the sprite's lower half is sunk into
+           * the globe mesh and the text clips away. */
+          labelAltitude={(d: object) => ((d as { isHq?: boolean }).isHq ? 0.09 : 0.06)}
           labelIncludeDot={false}
           onLabelClick={(d: object) => {
             const p = d as { id?: string };
@@ -234,11 +292,15 @@ export default function LocationsGlobe({
               onSelect(p.id);
             }
           }}
-          ringsData={[{ lat: HQ.lat, lng: HQ.lng }]}
-          ringColor={() => (t: number) => `rgba(255,110,133,${1 - t})`}
-          ringMaxRadius={4}
-          ringPropagationSpeed={1.4}
-          ringRepeatPeriod={1800}
+          ringsData={rings}
+          ringColor={(d: object) => {
+            const r = d as RingDatum;
+            return (t: number) => `rgba(${r.rgb[0]},${r.rgb[1]},${r.rgb[2]},${r.alpha * (1 - t)})`;
+          }}
+          ringAltitude={0.015}
+          ringMaxRadius="maxRadius"
+          ringPropagationSpeed="speed"
+          ringRepeatPeriod="period"
           onGlobeReady={handleReady}
         />
       ) : null}

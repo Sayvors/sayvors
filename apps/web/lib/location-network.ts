@@ -87,7 +87,7 @@ export function ratingRim(rating: number | null | undefined): string {
   return "#C0392B";
 }
 
-const MAX_ARC_ALTITUDE = 0.45;
+const MAX_ARC_ALTITUDE = 0.32;
 
 /** Great-circle angle between two points, in radians. */
 function angularDistance(a: Point, b: Point): number {
@@ -127,7 +127,7 @@ export function globeFocus(points: Point[]): { lat: number; lng: number; altitud
     ...points.map((p) => Math.hypot(p.lat - lat, p.lng - lng)),
     0,
   );
-  const altitude = Math.min(2.2, Math.max(1.15, 1.05 + spread / 60));
+  const altitude = Math.min(2.2, Math.max(0.85, 0.8 + spread / 60));
   return { lat, lng, altitude };
 }
 
