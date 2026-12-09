@@ -170,10 +170,11 @@ async def login_endpoint(
 ):
     ip = get_client_ip(request)
     user_agent = request.headers.get("user-agent", "")
+    from ...core.emails import canonical_email
 
     if not await rate_limit(f"login:ip:{ip}", 100, 60):
         raise HTTPException(status_code=429, detail="Too many login attempts. Try again later.")
-    if not await rate_limit(f"login:user:{body.email.lower()}", 100, 60):
+    if not await rate_limit(f"login:user:{canonical_email(body.email)}", 100, 60):
         raise HTTPException(status_code=429, detail="Too many login attempts. Try again later.")
 
     try:

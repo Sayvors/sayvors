@@ -19,7 +19,15 @@ def hash_password(password: str) -> str:
 
 
 def verify_password(password: str, hashed: str) -> bool:
-    return bcrypt.checkpw(password.encode(), hashed.encode())
+    """bcrypt comparison that never raises on a long password.
+
+    bcrypt reads at most 72 bytes and older versions silently truncated while
+    newer ones raise ValueError. Truncating explicitly keeps the historical
+    behavior (an existing long password still verifies) and, more importantly,
+    means an over-long password is an ordinary mismatch rather than an error
+    that only a real account could produce.
+    """
+    return bcrypt.checkpw(password.encode()[:72], hashed.encode())
 
 
 def create_admin_token(subject: str = "admin") -> str:

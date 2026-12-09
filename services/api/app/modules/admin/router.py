@@ -107,32 +107,36 @@ class AdminLoginResponse(BaseModel):
     expires_in_minutes: int
 
 
-_ADMIN_FAIL_KEY = "admin-login:failures:global"
+_ADMIN_FAIL_PREFIX = "admin-login:failures:"
 
 
-async def _register_admin_failure() -> int:
-    """Increment the global failure counter; returns the new count.
+async def _register_admin_failure(ip: str) -> int:
+    """Increment the failure counter for THIS source; returns the new count.
 
-    Keyed on the credential, not the source IP, so a distributed attacker
-    rotating XFF addresses cannot reset their progress. Window: 15 minutes.
+    Keyed per source IP, not globally: a global counter meant anyone could
+    lock every operator out of the admin plane by failing logins a few times
+    (2026-12-08 audit). A distributed attacker rotating addresses is bounded
+    by the per-IP rate limit above instead of by a self-harm switch.
+    Window: 15 minutes.
     """
     try:
         from ..redis.client import get_redis
 
         redis = await get_redis()
-        count = await redis.incr(_ADMIN_FAIL_KEY)
-        await redis.expire(_ADMIN_FAIL_KEY, 900)
+        key = f"{_ADMIN_FAIL_PREFIX}{ip}"
+        count = await redis.incr(key)
+        await redis.expire(key, 900)
         return int(count)
     except Exception:
         return 0
 
 
-async def _admin_locked_out() -> bool:
+async def _admin_locked_out(ip: str) -> bool:
     try:
         from ..redis.client import get_redis
 
         redis = await get_redis()
-        count = int(await redis.get(_ADMIN_FAIL_KEY) or 0)
+        count = int(await redis.get(f"{_ADMIN_FAIL_PREFIX}{ip}") or 0)
         return count >= settings.ADMIN_MAX_CONSECUTIVE_FAILURES
     except Exception:
         return False
@@ -187,8 +191,8 @@ async def admin_login(
     if not settings.TESTING:
         if not await rate_limit(f"admin-login:{ip}", 5, 300):
             raise HTTPException(status_code=429, detail="Too many attempts. Try again later.")
-    if await _admin_locked_out():
-        logger.error("Admin login globally locked out (repeated failures), ip=%s", ip)
+    if await _admin_locked_out(ip):
+        logger.error("Admin login locked out for this source (repeated failures), ip=%s", ip)
         raise HTTPException(status_code=429, detail="Admin access temporarily locked. Try again later.")
 
     row = (
@@ -216,8 +220,8 @@ async def admin_login(
             logger.warning("Bootstrapped legacy 'admin' operator from ADMIN_PASSWORD_HASH.")
 
     if row is None or not row.is_active:
-        failures = await _register_admin_failure()
-        logger.warning("Failed admin login (unknown/inactive operator) from %s (global failures=%d)", ip, failures)
+        failures = await _register_admin_failure(ip)
+        logger.warning("Failed admin login (unknown/inactive operator) from %s (source failures=%d)", ip, failures)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Wrong credentials.")
     now = datetime.now(timezone.utc)
     locked_until = row.locked_until
@@ -233,8 +237,8 @@ async def admin_login(
             if r.failed_login_count >= settings.ADMIN_MAX_CONSECUTIVE_FAILURES:
                 r.locked_until = now + timedelta(minutes=15)
             await db.commit()
-        failures = await _register_admin_failure()
-        logger.warning("Failed admin login for operator %s from %s (global failures=%d)", body.username, ip, failures)
+        failures = await _register_admin_failure(ip)
+        logger.warning("Failed admin login for operator %s from %s (source failures=%d)", body.username, ip, failures)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Wrong credentials.")
 
     r = await db.get(PlatformOperator, row.id)

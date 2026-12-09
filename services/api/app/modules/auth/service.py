@@ -39,6 +39,26 @@ from .events import (
 from ...modules.email.service import send_welcome_email
 
 
+# A real bcrypt hash of a random value nobody knows. Verifying against it when
+# the email is unknown keeps a failed login at the same cost as a real one, so
+# response time cannot be used to enumerate accounts.
+_DUMMY_PASSWORD_HASH = (
+    "$2b$12$fYOQ6NA6qSnZv5VF/N0gd.MANourMv/1RpIJjEJklu2unDzrM0aUm"
+)
+
+# bcrypt reads at most 72 bytes. Longer passwords are refused at signup and
+# reset (they would silently share a prefix), while login truncates for
+# compatibility with hashes made before this check existed.
+BCRYPT_MAX_BYTES = 72
+
+
+def validate_password_length(password: str) -> None:
+    if len((password or "").encode()) > BCRYPT_MAX_BYTES:
+        raise ValueError(
+            f"Password must be at most {BCRYPT_MAX_BYTES} bytes."
+        )
+
+
 # Signup must not reveal whether an email is registered. The same response is
 # returned for a new account, an existing verified account and the rare
 # duplicate-insert race; the mailbox owner gets the actionable email.
@@ -130,7 +150,11 @@ async def _notify_existing_signup(user: User) -> None:
 
 
 async def signup(body: SignupRequest, db: AsyncSession, user_agent: str, ip: str) -> dict:
-    existing = await db.execute(select(User).where(User.email == body.email))
+    from ...core.emails import canonical_email
+
+    validate_password_length(body.password)
+    email = canonical_email(body.email)
+    existing = await db.execute(select(User).where(User.email == email))
     user = existing.scalar_one_or_none()
     if user is not None:
         if not user.email_verified:
@@ -145,7 +169,7 @@ async def signup(body: SignupRequest, db: AsyncSession, user_agent: str, ip: str
     user = User(
         first_name=body.first_name,
         last_name=body.last_name,
-        email=body.email,
+        email=email,
         password_hash=hash_password(body.password),
         business_type=body.business_type,
         referral=body.referral,
@@ -159,7 +183,7 @@ async def signup(body: SignupRequest, db: AsyncSession, user_agent: str, ip: str
         # exactly like a duplicate, not like a 500.
         await db.rollback()
         user = (
-            await db.execute(select(User).where(User.email == body.email))
+            await db.execute(select(User).where(User.email == email))
         ).scalar_one_or_none()
         if user is None:
             raise
@@ -179,7 +203,7 @@ async def signup(body: SignupRequest, db: AsyncSession, user_agent: str, ip: str
     except IntegrityError:
         await db.rollback()
         user = (
-            await db.execute(select(User).where(User.email == body.email))
+            await db.execute(select(User).where(User.email == email))
         ).scalar_one_or_none()
         if user is None:
             raise
@@ -204,24 +228,46 @@ async def signup(body: SignupRequest, db: AsyncSession, user_agent: str, ip: str
 
 
 async def login(body: LoginRequest, db: AsyncSession, user_agent: str, ip: str) -> dict:
-    result = await db.execute(select(User).where(User.email == body.email))
+    from ...core.emails import canonical_email
+
+    email = canonical_email(body.email)
+    result = await db.execute(select(User).where(User.email == email))
     user = result.scalar_one_or_none()
 
-    if user and user.locked_until and user.locked_until > datetime.now(timezone.utc):
-        raise ValueError("Account is temporarily locked. Try again later.")
+    # One bcrypt verification for every attempt: an unknown email checks a
+    # fixed dummy hash, so response time never reveals whether the account
+    # exists. The old flow returned early for a locked account (no bcrypt)
+    # and skipped the hash entirely for an unknown one - both were oracles.
+    matched = verify_password(
+        body.password, user.password_hash if user is not None else _DUMMY_PASSWORD_HASH
+    )
 
-    if not user or not verify_password(body.password, user.password_hash):
-        # Only failures (and lockouts) hit the login_attempts table — at scale,
-        # a row per successful login is an insert firehose. Successes are
-        # already recorded via log_login events.
-        db.add(LoginAttempt(email=body.email, ip_address=ip, success=False))
-        if user:
-            user.failed_login_attempts += 1
-            if user.failed_login_attempts >= settings.MAX_LOGIN_ATTEMPTS:
-                user.locked_until = datetime.now(timezone.utc) + timedelta(minutes=settings.LOCKOUT_MINUTES)
-                await log_account_locked(body.email, ip)
+    # A lock is a speed bump for wrong guesses, never a door on the owner: a
+    # correct password always proceeds. An attacker who could lock the account
+    # otherwise denied the real owner access indefinitely (2026-12-08 audit).
+    if user is None or not matched:
+        # Only failures hit the login_attempts table - at scale, a row per
+        # successful login is an insert firehose. Successes are already
+        # recorded via log_login events.
+        db.add(LoginAttempt(email=email, ip_address=ip, success=False))
+        if user is not None:
+            user.failed_login_attempts = (user.failed_login_attempts or 0) + 1
+            attempts = user.failed_login_attempts
+            if attempts >= settings.MAX_LOGIN_ATTEMPTS:
+                # Exponential backoff, capped at an hour. It slows down the
+                # metadata an attacker sees; it cannot block the owner.
+                excess = min(attempts - settings.MAX_LOGIN_ATTEMPTS, 6)
+                seconds = min(
+                    settings.LOCKOUT_MINUTES * 60 * (2 ** excess), 3600
+                )
+                user.locked_until = datetime.now(timezone.utc) + timedelta(
+                    seconds=seconds
+                )
+                await log_account_locked(email, ip)
         await db.commit()
-        await log_login_failed(body.email, ip, user_agent[:200], "invalid_credentials")
+        await log_login_failed(email, ip, user_agent[:200], "invalid_credentials")
+        # Identical for unknown, wrong and locked - nothing here may reveal
+        # that an account exists.
         raise ValueError("Invalid email or password")
 
     # Suspension is checked only after the password proves ownership, so an
@@ -702,11 +748,14 @@ async def forgot_password(
         # the per-IP limit still applies.
         logger.warning("Forgot-password throttle unavailable; allowing send", exc_info=True)
 
-    result = await db.execute(select(User).where(User.email == body.email))
+    from ...core.emails import canonical_email
+
+    email = canonical_email(body.email)
+    result = await db.execute(select(User).where(User.email == email))
     user = result.scalar_one_or_none()
     if not user:
         await log_password_reset_request(
-            body.email, ip, user_agent=ua, success=True, metadata={"found": False}
+            email, ip, user_agent=ua, success=True, metadata={"found": False}
         )
         return None
 
@@ -883,6 +932,7 @@ async def reset_password(body: ResetPasswordRequest, db: AsyncSession, ip: str, 
 
     db_reset.used = True
 
+    validate_password_length(body.password)
     user_result = await db.execute(select(User).where(User.id == payload["sub"]))
     user = user_result.scalar_one_or_none()
     if not user:
@@ -1005,6 +1055,9 @@ async def verify_signup_otp(
     """
     from ...modules.email.service import verify_otp
 
+    from ...core.emails import canonical_email
+
+    email = canonical_email(email)
     result = await db.execute(select(User).where(User.email == email))
     user = result.scalar_one_or_none()
     if not user:
