@@ -21,6 +21,19 @@ logger = logging.getLogger(__name__)
 # Post (an @mention or a reply in a thread).
 EVENTS = ("dm.received", "post.mention.create", "post.reply.create")
 
+# Profile changes the hub renders (avatar, name, handle, bio, banner). Each
+# subtype is its own subscription — X has no wildcard — and the self-serve
+# cap is 1,500 subscriptions app-wide, so these come AFTER the core events:
+# at the cap, ensure_subscriptions fails them last (logged) and the daily
+# profile read remains the heal path. Delivered as before/after scalars.
+PROFILE_EVENTS = (
+    "profile.update.profile_picture",
+    "profile.update.banner_picture",
+    "profile.update.screenname",
+    "profile.update.handle",
+    "profile.update.bio",
+)
+
 
 async def _create(user_token: str, user_id: str, event_type: str) -> str:
     data = await XClient(user_token).post("/activity/subscriptions", {
@@ -56,7 +69,7 @@ async def ensure_subscriptions(
             )
         ).scalars().all()
     }
-    for event_type in EVENTS:
+    for event_type in [*EVENTS, *PROFILE_EVENTS]:
         if event_type in existing:
             continue
         try:

@@ -77,6 +77,52 @@ async def ingest_dm(db, channel: Channel, dm: InboundDm) -> bool:
     return True
 
 
+# profile.update.<field> -> (x_profile snapshot key, mirror onto Channel?)
+_PROFILE_FIELDS = {
+    "profile.update.bio": "description",
+    "profile.update.profile_picture": "profile_image_url",
+    "profile.update.banner_picture": "profile_banner_url",
+    "profile.update.screenname": "name",
+    "profile.update.handle": "username",
+    "profile.update.geo": "location",
+    "profile.update.url": "url",
+}
+
+
+async def apply_profile_update(db, channel: Channel, event_type: str, data: dict) -> None:
+    """Apply one profile-update event's ``after`` value to the stored snapshot.
+
+    X delivers before/after scalars (no full user object), so this is a pure
+    local write — no API fetch, no charge beyond the delivered event itself.
+    The daily followers read remains the heal path for any missed event.
+    """
+    field = _PROFILE_FIELDS.get(event_type)
+    if field is None:
+        return
+    after = (data.get("payload") or {}).get("after")
+    if not isinstance(after, str):
+        return
+    try:
+        meta = json.loads(channel.metadata_json or "{}")
+    except (TypeError, ValueError):
+        meta = {}
+    if not isinstance(meta, dict):
+        meta = {}
+    profile = meta.get("x_profile")
+    if not isinstance(profile, dict):
+        profile = {}
+    profile[field] = after
+    meta["x_profile"] = profile
+    if field == "username":
+        meta["username"] = after
+    channel.metadata_json = json.dumps(meta)
+    if field == "profile_image_url":
+        channel.avatar_url = after
+    elif field == "name":
+        channel.display_name = after
+    await db.flush()
+
+
 async def process_envelope(db, envelope: dict) -> None:
     """Handle one ``x-events`` outbox envelope (idempotent)."""
     payload = envelope.get("payload") or {}
@@ -126,6 +172,13 @@ async def process_envelope(db, envelope: dict) -> None:
         post = normalize_post_event(data, connected_user_id=connected_user_id)
         if post is not None and await upsert_mention(db, channel, post) is not None:
             await budget.record(db, channel.user_id, "mention_received", units=1)
+    elif channel is not None and row.event_type.startswith("profile.update."):
+        from . import budget
+
+        await apply_profile_update(db, channel, row.event_type, data)
+        # X bills $0.005 per delivered profile-update event; metered, never
+        # blocked (the update above already landed).
+        await budget.record(db, channel.user_id, "profile_update_received", units=1)
     elif channel is None:
         logger.warning("x event has no channel user=%s", connected_user_id)
 

@@ -52,6 +52,8 @@ COSTS_USD = {
     "post_create": 0.015,
     "post_create_with_url": 0.200,
     "media_metadata": 0.005,
+    # User: Read (GET /users/me etc.) — priced above Post reads.
+    "user_read": 0.010,
 }
 
 KEY_TTL_SECONDS = 2 * 24 * 60 * 60
@@ -84,22 +86,34 @@ ACTION_SPECS: dict[str, ActionSpec] = {
         "Media uploads", COSTS_USD["media_metadata"], 50,
         redis_action="media_metadata",
     ),
+    # Interaction: Delete is $0.010/request on X's table.
     "post_delete": ActionSpec(
-        "Posts deleted", COSTS_USD["post_read"], 50, redis_action="post_read"
+        "Posts deleted", 0.010, 50, redis_action="post_read"
     ),
     "mention_read": ActionSpec(
         "Mentions fetched", COSTS_USD["post_read"], 500, redis_action="post_read"
     ),
     "dm_read": ActionSpec("DM reads (polling)", COSTS_USD["dm_read"], 1000),
+    # Units are posts counted once per UTC day (X dedups re-reads within the
+    # day), so the cap is in post-days: 3000 ≈ 100 posts tracked daily.
     "post_read": ActionSpec(
-        "Post & profile reads", COSTS_USD["post_read"], 100,
-        redis_action="post_read",
+        "Post reads", COSTS_USD["post_read"], 3000, redis_action="post_read"
+    ),
+    # GET /users/me (profile + followers). Counted once per UTC day; the
+    # 31 cap is one per day, mirroring X's own dedup window.
+    "user_read": ActionSpec(
+        "Profile & follower reads", COSTS_USD["user_read"], 31,
+        redis_action="user_read",
     ),
     # Inbound deliveries: X bills per event whether we process it or not, so
     # these are counted for cost visibility and never refused.
     "dm_received": ActionSpec("DMs received", COSTS_USD["dm_read"], None, limited=False),
     "mention_received": ActionSpec(
         "Mentions received", COSTS_USD["post_read"], None, limited=False,
+        redis_action="post_read",
+    ),
+    "profile_update_received": ActionSpec(
+        "Profile changes received", 0.005, None, limited=False,
         redis_action="post_read",
     ),
 }
@@ -470,6 +484,37 @@ async def record(db, tenant_id: str, action: str, units: int = 1) -> MeterResult
         except Exception:  # noqa: BLE001 - session already unusable
             pass
         return MeterResult(allowed=True, action=action)
+
+
+async def counted_today(db, tenant_id: str, action: str) -> bool:
+    """True when this action already has units counted for today (UTC).
+
+    X dedups read billing per resource per UTC day: the first read of a
+    resource that day is charged, later same-day re-reads are free (and still
+    return fresh data). Read-side metering mirrors that here — callers check
+    this before fetching: counted → fetch freely and record nothing;
+    not counted → peek the monthly cap, fetch, then ``record`` once.
+    Best-effort: a metering read failure answers False (the subsequent peek
+    is the gate, and ``record`` failures are swallowed by design).
+    """
+    try:
+        total = (
+            await db.execute(
+                select(func.coalesce(func.sum(XUsageDaily.units), 0)).where(
+                    XUsageDaily.tenant_id == tenant_id,
+                    XUsageDaily.action == action,
+                    XUsageDaily.day == _today(),
+                )
+            )
+        ).scalar_one()
+        return int(total or 0) > 0
+    except Exception as e:  # noqa: BLE001 - peek/record remain the safeguards
+        logger.warning("X counted_today failed tenant=%s action=%s: %s", tenant_id, action, e)
+        try:
+            await db.rollback()
+        except Exception:  # noqa: BLE001 - session already unusable
+            pass
+        return False
 
 
 def has_url(text: str | None) -> bool:

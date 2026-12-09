@@ -228,8 +228,12 @@ covered by the DM integration; see `docs/security/x-integration.md`.
    ```
 
 3. Put the printed id in `X_WEBHOOK_ID` and restart the API. Connecting an X
-   account then creates the Activity subscriptions (`dm.received`,
-   `post.mention.create`, `post.reply.create`) with the channel's user token.
+   account then creates the Activity subscriptions with the channel's user
+   token: `dm.received`, `post.mention.create`, `post.reply.create`, plus
+   five `profile.update.*` subtypes (picture, banner, screenname, handle,
+   bio) that keep the hub profile current without polling. Accounts
+   connected before a new event type shipped gain it on reconnect. See
+   `docs/security/x-integration.md` for the full flow, caps and operations.
 
 ### Telegram
 

@@ -10,14 +10,51 @@ lives in `docs/plans/2026-12-07-x-twitter-integration.md`.
 | Piece | Location |
 |---|---|
 | OAuth + token storage | `app/modules/channels/x/oauth.py`, `service.py` |
-| Connect API | `app/modules/channels/x/router.py` (`/api/v1/channels/x/...`) |
+| Connect/API + usage | `app/modules/channels/x/router.py` (`/api/v1/channels/x/...`) |
 | Webhook ingress | `channels/x/webhook_router.py`, `webhooks.py` |
 | Event processing | `channels/x/events_worker.py`, `normalizer.py`, `consumer.py`, `send.py` |
+| Polling fallback | `channels/x/poll_worker.py` (DM poll + mentions backfill) |
 | Mentions | `channels/x/mentions.py`, `mentions_router.py` |
-| Publishing | `channels/x/publish.py` (registered in `channels/publish/service.py`) |
-| Analytics | `channels/x/analytics.py`, `analytics_worker.py` |
-| Cost guard | `channels/x/budget.py` |
-| Models | `XOAuthTransaction`, `XWebhookEvent`, `XActivitySubscription`, `XMention` (`channels/models.py`) |
+| Publishing | `channels/x/publish.py` adapter; metering in `jobs/handlers/post_publish.py`; registry in `channels/publish/service.py` |
+| Analytics | `channels/x/analytics.py`, `analytics_worker.py` (hourly) |
+| Subscriptions | `channels/x/activity.py` (create on connect, delete on disconnect) |
+| Cost metering + caps | `channels/x/budget.py`; `XUsageDaily` (`channels/models.py`); limits on `Plan`/`TenantSubscription` (`billing/models.py`) |
+| Models | `XOAuthTransaction`, `XWebhookEvent`, `XActivitySubscription`, `XMention`, `XUsageDaily` |
+| Tenant UI | `apps/web/components/channels/x/` (hub, mentions queue), `lib/x-status.ts` |
+| Admin UI/API | Tenant page "X usage & limits" section (`apps/admin`), `admin/router.py` |
+
+## How the pieces fit together
+
+**Connect.** Tenant clicks Connect in the X hub → `POST /channels/x/connect`
+creates a server-side PKCE transaction → browser authorizes on x.com →
+callback exchanges the code, stores encrypted tokens on the tenant's
+`Channel` row (`platform="x"`, `listing_key` = X user id), syncs the profile
+snapshot, and best-effort creates the Activity subscriptions (below). A
+failed subscription never fails the connect — polling covers DMs meanwhile.
+
+**Inbound DM.** X pushes `dm.received` (or the 15-minute poll finds it) →
+`ChannelMessage` row in the shared inbox tables → the consumer may generate
+one AI reply (rules below) and send it as an outbound DM. Humans reply from
+the shared inbox; that send path (`x/send.dispatch_x`) draws on the same
+metering as AI sends.
+
+**Mention → reply.** X pushes `post.mention.create` / `post.reply.create`
+(quote/repost events also stored) → `x_mentions` queue → a human drafts and
+confirms a reply in the hub's Mentions tab → atomic claim → `POST /tweets`
+with `reply.in_reply_to_tweet_id`. Never automatic.
+
+**Publish.** The shared publish pipeline (composer, scheduling, job runner)
+hands the X adapter a caption + optional media URL + fresh token. The
+adapter uploads media (base64 image, or initialize/append/finalize for
+video) and creates the Post. Scheduling/deletion-job plumbing is shared;
+the job handler reserves the tenant's monthly Post/media caps before any
+billable call, and deletes reserve the delete cap via
+`publish/service.delete_published_from_platform`.
+
+**Profile + analytics.** `profile.update.*` webhooks apply before/after
+values straight onto the stored snapshot (no fetch). The hourly analytics
+pass refreshes followers + per-Post public metrics; the profile read in
+that pass is the heal path for any missed profile event.
 
 ## Connect: OAuth 2.0 with PKCE
 
@@ -67,6 +104,11 @@ outcome is durable.
   contact id encrypted) → AI reply lifecycle.
 - `post.mention.create` / `post.reply.create` / `post.quote.create` /
   `post.repost.create` → `x_mentions`, unique per `(channel_id, post_id)`.
+- `profile.update.*` (picture, banner, screenname, handle, bio, geo, url,
+  badges) → `apply_profile_update`: the event's `after` value is written
+  into the stored `x_profile` snapshot (and `avatar_url`/`display_name`)
+  with no API fetch. Only the five hub-rendered subtypes are subscribed;
+  the rest are ignored if ever delivered.
 - Deliveries X never sends are recovered by a bounded DM poll
   (`GET /2/dm_events`, 15 min cadence, per-channel Redis lock, persisted
   `since_id`) and a mentions backfill (5 pages per pass) that only runs when
@@ -113,6 +155,24 @@ $0.010), so every X action is metered per tenant BEFORE it is made
   analytics batches). **Inbound webhook events are metered but never
   blocked**: X bills them on delivery whether we process them or not, and
   dropping a delivered DM to save a cent would lose a customer.
+- **Read metering mirrors X's own dedup**: X charges a resource read once
+  per UTC day however often it is re-read that day (re-reads still return
+  fresh data). So `user_read` (profile/followers) and `post_read` (Post
+  metrics, per Post returned) are counted only on the day's first pass;
+  later same-day passes fetch freely and count nothing. That makes the
+  hourly analytics cadence free after the first pass of the day — metrics
+  stay live (impressions/likes current within the hour) at one counted
+  read per resource per day.
+- **Profile freshness is webhook-first**: we subscribe to the five
+  `profile.update.*` events the hub renders (picture, banner, screenname,
+  handle, bio); the handler applies X's before/after value to the stored
+  snapshot with no API fetch. X has no wildcard, so each subtype is a
+  subscription (self-serve cap 1,500 app-wide): core DM/mention events are
+  created first and profile events last, so at the cap they degrade to the
+  daily followers read, which remains the heal path and also carries the
+  followers count (per-follow events at $0.010 each would cost more than
+  the $0.010/day read). Existing accounts gain the new subscriptions on
+  reconnect.
 - **Visibility:** the tenant sees used/limit/remaining + estimated cost per
   action in the X hub (`GET /channels/x/usage`, also embedded in `/status`);
   an admin sees the same numbers with limit provenance on the tenant page
@@ -128,6 +188,71 @@ Rate limits shape the design as much as price: DM read/send are 15 requests
 per 15 minutes per user, so webhooks are the primary ingress and polling is a
 bounded fallback.
 
+## Publishing
+
+Posts belong in the shared publish pipeline, not the X hub: the composer,
+scheduling, job runner, Posts list and scheduled removal are platform-wide
+machinery (`channels/publish/`, `jobs/handlers/post_publish.py`,
+`post_delete.py`). The X adapter (`x/publish.py`) owns only what's
+X-specific:
+
+- **Text**: 280 characters unless the account has Premium; over-length text
+  is refused, never truncated (the composer caps at 280 for the same reason).
+- **Media**: one attachment per Post — image/GIF as a single base64 upload,
+  video via initialize → append chunks (4 MB) → finalize → poll processing
+  status. Media is fetched from our own uploaded-media URL with a 25 MB cap.
+- **Scheduling**: X has none; Sayvors' scheduler runs the job at `scheduled_at`
+  and the adapter then publishes immediately.
+- **Metering**: the job handler reserves `post_create` (or
+  `post_create_with_url` when the caption carries a link) plus
+  `media_upload` when media is attached, before the adapter runs; a refusal
+  fails the job with the limit reason shown in the Posts feed. Deletes
+  reserve `post_delete` in `delete_published_from_platform` and in the
+  publish router's direct-delete paths. A job retry after a partial failure
+  reserves again, mirroring X billing each attempt.
+- **No quote Posts** (Enterprise-only on X) and **no profile editing** (no
+  v2 endpoint) — the hub shows the synced profile and links to x.com.
+
+## Workers and configuration
+
+| Loop (`WORKER_LOOPS` name) | Cadence | Job |
+|---|---|---|
+| `x-events` | continuous (Kafka `x-events`, 12 partitions) | Consume webhook envelopes; normalize DMs/mentions/profile updates; drive AI replies |
+| `x-dm-poll` | 15 min | Poll `GET /2/dm_events` per active channel (cursor + Redis lock); mentions backfill only when no webhook id is configured |
+| `x-analytics` | hourly | Followers + profile heal read, per-Post public metrics onto publish jobs |
+
+All three are registered in `app/workers/main.py` alongside the Meta loops
+and obey the same one-place rule (workers ON in exactly one process).
+
+| Setting | Meaning |
+|---|---|
+| `X_CONNECT_ENABLED` / `NEXT_PUBLIC_X_CONNECT_ENABLED` | Gate new connections only (never existing channels' messages). On locally, off in staging/production. |
+| `X_CLIENT_ID`, `X_CLIENT_SECRET` | X app OAuth 2.0 confidential client (Developer Console, app inside a Project). |
+| `X_REDIRECT_URI` | OAuth callback (`/api/v1/channels/x/callback`). |
+| `X_WEBHOOK_ID` | App-wide webhook id from registration; empty = no subscriptions, polling only. |
+| `X_WEBHOOK_URL` | Public HTTPS URL registered with X (no port). |
+| `X_DAILY_BUDGET_USD` | Daily per-tenant USD safety ceiling (default $5; 0 disables). The monthly caps in `budget.py` are the durable limit. |
+
+## Operations
+
+1. **Register the webhook once per app** (public HTTPS URL reachable, API
+   running so CRC passes): from `services/api`,
+   `python ../../scripts/x_register_webhook.py` (`--list` / `--validate ID`
+   / `--delete ID` for the lifecycle). Put the printed id in `X_WEBHOOK_ID`
+   and restart the API.
+2. **Subscriptions are created on connect** with the channel's user token:
+   3 core (`dm.received`, `post.mention.create`, `post.reply.create`) + 5
+   profile subtypes = 8 per account. The self-serve app cap is 1,500
+   subscriptions (≈187 accounts; Enterprise raises it to 75,000) — at the
+   cap, profile subscriptions fail last (logged) and daily reads heal.
+   Accounts connected before a new event type shipped gain it on reconnect.
+3. **Disconnect** (`DELETE /channels/{id}`) removes the X subscriptions and
+   revokes the token best-effort before deleting the channel row, so a
+   disconnected account stops generating billable deliveries.
+4. **Prerequisite**: the X app must be enrolled in a Project with API
+   credits — until then every X call returns `403 client-not-enrolled` and
+   the integration cannot be live-tested (see readiness report).
+
 ## Coverage limits (honest)
 
 - **Legacy DMs only.** `dm.received` covers X's unencrypted DM system.
@@ -138,9 +263,14 @@ bounded fallback.
   hub displays the synced profile and links to x.com.
 - Quote posts are Enterprise-only on X, so the composer never offers them.
 
-## Known gap
+## Known gaps
 
-`x_webhook_events.payload` keeps the raw delivery (including DM text) for
-replay and debugging. Message text is also stored encrypted in
-`channel_messages`, so the raw copy should get a retention window (or be
-cleared once `processed_at` is set) before it accumulates.
+- `x_webhook_events.payload` keeps the raw delivery (including DM text) for
+  replay and debugging. Message text is also stored encrypted in
+  `channel_messages`, so the raw copy should get a retention window (or be
+  cleared once `processed_at` is set) before it accumulates.
+- Nothing has run against the live X API yet: the app must be enrolled in a
+  Project with API credits (`403 client-not-enrolled` until then), so the
+  webhook/subscription/publish paths are mock-tested only.
+- Accounts connected before an event type shipped only gain its
+  subscription on reconnect; there is no background subscription reconciler.

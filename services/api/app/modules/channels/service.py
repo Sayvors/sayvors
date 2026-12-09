@@ -340,6 +340,30 @@ async def delete_channel(channel_id: str, user: User, db: AsyncSession) -> bool:
     channel = await get_channel(channel_id, user, db)
     if not channel:
         return False
+    if channel.platform == "x":
+        # Best-effort X-side cleanup: leftover subscriptions keep delivering
+        # (and billing) events for an account we no longer hold, and the
+        # token stays valid until revoked. Failures are logged, never fatal
+        # to the local delete.
+        from .x.activity import delete_subscriptions
+        from .x.oauth import revoke_token
+        from .x.service import fresh_access_token
+
+        token = ""
+        try:
+            token = await fresh_access_token(db, channel)
+        except Exception as e:  # noqa: BLE001 - cleanup is best effort
+            logger.warning("X disconnect token refresh failed channel=%s: %s", channel.id, e)
+            token = decrypt_token(channel.access_token) if channel.access_token else ""
+        if token:
+            try:
+                await delete_subscriptions(db, channel=channel, user_token=token)
+            except Exception as e:  # noqa: BLE001 - local delete must proceed
+                logger.warning("X unsubscribe cleanup failed channel=%s: %s", channel.id, e)
+            try:
+                await revoke_token(token)
+            except Exception as e:  # noqa: BLE001 - best effort
+                logger.warning("X token revoke failed channel=%s: %s", channel.id, e)
     await db.delete(channel)
     await db.commit()
     return True

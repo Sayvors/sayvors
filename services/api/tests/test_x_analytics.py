@@ -70,10 +70,12 @@ async def test_followers_land_in_todays_metric_row_and_the_profile_refreshes(db,
 async def test_a_spent_budget_reads_nothing(db, monkeypatch):
     _patch(monkeypatch)
 
-    async def _deny(tenant_id, action):
-        return False
+    async def _deny(db_, tenant_id, action, units=1):
+        return analytics.budget.MeterResult(
+            allowed=False, action=action, reason="cap reached"
+        )
 
-    monkeypatch.setattr(analytics.budget, "allow", _deny)
+    monkeypatch.setattr(analytics.budget, "peek", _deny)
     channel = await _channel(db)
 
     assert await analytics.sync_followers(db, channel) is None

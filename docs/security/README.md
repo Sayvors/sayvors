@@ -1,6 +1,6 @@
 # Security Documentation
 
-> **Last verified:** 2026-12-02 (commit `64cfb680`). These are the durable
+> **Last verified:** 2026-12-09 (commit `64cfb680`). These are the durable
 > "how it is implemented" documents. For release/audit **status** (what is open vs done),
 > use `readiness-report.html` — it is authoritative. If a topic doc and the readiness
 > report disagree on status, the readiness report wins; if they disagree on *how* something
@@ -23,3 +23,4 @@ This directory contains security-related documentation for the Sayvors platform.
 - [WebSocket Auth](websocket-auth.md) — inbox WS JWT auth, revocation checks, SEC-H3
 - [Admin Operator Access](admin-operator-access.md) — named operator accounts, bootstrap, lockout, CSRF, audit log
 - [Plans and Credits](plans-and-credits.md) — plan catalog, entitlements, free trial, wallet ledger, admin grants
+- [X (Twitter) Integration](x-integration.md) — OAuth/PKCE connect, webhook ingress + subscriptions, DM/mention flows, publishing, analytics cadence, per-tenant usage metering and admin limits

@@ -31,7 +31,10 @@ async def test_subscriptions_are_created_once(db, monkeypatch):
     await activity.ensure_subscriptions(db, channel=channel, user_token="ut")
     await activity.ensure_subscriptions(db, channel=channel, user_token="ut")
 
-    assert created == list(activity.EVENTS)
+    # Core events first, then profile events: at the app subscription cap the
+    # profile ones fail last and the daily profile read remains the heal.
+    expected = [*activity.EVENTS, *activity.PROFILE_EVENTS]
+    assert created == expected
     rows = (
         await db.execute(
             select(XActivitySubscription).where(
@@ -39,7 +42,7 @@ async def test_subscriptions_are_created_once(db, monkeypatch):
             )
         )
     ).scalars().all()
-    assert len(rows) == len(activity.EVENTS)
+    assert len(rows) == len(expected)
 
 
 @pytest.mark.asyncio
@@ -58,3 +61,53 @@ async def test_no_webhook_id_means_nothing_to_subscribe(db, monkeypatch):
     await activity.ensure_subscriptions(db, channel=channel, user_token="ut")
 
     assert called is False
+
+
+@pytest.mark.asyncio
+async def test_disconnecting_the_channel_removes_x_subscriptions(db, monkeypatch):
+    """delete_channel must clean up X-side subscriptions + revoke the token.
+
+    Leftover subscriptions keep delivering (and billing) events for an
+    account Sayvors no longer holds.
+    """
+    from app.modules.channels import service as channel_service
+    from app.modules.channels.service import encrypt_token
+    from app.modules.users.models import User
+
+    db.add(User(
+        id="t1", email="t1@example.com", first_name="T", last_name="One",
+        password_hash="x", email_verified=True,
+    ))
+    channel = await _channel(db)
+    channel.access_token = encrypt_token("at-1")
+    db.add(XActivitySubscription(
+        channel_id=channel.id, subscription_id="sub-dm", event_type="dm.received",
+    ))
+    await db.commit()
+
+    deleted_paths: list[str] = []
+
+    class _FakeClient:
+        def __init__(self, token):
+            pass
+
+        async def delete(self, path):
+            deleted_paths.append(path)
+            return {}
+
+    revoked: list[str] = []
+
+    async def _revoke(token):
+        revoked.append(token)
+
+    monkeypatch.setattr(activity, "XClient", _FakeClient)
+    from app.modules.channels.x import oauth
+
+    monkeypatch.setattr(oauth, "revoke_token", _revoke)
+
+    user = await db.get(User, "t1")
+    assert await channel_service.delete_channel(channel.id, user, db) is True
+
+    assert deleted_paths == ["/activity/subscriptions/sub-dm"]
+    assert revoked == ["at-1"]
+    assert await db.get(Channel, channel.id) is None

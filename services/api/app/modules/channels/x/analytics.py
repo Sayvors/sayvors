@@ -11,6 +11,12 @@ Every X read is billable and rate-limited, so one pass is bounded: one
 account read per channel, and at most ``METRICS_MAX_POSTS`` Posts in batches
 of 100 ids (the endpoint's own batch limit). A boot-time/one-off pass, not a
 per-request fan-out.
+
+Metering mirrors X's own dedup rule: a resource read is charged once per UTC
+day however often it is re-read that day (re-reads still return fresh data).
+So the first pass of the day counts its reads; later same-day passes fetch
+freely and count nothing. That is what makes the hourly worker cadence free
+after the day's first pass.
 """
 from __future__ import annotations
 
@@ -39,14 +45,19 @@ POST_FIELDS = "public_metrics,created_at"
 async def sync_followers(db: AsyncSession, channel) -> int | None:
     """One account read -> today's follower count and a fresh profile.
 
-    Also refreshes the stored profile snapshot: this is the only scheduled
-    read the account gets, and the hub card renders from it.
+    Also refreshes the stored profile snapshot: profile-update webhooks keep
+    it current between passes, this daily-heal read corrects any missed
+    event. Metered as ``user_read`` once per UTC day (X's dedup window).
     """
-    meter = await budget.reserve(db, channel.user_id, "post_read")
-    if not meter.allowed:
-        return None
+    counted = await budget.counted_today(db, channel.user_id, "user_read")
+    if not counted:
+        peek = await budget.peek(db, channel.user_id, "user_read")
+        if not peek.allowed:
+            return None
     token = await fresh_access_token(db, channel)
     me = await XClient(token).get_me()
+    if not counted:
+        await budget.record(db, channel.user_id, "user_read", units=1)
     followers = (me.get("public_metrics") or {}).get("followers_count")
     if followers is None:
         return None
@@ -91,11 +102,11 @@ async def sync_post_metrics(
     Post ids come from succeeded publish jobs, so the numbers always refer to
     what was actually posted, and the job result is updated in place.
     Returns ``{checked, synced, note}``.
-    """
-    peek = await budget.peek(db, tenant_id, "post_read")
-    if not peek.allowed:
-        return {"checked": 0, "synced": 0, "note": peek.reason}
 
+    Metered per Post returned, once per UTC day (X dedups same-day re-reads
+    of a Post): the day's first pass counts each Post it returns, later
+    same-day passes fetch fresh numbers and count nothing.
+    """
     jobs = (
         await db.execute(
             select(Job).where(
@@ -113,20 +124,30 @@ async def sync_post_metrics(
     if not by_post:
         return {"checked": 0, "synced": 0, "note": None}
 
+    counted = await budget.counted_today(db, tenant_id, "post_read")
+    ids = list(by_post)[:METRICS_MAX_POSTS]
+    if not counted:
+        peek = await budget.peek(
+            db, tenant_id, "post_read", units=len(ids)
+        )
+        if not peek.allowed:
+            return {"checked": len(by_post), "synced": 0, "note": peek.reason}
+
     token = await fresh_access_token(db, channel)
     client = XClient(token)
     synced = 0
-    ids = list(by_post)[:METRICS_MAX_POSTS]
     for start in range(0, len(ids), POST_IDS_PER_REQUEST):
-        if not (await budget.peek(db, tenant_id, "post_read")).allowed:
-            break
         batch = ids[start : start + POST_IDS_PER_REQUEST]
         page = await client.get(
             "/tweets", {"ids": ",".join(batch), "tweet.fields": POST_FIELDS}
         )
-        # Each batch request is one billable read, counted as it lands; the
-        # peek above stops the pass before the cap, this records the spend.
-        await budget.record(db, tenant_id, "post_read", units=1)
+        if not counted and (page.get("data") or []):
+            # X bills per Post returned; count this pass's Posts once. Later
+            # same-day passes skip this (counted=True) and are free.
+            await budget.record(
+                db, tenant_id, "post_read",
+                units=len(page.get("data") or []),
+            )
         for post in page.get("data") or []:
             job = by_post.get(str(post.get("id")))
             if job is None:

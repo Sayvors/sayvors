@@ -4256,8 +4256,8 @@ keyword_tsquery("what is the price of the beans?")
     </tr>
     <tr>
       <td class="num">Usage metering</td>
-      <td>Every X action is counted per tenant before it is made (<code>x_usage_daily</code> day rows, units + micro-USD cost; row-locked reservations so concurrent workers cannot overspend a cap). Monthly per-action caps (DMs sent, Posts, with-URL Posts, media uploads, deletes, mentions fetched, poll reads, profile reads) resolve tenant override → plan <code>x_limits</code> → code defaults, plus additive admin bonus actions that survive plan changes. Admins edit any tenant's absolute caps or grant +10/+20 bonuses from the tenant page; tenants see used/limit/remaining and estimated cost in the X hub. Inbound webhook events are metered but never blocked.</td>
-      <td class="path">channels/x/budget.py, channels/x/router.py, admin/router.py, apps/web XHub, apps/admin tenant page; migration 20261209090000</td>
+      <td>Every X action is counted per tenant before it is made (<code>x_usage_daily</code> day rows, units + micro-USD cost; row-locked reservations so concurrent workers cannot overspend a cap). Monthly per-action caps (DMs sent, Posts, with-URL Posts, media uploads, deletes, mentions fetched, poll reads, profile reads) resolve tenant override → plan <code>x_limits</code> → code defaults, plus additive admin bonus actions that survive plan changes. Admins edit any tenant's absolute caps or grant +10/+20 bonuses from the tenant page; tenants see used/limit/remaining and estimated cost in the X hub. Inbound webhook events are metered but never blocked. Read metering mirrors X's per-resource-per-UTC-day dedup, so analytics runs hourly (fresh metrics) at one counted read per resource per day; profile changes arrive via <code>profile.update.*</code> webhooks ($0.005/change) with the daily followers read as heal.</td>
+      <td class="path">channels/x/budget.py, channels/x/router.py, admin/router.py, apps/web XHub, apps/admin tenant page; migrations 20261209090000, 20261209100000</td>
       <td><span class="chip ok">Shipped 2026-12-09</span></td>
     </tr>
     <tr>

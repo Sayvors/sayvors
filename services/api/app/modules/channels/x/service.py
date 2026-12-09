@@ -236,11 +236,16 @@ async def complete_connect(
     await db.commit()
     await db.refresh(channel)
     logger.info("X connect completed tenant=%s channel=%s", row.tenant_id, channel.id)
-    # The users/me read above is billable; count it (best effort — metering
-    # must never undo a good connection).
-    from .budget import record as _record_usage
+    # The users/me read above is billable once per UTC day (X dedups same-day
+    # re-reads); count it only if today has none yet. Best effort — metering
+    # must never undo a good connection.
+    try:
+        from . import budget as _x_budget
 
-    await _record_usage(db, row.tenant_id, "post_read", units=1)
+        if not await _x_budget.counted_today(db, row.tenant_id, "user_read"):
+            await _x_budget.record(db, row.tenant_id, "user_read", units=1)
+    except Exception as e:  # noqa: BLE001 - connect already succeeded
+        logger.warning("X connect usage metering failed: %s", e)
     # Best effort: without a webhook id there is nothing to subscribe to, and
     # a subscription failure must not undo a good connection (polling covers
     # DMs meanwhile).

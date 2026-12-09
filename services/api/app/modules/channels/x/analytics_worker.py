@@ -1,8 +1,9 @@
-"""Daily X analytics pass: followers + published-Post metrics.
+"""Hourly X analytics pass: followers + published-Post metrics.
 
-One loop, mirroring the Meta follower-snapshot worker's cadence. Each channel
-is isolated: one expired token never stops the pass. Skipped entirely when
-the X integration is off.
+Hourly because X dedups read billing per resource per UTC day: the day's
+first pass pays, later same-day passes return fresh numbers at no extra X
+cost (see analytics.py metering). Each channel is isolated: one expired
+token never stops the pass. Skipped entirely when the X integration is off.
 """
 from __future__ import annotations
 
@@ -18,7 +19,7 @@ from .analytics import sync_followers, sync_post_metrics
 
 logger = logging.getLogger(__name__)
 
-INTERVAL_SECONDS = 24 * 60 * 60
+INTERVAL_SECONDS = 60 * 60
 MAX_CHANNELS_PER_TICK = 50
 
 

@@ -289,6 +289,109 @@ async def test_publish_job_reserves_post_create_and_refuses_at_cap(db, monkeypat
     assert "result" not in sent
 
 
+# ── same-day dedup metering (X bills once per resource per UTC day) ───────
+
+
+@pytest.mark.asyncio
+async def test_second_same_day_syncs_fetch_fresh_but_count_once(db, monkeypatch):
+    from app.modules.channels.models import Channel
+    from app.modules.channels.x import analytics
+    from app.modules.jobs.models import Job, JobStatus
+
+    calls = {"me": 0, "tweets": 0}
+
+    class _Client:
+        def __init__(self, token):
+            pass
+
+        async def get_me(self):
+            calls["me"] += 1
+            return {"id": "111", "public_metrics": {"followers_count": 7}}
+
+        async def get(self, path, params=None):
+            calls["tweets"] += 1
+            return {"data": [{"id": "9001", "public_metrics": {"like_count": calls["tweets"]}}]}
+
+    async def _token(db_, channel):
+        return "at"
+
+    monkeypatch.setattr(analytics, "XClient", _Client)
+    monkeypatch.setattr(analytics, "fresh_access_token", _token)
+
+    await _tenant(db)
+    channel = Channel(
+        id="x-dedup-ch", user_id=TENANT, platform="x", platform_user_id="111",
+        listing_key="111", status="active", metadata_json="{}",
+    )
+    db.add(channel)
+    db.add(Job(
+        id="job-dedup", tenant_id=TENANT, job_type="post.publish", lane="publishing",
+        lane_key="x-dedup", status=JobStatus.succeeded,
+        payload={"platform": "x"}, result={"id": "9001"},
+    ))
+    await db.commit()
+
+    assert await analytics.sync_followers(db, channel) == 7
+    assert await analytics.sync_followers(db, channel) == 7
+    first = await analytics.sync_post_metrics(db, TENANT, channel)
+    second = await analytics.sync_post_metrics(db, TENANT, channel)
+    assert first["synced"] == second["synced"] == 1
+    assert calls["me"] == 2 and calls["tweets"] == 2  # both passes really fetched
+
+    job = await db.get(Job, "job-dedup")
+    assert job.result["metrics"] == {"like_count": 2}  # freshest data won
+
+    summary = await budget.usage_summary(db, TENANT)
+    assert _action(summary, "user_read")["used"] == 1   # counted once per day
+    assert _action(summary, "post_read")["used"] == 1   # one Post, counted once
+
+
+@pytest.mark.asyncio
+async def test_profile_update_event_updates_snapshot_without_a_fetch(db):
+    import json
+
+    from app.modules.channels.models import Channel, XWebhookEvent
+    from app.modules.channels.x.events_worker import process_envelope
+
+    await _tenant(db)
+    channel = Channel(
+        id="x-prof-ch", user_id=TENANT, platform="x", platform_user_id="111",
+        listing_key="111", status="active",
+        avatar_url="https://example.com/old.jpg",
+        metadata_json=json.dumps({"x_profile": {"username": "acme", "description": "old bio"}}),
+    )
+    db.add(channel)
+    db.add(XWebhookEvent(
+        event_uuid="evt-prof-1",
+        event_type="profile.update.profile_picture",
+        payload={
+            "event_type": "profile.update.profile_picture",
+            "filter": {"user_id": "111"},
+            "payload": {"before": "https://example.com/old.jpg", "after": "https://example.com/new.jpg"},
+        },
+    ))
+    await db.commit()
+
+    await process_envelope(db, {"payload": {"event_uuid": "evt-prof-1"}})
+
+    await db.refresh(channel)
+    assert channel.avatar_url == "https://example.com/new.jpg"
+    profile = json.loads(channel.metadata_json)["x_profile"]
+    assert profile["profile_image_url"] == "https://example.com/new.jpg"
+    assert profile["description"] == "old bio"  # untouched fields preserved
+
+    summary = await budget.usage_summary(db, TENANT)
+    assert _action(summary, "profile_update_received")["used"] == 1
+
+
+def test_analytics_worker_runs_hourly():
+    # Hourly is free after the day's first pass (X dedups per UTC day), so
+    # freshness costs nothing beyond the daily charge.
+    from app.modules.channels.x import analytics_worker
+
+    assert analytics_worker.INTERVAL_SECONDS == 3600
+
+
 # ── visibility endpoints ──────────────────────────────────────────────────
 
 
