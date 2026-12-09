@@ -22,7 +22,7 @@ from ..models import Channel, XMention
 from . import budget
 from .client import XClient, XError, XRateLimited
 from .normalizer import InboundPost, normalize_mention_item
-from .service import fresh_access_token
+from .service import XConnectError, fresh_access_token
 
 logger = logging.getLogger(__name__)
 
@@ -261,6 +261,14 @@ async def send_reply(
     await db.refresh(row)
 
     channel = await db.get(Channel, row.channel_id)
+    if channel is None:
+        # The account was disconnected while this reply was queued. Nothing
+        # can be sent, and pretending the outcome is unknown would strand the
+        # row in "sending" forever.
+        row.status = "drafted"
+        row.last_error = "X account was disconnected; reconnect it to send this reply"
+        await db.commit()
+        raise ValueError("X account was disconnected; reconnect it to send this reply")
     meter = await budget.reserve(
         db, tenant_id, budget.action_for_post(row.draft_text or draft)
     )
@@ -273,6 +281,15 @@ async def send_reply(
 
     try:
         token = await fresh_access_token(db, channel)
+    except XConnectError as e:
+        # The connection is dead (expired, no refresh token): X was never
+        # called, so this is a definite failure, not an unknown outcome.
+        row.status = "drafted"
+        row.last_error = str(e)[:500]
+        await db.commit()
+        raise ValueError(str(e)) from e
+
+    try:
         data = await XClient(token).post("/tweets", {
             "text": row.draft_text,
             "reply": {"in_reply_to_tweet_id": row.post_id},

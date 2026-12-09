@@ -31,7 +31,7 @@ router = APIRouter(prefix="/api/v1/channels/x", tags=["x"])
 _ERROR_CODES = {
     "access_denied", "missing_code", "invalid_state", "token_exchange_failed",
     "provider_disabled", "server_error", "forbidden", "payment_required",
-    "rate_limited",
+    "rate_limited", "account_in_use",
 }
 
 
@@ -95,6 +95,10 @@ async def callback(
         channel = await _service.complete_connect(
             db, state=state, code=code, browser_nonce=read_binding(request, "x")
         )
+    except _service.XAccountInUseError:
+        resp = RedirectResponse(f"{_hub_url()}?x_error=account_in_use")
+        clear_binding_cookie(resp, "x")
+        return resp
     except _service.XConnectError:
         resp = RedirectResponse(f"{_hub_url()}?x_error=invalid_state")
         clear_binding_cookie(resp, "x")

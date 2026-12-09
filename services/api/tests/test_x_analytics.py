@@ -92,7 +92,7 @@ async def test_published_post_metrics_are_written_onto_the_job(db, monkeypatch):
     channel = await _channel(db)
     db.add(Job(
         id="job-1", tenant_id="t1", job_type="post.publish", lane="publishing",
-        lane_key="x-ch", status=JobStatus.succeeded,
+        lane_key="t1:x:111:post", status=JobStatus.succeeded,
         payload={"platform": "x"}, result={"id": "9001"},
     ))
     db.add(Job(

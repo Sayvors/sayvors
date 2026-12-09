@@ -88,22 +88,26 @@ async def poll_channel(db, channel: Channel) -> int:
 
     stored = 0
     newest = cursor
+    fresh: list = []
     while True:
-        # Every page is a billable DM read, including empty ones: peek stops
-        # the loop at the tenant's monthly cap (webhook delivery continues,
-        # it is metered separately and never blocked), record counts the
-        # page just fetched.
+        # Each page is a billable DM read: peek stops the loop at the tenant's
+        # monthly cap (webhook delivery continues, it is metered separately
+        # and never blocked), record counts the page just fetched.
         if not (await budget.peek(db, channel.user_id, "dm_read")).allowed:
             break
         page = await client.get("/dm_events", params)
-        await budget.record(db, channel.user_id, "dm_read", units=1)
+        events = page.get("data") or []
+        if events:
+            # X bills per DM event returned; an empty page is free there too.
+            await budget.record(db, channel.user_id, "dm_read", units=len(events))
         users = (page.get("includes") or {}).get("users") or []
-        for event in page.get("data") or []:
+        for event in events:
             dm = normalize_dm_event(
                 event, users, connected_user_id=channel.platform_user_id
             )
             if dm is not None and await ingest_dm(db, channel, dm):
                 stored += 1
+                fresh.append(dm)
             newest = _newer(newest, str(event.get("id") or ""))
         next_token = (page.get("meta") or {}).get("next_token")
         if not next_token:
@@ -114,6 +118,15 @@ async def poll_channel(db, channel: Channel) -> int:
         meta["x_dm_since_id"] = newest
         channel.metadata_json = json.dumps(meta)
     await db.commit()
+
+    # Answer only what this poll newly recovered (webhook down or missing).
+    # Already-stored DMs belong to the webhook path, which owns their reply
+    # lifecycle; re-driving them here could double-answer a live delivery.
+    if fresh:
+        from .consumer import handle_inbound_dm
+
+        for dm in fresh:
+            await handle_inbound_dm(db, channel, dm)
     return stored
 
 
@@ -152,6 +165,19 @@ async def run_x_dm_poll_worker() -> None:
                         logger.warning(
                             "X poll failed channel=%s: %s", channel.id, e
                         )
+                # Webhook subscriptions can lapse (event shipped after the
+                # account connected, or a one-off XAA failure). Bounded sweep
+                # in its own session so a poll error cannot poison it.
+                if settings.X_WEBHOOK_ID:
+                    try:
+                        from .activity import reconcile_subscriptions
+
+                        async with async_session() as rdb:
+                            healed = await reconcile_subscriptions(rdb, limit=10)
+                        if healed:
+                            logger.info("XAA reconciled %d channel(s)", healed)
+                    except Exception as e:  # noqa: BLE001 - retried next tick
+                        logger.warning("XAA reconcile sweep failed: %s", e)
         except Exception:  # noqa: BLE001 - the loop must survive
             logger.exception("X poll worker failed")
         await asyncio.sleep(POLL_INTERVAL_SECONDS)

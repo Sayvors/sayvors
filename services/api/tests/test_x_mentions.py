@@ -211,6 +211,31 @@ async def test_an_ambiguous_send_is_never_retried(db, monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_a_dead_connection_returns_the_mention_to_drafted(db):
+    """A queued reply whose X connection died must not stay 'sending'.
+
+    X is never called when the token cannot be refreshed, so this is a
+    definite failure the operator can act on (reconnect), not an unknown
+    outcome.
+    """
+    channel = await _channel(db)
+    row = await mentions.upsert_mention(db, channel, _post())
+    row.draft_text = "thanks"
+    # No refresh token and an expired access token: fresh_access_token raises.
+    channel.status = "expired"
+    channel.access_token = None
+    channel.refresh_token = None
+    await db.commit()
+
+    with pytest.raises(ValueError, match="reconnect"):
+        await mentions.send_reply(db, tenant_id="t1", mention_id=row.id)
+
+    await db.refresh(row)
+    assert row.status == "drafted"
+    assert "reconnect" in row.last_error.lower()
+
+
+@pytest.mark.asyncio
 async def test_mentions_endpoint_is_tenant_scoped(client, db, user_id, other_user_id):
     mine = await _channel(db, channel_id="x-mine", user_id=user_id)
     theirs = await _channel(db, channel_id="x-theirs", user_id=other_user_id)

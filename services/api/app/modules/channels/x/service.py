@@ -41,6 +41,16 @@ class XConnectError(ValueError):
     """The connect request cannot be honoured (disabled, invalid state)."""
 
 
+class XAccountInUseError(XConnectError):
+    """This X account already belongs to another Sayvors workspace.
+
+    Webhook routing is by X user id alone, so one X account can only be
+    owned by one workspace; a second connect is refused with a distinct,
+    human-readable error instead of silently splitting the account's DMs
+    and mentions between two tenants.
+    """
+
+
 def _state_hash(state: str) -> str:
     return sha256(state.encode()).hexdigest()
 
@@ -167,6 +177,22 @@ async def _get_or_create_channel(
     ).scalar_one_or_none()
     if found is not None:
         return found
+    # Unique-owner rule: the same X account connected under another tenant
+    # would make webhook routing ambiguous (events carry only the X user
+    # id). Refuse the second connect; the owning workspace keeps the account.
+    other_owner = (
+        await db.execute(
+            select(Channel.id).where(
+                Channel.platform == "x",
+                Channel.listing_key == x_user_id,
+                Channel.user_id != tenant_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if other_owner is not None:
+        raise XAccountInUseError(
+            "This X account is already connected to another Sayvors workspace."
+        )
     channel = Channel(
         id=str(uuid.uuid4()),
         user_id=tenant_id,
@@ -228,11 +254,19 @@ async def complete_connect(
         seconds=int(tokens.get("expires_in") or DEFAULT_TOKEN_SECONDS)
     )
     channel.status = "active"
-    channel.metadata_json = json.dumps({
-        "username": me.get("username"),
-        "name": me.get("name"),
-        "x_profile": me,
-    })
+    # Merge into the existing metadata instead of replacing it: the polling
+    # cursors (x_dm_since_id / x_mentions_since_id) must survive a reconnect,
+    # or the next poll re-reads (and re-pays for) already-seen history.
+    try:
+        meta = json.loads(channel.metadata_json or "{}")
+    except (TypeError, ValueError):
+        meta = {}
+    if not isinstance(meta, dict):
+        meta = {}
+    meta["username"] = me.get("username")
+    meta["name"] = me.get("name")
+    meta["x_profile"] = me
+    channel.metadata_json = json.dumps(meta)
     await db.commit()
     await db.refresh(channel)
     logger.info("X connect completed tenant=%s channel=%s", row.tenant_id, channel.id)
@@ -242,8 +276,12 @@ async def complete_connect(
     try:
         from . import budget as _x_budget
 
-        if not await _x_budget.counted_today(db, row.tenant_id, "user_read"):
-            await _x_budget.record(db, row.tenant_id, "user_read", units=1)
+        if not await _x_budget.counted_today(
+            db, row.tenant_id, "user_read", resource_id=channel.id
+        ):
+            await _x_budget.record(
+                db, row.tenant_id, "user_read", units=1, resource_id=channel.id
+            )
     except Exception as e:  # noqa: BLE001 - connect already succeeded
         logger.warning("X connect usage metering failed: %s", e)
     # Best effort: without a webhook id there is nothing to subscribe to, and

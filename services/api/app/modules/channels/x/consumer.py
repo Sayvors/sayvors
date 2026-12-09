@@ -51,6 +51,12 @@ async def handle_inbound_dm(db, channel, dm: InboundDm) -> None:
         row.ai_reply_error = error
         await db.commit()
 
+    if not dm.text.strip():
+        # Media-only DM: the generator only sees text, so there is nothing
+        # honest to answer with. The placeholder row stays for a human.
+        await _close("skipped")
+        return
+
     if dm.created_at < datetime.now(timezone.utc) - REPLY_WINDOW:
         await _close("skipped")
         return

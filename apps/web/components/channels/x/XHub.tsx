@@ -499,6 +499,24 @@ function SettingsTab({ account }: { account: XAccount }) {
 export default function XHub() {
   const [tab, setTab] = useState<Tab>("Overview");
   const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null);
+  const [oauthError] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    const code = new URLSearchParams(window.location.search).get("x_error");
+    if (!code) return null;
+    const messages: Record<string, string> = {
+      account_in_use:
+        "That X account is already connected to another Sayvors workspace. Disconnect it there first, or connect a different X account.",
+      invalid_state: "This connect link expired. Please start again.",
+      access_denied: "X access was declined. Nothing was connected.",
+      missing_code: "X did not return an authorization code. Please try again.",
+      payment_required:
+        "X refused the connection because the app has no API credits. Sayvors support needs to top up the X app first.",
+      rate_limited: "X rate-limited the connection. Wait a few minutes and try again.",
+      forbidden: "X refused this connection. Please try again.",
+      token_exchange_failed: "Could not finish connecting to X. Please try again.",
+    };
+    return messages[code] ?? "Could not finish connecting to X. Please try again.";
+  });
   const query = useQuery({
     queryKey: xStatusQueryKey,
     queryFn: fetchXStatus,
@@ -520,7 +538,16 @@ export default function XHub() {
     accounts[0];
   if (!account) {
     return (
-      <div className="mx-auto mt-10 max-w-md rounded-[8px] border border-ink/[0.06] bg-white p-6 text-center dark:border-fog/[0.06] dark:bg-ink">
+      <div className="mx-auto mt-10 max-w-md space-y-3">
+        {oauthError && (
+          <p
+            role="alert"
+            className="rounded-[8px] border border-red-200 bg-red-50 p-3 text-center text-[12px] font-semibold text-red-700"
+          >
+            {oauthError}
+          </p>
+        )}
+        <div className="rounded-[8px] border border-ink/[0.06] bg-white p-6 text-center dark:border-fog/[0.06] dark:bg-ink">
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-[8px] border border-ink/[0.06] bg-white dark:border-fog/[0.08] dark:bg-ink">
           <PlatformMark platform="x" size={26} />
         </div>
@@ -535,6 +562,7 @@ export default function XHub() {
         >
           Connect X
         </Link>
+        </div>
       </div>
     );
   }
@@ -609,6 +637,14 @@ export default function XHub() {
         {tab === "Overview" && (
           <div className="h-full overflow-y-auto p-4 sm:p-6">
             <div className="mx-auto max-w-2xl space-y-3">
+              {oauthError && (
+                <p
+                  role="alert"
+                  className="rounded-[8px] border border-red-200 bg-red-50 p-3 text-[12px] font-semibold text-red-700"
+                >
+                  {oauthError}
+                </p>
+              )}
               {account.status !== "active" && (
                 <div
                   role="alert"

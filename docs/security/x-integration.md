@@ -74,6 +74,13 @@ that pass is the heal path for any missed profile event.
   refresh rotates the refresh token, under a row lock so two workers can never
   spend the same one. A refused refresh (`400/401`) marks the channel
   `expired` instead of retrying forever.
+- **One X account, one workspace.** Webhook events identify the account by X
+  user id only, so a second tenant connecting the same X account is refused
+  (`account_in_use`) rather than splitting that account's DMs between two
+  tenants. Legacy duplicate rows route to the oldest channel deterministically
+  and log the collision.
+- **Reconnect merges metadata** (it never replaces it), so the polling
+  cursors survive a re-consent and history is not re-read.
 
 ## Webhook ingress
 
@@ -101,7 +108,9 @@ authenticates by signature, like the Meta ingress).
 outcome is durable.
 
 - `dm.received` → `normalizer.normalize_dm` → `ChannelMessage` (content and
-  contact id encrypted) → AI reply lifecycle.
+  contact id encrypted, like every platform) → AI reply lifecycle. A whole
+  delivery is ingested before any reply runs, so the burst rule sees every
+  message in it.
 - `post.mention.create` / `post.reply.create` / `post.quote.create` /
   `post.repost.create` → `x_mentions`, unique per `(channel_id, post_id)`.
 - `profile.update.*` (picture, banner, screenname, handle, bio, geo, url,
@@ -112,7 +121,14 @@ outcome is durable.
 - Deliveries X never sends are recovered by a bounded DM poll
   (`GET /2/dm_events`, 15 min cadence, per-channel Redis lock, persisted
   `since_id`) and a mentions backfill (5 pages per pass) that only runs when
-  no webhook is configured.
+  no webhook is configured. Newly recovered DMs go through the same reply
+  lifecycle; already-stored ones belong to the webhook path.
+- A bounded subscription reconciler runs alongside the poll (10 channels
+  per tick) so an account that connected before an event type shipped, or
+  whose XAA create failed once, heals without a manual reconnect.
+- After processing, the raw delivery is reduced to its envelope keys
+  (`event_uuid`, `event_type`, `filter`): the DM text lives encrypted in
+  `channel_messages`, not in a plaintext ledger forever.
 
 ## What the assistant may do
 
@@ -158,11 +174,11 @@ $0.010), so every X action is metered per tenant BEFORE it is made
 - **Read metering mirrors X's own dedup**: X charges a resource read once
   per UTC day however often it is re-read that day (re-reads still return
   fresh data). So `user_read` (profile/followers) and `post_read` (Post
-  metrics, per Post returned) are counted only on the day's first pass;
-  later same-day passes fetch freely and count nothing. That makes the
-  hourly analytics cadence free after the first pass of the day — metrics
-  stay live (impressions/likes current within the hour) at one counted
-  read per resource per day.
+  metrics, per Post returned) are counted only on the day's first pass, and
+  day rows are resource-scoped (`user_read:<hash>`) so two X accounts in one
+  workspace count as the two billable resources they are while sharing the
+  workspace's month cap. That makes the hourly analytics cadence free after
+  the first pass of the day.
 - **Profile freshness is webhook-first**: we subscribe to the five
   `profile.update.*` events the hub renders (picture, banner, screenname,
   handle, bio); the handler applies X's before/after value to the stored
@@ -267,12 +283,15 @@ and obey the same one-place rule (workers ON in exactly one process).
 
 ## Known gaps
 
-- `x_webhook_events.payload` keeps the raw delivery (including DM text) for
-  replay and debugging. Message text is also stored encrypted in
-  `channel_messages`, so the raw copy should get a retention window (or be
-  cleared once `processed_at` is set) before it accumulates.
 - Nothing has run against the live X API yet: the app must be enrolled in a
   Project with API credits (`403 client-not-enrolled` until then), so the
   webhook/subscription/publish paths are mock-tested only.
-- Accounts connected before an event type shipped only gain its
-  subscription on reconnect; there is no background subscription reconciler.
+- Encrypted X Chat (`chat.received`) is not covered; measure the split on
+  live traffic before deciding to build it.
+- Inbound DM media attachments are dropped (text DMs only): an
+  attachment-only DM is stored with a placeholder and never AI-answered.
+- Video uploads make several X requests (init/append/finalize/status) but the
+  meter counts one media unit; DM polls are metered per event returned while
+  X dedups reads per resource per day, so the internal estimate can drift
+  from the X invoice in either direction (the caps, not the estimate, are the
+  enforcement).

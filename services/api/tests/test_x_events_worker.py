@@ -38,9 +38,15 @@ async def test_the_same_dm_twice_is_stored_once(db):
         await db.execute(select(ChannelMessage).where(ChannelMessage.channel_id == "x-ch"))
     ).scalars().all()
     assert len(rows) == 1
-    from app.modules.channels.service import decrypt_contact_phone
+    from app.modules.channels.service import (
+        decrypt_contact_phone,
+        decrypt_message_content,
+    )
 
     assert decrypt_contact_phone(rows[0].contact_phone) == "222"
+    # Message bodies follow the same at-rest rule as every other platform.
+    assert rows[0].content != "hi"
+    assert decrypt_message_content(rows[0].content) == "hi"
     assert rows[0].direction == "inbound"
 
 

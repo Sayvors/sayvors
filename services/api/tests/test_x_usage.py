@@ -326,7 +326,7 @@ async def test_second_same_day_syncs_fetch_fresh_but_count_once(db, monkeypatch)
     db.add(channel)
     db.add(Job(
         id="job-dedup", tenant_id=TENANT, job_type="post.publish", lane="publishing",
-        lane_key="x-dedup", status=JobStatus.succeeded,
+        lane_key=f"{TENANT}:x:111:post", status=JobStatus.succeeded,
         payload={"platform": "x"}, result={"id": "9001"},
     ))
     await db.commit()
@@ -344,6 +344,24 @@ async def test_second_same_day_syncs_fetch_fresh_but_count_once(db, monkeypatch)
     summary = await budget.usage_summary(db, TENANT)
     assert _action(summary, "user_read")["used"] == 1   # counted once per day
     assert _action(summary, "post_read")["used"] == 1   # one Post, counted once
+
+
+@pytest.mark.asyncio
+async def test_two_accounts_count_as_two_resources_but_share_the_month_cap(db):
+    """X dedups per RESOURCE: two X accounts are two billable profile reads."""
+    await _tenant(db, x_limits_override={"user_read": 3})
+
+    await budget.record(db, TENANT, "user_read", units=1, resource_id="account-a")
+    assert await budget.counted_today(db, TENANT, "user_read", resource_id="account-a")
+    assert not await budget.counted_today(db, TENANT, "user_read", resource_id="account-b")
+
+    await budget.record(db, TENANT, "user_read", units=1, resource_id="account-b")
+    summary = await budget.usage_summary(db, TENANT)
+    # Both accounts spent from the one month cap…
+    assert _action(summary, "user_read")["used"] == 2
+    # …and a third reservation still fits, a fourth does not.
+    assert (await budget.reserve(db, TENANT, "user_read")).allowed
+    assert not (await budget.reserve(db, TENANT, "user_read")).allowed
 
 
 @pytest.mark.asyncio
@@ -524,6 +542,15 @@ async def test_admin_can_raise_a_tenant_limit_and_grant_bonus(client, db, admin_
     )
     dm = _action(cleared.json(), "dm_create")
     assert dm["limit"] == 70 and dm["has_override"] is False
+
+    # A bonus is removed by sending 0 (the UI sends 0 when its field is cleared).
+    removed = client.put(
+        f"/api/v1/admin/tenants/{TENANT}/x-usage/limits",
+        headers=admin_headers,
+        json={"bonuses": {"dm_create": 0}},
+    )
+    dm = _action(removed.json(), "dm_create")
+    assert dm["limit"] == 50 and dm["bonus"] == 0
 
     bad = client.put(
         f"/api/v1/admin/tenants/{TENANT}/x-usage/limits",

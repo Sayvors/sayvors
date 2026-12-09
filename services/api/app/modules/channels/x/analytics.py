@@ -49,7 +49,9 @@ async def sync_followers(db: AsyncSession, channel) -> int | None:
     it current between passes, this daily-heal read corrects any missed
     event. Metered as ``user_read`` once per UTC day (X's dedup window).
     """
-    counted = await budget.counted_today(db, channel.user_id, "user_read")
+    counted = await budget.counted_today(
+        db, channel.user_id, "user_read", resource_id=channel.id
+    )
     if not counted:
         peek = await budget.peek(db, channel.user_id, "user_read")
         if not peek.allowed:
@@ -57,7 +59,9 @@ async def sync_followers(db: AsyncSession, channel) -> int | None:
     token = await fresh_access_token(db, channel)
     me = await XClient(token).get_me()
     if not counted:
-        await budget.record(db, channel.user_id, "user_read", units=1)
+        await budget.record(
+            db, channel.user_id, "user_read", units=1, resource_id=channel.id
+        )
     followers = (me.get("public_metrics") or {}).get("followers_count")
     if followers is None:
         return None
@@ -109,22 +113,31 @@ async def sync_post_metrics(
     """
     jobs = (
         await db.execute(
-            select(Job).where(
+            select(Job)
+            .where(
                 Job.tenant_id == tenant_id,
                 Job.job_type == "post.publish",
                 Job.status == JobStatus.succeeded,
+                # The publish pipeline keys X jobs as tenant:x:asset:method,
+                # so this filters in SQL instead of loading every platform's
+                # jobs and discarding them in Python.
+                Job.lane_key.like(f"{tenant_id}:x:%"),
             )
+            .order_by(Job.updated_at.desc())
+            .limit(METRICS_MAX_POSTS)
         )
     ).scalars().all()
     by_post = {
         str((job.result or {}).get("id")): job
         for job in jobs
-        if (job.payload or {}).get("platform") == "x" and (job.result or {}).get("id")
+        if (job.result or {}).get("id")
     }
     if not by_post:
         return {"checked": 0, "synced": 0, "note": None}
 
-    counted = await budget.counted_today(db, tenant_id, "post_read")
+    counted = await budget.counted_today(
+        db, tenant_id, "post_read", resource_id=channel.id
+    )
     ids = list(by_post)[:METRICS_MAX_POSTS]
     if not counted:
         peek = await budget.peek(
@@ -147,6 +160,7 @@ async def sync_post_metrics(
             await budget.record(
                 db, tenant_id, "post_read",
                 units=len(page.get("data") or []),
+                resource_id=channel.id,
             )
         for post in page.get("data") or []:
             job = by_post.get(str(post.get("id")))

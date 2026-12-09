@@ -27,6 +27,7 @@ async def analytics_once(session_factory=None) -> dict:
     """One pass over every active X channel."""
     factory = session_factory or async_session
     totals = {"channels": 0, "followers": 0, "posts": 0, "errors": 0}
+    seen_tenants: set[str] = set()
     if not settings.X_CONNECT_ENABLED:
         return totals
 
@@ -49,6 +50,12 @@ async def analytics_once(session_factory=None) -> dict:
                 followers = await sync_followers(db, channel)
                 if followers is not None:
                     totals["followers"] += 1
+                # Post metrics are tenant-wide (every X publish job of the
+                # tenant), so one pass per tenant; a second account re-reading
+                # the same Posts would only spend rate limit.
+                if channel.user_id in seen_tenants:
+                    continue
+                seen_tenants.add(channel.user_id)
                 posts = await sync_post_metrics(db, channel.user_id, channel)
                 totals["posts"] += posts["synced"]
             except Exception as e:  # noqa: BLE001 - one channel must not stop the pass

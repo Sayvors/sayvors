@@ -36,7 +36,7 @@ import logging
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 
 from ....config import settings
@@ -307,12 +307,29 @@ def _limit_reason(spec: ActionSpec, used: int, limit: int, units: int) -> str:
     )
 
 
+def _scoped_action(action: str, resource_id: str | None) -> str:
+    """Per-resource meter key for dedup-scoped reads (user/post reads).
+
+    X dedups billing per resource per UTC day, so two connected accounts in
+    one tenant are two billable resources. The scoped key keeps the day-row
+    PK distinct per resource while month totals still sum by base action.
+    """
+    if not resource_id:
+        return action
+    import hashlib
+
+    return f"{action}:{hashlib.sha256(str(resource_id).encode()).hexdigest()[:8]}"
+
+
 async def _month_used(db, tenant_id: str, action: str) -> int:
     total = (
         await db.execute(
             select(func.coalesce(func.sum(XUsageDaily.units), 0)).where(
                 XUsageDaily.tenant_id == tenant_id,
-                XUsageDaily.action == action,
+                or_(
+                    XUsageDaily.action == action,
+                    XUsageDaily.action.startswith(action + ":"),
+                ),
                 XUsageDaily.day >= _month_start(),
             )
         )
@@ -353,10 +370,13 @@ async def _locked_today_row(db, tenant_id: str, action: str) -> XUsageDaily:
     return (await db.execute(query)).scalar_one()
 
 
-async def _increment(db, tenant_id: str, action: str, units: int) -> int:
+async def _increment(
+    db, tenant_id: str, action: str, units: int, resource_id: str | None = None
+) -> int:
     """Count ``units`` under the day-row lock and commit; returns month-to-date."""
     spec = ACTION_SPECS[action]
-    row = await _locked_today_row(db, tenant_id, action)
+    scoped = _scoped_action(action, resource_id)
+    row = await _locked_today_row(db, tenant_id, scoped)
     row.units = int(row.units or 0) + units
     row.cost_micro_usd = int(row.cost_micro_usd or 0) + round(
         spec.cost_usd * units * 1_000_000
@@ -458,7 +478,9 @@ async def reserve(db, tenant_id: str, action: str, units: int = 1) -> MeterResul
     )
 
 
-async def record(db, tenant_id: str, action: str, units: int = 1) -> MeterResult:
+async def record(
+    db, tenant_id: str, action: str, units: int = 1, resource_id: str | None = None
+) -> MeterResult:
     """Count units already spent (post-fetch metering, inbound events).
 
     Accounting, not a gate: failures are logged and swallowed so a metering
@@ -470,7 +492,7 @@ async def record(db, tenant_id: str, action: str, units: int = 1) -> MeterResult
         return MeterResult(allowed=True, action=action)
     units = max(1, int(units))
     try:
-        used = await _increment(db, tenant_id, action, units)
+        used = await _increment(db, tenant_id, action, units, resource_id=resource_id)
         metering = await effective_limits(db, tenant_id)
         eff = metering.limits[action]
         return MeterResult(
@@ -486,7 +508,9 @@ async def record(db, tenant_id: str, action: str, units: int = 1) -> MeterResult
         return MeterResult(allowed=True, action=action)
 
 
-async def counted_today(db, tenant_id: str, action: str) -> bool:
+async def counted_today(
+    db, tenant_id: str, action: str, resource_id: str | None = None
+) -> bool:
     """True when this action already has units counted for today (UTC).
 
     X dedups read billing per resource per UTC day: the first read of a
@@ -502,7 +526,7 @@ async def counted_today(db, tenant_id: str, action: str) -> bool:
             await db.execute(
                 select(func.coalesce(func.sum(XUsageDaily.units), 0)).where(
                     XUsageDaily.tenant_id == tenant_id,
-                    XUsageDaily.action == action,
+                    XUsageDaily.action == _scoped_action(action, resource_id),
                     XUsageDaily.day == _today(),
                 )
             )
@@ -550,7 +574,11 @@ async def usage_summary(db, tenant_id: str) -> dict:
             .group_by(XUsageDaily.action)
         )
     ).all()
-    spent = {row[0]: (int(row[1] or 0), int(row[2] or 0)) for row in rows}
+    spent: dict[str, tuple[int, int]] = {}
+    for row_action, units_sum, micro_sum in rows:
+        base = str(row_action).split(":")[0]
+        prev_units, prev_micro = spent.get(base, (0, 0))
+        spent[base] = (prev_units + int(units_sum or 0), prev_micro + int(micro_sum or 0))
 
     from datetime import timedelta
 

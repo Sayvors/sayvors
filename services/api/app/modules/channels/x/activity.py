@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ....config import settings
@@ -88,6 +88,57 @@ async def ensure_subscriptions(
             event_type=event_type,
         ))
     await db.commit()
+
+
+async def reconcile_subscriptions(db: AsyncSession, *, limit: int = 10) -> int:
+    """Create missing core subscriptions for active channels (bounded).
+
+    An account can lack a subscription because it connected before an event
+    type shipped or because XAA failed once at connect; without this sweep it
+    would silently lose that event until someone reconnects. Bounded per run
+    so a large fleet never turns into an unbounded burst of X calls.
+    """
+    if not settings.X_WEBHOOK_ID:
+        return 0
+    from ..models import Channel
+    from .service import fresh_access_token
+
+    sub_count = (
+        select(
+            XActivitySubscription.channel_id,
+            func.count().label("n"),
+        )
+        .group_by(XActivitySubscription.channel_id)
+        .subquery()
+    )
+    channels = (
+        await db.execute(
+            select(Channel)
+            .outerjoin(sub_count, sub_count.c.channel_id == Channel.id)
+            .where(
+                Channel.platform == "x",
+                Channel.status == "active",
+                func.coalesce(sub_count.c.n, 0) < len(EVENTS),
+            )
+            .order_by(Channel.created_at)
+            .limit(limit)
+        )
+    ).scalars().all()
+    healed = 0
+    for channel in channels:
+        try:
+            token = await fresh_access_token(db, channel)
+            await ensure_subscriptions(db, channel=channel, user_token=token)
+            healed += 1
+        except Exception as e:  # noqa: BLE001 - next tick retries
+            logger.warning(
+                "XAA reconcile failed channel=%s: %s", channel.id, e
+            )
+            try:
+                await db.rollback()
+            except Exception:  # noqa: BLE001 - session already unusable
+                pass
+    return healed
 
 
 async def delete_subscriptions(

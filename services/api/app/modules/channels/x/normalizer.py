@@ -71,6 +71,13 @@ def normalize_dm_event(
     sender = str(event.get("sender_id") or "")
     if not sender or sender == connected_user_id:
         return None
+    # When X includes the conversation's participants, the authenticated user
+    # must be one of them; otherwise this event is not addressed to them (a
+    # group DM they were removed from, or a malformed item).
+    participants = event.get("participant_ids")
+    if isinstance(participants, list) and participants:
+        if connected_user_id not in {str(p) for p in participants}:
+            return None
     author = next((u for u in users if str(u.get("id")) == sender), {})
     return InboundDm(
         event_id=str(event.get("id") or ""),
@@ -91,7 +98,10 @@ def _parse_ts(value) -> datetime:
     try:
         return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
     except (TypeError, ValueError):
-        return datetime.now(timezone.utc)
+        # A malformed timestamp must not masquerade as "now" (that would make
+        # stale history look fresh and trigger a reply). Epoch sorts oldest
+        # and the consumer's reply window skips it.
+        return datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 
 @dataclass(frozen=True)

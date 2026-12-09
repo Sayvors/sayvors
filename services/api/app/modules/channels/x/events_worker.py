@@ -21,7 +21,7 @@ from sqlalchemy.exc import IntegrityError
 
 from ....database import async_session
 from ..models import Channel, ChannelMessage, XWebhookEvent
-from ..service import encrypt_contact_phone
+from ..service import encrypt_contact_phone, encrypt_message_content
 from .normalizer import InboundDm, normalize_dm
 
 logger = logging.getLogger(__name__)
@@ -60,7 +60,12 @@ async def ingest_dm(db, channel: Channel, dm: InboundDm) -> bool:
         channel_id=channel.id,
         platform_message_id=dm.event_id,
         direction="inbound",
-        content=dm.text,
+        # Same at-rest rule as every platform: message bodies are encrypted.
+        # Attachment-only DMs carry a placeholder so the inbox shows
+        # something honest instead of an empty bubble.
+        content=encrypt_message_content(
+            dm.text or ("[media message]" if dm.attachments else "")
+        ),
         content_type="text",
         status="delivered",
         contact_phone=encrypt_contact_phone(dm.sender_id),
@@ -139,24 +144,42 @@ async def process_envelope(db, envelope: dict) -> None:
 
     data = row.payload or {}
     connected_user_id = str((data.get("filter") or {}).get("user_id") or "")
-    channel = (
+    # One X account maps to one Sayvors workspace (enforced at connect). If
+    # legacy duplicate rows exist, the oldest owns routing deterministically
+    # and the collision is logged rather than silently arbitrary.
+    channels = (
         await db.execute(
-            select(Channel).where(
+            select(Channel)
+            .where(
                 Channel.platform == "x",
                 Channel.platform_user_id == connected_user_id,
             )
+            .order_by(Channel.created_at)
         )
-    ).scalars().first()
+    ).scalars().all()
+    if len(channels) > 1:
+        logger.warning(
+            "x event user=%s matches %d channels; routing to oldest %s",
+            connected_user_id, len(channels), channels[0].id,
+        )
+    channel = channels[0] if channels else None
 
     if channel is not None and row.event_type == "dm.received":
         from . import budget
         from .consumer import handle_inbound_dm
 
-        for dm in normalize_dm(data, connected_user_id=connected_user_id):
-            # X bills each delivered dm.received event; count it for cost
-            # visibility. Metered, never blocked (record swallows its errors).
-            if await ingest_dm(db, channel, dm):
-                await budget.record(db, channel.user_id, "dm_received", units=1)
+        dms = normalize_dm(data, connected_user_id=connected_user_id)
+        # X bills per delivered event: meter the delivery itself, whether or
+        # not the message was already stored by the poll path.
+        if dms:
+            await budget.record(
+                db, channel.user_id, "dm_received", units=len(dms)
+            )
+        # Ingest the whole batch first so the consumer's burst rule ("the
+        # newest message owns the reply") can see every message in it.
+        for dm in dms:
+            await ingest_dm(db, channel, dm)
+        for dm in dms:
             # Re-drive even when the row already existed: a crash between
             # storing and replying leaves ai_reply_status=pending, and a
             # redelivery is the only retry X's transport gives us.
@@ -170,8 +193,9 @@ async def process_envelope(db, envelope: dict) -> None:
         from .normalizer import normalize_post_event
 
         post = normalize_post_event(data, connected_user_id=connected_user_id)
-        if post is not None and await upsert_mention(db, channel, post) is not None:
+        if post is not None:
             await budget.record(db, channel.user_id, "mention_received", units=1)
+            await upsert_mention(db, channel, post)
     elif channel is not None and row.event_type.startswith("profile.update."):
         from . import budget
 
@@ -183,6 +207,14 @@ async def process_envelope(db, envelope: dict) -> None:
         logger.warning("x event has no channel user=%s", connected_user_id)
 
     row.processed_at = datetime.now(timezone.utc)
+    # Retention: the raw delivery (DM text included) has done its job once
+    # processed. Keep only the envelope keys needed for debugging/routing;
+    # the message itself lives encrypted in channel_messages.
+    row.payload = {
+        k: data[k]
+        for k in ("event_uuid", "event_type", "filter")
+        if k in data
+    }
     await db.commit()
 
 

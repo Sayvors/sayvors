@@ -456,6 +456,9 @@ export default function AdminTenantDetailPage({ params }: { params: Promise<{ id
         const n = Number(rawBonus);
         if (!Number.isFinite(n) || n < 0) { setXError(`Bonus for "${a.label}" must be 0 or more.`); return; }
         bonuses[a.key] = Math.round(n);
+      } else if (a.bonus > 0) {
+        // Clearing the field removes an existing bonus; the backend drops a 0.
+        bonuses[a.key] = 0;
       }
     }
     setXSaving(true);
