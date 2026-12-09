@@ -13,9 +13,10 @@ import { MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from "react-
 import { HQ, arcPath, initials, positionFor, ratingRim, type Point } from "@/lib/location-network";
 import "leaflet/dist/leaflet.css";
 
-/* Globe (three.js) only loads when the merchant picks Globe — Map stays the
- * default and pays nothing for it. ssr:false is legal here: this is a Client
- * Component (see next/dist/docs lazy-loading guide). */
+/* Globe (three.js) is the default view but loads as its own chunk via
+ * next/dynamic, so the Leaflet map code stays out of the globe path.
+ * ssr:false is legal here: this is a Client Component (see
+ * next/dist/docs lazy-loading guide). */
 const LocationsGlobe = dynamic(() => import("./LocationsGlobe"), {
   ssr: false,
   loading: () => <div aria-hidden className="h-[440px] w-full animate-pulse bg-[#14101F]" />,
@@ -78,7 +79,7 @@ function hqIcon(label: string) {
   // Sits above the point so it never covers a branch pin in a tight cluster.
   return L.divIcon({
     className: "sayvors-hq-pin",
-    html: `<div style="transform:translate(-50%,-100%);display:flex;align-items:center;gap:5px;background:#14101F;color:#fff;border:2px solid #fff;border-radius:999px;padding:5px 9px;font:700 10px/1 system-ui;white-space:nowrap;box-shadow:0 6px 18px rgba(20,16,31,.35)"><span style="width:7px;height:7px;border-radius:99px;background:#B0338A;display:inline-block"></span>${escapeHtml(label)}</div>`,
+    html: `<div style="transform:translate(-50%,-100%);display:flex;align-items:center;gap:5px;background:#14101F;color:#fff;border:2px solid #fff;border-radius:999px;padding:5px 9px;font:700 10px/1 system-ui;white-space:nowrap;box-shadow:0 6px 18px rgba(20,16,31,.35)"><img src="/Sayvors_Icon.png" alt="" width="14" height="14" style="display:block;border-radius:4px" />${escapeHtml(label)}</div>`,
     iconSize: [0, 0],
     iconAnchor: [0, 0],
   });
@@ -131,7 +132,7 @@ export default function HQNetworkMap({
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   const [baseLayer, setBaseLayer] = useState<"satellite" | "streets">("satellite");
-  const [view, setView] = useState<"map" | "globe">("map");
+  const [view, setView] = useState<"map" | "globe">("globe");
   const [globeFocus, setGlobeFocus] = useState<{ lat: number; lng: number; nonce: number } | null>(null);
   const [scope, setScope] = useState<"near" | "all">("near");
   const [selectedId, setSelectedId] = useState<string | null>(null);

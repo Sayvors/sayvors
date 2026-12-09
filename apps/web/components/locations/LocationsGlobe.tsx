@@ -118,10 +118,10 @@ export default function LocationsGlobe({
   const allPoints = useMemo<Point[]>(() => [HQ, ...points.map((p) => ({ lat: p.lat, lng: p.lng }))], [points]);
   const focus = useMemo(() => globeFocus(allPoints), [allPoints]);
 
-  /* Branch points + a distinct HQ point. Accessors below read these fields. */
+  /* Branch points. HQ itself is drawn as the Sayvors logo sprite (below),
+   * not a coloured dot. Accessors below read these fields. */
   const globePoints = useMemo(
     () => [
-      { id: HQ_ID, name: hqLabel, lat: HQ.lat, lng: HQ.lng, color: HQ_COLOR, radius: 1.05, isHq: true },
       ...points.map((p) => ({
         id: p.id,
         name: p.name,
@@ -132,7 +132,7 @@ export default function LocationsGlobe({
         isHq: false,
       })),
     ],
-    [points, selectedId, hqLabel],
+    [points, selectedId],
   );
 
   const arcs = useMemo(
@@ -251,6 +251,9 @@ export default function LocationsGlobe({
     );
   }
 
+  /* Labels float above the surface or their lower half sinks into the
+   * globe mesh. HQ is the Sayvors logo badge at the hub every arc comes
+   * from; HTML elements are hidden by three-globe when behind the globe. */
   return (
     <div ref={wrapRef} className="relative w-full overflow-hidden bg-[#14101F]" style={{ height: HEIGHT }}>
       {width > 0 ? (
@@ -303,8 +306,6 @@ export default function LocationsGlobe({
           }}
           labelColor="#FFFFFF"
           labelSize={(d: object) => ((d as { isHq?: boolean }).isHq ? 1.6 : 1.15)}
-          /* Float above the surface or the sprite's lower half is sunk into
-           * the globe mesh and the text clips away. */
           labelAltitude={(d: object) => ((d as { isHq?: boolean }).isHq ? 0.09 : 0.06)}
           labelIncludeDot={false}
           onLabelClick={(d: object) => {
@@ -313,6 +314,22 @@ export default function LocationsGlobe({
               interactedRef.current = true;
               onSelect(p.id);
             }
+          }}
+          htmlElementsData={[{ id: HQ_ID, lat: HQ.lat, lng: HQ.lng }]}
+          htmlLat="lat"
+          htmlLng="lng"
+          htmlAltitude={0.04}
+          htmlElement={() => {
+            const el = document.createElement("div");
+            el.title = hqLabel;
+            el.style.cssText =
+              "width:36px;height:36px;border-radius:999px;background:#fff;padding:6px;box-sizing:border-box;box-shadow:0 4px 14px rgba(0,0,0,.45);border:2px solid #FF6E85;pointer-events:none";
+            el.innerHTML =
+              '<img src="/Sayvors_Icon.png" alt="" style="width:100%;height:100%;display:block" />';
+            return el;
+          }}
+          htmlElementVisibilityModifier={(el: HTMLElement, isVisible: boolean) => {
+            el.style.opacity = isVisible ? "1" : "0";
           }}
           ringsData={rings}
           ringColor={(d: object) => {

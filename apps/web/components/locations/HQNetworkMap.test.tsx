@@ -99,6 +99,7 @@ describe("HQNetworkMap", () => {
 
   it("opens an actionable detail panel when a branch marker is clicked", () => {
     render(<HQNetworkMap locations={locations} labels={labels} />);
+    fireEvent.click(screen.getByRole("button", { name: "Map" }));
     // Index 0 is HQ; branch markers follow.
     fireEvent.click(screen.getAllByTestId("marker")[1]);
 
@@ -113,25 +114,24 @@ describe("HQNetworkMap", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows the flat map by default and swaps to the globe on toggle", () => {
+  it("shows the globe by default and swaps to the flat map on toggle", () => {
     render(<HQNetworkMap locations={locations} labels={labels} />);
-    expect(screen.getByTestId("map")).toBeInTheDocument();
-    expect(screen.queryByTestId("globe")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Satellite" })).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Globe" }));
-
     expect(screen.getByTestId("globe")).toBeInTheDocument();
     expect(screen.getByTestId("globe")).toHaveTextContent("2");
     expect(screen.queryByTestId("map")).not.toBeInTheDocument();
     // Map-only chrome is hidden in globe view.
     expect(screen.queryByRole("button", { name: "Satellite" })).not.toBeInTheDocument();
     expect(screen.getByText("Drag to spin")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Map" }));
+
+    expect(screen.getByTestId("map")).toBeInTheDocument();
+    expect(screen.queryByTestId("globe")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Satellite" })).toBeInTheDocument();
   });
 
   it("opens the same detail panel from a globe point click", () => {
     render(<HQNetworkMap locations={locations} labels={labels} />);
-    fireEvent.click(screen.getByRole("button", { name: "Globe" }));
     fireEvent.click(screen.getByTestId("globe"));
 
     expect(screen.getByRole("region", { name: "Al Malqa" })).toBeInTheDocument();
