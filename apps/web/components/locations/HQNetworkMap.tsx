@@ -49,6 +49,7 @@ export interface NetworkLabels {
   mapView: string;
   globeHint: string;
   globeUnavailable: string;
+  globeReset: string;
   avgRating: string;
   totalReviews: string;
   reviewsWord: string;
@@ -369,8 +370,10 @@ export default function HQNetworkMap({
                 selectedId={selectedId}
                 focusRequest={globeFocus}
                 unavailableLabel={labels.globeUnavailable}
+                resetLabel={labels.globeReset}
                 hqLabel={labels.hq}
                 onSelect={setSelectedId}
+                onReset={closePanel}
               />
             ) : (
             <MapContainer

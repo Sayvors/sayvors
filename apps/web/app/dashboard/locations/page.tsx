@@ -2311,6 +2311,7 @@ const bulk: BulkScope | null = isBulk
                 mapView: copy.networkMapView,
                 globeHint: copy.networkGlobeHint,
                 globeUnavailable: copy.networkGlobeUnavailable,
+                globeReset: copy.networkGlobeReset,
                 avgRating: copy.networkAvgRating,
                 totalReviews: copy.networkTotalReviews,
                 reviewsWord: copy.networkReviewsWord,

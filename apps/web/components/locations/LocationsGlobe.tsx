@@ -73,15 +73,19 @@ export default function LocationsGlobe({
   selectedId,
   focusRequest,
   unavailableLabel,
+  resetLabel,
   hqLabel,
   onSelect,
+  onReset,
 }: {
   points: GlobePointInput[];
   selectedId: string | null;
   focusRequest: GlobeFocusRequest | null;
   unavailableLabel: string;
+  resetLabel: string;
   hqLabel: string;
   onSelect: (id: string) => void;
+  onReset?: () => void;
 }) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const globeRef = useRef<GlobeMethods | undefined>(undefined);
@@ -195,9 +199,17 @@ export default function LocationsGlobe({
     const controls = globe.controls();
     controls.autoRotate = !reducedMotion;
     controls.autoRotateSpeed = 0.55;
-    controls.enablePan = false;
+    /* Left-drag rotates, scroll zooms, right-drag / Ctrl+drag pans along
+     * the X/Y screen plane (two-finger on touch). Pan is clamped so the
+     * globe can be pushed off-centre but never lost off-screen. */
+    controls.enablePan = true;
+    controls.screenSpacePanning = true;
     controls.minDistance = 130;
     controls.maxDistance = 420;
+    controls.addEventListener("change", () => {
+      const len = controls.target.length();
+      if (len > 60) controls.target.multiplyScalar(60 / len);
+    });
     controls.addEventListener("start", () => {
       interactedRef.current = true;
       controls.autoRotate = false;
@@ -220,6 +232,16 @@ export default function LocationsGlobe({
     globe.controls().autoRotate = false;
     globe.pointOfView({ lat: focusRequest.lat, lng: focusRequest.lng, altitude: 1.35 }, 900);
   }, [focusRequest, ready]);
+
+  /* Recenter after pan/zoom/rotate: target back to the globe centre and
+   * camera back to the network framing; also clears the branch selection. */
+  const resetGlobe = () => {
+    const globe = globeRef.current;
+    if (!globe) return;
+    globe.controls().target.set(0, 0, 0);
+    globe.pointOfView(focus, 800);
+    onReset?.();
+  };
 
   if (supported === false) {
     return (
@@ -306,7 +328,15 @@ export default function LocationsGlobe({
       ) : null}
       {!ready ? (
         <div aria-hidden className="absolute inset-0 animate-pulse bg-[#14101F]" />
-      ) : null}
+      ) : (
+        <button
+          type="button"
+          onClick={resetGlobe}
+          className="absolute bottom-3 right-3 z-10 rounded-full bg-white px-3 py-1.5 text-[11px] font-bold text-ink shadow-[0_2px_8px_rgba(20,16,31,0.35)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet"
+        >
+          {resetLabel}
+        </button>
+      )}
     </div>
   );
 }

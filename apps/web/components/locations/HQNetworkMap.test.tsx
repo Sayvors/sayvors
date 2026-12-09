@@ -56,6 +56,7 @@ const labels: NetworkLabels = {
   mapView: "Map",
   globeHint: "Drag to spin",
   globeUnavailable: "Globe unavailable",
+  globeReset: "Reset globe",
   avgRating: "Avg {value}",
   totalReviews: "{count} reviews",
   reviewsWord: "reviews",
