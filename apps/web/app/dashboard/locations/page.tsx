@@ -712,52 +712,238 @@ function PendingDiff({
   );
 }
 
-function CompletenessCard({
-  profile,
-  fullProfile,
-  copy,
-}: {
-  profile: LocationSnapshot;
-  fullProfile?: FullProfile | null;
-  copy: LocationsCopy;
-}) {
-  const displayName = fullProfile?.name ?? profile.name;
-  const essentials: { label: string; done: boolean; hint?: string }[] = [
-    { label: copy.essentialName, done: !!displayName },
-    { label: copy.essentialAddress, done: !!profile.address },
-    { label: copy.essentialWebsite, done: !!profile.website },
-    { label: copy.essentialPhone, done: !!profile.phone, hint: !profile.phone ? copy.addPhone : undefined },
-  ];
-  const done = essentials.filter((e) => e.done).length;
-  if (done >= essentials.length) return null;
+interface HealthCheck {
+  key: string;
+  label: string;
+  status: "ok" | "warn" | "missing";
+  points: number;
+  max_points: number;
+  fix: string;
+  detail: string;
+}
+
+interface LocationHealth {
+  listing_id: string;
+  score: number;
+  grade: "excellent" | "good" | "fair" | "poor";
+  checks: HealthCheck[];
+  counts: { ok: number; warn: number; missing: number };
+}
+
+type HealthCopy = {
+  title: string;
+  sub: string;
+  grades: Record<LocationHealth["grade"], string>;
+  fixNext: string;
+  passing: string;
+  allDone: string;
+  loading: string;
+  loadFail: string;
+  points: (points: number, max: number) => string;
+  aria: (score: number) => string;
+  labels: Record<string, string>;
+  fixes: Record<string, string>;
+};
+
+/**
+ * English reads the API's own label/fix text (one source of truth with the
+ * backend checks); Arabic overrides by check key and falls back to English
+ * for anything not translated yet.
+ */
+const HEALTH_COPY: Record<"en" | "ar", HealthCopy> = {
+  en: {
+    title: "Profile health",
+    sub: "What Google sees of this location, scored from the data Sayvors already has. Fix the top items to win more searches.",
+    grades: { excellent: "Excellent", good: "Good", fair: "Needs work", poor: "Poor" },
+    fixNext: "Fix next",
+    passing: "Passing",
+    allDone: "Everything checks out - this profile is complete.",
+    loading: "Scoring this profile…",
+    loadFail: "Could not score this profile.",
+    points: (points, max) => `${points}/${max} pts`,
+    aria: (score) => `Profile health score ${score} out of 100`,
+    labels: {},
+    fixes: {},
+  },
+  ar: {
+    title: "صحة الملف",
+    sub: "ما يراه Google لهذا الموقع، مُقيَّماً من البيانات الموجودة في Sayvors. أصلح الأعلى أولاً لتظهر في بحث أكثر.",
+    grades: { excellent: "ممتاز", good: "جيد", fair: "يحتاج عملاً", poor: "ضعيف" },
+    fixNext: "أصلح التالي",
+    passing: "متوافق",
+    allDone: "كل شيء سليم — هذا الملف مكتمل.",
+    loading: "جارٍ تقييم الملف…",
+    loadFail: "تعذّر تقييم الملف.",
+    points: (points, max) => `${points}/${max} نقطة`,
+    aria: (score) => `درجة صحة الملف ${score} من 100`,
+    labels: {
+      name: "اسم النشاط",
+      address: "العنوان",
+      phone: "رقم الهاتف",
+      website: "الموقع الإلكتروني",
+      description: "الوصف",
+      categories: "التصنيفات",
+      hours: "ساعات العمل",
+      services: "الخدمات",
+      attributes: "الخصائص",
+      media: "الصور",
+      recent_post: "منشور حديث",
+    },
+    fixes: {
+      name: "حدّد اسم الموقع.",
+      address: "أضف العنوان الكامل ليتمكن العملاء وMaps من إيجادك.",
+      phone: "أضف رقم هاتف يمكن للعملاء الاتصال به.",
+      website: "أضف موقعك الإلكتروني.",
+      description: "اكتب 100 حرف على الأقل عما تقدمه.",
+      categories: "اختر تصنيفاً رئيسياً وأضف تصنيفاً آخر مناسباً.",
+      hours: "حدّد ساعات العمل لكل أيام الأسبوع.",
+      services: "أعلن عن ثلاث خدمات على الأقل.",
+      attributes: "حدّد ثلاث خصائص على الأقل (الدفع، الوصول، …).",
+      media: "انشر خمس صور على الأقل — العملاء يثقون بالمكان الحقيقي.",
+      recent_post: "انشر منشوراً على Google خلال آخر 30 يوماً.",
+    },
+  },
+};
+
+function CompletenessCard({ profile }: { profile: LocationSnapshot }) {
+  const { locale } = useI18n();
+  const hc = HEALTH_COPY[locale === "ar" ? "ar" : "en"];
+  const [showPassing, setShowPassing] = useState(false);
+  const query = useQuery({
+    queryKey: ["location-health", profile.listing_id],
+    queryFn: () =>
+      apiFetch(`/api/v1/locations/${profile.listing_id}/health`) as Promise<LocationHealth>,
+    staleTime: 60_000,
+  });
+
+  const card =
+    "rounded-[8px] border border-ink/[0.06] bg-white p-4 dark:border-fog/[0.06] dark:bg-ink";
+  if (query.isPending) {
+    return (
+      <div className={card} aria-busy="true">
+        <p className="text-[12px] text-ink/40 dark:text-fog/40">{hc.loading}</p>
+      </div>
+    );
+  }
+  if (query.isError || !query.data) {
+    return (
+      <div className={card}>
+        <p className="text-[12px] font-semibold text-coral">{hc.loadFail}</p>
+      </div>
+    );
+  }
+
+  const data = query.data;
+  const notOk = data.checks.filter((c) => c.status !== "ok");
+  const ok = data.checks.filter((c) => c.status === "ok");
+  const tone =
+    data.score >= 85 ? "text-emerald-600" : data.score >= 70 ? "text-amber-600" : "text-coral";
+  const bar =
+    data.score >= 85 ? "bg-emerald-500" : data.score >= 70 ? "bg-amber-500" : "bg-coral";
+  const label = (c: HealthCheck) => hc.labels[c.key] ?? c.label;
+  const fix = (c: HealthCheck) => hc.fixes[c.key] ?? c.fix;
+
   return (
-    <div className="rounded-[8px] border border-ink/[0.06] bg-white p-4 dark:border-fog/[0.06] dark:bg-ink">
+    <div className={card}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-[14px] font-bold text-ink dark:text-fog">{copy.completeness}</h2>
-        <p className="text-[11px] font-semibold text-ink/45 dark:text-fog/45">
-          {copy.essentialsDone
-            .replace("{done}", String(done))
-            .replace("{total}", String(essentials.length))}
+        <h2 className="text-[14px] font-bold text-ink dark:text-fog">{hc.title}</h2>
+        <span
+          className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+            data.score >= 85
+              ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+              : data.score >= 70
+                ? "bg-amber-50 text-amber-700 ring-1 ring-amber-200"
+                : "bg-coral/10 text-coral ring-1 ring-coral/25"
+          }`}
+        >
+          {hc.grades[data.grade]}
+        </span>
+      </div>
+      <p className="mt-0.5 text-[11px] leading-relaxed text-ink/45 dark:text-fog/45">{hc.sub}</p>
+
+      <div className="mt-3 flex items-center gap-3">
+        <p className={`text-[30px] font-bold leading-none tabular-nums ${tone}`}>
+          {data.score}
+          <span className="text-[13px] font-semibold text-ink/35 dark:text-fog/35">/100</span>
         </p>
+        <div
+          className="h-2 flex-1 overflow-hidden rounded-full bg-ink/[0.06] dark:bg-fog/[0.08]"
+          role="progressbar"
+          aria-valuenow={data.score}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label={hc.aria(data.score)}
+        >
+          <div className={`h-full rounded-full ${bar} transition-all`} style={{ width: `${data.score}%` }} />
+        </div>
       </div>
-      <div className="mt-2 h-2 overflow-hidden rounded-full bg-ink/[0.06] dark:bg-fog/[0.06]">
-        <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${(done / essentials.length) * 100}%` }} />
-      </div>
-      <ul className="mt-3 grid gap-1.5 sm:grid-cols-2">
-        {essentials.map((e) => (
-          <li key={e.label} className="flex items-center gap-2 text-[12px]">
-            <span className={`flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold ${e.done ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>
-              {e.done ? "?" : "�"}
-            </span>
-            <span className="font-medium text-ink/70 dark:text-fog/70">{e.label}</span>
-            {e.hint && <span className="text-[11px] font-semibold text-amber-600">� {e.hint}</span>}
-          </li>
-        ))}
-      </ul>
-      <p className="mt-3 border-t border-ink/[0.05] pt-2 text-[11px] text-ink/40 dark:text-fog/40">
-        ? {(profile.rating ?? 0).toFixed(1)} � {profile.reviews ?? 0}{" "}
-        {copy.reviewsLabel} � {copy.completenessFootnote}
-      </p>
+
+      {notOk.length > 0 ? (
+        <section className="mt-3">
+          <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/40 dark:text-fog/40">
+            {hc.fixNext}
+          </p>
+          <ul className="mt-1.5 space-y-1.5">
+            {notOk.map((c) => (
+              <li key={c.key} className="flex items-start gap-2 text-[12px]">
+                <span
+                  aria-hidden
+                  className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
+                    c.status === "missing"
+                      ? "bg-coral/15 text-coral"
+                      : "bg-amber-100 text-amber-700"
+                  }`}
+                >
+                  {c.status === "missing" ? "✕" : "!"}
+                </span>
+                <span className="min-w-0">
+                  <span className="font-semibold text-ink/80 dark:text-fog/80">{label(c)}</span>
+                  <span className="text-ink/45 dark:text-fog/45"> · {fix(c)}</span>
+                  {c.detail && (
+                    <span className="block text-[10.5px] text-ink/35 dark:text-fog/35">{c.detail}</span>
+                  )}
+                </span>
+                <span className="ml-auto shrink-0 text-[10px] tabular-nums text-ink/35 dark:text-fog/35">
+                  {hc.points(c.points, c.max_points)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : (
+        <p className="mt-3 text-[12px] font-semibold text-emerald-600">{hc.allDone}</p>
+      )}
+
+      {ok.length > 0 && (
+        <div className="mt-3 border-t border-ink/[0.05] pt-2 dark:border-fog/[0.06]">
+          <button
+            type="button"
+            onClick={() => setShowPassing((v) => !v)}
+            aria-expanded={showPassing}
+            className="text-[11px] font-semibold text-ink/45 transition hover:text-ink/70 dark:text-fog/45 dark:hover:text-fog/70"
+          >
+            {hc.passing} ({ok.length}) {showPassing ? "▾" : "▸"}
+          </button>
+          {showPassing && (
+            <ul className="mt-1.5 grid gap-1 sm:grid-cols-2">
+              {ok.map((c) => (
+                <li
+                  key={c.key}
+                  className="flex items-center gap-2 text-[11.5px] text-ink/55 dark:text-fog/55"
+                >
+                  <span
+                    aria-hidden
+                    className="flex h-4 w-4 items-center justify-center rounded-full bg-emerald-100 text-[9px] font-bold text-emerald-700"
+                  >
+                    ✓
+                  </span>
+                  {label(c)}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -1797,7 +1983,7 @@ const bulk: BulkScope | null = isBulk
   )}
 
       {/* Profile completeness (native Google listing) � per-branch only */}
-      {!isBulk && snapshot && <CompletenessCard profile={snapshot} fullProfile={fullProfile} copy={copy} />}
+      {!isBulk && snapshot && <CompletenessCard profile={snapshot} />}
 
       {loading ? (
         <div className="flex items-center justify-center py-20">

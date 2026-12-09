@@ -379,6 +379,22 @@ async def get_location(
     return await service.get_profile(db, tenant_id_of(user), listing_id)
 
 
+@router.get("/{listing_id}/health")
+async def get_location_health(
+    listing_id: str,
+    ctx: TenantContext = Depends(require_perm("locations.view")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """0-100 profile health with fix-next findings (stored data only)."""
+    from . import health
+
+    try:
+        return await health.location_health(db, tenant_id_of(user), listing_id)
+    except health.LocationNotFound as e:
+        raise HTTPException(status_code=404, detail=str(e)) from None
+
+
 @router.get("/{listing_id}/google-status", response_model=LocationGoogleStatusOut)
 async def get_location_google_status(
     listing_id: str,
