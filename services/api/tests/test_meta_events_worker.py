@@ -341,3 +341,46 @@ async def test_process_event_carries_the_webhook_link(db, monkeypatch):
 
     assert await worker._process_event(db, row) is True
     assert (await _stored(db, MetaWebhookEvent, hook.id)).status == "processed"
+
+
+def test_messenger_messages_are_in_the_workers_allowlist():
+    """Regression: facebook message.received was marked sent (ignored).
+
+    The worker keeps its own HANDLED_EVENT_TYPES and dispatch next to
+    consumer._process_message; adding Messenger to one and not the other
+    made the webhook and the outbox look healthy while nothing ran.
+    """
+    assert worker._event_type_handled("facebook", "message.received") is True
+    assert worker._event_type_handled("facebook", "comment.received") is True
+    assert worker._event_type_handled("instagram", "message.received") is True
+    assert worker._event_type_handled("whatsapp", "message.received") is True
+
+
+@pytest.mark.asyncio
+async def test_a_facebook_dm_reaches_the_messenger_handler(db, monkeypatch):
+    outbox = _event_row("evt-messenger")
+    db.add(outbox)
+    await db.commit()
+
+    seen: list = []
+
+    async def _handled(event, data):
+        seen.append((event, data))
+
+    monkeypatch.setattr(worker, "_handle_facebook_message", _handled)
+    row = {
+        "id": outbox.id,
+        "event_type": "meta.message.received",
+        "topic": "meta-events",
+        "attempts": 0,
+        "next_retry_at": None,
+        "payload": {
+            "provider": "facebook",
+            "event_type": "message.received",
+            "payload": {"raw": {"message": {"mid": "m1", "text": "Hi"}}},
+        },
+    }
+
+    assert await worker._process_event(db, row) is True
+    assert len(seen) == 1
+    assert seen[0][1]["raw"]["message"]["text"] == "Hi"

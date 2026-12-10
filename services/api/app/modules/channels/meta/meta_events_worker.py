@@ -51,6 +51,7 @@ from .consumer import (
     _handle_instagram_message,
     _handle_instagram_comment,
     _handle_facebook_comment,
+    _handle_facebook_message,
 )
 from .webhooks.parser import is_message_status_event
 
@@ -80,9 +81,15 @@ HANDLED_EVENT_TYPES = {
         "comment.received",
     },
     "facebook": {
+        "message.received",
         "comment.received",
     },
 }
+
+
+# NOTE: this dispatch must stay in sync with consumer._process_message.
+# Two dispatchers exist because this worker owns retry/error classification;
+# a new provider event added to one and not the other is silently "handled".
 
 
 # _PermanentError / _AmbiguousError used to be defined here. They now live in
@@ -153,7 +160,9 @@ async def _process_event(db, event_data: Dict[str, Any]) -> bool:
             elif event_type == "comment.received":
                 await _handle_instagram_comment(payload, data)
         elif provider == "facebook":
-            if event_type == "comment.received":
+            if event_type == "message.received":
+                await _handle_facebook_message(payload, data)
+            elif event_type == "comment.received":
                 await _handle_facebook_comment(payload, data)
 
         # Mark as sent
