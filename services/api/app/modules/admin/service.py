@@ -175,16 +175,29 @@ async def get_overview(db: AsyncSession) -> dict:
 async def list_tenants(
     db: AsyncSession, search: str | None = None, limit: int = 50, offset: int = 0
 ) -> tuple[list[dict], int]:
-    filters = []
+    # One row per WORKSPACE. Team members (users.tenant_id -> owner) are
+    # members, not tenants: the console used to list every user row, so an
+    # owner and their whole team appeared as separate "tenants", each with
+    # its own email and no shared connection.
+    filters = [or_(User.tenant_id.is_(None), User.tenant_id == User.id)]
     if search:
         like = f"%{search.lower()}%"
-        filters.append(
-            or_(
-                func.lower(User.email).like(like),
-                func.lower(func.coalesce(User.first_name, "")).like(like),
-                func.lower(func.coalesce(User.last_name, "")).like(like),
-            )
+        matching_user = or_(
+            func.lower(User.email).like(like),
+            func.lower(func.coalesce(User.first_name, "")).like(like),
+            func.lower(func.coalesce(User.last_name, "")).like(like),
         )
+        # A search for a team member's email still finds their workspace.
+        member_workspaces = (
+            select(User.tenant_id)
+            .where(
+                User.tenant_id.isnot(None),
+                User.tenant_id != User.id,
+                matching_user,
+            )
+            .scalar_subquery()
+        )
+        filters.append(or_(matching_user, User.id.in_(member_workspaces)))
     total = (
         await db.execute(select(func.count()).select_from(User).where(*filters))
     ).scalar() or 0
@@ -197,6 +210,15 @@ async def list_tenants(
         return [], total
 
     ids = [u.id for u in users]
+    team_counts = dict(
+        (
+            await db.execute(
+                select(User.tenant_id, func.count())
+                .where(User.tenant_id.in_(ids), User.tenant_id != User.id)
+                .group_by(User.tenant_id)
+            )
+        ).all()
+    )
     conns = (
         await db.execute(
             select(Channel).where(
@@ -234,6 +256,7 @@ async def list_tenants(
             "databanks": bank_counts.get(u.id, 0),
             "plan": u.plan or "free",
             "ai_credit_cents": u.ai_credit_cents or 0,
+            "team_members": int(team_counts.get(u.id, 0)),
             "suspended_at": u.suspended_at.isoformat() if u.suspended_at else None,
             "suspension_reason": u.suspension_reason,
         })
@@ -244,6 +267,14 @@ async def get_tenant(db: AsyncSession, user_id: str) -> dict | None:
     user = await db.get(User, user_id)
     if user is None:
         return None
+    # A team member id opens their WORKSPACE: wallet, channels, reviews and
+    # settings belong to the owner, and the console lists workspaces only.
+    root_id = user.tenant_id or user.id
+    if root_id != user.id:
+        user = await db.get(User, root_id)
+        if user is None:
+            return None
+    user_id = user.id
     conns = (
         await db.execute(
             select(Channel)

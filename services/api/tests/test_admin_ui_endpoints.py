@@ -85,6 +85,36 @@ async def test_tenants_search(client, db, admin_headers):
 
 
 @pytest.mark.asyncio
+async def test_team_members_are_not_listed_as_separate_tenants(client, db, admin_headers):
+    from app.modules.users.models import User
+
+    owner_id = await _tenant(db, uid="ws-owner", email="owner@example.com")
+    db.add(User(
+        id="ws-member", tenant_id=owner_id, email="member@example.com",
+        first_name="Mem", last_name="Ber", password_hash="x", email_verified=True,
+    ))
+    await db.commit()
+
+    body = client.get("/api/v1/admin/tenants?limit=100", headers=admin_headers).json()
+    emails = [i["email"] for i in body["items"]]
+    assert "owner@example.com" in emails
+    assert "member@example.com" not in emails
+    owner = next(i for i in body["items"] if i["email"] == "owner@example.com")
+    assert owner["team_members"] == 1
+
+    # Searching by the member's email still finds the workspace.
+    searched = client.get(
+        "/api/v1/admin/tenants?search=member", headers=admin_headers
+    ).json()
+    assert [i["email"] for i in searched["items"]] == ["owner@example.com"]
+
+    # Opening a member's id shows the workspace, not a phantom tenant.
+    detail = client.get("/api/v1/admin/tenants/ws-member", headers=admin_headers)
+    assert detail.status_code == 200
+    assert detail.json()["id"] == owner_id
+
+
+@pytest.mark.asyncio
 async def test_tenant_detail_shape_and_404(client, db, admin_headers):
     uid = await _tenant(db)
     r = client.get(f"/api/v1/admin/tenants/{uid}", headers=admin_headers)
