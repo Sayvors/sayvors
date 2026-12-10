@@ -40,6 +40,7 @@ const en = {
     posts: "Posts",
     reviews: "Reviews",
     tickets: "Tickets",
+    localRank: "Rank grid",
     qa: "Q&A",
     menu: "Menu",
     attributes: "Attributes",

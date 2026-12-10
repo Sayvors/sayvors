@@ -41,6 +41,7 @@ const ar: Dict = {
     posts: "المنشورات",
     reviews: "التقييمات",
     tickets: "التذاكر",
+    localRank: "شبكة الترتيب",
     qa: "الأسئلة والأجوبة",
     menu: "القائمة",
     attributes: "الخصائص",

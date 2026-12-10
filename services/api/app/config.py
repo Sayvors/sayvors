@@ -347,6 +347,11 @@ class Settings(BaseSettings):
     # degrade honestly (local save / "not connected") rather than inventing
     # place IDs or peers. Never log or return this value.
     GOOGLE_PLACES_API_KEY: str = ""
+    # Rank-grid requests per tenant per month. Each grid point is one billed
+    # Places search (no dedup), so this is the cost cap: 500 requests ≈ $16/mo
+    # at Text Search Pro pricing after the project's free tier. 0 = unlimited
+    # (development only).
+    LOCAL_RANK_MONTHLY_REQUESTS: int = 500
     # Radius for the nearby search and how long a snapshot stays fresh.
     BENCHMARK_PEER_RADIUS_METERS: int = 5000
     BENCHMARK_PEER_MAX_RESULTS: int = 20

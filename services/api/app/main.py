@@ -21,6 +21,7 @@ from .modules.llm.router import router as llm_router
 from .modules.channels.leads import router as leads_router
 from .modules.channels.review_issues import router as review_issues_router
 from .modules.tickets.router import router as tickets_router
+from .modules.local_rank.router import router as local_rank_router
 from .modules.channels.customers_router import router as customers_router
 from .modules.channels.router import _inbox_router as inbox_router
 from .modules.channels.router import router as channels_router
@@ -757,6 +758,7 @@ app.include_router(channels_router)
 app.include_router(leads_router)
 app.include_router(review_issues_router)
 app.include_router(tickets_router)
+app.include_router(local_rank_router)
 app.include_router(customers_router)
 app.include_router(inbox_router)
 app.include_router(meta_router)
