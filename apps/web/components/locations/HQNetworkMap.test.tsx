@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
+import L from "leaflet";
 import HQNetworkMap, { type NetworkLabels, type NetworkLocation } from "./HQNetworkMap";
 
 const fakeMap = {
@@ -35,7 +36,11 @@ vi.mock("leaflet/dist/leaflet.css", () => ({}));
 // never pulls WebGL. Clicking the stub selects the first branch, like a pin.
 vi.mock("next/dynamic", () => ({
   default: () => (props: any) => (
-    <div data-testid="globe" onClick={() => props.onSelect?.(props.points?.[0]?.id)}>
+    <div
+      data-testid="globe"
+      data-logos={props.points?.filter((p: any) => p.logoUrl).length ?? 0}
+      onClick={() => props.onSelect?.(props.points?.[0]?.id)}
+    >
       {props.points?.length ?? 0}
     </div>
   ),
@@ -78,6 +83,7 @@ const locations: NetworkLocation[] = [
     rating: 4.5,
     reviews: 100,
     is_verified: true,
+    logoUrl: "https://cdn.sayvors.test/malqa-profile.jpg",
   },
   {
     id: "l2",
@@ -118,6 +124,8 @@ describe("HQNetworkMap", () => {
     render(<HQNetworkMap locations={locations} labels={labels} />);
     expect(screen.getByTestId("globe")).toBeInTheDocument();
     expect(screen.getByTestId("globe")).toHaveTextContent("2");
+    // Only Al Malqa carries a profile photo; Malaz falls back to initials.
+    expect(screen.getByTestId("globe")).toHaveAttribute("data-logos", "1");
     expect(screen.queryByTestId("map")).not.toBeInTheDocument();
     // Map-only chrome is hidden in globe view.
     expect(screen.queryByRole("button", { name: "Satellite" })).not.toBeInTheDocument();
@@ -139,6 +147,28 @@ describe("HQNetworkMap", () => {
       "href",
       "/dashboard/locations?channel=l1",
     );
+  });
+
+  it("puts the branch profile photo on its map pin and detail panel", () => {
+    vi.mocked(L.divIcon).mockClear();
+    render(<HQNetworkMap locations={locations} labels={labels} />);
+
+    const iconHtmls = vi
+      .mocked(L.divIcon)
+      .mock.calls.map((call) => String((call[0] as { html?: unknown }).html ?? ""));
+    const photoPins = iconHtmls.filter((html) =>
+      html.includes("https://cdn.sayvors.test/malqa-profile.jpg"),
+    );
+    expect(photoPins).toHaveLength(1);
+    expect(photoPins[0]).toContain("https://cdn.sayvors.test/malqa-profile.jpg");
+    // The other branch keeps the initials pin.
+    expect(iconHtmls.some((html) => html.includes(">M<") && !html.includes("<img"))).toBe(true);
+
+    fireEvent.click(screen.getByTestId("globe"));
+    const panel = screen.getByRole("region", { name: "Al Malqa" });
+    expect(
+      panel.querySelector('img[src="https://cdn.sayvors.test/malqa-profile.jpg"]'),
+    ).not.toBeNull();
   });
 
   it("shows a connect action when there are no locations", () => {

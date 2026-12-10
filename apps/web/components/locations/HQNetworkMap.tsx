@@ -10,7 +10,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import { MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from "react-leaflet";
-import { HQ, arcPath, initials, positionFor, ratingRim, type Point } from "@/lib/location-network";
+import { HQ, arcPath, initials, isHttpImageUrl, positionFor, ratingRim, type Point } from "@/lib/location-network";
 import "leaflet/dist/leaflet.css";
 
 /* Globe (three.js) is the default view but loads as its own chunk via
@@ -32,6 +32,8 @@ export interface NetworkLocation {
   rating?: number | null;
   reviews?: number | null;
   is_verified?: boolean | null;
+  /** Published profile photo (backend `logo_url`); null -> initials pin. */
+  logoUrl?: string | null;
   mapsUrl?: string | null;
 }
 
@@ -85,15 +87,20 @@ function hqIcon(label: string) {
   });
 }
 
-function branchIcon(name: string, rating: number | null | undefined, verified: boolean) {
+function branchIcon(name: string, rating: number | null | undefined, verified: boolean, logoUrl?: string | null) {
   const rim = ratingRim(rating);
   const badge = verified
     ? '<span style="position:absolute;right:-3px;bottom:-3px;width:13px;height:13px;border-radius:999px;background:#2E9E5B;border:2px solid #fff"></span>'
     : "";
+  /* With a profile photo the pin is a round photo disc; initials sit behind
+   * the image so a failed load still shows the branch lettering. */
+  const face = isHttpImageUrl(logoUrl)
+    ? `<div title="${escapeHtml(name)}" style="position:relative;display:flex;align-items:center;justify-content:center;width:38px;height:38px;background:#fff;color:#14101F;border:3px solid ${rim};border-radius:999px;font:800 11px/1 system-ui;box-shadow:0 5px 14px rgba(20,16,31,.22);overflow:hidden">${escapeHtml(initials(name))}<img src="${escapeHtml(logoUrl)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block" /></div>`
+    : `<div title="${escapeHtml(name)}" style="display:flex;align-items:center;justify-content:center;width:38px;height:38px;background:#fff;color:#14101F;border:3px solid ${rim};border-radius:11px;font:800 11px/1 system-ui;box-shadow:0 5px 14px rgba(20,16,31,.22)">${escapeHtml(initials(name))}</div>`;
   return L.divIcon({
     className: "sayvors-branch-pin",
     html: `<div style="position:relative;width:38px;height:38px">
-      <div title="${escapeHtml(name)}" style="display:flex;align-items:center;justify-content:center;width:38px;height:38px;background:#fff;color:#14101F;border:3px solid ${rim};border-radius:11px;font:800 11px/1 system-ui;box-shadow:0 5px 14px rgba(20,16,31,.22)">${escapeHtml(initials(name))}</div>
+      ${face}
       ${badge}
     </div>`,
     iconSize: [38, 38],
@@ -143,7 +150,7 @@ export default function HQNetworkMap({
       locations.map((loc, index) => ({
         loc,
         ...positionFor(loc, index),
-        icon: branchIcon(loc.name, loc.rating, Boolean(loc.is_verified)),
+        icon: branchIcon(loc.name, loc.rating, Boolean(loc.is_verified), loc.logoUrl),
       })),
     [locations]
   );
@@ -199,6 +206,7 @@ export default function HQNetworkMap({
         lng: node.point.lng,
         rating: node.loc.rating ?? null,
         verified: Boolean(node.loc.is_verified),
+        logoUrl: isHttpImageUrl(node.loc.logoUrl) ? node.loc.logoUrl : null,
       })),
     [nodes],
   );
@@ -431,7 +439,16 @@ export default function HQNetworkMap({
                 className="absolute bottom-3 left-3 z-[500] w-[min(300px,calc(100%-24px))] rounded-[12px] border border-ink/[0.08] bg-white p-3 shadow-[0_8px_24px_rgba(20,16,31,0.18)] dark:border-fog/[0.1] dark:bg-[#241b42]"
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
+                  <div className="flex min-w-0 items-center gap-2">
+                    {isHttpImageUrl(selected.loc.logoUrl) ? (
+                      <img
+                        src={selected.loc.logoUrl}
+                        alt=""
+                        className="h-10 w-10 shrink-0 rounded-full border-2 object-cover"
+                        style={{ borderColor: ratingRim(selected.loc.rating) }}
+                      />
+                    ) : null}
+                    <div className="min-w-0">
                     <h3
                       dir="auto"
                       className="truncate text-[12px] font-bold text-ink dark:text-fog"
@@ -444,6 +461,7 @@ export default function HQNetworkMap({
                     >
                       {selected.loc.address}
                     </p>
+                    </div>
                   </div>
                   <button
                     type="button"
@@ -505,7 +523,16 @@ export default function HQNetworkMap({
             <ul className="space-y-1.5 px-4 pb-4">
               {nodes.map((node) => (
                 <li key={node.loc.id} className="flex flex-wrap items-center gap-2 text-[12px]">
-                  <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-deep-violet" />
+                  {isHttpImageUrl(node.loc.logoUrl) ? (
+                    <img
+                      src={node.loc.logoUrl}
+                      alt=""
+                      className="h-5 w-5 shrink-0 rounded-full border object-cover"
+                      style={{ borderColor: ratingRim(node.loc.rating) }}
+                    />
+                  ) : (
+                    <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-deep-violet" />
+                  )}
                   <button
                     type="button"
                     onClick={() => {

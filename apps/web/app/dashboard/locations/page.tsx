@@ -68,6 +68,7 @@ interface LocationSnapshot {
   is_verified?: boolean | null;
   rating?: number | null;
   reviews?: number | null;
+  logo_url?: string | null;
 }
 
 /* -- Bulk edit: "All branches" scope. Tabs stay untouched in shape �
@@ -1733,6 +1734,7 @@ const bulk: BulkScope | null = isBulk
           rating: snap?.rating ?? null,
           reviews: snap?.reviews ?? null,
           is_verified: snap?.is_verified ?? false,
+          logoUrl: snap?.logo_url ?? null,
           mapsUrl: snap?.maps_url ?? null,
           status: l.status,
         };

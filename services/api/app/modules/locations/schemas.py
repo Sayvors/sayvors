@@ -16,6 +16,10 @@ class LocationSummary(BaseModel):
     is_verified: bool = False
     rating: float | None = None
     reviews: int = 0
+    # Pin image for map/globe branch markers: the published profile photo
+    # when one exists, else the first published photo. None -> the UI falls
+    # back to name initials, so older listings without media still render.
+    logo_url: str | None = None
     source: str  # "google"
 
 

@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Globe from "react-globe.gl";
 import type { GlobeMethods } from "react-globe.gl";
 
-import { HQ, globeArcAltitude, globeFocus, initials, ratingRim, type Point } from "@/lib/location-network";
+import { HQ, globeArcAltitude, globeFocus, initials, isHttpImageUrl, ratingRim, type Point } from "@/lib/location-network";
 
 export interface GlobePointInput {
   id: string;
@@ -20,6 +20,8 @@ export interface GlobePointInput {
   lng: number;
   rating?: number | null;
   verified: boolean;
+  /** Published profile photo; when present the pin shows it instead of initials. */
+  logoUrl?: string | null;
 }
 
 export interface GlobeFocusRequest extends Point {
@@ -129,6 +131,7 @@ export default function LocationsGlobe({
         lng: p.lng,
         color: ratingRim(p.rating),
         radius: p.id === selectedId ? 0.85 : 0.6,
+        logoUrl: p.logoUrl ?? null,
         isHq: false,
       })),
     ],
@@ -157,11 +160,33 @@ export default function LocationsGlobe({
     () =>
       globePoints.filter(
         (p) =>
-          p.isHq ||
-          p.id === selectedId ||
-          Math.hypot(p.lat - HQ.lat, p.lng - HQ.lng) > 2,
+          !p.logoUrl &&
+          (p.isHq ||
+            p.id === selectedId ||
+            Math.hypot(p.lat - HQ.lat, p.lng - HQ.lng) > 2),
       ),
     [globePoints, selectedId],
+  );
+
+  /* Circular photo badges: HQ logo plus one per branch that has a profile
+   * photo. HTML elements hide correctly behind the globe (three-globe
+   * visibility check), unlike 3D sprites which stick out at the limb. */
+  const htmlBadges = useMemo(
+    () => [
+      { id: HQ_ID, lat: HQ.lat, lng: HQ.lng, kind: "hq" as const, logoUrl: null as string | null, color: HQ_COLOR, name: hqLabel },
+      ...points
+        .filter((p) => isHttpImageUrl(p.logoUrl))
+        .map((p) => ({
+          id: p.id,
+          lat: p.lat,
+          lng: p.lng,
+          kind: "branch" as const,
+          logoUrl: p.logoUrl as string,
+          color: ratingRim(p.rating),
+          name: p.name,
+        })),
+    ],
+    [points, hqLabel],
   );
 
   /* HQ gets two layered pulse rings (it is where the network is managed
@@ -315,13 +340,19 @@ export default function LocationsGlobe({
               onSelect(p.id);
             }
           }}
-          htmlElementsData={[{ id: HQ_ID, lat: HQ.lat, lng: HQ.lng }]}
+          htmlElementsData={htmlBadges}
           htmlLat="lat"
           htmlLng="lng"
-          htmlAltitude={0.04}
-          htmlElement={() => {
+          htmlAltitude={(d: object) => ((d as { kind?: string }).kind === "hq" ? 0.04 : 0.03)}
+          htmlElement={(d: object) => {
+            const badge = d as { kind?: string; logoUrl?: string | null; color?: string; name?: string };
             const el = document.createElement("div");
-            el.title = hqLabel;
+            el.title = badge.name ?? "";
+            if (badge.kind === "branch" && badge.logoUrl) {
+              el.style.cssText = `width:32px;height:32px;border-radius:999px;background:#fff;box-sizing:border-box;box-shadow:0 4px 14px rgba(0,0,0,.45);border:2px solid ${badge.color ?? "#fff"};overflow:hidden;pointer-events:none`;
+              el.innerHTML = `<img src="${escapeHtml(badge.logoUrl)}" alt="" style="width:100%;height:100%;object-fit:cover;display:block" />`;
+              return el;
+            }
             el.style.cssText =
               "width:36px;height:36px;border-radius:999px;background:#fff;padding:6px;box-sizing:border-box;box-shadow:0 4px 14px rgba(0,0,0,.45);border:2px solid #FF6E85;pointer-events:none";
             el.innerHTML =

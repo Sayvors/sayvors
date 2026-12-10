@@ -87,6 +87,22 @@ export function ratingRim(rating: number | null | undefined): string {
   return "#C0392B";
 }
 
+/**
+ * Pin images come from tenant media storage. Only absolute http(s) URLs are
+ * ever used as pin images — anything else (empty, relative, javascript:,
+ * data:) falls back to initials, so a hostile or broken media row can never
+ * put an arbitrary URL scheme into an <img>.
+ */
+export function isHttpImageUrl(url: string | null | undefined): url is string {
+  if (!url) return false;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
 const MAX_ARC_ALTITUDE = 0.32;
 
 /** Great-circle angle between two points, in radians. */

@@ -83,6 +83,41 @@ async def test_locations_endpoint_lists_google_channels(client, db, user_id):
     assert body["phone"] == "+966 55 000 0000"
     assert body["website"] == "http://x.test"
     assert body["is_verified"] is True
+    assert rows[0]["logo_url"] is None  # no media yet -> initials pin
+
+
+@pytest.mark.asyncio
+async def test_locations_list_exposes_profile_photo_as_pin_logo(client, db, user_id):
+    """logo_url prefers the published profile photo over gallery photos;
+    drafts never surface, and listings without media get None."""
+    from app.modules.media.models import LocationMedia
+
+    await _connection(db, user_id, listing_id="loc-1")
+    await _connection(db, user_id, listing_id="loc-2", name="Second Place")
+    db.add_all([
+        LocationMedia(
+            user_id=user_id, listing_id="loc-1",
+            image_url="https://cdn.test/gallery.jpg",
+            status="published", is_profile=False,
+        ),
+        LocationMedia(
+            user_id=user_id, listing_id="loc-1",
+            image_url="https://cdn.test/profile.jpg",
+            status="published", is_profile=True,
+        ),
+        LocationMedia(
+            user_id=user_id, listing_id="loc-2",
+            image_url="https://cdn.test/draft.jpg",
+            status="draft", is_profile=True,
+        ),
+    ])
+    await db.commit()
+
+    listed = client.get("/api/v1/locations")
+    assert listed.status_code == 200, listed.text
+    by_id = {r["listing_id"]: r for r in listed.json()}
+    assert by_id["loc-1"]["logo_url"] == "https://cdn.test/profile.jpg"
+    assert by_id["loc-2"]["logo_url"] is None
 
 
 @pytest.mark.asyncio

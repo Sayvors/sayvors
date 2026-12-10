@@ -101,6 +101,48 @@ async def list_locations(
             for channel_id, avg, total in rows
         }
 
+    # Pin image per listing: published profile photo first (the merchant's
+    # chosen face for the place), else the first published photo. One
+    # windowed query for the whole tenant. Cosmetic only — a media hiccup
+    # logs and degrades to initials pins instead of failing the list.
+    logo_by_listing: dict[str, str] = {}
+    listing_ids = [service.listing_id_of(channel) for channel in channels]
+    if listing_ids:
+        try:
+            from ..media.models import LocationMedia
+
+            ranked = (
+                select(
+                    LocationMedia.listing_id,
+                    LocationMedia.image_url,
+                    func.row_number()
+                    .over(
+                        partition_by=LocationMedia.listing_id,
+                        order_by=[
+                            LocationMedia.is_profile.desc(),
+                            LocationMedia.created_at.asc(),
+                        ],
+                    )
+                    .label("rn"),
+                )
+                .where(
+                    LocationMedia.listing_id.in_(listing_ids),
+                    LocationMedia.status == "published",
+                    LocationMedia.type == "PHOTO",
+                )
+                .subquery()
+            )
+            rows = (
+                await db.execute(
+                    select(ranked.c.listing_id, ranked.c.image_url).where(ranked.c.rn == 1)
+                )
+            ).all()
+            logo_by_listing = {lid: url for lid, url in rows if lid and url}
+        except Exception:
+            logger.exception(
+                "Location pin logos failed to load; falling back to initials pins"
+            )
+
     out: list[LocationSummary] = []
     verification = await service.verification_states(
         db, [channel.id for channel in channels]
@@ -108,8 +150,9 @@ async def list_locations(
     for channel in channels:
         meta = service.channel_meta(channel)
         rating, reviews = stats.get(channel.id, (None, 0))
+        listing_id = service.listing_id_of(channel)
         out.append(LocationSummary(
-            listing_id=service.listing_id_of(channel),
+            listing_id=listing_id,
             name=channel.display_name or "Google location",
             address=meta.get("address"),
             phone=meta.get("phone"),
@@ -122,6 +165,7 @@ async def list_locations(
             ),
             rating=rating,
             reviews=reviews,
+            logo_url=logo_by_listing.get(listing_id),
             source="google",
         ))
     return out

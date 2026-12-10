@@ -7,6 +7,7 @@ import {
   globeArcAltitude,
   globeFocus,
   initials,
+  isHttpImageUrl,
   positionFor,
   ratingRim,
 } from "./location-network";
@@ -75,6 +76,17 @@ describe("location network coordinates", () => {
     expect(nearby).toBeLessThan(0.1);
     expect(makkah).toBeGreaterThan(nearby);
     expect(newYork).toBe(0.32); // capped, never balloons off the sphere
+  });
+
+  it("only accepts http(s) URLs as pin images", () => {
+    expect(isHttpImageUrl("https://cdn.sayvors.test/profile.jpg")).toBe(true);
+    expect(isHttpImageUrl("http://cdn.sayvors.test/profile.jpg")).toBe(true);
+    expect(isHttpImageUrl("javascript:alert(1)")).toBe(false);
+    expect(isHttpImageUrl("data:image/png;base64,AAAA")).toBe(false);
+    expect(isHttpImageUrl("/relative/profile.jpg")).toBe(false);
+    expect(isHttpImageUrl("")).toBe(false);
+    expect(isHttpImageUrl(null)).toBe(false);
+    expect(isHttpImageUrl(undefined)).toBe(false);
   });
 
   it("frames the globe on the network centroid, pulled back when spread", () => {
