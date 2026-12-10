@@ -25,9 +25,15 @@ from ...core.storage import public_media_base
 from ..rag.models import Databank, Document
 from ..users.models import User
 from ..media import service as media_service
-from ..team.context import tenant_id_of, require_perm, TenantContext
+from ..team.context import tenant_id_of, require_perm, require_perm_by_method, TenantContext
 
-router = APIRouter(prefix="/api/v1/storage", tags=["storage"])
+router = APIRouter(
+    prefix="/api/v1/storage",
+    tags=["storage"],
+    # Team RBAC: reading stored objects needs media.view; upload/update/
+    # delete need media.manage.
+    dependencies=[Depends(require_perm_by_method("media.view", "media.manage"))],
+)
 
 
 class ObjectOut(BaseModel):

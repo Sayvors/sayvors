@@ -10,7 +10,7 @@ in the JWT, so permission changes apply on the next request).
 
 from dataclasses import dataclass
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -141,5 +141,26 @@ def require_perm(perm: str):
         if not ctx.has(perm):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"Missing permission: {perm}")
         return ctx
+
+    return _dep
+
+
+def require_perm_by_method(read: str, write: str):
+    """Router-level dependency: reads need ``read``, everything else ``write``.
+
+    For tenant-wide modules whose endpoints are uniformly scoped (RAG,
+    storage, publish, LLM): one gate per router instead of editing every
+    route, while a POST/DELETE can never ride a read-level permission.
+    """
+
+    async def _dep(
+        request: Request, ctx: TenantContext = Depends(get_context)
+    ) -> None:
+        needed = read if request.method in ("GET", "HEAD", "OPTIONS") else write
+        if not ctx.has(needed):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Missing permission: {needed}",
+            )
 
     return _dep

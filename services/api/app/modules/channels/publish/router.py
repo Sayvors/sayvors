@@ -34,7 +34,7 @@ from ...jobs.handlers.post_publish import _provider_for
 from ...jobs.models import Job, JobStatus
 from ...jobs.service import create_ui_job, submit_job
 from ...jobs.types import JobType
-from ...team.context import tenant_id_of
+from ...team.context import require_perm_by_method, tenant_id_of
 from ..google_reviews import GoogleReviewsError
 from ..meta.providers.google_post_fields import build_post_fields, parse_instant, topic_type_for
 from ..meta.providers.google_publish import GoogleBusinessPublisher
@@ -50,7 +50,13 @@ logger = logging.getLogger(__name__)
 # API worker) open forever.
 KAFKA_DISPATCH_TIMEOUT_SECONDS = 5.0
 
-router = APIRouter(prefix="/api/v1/channels", tags=["channels-publish"])
+router = APIRouter(
+    prefix="/api/v1/channels",
+    tags=["channels-publish"],
+    # Team RBAC: reading the publish feed needs posts.view; publishing,
+    # deleting, cancelling and refreshing need posts.publish.
+    dependencies=[Depends(require_perm_by_method("posts.view", "posts.publish"))],
+)
 
 
 # Platforms the publish pipeline can actually deliver to. Anything else is
