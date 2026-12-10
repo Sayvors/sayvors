@@ -2886,6 +2886,7 @@ async def admin_config_health(_admin=Depends(require_admin)):
             item("META_SOLUTION_ID", settings.META_SOLUTION_ID),
             item("META_FACEBOOK_CONNECT_ENABLED", "true" if settings.META_FACEBOOK_CONNECT_ENABLED else ""),
             item("META_INSTAGRAM_CONNECT_ENABLED", "true" if settings.META_INSTAGRAM_CONNECT_ENABLED else ""),
+            item("META_WHATSAPP_CONNECT_ENABLED", "true" if settings.META_WHATSAPP_CONNECT_ENABLED else ""),
         ]},
         {"group": "X (Twitter)", "items": [
             item("X_CONNECT_ENABLED", "true" if settings.X_CONNECT_ENABLED else ""),

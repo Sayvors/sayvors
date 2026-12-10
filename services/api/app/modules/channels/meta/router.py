@@ -270,6 +270,8 @@ def _connect_enabled(provider: str) -> bool:
         return bool(settings.META_FACEBOOK_CONNECT_ENABLED)
     if provider == "instagram":
         return bool(settings.META_INSTAGRAM_CONNECT_ENABLED)
+    if provider == "whatsapp":
+        return bool(settings.META_WHATSAPP_CONNECT_ENABLED)
     return True
 
 

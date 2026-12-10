@@ -3411,7 +3411,7 @@ async def get_autoreply_config(
         # Messaging channels answer by default — that is what the number is
         # for, and simply opening this screen must not silently switch the AI
         # off. Review channels keep the historical opt-in default.
-        enabled = channel.platform in ("whatsapp", "instagram")
+        enabled = channel.platform in ("whatsapp", "instagram", "x", "facebook")
         config = AutoReplyConfig(channel_id=channel_id, enabled=enabled)
         db.add(config)
         await db.commit()

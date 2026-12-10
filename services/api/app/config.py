@@ -453,6 +453,10 @@ class Settings(BaseSettings):
     # are false; only the Connect flow is gated (UI + API + callback).
     META_FACEBOOK_CONNECT_ENABLED: bool = False
     META_INSTAGRAM_CONNECT_ENABLED: bool = False
+    # WhatsApp has no OAuth gate of its own today; the flag exists for
+    # symmetry so every channel's Connect entry point can be paused from env.
+    # Default true preserves the existing always-on behavior.
+    META_WHATSAPP_CONNECT_ENABLED: bool = True
     # New X (Twitter) connections. Same contract as the Meta flags: gates the
     # Connect entry point only, never existing channels or their messages.
     # Off in staging/production, on in local development while the integration
