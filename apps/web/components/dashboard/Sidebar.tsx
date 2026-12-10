@@ -44,7 +44,8 @@ const MAIN_ITEMS: NavItem[] = [
 
 const ADVANCED_ITEMS: NavItem[] = [
   { key: "outbox", icon: <OutboxIcon />, href: "/dashboard/outbox" },
-  { key: "issues", icon: <ChecklistIcon />, href: "/dashboard/issues" },
+  // The old Issues page is hidden from navigation: /dashboard/tickets is the
+  // unified queue now. The page itself still exists at /dashboard/issues.
   { key: "verification", icon: <ShieldCheckIcon />, href: "/dashboard/verification" },
   { key: "usage", icon: <GaugeIcon />, href: "/dashboard/usage" },
   { key: "billing", icon: <CardIcon />, href: "/dashboard/billing" },
