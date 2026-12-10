@@ -3488,6 +3488,10 @@ async def _handle_facebook_message(event: dict, data: dict) -> None:
         )
         db.add(row)
         await db.commit()
+        logger.info(
+            "Messenger inbound stored mid=%s channel=%s from=%s",
+            mid[:32], channel.id, psid[-6:],
+        )
         from ...channels.realtime import publish_inbox_event
 
         await publish_inbox_event(tenant_id, {
@@ -3503,6 +3507,7 @@ async def _handle_facebook_message(event: dict, data: dict) -> None:
             "created_at": row.created_at,
         })
         if is_echo:
+            logger.info("Messenger echo stored mid=%s", mid[:32])
             return
 
         await _publish_message_notification(db, tenant_id, row, "facebook")
@@ -3572,6 +3577,7 @@ async def _handle_facebook_message(event: dict, data: dict) -> None:
             contact_phone_hash=hash_contact_phone(psid),
         ))
         await db.commit()
+        logger.info("Messenger AI reply sent to=%s mid=%s", psid[-6:], mid[:32])
 
 
 def _messenger_age(raw: dict) -> timedelta | None:
@@ -4371,6 +4377,16 @@ async def _process_message(value: bytes | None) -> str | None:
         event = event.get("payload") or {}
     event_type = event.get("event_type", "")
     payload = event.get("payload") or {}
+
+    # One line per DM event so "did the consumer even see it?" is answerable
+    # from the worker log (the ingress log only proves the webhook arrived).
+    if event.get("provider") in ("facebook", "instagram") and event_type == "message.received":
+        logger.info(
+            "Meta DM event provider=%s asset=%s mid=%s",
+            event.get("provider"),
+            event.get("external_asset_id"),
+            str(event.get("external_event_id") or "")[:32],
+        )
 
     try:
         provider = event.get("provider")
