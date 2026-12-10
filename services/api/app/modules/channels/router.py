@@ -3058,7 +3058,7 @@ async def google_connect(
 
     resp = RedirectResponse(url)
     # The callback must come back from the same browser (consent phishing).
-    set_binding_cookie(resp, "google", nonce)
+    set_binding_cookie(resp, "google", nonce, request)
     return resp
 
 
@@ -3122,7 +3122,7 @@ async def google_callback(
     if not matches(browser_hash, read_binding(request, "google")):
         logger.warning("Google OAuth state rejected: browser binding mismatch")
         resp = RedirectResponse(f"{base}?google_error=invalid_state")
-        clear_binding_cookie(resp, "google")
+        clear_binding_cookie(resp, "google", request)
         return resp
     # Channels belong to the TENANT, never to the employee who happened to
     # click connect: an employee's row would survive their removal from the

@@ -256,7 +256,7 @@ async def start_connect(
         raise HTTPException(status_code=404, detail="Unknown Meta provider")
     except MetaAPIError as e:
         raise HTTPException(status_code=e.status_code, detail=e.public)
-    set_binding_cookie(response, provider, nonce)
+    set_binding_cookie(response, provider, nonce, request)
     return entry
 
 
@@ -472,12 +472,12 @@ async def oauth_callback(
     ):
         logger.warning("Meta OAuth state rejected: browser binding mismatch provider=%s", provider)
         resp = RedirectResponse(f"{base}?meta_error=invalid_state")
-        clear_binding_cookie(resp, provider)
+        clear_binding_cookie(resp, provider, request)
         return resp
 
     def _redirect(url: str) -> RedirectResponse:
         resp = RedirectResponse(url)
-        clear_binding_cookie(resp, provider)
+        clear_binding_cookie(resp, provider, request)
         return resp
 
     if not _connect_enabled(provider):

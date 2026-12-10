@@ -48,12 +48,32 @@ def _cookie_name(provider: str) -> str:
     return COOKIE_PREFIX + provider
 
 
-def set_binding_cookie(response: Response, provider: str, nonce: str) -> None:
+def _cookie_domain(request: Request | None) -> str | None:
+    """Share the binding across web/API subdomains when that is configured.
+
+    The connect starts on the web origin (the SPA proxies the API) while the
+    provider redirects the browser to the API origin, so in a deployed
+    environment the cookie must span both - COOKIE_DOMAIN is exactly that
+    parent domain. On localhost (or any host outside it) it stays host-only:
+    a .sayvors.com cookie would be rejected by the browser there.
+    """
+    configured = (settings.COOKIE_DOMAIN or "").strip().lstrip(".").lower()
+    if not configured or request is None:
+        return None
+    host = (request.headers.get("host") or "").split(":")[0].strip().lower()
+    if host == configured or host.endswith("." + configured):
+        return "." + configured
+    return None
+
+
+def set_binding_cookie(
+    response: Response, provider: str, nonce: str, request: Request | None = None
+) -> None:
     """httpOnly + SameSite=Lax: sent on the provider's top-level GET redirect.
 
-    Deliberately host-only (no COOKIE_DOMAIN): the connect POST and the
-    callback both hit the API origin, and the nonce has no business being
-    readable or replayable from sibling subdomains.
+    Host-only unless COOKIE_DOMAIN covers the request host, in which case it
+    is scoped to that parent domain so the callback on the API subdomain can
+    read what the connect on the web subdomain set.
     """
     response.set_cookie(
         key=_cookie_name(provider),
@@ -63,11 +83,17 @@ def set_binding_cookie(response: Response, provider: str, nonce: str) -> None:
         samesite="lax",
         max_age=TTL_SECONDS,
         path="/",
+        domain=_cookie_domain(request),
     )
 
 
-def clear_binding_cookie(response: Response, provider: str) -> None:
-    response.delete_cookie(_cookie_name(provider), path="/")
+def clear_binding_cookie(
+    response: Response, provider: str, request: Request | None = None
+) -> None:
+    # The domain must match the one that set it, or the browser keeps it.
+    response.delete_cookie(
+        _cookie_name(provider), path="/", domain=_cookie_domain(request)
+    )
 
 
 def read_binding(request: Request, provider: str) -> str | None:

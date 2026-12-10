@@ -58,6 +58,7 @@ def _hub_url() -> str:
 
 @router.post("/connect")
 async def connect(
+    request: Request,
     response: Response,
     ctx: TenantContext = Depends(require_perm("channels.connect")),
     user: User = Depends(get_current_user),
@@ -71,7 +72,7 @@ async def connect(
     except _service.XConnectError as e:
         raise HTTPException(503, str(e))
     # The nonce binds the state to THIS browser; the callback must present it.
-    set_binding_cookie(response, "x", nonce)
+    set_binding_cookie(response, "x", nonce, request)
     return {"authorize_url": url}
 
 
@@ -86,11 +87,11 @@ async def callback(
     """X's redirect target. Public by nature; the state is the credential."""
     if error:
         resp = RedirectResponse(f"{_hub_url()}?x_error={_safe_error(error)}")
-        clear_binding_cookie(resp, "x")
+        clear_binding_cookie(resp, "x", request)
         return resp
     if not code or not state:
         resp = RedirectResponse(f"{_hub_url()}?x_error=missing_code")
-        clear_binding_cookie(resp, "x")
+        clear_binding_cookie(resp, "x", request)
         return resp
     try:
         channel = await _service.complete_connect(
@@ -98,18 +99,18 @@ async def callback(
         )
     except _service.XAccountInUseError:
         resp = RedirectResponse(f"{_hub_url()}?x_error=account_in_use")
-        clear_binding_cookie(resp, "x")
+        clear_binding_cookie(resp, "x", request)
         return resp
     except _service.XConnectError:
         resp = RedirectResponse(f"{_hub_url()}?x_error=invalid_state")
-        clear_binding_cookie(resp, "x")
+        clear_binding_cookie(resp, "x", request)
         return resp
     except Exception as e:  # noqa: BLE001 - never show provider detail to a browser
         # The detail (X's status and message) belongs in the server log; the
         # browser only gets a fixed code from the allowlist above.
         logger.error("X OAuth exchange failed: %s", e)
         resp = RedirectResponse(f"{_hub_url()}?x_error={_error_code(e)}")
-        clear_binding_cookie(resp, "x")
+        clear_binding_cookie(resp, "x", request)
         return resp
     resp = RedirectResponse(f"{_hub_url()}?x_connected={channel.platform_user_id}")
     clear_binding_cookie(resp, "x")
