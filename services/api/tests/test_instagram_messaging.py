@@ -293,6 +293,116 @@ async def test_instagram_inbound_stored_and_ai_reply_sent(db, ig_mocks):
 
 
 @pytest.mark.asyncio
+async def test_image_dm_is_stored_with_private_media(db, ig_mocks, monkeypatch):
+    """A photo DM keeps the bytes in private storage and a placeholder text."""
+    await _seed_ig_stack(db)
+    stored: list[tuple] = []
+
+    async def _fetch(url):
+        assert url == "https://cdn.example.com/a.jpg"
+        return b"img-bytes", "image/jpeg"
+
+    def _put_doc(bucket, key, blob):
+        stored.append((bucket, key, blob))
+
+    monkeypatch.setattr(_consumer, "_download_instagram_media", _fetch)
+    monkeypatch.setattr("app.core.storage.put_doc", _put_doc)
+
+    raw = {
+        "sender": {"id": IGSID},
+        "message": {
+            "mid": MID,
+            "attachments": [
+                {"type": "image", "payload": {"url": "https://cdn.example.com/a.jpg"}}
+            ],
+        },
+    }
+    await _consumer._process_message(_dm_bytes(raw=raw))
+
+    rows = await _messages(db)
+    inbound = [r for r in rows if r.direction == "inbound"][0]
+    assert inbound.content_type == "image"
+    assert inbound.media_key
+    assert inbound.media_mime_type == "image/jpeg"
+    assert decrypt_message_content(inbound.content) == "[image message]"
+    # Private bucket, never a public URL.
+    assert stored and stored[0][0] == f"inbox-{TENANT}"
+    assert stored[0][2] == b"img-bytes"
+
+
+@pytest.mark.asyncio
+async def test_voice_dm_is_transcribed_and_answered(db, ig_mocks, monkeypatch):
+    """A voice note is stored as audio, transcribed, and the AI sees the text."""
+    await _seed_ig_stack(db)
+
+    async def _fetch(url):
+        return b"audio-bytes", "audio/mp4"
+
+    async def _transcribe(audio, **kwargs):
+        assert audio == b"audio-bytes"
+        assert kwargs.get("allow_local_fallback") is False
+        return {"text": "do you deliver to Maadi?", "language": "en", "duration_ms": 4200}
+
+    monkeypatch.setattr(_consumer, "_download_instagram_media", _fetch)
+    monkeypatch.setattr("app.modules.stt.provider.transcribe_bytes", _transcribe)
+    monkeypatch.setattr("app.core.storage.put_doc", lambda *a, **k: None)
+
+    raw = {
+        "sender": {"id": IGSID},
+        "message": {
+            "mid": MID,
+            "attachments": [
+                {"type": "audio", "payload": {"url": "https://cdn.example.com/v.m4a"}}
+            ],
+        },
+    }
+    await _consumer._process_message(_dm_bytes(raw=raw))
+
+    rows = await _messages(db)
+    inbound = [r for r in rows if r.direction == "inbound"][0]
+    assert inbound.content_type == "audio"
+    assert decrypt_message_content(inbound.content) == "do you deliver to Maadi?"
+    # The assistant answers the transcript, not "[audio message]".
+    assert ig_mocks.reply.await_args.args[3] == "do you deliver to Maadi?"
+    ig_mocks.send.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_unreadable_voice_is_stored_but_never_answered(db, ig_mocks, monkeypatch):
+    """ASR failure = no invented reply; the audio stays for a human."""
+    await _seed_ig_stack(db)
+
+    async def _fetch(url):
+        return b"audio-bytes", "audio/mp4"
+
+    async def _transcribe(audio, **kwargs):
+        raise RuntimeError("asr down")
+
+    monkeypatch.setattr(_consumer, "_download_instagram_media", _fetch)
+    monkeypatch.setattr("app.modules.stt.provider.transcribe_bytes", _transcribe)
+    monkeypatch.setattr("app.core.storage.put_doc", lambda *a, **k: None)
+
+    raw = {
+        "sender": {"id": IGSID},
+        "message": {
+            "mid": MID,
+            "attachments": [
+                {"type": "audio", "payload": {"url": "https://cdn.example.com/v.m4a"}}
+            ],
+        },
+    }
+    await _consumer._process_message(_dm_bytes(raw=raw))
+
+    rows = await _messages(db)
+    inbound = [r for r in rows if r.direction == "inbound"]
+    assert len(inbound) == 1
+    assert decrypt_message_content(inbound[0].content) == "[audio message]"
+    assert [r for r in rows if r.direction == "outbound"] == []
+    ig_mocks.send.assert_not_called()
+    ig_mocks.reply.assert_not_called()
+
+
+@pytest.mark.asyncio
 async def test_stale_dm_is_stored_but_never_answered(db, ig_mocks):
     """A redelivered / backlogged DM (hours old) still lands in the inbox —
     the AI must stay silent: the conversation already moved on."""

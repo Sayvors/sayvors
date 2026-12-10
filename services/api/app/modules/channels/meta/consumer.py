@@ -3616,6 +3616,110 @@ async def _send_whatsapp_bridge(
         )
 
 
+# Attachment kinds Meta can deliver on an Instagram DM. Anything else is kept
+# as "file" so the inbox still shows something honest.
+IG_MEDIA_KINDS = {"image", "video", "audio", "file", "story_mention", "share"}
+IG_MEDIA_MAX_BYTES = INBOUND_MEDIA_MAX_BYTES
+
+
+async def _download_instagram_media(url: str) -> tuple[bytes, str]:
+    """Fetch one IG attachment through the SSRF-pinned client, bounded.
+
+    Meta hosts attachments on its CDN; the URL is signed and needs no token.
+    The fetch is blocking, so it runs in a thread and never stalls the loop.
+    """
+    import asyncio as _asyncio
+
+    from ....core.pinned_http import fetch_pinned_media
+
+    return await _asyncio.to_thread(
+        fetch_pinned_media, url, max_bytes=IG_MEDIA_MAX_BYTES
+    )
+
+
+async def _store_instagram_media(
+    tenant_id: str, row, url: str, kind: str
+) -> bool:
+    """Download one attachment into private storage and link it to the row.
+
+    Same contract as WhatsApp inbound media: the message stays in the inbox
+    even when the download fails, the failure is logged, and media is served
+    back through the authenticated inbox route (never a public URL).
+    """
+    from ....core.storage import put_doc
+    from ..attachments import display_name, normalize_mime, storage_suffix
+
+    try:
+        blob, mime = await _download_instagram_media(url)
+    except Exception as exc:  # noqa: BLE001 - the message still belongs in the inbox
+        logger.warning(
+            "Instagram media download failed kind=%s mid=%s: %s",
+            kind, (row.platform_message_id or "")[:32], str(exc)[:200],
+        )
+        return False
+    mime = normalize_mime(mime, None) or (
+        "audio/mp4" if kind == "audio" else "application/octet-stream"
+    )
+    extension = storage_suffix(mime, None)
+    key = f"{row.id}{extension}"
+    try:
+        import asyncio as _asyncio
+
+        await _asyncio.to_thread(put_doc, f"inbox-{tenant_id}", key, blob)
+    except Exception as exc:  # noqa: BLE001 - same rule as above
+        logger.warning(
+            "Instagram media store failed kind=%s mid=%s: %s",
+            kind, (row.platform_message_id or "")[:32], str(exc)[:200],
+        )
+        return False
+    row.media_key = key
+    row.media_mime_type = mime
+    row.media_filename = display_name(None, extension)
+    logger.info(
+        "Instagram inbound media stored kind=%s mime=%s bytes=%d tenant=%s",
+        kind, mime[:60], len(blob), tenant_id,
+    )
+    return True
+
+
+async def _transcribe_instagram_voice(url: str, mid: str) -> tuple[str, int]:
+    """Download and transcribe one IG voice note; ("", 0) when unreadable.
+
+    Same STT path as WhatsApp voice notes (provider-agnostic), but no local
+    Whisper fallback in the API process. An unreadable note is never handed to
+    the assistant as a placeholder: it would invent what the customer said.
+    """
+    if not url:
+        return "", 0
+    from ...stt.provider import transcribe_bytes
+
+    try:
+        audio, mime = await _download_instagram_media(url)
+    except Exception as e:  # noqa: BLE001 - caller stores the row anyway
+        logger.warning("Instagram voice download failed mid=%s: %s", mid[:32], e)
+        return "", 0
+    try:
+        result = await transcribe_bytes(
+            audio,
+            filename="voice.m4a",
+            content_type=mime or "audio/mp4",
+            language=None,
+            allow_local_fallback=False,
+        )
+    except Exception as e:  # noqa: BLE001 - honest skip beats invention
+        logger.warning(
+            "Instagram voice transcription failed mid=%s: %s: %s",
+            mid[:32], type(e).__name__, str(e)[:200],
+        )
+        return "", 0
+    text = (result.get("text") or "").strip()
+    logger.info(
+        "Instagram voice note transcribed mid=%s lang=%s chars=%d",
+        mid[:32], result.get("language") or "auto", len(text),
+    )
+    return text, int(result.get("duration_ms") or 0)
+
+
 async def _handle_instagram_message(event: dict, data: dict) -> None:
     """Instagram DM in → persist, then AI-reply + send via the parent Page.
 
@@ -3632,7 +3736,19 @@ async def _handle_instagram_message(event: dict, data: dict) -> None:
     mid = event.get("external_event_id") or ""
     raw = data.get("raw") or {}
     message = raw.get("message") or {}
-    text = message.get("text")
+    text = message.get("text") or ""
+    attachments = (
+        message.get("attachments")
+        if isinstance(message.get("attachments"), list)
+        else []
+    )
+    first_attachment = (
+        attachments[0] if attachments and isinstance(attachments[0], dict) else {}
+    )
+    media_kind = str(first_attachment.get("type") or "")
+    if media_kind not in IG_MEDIA_KINDS:
+        media_kind = "file" if first_attachment else ""
+    media_url = str((first_attachment.get("payload") or {}).get("url") or "")
     igsid = (raw.get("sender") or {}).get("id") or ""
     # Only the messages field carries DMs to answer — messaging_handovers
     # (a human took over) and standby (a human agent owns the thread)
@@ -3663,21 +3779,36 @@ async def _handle_instagram_message(event: dict, data: dict) -> None:
         if existing is not None:
             return
 
+        # A voice note is transcribed BEFORE the row is written so the inbox
+        # and the assistant see what was said, not "[audio message]". An
+        # unreadable one is stored honestly and never answered.
+        voice_unreadable = False
+        if media_kind == "audio" and media_url and not text:
+            text, _duration_ms = await _transcribe_instagram_voice(media_url, mid)
+            voice_unreadable = not text
+
         channel = await _channel_for(
             db, tenant_id, ig_account_id, asset.username,
             platform="instagram",
+        )
+        placeholder = (
+            f"[{media_kind} message]" if media_kind else "[non-text message]"
         )
         row = ChannelMessage(
             id=str(uuid.uuid4()),
             channel_id=channel.id,
             platform_message_id=mid[:200] or None,
             direction="inbound",
-            content=encrypt_message_content(text if text else "[non-text message]"),
-            content_type="text",
+            content=encrypt_message_content(text if text else placeholder),
+            content_type=media_kind or "text",
             status="delivered",
             contact_phone=encrypt_contact_phone(igsid or None),
             contact_phone_hash=hash_contact_phone(igsid or None),
         )
+        if media_kind and media_url:
+            # Photos, video, files and voice notes are kept in private storage
+            # and served through the authenticated inbox route.
+            await _store_instagram_media(tenant_id, row, media_url, media_kind)
         db.add(row)
         await db.commit()
         from ...channels.realtime import publish_inbox_event
@@ -3722,6 +3853,14 @@ async def _handle_instagram_message(event: dict, data: dict) -> None:
         # from the inbox must stop the Instagram AI too. The message above is
         # stored regardless — muting the AI never hides the customer.
         from ...channels.conversation_mode import get_mode
+
+        if voice_unreadable:
+            # No transcript = nothing honest to answer. The audio is in the
+            # inbox for a human; the AI must not guess what was said.
+            logger.info(
+                "Instagram AI reply skipped (unreadable voice note) mid=%s", mid[:32]
+            )
+            return
 
         if not await _auto_reply_enabled(db, channel.id):
             logger.info(
