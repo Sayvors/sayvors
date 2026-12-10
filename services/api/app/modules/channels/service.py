@@ -477,6 +477,10 @@ async def send_message(
             provider_msg_id, error = await dispatch_x(
                 db, channel, contact_phone, body.content
             )
+        elif channel.platform == "facebook":
+            provider_msg_id, error = await _dispatch_facebook(
+                db, user, channel, contact_phone, body.content
+            )
         else:
             provider_msg_id, error = await _dispatch_whatsapp(
                 db, user, channel, contact_phone, body.content,
@@ -1583,6 +1587,53 @@ async def _dispatch_instagram(
         return "", detail[:500]
     if not provider_msg_id:
         return "", "Instagram accepted the request but returned no message id."
+    return provider_msg_id, ""
+
+
+async def _dispatch_facebook(
+    db: AsyncSession,
+    user: User,
+    channel: Channel,
+    to: str,
+    text: str,
+) -> tuple[str, str]:
+    """(provider_message_id, error) for Messenger DMs. `to` is the customer PSID.
+
+    The Page access token stored on the asset is what sends; the channel row
+    only names which Page.
+    """
+    from .meta.models import MetaAsset
+    from .meta.providers.base import MetaAPIError
+    from .meta.providers.facebook import FacebookAdapter
+
+    page_id = channel.platform_user_id
+    if not page_id:
+        return "", "This channel has no Facebook Page attached."
+    asset = (
+        await db.execute(
+            select(MetaAsset).where(
+                MetaAsset.tenant_id == tenant_id_of(user),
+                MetaAsset.provider == "facebook",
+                MetaAsset.external_asset_id == page_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if asset is None:
+        return "", "No Facebook Page is connected for this channel."
+    if not asset.active:
+        return "", "This Facebook Page is not active."
+    page_token = str((asset.asset_metadata or {}).get("page_access_token") or "")
+    if not page_token:
+        return "", "The Facebook Page has no page token. Reconnect Facebook."
+    try:
+        provider_msg_id = await FacebookAdapter().send_text_message(
+            page_id, page_token, to, text
+        )
+    except MetaAPIError as exc:
+        detail = f"{exc.status_code}: {exc}" if exc.status_code else str(exc)
+        return "", detail[:500]
+    if not provider_msg_id:
+        return "", "Facebook accepted the request but returned no message id."
     return provider_msg_id, ""
 
 

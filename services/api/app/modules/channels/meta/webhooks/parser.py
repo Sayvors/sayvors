@@ -248,6 +248,31 @@ def _parse_page(payload: dict) -> list[dict]:
                         "data": {"raw": value},
                     }
                 )
+        # Messenger delivers DMs on a top-level `messaging` array (no
+        # changes/field wrapper), like Instagram. Same envelope shape as the
+        # changes path so the consumer reads one contract.
+        for msg in entry.get("messaging", []):
+            message = msg.get("message")
+            if not message:
+                continue  # read receipts / deliveries - history only
+            events.append(
+                {
+                    "external_asset_id": page_id,
+                    "external_event_id": message.get("mid")
+                    or f"messaging-{entry.get('time', '')}",
+                    "event_type": "message.received",
+                    "occurred_at": _now_iso(),
+                    "data": {
+                        "field": "messages",
+                        "raw": {
+                            "sender": msg.get("sender"),
+                            "recipient": msg.get("recipient"),
+                            "timestamp": msg.get("timestamp"),
+                            "message": message,
+                        },
+                    },
+                }
+            )
     return [e for e in events if e["external_event_id"]]
 
 

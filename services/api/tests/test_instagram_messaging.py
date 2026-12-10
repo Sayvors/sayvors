@@ -535,16 +535,30 @@ async def test_instagram_missing_page_token_keeps_message(db, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_facebook_provider_messages_stay_unanswered(db, ig_mocks):
-    """Messenger (object=page) is parsed + ledgered but deliberately not
-    answered — its own 24h-window/handover semantics are a later phase."""
+async def test_facebook_provider_messages_use_the_messenger_loop(db, ig_mocks, monkeypatch):
+    """Messenger (object=page) DMs ride the Facebook loop, not Instagram's.
+
+    It used to be parsed + ledgered only; the Facebook handler now stores and
+    answers them through the Page token (see test_facebook_messaging.py for
+    the full contract, including the 24h window).
+    """
+    from app.modules.channels.meta.providers import facebook as _fb
+
+    send = AsyncMock(return_value="FbMsg-1")
+    monkeypatch.setattr(_fb.FacebookAdapter, "send_text_message", send)
+    monkeypatch.setattr(
+        _fb.FacebookAdapter, "send_typing_indicator", AsyncMock(return_value=True)
+    )
     await _seed_ig_stack(db)
+
     await _consumer._process_message(
         _dm_bytes(provider="facebook", asset_id=PAGE_ID, mid="pg_mid_1")
     )
-    assert await _messages(db) == []
-    ig_mocks.reply.assert_not_awaited()
-    ig_mocks.send.assert_not_awaited()
+
+    rows = await _messages(db)
+    assert [r.direction for r in rows].count("inbound") == 1
+    send.assert_awaited_once()
+    ig_mocks.send.assert_not_awaited()  # the Instagram adapter is not used
 
 
 # ── Manual sends (inbox) ride the parent Page too ─────────

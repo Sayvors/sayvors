@@ -285,6 +285,38 @@ class FacebookAdapter(MetaProviderAdapter):
         )
         return resp.json().get("id", "")
 
+    # ── Messenger DMs ────────────────────────────────────────
+    # Same Send API as Instagram, addressed by the Page id with the
+    # customer's PSID as recipient; RESPONSE keeps us inside Meta's 24h
+    # window (the consumer refuses to answer outside it).
+    MESSENGER_TEXT_MAX = 2000
+
+    async def send_text_message(
+        self, page_id: str, page_token: str, psid: str, text: str
+    ) -> str:
+        body = (text or "")[: self.MESSENGER_TEXT_MAX]
+        resp = await self._graph(
+            "POST", f"/{page_id}/messages", page_token,
+            json={
+                "recipient": {"id": psid},
+                "messaging_type": "RESPONSE",
+                "message": {"text": body},
+            },
+        )
+        return resp.json().get("message_id", "")
+
+    async def send_typing_indicator(
+        self, page_id: str, page_token: str, psid: str
+    ) -> bool:
+        try:
+            await self._graph(
+                "POST", f"/{page_id}/messages", page_token,
+                json={"recipient": {"id": psid}, "sender_action": "typing_on"},
+            )
+            return True
+        except MetaAPIError:
+            return False
+
     async def set_comment_hidden(self, comment_id: str, token: str, hidden: bool) -> None:
         await self._graph(
             "POST", f"/{comment_id}", token, data={"hidden": "true" if hidden else "false"},

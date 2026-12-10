@@ -3432,6 +3432,159 @@ async def _handle_instagram_comment(event: dict, data: dict) -> None:
         await automate(db, channel, row)
 
 
+async def _handle_facebook_message(event: dict, data: dict) -> None:
+    """Messenger DM in -> persist, then AI reply + send via the Page token.
+
+    Mirrors the Instagram handler. Meta only allows a business reply within
+    24 hours of the customer's last message (messaging_type RESPONSE), so
+    older deliveries are stored for the inbox and never answered. Echoes of
+    the tenant's own sends are stored as outbound history without a reply.
+    """
+    from ..models import ChannelMessage
+    from .providers.base import MetaAPIError
+    from .providers.facebook import FacebookAdapter
+
+    page_id = event.get("external_asset_id") or ""
+    raw = data.get("raw") or {}
+    message = raw.get("message") or {}
+    mid = event.get("external_event_id") or message.get("mid") or ""
+    text = message.get("text") or ""
+    psid = (raw.get("sender") or {}).get("id") or ""
+    if not page_id or not psid or not mid:
+        return
+    is_echo = bool(message.get("is_echo"))
+
+    async with async_session() as db:
+        asset = await _resolve_asset(db, page_id, provider="facebook")
+        if asset is None:
+            logger.warning(
+                "Dropping messenger message %s for unknown asset %s",
+                mid[:32], page_id,
+            )
+            return
+        tenant_id = asset.tenant_id
+
+        existing = (
+            await db.execute(
+                select(ChannelMessage).where(ChannelMessage.platform_message_id == mid)
+            )
+        ).scalar_one_or_none()
+        if existing is not None:
+            return  # Kafka redelivery: the row already exists
+
+        channel = await _channel_for(
+            db, tenant_id, page_id, asset.username, platform="facebook",
+        )
+        row = ChannelMessage(
+            id=str(uuid.uuid4()),
+            channel_id=channel.id,
+            platform_message_id=mid[:200] or None,
+            direction="outbound" if is_echo else "inbound",
+            content=encrypt_message_content(text if text else "[non-text message]"),
+            content_type="text",
+            status="sent" if is_echo else "delivered",
+            contact_phone=encrypt_contact_phone(psid or None),
+            contact_phone_hash=hash_contact_phone(psid or None),
+        )
+        db.add(row)
+        await db.commit()
+        from ...channels.realtime import publish_inbox_event
+
+        await publish_inbox_event(tenant_id, {
+            "type": "message",
+            "id": row.id,
+            "channel_id": channel.id,
+            "platform": "facebook",
+            "direction": row.direction,
+            "content": decrypt_message_content(row.content),
+            "content_type": row.content_type,
+            "status": row.status,
+            "contact_phone": decrypt_contact_phone(row.contact_phone),
+            "created_at": row.created_at,
+        })
+        if is_echo:
+            return
+
+        await _publish_message_notification(db, tenant_id, row, "facebook")
+
+        if not text.strip():
+            # Non-text DM (media/sticker/reaction): kept for a human. The
+            # text assistant has nothing honest to answer with.
+            return
+
+        from ...channels.conversation_mode import get_mode
+
+        if not await _auto_reply_enabled(db, channel.id):
+            logger.info("Messenger AI reply skipped (auto-reply off) mid=%s", mid[:32])
+            return
+        if await get_mode(db, channel.id, psid) == "human":
+            logger.info("Messenger AI reply skipped (conversation mode=human) mid=%s", mid[:32])
+            return
+        age = _messenger_age(raw)
+        if age is not None and age > timedelta(hours=24):
+            logger.info(
+                "Messenger AI reply skipped (outside the 24h window, %dh old) mid=%s",
+                int(age.total_seconds() // 3600), mid[:32],
+            )
+            return
+        if not asset.active:
+            logger.info("Messenger AI reply skipped (asset deselected) mid=%s", mid[:32])
+            return
+        page_token = str((asset.asset_metadata or {}).get("page_access_token") or "")
+        if not page_token:
+            logger.info("Messenger AI reply skipped (no Page token) mid=%s", mid[:32])
+            return
+
+        try:
+            reply = await _generate_reply(
+                db, channel, tenant_id, text, platform="Facebook", contact=psid,
+            )
+        except Exception as e:  # noqa: BLE001 - stored message is the truth
+            logger.warning("Messenger reply generation failed mid=%s: %s", mid[:32], e)
+            return
+        if not reply:
+            return
+
+        adapter = FacebookAdapter()
+        await adapter.send_typing_indicator(page_id, page_token, psid)
+        try:
+            provider_id = await adapter.send_text_message(
+                page_id, page_token, psid, reply
+            )
+        except MetaAPIError as e:
+            # Visible, retryable failure in the thread - never silently lost.
+            db.add(ChannelMessage(
+                id=str(uuid.uuid4()), channel_id=channel.id,
+                direction="outbound", content=encrypt_message_content(reply),
+                content_type="text", status="failed", error=str(e)[:500],
+                contact_phone=encrypt_contact_phone(psid),
+                contact_phone_hash=hash_contact_phone(psid),
+            ))
+            await db.commit()
+            return
+        db.add(ChannelMessage(
+            id=str(uuid.uuid4()), channel_id=channel.id,
+            platform_message_id=(provider_id or "")[:200] or None,
+            direction="outbound", content=encrypt_message_content(reply),
+            content_type="text", status="sent",
+            handled_by="ai", is_ai=True,
+            contact_phone=encrypt_contact_phone(psid),
+            contact_phone_hash=hash_contact_phone(psid),
+        ))
+        await db.commit()
+
+
+def _messenger_age(raw: dict) -> timedelta | None:
+    """How old the Messenger message is, from its own millisecond timestamp."""
+    try:
+        when = datetime.fromtimestamp(
+            int(raw.get("timestamp")) / 1000, tz=timezone.utc
+        )
+    except (TypeError, ValueError):
+        return None
+    return datetime.now(timezone.utc) - when
+
+
 async def _handle_facebook_comment(event: dict, data: dict) -> None:
     """Comment on the Page's own post → stored row + realtime.
 
@@ -3637,7 +3790,7 @@ async def _download_instagram_media(url: str) -> tuple[bytes, str]:
     )
 
 
-async def _store_instagram_media(
+async def _store_meta_media(
     tenant_id: str, row, url: str, kind: str
 ) -> bool:
     """Download one attachment into private storage and link it to the row.
@@ -3808,7 +3961,7 @@ async def _handle_instagram_message(event: dict, data: dict) -> None:
         if media_kind and media_url:
             # Photos, video, files and voice notes are kept in private storage
             # and served through the authenticated inbox route.
-            await _store_instagram_media(tenant_id, row, media_url, media_kind)
+            await _store_meta_media(tenant_id, row, media_url, media_kind)
         db.add(row)
         await db.commit()
         from ...channels.realtime import publish_inbox_event
@@ -4251,7 +4404,9 @@ async def _process_message(value: bytes | None) -> str | None:
                     "Ignoring instagram event type %r on %s", event_type, TOPIC
                 )
         elif provider == "facebook":
-            if event_type == "comment.received":
+            if event_type == "message.received":
+                await _handle_facebook_message(event, payload)
+            elif event_type == "comment.received":
                 await _handle_facebook_comment(event, payload)
             else:
                 # post.published stays unhandled on purpose — nothing
@@ -4260,9 +4415,7 @@ async def _process_message(value: bytes | None) -> str | None:
                     "Ignoring facebook event type %r on %s", event_type, TOPIC
                 )
         else:
-            # Messenger (object=page) stays parsed + ledgered, unanswered —
-            # its own 24h-window/handover semantics are a later phase.
-            logger.debug("Ignoring non-whatsapp meta event %r", event_type)
+            logger.debug("Ignoring unknown meta provider %r", provider)
     except Exception as e:
         logger.exception("Failed processing %s event: %s", event_type, e)
         return f"{type(e).__name__}: {str(e)[:300]}"
