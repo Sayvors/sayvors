@@ -48,6 +48,27 @@ def _cookie_name(provider: str) -> str:
     return COOKIE_PREFIX + provider
 
 
+def _request_host(request: Request | None) -> str:
+    """The browser-facing host, even behind the SPA's API proxy.
+
+    The Next rewrite forwards to localhost, so the Host header the API sees
+    is not the origin the browser talked to. A POST carries Origin (and a
+    fallback Referer), which names the real page origin; Host is the last
+    resort for non-browser callers.
+    """
+    if request is None:
+        return ""
+    from urllib.parse import urlparse
+
+    for header in ("origin", "referer"):
+        value = request.headers.get(header) or ""
+        if value:
+            host = urlparse(value).hostname
+            if host:
+                return host.lower()
+    return (request.headers.get("host") or "").split(":")[0].strip().lower()
+
+
 def _cookie_domain(request: Request | None) -> str | None:
     """Share the binding across web/API subdomains when that is configured.
 
@@ -58,10 +79,10 @@ def _cookie_domain(request: Request | None) -> str | None:
     a .sayvors.com cookie would be rejected by the browser there.
     """
     configured = (settings.COOKIE_DOMAIN or "").strip().lstrip(".").lower()
-    if not configured or request is None:
+    if not configured:
         return None
-    host = (request.headers.get("host") or "").split(":")[0].strip().lower()
-    if host == configured or host.endswith("." + configured):
+    host = _request_host(request)
+    if host and (host == configured or host.endswith("." + configured)):
         return "." + configured
     return None
 

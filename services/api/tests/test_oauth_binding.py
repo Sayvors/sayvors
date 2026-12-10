@@ -34,6 +34,33 @@ def test_domain_is_shared_on_configured_subdomains_only(monkeypatch):
     assert oauth_binding._cookie_domain(None) is None
 
 
+def test_the_browser_origin_wins_over_the_proxied_host(monkeypatch):
+    """The Next rewrite forwards Host=localhost, but Origin names the page."""
+    monkeypatch.setattr(settings, "COOKIE_DOMAIN", ".sayvors.com")
+    proxied = Request({
+        "type": "http",
+        "method": "POST",
+        "path": "/api/v1/meta/facebook/connect",
+        "headers": [
+            (b"host", b"localhost:8000"),
+            (b"origin", b"https://dev-web.sayvors.com"),
+        ],
+    })
+
+    assert oauth_binding._cookie_domain(proxied) == ".sayvors.com"
+
+    local = Request({
+        "type": "http",
+        "method": "POST",
+        "path": "/api/v1/meta/facebook/connect",
+        "headers": [
+            (b"host", b"localhost:8000"),
+            (b"origin", b"http://localhost:3000"),
+        ],
+    })
+    assert oauth_binding._cookie_domain(local) is None
+
+
 def test_set_and_clear_cookie_use_the_same_domain(monkeypatch):
     monkeypatch.setattr(settings, "COOKIE_DOMAIN", ".sayvors.com")
     request = _request("dev-web.sayvors.com")
