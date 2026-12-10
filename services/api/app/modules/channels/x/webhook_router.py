@@ -80,8 +80,11 @@ async def ingress(request: Request, db: AsyncSession = Depends(get_db)):
     content_length = request.headers.get("content-length")
     if content_length and content_length.isdigit() and int(content_length) > MAX_BODY_BYTES:
         return Response(status_code=413, content="Payload too large")
-    raw_body = await request.body()
-    if len(raw_body) > MAX_BODY_BYTES:
+    from ....core.http import PayloadTooLarge, read_capped_body
+
+    try:
+        raw_body = await read_capped_body(request, MAX_BODY_BYTES)
+    except PayloadTooLarge:
         return Response(status_code=413, content="Payload too large")
 
     if not verify_signature(settings.X_CLIENT_SECRET, raw_body, _signature(request)):

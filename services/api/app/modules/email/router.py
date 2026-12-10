@@ -206,7 +206,14 @@ async def resend_webhook(request: Request, db: AsyncSession = Depends(get_db)):
 
     from .outbox import apply_provider_event
 
-    body = await request.body()
+    from ...core.http import PayloadTooLarge, read_capped_body
+
+    # 1 MB: Resend delivery events are tiny; anything bigger is abuse, and it
+    # must never be buffered in full first.
+    try:
+        body = await read_capped_body(request, 1_000_000)
+    except PayloadTooLarge:
+        raise HTTPException(status_code=413, detail="Payload too large.") from None
     if not _verify_svix(request.headers, body):
         raise HTTPException(status_code=401, detail="Invalid webhook signature.")
     try:

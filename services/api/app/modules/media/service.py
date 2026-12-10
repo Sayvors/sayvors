@@ -515,6 +515,9 @@ def serialize_banner_check(row: "BannerCheck") -> dict:
 # empty frame and then publishes uncropped. Pillow decodes what browsers
 # cannot, so the conversion happens here and the composer swaps the bytes in.
 MAX_BROWSER_EDGE = 4096
+# Decode ceiling (40 MP = a 8000x5000 photo). Width/height are known from the
+# header, so a decompression bomb is refused before pixels are allocated.
+MAX_DECODE_PIXELS = 40_000_000
 
 
 def reencode_for_browser(data: bytes) -> tuple[bytes, str, int, int]:
@@ -534,7 +537,13 @@ def reencode_for_browser(data: bytes) -> tuple[bytes, str, int, int]:
         raise ValueError(f"File is too big — max {settings.MEDIA_MAX_MB}MB.")
     try:
         image = Image.open(io.BytesIO(data))
+        # The dimensions are in the header, so this refuses a decompression
+        # bomb before Pillow allocates the full pixel buffer.
+        if image.width * image.height > MAX_DECODE_PIXELS:
+            raise ValueError("That image is too large to process.")
         image.load()
+    except ValueError:
+        raise
     except Exception:
         raise ValueError("That file is not a readable image.")
 
@@ -588,8 +597,12 @@ def crop_for_browser(data: bytes, *, x: int, y: int, w: int, h: int) -> tuple[by
         raise ValueError("Empty file.")
     try:
         image = Image.open(io.BytesIO(data))
+        if image.width * image.height > MAX_DECODE_PIXELS:
+            raise ValueError("That image is too large to process.")
         image = ImageOps.exif_transpose(image)
         image.load()
+    except ValueError:
+        raise
     except Exception:
         raise ValueError("That file is not a readable image.")
 
