@@ -3164,6 +3164,13 @@ async def google_callback(
     # creating new ones once the tenant hits their plan's max_locations.
     from ..billing.entitlements import get_entitlements as _get_entitlements
 
+    # Serialize concurrent connects for this tenant: the cap below is
+    # check-then-create, so two callbacks racing (double consent, retries,
+    # two workers) could both pass it and overshoot the plan. The row lock is
+    # released at this request's final commit; SQLite tests are serialized
+    # anyway, so the lock is Postgres-only.
+    if db.bind is not None and db.bind.dialect.name == "postgresql":
+        await db.execute(select(User.id).where(User.id == tenant_id).with_for_update())
     _ent = await _get_entitlements(tenant_id, db)
     _existing_locs = (
         await db.execute(

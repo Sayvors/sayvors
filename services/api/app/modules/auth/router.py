@@ -384,7 +384,11 @@ async def facebook_verify_endpoint(
         )
 
     try:
-        profile = verify_facebook_token(body.access_token)
+        # verify_facebook_token uses blocking httpx: run it off the event loop
+        # so one Facebook sign-in cannot stall every other request.
+        import asyncio
+
+        profile = await asyncio.to_thread(verify_facebook_token, body.access_token)
     except ValueError as e:
         if str(e) == "unverified_email":
             raise HTTPException(

@@ -292,13 +292,19 @@ async def send_team_invite_email(
     """Invite a person to a workspace's team. Link carries a single-use
     token; accepting either creates their account or attaches the existing
     one (never exposes a password-reset path — see team/service.accept)."""
+    import html as _html
+
     display = inviter_name or "Your team"
     brand = business_name or "a Sayvors workspace"
+    # HTML body only: these come from tenant data (names), so escape them.
+    safe_display = _html.escape(display)
+    safe_brand = _html.escape(brand)
+    safe_role = _html.escape(role_name or "")
     body = (
         f"<p style=\"margin:0 0 16px;font-size:15px;line-height:24px;color:#52525B;\">Hi,</p>"
         f"<p style=\"margin:0 0 16px;font-size:15px;line-height:24px;color:#52525B;\">"
-        f"{display} invited you to join <strong style=\"color:#1a1230;\">{brand}</strong> on Sayvors as "
-        f"<strong style=\"color:#1a1230;\">{role_name}</strong>.</p>"
+        f"{safe_display} invited you to join <strong style=\"color:#1a1230;\">{safe_brand}</strong> on Sayvors as "
+        f"<strong style=\"color:#1a1230;\">{safe_role}</strong>.</p>"
         f"<p style=\"margin:0 0 16px;font-size:15px;line-height:24px;color:#52525B;\">"
         f"Accept the invite to set up your access (link expires in <strong style=\"color:#52525B;\">7 days</strong>):</p>"
         f"{_cta_button('Join the team', invite_url)}"

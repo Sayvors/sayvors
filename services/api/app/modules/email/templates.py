@@ -193,6 +193,11 @@ def otp_email(
     help_url: str,
     privacy_url: str,
 ) -> str:
+    import html as _html
+
+    # purpose is a caller-supplied label that lands in HTML (and a subject):
+    # escape it so no caller can inject markup through it.
+    purpose = _html.escape(str(purpose or "verification"))
     body = f"""
     <p dir="rtl" style="font-family:{ARABIC};margin:0 0 10px;font-size:15px;line-height:27px;color:{BODY};text-align:right;">
       مرحبًا، رمز التحقق الخاص بك في Sayvors هو:

@@ -342,6 +342,13 @@ async def _issue_session(user: User, db: AsyncSession, event: str,
                          metadata: dict | None = None) -> dict:
     """Access + refresh tokens, refresh row, Redis session, auth event.
     The single session-issuance path shared by Google sign-in."""
+    # Every way of signing in (Google, Facebook, OTP, signup) funnels here, so
+    # the suspension gate lives here too - not only on the password login.
+    from ..users.status import suspension_message
+
+    suspended = await suspension_message(db, user)
+    if suspended:
+        raise ValueError(suspended)
     access_token = create_access_token(user.id, user.token_version or 0)
     refresh_raw = create_refresh_token(user.id)
     db.add(RefreshToken(
@@ -582,6 +589,14 @@ async def refresh_tokens(
             .where(RefreshToken.user_id == user_id)
             .values(revoked=True)
         )
+        # Bumping the token generation kills every ACCESS token already
+        # minted for this user - revoking refresh tokens alone would leave a
+        # stolen access token valid for its remaining lifetime.
+        await db.execute(
+            update(User)
+            .where(User.id == user_id)
+            .values(token_version=User.token_version + 1)
+        )
         await db.commit()
         try:
             await delete_all_sessions(user_id)
@@ -632,8 +647,19 @@ async def refresh_tokens(
             pass
         raise ValueError("Session validation failed. Please log in again.")
 
-    # Revoke old token (rotation) and blacklist in Redis
-    db_token.revoked = True
+    # ── Atomic rotation ─────────────────────────────────
+    # Two requests presenting the same token (two tabs, a retry) must not both
+    # mint a successor: the conditional UPDATE is the arbiter, and the loser
+    # simply retries with the rotated cookie. The reuse branch above still
+    # kills the family when a revoked token is presented later.
+    claimed = await db.execute(
+        update(RefreshToken)
+        .where(RefreshToken.id == db_token.id, RefreshToken.revoked.is_(False))
+        .values(revoked=True)
+    )
+    if (claimed.rowcount or 0) == 0:
+        await db.rollback()
+        raise ValueError("Refresh token already used. Please try again.")
     try:
         ttl = int((db_token.expires_at - datetime.now(timezone.utc)).total_seconds())
         if ttl > 0:
@@ -760,6 +786,13 @@ async def forgot_password(
         return None
 
     raw_token = create_password_reset_token(user.id)
+    # One live reset link per account: a new request invalidates older ones,
+    # so a leaked earlier link cannot outlive the owner retrying.
+    await db.execute(
+        update(PasswordReset)
+        .where(PasswordReset.user_id == user.id, PasswordReset.used.is_(False))
+        .values(used=True)
+    )
     reset = PasswordReset(
         user_id=user.id,
         token_hash=hash_token(raw_token),
@@ -913,24 +946,27 @@ async def reset_password(body: ResetPasswordRequest, db: AsyncSession, ip: str, 
         raise ValueError("Invalid or expired reset token")
 
     token_hash = hash_token(body.token)
-    result = await db.execute(
-        select(PasswordReset).where(
-            PasswordReset.token_hash == token_hash,
-            PasswordReset.used == False,
-        )
+    # Atomic consume: two concurrent uses of the same link (or a replay) can
+    # never both pass - one UPDATE claims the row.
+    claimed = await db.execute(
+        update(PasswordReset)
+        .where(PasswordReset.token_hash == token_hash, PasswordReset.used.is_(False))
+        .values(used=True)
     )
-    db_reset = result.scalar_one_or_none()
-
-    if not db_reset:
+    if (claimed.rowcount or 0) == 0:
         raise ValueError("Invalid or expired reset token")
+    db_reset = (
+        await db.execute(
+            select(PasswordReset).where(PasswordReset.token_hash == token_hash)
+        )
+    ).scalar_one()
+
     expires_at = db_reset.expires_at
     if expires_at.tzinfo is None:
         # SQLite (tests) returns naive timestamps; Postgres returns aware.
         expires_at = expires_at.replace(tzinfo=timezone.utc)
     if expires_at < datetime.now(timezone.utc):
         raise ValueError("Invalid or expired reset token")
-
-    db_reset.used = True
 
     validate_password_length(body.password)
     user_result = await db.execute(select(User).where(User.id == payload["sub"]))
@@ -947,6 +983,12 @@ async def reset_password(body: ResetPasswordRequest, db: AsyncSession, ip: str, 
     user.token_version = (user.token_version or 0) + 1
 
     await db.execute(delete(RefreshToken).where(RefreshToken.user_id == user.id))
+    # Any other live reset link for this account dies with this one.
+    await db.execute(
+        update(PasswordReset)
+        .where(PasswordReset.user_id == user.id, PasswordReset.used.is_(False))
+        .values(used=True)
+    )
     await db.commit()
 
     # Delete all sessions
@@ -1208,7 +1250,33 @@ async def cleanup_expired_data(db: AsyncSession) -> dict:
         if (result.rowcount or 0) < batch:
             break
 
-    return {"login_attempts_deleted": login_deleted, "refresh_tokens_deleted": token_deleted}
+    # Email bodies and provider events carry addresses and content forever
+    # otherwise. Same bounded-batch rule as above.
+    from ..email.models import EmailEvent, EmailOutbox
+
+    email_cutoff = now - timedelta(days=int(cfg.EMAIL_RETENTION_DAYS))
+    email_deleted = 0
+    for model in (EmailOutbox, EmailEvent):
+        while True:
+            result = await db.execute(
+                delete(model).where(
+                    model.id.in_(
+                        select(model.id)
+                        .where(model.created_at < email_cutoff)
+                        .limit(batch)
+                    )
+                )
+            )
+            email_deleted += result.rowcount or 0
+            await db.commit()
+            if (result.rowcount or 0) < batch:
+                break
+
+    return {
+        "login_attempts_deleted": login_deleted,
+        "refresh_tokens_deleted": token_deleted,
+        "emails_deleted": email_deleted,
+    }
 
 
 async def run_retention_loop() -> None:

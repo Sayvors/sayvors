@@ -184,7 +184,7 @@ async def list_location_groups(
 @router.post("/groups", response_model=LocationGroupOut, status_code=201)
 async def create_location_group(
     body: LocationGroupIn,
-    ctx: TenantContext = Depends(require_perm("locations.view")),
+    ctx: TenantContext = Depends(require_perm("locations.manage")),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -198,7 +198,7 @@ async def create_location_group(
 async def update_location_group(
     group_id: str,
     body: LocationGroupUpdate,
-    ctx: TenantContext = Depends(require_perm("locations.view")),
+    ctx: TenantContext = Depends(require_perm("locations.manage")),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -214,7 +214,7 @@ async def update_location_group(
 @router.delete("/groups/{group_id}", status_code=204)
 async def delete_location_group(
     group_id: str,
-    ctx: TenantContext = Depends(require_perm("locations.view")),
+    ctx: TenantContext = Depends(require_perm("locations.manage")),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -250,7 +250,7 @@ async def download_bulk_template(
 @router.post("/bulk-upload")
 async def upload_bulk_csv(
     file: UploadFile = File(...),
-    ctx: TenantContext = Depends(require_perm("locations.view")),
+    ctx: TenantContext = Depends(require_perm("locations.manage")),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -319,7 +319,7 @@ async def search_location_candidates(
 @router.post("", response_model=LocationCreateOut, status_code=201)
 async def create_location(
     body: LocationCreateIn,
-    ctx: TenantContext = Depends(require_perm("locations.view")),
+    ctx: TenantContext = Depends(require_perm("locations.manage")),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -462,7 +462,7 @@ async def get_location_google_status(
 async def update_location(
     listing_id: str,
     body: LocationUpdate,
-    ctx: TenantContext = Depends(require_perm("locations.view")),
+    ctx: TenantContext = Depends(require_perm("locations.manage")),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):

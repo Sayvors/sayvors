@@ -111,6 +111,9 @@ class Settings(BaseSettings):
     # Retention cleanup interval (seconds) for login_attempts / refresh_tokens.
     RETENTION_CLEANUP_INTERVAL_SECONDS: int = 6 * 3600
     RETENTION_DELETE_BATCH_SIZE: int = 1000
+    # Email outbox rows and provider events (addresses + bodies) are purged
+    # after this many days by the same retention loop.
+    EMAIL_RETENTION_DAYS: int = 90
     CSRF_COOKIE_NAME: str = "csrf_token"
     REFRESH_COOKIE_NAME: str = "refresh_token"
     ACCESS_COOKIE_NAME: str = "access_token"
