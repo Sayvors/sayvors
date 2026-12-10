@@ -320,15 +320,20 @@ class FacebookAdapter(MetaProviderAdapter):
     async def get_contact_profile(self, page_token: str, psid: str) -> dict:
         """Best-effort name/avatar for the inbox - {} on any failure.
 
-        Messenger users have no public username; the display name and
-        profile picture are what the API exposes to the Page.
+        Messenger users have no public username, and the User Profile API
+        exposes first_name/last_name/profile_pic - not a combined "name"
+        field (asking for it fails the whole read).
         """
         try:
             resp = await self._graph(
                 "GET", f"/{psid}", page_token,
-                params={"fields": "name,first_name,last_name,profile_pic"},
+                params={"fields": "first_name,last_name,profile_pic"},
             )
-            return resp.json() or {}
+            data = resp.json() or {}
+            composed = " ".join(
+                part for part in (data.get("first_name"), data.get("last_name")) if part
+            )
+            return {**data, "name": composed or data.get("name")}
         except MetaAPIError:
             return {}
 

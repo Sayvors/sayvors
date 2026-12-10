@@ -320,6 +320,8 @@ async def _refresh_facebook_profile(
     stale = (
         fetched_at is None
         or fetched_at < datetime.now(timezone.utc) - timedelta(days=1)
+        # A row cached without a name (failed read) retries next time.
+        or not (row.name or row.username)
     )
     if stale:
         fetched = await adapter.get_contact_profile(page_token, psid)
@@ -332,6 +334,10 @@ async def _refresh_facebook_profile(
             db.add(row)
         if fetched.get("name"):
             row.name = fetched["name"][:120]
+        elif fetched.get("first_name") or fetched.get("last_name"):
+            row.name = " ".join(
+                p for p in (fetched.get("first_name"), fetched.get("last_name")) if p
+            )[:120]
         if fetched.get("username"):
             row.username = fetched["username"][:120]
         if fetched.get("profile_pic"):
