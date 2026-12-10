@@ -79,6 +79,13 @@ def normalize_dm_event(
         if connected_user_id not in {str(p) for p in participants}:
             return None
     author = next((u for u in users if str(u.get("id")) == sender), {})
+    raw_attachments = event.get("attachments")
+    if isinstance(raw_attachments, dict):
+        attachments = (raw_attachments,)
+    elif isinstance(raw_attachments, list):
+        attachments = tuple(raw_attachments)
+    else:
+        attachments = ()
     return InboundDm(
         event_id=str(event.get("id") or ""),
         sender_id=sender,
@@ -88,9 +95,7 @@ def normalize_dm_event(
         text=str(event.get("text") or ""),
         created_at=_parse_ts(event.get("created_at")),
         conversation_id=str(event.get("dm_conversation_id") or "") or None,
-        attachments=tuple(event.get("attachments") or ())
-        if isinstance(event.get("attachments"), list)
-        else (),
+        attachments=attachments,
     )
 
 

@@ -5,7 +5,12 @@ import pytest
 from sqlalchemy import select
 
 from app.modules.channels.models import Channel, ChannelMessage, XWebhookEvent
-from app.modules.channels.x.events_worker import ingest_dm, process_envelope
+from app.modules.channels.service import decrypt_message_content
+from app.modules.channels.x.events_worker import (
+    _with_transcript,
+    ingest_dm,
+    process_envelope,
+)
 from app.modules.channels.x.normalizer import InboundDm
 
 
@@ -48,6 +53,96 @@ async def test_the_same_dm_twice_is_stored_once(db):
     assert rows[0].content != "hi"
     assert decrypt_message_content(rows[0].content) == "hi"
     assert rows[0].direction == "inbound"
+
+
+@pytest.mark.asyncio
+async def test_dm_media_is_stored_privately(db, monkeypatch):
+    """Photo DMs keep bytes in private storage and an honest placeholder."""
+    channel = await _channel(db)
+    stored: list[tuple] = []
+
+    def _fetch(url, **kwargs):
+        assert url == "https://pbs.twimg.com/media/a.jpg"
+        return b"img-bytes", "image/jpeg"
+    monkeypatch.setattr("app.core.pinned_http.fetch_pinned_media", _fetch)
+    monkeypatch.setattr(
+        "app.core.storage.put_doc",
+        lambda bucket, key, blob: stored.append((bucket, key, blob)),
+    )
+
+    dm = InboundDm(
+        event_id="m-media", sender_id="222", sender_name="Other",
+        sender_username="other", sender_avatar="", text="",
+        created_at=datetime.now(timezone.utc),
+        attachments=(
+            {"media": {"type": "photo", "media_url_https": "https://pbs.twimg.com/media/a.jpg"}},
+        ),
+    )
+    assert await ingest_dm(db, channel, dm) is True
+
+    row = (
+        await db.execute(
+            select(ChannelMessage).where(ChannelMessage.platform_message_id == "m-media")
+        )
+    ).scalar_one()
+    assert row.media_key
+    assert row.content_type == "image"
+    assert decrypt_message_content(row.content) == "[image message]"
+    # Private inbox bucket, never a public URL.
+    assert stored[0][0] == "inbox-t1"
+    assert stored[0][2] == b"img-bytes"
+
+
+@pytest.mark.asyncio
+async def test_audio_attachment_is_transcribed_before_ingest(monkeypatch):
+    """Voice DMs reach the assistant as words, not as a placeholder."""
+
+    def _fetch(url, **kwargs):
+        return b"audio-bytes", "audio/mp4"
+
+    async def _transcribe(audio, **kwargs):
+        assert audio == b"audio-bytes"
+        assert kwargs.get("allow_local_fallback") is False
+        return {"text": "hello by voice", "language": "en"}
+
+    monkeypatch.setattr("app.core.pinned_http.fetch_pinned_media", _fetch)
+    monkeypatch.setattr("app.modules.stt.provider.transcribe_bytes", _transcribe)
+
+    dm = InboundDm(
+        event_id="m-voice", sender_id="222", sender_name="Other",
+        sender_username="other", sender_avatar="", text="",
+        created_at=datetime.now(timezone.utc),
+        attachments=(
+            {"media": {"type": "audio", "media_url_https": "https://x.com/a.m4a"}},
+        ),
+    )
+    prepared = await _with_transcript(dm)
+
+    assert prepared.text == "hello by voice"
+
+
+@pytest.mark.asyncio
+async def test_unreadable_audio_keeps_the_placeholder(monkeypatch):
+    """A dead ASR must not invent what the customer said."""
+
+    def _fetch(url, **kwargs):
+        return b"audio-bytes", "audio/mp4"
+
+    async def _transcribe(audio, **kwargs):
+        raise RuntimeError("asr down")
+
+    monkeypatch.setattr("app.core.pinned_http.fetch_pinned_media", _fetch)
+    monkeypatch.setattr("app.modules.stt.provider.transcribe_bytes", _transcribe)
+
+    dm = InboundDm(
+        event_id="m-voice2", sender_id="222", sender_name="Other",
+        sender_username="other", sender_avatar="", text="",
+        created_at=datetime.now(timezone.utc),
+        attachments=(
+            {"media": {"type": "audio", "media_url_https": "https://x.com/a.m4a"}},
+        ),
+    )
+    assert (await _with_transcript(dm)).text == ""
 
 
 @pytest.mark.asyncio

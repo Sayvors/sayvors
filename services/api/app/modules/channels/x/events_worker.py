@@ -38,6 +38,123 @@ def _decode_message(raw) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
+def _attachment_media(attachment) -> tuple[str, str]:
+    """(kind, url) for one X DM attachment, tolerant of both payload families.
+
+    Legacy webhook DMs wrap media as ``{"media": {...}}``; the v2 DmEvent
+    lookup can carry the fields directly. X calls images "photo" in the legacy
+    shape, so that maps to the same "image" label the inbox uses.
+    """
+    if not isinstance(attachment, dict):
+        return "", ""
+    media = (
+        attachment.get("media")
+        if isinstance(attachment.get("media"), dict)
+        else attachment
+    )
+    kind = str(media.get("type") or attachment.get("type") or "").lower()
+    kind = {"photo": "image", "voice": "audio"}.get(kind, kind)
+    url = str(
+        media.get("media_url_https")
+        or media.get("media_url")
+        or media.get("url")
+        or attachment.get("url")
+        or ""
+    )
+    return kind, url
+
+
+async def _store_dm_media(tenant_id: str, row: ChannelMessage, url: str) -> bool:
+    """Download one X DM attachment into private storage (bounded, threaded).
+
+    Same contract as the WhatsApp/Instagram inbound media: a failure keeps
+    the message and logs; the file is served through the authenticated inbox
+    route, never a public URL.
+    """
+    from ....core.pinned_http import fetch_pinned_media
+    from ....core.storage import put_doc
+    from ..attachments import display_name, normalize_mime, storage_suffix
+
+    try:
+        blob, mime = await asyncio.to_thread(
+            fetch_pinned_media, url, max_bytes=32 * 1024 * 1024
+        )
+    except Exception as exc:  # noqa: BLE001 - the message still belongs in the inbox
+        logger.warning(
+            "X DM media download failed mid=%s: %s",
+            (row.platform_message_id or "")[:32], str(exc)[:200],
+        )
+        return False
+    mime = normalize_mime(mime, None) or "application/octet-stream"
+    extension = storage_suffix(mime, None)
+    key = f"{row.id}{extension}"
+    try:
+        await asyncio.to_thread(put_doc, f"inbox-{tenant_id}", key, blob)
+    except Exception as exc:  # noqa: BLE001 - same rule as above
+        logger.warning(
+            "X DM media store failed mid=%s: %s",
+            (row.platform_message_id or "")[:32], str(exc)[:200],
+        )
+        return False
+    row.media_key = key
+    row.media_mime_type = mime
+    row.media_filename = display_name(None, extension)
+    return True
+
+
+async def _transcribe_dm_audio(url: str, event_id: str) -> str:
+    """Transcribe one audio attachment; "" when unreadable (never guessed)."""
+    from ...stt.provider import transcribe_bytes
+
+    try:
+        blob, mime = await fetch_pinned_media_safe(url)
+    except Exception as e:  # noqa: BLE001 - caller keeps the placeholder
+        logger.warning("X DM audio download failed mid=%s: %s", event_id[:32], e)
+        return ""
+    try:
+        result = await transcribe_bytes(
+            blob,
+            filename="voice.m4a",
+            content_type=mime or "audio/mp4",
+            language=None,
+            allow_local_fallback=False,
+        )
+    except Exception as e:  # noqa: BLE001 - honest skip beats invention
+        logger.warning(
+            "X DM audio transcription failed mid=%s: %s: %s",
+            event_id[:32], type(e).__name__, str(e)[:200],
+        )
+        return ""
+    return (result.get("text") or "").strip()
+
+
+async def fetch_pinned_media_safe(url: str) -> tuple[bytes, str]:
+    from ....core.pinned_http import fetch_pinned_media
+
+    return await asyncio.to_thread(
+        fetch_pinned_media, url, max_bytes=32 * 1024 * 1024
+    )
+
+
+async def _with_transcript(dm: InboundDm) -> InboundDm:
+    """Fill an attachment-only audio DM's text with its transcript.
+
+    Frozen dataclass, so it returns a replaced copy. Non-audio or already-
+    written DMs pass through untouched.
+    """
+    if dm.text.strip() or not dm.attachments:
+        return dm
+    kind, url = _attachment_media(dm.attachments[0])
+    if kind != "audio" or not url:
+        return dm
+    text = await _transcribe_dm_audio(url, dm.event_id)
+    if not text:
+        return dm
+    from dataclasses import replace
+
+    return replace(dm, text=text)
+
+
 async def ingest_dm(db, channel: Channel, dm: InboundDm) -> bool:
     """Store one inbound DM; False when the platform id was already seen.
 
@@ -55,6 +172,10 @@ async def ingest_dm(db, channel: Channel, dm: InboundDm) -> bool:
     ).scalar_one_or_none()
     if seen:
         return False
+    kind, media_url = ("", "")
+    if dm.attachments:
+        kind, media_url = _attachment_media(dm.attachments[0])
+    placeholder = f"[{kind} message]" if kind else "[non-text message]"
     message = ChannelMessage(
         id=str(uuid.uuid4()),
         channel_id=channel.id,
@@ -63,15 +184,15 @@ async def ingest_dm(db, channel: Channel, dm: InboundDm) -> bool:
         # Same at-rest rule as every platform: message bodies are encrypted.
         # Attachment-only DMs carry a placeholder so the inbox shows
         # something honest instead of an empty bubble.
-        content=encrypt_message_content(
-            dm.text or ("[media message]" if dm.attachments else "")
-        ),
-        content_type="text",
+        content=encrypt_message_content(dm.text or placeholder),
+        content_type=kind or "text",
         status="delivered",
         contact_phone=encrypt_contact_phone(dm.sender_id),
         contact_phone_hash=hashlib.sha256(dm.sender_id.encode()).hexdigest(),
         contact_name=dm.sender_name,
     )
+    if media_url:
+        await _store_dm_media(channel.user_id, message, media_url)
     try:
         async with db.begin_nested():
             db.add(message)
@@ -176,10 +297,13 @@ async def process_envelope(db, envelope: dict) -> None:
                 db, channel.user_id, "dm_received", units=len(dms)
             )
         # Ingest the whole batch first so the consumer's burst rule ("the
-        # newest message owns the reply") can see every message in it.
-        for dm in dms:
+        # newest message owns the reply") can see every message in it. Audio
+        # attachments are transcribed first so the assistant reads words,
+        # not a placeholder.
+        prepared = [await _with_transcript(dm) for dm in dms]
+        for dm in prepared:
             await ingest_dm(db, channel, dm)
-        for dm in dms:
+        for dm in prepared:
             # Re-drive even when the row already existed: a crash between
             # storing and replying leaves ai_reply_status=pending, and a
             # redelivery is the only retry X's transport gives us.
