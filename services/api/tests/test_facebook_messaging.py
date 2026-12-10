@@ -48,9 +48,11 @@ def fb_mocks(monkeypatch):
     m = _Mocks()
     m.send = AsyncMock(return_value="FbMsgProvider-1")
     m.typing = AsyncMock(return_value=True)
+    m.profile = AsyncMock(return_value={"name": "Sara", "profile_pic": "https://cdn.example/sara.jpg"})
     m.reply = AsyncMock(return_value=REPLY)
     monkeypatch.setattr(_fb.FacebookAdapter, "send_text_message", m.send)
     monkeypatch.setattr(_fb.FacebookAdapter, "send_typing_indicator", m.typing)
+    monkeypatch.setattr(_fb.FacebookAdapter, "get_contact_profile", m.profile)
     monkeypatch.setattr(_consumer, "_generate_reply", m.reply)
     return m
 
@@ -141,6 +143,18 @@ async def test_inbound_messenger_is_stored_and_answered(db, fb_mocks):
     assert len(inbound) == 1 and len(outbound) == 1
     assert decrypt_contact_phone(inbound[0].contact_phone) == PSID
     assert decrypt_message_content(inbound[0].content) == "do you deliver?"
+    # The contact is named and pictured in the inbox, cached like Instagram's.
+    assert inbound[0].contact_name == "Sara"
+    from app.modules.channels.models import ContactProfile
+
+    cached = (
+        await db.execute(
+            select(ContactProfile).where(ContactProfile.contact_id == PSID)
+        )
+    ).scalar_one()
+    assert cached.name == "Sara"
+    assert cached.avatar_url == "https://cdn.example/sara.jpg"
+    fb_mocks.profile.assert_awaited_once_with(PAGE_TOKEN, PSID)
     assert outbound[0].status == "sent" and outbound[0].is_ai
     fb_mocks.send.assert_called_once_with(PAGE_ID, PAGE_TOKEN, PSID, REPLY)
     fb_mocks.typing.assert_called_once_with(PAGE_ID, PAGE_TOKEN, PSID)

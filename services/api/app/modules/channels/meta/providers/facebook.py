@@ -317,6 +317,21 @@ class FacebookAdapter(MetaProviderAdapter):
         except MetaAPIError:
             return False
 
+    async def get_contact_profile(self, page_token: str, psid: str) -> dict:
+        """Best-effort name/avatar for the inbox - {} on any failure.
+
+        Messenger users have no public username; the display name and
+        profile picture are what the API exposes to the Page.
+        """
+        try:
+            resp = await self._graph(
+                "GET", f"/{psid}", page_token,
+                params={"fields": "name,first_name,last_name,profile_pic"},
+            )
+            return resp.json() or {}
+        except MetaAPIError:
+            return {}
+
     async def set_comment_hidden(self, comment_id: str, token: str, hidden: bool) -> None:
         await self._graph(
             "POST", f"/{comment_id}", token, data={"hidden": "true" if hidden else "false"},

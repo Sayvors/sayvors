@@ -294,6 +294,55 @@ async def _refresh_instagram_profile(
         return None
     return row.name or row.username
 
+async def _refresh_facebook_profile(
+    db, tenant_id: str, adapter, page_token: str, psid: str
+) -> str | None:
+    """Upsert the Messenger contact cache; Graph read only when stale.
+
+    Same contract as the Instagram version: the avatar URL is a temporary
+    CDN link, so it is re-fetched once a day on inbound traffic. Returns the
+    display name or None.
+    """
+    from datetime import datetime, timedelta, timezone
+
+    from ..models import ContactProfile
+
+    row = (
+        await db.execute(
+            select(ContactProfile).where(
+                ContactProfile.tenant_id == tenant_id,
+                ContactProfile.platform == "facebook",
+                ContactProfile.contact_id == psid,
+            )
+        )
+    ).scalar_one_or_none()
+    fetched_at = row.profile_fetched_at if row else None
+    stale = (
+        fetched_at is None
+        or fetched_at < datetime.now(timezone.utc) - timedelta(days=1)
+    )
+    if stale:
+        fetched = await adapter.get_contact_profile(page_token, psid)
+        if row is None:
+            row = ContactProfile(
+                tenant_id=tenant_id,
+                platform="facebook",
+                contact_id=psid,
+            )
+            db.add(row)
+        if fetched.get("name"):
+            row.name = fetched["name"][:120]
+        if fetched.get("username"):
+            row.username = fetched["username"][:120]
+        if fetched.get("profile_pic"):
+            row.avatar_url = fetched["profile_pic"][:1024]
+        row.profile_fetched_at = datetime.now(timezone.utc)
+        db.add(row)
+    if row is None:
+        return None
+    return row.name or row.username
+
+
 TOPIC = "meta-events"
 
 # WhatsApp replies: short, human, no markdown scaffolding.
@@ -3475,6 +3524,13 @@ async def _handle_facebook_message(event: dict, data: dict) -> None:
         channel = await _channel_for(
             db, tenant_id, page_id, asset.username, platform="facebook",
         )
+        page_token = str((asset.asset_metadata or {}).get("page_access_token") or "")
+        # Name + avatar for the inbox, cached like Instagram's. A profile read
+        # failure keeps the raw PSID rather than dropping the message.
+        adapter_for_profile = FacebookAdapter()
+        profile_name = await _refresh_facebook_profile(
+            db, tenant_id, adapter_for_profile, page_token, psid
+        )
         row = ChannelMessage(
             id=str(uuid.uuid4()),
             channel_id=channel.id,
@@ -3485,6 +3541,7 @@ async def _handle_facebook_message(event: dict, data: dict) -> None:
             status="sent" if is_echo else "delivered",
             contact_phone=encrypt_contact_phone(psid or None),
             contact_phone_hash=hash_contact_phone(psid or None),
+            contact_name=profile_name,
         )
         db.add(row)
         await db.commit()
@@ -3535,7 +3592,6 @@ async def _handle_facebook_message(event: dict, data: dict) -> None:
         if not asset.active:
             logger.info("Messenger AI reply skipped (asset deselected) mid=%s", mid[:32])
             return
-        page_token = str((asset.asset_metadata or {}).get("page_access_token") or "")
         if not page_token:
             logger.info("Messenger AI reply skipped (no Page token) mid=%s", mid[:32])
             return
@@ -3567,7 +3623,7 @@ async def _handle_facebook_message(event: dict, data: dict) -> None:
             ))
             await db.commit()
             return
-        db.add(ChannelMessage(
+        outbound = ChannelMessage(
             id=str(uuid.uuid4()), channel_id=channel.id,
             platform_message_id=(provider_id or "")[:200] or None,
             direction="outbound", content=encrypt_message_content(reply),
@@ -3575,8 +3631,25 @@ async def _handle_facebook_message(event: dict, data: dict) -> None:
             handled_by="ai", is_ai=True,
             contact_phone=encrypt_contact_phone(psid),
             contact_phone_hash=hash_contact_phone(psid),
-        ))
+        )
+        db.add(outbound)
         await db.commit()
+        try:
+            # The inbox shows the AI's answer without a refresh, like Instagram.
+            await publish_inbox_event(tenant_id, {
+                "type": "message",
+                "id": outbound.id,
+                "channel_id": channel.id,
+                "platform": "facebook",
+                "direction": "outbound",
+                "content": reply,
+                "content_type": "text",
+                "status": "sent",
+                "contact_phone": psid,
+                "created_at": outbound.created_at,
+            })
+        except Exception:
+            pass
         logger.info("Messenger AI reply sent to=%s mid=%s", psid[-6:], mid[:32])
 
 
