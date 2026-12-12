@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   deleteInstagramComment,
   fetchInstagramComments,
@@ -13,6 +13,20 @@ import {
 import { useInboxRealtime } from "@/lib/use-inbox-realtime";
 import { Avatar, INK, INK2, timeAgo } from "./ui";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+
+/**
+ * The comment inbox: everything anyone said on this account's posts, with
+ * replies, hide and delete done right here.
+ *
+ * Queue behaviour, in order of what an operator needs:
+ * - filters (needs reply / hidden) so 500 stored comments still answer
+ *   "what needs me now?";
+ * - optimistic hide with rollback, because a full refetch per tap makes the
+ *   list feel broken;
+ * - a two-step delete with an explicit Cancel and an auto-reset, never a
+ *   button that stays armed forever;
+ * - per-action busy state so nothing double-fires.
+ */
 
 function fill(s: string, vars: Record<string, string | number>): string {
   return Object.entries(vars).reduce(
@@ -45,13 +59,17 @@ function MediaThumb({ mediaId, thumbs }: { mediaId: string | null; thumbs: Recor
   );
 }
 
+const REPLY_MAX = 2200;
+
 function ReplyBox({
   igId,
   commentId,
+  authorLabel,
   onSent,
 }: {
   igId: string;
   commentId: string;
+  authorLabel: string;
   onSent: () => void;
 }) {
   const [draft, setDraft] = useState("");
@@ -81,33 +99,48 @@ function ReplyBox({
       <div className="flex items-start gap-2">
         <textarea
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => setDraft(e.target.value.slice(0, REPLY_MAX))}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
               void send();
             }
+            if (e.key === "Escape") {
+              setDraft("");
+              setError(null);
+            }
           }}
           rows={2}
-          maxLength={2200}
-          aria-label={g.replyAria}
+          maxLength={REPLY_MAX}
+          aria-label={fill(g.replyAria, { name: authorLabel })}
           placeholder={g.replyPh}
+          autoFocus
           className="min-h-[38px] flex-1 resize-y rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-2 text-[13px] text-[var(--ui-ink)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
         />
         <button
           type="button"
           onClick={() => void send()}
           disabled={busy || !draft.trim()}
-          className="rounded-[8px] bg-[var(--ui-ink)] px-3 py-2 text-[12px] font-semibold text-[var(--ui-on-ink)] disabled:opacity-50"
+          aria-label={g.sendReply}
+          className="rounded-[8px] bg-[var(--ui-ink)] px-3 py-2 text-[12px] font-semibold text-[var(--ui-on-ink)] transition disabled:opacity-50"
         >
           {busy ? g.sending : g.reply}
         </button>
       </div>
-      {error && (
-        <p role="alert" className="mt-1 text-[12px] font-semibold text-red-600 dark:text-red-400">
-          {error}
-        </p>
-      )}
+      <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-[var(--ui-ink-2)]">
+        <span aria-live="polite">
+          {error ? (
+            <span role="alert" className="font-semibold text-red-600 dark:text-red-400">
+              {error}
+            </span>
+          ) : (
+            "Enter sends · Shift+Enter adds a line · Esc clears"
+          )}
+        </span>
+        <span className="tabular-nums">
+          {draft.length}/{REPLY_MAX}
+        </span>
+      </div>
     </div>
   );
 }
@@ -130,6 +163,11 @@ function CommentRow({
   const [replying, setReplying] = useState(false);
   const [confirmDel, setConfirmDel] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<null | "hide" | "delete">(null);
+  // Optimistic hide: the list refetches only after the server agrees, so a
+  // tap must show its effect immediately (and roll back on failure).
+  const [hidden, setHidden] = useState(c.hidden);
+  useEffect(() => setHidden(c.hidden), [c.hidden]);
   const { t, locale } = useI18n();
   const m = t.channelHub.instagram.comments;
   const inbound = c.direction === "inbound";
@@ -141,21 +179,37 @@ function CommentRow({
       ? `@${accountUsername}`
       : m.you;
 
+  // A delete confirmation that stays armed forever is a trap: reset it.
+  useEffect(() => {
+    if (!confirmDel) return;
+    const id = window.setTimeout(() => setConfirmDel(false), 4000);
+    return () => window.clearTimeout(id);
+  }, [confirmDel]);
+
   const toggleHidden = async () => {
+    if (busy) return;
+    setBusy("hide");
     setActionError(null);
+    const before = hidden;
+    setHidden(!before);
     try {
-      await setInstagramCommentHidden(igId, c.comment_id!, !c.hidden);
+      await setInstagramCommentHidden(igId, c.comment_id!, !before);
       onChanged();
     } catch (e) {
+      setHidden(before);
       setActionError(e instanceof Error ? e.message : m.updateError);
+    } finally {
+      setBusy(null);
     }
   };
 
   const remove = async () => {
+    if (busy) return;
     if (!confirmDel) {
       setConfirmDel(true);
       return;
     }
+    setBusy("delete");
     setActionError(null);
     try {
       await deleteInstagramComment(igId, c.comment_id!);
@@ -163,11 +217,19 @@ function CommentRow({
     } catch (e) {
       setActionError(e instanceof Error ? e.message : m.deleteError);
       setConfirmDel(false);
+    } finally {
+      setBusy(null);
     }
   };
 
   return (
-    <li className={child ? "border-s-2 border-[var(--ui-line)] py-2 ps-4" : "border-b border-[var(--ui-line)] py-3 last:border-0"}>
+    <li
+      className={
+        child
+          ? "border-s-2 border-[var(--ui-line)] py-2 ps-4"
+          : "border-b border-[var(--ui-line)] py-3 last:border-0"
+      }
+    >
       <div className="flex items-start gap-3">
         <Avatar name={inbound ? who : accountUsername || m.you} />
         <div className="min-w-0 flex-1">
@@ -179,15 +241,13 @@ function CommentRow({
           </p>
           <p className={`mt-1 flex flex-wrap items-center gap-2 text-[12px] ${INK2}`}>
             <span>{timeAgo(c.platform_timestamp ?? c.created_at, locale) || m.justNow}</span>
-            {c.hidden && <Chip>{m.hidden}</Chip>}
+            {hidden && <Chip>{m.hidden}</Chip>}
             {c.deleted_at && <Chip>{m.deleted}</Chip>}
             {c.status === "failed" && <Chip>{m.failed}</Chip>}
             {!inbound && c.status === "sent" && <Chip>{m.youChip}</Chip>}
           </p>
           {c.status === "failed" && c.error && (
-            <p className="mt-1 text-[12px] text-red-600 dark:text-red-400">
-              {m.refused}
-            </p>
+            <p className="mt-1 text-[12px] text-red-600 dark:text-red-400">{m.refused}</p>
           )}
           {actionError && (
             <p role="alert" className="mt-1 text-[12px] font-semibold text-red-600 dark:text-red-400">
@@ -200,6 +260,7 @@ function CommentRow({
               <button
                 type="button"
                 onClick={() => setReplying((v) => !v)}
+                aria-expanded={replying}
                 className={`${INK} underline-offset-2 hover:underline`}
               >
                 {replying ? m.cancel : m.reply}
@@ -207,21 +268,51 @@ function CommentRow({
               <button
                 type="button"
                 onClick={() => void toggleHidden()}
-                className={`${INK2} underline-offset-2 hover:underline`}
+                disabled={busy !== null}
+                className={`${INK2} underline-offset-2 hover:underline disabled:opacity-40`}
               >
-                {c.hidden ? m.unhide : m.hide}
+                {hidden ? m.unhide : m.hide}
               </button>
-              <button
-                type="button"
-                onClick={() => void remove()}
-                className="text-red-600 underline-offset-2 hover:underline dark:text-red-400"
-              >
-                {confirmDel ? m.reallyDelete : m.delete}
-              </button>
+              {confirmDel ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void remove()}
+                    disabled={busy !== null}
+                    className="text-red-600 underline-offset-2 hover:underline disabled:opacity-40 dark:text-red-400"
+                  >
+                    {busy === "delete" ? m.deleting ?? m.reallyDelete : m.reallyDelete}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDel(false)}
+                    className={`${INK2} underline-offset-2 hover:underline`}
+                  >
+                    {m.cancel}
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void remove()}
+                  disabled={busy !== null}
+                  className="text-red-600 underline-offset-2 hover:underline disabled:opacity-40 dark:text-red-400"
+                >
+                  {m.delete}
+                </button>
+              )}
             </div>
           )}
           {replying && c.comment_id && (
-            <ReplyBox igId={igId} commentId={c.comment_id} onSent={onChanged} />
+            <ReplyBox
+              igId={igId}
+              commentId={c.comment_id}
+              authorLabel={who}
+              onSent={() => {
+                setReplying(false);
+                onChanged();
+              }}
+            />
           )}
         </div>
         <MediaThumb mediaId={c.media_id} thumbs={thumbs} />
@@ -229,6 +320,8 @@ function CommentRow({
     </li>
   );
 }
+
+type Filter = "all" | "needs_reply" | "hidden";
 
 export default function CommentsTab({
   igId,
@@ -242,6 +335,7 @@ export default function CommentsTab({
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [reload, setReload] = useState(0);
+  const [filter, setFilter] = useState<Filter>("all");
   const { t, locale } = useI18n();
   const m = t.channelHub.instagram.comments;
   const fmt = (n: number) =>
@@ -294,6 +388,45 @@ export default function CommentsTab({
     }
   });
 
+  const rows = comments ?? [];
+  // "Needs reply" = an inbound comment with no outbound answer under it.
+  const answeredParents = useMemo(
+    () =>
+      new Set(
+        rows
+          .filter((c) => c.direction === "outbound" && c.parent_comment_id)
+          .map((c) => c.parent_comment_id as string),
+      ),
+    [rows],
+  );
+  const counts = useMemo(() => {
+    const needs = rows.filter(
+      (c) =>
+        c.direction === "inbound" &&
+        !c.deleted_at &&
+        !c.hidden &&
+        !answeredParents.has(c.comment_id ?? ""),
+    ).length;
+    return {
+      all: rows.length,
+      needs_reply: needs,
+      hidden: rows.filter((c) => c.hidden).length,
+    };
+  }, [rows, answeredParents]);
+  const visible = useMemo(() => {
+    if (filter === "hidden") return rows.filter((c) => c.hidden);
+    if (filter === "needs_reply") {
+      return rows.filter(
+        (c) =>
+          c.direction === "inbound" &&
+          !c.deleted_at &&
+          !c.hidden &&
+          !answeredParents.has(c.comment_id ?? ""),
+      );
+    }
+    return rows;
+  }, [rows, filter, answeredParents]);
+
   if (loading && comments === null) {
     return (
       <div className="space-y-3" aria-hidden>
@@ -319,27 +452,33 @@ export default function CommentsTab({
     );
   }
 
-  const rows = comments ?? [];
   if (rows.length === 0) {
     return (
-      <div>
-        <p className={`text-[13px] ${INK2}`}>{m.empty}</p>
+      <div className="rounded-[8px] border border-dashed border-[var(--ui-line-strong)] bg-[var(--ui-surface)] p-8 text-center">
+        <p className={`text-[14px] font-semibold ${INK}`}>{m.title}</p>
+        <p className={`mx-auto mt-1 max-w-sm text-[12px] leading-5 ${INK2}`}>{m.empty}</p>
       </div>
     );
   }
 
   // Newest conversation first; a thread reads oldest → newest, replies
   // indented under the comment they answer.
-  const tops = rows
+  const tops = visible
     .filter((c) => !c.parent_comment_id)
     .sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
   const byParent = new Map<string, InstagramStoredComment[]>();
-  for (const c of rows) {
+  for (const c of visible) {
     if (!c.parent_comment_id) continue;
     const list = byParent.get(c.parent_comment_id) ?? [];
     list.push(c);
     byParent.set(c.parent_comment_id, list);
   }
+
+  const filters: { key: Filter; label: string }[] = [
+    { key: "all", label: m.filterAll },
+    { key: "needs_reply", label: m.filterNeedsReply },
+    { key: "hidden", label: m.filterHidden },
+  ];
 
   return (
     <section>
@@ -349,32 +488,57 @@ export default function CommentsTab({
           {fill(m.stored, { count: fmt(rows.length) })}
         </span>
       </div>
-      <ul>
-        {tops.map((c) => (
-          <li key={c.id}>
-            <ul>
-              <CommentRow
-                c={c}
-                igId={igId}
-                accountUsername={accountUsername ?? null}
-                thumbs={thumbs}
-                onChanged={refresh}
-              />
-              {(byParent.get(c.comment_id ?? "") ?? []).map((r) => (
+
+      <div className="flex flex-wrap gap-1.5 pb-3" role="group" aria-label={m.title}>
+        {filters.map((f) => (
+          <button
+            key={f.key}
+            type="button"
+            onClick={() => setFilter(f.key)}
+            aria-pressed={filter === f.key}
+            className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+              filter === f.key
+                ? "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]"
+                : "border border-[var(--ui-line)] text-[var(--ui-ink-2)] hover:bg-[var(--ui-sunken)]"
+            }`}
+          >
+            {f.label} <span className="tabular-nums opacity-70">{counts[f.key]}</span>
+          </button>
+        ))}
+      </div>
+
+      {visible.length === 0 ? (
+        <p className={`rounded-[8px] bg-[var(--ui-sunken)] px-3 py-4 text-center text-[12px] ${INK2}`}>
+          {m.filterEmpty ?? m.empty}
+        </p>
+      ) : (
+        <ul>
+          {tops.map((c) => (
+            <li key={c.id}>
+              <ul>
                 <CommentRow
-                  key={r.id}
-                  c={r}
+                  c={c}
                   igId={igId}
                   accountUsername={accountUsername ?? null}
                   thumbs={thumbs}
                   onChanged={refresh}
-                  child
                 />
-              ))}
-            </ul>
-          </li>
-        ))}
-      </ul>
+                {(byParent.get(c.comment_id ?? "") ?? []).map((r) => (
+                  <CommentRow
+                    key={r.id}
+                    c={r}
+                    igId={igId}
+                    accountUsername={accountUsername ?? null}
+                    thumbs={thumbs}
+                    onChanged={refresh}
+                    child
+                  />
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }
