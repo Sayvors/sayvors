@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { apiFetch } from "@/lib/api-rag";
 import { fetchMetaAssets, type MetaAsset } from "@/lib/api-meta";
 import PlatformMark from "@/components/channels/PlatformMark";
 import CommentsTab from "./CommentsTab";
 import MessagesTab from "./MessagesTab";
 import PostsTab from "./PostsTab";
 import ProfileTab from "./ProfileTab";
+import FacebookSettings from "./FacebookSettings";
 import { EmptyState, ErrorPanel, SkeletonRows } from "./ui";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
@@ -29,11 +31,11 @@ import { useI18n } from "@/lib/i18n/I18nProvider";
  * auto-posts; publishing is a button.
  */
 
-type Tab = "profile" | "messages" | "posts" | "comments";
+type Tab = "profile" | "messages" | "posts" | "comments" | "settings";
 
-const TAB_ORDER: Tab[] = ["profile", "messages", "posts", "comments"];
+const TAB_ORDER: Tab[] = ["profile", "messages", "posts", "comments", "settings"];
 
-/* Stroke glyphs, one per section: profile, messages, posts, comments. */
+/* Stroke glyphs, one per section: profile, messages, posts, comments, settings. */
 const TAB_ICON: Record<Tab, ReactNode> = {
   profile: (
     <>
@@ -51,6 +53,12 @@ const TAB_ICON: Record<Tab, ReactNode> = {
   ),
   comments: (
     <path d="M20.5 11.75a7.25 7.25 0 01-10.6 6.45L4.5 19.75l1.55-4.4A7.25 7.25 0 1120.5 11.75Z" />
+  ),
+  settings: (
+    <>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M12 2.75v2.5M12 18.75v2.5M21.25 12h-2.5M5.25 12h-2.5M18.54 5.46l-1.77 1.77M7.23 16.77l-1.77 1.77M18.54 18.54l-1.77-1.77M7.23 7.23L5.46 5.46" />
+    </>
   ),
 };
 
@@ -79,6 +87,7 @@ export default function FacebookHub() {
   const h = t.channelHub;
   const [tab, setTab] = useState<Tab>("profile");
   const [assets, setAssets] = useState<MetaAsset[] | null>(null);
+  const [channels, setChannels] = useState<{ id: string; platform_user_id: string }[]>([]);
   const [selected, setSelected] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
@@ -95,11 +104,35 @@ export default function FacebookHub() {
     let cancelled = false;
     (async () => {
       try {
-        const data = await fetchMetaAssets("facebook");
+        const [data, channelData] = await Promise.all([
+          fetchMetaAssets("facebook"),
+          apiFetch("/api/v1/channels?limit=100").catch(() => ({ channels: [] })),
+        ]);
         if (!cancelled) {
-          const list = (data.assets ?? []).filter(
+          const fbChannels = (
+            (channelData.channels ?? []) as {
+              id: string;
+              platform: string;
+              platform_user_id: string;
+            }[]
+          ).filter((c) => c.platform === "facebook");
+          setChannels(fbChannels);
+          const active = (data.assets ?? []).filter(
             (a) => a.active && a.asset_type === "page"
           );
+          // What is CONNECTED is the truth: a working Page channel can exist
+          // while asset discovery returns nothing.
+          const list: MetaAsset[] =
+            active.length > 0
+              ? active
+              : fbChannels.map((c) => ({
+                  id: c.id,
+                  external_asset_id: c.platform_user_id,
+                  name: c.platform_user_id,
+                  username: null,
+                  active: true,
+                  asset_type: "page",
+                }) as unknown as MetaAsset);
           setAssets(list);
           setError(null);
           setSelected((i) => Math.min(i, Math.max(0, list.length - 1)));
@@ -115,6 +148,10 @@ export default function FacebookHub() {
 
   const page =
     assets && assets.length > 0 ? assets[Math.min(selected, assets.length - 1)] : null;
+  const channelId =
+    page
+      ? channels.find((c) => c.platform_user_id === page.external_asset_id)?.id ?? null
+      : null;
 
   return (
     <div className="team-ui h-full overflow-y-auto">
@@ -254,6 +291,14 @@ export default function FacebookHub() {
         )}
         {!error && page && tab === "comments" && (
           <CommentsTab pageId={page.external_asset_id} pageName={page.name} />
+        )}
+        {!error && page && tab === "settings" && (
+          <FacebookSettings
+            pageId={page.external_asset_id}
+            pageName={page.name}
+            channelId={channelId}
+            onOpenComments={() => setTab("comments")}
+          />
         )}
       </main>
     </div>
