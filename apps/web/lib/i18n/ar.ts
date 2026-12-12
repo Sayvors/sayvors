@@ -2615,6 +2615,7 @@ const ar: Dict = {
         unhide: "إلغاء الإخفاء",
         delete: "حذف",
         reallyDelete: "حذف فعلاً؟",
+        sendReply: "إرسال الرد",
         updateError: "تعذّر تحديث التعليق.",
         deleteError: "تعذّر حذف التعليق.",
         userFallback: "مستخدم Facebook",

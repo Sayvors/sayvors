@@ -2609,6 +2609,7 @@ const en = {
         unhide: "Unhide",
         delete: "Delete",
         reallyDelete: "Really delete?",
+        sendReply: "Send reply",
         updateError: "Could not update the comment.",
         deleteError: "Could not delete the comment.",
         userFallback: "Facebook user",
