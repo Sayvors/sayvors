@@ -411,6 +411,8 @@ class FacebookPostOut(BaseModel):
     comments_count: int = 0
     created_time: str | None = None
     images: list[str] = []
+    videos: list[str] = []
+    audios: list[str] = []
 
 
 class FacebookPostsOut(BaseModel):

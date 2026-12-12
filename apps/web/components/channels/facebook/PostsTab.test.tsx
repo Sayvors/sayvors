@@ -37,7 +37,9 @@ const POST = {
   like_count: 3,
   comments_count: 1,
   created_time: "2026-12-12T10:00:00Z",
-  images: [],
+  images: ["https://img/1.jpg"],
+  videos: ["https://vid/1.mp4"],
+  audios: ["https://aud/1.mp3"],
 };
 
 const COMMENT = {
@@ -83,6 +85,9 @@ describe("Facebook posts", () => {
 
     expect(await screen.findByText("Nice post")).toBeInTheDocument();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
+    // Every media kind the API returns is rendered, not just images.
+    expect(document.querySelector("video")).toHaveAttribute("src", "https://vid/1.mp4");
+    expect(document.querySelector("audio")).toHaveAttribute("src", "https://aud/1.mp3");
 
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());

@@ -405,6 +405,24 @@ function PostModal({
             ))}
           </div>
         )}
+        {(post.videos ?? []).map((src, i) => (
+          <video
+            key={`v-${i}`}
+            src={src}
+            controls
+            preload="metadata"
+            className="mt-3 w-full rounded-[8px] border border-[var(--ui-line)] bg-black"
+          />
+        ))}
+        {(post.audios ?? []).map((src, i) => (
+          <audio
+            key={`a-${i}`}
+            src={src}
+            controls
+            preload="metadata"
+            className="mt-3 w-full"
+          />
+        ))}
 
         <div className={`mt-3 flex flex-wrap items-center gap-3 text-[12px] ${INK2}`}>
           <Counts post={post} when={timeAgo(post.created_time, locale) || ""} />

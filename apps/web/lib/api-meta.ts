@@ -485,6 +485,8 @@ export interface FacebookPost {
   comments_count: number;
   created_time: string | null;
   images: string[];
+  videos: string[];
+  audios: string[];
 }
 
 export interface FacebookPosts {

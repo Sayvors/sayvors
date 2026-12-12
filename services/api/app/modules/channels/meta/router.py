@@ -2252,22 +2252,41 @@ def _fb_error_detail(e: MetaAPIError) -> str:
 
 
 def _fb_post_out(p: dict) -> FacebookPostOut:
-    """One feed row -> the posts-grid shape. Carousel photos hide in
-    attachments/subattachments{media}; a photo's url sits under
-    media.image.src, a video's under media.source."""
+    """One feed row -> the posts shape, split by media kind.
 
-    def _img(m: dict) -> str | None:
-        return ((m.get("image") or {}).get("src")) or m.get("source")
+    Carousel photos hide in attachments/subattachments{media}; a photo's URL
+    sits under media.image.src, a video's under media.source, and an audio
+    attachment only under source. Media is classified (never guessed from the
+    URL): a video URL rendered as an <img> is a broken tile, and an audio URL
+    was silently dropped before.
+    """
 
     images: list[str] = []
+    videos: list[str] = []
+    audios: list[str] = []
+
+    def _classify(media: dict, media_type: str | None) -> None:
+        image = (media.get("image") or {}).get("src")
+        source = media.get("source")
+        kind = (media_type or "").lower()
+        if kind in ("music", "audio"):
+            if source:
+                audios.append(source)
+            return
+        if kind == "video":
+            if source:
+                videos.append(source)
+            return
+        if image:
+            images.append(image)
+        elif source:
+            # No image but a source: Graph means a playable file (video).
+            videos.append(source)
+
     for a in ((p.get("attachments") or {}).get("data") or []):
-        src = _img(a.get("media") or {})
-        if src:
-            images.append(src)
+        _classify(a.get("media") or {}, a.get("media_type"))
         for s in ((a.get("subattachments") or {}).get("data") or []):
-            sub = _img(s.get("media") or {})
-            if sub:
-                images.append(sub)
+            _classify(s.get("media") or {}, s.get("media_type"))
     return FacebookPostOut(
         id=p.get("id", ""),
         message=p.get("message"),
@@ -2278,6 +2297,8 @@ def _fb_post_out(p: dict) -> FacebookPostOut:
         comments_count=int(((p.get("comments") or {}).get("summary") or {}).get("total_count") or 0),
         created_time=p.get("created_time"),
         images=images,
+        videos=videos,
+        audios=audios,
     )
 
 
