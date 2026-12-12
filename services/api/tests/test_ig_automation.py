@@ -77,7 +77,7 @@ async def _seed(db):
 async def test_automate_replies_once_and_stores_the_outbound_row(db, monkeypatch):
     channel, comment = await _seed(db)
 
-    async def fake_decide(db_, ch, c, settings):
+    async def fake_decide(db_, ch, c, settings, *, platform="Instagram"):
         return CommentDecision("reply", "Thank you!", 0.9, "praise")
 
     monkeypatch.setattr("app.modules.channels.meta.ig_automation.decide", fake_decide)
@@ -131,7 +131,7 @@ async def test_dry_run_never_calls_meta(db, monkeypatch):
     row.dry_run = True
     await db.commit()
 
-    async def fake_decide(db_, ch, c, s):
+    async def fake_decide(db_, ch, c, s, *, platform="Instagram"):
         return CommentDecision("hide", None, 0.9, "spam")
 
     monkeypatch.setattr("app.modules.channels.meta.ig_automation.decide", fake_decide)

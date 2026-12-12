@@ -125,7 +125,7 @@ def _parse_json(content: str) -> dict:
     return data
 
 
-async def decide(db, channel, comment, settings=None) -> CommentDecision:
+async def decide(db, channel, comment, settings=None, *, platform: str = "Instagram") -> CommentDecision:
     """Classify one comment and propose an action (never executes it)."""
     from ....modules.llm.gateway import LLMMessage, complete, resolve_tenant_model
     from ..retrieval.evidence import EvidenceNeed
@@ -172,7 +172,9 @@ async def decide(db, channel, comment, settings=None) -> CommentDecision:
     resp = await complete(
         model=model_id,
         messages=[LLMMessage(role="user", content=user_msg)],
-        system_prompt=_SYSTEM,
+        # The prompt names the platform: Instagram and Facebook share the
+        # same triage rules but read as the right network to the model.
+        system_prompt=_SYSTEM.replace("Instagram", platform),
         temperature=0.3,
         max_tokens=1200,
         tenant_id=channel.user_id,
@@ -189,13 +191,11 @@ async def decide(db, channel, comment, settings=None) -> CommentDecision:
 # ── settings + execution ─────────────────────────────────────────────────
 
 
-async def get_settings(db, channel_id: str) -> InstagramAutomationSettings | None:
+async def get_settings(
+    db, channel_id: str, model=InstagramAutomationSettings
+):
     return (
-        await db.execute(
-            select(InstagramAutomationSettings).where(
-                InstagramAutomationSettings.channel_id == channel_id
-            )
-        )
+        await db.execute(select(model).where(model.channel_id == channel_id))
     ).scalar_one_or_none()
 
 
@@ -211,10 +211,10 @@ def settings_out(row: InstagramAutomationSettings | None, channel_id: str) -> di
     }
 
 
-async def get_or_create_settings(db, channel_id: str) -> InstagramAutomationSettings:
-    row = await get_settings(db, channel_id)
+async def get_or_create_settings(db, channel_id: str, model=InstagramAutomationSettings):
+    row = await get_settings(db, channel_id, model)
     if row is None:
-        row = InstagramAutomationSettings(channel_id=channel_id)
+        row = model(channel_id=channel_id)
         db.add(row)
         await db.commit()
         await db.refresh(row)
@@ -225,9 +225,17 @@ def _day_start() -> datetime:
     return datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
 
 
-async def automate(db, channel, comment) -> None:
-    """Decide and (unless dry-run) reply/hide for one comment, at most once."""
-    settings = await get_settings(db, channel.id)
+async def automate(
+    db, channel, comment, *,
+    settings_model=InstagramAutomationSettings,
+    platform: str = "instagram",
+) -> None:
+    """Decide and (unless dry-run) reply/hide for one comment, at most once.
+
+    Shared by Instagram and Facebook: the platform only changes the settings
+    table and the Graph adapter, the rules, claim, cap and storage are one.
+    """
+    settings = await get_settings(db, channel.id, settings_model)
     if settings is None or not settings.enabled:
         return
     when = comment.platform_timestamp or comment.created_at
@@ -263,7 +271,7 @@ async def automate(db, channel, comment) -> None:
             await db.commit()
             return
 
-        decision = await decide(db, channel, comment, settings)
+        decision = await decide(db, channel, comment, settings, platform=platform)
         comment.decision = decision.action
         comment.decision_reason = decision.reason
         comment.decision_confidence = decision.confidence
@@ -279,7 +287,7 @@ async def automate(db, channel, comment) -> None:
                 channel.user_id,
                 source="comment",
                 source_ref=comment.platform_comment_id or comment.id,
-                subject=f"Instagram comment from @{comment.author_name or comment.author_id or 'someone'}",
+                subject=f"{platform} comment from @{comment.author_name or comment.author_id or 'someone'}",
                 body=comment.content or "",
                 severity="high" if decision.action == "escalate" else "medium",
                 channel_id=channel.id,
@@ -299,8 +307,8 @@ async def automate(db, channel, comment) -> None:
 
         token = decrypt_token(channel.access_token) if channel.access_token else ""
         if not token:
-            raise RuntimeError("Instagram account has no access token stored")
-        adapter = get_adapter("instagram")
+            raise RuntimeError(f"{platform} account has no access token stored")
+        adapter = get_adapter(platform)
 
         if decision.action == "hide":
             await adapter.set_comment_hidden(comment.platform_comment_id, token, True)

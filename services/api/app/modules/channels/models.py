@@ -527,6 +527,32 @@ class InstagramAutomationSettings(Base):
     )
 
 
+class FacebookAutomationSettings(Base):
+    """Per-Facebook-Page Autopilot switches for comment automation.
+
+    Same contract as the Instagram table: ``auto_hide`` only ever applies to
+    spam/abuse, and criticism is answered, never hidden.
+    """
+
+    __tablename__ = "facebook_automation_settings"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    channel_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("channels.id", ondelete="CASCADE"), unique=True, index=True
+    )
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    auto_reply: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    auto_hide: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    dry_run: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    min_confidence: Mapped[float] = mapped_column(Float, default=0.75, server_default="0.75")
+    daily_action_cap: Mapped[int] = mapped_column(Integer, default=20, server_default="20")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+
 class ContactProfile(Base):
     """Cached profile for one customer on one platform.
 

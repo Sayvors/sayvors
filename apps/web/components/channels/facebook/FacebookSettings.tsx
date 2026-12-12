@@ -27,7 +27,13 @@ const COPY = {
     aiDms: "AI answers DMs",
     window: "Meta only allows a business reply within 24 hours of the customer's last message. Older ones are stored but never answered.",
     comments: "Comments",
-    commentsHint: "AI replies to comments are not automated for Facebook yet. You reply, hide or delete each comment from the Comments tab.",
+    commentsHint: "Autopilot reads each new comment: it answers questions and complaints, hides spam, and sends anything uncertain to you.",
+    autopilot: "Comment Autopilot",
+    reply: "Reply to comments",
+    hide: "Hide spam and abuse",
+    hideHint: "Criticism is never hidden - only spam, scams and abuse.",
+    dryRun: "Dry run",
+    dryRunHint: "Record what the AI would do without posting or hiding.",
     openComments: "Open Comments",
     page: "Connected Page",
     pageId: "Page ID",
@@ -46,7 +52,13 @@ const COPY = {
     aiDms: "الذكاء الاصطناعي يرد على الرسائل",
     window: "Meta تسمح برد النشاط فقط خلال 24 ساعة من آخر رسالة للعميل. الأقدم تُحفظ ولا تُجاب أبداً.",
     comments: "التعليقات",
-    commentsHint: "الرد التلقائي على تعليقات Facebook غير مفعّل بعد. ترد أو تخفي أو تحذف كل تعليق من تبويب التعليقات.",
+    commentsHint: "الطيار الآلي يقرأ كل تعليق جديد: يجيب الأسئلة والشكاوى، يخفي السبام، ويرسل ما هو غير واضح إليك.",
+    autopilot: "الطيار الآلي للتعليقات",
+    reply: "الرد على التعليقات",
+    hide: "إخفاء السبام والإساءة",
+    hideHint: "النقد لا يُخفى أبداً — فقط السبام والاحتيال والإساءة.",
+    dryRun: "تشغيل تجريبي",
+    dryRunHint: "سجّل ما سيفعله الذكاء الاصطناعي دون نشر أو إخفاء.",
     openComments: "فتح التعليقات",
     page: "الصفحة المتصلة",
     pageId: "معرّف الصفحة",
@@ -65,6 +77,59 @@ const PANEL = "ui-panel bg-[var(--ui-surface)] p-5";
 const FOCUS =
   "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]";
 
+interface CommentAutomation {
+  enabled: boolean;
+  auto_reply: boolean;
+  auto_hide: boolean;
+  dry_run: boolean;
+  min_confidence: number;
+  daily_action_cap: number;
+}
+
+function SwitchRow({
+  label,
+  hint,
+  checked,
+  disabled,
+  busy,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  checked: boolean;
+  disabled?: boolean;
+  busy?: boolean;
+  onChange: (next: boolean) => void;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-4 border-t border-[var(--ui-line)] py-2.5 first:border-0 first:pt-0 last:pb-0">
+      <div className="min-w-0">
+        <p className="text-[12.5px] font-semibold text-[var(--ui-ink)]">{label}</p>
+        {hint && (
+          <p className="mt-0.5 text-[11px] leading-relaxed text-[var(--ui-ink-2)]">{hint}</p>
+        )}
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-label={label}
+        disabled={disabled || busy}
+        onClick={() => onChange(!checked)}
+        className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:opacity-40 ${
+          checked ? "bg-[var(--ui-ink)]" : "bg-[var(--ui-line-strong)]"
+        } ${FOCUS}`}
+      >
+        <span
+          className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${
+            checked ? "left-[22px]" : "left-0.5"
+          }`}
+        />
+      </button>
+    </div>
+  );
+}
+
 export default function FacebookSettings({
   pageId,
   pageName,
@@ -82,6 +147,44 @@ export default function FacebookSettings({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [auto, setAuto] = useState<CommentAutomation | null>(null);
+  const [autoBusy, setAutoBusy] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    apiFetch(`/api/v1/meta/facebook/${encodeURIComponent(pageId)}/automation`).then(
+      (data) => {
+        if (!cancelled) setAuto(data as CommentAutomation);
+      },
+      () => {
+        /* the card simply renders its switches disabled */
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [pageId]);
+
+  const patchAuto = async (patch: Partial<CommentAutomation>, key: string) => {
+    setAutoBusy(key);
+    setError(null);
+    const before = auto;
+    if (auto) setAuto({ ...auto, ...patch }); // optimistic; rolled back on failure
+    try {
+      const saved = await apiFetch(
+        `/api/v1/meta/facebook/${encodeURIComponent(pageId)}/automation`,
+        { method: "PUT", body: JSON.stringify(patch) },
+      );
+      setAuto(saved as CommentAutomation);
+      setNotice(copy.saved);
+      window.setTimeout(() => setNotice(null), 2500);
+    } catch (e) {
+      setAuto(before);
+      setError(e instanceof Error ? e.message : copy.saveFail);
+    } finally {
+      setAutoBusy(null);
+    }
+  };
 
   useEffect(() => {
     if (!channelId) return;
@@ -186,10 +289,53 @@ export default function FacebookSettings({
       </section>
 
       <section className={PANEL}>
-        <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">{copy.comments}</h3>
+        <div className="flex items-baseline justify-between gap-2">
+          <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">{copy.comments}</h3>
+          <span
+            className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+              auto?.enabled
+                ? "bg-emerald-500/10 text-emerald-600"
+                : "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)]"
+            }`}
+          >
+            {auto?.enabled ? copy.on : copy.off}
+          </span>
+        </div>
         <p className="mt-0.5 text-[11px] leading-relaxed text-[var(--ui-ink-2)]">
           {copy.commentsHint}
         </p>
+        <div className="mt-3">
+          <SwitchRow
+            label={copy.autopilot}
+            checked={!!auto?.enabled}
+            disabled={!auto}
+            busy={autoBusy === "enabled"}
+            onChange={(next) => void patchAuto({ enabled: next }, "enabled")}
+          />
+          <SwitchRow
+            label={copy.reply}
+            checked={!!auto?.auto_reply}
+            disabled={!auto?.enabled}
+            busy={autoBusy === "auto_reply"}
+            onChange={(next) => void patchAuto({ auto_reply: next }, "auto_reply")}
+          />
+          <SwitchRow
+            label={copy.hide}
+            hint={copy.hideHint}
+            checked={!!auto?.auto_hide}
+            disabled={!auto?.enabled}
+            busy={autoBusy === "auto_hide"}
+            onChange={(next) => void patchAuto({ auto_hide: next }, "auto_hide")}
+          />
+          <SwitchRow
+            label={copy.dryRun}
+            hint={copy.dryRunHint}
+            checked={!!auto?.dry_run}
+            disabled={!auto?.enabled}
+            busy={autoBusy === "dry_run"}
+            onChange={(next) => void patchAuto({ dry_run: next }, "dry_run")}
+          />
+        </div>
         <button
           type="button"
           onClick={onOpenComments}

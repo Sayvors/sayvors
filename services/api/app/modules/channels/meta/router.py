@@ -2389,6 +2389,66 @@ def _fb_post_out(p: dict) -> FacebookPostOut:
     )
 
 
+@router.get("/facebook/{page_id}/automation")
+async def get_facebook_automation(
+    page_id: str,
+    ctx: TenantContext = Depends(require_perm("channels.view")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """This Facebook Page's comment Autopilot switches."""
+    from sqlalchemy import select
+
+    from ...channels.models import Channel
+    from .fb_automation import get_settings, settings_out
+
+    channel = (
+        await db.execute(
+            select(Channel).where(
+                Channel.user_id == tenant_id_of(user),
+                Channel.platform == "facebook",
+                Channel.platform_user_id == page_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if channel is None:
+        raise HTTPException(status_code=404, detail="Facebook Page not found")
+    return settings_out(await get_settings(db, channel.id), channel.id)
+
+
+@router.put("/facebook/{page_id}/automation")
+async def set_facebook_automation(
+    page_id: str,
+    body: InstagramAutomationIn,
+    ctx: TenantContext = Depends(require_perm("channels.edit")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Update comment Autopilot for one Facebook Page (named fields only)."""
+    from sqlalchemy import select
+
+    from ...channels.models import Channel
+    from .fb_automation import get_or_create_settings, settings_out
+
+    channel = (
+        await db.execute(
+            select(Channel).where(
+                Channel.user_id == tenant_id_of(user),
+                Channel.platform == "facebook",
+                Channel.platform_user_id == page_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if channel is None:
+        raise HTTPException(status_code=404, detail="Facebook Page not found")
+    row = await get_or_create_settings(db, channel.id)
+    for field, value in body.model_dump(exclude_none=True).items():
+        setattr(row, field, value)
+    await db.commit()
+    await db.refresh(row)
+    return settings_out(row, channel.id)
+
+
 @router.get("/facebook/{page_id}/profile", response_model=FacebookProfileOut)
 async def get_facebook_profile(
     page_id: str,

@@ -14,7 +14,21 @@ const mockedFetch = vi.mocked(apiFetch);
 beforeEach(() => {
   mockedFetch.mockImplementation(async (url: unknown, options?: unknown) => {
     const path = String(url);
-    if (path.includes("/autoreply") && (options as { method?: string })?.method === "PUT") {
+    const method = (options as { method?: string } | undefined)?.method;
+    if (path.includes("/automation") && method === "PUT") {
+      const patch = JSON.parse(String((options as { body?: string }).body));
+      return {
+        enabled: true, auto_reply: true, auto_hide: true, dry_run: false,
+        min_confidence: 0.75, daily_action_cap: 20, ...patch,
+      };
+    }
+    if (path.includes("/automation")) {
+      return {
+        enabled: true, auto_reply: true, auto_hide: true, dry_run: false,
+        min_confidence: 0.75, daily_action_cap: 20,
+      };
+    }
+    if (path.includes("/autoreply") && method === "PUT") {
       return { enabled: false };
     }
     if (path.includes("/autoreply")) return { enabled: true };
@@ -70,7 +84,7 @@ describe("Facebook settings", () => {
     expect(await screen.findByText("Saved.")).toBeInTheDocument();
   });
 
-  it("the comments card jumps to the comments tab (no fake toggle)", () => {
+  it("comment Autopilot switches are real and save", async () => {
     const open = vi.fn();
     render(
       <FacebookSettings
@@ -81,12 +95,23 @@ describe("Facebook settings", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Open Comments/ }));
+    const autopilot = await screen.findByRole("switch", { name: "Comment Autopilot" });
+    await waitFor(() => expect(autopilot).toBeChecked());
 
+    fireEvent.click(screen.getByRole("switch", { name: "Hide spam and abuse" }));
+
+    await waitFor(() =>
+      expect(mockedFetch).toHaveBeenCalledWith(
+        "/api/v1/meta/facebook/page-1/automation",
+        expect.objectContaining({
+          method: "PUT",
+          body: JSON.stringify({ auto_hide: false }),
+        }),
+      ),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Open Comments/ }));
     expect(open).toHaveBeenCalled();
-    expect(
-      screen.queryByRole("switch", { name: /comment/i }),
-    ).not.toBeInTheDocument();
   });
 
   it("without a channel it says so instead of showing a dead switch", () => {

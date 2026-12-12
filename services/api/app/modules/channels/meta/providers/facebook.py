@@ -334,7 +334,12 @@ class FacebookAdapter(MetaProviderAdapter):
                 part for part in (data.get("first_name"), data.get("last_name")) if part
             )
             return {**data, "name": composed or data.get("name")}
-        except MetaAPIError:
+        except MetaAPIError as e:
+            # Say WHY (never the token): without a profile the inbox falls
+            # back to the numeric PSID, and this line is the only clue.
+            logger.info(
+                "Messenger profile read refused for %s: %s", psid[-6:], str(e)[:200]
+            )
             return {}
 
     async def set_comment_hidden(self, comment_id: str, token: str, hidden: bool) -> None:

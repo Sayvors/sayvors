@@ -3761,6 +3761,11 @@ async def _handle_facebook_comment(event: dict, data: dict) -> None:
             "platform_timestamp": row.platform_timestamp,
             "created_at": row.created_at,
         })
+        # Autopilot (when enabled for this Page) may reply or hide spam; it
+        # claims the row and never raises into the events worker.
+        from .fb_automation import automate
+
+        await automate(db, channel, row)
 
 
 async def _send_whatsapp_bridge(
