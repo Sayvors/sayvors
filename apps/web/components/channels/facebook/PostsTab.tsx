@@ -423,6 +423,23 @@ function PostModal({
             className="mt-3 w-full"
           />
         ))}
+        {post.images.length === 0 &&
+          (post.videos ?? []).length === 0 &&
+          (post.audios ?? []).length === 0 &&
+          post.full_picture && (
+            // Attachments can be absent while Graph still ships a preview:
+            // never show an empty dialog when there is a picture.
+            <span className="mt-3 block overflow-hidden rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]">
+              <Image
+                src={post.full_picture}
+                alt=""
+                width={600}
+                height={400}
+                unoptimized
+                className="h-auto w-full object-cover"
+              />
+            </span>
+          )}
 
         <div className={`mt-3 flex flex-wrap items-center gap-3 text-[12px] ${INK2}`}>
           <Counts post={post} when={timeAgo(post.created_time, locale) || ""} />
