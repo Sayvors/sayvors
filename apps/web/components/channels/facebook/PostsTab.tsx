@@ -13,6 +13,7 @@ import {
   type InstagramStoredComment,
 } from "@/lib/api-meta";
 import { Avatar, BubbleIcon, HeartIcon, INK, INK2, timeAgo } from "../instagram/ui";
+import VideoPlayer from "@/components/media/VideoPlayer";
 import FacebookPostComposer from "./FacebookPostComposer";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
@@ -355,6 +356,12 @@ function PostModal({
     };
   }, [pageId, post.id, reload, p.commentsError]);
 
+  const images = post.images ?? [];
+  const videos = post.videos ?? [];
+  const audios = post.audios ?? [];
+  const hasMedia =
+    images.length > 0 || videos.length > 0 || audios.length > 0 || !!post.full_picture;
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
@@ -365,7 +372,9 @@ function PostModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="fb-post-title"
-        className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-5"
+        className={`max-h-[88vh] w-full overflow-y-auto rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-5 ${
+          hasMedia ? "max-w-5xl" : "max-w-lg"
+        }`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
@@ -383,99 +392,107 @@ function PostModal({
           </button>
         </div>
 
-        <p className={`mt-3 whitespace-pre-wrap text-[13px] ${INK}`}>
-          {post.message || p.noText}
-        </p>
-        {post.images.length > 0 && (
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            {post.images.map((src, i) => (
-              <span
-                key={i}
-                className="block overflow-hidden rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]"
-              >
-                <Image
+        {/* Desktop: media left, everything actionable right. Mobile keeps the
+            single stacked column - the media first, then the text. */}
+        <div
+          className={
+            hasMedia
+              ? "mt-4 grid gap-5 sm:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]"
+              : "mt-3"
+          }
+        >
+          {hasMedia && (
+            <div className="min-w-0 space-y-2">
+              {images.length > 0 && (
+                <div className="grid grid-cols-2 gap-2">
+                  {images.map((src, i) => (
+                    <span
+                      key={i}
+                      className="block overflow-hidden rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]"
+                    >
+                      <Image
+                        src={src}
+                        alt=""
+                        width={300}
+                        height={300}
+                        unoptimized
+                        className="h-auto w-full object-cover"
+                      />
+                    </span>
+                  ))}
+                </div>
+              )}
+              {videos.map((src, i) => (
+                <VideoPlayer key={`v-${i}`} src={src} poster={post.full_picture} />
+              ))}
+              {audios.map((src, i) => (
+                <audio
+                  key={`a-${i}`}
                   src={src}
-                  alt=""
-                  width={300}
-                  height={300}
-                  unoptimized
-                  className="h-auto w-full object-cover"
+                  controls
+                  preload="metadata"
+                  className="w-full"
                 />
-              </span>
-            ))}
-          </div>
-        )}
-        {(post.videos ?? []).map((src, i) => (
-          <video
-            key={`v-${i}`}
-            src={src}
-            controls
-            preload="metadata"
-            className="mt-3 w-full rounded-[8px] border border-[var(--ui-line)] bg-black"
-          />
-        ))}
-        {(post.audios ?? []).map((src, i) => (
-          <audio
-            key={`a-${i}`}
-            src={src}
-            controls
-            preload="metadata"
-            className="mt-3 w-full"
-          />
-        ))}
-        {post.images.length === 0 &&
-          (post.videos ?? []).length === 0 &&
-          (post.audios ?? []).length === 0 &&
-          post.full_picture && (
-            // Attachments can be absent while Graph still ships a preview:
-            // never show an empty dialog when there is a picture.
-            <span className="mt-3 block overflow-hidden rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]">
-              <Image
-                src={post.full_picture}
-                alt=""
-                width={600}
-                height={400}
-                unoptimized
-                className="h-auto w-full object-cover"
-              />
-            </span>
+              ))}
+              {images.length === 0 && videos.length === 0 && audios.length === 0 && post.full_picture && (
+                // Attachments can be absent while Graph still ships a preview:
+                // never show an empty dialog when there is a picture.
+                <span className="block overflow-hidden rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]">
+                  <Image
+                    src={post.full_picture}
+                    alt=""
+                    width={600}
+                    height={400}
+                    unoptimized
+                    className="h-auto w-full object-cover"
+                  />
+                </span>
+              )}
+            </div>
           )}
 
-        <div className={`mt-3 flex flex-wrap items-center gap-3 text-[12px] ${INK2}`}>
-          <Counts post={post} when={timeAgo(post.created_time, locale) || ""} />
-          {post.permalink_url && (
-            <a
-              href={post.permalink_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline underline-offset-2"
-            >
-              {t.channelHub.facebook.openOn}
-            </a>
-          )}
-        </div>
-
-        <div className="mt-4 border-t border-[var(--ui-line)] pt-3">
-          <p className={`text-[13px] font-semibold ${INK}`}>{p.commentsTitle}</p>
-          <p className={`mt-0.5 text-[12px] ${INK2}`}>{p.commentsBody}</p>
-          {error && (
-            <p role="alert" className="mt-2 text-[12px] font-semibold text-red-600 dark:text-red-400">
-              {error}
+          <div className="min-w-0 sm:max-h-[68vh] sm:overflow-y-auto sm:pe-1">
+            <p className={`whitespace-pre-wrap text-[13px] ${INK}`}>
+              {post.message || p.noText}
             </p>
-          )}
-          {comments !== null && comments.length === 0 && (
-            <p className={`mt-2 text-[12px] ${INK2}`}>{p.noComments}</p>
-          )}
-          <ul className="mt-2">
-            {(comments ?? []).map((c) => (
-              <ModalComment
-                key={c.id}
-                pageId={pageId}
-                comment={c}
-                onChanged={() => setReload((n) => n + 1)}
-              />
-            ))}
-          </ul>
+
+            <div className={`mt-3 flex flex-wrap items-center gap-3 text-[12px] ${INK2}`}>
+              <Counts post={post} when={timeAgo(post.created_time, locale) || ""} />
+              {post.permalink_url && (
+                <a
+                  href={post.permalink_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline underline-offset-2"
+                >
+                  {t.channelHub.facebook.openOn}
+                </a>
+              )}
+            </div>
+
+            <div className="mt-4 border-t border-[var(--ui-line)] pt-3">
+              <p className={`text-[13px] font-semibold ${INK}`}>{p.commentsTitle}</p>
+              <p className={`mt-0.5 text-[12px] ${INK2}`}>{p.commentsBody}</p>
+              {error && (
+                <p role="alert" className="mt-2 text-[12px] font-semibold text-red-600 dark:text-red-400">
+                  {error}
+                </p>
+              )}
+              {comments !== null && comments.length === 0 && (
+                <p className={`mt-2 text-[12px] ${INK2}`}>{p.noComments}</p>
+              )}
+              <ul className="mt-2">
+                {(comments ?? []).map((c) => (
+                  <ModalComment
+                    key={c.id}
+                    pageId={pageId}
+                    comment={c}
+                    onChanged={() => setReload((n) => n + 1)}
+                  />
+                ))}
+              </ul>
+            </div>
+          </div>
         </div>
       </div>
     </div>
