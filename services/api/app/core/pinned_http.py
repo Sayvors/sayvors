@@ -9,6 +9,7 @@ verification (all derived from the request URL by httpcore, untouched).
 Each redirect hop is re-validated AND re-pinned, so cross-host redirects
 can't smuggle a private target through a public start URL either.
 """
+from collections.abc import Sequence
 from urllib.parse import urljoin, urlparse
 
 import httpcore
@@ -41,6 +42,142 @@ class _PinnedBackend(httpcore.SyncBackend):
         return super().connect_tcp(
             self._ip, port, timeout, local_address, socket_options
         )
+
+
+def _header(headers, name: str) -> str:
+    """First value of `name` from an httpcore header list, or ""."""
+    target = name.encode("latin-1")
+    for key, value in headers:
+        if key.lower() == target:
+            return value.decode("latin-1")
+    return ""
+
+
+def _host_allowed(host: str, allowed_hosts: frozenset[str], host_suffixes: Sequence[str]) -> bool:
+    """Exact match for a fixed host list, suffix match for CDN-style hosts.
+
+    Suffixes carry their leading dot, so ".fbcdn.net" accepts
+    "scontent.fna.fbcdn.net" but never "notfbcdn.net".
+    """
+    if host in allowed_hosts:
+        return True
+    return any(host.endswith(suffix) for suffix in host_suffixes)
+
+
+class PinnedStream:
+    """A DNS-pinned HTTP response opened for incremental reading.
+
+    For media too large to buffer: `fetch_pinned_bytes` caps at
+    MAX_FETCH_BYTES and returns the whole body, which cannot serve a video.
+    The pool owns the pinned connection, so it stays open until close() —
+    the caller that opens a stream is the caller that must close it.
+    """
+
+    def __init__(self, pool: httpcore.ConnectionPool, resp: httpcore.Response):
+        self._pool = pool
+        self._resp = resp
+        self._closed = False
+
+    @property
+    def status(self) -> int:
+        return self._resp.status
+
+    @property
+    def headers(self) -> list[tuple[bytes, bytes]]:
+        return list(self._resp.headers)
+
+    def iter_bytes(self):
+        """Yield the body as it arrives. Single-pass; call close() after."""
+        for chunk in self._resp.stream:
+            yield chunk
+
+    def close(self) -> None:
+        """Release the pinned connection. Idempotent: a streaming response
+        closes it from its own teardown AND from a background task, and
+        neither may fail for having run first."""
+        if self._closed:
+            return
+        self._closed = True
+        try:
+            self._resp.close()
+        finally:
+            self._pool.close()
+
+
+def open_pinned_stream(
+    url: str,
+    *,
+    request_headers: Sequence[tuple[bytes, bytes]] = (),
+    allowed_hosts: frozenset[str] = frozenset(),
+    host_suffixes: Sequence[str] = (),
+    timeout: float = 30.0,
+) -> PinnedStream:
+    """GET `url` with the SSRF guard and DNS pinning, body left unread.
+
+    This is the streaming sibling of `fetch_pinned_bytes` and the only
+    sanctioned replacement for a raw httpx fetch of a caller-supplied URL:
+    same per-hop validation and re-pinning, but the response is handed back
+    open so the caller can relay it chunk by chunk under its own size cap.
+
+    A host restriction is mandatory. Without one this would be an open
+    relay to any publicly resolvable host, which is precisely the primitive
+    the guard exists to prevent.
+
+    Each redirect hop is re-validated AND re-pinned, and the pin for a hop
+    lives exactly as long as that hop's response. Raises UnsafeUrlError for
+    blocked URLs and ValueError for protocol/redirect failures.
+    """
+    if not allowed_hosts and not host_suffixes:
+        raise ValueError("open_pinned_stream requires allowed_hosts or host_suffixes")
+    timeouts = {"connect": min(10.0, timeout), "read": timeout, "write": 10.0, "pool": 10.0}
+    current = assert_public_http_url(url)
+    for _ in range(MAX_REDIRECT_HOPS + 1):
+        parts = urlparse(current)
+        host = (parts.hostname or "").rstrip(".").lower()
+        if not _host_allowed(host, allowed_hosts, host_suffixes):
+            raise UnsafeUrlError(f"host {host!r} is not an allowed stream host")
+        ips = resolve_public_ips(host)
+        if not ips:
+            raise UnsafeUrlError(f"host {host!r} resolves to no public IP")
+        host_header = host
+        try:
+            port = parts.port or (443 if parts.scheme == "https" else 80)
+        except ValueError:
+            port = 443 if parts.scheme == "https" else 80
+        if (parts.scheme == "https" and port != 443) or (
+            parts.scheme == "http" and port != 80
+        ):
+            host_header = f"{host}:{port}"
+        pool = httpcore.ConnectionPool(network_backend=_PinnedBackend(ips[0]))
+        try:
+            req = httpcore.Request(
+                "GET",
+                current,
+                headers=[
+                    (b"host", host_header.encode("utf-8")),
+                    (b"accept", b"*/*"),
+                    *request_headers,
+                ],
+                extensions={"timeout": timeouts},
+            )
+            resp = pool.handle_request(req)
+        except BaseException:
+            pool.close()
+            raise
+        if resp.status in _REDIRECTS:
+            location = _header(resp.headers, "location")
+            # Drain nothing: the redirect body is discarded, so close the
+            # response before the pool that owns its connection.
+            resp.close()
+            pool.close()
+            if not location:
+                raise ValueError("redirect without location")
+            # Re-validated AND re-pinned: a redirect is exactly how an
+            # allowlisted host would be used to reach something else.
+            current = assert_public_http_url(urljoin(current, location))
+            continue
+        return PinnedStream(pool, resp)
+    raise ValueError("too many redirects")
 
 
 def fetch_pinned_status(url: str, *, timeout: float = 10.0) -> int:

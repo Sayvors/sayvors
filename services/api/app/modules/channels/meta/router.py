@@ -1,19 +1,24 @@
 """Meta connections API: connect, callback, assets, validate, disconnect."""
 import asyncio
+import hashlib
+import hmac
 import logging
 import re
 import time
+from urllib.parse import quote, urlparse
 
 import httpx
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import RedirectResponse, Response, StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.background import BackgroundTask
 
 from ....config import settings
 from ....core.pinned_http import (
     UnsafeUrlError,
     assert_public_http_url,
     fetch_pinned_status,
+    open_pinned_stream,
 )
 from ....core.upstream_errors import upstream_http_error
 from ....core.deps import get_current_user, get_db
@@ -78,6 +83,88 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/meta", tags=["meta"])
 
 _SAFE_NEXT = re.compile(r"/[A-Za-z0-9\-/_]*")
+
+
+# ── Facebook video proxy ───────────────────────────────────────────────────
+# Facebook's CDN refuses cross-origin playback: the browser loads the poster,
+# starts the first range request, then dies on the signed URL's Referer check.
+# So a Page video could never be watched inside the app. The player asks for a
+# short-lived capability URL and streams the bytes through this API instead —
+# a hop the browser never refuses.
+
+# Meta-owned hosts only. This is a proxy for Facebook videos, never an open
+# relay, and the allowlist is half the SSRF answer (the DNS pinning and
+# per-hop re-validation in open_pinned_stream are the other half).
+_VIDEO_HOST_SUFFIXES = (
+    ".fbcdn.net",
+    ".fbcdn.co",
+    ".fbsbx.com",
+    ".facebook.com",
+    ".facebook.net",
+    ".fb.me",
+)
+# Longer than any in-app watch session, short enough that a leaked link stops
+# mattering by tomorrow.
+_VIDEO_URL_TTL_SECONDS = 3_600
+# Per-read timeout on the pinned socket, not a total: a long video is many
+# reads, and each of them has this long to deliver the next chunk.
+_VIDEO_TIMEOUT_SECONDS = 30.0
+# Cap on a single proxied file. The bytes are relayed, never buffered, so this
+# is not a memory bound — it is the egress bound that stops one authenticated
+# session from pulling a gigabyte through our server.
+_VIDEO_MAX_BYTES = 512 * 1024 * 1024
+# Meta's edge refuses the default python-httpx agent before it looks at the
+# signature, so the fetch is made the way a browser would make it.
+_VIDEO_USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/126.0 Safari/537.36"
+)
+# Header names worth passing through to the player. `content-encoding` is
+# included because httpcore relays compressed bytes as they are — dropping it
+# while keeping content-length would hand the browser a body it cannot read.
+_VIDEO_PASSTHROUGH_HEADERS = (
+    "content-type",
+    "content-length",
+    "content-range",
+    "content-encoding",
+    "accept-ranges",
+    "etag",
+    "last-modified",
+    "cache-control",
+)
+
+
+def _video_capability_key() -> bytes:
+    """Key material for video capability URLs.
+
+    Derived from JWT_SECRET behind a domain separator rather than a new env
+    var: this only ever unlocks one hour of *public* Facebook video, and a
+    secret operators must remember to set is one that silently breaks
+    playback everywhere it is missing. Rotating JWT_SECRET invalidates
+    in-flight links for at most the TTL, which is an hour.
+    """
+    return hashlib.sha256(
+        f"{settings.JWT_SECRET}|facebook-video-proxy".encode()
+    ).digest()
+
+
+def _sign_video_url(url: str, exp: int) -> str:
+    """HMAC over the exact target URL and its expiry — both are then pinned."""
+    return hmac.new(_video_capability_key(), f"{exp}\n{url}".encode(), hashlib.sha256).hexdigest()
+
+
+def _assert_video_url(url: str) -> str:
+    """Validate a URL for proxying: Meta host allowlist, then the SSRF guard.
+
+    Raises UnsafeUrlError (ValueError) — callers translate it to an HTTP
+    status, because a redirect hop landing off-allowlist is an upstream
+    problem (502), not the caller's mistake (400).
+    """
+    candidate = (url or "").strip()
+    host = (urlparse(candidate).hostname or "").lower()
+    if not any(host.endswith(suffix) for suffix in _VIDEO_HOST_SUFFIXES):
+        raise UnsafeUrlError(f"host {host!r} is not a Meta media host")
+    return assert_public_http_url(candidate)
 
 
 def _remember_pin(asset, pin: str | None) -> None:
@@ -2424,6 +2511,139 @@ async def get_facebook_scheduled(
     )
     await _cache_set("fb_scheduled", page_id, out.model_dump(), LIST_TTL_SECONDS)
     return out
+
+
+@router.get("/facebook/video-url")
+async def mint_facebook_video_url(
+    url: str = Query(..., description="Meta CDN URL of the video to stream"),
+    user: User = Depends(get_current_user),
+):
+    """Turn a Facebook CDN URL into a short-lived URL that plays in the app.
+
+    Requires a session: only a signed-in tenant can ask for one, and the
+    signature (not the session) is what the `<video>` element presents
+    afterwards, because a media element cannot send our auth headers.
+
+    Deliberately `get_current_user` and nothing more: this route never sees a
+    Page, a tenant or a stored token — it signs a URL the caller already holds
+    — so there is no cross-tenant record to authorize, and a `channels.view`
+    dependency would only make the player's retry path fail on team-context
+    resolution. The host allowlist bounds what an authenticated caller can use
+    the proxy for.
+    """
+    try:
+        target = _assert_video_url(url)
+    except UnsafeUrlError as e:
+        raise HTTPException(status_code=400, detail="That is not a Facebook video URL.")
+
+    exp = int(time.time()) + _VIDEO_URL_TTL_SECONDS
+    return {
+        "url": f"/api/v1/meta/facebook/video?url={quote(target, safe='')}&exp={exp}&sig={_sign_video_url(target, exp)}",
+        "expires_at": exp,
+    }
+
+
+@router.get("/facebook/video")
+async def stream_facebook_video(
+    request: Request,
+    url: str = Query(...),
+    exp: int = Query(...),
+    sig: str = Query(...),
+):
+    """Stream a signed Meta CDN URL back to the browser, Range intact.
+
+    No session dependency on purpose — a media element cannot attach our
+    auth headers — so the HMAC over (target URL + expiry) is the whole
+    authorization. It is unguessable, tied to one exact URL, and dies after
+    an hour. The bytes themselves are fetched by open_pinned_stream, which
+    enforces the Meta host allowlist, resolves the host once and dials that
+    IP (no DNS-rebinding window), and re-does both on every redirect hop.
+    """
+    try:
+        target = _assert_video_url(url)
+    except UnsafeUrlError:
+        raise HTTPException(status_code=400, detail="That is not a Facebook video URL.")
+
+    expected = _sign_video_url(target, exp)
+    # Compared as bytes: a hand-crafted `sig` with non-ASCII in it makes
+    # compare_digest raise on str, which would answer 502 instead of 403.
+    if exp < int(time.time()) or not hmac.compare_digest(
+        expected.encode("ascii"), sig.encode("utf-8", "replace")
+    ):
+        raise HTTPException(status_code=403, detail="This video link has expired.")
+
+    # Seeking is Range: without it the progress bar is decoration.
+    range_header = request.headers.get("range")
+    request_headers: list[tuple[bytes, bytes]] = [
+        # Identity: httpcore relays bytes untouched, so asking for compression
+        # would mean forwarding a content-encoding we do not declare.
+        (b"accept-encoding", b"identity"),
+        # Meta's edge refuses the default python-httpx agent before it looks at
+        # the signature, so the fetch is made the way a browser would make it.
+        (b"user-agent", _VIDEO_USER_AGENT.encode("ascii")),
+    ]
+    if range_header:
+        request_headers.append((b"range", range_header.encode("latin-1")))
+
+    try:
+        stream = await asyncio.to_thread(
+            open_pinned_stream,
+            target,
+            request_headers=request_headers,
+            host_suffixes=_VIDEO_HOST_SUFFIXES,
+            timeout=_VIDEO_TIMEOUT_SECONDS,
+        )
+    except UnsafeUrlError:
+        # Only reachable from a redirect hop — the start URL was validated and
+        # signed above — so Meta's edge sending us off-allowlist is upstream's
+        # fault, not the caller's.
+        raise HTTPException(
+            status_code=502, detail="Facebook sent this video somewhere unexpected."
+        )
+    except Exception as e:
+        logger.warning("facebook video proxy could not open %s: %s", target, e)
+        raise HTTPException(status_code=502, detail="Could not fetch this video.")
+
+    if stream.status >= 400:
+        # 403/410 here means Meta's own signed URL aged out, not ours.
+        await asyncio.to_thread(stream.close)
+        raise HTTPException(status_code=502, detail="Facebook refused this video.")
+
+    headers = {
+        key: value
+        for key, value in (
+            (name.decode("latin-1").lower(), value.decode("latin-1"))
+            for name, value in stream.headers
+        )
+        if key in _VIDEO_PASSTHROUGH_HEADERS
+    }
+    declared = headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > _VIDEO_MAX_BYTES:
+        await asyncio.to_thread(stream.close)
+        raise HTTPException(status_code=413, detail="This video is too large to stream here.")
+
+    async def _body():
+        try:
+            iterator = stream.iter_bytes()
+            # One thread hop per chunk: the pinned socket is sync httpcore, and
+            # reading it on the event loop would stall every other request.
+            while True:
+                chunk = await asyncio.to_thread(next, iterator, None)
+                if chunk is None:
+                    break
+                yield chunk
+        finally:
+            await asyncio.to_thread(stream.close)
+
+    return StreamingResponse(
+        _body(),
+        status_code=stream.status,
+        headers=headers,
+        media_type=headers.get("content-type", "video/mp4"),
+        # Belt and braces with the generator's own finally: a client that
+        # disconnects before the first chunk must not leak the pinned pool.
+        background=BackgroundTask(stream.close),
+    )
 
 
 @router.post("/facebook/{page_id}/posts/publish", response_model=FacebookPublishOut)

@@ -71,17 +71,18 @@ afterEach(() => {
 });
 
 describe("Facebook posts", () => {
-  it("renders a readable feed row with its counts", async () => {
+  it("renders a compact grid card with counts and time (no description)", async () => {
     render(<PostsTab pageId="page-1" />);
 
-    expect(await screen.findByText("Hello Page")).toBeInTheDocument();
-    expect(screen.getByText("3")).toBeInTheDocument();
+    expect(await screen.findByText("3")).toBeInTheDocument();
     expect(screen.getByText("1")).toBeInTheDocument();
+    // Description is intentionally not shown on the grid card.
+    expect(screen.queryByText("Hello Page")).not.toBeInTheDocument();
   });
 
   it("opens the post, shows its comments and closes on Escape", async () => {
     render(<PostsTab pageId="page-1" />);
-    fireEvent.click(await screen.findByText("Hello Page"));
+    fireEvent.click(await screen.findByRole("button", { name: "Open post" }));
 
     expect(await screen.findByText("Nice post")).toBeInTheDocument();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
@@ -95,7 +96,7 @@ describe("Facebook posts", () => {
 
   it("a comment can be answered from the post modal", async () => {
     render(<PostsTab pageId="page-1" />);
-    fireEvent.click(await screen.findByText("Hello Page"));
+    fireEvent.click(await screen.findByRole("button", { name: "Open post" }));
     await screen.findByText("Nice post");
 
     fireEvent.click(screen.getByRole("button", { name: "Reply" }));

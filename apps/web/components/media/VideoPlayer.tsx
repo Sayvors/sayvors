@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import { needsVideoProxy, resolveVideoSrc } from "@/lib/facebook-video";
 
 /**
  * Video with a real control frame: play/pause, a seekable progress bar with
@@ -25,7 +26,9 @@ const COPY = {
     volume: "Volume",
     volumeUp: "Increase volume",
     volumeDown: "Decrease volume",
-    error: "This video could not be played. Open it on Facebook instead.",
+    error: "This video can't be played here.",
+    watchOn: "Watch on Facebook",
+    openVideo: "Open video",
   },
   ar: {
     play: "تشغيل",
@@ -36,7 +39,9 @@ const COPY = {
     volume: "مستوى الصوت",
     volumeUp: "رفع الصوت",
     volumeDown: "خفض الصوت",
-    error: "تعذّر تشغيل هذا الفيديو. افتحه على Facebook.",
+    error: "لا يمكن تشغيل هذا الفيديو هنا.",
+    watchOn: "شاهد على Facebook",
+    openVideo: "فتح الفيديو",
   },
 } as const;
 
@@ -85,10 +90,13 @@ function SpeakerIcon({ muted }: { muted: boolean }) {
 export default function VideoPlayer({
   src,
   poster,
+  href,
   className = "",
 }: {
   src: string;
   poster?: string | null;
+  /** The canonical post on the platform — where a refused playback should send you. */
+  href?: string | null;
   className?: string;
 }) {
   const { locale } = useI18n();
@@ -101,6 +109,43 @@ export default function VideoPlayer({
   const [muted, setMuted] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState(false);
+
+  /*
+   * A Facebook CDN URL is known-dead for direct playback, so we wait for the
+   * proxy rather than start a range request that will be refused (that refusal
+   * is what used to surface as a broken player). The poster covers the gap.
+   * Keyed by src: a changed src must not be answered by the previous result.
+   */
+  const proxied = needsVideoProxy(src);
+  const [resolved, setResolved] = useState<{ for: string; url: string } | null>(null);
+  const playSrc = !proxied
+    ? src
+    : resolved && resolved.for === src
+      ? resolved.url
+      : null;
+
+  useEffect(() => {
+    if (!proxied) return;
+    let alive = true;
+    // resolveVideoSrc already falls back to `src` on failure; the .then runs
+    // after this effect body, so no state is set synchronously here.
+    void resolveVideoSrc(src).then((url) => {
+      if (alive) setResolved({ for: src, url });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [proxied, src]);
+
+  // When the playable URL arrives (proxy mint resolves) the <video> needs an
+  // explicit load() — React swaps the src attribute but the element keeps the
+  // previous unloaded state, which made the popup look playable-but-dead.
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v || !playSrc) return;
+    // jsdom does not implement media loading; the real browser does.
+    if (typeof v.load === "function") v.load();
+  }, [playSrc]);
 
   useEffect(() => {
     const v = videoRef.current;
@@ -140,7 +185,8 @@ export default function VideoPlayer({
 
   const toggle = useCallback(() => {
     const v = videoRef.current;
-    if (!v) return;
+    // Nothing to play yet — the proxy URL is still being minted.
+    if (!v || !v.getAttribute("src")) return;
     if (v.paused) {
       // Browsers may refuse (autoplay policy): say so, never fake a play.
       void v.play().catch(() => setError(true));
@@ -182,14 +228,14 @@ export default function VideoPlayer({
       <div className="relative">
         <video
           ref={videoRef}
-          src={src}
+          src={playSrc ?? undefined}
           poster={poster ?? undefined}
           preload="metadata"
           playsInline
           className="block max-h-[60vh] w-full bg-black object-contain"
           onClick={toggle}
         />
-        {!playing && !error && (
+        {!playing && !error && playSrc && (
           <button
             type="button"
             onClick={toggle}
@@ -201,23 +247,52 @@ export default function VideoPlayer({
             </svg>
           </button>
         )}
-        {waiting && !error && (
+        {(waiting || !playSrc) && !error && (
           <span
             aria-hidden
             className="absolute inset-0 m-auto h-8 w-8 animate-spin rounded-full border-2 border-white/30 border-t-white"
           />
         )}
         {error && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black px-4 text-center">
-            <p className="text-[12.5px] font-semibold text-white/80">{copy.error}</p>
-            <a
-              href={src}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-[12px] font-semibold text-white underline underline-offset-2"
-            >
-              {src.slice(0, 48)}…
-            </a>
+          /*
+           * The proxy plays Facebook's CDN in-app, but a dead link, a refused
+           * range request or a blocked extension can still refuse. The poster
+           * stays as the backdrop so this reads as "watch it over there"
+           * rather than a broken player, and the raw CDN url is never dumped
+           * on the person — it is a signed, expiring string that means
+           * nothing to them.
+           */
+          <div className="absolute inset-0">
+            {poster && (
+              <div
+                aria-hidden
+                className="absolute inset-0 bg-black bg-cover bg-center"
+                style={{ backgroundImage: `url("${poster}")` }}
+              />
+            )}
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/75 px-6 text-center">
+              <p className="text-[13px] font-semibold text-white">{copy.error}</p>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {href && (
+                  <a
+                    href={href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-[8px] bg-white px-3.5 py-2 text-[12px] font-bold text-black transition hover:bg-white/85 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-white"
+                  >
+                    {copy.watchOn} ↗
+                  </a>
+                )}
+                <a
+                  href={src}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-[8px] border border-white/40 px-3.5 py-2 text-[12px] font-semibold text-white transition hover:bg-white/15 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-white"
+                >
+                  {copy.openVideo} ↗
+                </a>
+              </div>
+            </div>
           </div>
         )}
       </div>

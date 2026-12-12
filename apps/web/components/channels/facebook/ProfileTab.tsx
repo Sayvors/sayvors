@@ -8,7 +8,7 @@ import {
   type MetaAsset,
 } from "@/lib/api-meta";
 import PlatformMark from "@/components/channels/PlatformMark";
-import { INK, INK2 } from "../instagram/ui";
+import { Chip, ErrorPanel, INK2, Section, StatTile } from "./ui";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 /*
@@ -16,23 +16,39 @@ import { useI18n } from "@/lib/i18n/I18nProvider";
  * no profile-write API for Pages, so there is no save button and the honesty
  * line says where to edit instead.
  *
- * Layout: one identity hero (avatar, name, live link, refresh, the two
- * audience numbers) and one details card. The old three stacked full-width
- * cards wasted the row and split the Page link into a stray column.
+ * Layout: one identity card (avatar, name, live link, refresh) with the two
+ * audience numbers as label-above-value tiles under a hairline, then one
+ * details card. Numbers are the large part of a tile because that is what
+ * people scan for.
  */
 
-const PANEL = "ui-panel bg-[var(--ui-surface)] p-5 sm:p-6";
-const FOCUS =
-  "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]";
-
-function Stat({ label, value }: { label: string; value: string }) {
+function Detail({
+  label,
+  value,
+  href,
+}: {
+  label: string;
+  value: string;
+  href?: string;
+}) {
   return (
-    <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3.5 py-2.5">
-      <dt className="text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
+    <div className="min-w-0">
+      <dt className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ui-ink-2)]">
         {label}
       </dt>
-      <dd className="mt-0.5 text-[17px] font-bold tabular-nums leading-none text-[var(--ui-ink)]">
-        {value}
+      <dd className="mt-1 break-words text-[13.5px] leading-relaxed text-[var(--ui-ink)]">
+        {href ? (
+          <a
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline underline-offset-2 hover:opacity-80"
+          >
+            {value}
+          </a>
+        ) : (
+          value
+        )}
       </dd>
     </div>
   );
@@ -76,7 +92,7 @@ export default function ProfileTab({ asset }: { asset: MetaAsset }) {
     return () => {
       cancelled = true;
     };
-  }, [asset.external_asset_id, refreshKey]);
+  }, [asset.external_asset_id, refreshKey, f.profileError]);
 
   const refresh = () => {
     setProfile(null);
@@ -88,98 +104,88 @@ export default function ProfileTab({ asset }: { asset: MetaAsset }) {
   const name = profile?.name || (loading ? f.profileLoading : f.notAvailable);
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
-      <section className={PANEL}>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-4">
-            {profile?.profile_picture_url ? (
-              <Image
-                src={profile.profile_picture_url}
-                alt=""
-                width={64}
-                height={64}
-                className="h-16 w-16 shrink-0 rounded-full border border-[var(--ui-line)] object-cover"
-                unoptimized
-              />
-            ) : (
-              <span
-                aria-hidden
-                className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border border-[var(--ui-line)] bg-[var(--ui-sunken)]"
-              >
-                <PlatformMark platform="facebook" size={30} />
-              </span>
-            )}
-            <div className="min-w-0">
-              <h2 className="truncate text-[18px] font-bold leading-tight text-[var(--ui-ink)]">
+    <div className="space-y-4">
+      <Section
+        title={f.pageBadge}
+        description={f.profileBody}
+        action={
+          <button
+            type="button"
+            onClick={refresh}
+            disabled={loading}
+            className="ui-btn bg-[var(--ui-surface)] px-3.5 py-2 text-[12px] font-semibold text-[var(--ui-ink)] disabled:opacity-50"
+          >
+            {loading ? f.refreshing : f.refresh}
+          </button>
+        }
+      >
+        <div className="flex flex-wrap items-start gap-4">
+          {profile?.profile_picture_url ? (
+            <Image
+              src={profile.profile_picture_url}
+              alt=""
+              width={72}
+              height={72}
+              className="h-16 w-16 shrink-0 rounded-full border border-[var(--ui-line)] object-cover sm:h-[72px] sm:w-[72px]"
+              unoptimized
+            />
+          ) : (
+            <span
+              aria-hidden
+              className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border border-[var(--ui-line)] bg-[var(--ui-sunken)] sm:h-[72px] sm:w-[72px]"
+            >
+              <PlatformMark platform="facebook" size={30} />
+            </span>
+          )}
+
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="break-words text-[18px] font-bold leading-tight text-[var(--ui-ink)]">
                 {name}
-              </h2>
-              <p className={`mt-0.5 text-[12px] ${INK2}`}>
-                {profile?.link ? f.pageBadge : "\u2014"}
-              </p>
+              </h3>
+              <Chip>{f.pageBadge}</Chip>
             </div>
-          </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <p className={`mt-1 text-[12.5px] leading-relaxed ${INK2}`}>
+              {profile?.link ? f.viewPage : "\u2014"}
+            </p>
             {profile?.link && (
               <a
                 href={profile.link}
                 target="_blank"
                 rel="noopener noreferrer"
-                className={`rounded-[8px] border border-[var(--ui-line)] px-3 py-1.5 text-[11.5px] font-semibold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)] ${FOCUS}`}
+                className="ui-btn mt-3 inline-block bg-[var(--ui-surface)] px-3.5 py-2 text-[12px] font-semibold text-[var(--ui-ink)]"
               >
                 {f.openOn} ↗
               </a>
             )}
-            <button
-              type="button"
-              onClick={refresh}
-              disabled={loading}
-              className={`rounded-[8px] bg-[var(--ui-ink)] px-3.5 py-1.5 text-[11.5px] font-semibold text-[var(--ui-on-ink)] transition disabled:opacity-50 ${FOCUS}`}
-            >
-              {loading ? f.refreshing : f.refresh}
-            </button>
           </div>
         </div>
 
         {error && (
-          <div
-            role="alert"
-            className="mt-4 rounded-[8px] border border-red-200 bg-red-50 p-3.5 dark:border-red-500/30 dark:bg-red-500/10"
-          >
-            <p className="text-[12.5px] font-semibold text-red-700 dark:text-red-300">{error}</p>
-            <button
-              type="button"
-              onClick={refresh}
-              className={`mt-2 rounded-[8px] border border-red-300 px-3 py-1 text-[11.5px] font-semibold text-red-700 dark:border-red-500/40 dark:text-red-300 ${FOCUS}`}
-            >
-              {f.retry}
-            </button>
+          <div className="mt-4">
+            <ErrorPanel message={error} onRetry={refresh} retryLabel={f.retry} />
           </div>
         )}
 
         {profile && (
-          <dl className="mt-5 grid grid-cols-2 gap-2 sm:max-w-sm">
-            <Stat label={f.followers} value={fmtNum(profile.followers_count)} />
-            <Stat label={f.pageLikes} value={fmtNum(profile.fan_count)} />
+          <dl className="mt-5 grid grid-cols-2 gap-3 border-t border-[var(--ui-line)] pt-4 sm:max-w-md">
+            <StatTile label={f.followers} value={fmtNum(profile.followers_count)} />
+            <StatTile label={f.pageLikes} value={fmtNum(profile.fan_count)} />
           </dl>
         )}
-      </section>
+      </Section>
 
-      <section className={PANEL}>
-        <h3 className="text-[14px] font-semibold text-[var(--ui-ink)]">{f.details}</h3>
-        <p className={`mt-1 max-w-2xl text-[12px] leading-relaxed ${INK2}`}>
-          {f.detailsBody}
-        </p>
-        <dl className="mt-4 grid gap-x-6 gap-y-4 sm:grid-cols-2">
-          <div>
-            <dt className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--ui-ink-2)]">
-              {f.pageRow}
-            </dt>
-            <dd className="mt-1 text-[13px] text-[var(--ui-ink)]">
-              {profile?.name || "\u2014"}
-            </dd>
-          </div>
+      <Section title={f.details} description={f.detailsBody}>
+        <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+          <Detail label={f.pageRow} value={profile?.name || "\u2014"} />
+          <Detail label={f.pageId} value={asset.external_asset_id} />
+          <Detail
+            label={f.pageLink}
+            value={profile?.link || "\u2014"}
+            {...(profile?.link ? { href: profile.link } : {})}
+          />
         </dl>
-      </section>
+      </Section>
     </div>
   );
 }
