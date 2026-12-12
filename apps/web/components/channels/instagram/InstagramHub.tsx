@@ -1,7 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   fetchInstagramProfile,
   fetchMetaAssets,
@@ -57,6 +58,61 @@ const TAB_ORDER: { key: Tab; live: boolean }[] = [
   { key: "comments", live: true },
   { key: "settings", live: true },
 ];
+
+/* Stroke glyphs, one per section, so the bar reads by shape as well as text. */
+function TabGlyph({ tab }: { tab: Tab }) {
+  const paths: Record<Tab, ReactNode> = {
+    profile: (
+      <>
+        <path d="M12 11.5a3.75 3.75 0 100-7.5 3.75 3.75 0 000 7.5Z" />
+        <path d="M4.75 19.5c0-3.1 3.25-5.5 7.25-5.5s7.25 2.4 7.25 5.5" />
+      </>
+    ),
+    audience: (
+      <>
+        <circle cx="9" cy="9" r="3" />
+        <path d="M3.5 19c0-2.8 2.5-4.5 5.5-4.5s5.5 1.7 5.5 4.5" />
+        <path d="M15.5 6.2a3 3 0 010 5.6M17 14.8c2 .6 3.5 2 3.5 4.2" />
+      </>
+    ),
+    leads: (
+      <>
+        <circle cx="12" cy="12" r="7.5" />
+        <circle cx="12" cy="12" r="3" />
+      </>
+    ),
+    posts: (
+      <>
+        <rect x="4" y="4" width="16" height="16" rx="2.5" />
+        <path d="M4 15l4.5-4.5 4 4L15.5 11l4.5 4.5" />
+        <circle cx="9.5" cy="8.5" r="1.2" />
+      </>
+    ),
+    comments: (
+      <path d="M20.5 11.75a7.25 7.25 0 01-10.6 6.45L4.5 19.75l1.55-4.4A7.25 7.25 0 1120.5 11.75Z" />
+    ),
+    settings: (
+      <>
+        <circle cx="12" cy="12" r="3" />
+        <path d="M12 2.75v2.5M12 18.75v2.5M21.25 12h-2.5M5.25 12h-2.5M18.54 5.46l-1.77 1.77M7.23 16.77l-1.77 1.77M18.54 18.54l-1.77-1.77M7.23 7.23L5.46 5.46" />
+      </>
+    ),
+  };
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      className="h-3.5 w-3.5 shrink-0"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {paths[tab]}
+    </svg>
+  );
+}
 
 function Row({ label, value, href }: { label: string; value: string; href?: string }) {
   return (
@@ -315,6 +371,9 @@ function PostsTab({ igId, accountUsername }: { igId: string; accountUsername?: s
   );
 }
 
+const HEADER_BTN =
+  "ui-btn bg-[var(--ui-surface)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ui-ink)]";
+
 export default function InstagramHub() {
   const { t } = useI18n();
   const h = t.channelHub;
@@ -323,6 +382,14 @@ export default function InstagramHub() {
   const [channels, setChannels] = useState<{ id: string; platform_user_id: string }[]>([]);
   const [selected, setSelected] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
+
+  // The retry button owns the synchronous reset; the effect owns the rest.
+  const retry = () => {
+    setAssets(null);
+    setError(null);
+    setReload((n) => n + 1);
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -365,7 +432,7 @@ export default function InstagramHub() {
     return () => {
       cancelled = true;
     };
-  }, [h]);
+  }, [h, reload]);
   const account = assets && assets.length > 0 ? assets[Math.min(selected, assets.length - 1)] : null;
   const channelId =
     account
@@ -373,65 +440,137 @@ export default function InstagramHub() {
       : null;
 
   return (
-    <div className="team-ui h-full overflow-y-auto p-4 pb-24 sm:p-6">
-      <header className="flex flex-wrap items-center gap-3">
-        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[var(--ui-sunken)]">
-          <PlatformMark platform="instagram" size={26} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <h1 className="text-[20px] font-bold text-[var(--ui-ink)]">Instagram</h1>
-          <p className="mt-0.5 truncate text-[13px] text-[var(--ui-ink-2)]">
-            {account
-              ? `@${account.username || account.external_asset_id}`
-              : h.instagram.subtitle}
-          </p>
+    <div className="team-ui h-full overflow-y-auto">
+      <header className="sticky top-0 z-20 border-b border-[var(--ui-line)] bg-[var(--ui-surface)]">
+        <div className="mx-auto w-full max-w-5xl px-4 pt-4 sm:px-6">
+          <div className="flex flex-wrap items-center gap-3">
+            <span
+              aria-hidden
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--ui-line)] bg-[var(--ui-sunken)]"
+            >
+              <PlatformMark platform="instagram" size={24} />
+            </span>
+
+            <div className="min-w-0 flex-1">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                <h1 className="truncate text-[17px] font-bold leading-tight text-[var(--ui-ink)]">
+                  {account ? `@${account.username || account.external_asset_id}` : "Instagram"}
+                </h1>
+                {account && (
+                  <span className="ui-chip gap-1.5 px-2 py-0.5 text-[11px] font-semibold text-[var(--ui-ink)]">
+                    <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                    {h.chanSettings.connected}
+                  </span>
+                )}
+              </div>
+              <p className="mt-0.5 truncate text-[12.5px] leading-snug text-[var(--ui-ink-2)]">
+                {account ? h.instagram.subtitle : h.instagram.loading}
+              </p>
+            </div>
+
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <Link href="/dashboard/channels/inbox" className={HEADER_BTN}>
+                {t.nav.inbox}
+              </Link>
+              {account?.username && (
+                <a
+                  href={`https://instagram.com/${account.username}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={HEADER_BTN}
+                >
+                  instagram.com ↗
+                </a>
+              )}
+            </div>
+          </div>
+
+          {assets && assets.length > 1 && (
+            <div
+              className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0"
+              role="tablist"
+              aria-label={h.instagram.accountsAria}
+            >
+              {assets.map((a, i) => (
+                <button
+                  key={a.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={i === selected}
+                  onClick={() => setSelected(i)}
+                  className={`ui-chip shrink-0 px-3 py-1.5 text-[12px] font-semibold transition ${
+                    i === selected
+                      ? "border-[var(--ui-ink)] bg-[var(--ui-ink)] text-[var(--ui-on-ink)]"
+                      : "bg-[var(--ui-surface)] text-[var(--ui-ink)] hover:bg-[var(--ui-sunken)]"
+                  }`}
+                >
+                  @{a.username || a.name || a.external_asset_id}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {account && (
+            <nav
+              aria-label={h.instagram.sectionsAria}
+              className="-mx-4 mt-3 overflow-x-auto px-4 pb-3 sm:mx-0 sm:px-0"
+            >
+              <ul className="flex min-w-max gap-1 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)] p-1">
+                {TAB_ORDER.map((tabDef) => (
+                  <li key={tabDef.key}>
+                    <button
+                      type="button"
+                      onClick={() => setTab(tabDef.key)}
+                      aria-current={tab === tabDef.key ? "page" : undefined}
+                      className={`flex items-center gap-1.5 rounded-[6px] px-3 py-2 text-[13px] font-semibold transition ${
+                        tab === tabDef.key
+                          ? "bg-[var(--ui-surface)] text-[var(--ui-ink)] shadow-[0_1px_2px_rgba(61,29,110,0.16)]"
+                          : "text-[var(--ui-ink-2)] hover:text-[var(--ui-ink)]"
+                      }`}
+                    >
+                      <TabGlyph tab={tabDef.key} />
+                      {h.tabs[tabDef.key]}
+                      {!tabDef.live && (
+                        <span className="text-[10px] font-normal">{h.soon}</span>
+                      )}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          )}
         </div>
-        {account?.username && (
-          <a
-            href={`https://instagram.com/${account.username}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="rounded-[8px] border border-[var(--ui-line)] px-3 py-1.5 text-[11px] font-semibold text-[var(--ui-ink-2)] transition hover:bg-[var(--ui-sunken)] hover:text-[var(--ui-ink)]"
-          >
-            instagram.com ↗
-          </a>
-        )}
       </header>
 
-      <nav aria-label={h.instagram.sectionsAria} className="mt-6 flex flex-wrap gap-1 border-b border-[var(--ui-line)]">
-        {TAB_ORDER.map((tabDef) => (
-          <button
-            key={tabDef.key}
-            type="button"
-            onClick={() => setTab(tabDef.key)}
-            aria-current={tab === tabDef.key ? "page" : undefined}
-            className={`rounded-t-[8px] border-b-2 px-4 py-2.5 text-[13px] font-semibold ${
-              tab === tabDef.key
-                ? "border-[var(--ui-ink)] text-[var(--ui-ink)]"
-                : "border-transparent text-[var(--ui-ink-2)] hover:text-[var(--ui-ink)]"
-            }`}
-          >
-            {h.tabs[tabDef.key]}
-            {!tabDef.live && <span className="ms-1.5 text-[11px] font-normal text-[var(--ui-ink-2)]">{h.soon}</span>}
-          </button>
-        ))}
-      </nav>
-
-      <div className="mt-6">
+      <div className="mx-auto w-full max-w-5xl px-4 pb-24 pt-5 sm:px-6">
         {error && (
-          <p role="alert" className={`rounded-[8px] border border-[var(--ui-ink)] bg-[var(--ui-sunken)] p-4 text-[13px] font-bold ${INK}`}>
-            {error}
-          </p>
+          <div role="alert" className="rounded-[8px] border border-red-200 bg-red-50 p-4">
+            <p className="text-[13px] font-bold text-red-700">{error}</p>
+            <button
+              type="button"
+              onClick={retry}
+              className="mt-3 rounded-[8px] bg-[var(--ui-ink)] px-4 py-2 text-[12px] font-semibold text-[var(--ui-on-ink)]"
+            >
+              {h.instagram.comments.retry}
+            </button>
+          </div>
         )}
 
         {!error && assets === null && (
-          <p className={`text-[13px] ${INK2}`}>{h.instagram.loading}</p>
+          <div className="space-y-2" aria-hidden>
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="h-24 animate-pulse rounded-[8px] bg-[var(--ui-sunken)]" />
+            ))}
+          </div>
         )}
 
         {!error && assets !== null && assets.length === 0 && (
-          <div className={PANEL}>
-            <h3 className={`text-[15px] font-semibold ${INK}`}>{h.instagram.emptyTitle}</h3>
-            <p className={`mt-2 text-[13px] ${INK2}`}>
+          <div className={`${PANEL} text-center`}>
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[var(--ui-sunken)]">
+              <PlatformMark platform="instagram" size={26} />
+            </div>
+            <h3 className={`mt-3 text-[15px] font-semibold ${INK}`}>{h.instagram.emptyTitle}</h3>
+            <p className={`mx-auto mt-1 max-w-sm text-[13px] ${INK2}`}>
               {h.instagram.emptyBody}
             </p>
             <a
@@ -440,27 +579,6 @@ export default function InstagramHub() {
             >
               Instagram ↗
             </a>
-          </div>
-        )}
-
-        {!error && account && assets !== null && assets.length > 1 && (
-          <div className="mt-4 flex flex-wrap gap-2" role="tablist" aria-label={h.instagram.accountsAria}>
-            {assets.map((a, i) => (
-              <button
-                key={a.id}
-                type="button"
-                role="tab"
-                aria-selected={i === selected}
-                onClick={() => setSelected(i)}
-                className={`ui-chip px-3 py-1.5 text-[12px] font-semibold ${
-                  i === selected
-                    ? `bg-[var(--ui-ink)] text-[var(--ui-on-ink)]`
-                    : `bg-[var(--ui-sunken)] ${INK} hover:bg-[var(--ui-line)]`
-                }`}
-              >
-                @{a.username || a.name || a.external_asset_id}
-              </button>
-            ))}
           </div>
         )}
 
