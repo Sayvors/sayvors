@@ -2411,6 +2411,7 @@ const en = {
       comments: "Comments",
       audience: "Audience",
       leads: "Leads",
+      settings: "Settings",
     },
     soon: "soon",
     chanSettings: {

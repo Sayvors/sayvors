@@ -2417,6 +2417,7 @@ const ar: Dict = {
       comments: "التعليقات",
       audience: "الجمهور",
       leads: "العملاء المحتملون",
+      settings: "الإعدادات",
     },
     soon: "قريباً",
     chanSettings: {

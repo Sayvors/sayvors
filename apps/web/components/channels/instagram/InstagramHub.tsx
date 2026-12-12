@@ -8,8 +8,10 @@ import {
   type InstagramProfile,
   type MetaAsset,
 } from "@/lib/api-meta";
+import { apiFetch } from "@/lib/api-rag";
 import PlatformMark from "@/components/channels/PlatformMark";
 import AudienceTab from "./AudienceTab";
+import AutomationSettings from "./AutomationSettings";
 import CommentsTab from "./CommentsTab";
 import PostComposer from "./PostComposer";
 import PostsGrid from "./PostsGrid";
@@ -45,7 +47,7 @@ function fill(s: string, vars: Record<string, string | number>): string {
   );
 }
 
-type Tab = "profile" | "audience" | "leads" | "posts" | "comments";
+type Tab = "profile" | "audience" | "leads" | "posts" | "comments" | "settings";
 
 const TAB_ORDER: { key: Tab; live: boolean }[] = [
   { key: "profile", live: true },
@@ -53,6 +55,7 @@ const TAB_ORDER: { key: Tab; live: boolean }[] = [
   { key: "leads", live: true },
   { key: "posts", live: true },
   { key: "comments", live: true },
+  { key: "settings", live: true },
 ];
 
 function Row({ label, value, href }: { label: string; value: string; href?: string }) {
@@ -317,6 +320,7 @@ export default function InstagramHub() {
   const h = t.channelHub;
   const [tab, setTab] = useState<Tab>("profile");
   const [assets, setAssets] = useState<MetaAsset[] | null>(null);
+  const [channels, setChannels] = useState<{ id: string; platform_user_id: string }[]>([]);
   const [selected, setSelected] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
@@ -324,12 +328,36 @@ export default function InstagramHub() {
     let cancelled = false;
     (async () => {
       try {
-        const data = await fetchMetaAssets("instagram");
-        if (!cancelled) {
-          const list = (data.assets ?? []).filter((a) => a.active);
-          setAssets(list);
-          setSelected((i) => Math.min(i, Math.max(0, list.length - 1)));
-        }
+        const [data, channelData] = await Promise.all([
+          fetchMetaAssets("instagram"),
+          apiFetch("/api/v1/channels?limit=100").catch(() => ({ channels: [] })),
+        ]);
+        if (cancelled) return;
+        const igChannels = (
+          (channelData.channels ?? []) as {
+            id: string;
+            platform: string;
+            platform_user_id: string;
+            display_name: string | null;
+          }[]
+        ).filter((c) => c.platform === "instagram");
+        setChannels(igChannels);
+        const active = (data.assets ?? []).filter((a) => a.active);
+        // What is CONNECTED is the source of truth: a working IG channel can
+        // exist while asset discovery returns nothing (Page-linked accounts),
+        // and the hub used to say "no account" in exactly that case.
+        const list: MetaAsset[] =
+          active.length > 0
+            ? active
+            : igChannels.map((c) => ({
+                id: c.id,
+                external_asset_id: c.platform_user_id,
+                username: c.display_name,
+                name: c.display_name,
+                active: true,
+              }) as unknown as MetaAsset);
+        setAssets(list);
+        setSelected((i) => Math.min(i, Math.max(0, list.length - 1)));
       } catch {
         if (!cancelled) setError(h.instagram.loadError);
       }
@@ -339,20 +367,36 @@ export default function InstagramHub() {
     };
   }, [h]);
   const account = assets && assets.length > 0 ? assets[Math.min(selected, assets.length - 1)] : null;
+  const channelId =
+    account
+      ? channels.find((c) => c.platform_user_id === account.external_asset_id)?.id ?? null
+      : null;
 
   return (
     <div className="team-ui h-full overflow-y-auto p-4 pb-24 sm:p-6">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h1 className="flex items-center gap-2 text-[20px] font-bold text-[var(--ui-ink)]">
-            <PlatformMark platform="instagram" size={22} />
-            Instagram
-          </h1>
-          <p className="mt-0.5 text-[13px] text-[var(--ui-ink-2)]">
-            {h.instagram.subtitle}
+      <header className="flex flex-wrap items-center gap-3">
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[var(--ui-sunken)]">
+          <PlatformMark platform="instagram" size={26} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h1 className="text-[20px] font-bold text-[var(--ui-ink)]">Instagram</h1>
+          <p className="mt-0.5 truncate text-[13px] text-[var(--ui-ink-2)]">
+            {account
+              ? `@${account.username || account.external_asset_id}`
+              : h.instagram.subtitle}
           </p>
         </div>
-      </div>
+        {account?.username && (
+          <a
+            href={`https://instagram.com/${account.username}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="rounded-[8px] border border-[var(--ui-line)] px-3 py-1.5 text-[11px] font-semibold text-[var(--ui-ink-2)] transition hover:bg-[var(--ui-sunken)] hover:text-[var(--ui-ink)]"
+          >
+            instagram.com ↗
+          </a>
+        )}
+      </header>
 
       <nav aria-label={h.instagram.sectionsAria} className="mt-6 flex flex-wrap gap-1 border-b border-[var(--ui-line)]">
         {TAB_ORDER.map((tabDef) => (
@@ -390,6 +434,12 @@ export default function InstagramHub() {
             <p className={`mt-2 text-[13px] ${INK2}`}>
               {h.instagram.emptyBody}
             </p>
+            <a
+              href="/dashboard/channels/instagram/connect"
+              className="mt-4 inline-block rounded-[8px] bg-[var(--ui-ink)] px-4 py-2 text-[12px] font-semibold text-[var(--ui-on-ink)]"
+            >
+              Instagram ↗
+            </a>
           </div>
         )}
 
@@ -432,6 +482,11 @@ export default function InstagramHub() {
                 accountUsername={account.username}
               />
             </div>
+          ) : tab === "settings" ? (
+            <AutomationSettings
+              channelId={channelId}
+              igId={account.external_asset_id}
+            />
           ) : (
             <div className="mt-6">
               <LeadsTab />
