@@ -11,7 +11,7 @@ import {
   type InstagramStoredComment,
 } from "@/lib/api-meta";
 import { useInboxRealtime } from "@/lib/use-inbox-realtime";
-import { Avatar, INK, INK2, timeAgo } from "./ui";
+import { Avatar, Chip, INK, INK2, timeAgo } from "./ui";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 /**
@@ -32,14 +32,6 @@ function fill(s: string, vars: Record<string, string | number>): string {
   return Object.entries(vars).reduce(
     (out, [key, value]) => out.replaceAll(`{${key}}`, String(value)),
     s,
-  );
-}
-
-function Chip({ children }: { children: string }) {
-  return (
-    <span className="rounded-full border border-[var(--ui-line)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ui-ink-2)]">
-      {children}
-    </span>
   );
 }
 
