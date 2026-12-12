@@ -51,3 +51,19 @@ def test_carousel_subattachments_are_classified_too():
     assert out.images == ["https://img/a.jpg"]
     assert out.videos == ["https://vid/b.mp4"]
     assert out.audios == []
+
+
+def test_the_feed_request_asks_for_the_attachment_media_field():
+    """Regression: without `media` in the fields list Graph returns no URLs.
+
+    The mapping was correct but the request only asked for subattachment
+    media, so every real post came back with no image and no video (the
+    dialog silently fell back to the thumbnail).
+    """
+    import inspect
+
+    from app.modules.channels.meta.providers import facebook as fb_module
+
+    source = inspect.getsource(fb_module.FacebookAdapter.get_page_feed)
+    assert "attachments{" in source
+    assert "media_type,media," in source

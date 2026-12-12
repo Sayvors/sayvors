@@ -132,7 +132,7 @@ class FacebookAdapter(MetaProviderAdapter):
                     "id,message,created_time,permalink_url,full_picture,"
                     "from{id,name},"
                     "likes.summary(true).limit(0),comments.summary(true).limit(0),"
-                    "attachments{title,unshimmed_url,media_type,subattachments{media_type,media}}"
+                    "attachments{title,unshimmed_url,media_type,media,subattachments{media_type,media}}"
                 ),
                 "limit": limit,
             },
