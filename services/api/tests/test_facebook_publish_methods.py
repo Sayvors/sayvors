@@ -79,15 +79,13 @@ async def test_a_feed_post_still_goes_to_the_feed(monkeypatch):
 
 
 def test_profile_and_banner_are_offered():
-    """The account surfaces are implemented in _publish_account_surface."""
+    """The account surfaces are implemented in _publish_account_surface.
+
+    The web composer's list is pinned in the frontend registry test
+    (apps/web .../publish/types.test.ts) - a backend test must not read
+    across into the web tree with a hardcoded path.
+    """
     from app.modules.channels.meta.providers.facebook import FacebookAdapter as FB
 
     assert hasattr(FB, "set_page_profile_picture")
     assert hasattr(FB, "set_page_cover_photo")
-
-    from pathlib import Path
-
-    types_ts = Path(
-        r"D:\code\sayvors\apps\web\components\dashboard\publish\types.ts"
-    ).read_text(encoding="utf-8")
-    assert '"profile", "banner"' in types_ts
