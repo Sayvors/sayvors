@@ -1,0 +1,472 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { apiFetch } from "@/lib/api-rag";
+import {
+  fetchRankRuns,
+  runRankGrid,
+  type RankPoint,
+  type RankRun,
+} from "@/lib/api-local-rank";
+import { useI18n } from "@/lib/i18n/I18nProvider";
+
+/**
+ * The rank grid: a heatmap of where one location ranks on Maps from points
+ * around itself. Green = top 3, amber = 4-10, coral = 11+, grey = not found
+ * or failed. Every run is a paid sample (bounded by the month cap shown in
+ * the controls), and the history keeps each run so the trend is visible.
+ */
+
+const COPY = {
+  en: {
+    eyebrow: "LOCAL VISIBILITY",
+    title: "Rank grid",
+    sub: "Where this location ranks on Google Maps around itself - not one number, a map of where you are visible.",
+    location: "Location",
+    keyword: "Keyword",
+    keywordPh: "e.g. coffee shop, dentist near me",
+    grid: "Grid",
+    run: "Run grid",
+    running: "Sampling…",
+    searches: "{used} / {limit} searches this month",
+    noLimit: "{used} searches this month",
+    radius: "One search every ~{km} km around the location, {n} points.",
+    avgRank: "Avg rank",
+    top3: "Top 3",
+    found: "Found",
+    none: "–",
+    official: "Official Places data",
+    estimate: "Free Maps estimate",
+    mixed: "Mixed sources",
+    legendTop3: "Top 3",
+    legendMid: "4-10",
+    legendLow: "11+",
+    legendMissing: "Not found",
+    legendFailed: "Failed",
+    centerCell: "Your location",
+    history: "History",
+    emptyTitle: "No grid yet",
+    emptyBody: "Run your first grid to see where this location ranks around its neighbourhood.",
+    pickKeyword: "Enter the keyword customers would search.",
+    loadFail: "Could not load rank grids.",
+    retry: "Retry",
+    runFail: "The grid run failed.",
+    noChannels: "No Google locations connected yet.",
+    connect: "Connect Google first",
+  },
+  ar: {
+    eyebrow: "الظهور المحلي",
+    title: "شبكة الترتيب",
+    sub: "أين يظهر هذا الموقع في بحث Google Maps حوله — ليس رقماً واحداً بل خريطة لما تراه منه.",
+    location: "الموقع",
+    keyword: "كلمة البحث",
+    keywordPh: "مثال: مقهى، عيادة أسنان قريبة",
+    grid: "الشبكة",
+    run: "تشغيل الشبكة",
+    running: "جارٍ أخذ العينات…",
+    searches: "{used} / {limit} عملية بحث هذا الشهر",
+    noLimit: "{used} عملية بحث هذا الشهر",
+    radius: "بحث كل ~{km} كم حول الموقع، {n} نقطة.",
+    avgRank: "متوسط الترتيب",
+    top3: "أول 3",
+    found: "ظهر",
+    none: "–",
+    official: "بيانات Places الرسمية",
+    estimate: "تقدير Maps المجاني",
+    mixed: "مصادر مختلطة",
+    legendTop3: "أول 3",
+    legendMid: "4-10",
+    legendLow: "+11",
+    legendMissing: "غير موجود",
+    legendFailed: "فشل",
+    centerCell: "موقعك",
+    history: "السجل",
+    emptyTitle: "لا توجد شبكة بعد",
+    emptyBody: "شغّل أول شبكة لترى أين يظهر هذا الموقع حول منطقته.",
+    pickKeyword: "اكتب الكلمة التي يب��ث بها العملاء.",
+    loadFail: "تعذّر تحميل شبكات الترتيب.",
+    retry: "إعادة المحاولة",
+    runFail: "فشل تشغيل الشبكة.",
+    noChannels: "لا توجد مواقع Google متصلة بعد.",
+    connect: "اربط Google أولاً",
+  },
+} as const;
+
+type Copy = (typeof COPY)["en"];
+
+function fill(s: string, vars: Record<string, string | number>): string {
+  return Object.entries(vars).reduce(
+    (out, [key, value]) => out.replaceAll(`{${key}}`, String(value)),
+    s,
+  );
+}
+
+const CELL_TONE: Record<string, string> = {
+  top3: "bg-emerald-500 text-white",
+  mid: "bg-amber-400 text-ink",
+  low: "bg-coral text-white",
+  missing: "bg-ink/[0.06] text-ink/35 dark:bg-fog/[0.08] dark:text-fog/35",
+};
+
+function toneFor(point: RankPoint): keyof typeof CELL_TONE {
+  if (point.error) return "missing";
+  if (point.rank === null) return "missing";
+  if (point.rank <= 3) return "top3";
+  if (point.rank <= 10) return "mid";
+  return "low";
+}
+
+function Heatmap({ run, copy }: { run: RankRun; copy: Copy }) {
+  const centerIndex = Math.floor(run.grid_size / 2);
+  return (
+    <div>
+      <div
+        className="mx-auto grid max-w-[420px] gap-1"
+        style={{ gridTemplateColumns: `repeat(${run.grid_size}, minmax(0, 1fr))` }}
+        role="img"
+        aria-label={`${copy.title}: ${run.keyword}`}
+      >
+        {run.points.map((point) => {
+          const tone = toneFor(point);
+          const isCenter =
+            point.row === centerIndex && point.col === centerIndex;
+          return (
+            <div
+              key={`${point.row}-${point.col}`}
+              title={
+                point.error
+                  ? `${copy.legendFailed}: ${point.error}`
+                  : point.rank
+                    ? `#${point.rank}`
+                    : copy.legendMissing
+              }
+              className={`flex aspect-square items-center justify-center rounded-[8px] text-[12px] font-bold tabular-nums transition ${CELL_TONE[tone]} ${
+                isCenter ? "ring-2 ring-deep-violet ring-offset-1 dark:ring-offset-ink" : ""
+              }`}
+            >
+              {point.error ? "✕" : point.rank ?? "–"}
+            </div>
+          );
+        })}
+      </div>
+      <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-[10.5px] font-semibold text-ink/55 dark:text-fog/55">
+        {[
+          { tone: "top3", label: copy.legendTop3 },
+          { tone: "mid", label: copy.legendMid },
+          { tone: "low", label: copy.legendLow },
+          { tone: "missing", label: copy.legendMissing },
+        ].map((item) => (
+          <span key={item.tone} className="inline-flex items-center gap-1.5">
+            <span aria-hidden className={`h-2.5 w-2.5 rounded-[3px] ${CELL_TONE[item.tone].split(" ")[0]}`} />
+            {item.label}
+          </span>
+        ))}
+        <span className="inline-flex items-center gap-1.5">
+          <span aria-hidden className="h-2.5 w-2.5 rounded-[3px] ring-2 ring-deep-violet" />
+          {copy.centerCell}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+export default function LocalRankPage() {
+  const { locale } = useI18n();
+  const copy = COPY[locale === "ar" ? "ar" : "en"] as Copy;
+  const queryClient = useQueryClient();
+  const [channelId, setChannelId] = useState("");
+  const [keyword, setKeyword] = useState("");
+  const [gridSize, setGridSize] = useState(5);
+  const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const channelsQuery = useQuery({
+    queryKey: ["rank-channels"],
+    queryFn: async () => {
+      const data = await apiFetch("/api/v1/channels?limit=100");
+      return ((data.channels ?? []) as { id: string; display_name: string | null; platform: string }[])
+        .filter((c) => c.platform === "google_reviews");
+    },
+  });
+  const channels = channelsQuery.data ?? [];
+
+  useEffect(() => {
+    if (!channelId && channels.length > 0) setChannelId(channels[0].id);
+  }, [channels, channelId]);
+
+  const runsQuery = useQuery({
+    queryKey: ["rank-runs", channelId],
+    queryFn: () => fetchRankRuns(channelId),
+    enabled: !!channelId,
+  });
+  const runs = runsQuery.data?.items ?? [];
+  const run = runs.find((r) => r.id === selectedRunId) ?? runs[0] ?? null;
+
+  const runMutation = useMutation({
+    mutationFn: runRankGrid,
+    onSuccess: (created) => {
+      setError(null);
+      setSelectedRunId(created.id);
+      void queryClient.invalidateQueries({ queryKey: ["rank-runs", channelId] });
+    },
+    onError: (e) =>
+      setError(
+        `${copy.runFail} ${e instanceof Error ? e.message : ""}`.trim(),
+      ),
+  });
+
+  const start = () => {
+    if (!channelId || !keyword.trim()) {
+      setError(copy.pickKeyword);
+      return;
+    }
+    setError(null);
+    runMutation.mutate({ channel_id: channelId, keyword: keyword.trim(), grid_size: gridSize });
+  };
+
+  const monthLimit = runsQuery.data?.month_limit ?? 0;
+  const monthUsed = runsQuery.data?.month_requests ?? 0;
+  const spacingKm = run ? ((2 * run.radius_m) / Math.max(1, run.grid_size - 1) / 1000).toFixed(1) : null;
+
+  return (
+    <div className="team-ui h-full overflow-y-auto">
+      <div className="mx-auto w-full max-w-5xl space-y-4 p-3 sm:p-6">
+        <div>
+          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--ui-ink-2)]">
+            {copy.eyebrow}
+          </p>
+          <h1 className="mt-1 text-[20px] font-bold tracking-tight text-[var(--ui-ink)] sm:text-[24px]">
+            {copy.title}
+          </h1>
+          <p className="mt-1 max-w-2xl text-[12px] leading-relaxed text-[var(--ui-ink-2)] sm:text-[13px]">
+            {copy.sub}
+          </p>
+        </div>
+
+        {channelsQuery.isPending ? null : channels.length === 0 ? (
+          <div className="rounded-[8px] border border-dashed border-[var(--ui-line-strong)] bg-[var(--ui-surface)] p-8 text-center">
+            <p className="text-[14px] font-semibold text-[var(--ui-ink)]">{copy.noChannels}</p>
+            <a
+              href="/dashboard/channels"
+              className="mt-3 inline-block rounded-[8px] bg-deep-violet px-4 py-2 text-[12px] font-semibold text-white"
+            >
+              {copy.connect}
+            </a>
+          </div>
+        ) : (
+          <>
+            {/* Controls: one sample = grid x grid searches, capped per month. */}
+            <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5 sm:p-4">
+              <div className="grid gap-2.5 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1.4fr)_auto_auto] sm:items-end">
+                <label className="block">
+                  <span className="mb-1 block text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
+                    {copy.location}
+                  </span>
+                  <select
+                    value={channelId}
+                    onChange={(e) => {
+                      setChannelId(e.target.value);
+                      setSelectedRunId(null);
+                    }}
+                    className="h-9 w-full rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 text-[12px] font-semibold text-[var(--ui-ink)] outline-none"
+                  >
+                    {channels.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.display_name ?? c.id.slice(0, 8)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
+                    {copy.keyword}
+                  </span>
+                  <input
+                    value={keyword}
+                    onChange={(e) => setKeyword(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") start();
+                    }}
+                    placeholder={copy.keywordPh}
+                    maxLength={120}
+                    className="h-9 w-full rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 text-[12px] text-[var(--ui-ink)] outline-none focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-line-strong)]"
+                  />
+                </label>
+                <div role="group" aria-label={copy.grid} className="flex h-9 items-center gap-0.5 rounded-[8px] border border-[var(--ui-line)] p-0.5">
+                  {(runsQuery.data?.grid_sizes ?? [3, 5, 7]).map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setGridSize(n)}
+                      aria-pressed={gridSize === n}
+                      className={`h-full rounded-[6px] px-2.5 text-[11px] font-bold transition ${
+                        gridSize === n
+                          ? "bg-deep-violet text-white"
+                          : "text-[var(--ui-ink-2)] hover:bg-[var(--ui-sunken)]"
+                      }`}
+                    >
+                      {n}×{n}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={start}
+                  disabled={runMutation.isPending || !channelId}
+                  className="h-9 rounded-[8px] bg-deep-violet px-4 text-[12px] font-semibold text-white transition hover:bg-deep-violet/90 disabled:opacity-50"
+                >
+                  {runMutation.isPending ? copy.running : copy.run}
+                </button>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--ui-ink-2)]">
+                <span>
+                  {monthLimit > 0
+                    ? fill(copy.searches, { used: monthUsed, limit: monthLimit })
+                    : fill(copy.noLimit, { used: monthUsed })}
+                </span>
+                {run && spacingKm && (
+                  <span>
+                    {fill(copy.radius, {
+                      km: spacingKm,
+                      n: run.grid_size * run.grid_size,
+                    })}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {error && (
+              <p role="alert" className="rounded-[8px] bg-coral/10 px-3 py-2 text-[12px] text-coral ring-1 ring-coral/20">
+                {error}
+              </p>
+            )}
+
+            {runsQuery.isPending ? (
+              <div className="grid gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+                <div className="h-80 animate-pulse rounded-[8px] bg-[var(--ui-sunken)]" aria-hidden />
+                <div className="h-80 animate-pulse rounded-[8px] bg-[var(--ui-sunken)]" aria-hidden />
+              </div>
+            ) : runsQuery.isError ? (
+              <div className="rounded-[8px] bg-coral/10 px-3 py-2.5 text-[12px] text-coral ring-1 ring-coral/20">
+                {copy.loadFail}{" "}
+                <button type="button" onClick={() => void runsQuery.refetch()} className="font-bold underline">
+                  {copy.retry}
+                </button>
+              </div>
+            ) : runs.length === 0 ? (
+              <div className="rounded-[8px] border border-dashed border-[var(--ui-line-strong)] bg-[var(--ui-surface)] p-8 text-center">
+                <p className="text-[14px] font-semibold text-[var(--ui-ink)]">{copy.emptyTitle}</p>
+                <p className="mx-auto mt-1 max-w-sm text-[12px] leading-5 text-[var(--ui-ink-2)]">
+                  {copy.emptyBody}
+                </p>
+              </div>
+            ) : run ? (
+              <div className="grid gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+                {/* The heatmap is the product: where you are visible. */}
+                <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5 sm:p-4">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-[14px] font-bold text-[var(--ui-ink)]">
+                        {run.keyword}
+                      </p>
+                      <p className="text-[11px] text-[var(--ui-ink-2)]">
+                        {run.created_at
+                          ? new Date(run.created_at).toLocaleString(locale === "ar" ? "ar-SA" : "en-US", {
+                              dateStyle: "medium",
+                              timeStyle: "short",
+                            })
+                          : ""}
+                      </p>
+                    </div>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+                        run.source === "places"
+                          ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+                          : run.source === "boq"
+                            ? "bg-amber-50 text-amber-700 ring-1 ring-amber-200"
+                            : "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)]"
+                      }`}
+                      title={
+                        run.source === "places"
+                          ? copy.official
+                          : run.source === "boq"
+                            ? copy.estimate
+                            : copy.mixed
+                      }
+                    >
+                      {run.source === "places" ? copy.official : run.source === "boq" ? copy.estimate : copy.mixed}
+                    </span>
+                  </div>
+
+                  <dl className="mt-3 grid grid-cols-3 gap-2">
+                    {[
+                      { label: copy.avgRank, value: run.avg_rank === null ? copy.none : `#${run.avg_rank}` },
+                      { label: copy.top3, value: run.top3_share === null ? copy.none : `${Math.round(run.top3_share * 100)}%` },
+                      { label: copy.found, value: run.found_share === null ? copy.none : `${Math.round(run.found_share * 100)}%` },
+                    ].map((s) => (
+                      <div key={s.label} className="rounded-[8px] bg-[var(--ui-sunken)] px-2 py-2 text-center">
+                        <dt className="text-[9px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
+                          {s.label}
+                        </dt>
+                        <dd className="mt-0.5 text-[16px] font-bold tabular-nums text-[var(--ui-ink)]">
+                          {s.value}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+
+                  <div className="mt-4">
+                    <Heatmap run={run} copy={copy} />
+                  </div>
+                </section>
+
+                {/* History: every run is kept, so progress is visible. */}
+                <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5 sm:p-4">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--ui-ink-2)]">
+                    {copy.history}
+                  </p>
+                  <ul className="mt-2 divide-y divide-[var(--ui-line)]">
+                    {runs.slice(0, 12).map((r) => (
+                      <li key={r.id}>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedRunId(r.id)}
+                          aria-pressed={run.id === r.id}
+                          className={`flex w-full items-center gap-2 py-2 text-start transition ${
+                            run.id === r.id ? "opacity-100" : "opacity-70 hover:opacity-100"
+                          }`}
+                        >
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-[12px] font-semibold text-[var(--ui-ink)]">
+                              {r.keyword}
+                            </span>
+                            <span className="block text-[10.5px] text-[var(--ui-ink-2)]">
+                              {r.grid_size}×{r.grid_size} ·{" "}
+                              {r.created_at
+                                ? new Date(r.created_at).toLocaleDateString(locale === "ar" ? "ar-SA" : "en-US")
+                                : ""}
+                            </span>
+                          </span>
+                          <span className="shrink-0 text-end">
+                            <span className="block text-[12px] font-bold tabular-nums text-[var(--ui-ink)]">
+                              {r.avg_rank === null ? copy.none : `#${r.avg_rank}`}
+                            </span>
+                            <span className="block text-[10px] text-[var(--ui-ink-2)]">
+                              {r.top3_share === null ? "" : `${Math.round(r.top3_share * 100)}% ${copy.legendTop3}`}
+                            </span>
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              </div>
+            ) : null}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

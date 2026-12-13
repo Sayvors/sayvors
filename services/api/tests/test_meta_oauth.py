@@ -420,3 +420,38 @@ async def test_sdk_bundle_proxy_serves_and_caches(client, engine, monkeypatch):
     assert "javascript" in r1.headers["content-type"]
     assert r2.status_code == 200
     assert calls["n"] == 1  # second hit served from memory cache
+
+
+async def test_a_state_planted_in_another_browser_is_rejected(
+    client, engine, db, monkeypatch
+):
+    """Consent phishing: the approve URL opened by a different browser."""
+    seen_states: list[str] = []
+
+    class _FakeAdapter:
+        def build_auth_entry(self, state):
+            seen_states.append(state)
+            return {"auth_url": f"https://facebook.com/dialog?state={state}"}
+
+        async def exchange_code(self, code, redirect_uri=None):
+            raise AssertionError("a planted state must never reach the exchange")
+
+    monkeypatch.setattr(_service, "get_adapter", lambda _p: _FakeAdapter())
+
+    resp = client.post(
+        "/api/v1/meta/facebook/connect", headers={"host": "localhost"}
+    )
+    assert resp.status_code == 200
+
+    # Another browser: the nonce cookie does not match the stored hash.
+    client.cookies.clear()
+    client.cookies.set("oauth_bind_facebook", "someone-elses-browser")
+    resp = client.get(
+        "/api/v1/meta/facebook/callback",
+        params={"code": "fake-code", "state": seen_states[0]},
+        headers={"host": "localhost"},
+        follow_redirects=False,
+    )
+
+    assert resp.status_code in (302, 307)
+    assert "meta_error=invalid_state" in resp.headers.get("location", "")

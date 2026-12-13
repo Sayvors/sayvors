@@ -36,13 +36,16 @@ const MAIN_ITEMS: NavItem[] = [
   { key: "postsMedia", icon: <PhotoIcon />, href: "/dashboard/posts-media" },
   { key: "customers", icon: <UsersIcon />, href: "/dashboard/customers" },
   { key: "reviews", icon: <StarIcon />, href: "/dashboard/reviews" },
+  { key: "tickets", icon: <ChecklistIcon />, href: "/dashboard/tickets" },
+  { key: "localRank", icon: <GridIcon />, href: "/dashboard/local-rank" },
   { key: "databank", icon: <DatabaseIcon />, href: "/dashboard/databank" },
   { key: "memory", icon: <MemoryIcon />, href: "/dashboard/memory" },
 ];
 
 const ADVANCED_ITEMS: NavItem[] = [
   { key: "outbox", icon: <OutboxIcon />, href: "/dashboard/outbox" },
-  { key: "issues", icon: <ChecklistIcon />, href: "/dashboard/issues" },
+  // The old Issues page is hidden from navigation: /dashboard/tickets is the
+  // unified queue now. The page itself still exists at /dashboard/issues.
   { key: "verification", icon: <ShieldCheckIcon />, href: "/dashboard/verification" },
   { key: "usage", icon: <GaugeIcon />, href: "/dashboard/usage" },
   { key: "billing", icon: <CardIcon />, href: "/dashboard/billing" },
@@ -744,6 +747,17 @@ function PinIcon() {
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">
       <path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0116 0Z" />
       <circle cx="12" cy="10" r="2.5" />
+    </svg>
+  );
+}
+
+function GridIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">
+      <rect x="4" y="4" width="6" height="6" rx="1.5" />
+      <rect x="14" y="4" width="6" height="6" rx="1.5" />
+      <rect x="4" y="14" width="6" height="6" rx="1.5" />
+      <rect x="14" y="14" width="6" height="6" rx="1.5" />
     </svg>
   );
 }

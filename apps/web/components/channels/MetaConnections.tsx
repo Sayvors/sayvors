@@ -40,7 +40,7 @@ const PROVIDERS: {
   tint: string;
   enabled: boolean;
 }[] = [
-  { key: "whatsapp", name: "WhatsApp", tint: "bg-emerald-600/10", enabled: true },
+  { key: "whatsapp", name: "WhatsApp", tint: "bg-emerald-600/10", enabled: process.env.NEXT_PUBLIC_META_WHATSAPP_CONNECT_ENABLED !== "false" },
   {
     key: "facebook",
     name: "Facebook",

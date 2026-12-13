@@ -111,6 +111,9 @@ class Settings(BaseSettings):
     # Retention cleanup interval (seconds) for login_attempts / refresh_tokens.
     RETENTION_CLEANUP_INTERVAL_SECONDS: int = 6 * 3600
     RETENTION_DELETE_BATCH_SIZE: int = 1000
+    # Email outbox rows and provider events (addresses + bodies) are purged
+    # after this many days by the same retention loop.
+    EMAIL_RETENTION_DAYS: int = 90
     CSRF_COOKIE_NAME: str = "csrf_token"
     REFRESH_COOKIE_NAME: str = "refresh_token"
     ACCESS_COOKIE_NAME: str = "access_token"
@@ -347,6 +350,11 @@ class Settings(BaseSettings):
     # degrade honestly (local save / "not connected") rather than inventing
     # place IDs or peers. Never log or return this value.
     GOOGLE_PLACES_API_KEY: str = ""
+    # Rank-grid requests per tenant per month. Each grid point is one billed
+    # Places search (no dedup), so this is the cost cap: 500 requests ≈ $16/mo
+    # at Text Search Pro pricing after the project's free tier. 0 = unlimited
+    # (development only).
+    LOCAL_RANK_MONTHLY_REQUESTS: int = 500
     # Radius for the nearby search and how long a snapshot stays fresh.
     BENCHMARK_PEER_RADIUS_METERS: int = 5000
     BENCHMARK_PEER_MAX_RESULTS: int = 20
@@ -445,6 +453,23 @@ class Settings(BaseSettings):
     # are false; only the Connect flow is gated (UI + API + callback).
     META_FACEBOOK_CONNECT_ENABLED: bool = False
     META_INSTAGRAM_CONNECT_ENABLED: bool = False
+    # WhatsApp has no OAuth gate of its own today; the flag exists for
+    # symmetry so every channel's Connect entry point can be paused from env.
+    # Default true preserves the existing always-on behavior.
+    META_WHATSAPP_CONNECT_ENABLED: bool = True
+    # New X (Twitter) connections. Same contract as the Meta flags: gates the
+    # Connect entry point only, never existing channels or their messages.
+    # Off in staging/production, on in local development while the integration
+    # is being built.
+    X_CONNECT_ENABLED: bool = False
+    # OAuth 2.0 PKCE (X's only supported flow; OAuth 1.0a retires 2027-01-31).
+    X_CLIENT_ID: str = ""
+    X_CLIENT_SECRET: str = ""
+    X_REDIRECT_URI: str = "http://localhost:8000/api/v1/channels/x/callback"
+    # App-wide webhook and the daily spend guard; both are used from Phase 1.
+    X_WEBHOOK_ID: str = ""
+    X_WEBHOOK_URL: str = ""
+    X_DAILY_BUDGET_USD: float = 5.0
     META_OAUTH_REDIRECT_URI: str = "http://localhost:8000/api/v1/meta/facebook/callback"
     META_WEBHOOK_VERIFY_TOKEN: str = ""
     # Embedded Signup v4 Builder configuration id (App Dashboard ->

@@ -20,6 +20,8 @@ from .modules.stt.router import router as stt_router
 from .modules.llm.router import router as llm_router
 from .modules.channels.leads import router as leads_router
 from .modules.channels.review_issues import router as review_issues_router
+from .modules.tickets.router import router as tickets_router
+from .modules.local_rank.router import router as local_rank_router
 from .modules.channels.customers_router import router as customers_router
 from .modules.channels.router import _inbox_router as inbox_router
 from .modules.channels.router import router as channels_router
@@ -29,6 +31,9 @@ from .modules.whatsapp_templates.router import router as templates_router
 from .modules.channels.meta.router import router as meta_router
 from .modules.channels.meta import spend_models as _spend_models  # noqa: F401
 from .modules.channels.meta.webhooks.router import router as meta_webhooks_router
+from .modules.channels.x.router import router as x_router
+from .modules.channels.x.mentions_router import router as x_mentions_router
+from .modules.channels.x.webhook_router import router as x_webhooks_router
 from .modules.redis.router import router as redis_router
 from .modules.kafka.router import router as kafka_router
 from .modules.rag.router import router as rag_router
@@ -329,6 +334,7 @@ class CSRFMiddleware(BaseHTTPMiddleware):
             "/api/v1/email/webhook/",
             "/api/v1/email/unsubscribe",
             "/api/v1/channels/webhook/",
+            "/api/v1/channels/x/webhooks",
             "/api/v1/meta/webhooks",
             "/api/v1/team/invites/accept",  # token-in-body is the proof; works pre-auth
             "/health",
@@ -751,10 +757,15 @@ app.include_router(templates_router)
 app.include_router(channels_router)
 app.include_router(leads_router)
 app.include_router(review_issues_router)
+app.include_router(tickets_router)
+app.include_router(local_rank_router)
 app.include_router(customers_router)
 app.include_router(inbox_router)
 app.include_router(meta_router)
 app.include_router(meta_webhooks_router)
+app.include_router(x_router)
+app.include_router(x_mentions_router)
+app.include_router(x_webhooks_router)
 app.include_router(analytics_router)
 app.include_router(analytics_qa_router)
 app.include_router(analytics_abuse_router)
@@ -794,6 +805,15 @@ from .core.storage import get_media as _get_media
 
 _os.makedirs(settings.MEDIA_DIR, exist_ok=True)
 
+# Types the browser may render inline. Everything else is served as an opaque
+# download: media is tenant-uploaded, and an inline text/html or SVG from the
+# API origin would run script in that origin (the audit's XSS finding).
+_INLINE_MEDIA_TYPES = {
+    "image/jpeg", "image/png", "image/webp", "image/gif", "image/avif",
+    "video/mp4", "video/quicktime", "video/webm",
+    "audio/mpeg", "audio/ogg", "audio/wav", "audio/mp4",
+}
+
 
 @app.get(settings.MEDIA_PUBLIC_PATH + "/{tenant_id}/{key:path}", name="media-files")
 async def _public_media(tenant_id: str, key: str):
@@ -806,8 +826,12 @@ async def _public_media(tenant_id: str, key: str):
         # Storage errors must not leak credentials or bucket names to callers.
         logger.exception("Public media read failed for %s/%s", tenant_id, key)
         raise _HTTPException(status_code=404, detail="Media not found") from None
-    content_type = _mimetypes.guess_type(key)[0] or "application/octet-stream"
-    return Response(content=data, media_type=content_type)
+    guessed = _mimetypes.guess_type(key)[0] or "application/octet-stream"
+    content_type = guessed if guessed in _INLINE_MEDIA_TYPES else "application/octet-stream"
+    headers = {"X-Content-Type-Options": "nosniff"}
+    if content_type == "application/octet-stream":
+        headers["Content-Disposition"] = 'attachment; filename="media"'
+    return Response(content=data, media_type=content_type, headers=headers)
 
 
 # ── Health & readiness endpoints ───────────────────────────────────────

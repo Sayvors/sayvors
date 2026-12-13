@@ -1534,6 +1534,22 @@ async def get_channel_messages(
 _inbox_router = APIRouter(prefix="/api/v1/inbox", tags=["inbox"])
 
 
+async def _require_owned_channel(
+    db: AsyncSession, ctx: TenantContext, channel_id: str
+) -> None:
+    """404 unless this tenant owns the channel and the member may see it.
+
+    ``channel_level`` is a role default, not an ownership proof: an owner gets
+    "edit" for ANY channel id, so a foreign id used to pass and let one tenant
+    read or mutate another's thread (2026-12-08 audit, H-2/H-3). One indexed
+    SELECT closes it; the same rule the delete route already applied.
+    """
+    if ctx.channel_level(channel_id) == "none":
+        raise HTTPException(status_code=404, detail="Channel not found")
+    if await get_channel(channel_id, ctx.user, db) is None:
+        raise HTTPException(status_code=404, detail="Channel not found")
+
+
 @_inbox_router.post("/ws-ticket")
 async def create_ws_ticket(
     user: User = Depends(get_current_user),
@@ -1746,8 +1762,7 @@ async def inbox_thread_messages(
     response's `next_cursor` walks further back until null. Fetch one extra
     row to tell whether an older page exists without a second query.
     """
-    if ctx.channel_level(channel_id) == "none":
-        raise HTTPException(status_code=404, detail="Channel not found")
+    await _require_owned_channel(db, ctx, channel_id)
     phone = None if contact_phone == UNKNOWN_THREAD_KEY else contact_phone
     try:
         msgs = await list_thread_messages(
@@ -1792,8 +1807,7 @@ async def mark_thread_read(
     agent had read kept its counter forever. Idempotent and tenant-scoped via
     ``channel_level``.
     """
-    if ctx.channel_level(channel_id) == "none":
-        raise HTTPException(status_code=404, detail="Channel not found")
+    await _require_owned_channel(db, ctx, channel_id)
     phone = None if contact_phone == UNKNOWN_THREAD_KEY else contact_phone
     contact_hash = hash_contact_phone(phone) if phone is not None else None
     await db.execute(
@@ -2313,8 +2327,7 @@ async def inbox_thread_update_category(
     The tenant can override the auto-assigned category. Updates every message
     in the thread so the inbox filter reflects the change immediately.
     """
-    if ctx.channel_level(channel_id) == "none":
-        raise HTTPException(status_code=404, detail="Channel not found")
+    await _require_owned_channel(db, ctx, channel_id)
     phone = None if contact_phone == UNKNOWN_THREAD_KEY else contact_phone
     from sqlalchemy import update
 
@@ -2347,8 +2360,7 @@ async def inbox_thread_archive(
     Soft delete: sets archived_at on the ChannelThread row. The thread and
     its messages are preserved and reappear when unarchived.
     """
-    if ctx.channel_level(channel_id) == "none":
-        raise HTTPException(status_code=404, detail="Channel not found")
+    await _require_owned_channel(db, ctx, channel_id)
     phone = None if contact_phone == UNKNOWN_THREAD_KEY else contact_phone
     from sqlalchemy import update
 
@@ -2381,12 +2393,7 @@ async def inbox_thread_delete(
     Destructive: removes every channel_messages row for this (channel,
     contact) and the channel_threads summary row. Cannot be undone.
     """
-    if ctx.channel_level(channel_id) == "none":
-        raise HTTPException(status_code=404, detail="Channel not found")
-    # channel_level is a role default, not an ownership check — without this a
-    # member of one tenant could delete another tenant's conversation by id.
-    if await get_channel(channel_id, ctx.user, db) is None:
-        raise HTTPException(status_code=404, detail="Channel not found")
+    await _require_owned_channel(db, ctx, channel_id)
     phone = None if contact_phone == UNKNOWN_THREAD_KEY else contact_phone
     phone_hash = hash_contact_phone(phone) if phone else None
     from sqlalchemy import delete
@@ -2432,8 +2439,7 @@ async def inbox_thread_pin(
     db: AsyncSession = Depends(get_db),
 ):
     """Pin or unpin a thread. Body: {"pinned": true|false}."""
-    if ctx.channel_level(channel_id) == "none":
-        raise HTTPException(status_code=404, detail="Channel not found")
+    await _require_owned_channel(db, ctx, channel_id)
     phone = None if contact_phone == UNKNOWN_THREAD_KEY else contact_phone
     phone_hash = hash_contact_phone(phone) if phone else None
     from sqlalchemy import update
@@ -2915,8 +2921,15 @@ async def get_current_user_or_query_token(
     return user
 
 
-def _google_oauth_state(user_id: str, next_path: str | None = None) -> str:
-    """Short-lived signed state binding the OAuth round-trip to the user."""
+def _google_oauth_state(
+    user_id: str, next_path: str | None = None, binding_hash: str | None = None
+) -> str:
+    """Short-lived signed state binding the OAuth round-trip to the user.
+
+    ``bn`` is the hash of the initiating browser's cookie nonce: the callback
+    only accepts a state presented by the browser that started it. Optional
+    for server-side callers that never had a browser.
+    """
     import jwt as pyjwt
     import secrets
     from datetime import datetime, timedelta, timezone
@@ -2930,11 +2943,15 @@ def _google_oauth_state(user_id: str, next_path: str | None = None) -> str:
     }
     if next_path:
         payload["next"] = next_path
+    if binding_hash:
+        payload["bn"] = binding_hash
     return pyjwt.encode(payload, cfg.JWT_SECRET, algorithm=cfg.JWT_ALGORITHM)
 
 
-def _verify_google_oauth_state(state: str) -> tuple[str | None, str | None]:
-    """Returns (user_id, next_path) from a valid state token, else (None, None)."""
+def _verify_google_oauth_state(
+    state: str,
+) -> tuple[str | None, str | None, str | None]:
+    """(user_id, next_path, binding_hash) from a valid state, else Nones."""
     import re
     import jwt as pyjwt
     from ...config import settings as cfg
@@ -2942,13 +2959,13 @@ def _verify_google_oauth_state(state: str) -> tuple[str | None, str | None]:
     try:
         payload = pyjwt.decode(state, cfg.JWT_SECRET, algorithms=[cfg.JWT_ALGORITHM])
     except Exception:
-        return None, None
+        return None, None, None
     if payload.get("type") != "google_oauth":
-        return None, None
+        return None, None, None
     next_path = payload.get("next")
     if next_path and not re.fullmatch(r"/[A-Za-z0-9\-/_]*", next_path):
         next_path = None
-    return payload.get("sub"), next_path
+    return payload.get("sub"), next_path, payload.get("bn")
 
 
 GOOGLE_CONNECT_TICKET_TTL_SECONDS = 120
@@ -2961,10 +2978,14 @@ class _ConnectTicketOut(BaseModel):
 
 @router.post("/google/connect-ticket", response_model=_ConnectTicketOut)
 async def create_google_connect_ticket(
+    ctx: TenantContext = Depends(require_perm("channels.connect")),
     user: User = Depends(get_current_user),
 ):
     """Mint a 120-second single-use ticket for the browser-navigable
     /google/connect endpoint, so long-lived access JWTs never appear in URLs.
+
+    Requires ``channels.connect`` like every other connect path: a team member
+    without that permission (e.g. a viewer) must not bind a Google account.
     """
     import secrets
     from datetime import datetime, timedelta
@@ -3001,6 +3022,7 @@ async def google_connect(
     ticket: str | None = Query(None, description="Single-use connect ticket from POST /google/connect-ticket"),
     next: str | None = Query(None, description="Frontend path to return to after connect (e.g. /onboarding)"),
     user: User = Depends(get_current_user_or_query_token),
+    db: AsyncSession = Depends(get_db),
 ):
     """Start the Google OAuth flow. Open this URL in the browser.
 
@@ -3011,6 +3033,15 @@ async def google_connect(
     import re
     from .google_reviews import build_auth_url
 
+    # Whichever auth carried the caller, binding a Google account is a
+    # team-permission action; the ticket path checks it at mint time, the
+    # header path has to check it here.
+    connect_ctx = await get_context(user, db)
+    if not connect_ctx.has("channels.connect"):
+        raise HTTPException(
+            status_code=403,
+            detail="You do not have permission to connect channels.",
+        )
     if not settings.GOOGLE_CLIENT_ID:
         raise HTTPException(
             status_code=503,
@@ -3018,10 +3049,17 @@ async def google_connect(
         )
     # Only allow safe relative frontend paths in the return-to
     safe_next = next if (next and re.fullmatch(r"/[A-Za-z0-9\-/_]*", next)) else None
-    state = _google_oauth_state(user.id, safe_next)
+    from .oauth_binding import new_binding, set_binding_cookie
+
+    nonce, browser_hash = new_binding()
+    state = _google_oauth_state(user.id, safe_next, browser_hash)
     url = build_auth_url(state, settings.GOOGLE_REVIEWS_REDIRECT_URI)
     from fastapi.responses import RedirectResponse
-    return RedirectResponse(url)
+
+    resp = RedirectResponse(url)
+    # The callback must come back from the same browser (consent phishing).
+    set_binding_cookie(resp, "google", nonce, request)
+    return resp
 
 
 _GOOGLE_ERROR_CODES = {
@@ -3037,6 +3075,7 @@ def _safe_google_error(error: str | None) -> str:
 
 @router.get("/google/callback")
 async def google_callback(
+    request: Request,
     code: str | None = None,
     state: str | None = None,
     error: str | None = None,
@@ -3072,9 +3111,26 @@ async def google_callback(
     if not code or not state:
         return RedirectResponse(f"{base}?google_error=missing_code")
 
-    user_id, next_path = _verify_google_oauth_state(state)
+    user_id, next_path, browser_hash = _verify_google_oauth_state(state)
     if not user_id:
         return RedirectResponse(f"{base}?google_error=invalid_state")
+    # The state must come back from the browser that started the flow: a
+    # planted state would otherwise link the victim's Google account to the
+    # attacker's tenant (consent phishing).
+    from .oauth_binding import clear_binding_cookie, matches, read_binding
+
+    if not matches(browser_hash, read_binding(request, "google")):
+        logger.warning("Google OAuth state rejected: browser binding mismatch")
+        resp = RedirectResponse(f"{base}?google_error=invalid_state")
+        clear_binding_cookie(resp, "google", request)
+        return resp
+    # Channels belong to the TENANT, never to the employee who happened to
+    # click connect: an employee's row would survive their removal from the
+    # team and sit outside the owner's plan and visibility (H-8).
+    connector = await db.get(User, user_id)
+    if connector is None:
+        return RedirectResponse(f"{base}?google_error=invalid_state")
+    tenant_id = tenant_id_of(connector)
     if next_path:
         base = cfg.FRONTEND_URL.rstrip("/") + next_path
 
@@ -3099,16 +3155,27 @@ async def google_callback(
         return RedirectResponse(f"{base}?google_error=no_business_account")
 
     created = 0
+    # Existing rows healed by a reconnect (fresh tokens, reactivated). The UI
+    # reports them separately from newly added locations: "0 added" next to 5
+    # working locations reads like a failure when it is a success.
+    reconnected = 0
 
     # Location cap: count existing google_reviews channels once, and stop
     # creating new ones once the tenant hits their plan's max_locations.
     from ..billing.entitlements import get_entitlements as _get_entitlements
 
-    _ent = await _get_entitlements(user_id, db)
+    # Serialize concurrent connects for this tenant: the cap below is
+    # check-then-create, so two callbacks racing (double consent, retries,
+    # two workers) could both pass it and overshoot the plan. The row lock is
+    # released at this request's final commit; SQLite tests are serialized
+    # anyway, so the lock is Postgres-only.
+    if db.bind is not None and db.bind.dialect.name == "postgresql":
+        await db.execute(select(User.id).where(User.id == tenant_id).with_for_update())
+    _ent = await _get_entitlements(tenant_id, db)
     _existing_locs = (
         await db.execute(
             select(Channel).where(
-                Channel.user_id == user_id,
+                Channel.user_id == tenant_id,
                 Channel.platform == "google_reviews",
                 Channel.status.in_(("active",)),
             )
@@ -3162,21 +3229,21 @@ async def google_callback(
             import json as _json
 
             key = location_id
-            matching = await _find_by_key(db, user_id, "google_reviews", key)
+            matching = await _find_by_key(db, tenant_id, "google_reviews", key)
             if matching is None:
                 # Cap check: only block brand-new locations. Re-consent of an
                 # existing location (matching row) must always be allowed.
                 if not _ent.location_quota_ok(_existing_loc_count):
                     logger.info(
-                        "Google connect: location cap reached for user %s (%d/%s)",
-                        user_id, _existing_loc_count, _ent.max_locations,
+                        "Google connect: location cap reached for tenant %s (%d/%s)",
+                        tenant_id, _existing_loc_count, _ent.max_locations,
                     )
                     continue
                 # Legacy rows predate listing_key: fall back to a metadata
                 # scan once, and heal the row so next time hits the index.
                 legacy = await db.execute(
                     select(Channel).where(
-                        Channel.user_id == user_id,
+                        Channel.user_id == tenant_id,
                         Channel.platform == "google_reviews",
                     )
                 )
@@ -3224,6 +3291,7 @@ async def google_callback(
                     "profile_fields_checked": True,
                 })
                 matching.metadata_json = _json.dumps(existing_meta)
+                reconnected += 1
                 from .service import sync_google_services
 
                 await sync_google_services(
@@ -3235,7 +3303,7 @@ async def google_callback(
             loc_meta = loc.get("metadata") or {}
             channel = Channel(
                 id=str(_uuid.uuid4()),
-                user_id=user_id,
+                user_id=tenant_id,
                 platform="google_reviews",
                 platform_user_id=account_id,
                 display_name=title,
@@ -3270,7 +3338,7 @@ async def google_callback(
                 # Lost the race to a parallel callback: discard our copy
                 # and reuse the winner's row (healing tokens as usual).
                 db.expunge(channel)
-                matching = await _find_by_key(db, user_id, "google_reviews", key)
+                matching = await _find_by_key(db, tenant_id, "google_reviews", key)
                 if matching is not None and refresh_token:
                     matching.access_token = encrypt_token(access_token)
                     matching.refresh_token = encrypt_token(refresh_token)
@@ -3288,21 +3356,24 @@ async def google_callback(
     # Reconnect restores the same rows; rebuild the assistant's location facts.
     from ..profile.facts_store import rebuild_facts_safe
 
-    await rebuild_facts_safe(db, user_id)
-    logger.info("Google Reviews connect: created %d channels for user %s", created, user_id)
+    await rebuild_facts_safe(db, tenant_id)
+    logger.info(
+        "Google Reviews connect: created %d, reconnected %d channels for tenant %s",
+        created, reconnected, tenant_id,
+    )
     import_session = None
     try:
         from .connect_import import create_session
 
-        connector = await db.get(User, user_id)
-        tenant_id = tenant_id_of(connector) if connector is not None else user_id
         import_session = await create_session(db, tenant_id)
     except Exception as e:  # noqa: BLE001
         logger.warning("Could not create connect import session: %s", e)
-    redirect = f"{base}?google_connected={created}"
+    redirect = f"{base}?google_connected={created}&google_reconnected={reconnected}"
     if import_session is not None:
         redirect = f"{redirect}&import_session={import_session.id}"
-    return RedirectResponse(redirect)
+    resp = RedirectResponse(redirect)
+    clear_binding_cookie(resp, "google")
+    return resp
 
 
 def _channel_meta_meta(channel: Channel) -> dict:
@@ -3340,7 +3411,7 @@ async def get_autoreply_config(
         # Messaging channels answer by default — that is what the number is
         # for, and simply opening this screen must not silently switch the AI
         # off. Review channels keep the historical opt-in default.
-        enabled = channel.platform in ("whatsapp", "instagram")
+        enabled = channel.platform in ("whatsapp", "instagram", "x", "facebook")
         config = AutoReplyConfig(channel_id=channel_id, enabled=enabled)
         db.add(config)
         await db.commit()
@@ -4692,24 +4763,27 @@ async def upload_google_media(
         else:
             # Direct byte upload to Google: fetch source bytes and upload via
             # startUpload/dataRef instead of passing sourceUrl to GBP.
+            # The fetcher is the SSRF-guarded one (pinned DNS, every redirect
+            # hop validated, hard byte cap): a tenant-supplied URL must never
+            # reach our internal network or buffer an unbounded body (H-6).
+            from ...core.pinned_http import fetch_pinned_media
+
             url = (source_url or "").strip()
             if not url.lower().startswith(("http://", "https://")):
                 raise HTTPException(status_code=400, detail="source_url must be an http(s) URL.")
-            import httpx
             try:
-                async with httpx.AsyncClient(timeout=20.0, follow_redirects=True) as hc:
-                    resp = await hc.get(url)
-                    resp.raise_for_status()
-                    data = resp.content
-            except Exception as exc:
-                raise HTTPException(status_code=400, detail=f"Could not fetch source_url: {exc}") from None
+                # The fetcher is blocking (httpcore); never run it on the loop.
+                data, fetched_type = await asyncio.to_thread(
+                    fetch_pinned_media, url, max_bytes=5 * 1024 * 1024
+                )
+            except Exception:  # noqa: BLE001 - one generic answer
+                # Unsafe URL, oversize body, bad status or transport failure:
+                # the same answer for every cause. Echoing the exception would
+                # turn this endpoint into an internal-network oracle.
+                raise HTTPException(status_code=400, detail="Could not fetch source_url.") from None
             if not data:
                 raise HTTPException(status_code=400, detail="Fetched image is empty.")
-            if len(data) > 5 * 1024 * 1024:
-                raise HTTPException(status_code=400, detail="Image is too large (max 5MB).")
-            ctype = (resp.headers.get("content-type") or "image/jpeg").split(";", 1)[0].strip()
-            if not ctype.startswith("image/"):
-                ctype = "image/jpeg"
+            ctype = fetched_type if fetched_type.startswith("image/") else "image/jpeg"
 
         async def _ref_and_upload() -> str:
             """Upload the bytes and return the resource name for the create."""

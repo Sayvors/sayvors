@@ -281,7 +281,25 @@ async def list_backups(db: AsyncSession) -> dict:
     return {"config": await get_config(db), "objects": payload_objects}
 
 
+def _validated_backup_key(key: str) -> str:
+    """Only objects under the backup prefix may be read or deleted.
+
+    The bucket can hold other artifacts (retention archives), and the key is
+    request input even behind admin auth: it must never address an object
+    outside ``backups/``, a bucket root or a parent path.
+    """
+    cleaned = (key or "").strip()
+    if (
+        not cleaned.startswith(BACKUP_PREFIX)
+        or ".." in cleaned
+        or cleaned.startswith("/")
+    ):
+        raise ValueError("Not a backup object key.")
+    return cleaned
+
+
 async def delete_backup(db: AsyncSession, key: str, version_id: str | None = None) -> dict:
+    key = _validated_backup_key(key)
     cfg = await _get_config_row(db)
     bucket, region = _resolve_bucket_region(cfg)
     client = _s3_client(region)
@@ -315,6 +333,7 @@ async def delete_backup(db: AsyncSession, key: str, version_id: str | None = Non
 
 
 async def download_url(db: AsyncSession, key: str, version_id: str | None = None) -> str:
+    key = _validated_backup_key(key)
     cfg = await _get_config_row(db)
     bucket, region = _resolve_bucket_region(cfg)
     client = _s3_client(region)

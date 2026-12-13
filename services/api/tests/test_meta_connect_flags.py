@@ -22,11 +22,14 @@ def test_meta_connect_flags_can_be_enabled(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_start_connect_rejects_a_disabled_provider(monkeypatch):
+    from fastapi import Response
+
     monkeypatch.setattr(meta_router.settings, "META_FACEBOOK_CONNECT_ENABLED", False)
     with pytest.raises(HTTPException) as err:
         await meta_router.start_connect(
             provider="facebook",
             request=None,
+            response=Response(),
             next_path=None,
             ctx=None,
             user=None,

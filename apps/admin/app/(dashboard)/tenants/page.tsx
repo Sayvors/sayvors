@@ -478,6 +478,14 @@ export default function AdminTenantsPage() {
                                     Suspended
                                   </span>
                                 )}
+                                {(t.team_members ?? 0) > 0 && (
+                                  <span
+                                    className="ml-1.5 mt-1.5 inline-flex items-center rounded-full bg-deep-violet/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-deep-violet"
+                                    title={`${t.team_members} team member(s) in this workspace`}
+                                  >
+                                    {t.team_members} team
+                                  </span>
+                                )}
                               </div>
                             </div>
                           </td>

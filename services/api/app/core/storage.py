@@ -22,6 +22,7 @@ a clear error only if actually attempted.
 """
 import logging
 import os
+import re
 import sys
 import uuid
 from pathlib import Path
@@ -113,6 +114,26 @@ def _local_media_root() -> Path:
     path = Path(_settings().MEDIA_DIR)
     path.mkdir(parents=True, exist_ok=True)
     return path
+
+
+# One tenant id as exactly one path segment: no separators, no drive or UNC
+# prefix, no "." / "..". Media URLs are public, so the tenant id in them is
+# attacker-controlled.
+_MEDIA_SCOPE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
+
+
+def _media_scope(user_id: str) -> str:
+    """The tenant segment of a media path, or FileNotFoundError.
+
+    The public /media-files route splits the URL into tenant + key itself, so
+    without this a tenant of ``..\\..\\..`` escaped the media root on a
+    local-disk backend and read any file the process can (services/api/.env
+    holds the JWT and Fernet secrets).
+    """
+    value = str(user_id or "").strip()
+    if not _MEDIA_SCOPE.fullmatch(value):
+        raise FileNotFoundError(f"invalid media tenant: {value[:40]!r}")
+    return value
 
 
 def _local_doc_path(databank_id: str, filename: str) -> Path:
@@ -371,20 +392,30 @@ def update_media(user_id: str, storage_key: str, data: bytes, content_type: str)
 
 
 def get_media(user_id: str, storage_key: str) -> bytes:
-    """Read a media object from its configured backend."""
+    """Read a media object from its configured backend.
+
+    The tenant comes from a public URL, so it is validated as one path
+    segment and every backend stays inside that tenant's namespace. The local
+    backend additionally proves the resolved file is under the media root.
+    """
+    tenant = _media_scope(user_id)
     if _media_backend() == "s3":
         from integrations.storage import s3
 
         key = storage_key
-        if key.startswith(f"media/{user_id}/"):
+        if key.startswith(f"media/{tenant}/"):
             key = key[len("media/"):]
+        if not key.startswith(f"{tenant}/"):
+            # Never read another tenant's object (or arbitrary bucket keys)
+            # because the URL said so.
+            raise FileNotFoundError(storage_key)
         return s3.get("media", key)
     if _media_backend() == "gcs":
         key = storage_key
-        if key.startswith(f"media/{user_id}/"):
+        if key.startswith(f"media/{tenant}/"):
             key = key[len("media/"):]
-        if not key.startswith(f"{user_id}/"):
-            key = f"{user_id}/{Path(key).name}"
+        if not key.startswith(f"{tenant}/"):
+            key = f"{tenant}/{Path(key).name}"
         try:
             return _gcs_client().bucket(_settings().GCS_PUBLIC_BUCKET.strip()).blob(
                 f"media/{key}"
@@ -393,10 +424,19 @@ def get_media(user_id: str, storage_key: str) -> bytes:
             if e.__class__.__name__ in {"NotFound", "NoSuchKey"}:
                 raise FileNotFoundError(storage_key) from e
             raise
-    target = _local_media_root() / user_id / Path(storage_key).name
-    if not target.exists():
+    root = _local_media_root()
+    name = Path(storage_key).name
+    if name in ("", ".", ".."):
         raise FileNotFoundError(storage_key)
-    return target.read_bytes()
+    target = root / tenant / name
+    resolved = target.resolve()
+    if not resolved.is_relative_to(root.resolve()):
+        # Belt and braces: the scope check already rejects separators, but a
+        # future layout change must not silently reopen the traversal.
+        raise FileNotFoundError(storage_key)
+    if not resolved.exists():
+        raise FileNotFoundError(storage_key)
+    return resolved.read_bytes()
 
 
 def public_media_base(request_base: str | None = None) -> str:

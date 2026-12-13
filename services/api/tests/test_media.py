@@ -383,6 +383,27 @@ async def test_server_side_crop_clamps_and_returns_image(client):
     check2 = Image.open(io.BytesIO(r2.content))
     assert check2.size[0] <= 100 and check2.size[1] <= 100
 
+    # Neither a rect nor dims: the aspect alone centre-crops the frame
+    # (the browser could not measure the image, e.g. a cross-origin one).
+    r3 = client.post(
+        "/api/v1/media/crop",
+        files={"file": ("photo.jpg", buf.getvalue(), "image/jpeg")},
+        data={"aspect": "9:16"},
+        headers={"host": "localhost"},
+    )
+    assert r3.status_code == 200, r3.text
+    story = Image.open(io.BytesIO(r3.content))
+    assert abs(story.size[0] / story.size[1] - 9 / 16) < 0.02
+
+    # And an unknown aspect is a clear 400, not an uncropped surprise.
+    r4 = client.post(
+        "/api/v1/media/crop",
+        files={"file": ("photo.jpg", buf.getvalue(), "image/jpeg")},
+        data={"aspect": "weird"},
+        headers={"host": "localhost"},
+    )
+    assert r4.status_code == 400
+
 
 def test_generic_storage_routes_upload_get_list_update_delete(monkeypatch, tmp_path, client, user_id):
     from app.config import settings
@@ -391,9 +412,11 @@ def test_generic_storage_routes_upload_get_list_update_delete(monkeypatch, tmp_p
     monkeypatch.setattr(settings, "AWS_S3_BUCKET", "")
     monkeypatch.setattr(settings, "S3_MEDIA_BUCKET", "")
     monkeypatch.setattr(settings, "S3_DOCS_BUCKET", "")
-    # Keep the media base on the request origin: a public FRONTEND_URL would
-    # take precedence and this test is about the storage routes, not that.
+    # Keep the media base on the request origin: a public FRONTEND_URL (or
+    # PUBLIC_API_URL) would take precedence and this test is about the
+    # storage routes, not that.
     monkeypatch.setattr(settings, "FRONTEND_URL", "http://localhost:3000")
+    monkeypatch.setattr(settings, "PUBLIC_API_URL", "")
     headers = {"host": "localhost"}
 
     uploaded = client.post(

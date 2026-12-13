@@ -11,15 +11,13 @@ import {
   type FacebookStoredComment,
 } from "@/lib/api-meta";
 import { useInboxRealtime } from "@/lib/use-inbox-realtime";
-import { Avatar, INK, INK2, timeAgo } from "../instagram/ui";
+import {
+  Avatar,
+  INK,
+  timeAgo,
+} from "../instagram/ui";
+import { Chip, EmptyState, ErrorPanel, Section, SkeletonRows, fill } from "./ui";
 import { useI18n } from "@/lib/i18n/I18nProvider";
-
-function fill(s: string, vars: Record<string, string | number>): string {
-  return Object.entries(vars).reduce(
-    (out, [key, value]) => out.replaceAll(`{${key}}`, String(value)),
-    s,
-  );
-}
 
 /*
  * The comment inbox for the Page: everything anyone has said on this
@@ -31,27 +29,34 @@ function fill(s: string, vars: Record<string, string | number>): string {
  * without touching refresh. A deleted row keeps its place in the thread
  * with a "deleted" marker — history, not a hole. Hidden is Meta's own
  * soft-deletion: invisible in the public feed, visible to its author.
+ *
+ * Actions are small bordered buttons rather than inline text links: they
+ * are findable by shape, big enough to hit on a phone, and they never wrap
+ * into the sentence they act on.
  */
 
-function Chip({ children }: { children: string }) {
-  return (
-    <span className="rounded-full border border-[var(--ui-line)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ui-ink-2)]">
-      {children}
-    </span>
-  );
-}
+const ACTION =
+  "rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 py-1 text-[11.5px] font-semibold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)] disabled:opacity-40";
+const ACTION_DANGER =
+  "rounded-[8px] border border-red-300 bg-[var(--ui-surface)] px-2.5 py-1 text-[11.5px] font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-40 dark:border-red-500/40 dark:hover:bg-red-500/10";
 
-function MediaThumb({ mediaId, thumbs }: { mediaId: string | null; thumbs: Record<string, string | null> }) {
+function MediaThumb({
+  mediaId,
+  thumbs,
+}: {
+  mediaId: string | null;
+  thumbs: Record<string, string | null>;
+}) {
   const { t } = useI18n();
   const url = mediaId ? thumbs[mediaId] : undefined;
   if (!mediaId) return null;
   return (
     <span
       title={t.channelHub.facebook.comments.mediaTitle}
-      className="relative block h-8 w-8 shrink-0 overflow-hidden rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]"
+      className="relative block h-9 w-9 shrink-0 overflow-hidden rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]"
     >
       {url ? (
-        <Image src={url} alt="" fill sizes="32px" unoptimized className="object-cover" />
+        <Image src={url} alt="" fill sizes="36px" unoptimized className="object-cover" />
       ) : null}
     </span>
   );
@@ -104,13 +109,13 @@ function ReplyBox({
           maxLength={5000}
           aria-label={g.replyAria}
           placeholder={g.replyPh}
-          className="min-h-[38px] flex-1 resize-y rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-2 text-[13px] text-[var(--ui-ink)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
+          className="min-h-[38px] flex-1 resize-y rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-3 py-2 text-[13px] leading-relaxed text-[var(--ui-ink)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
         />
         <button
           type="button"
           onClick={() => void send()}
           disabled={busy || !draft.trim()}
-          className="rounded-[8px] bg-[var(--ui-ink)] px-3 py-2 text-[12px] font-semibold text-[var(--ui-on-ink)] disabled:opacity-50"
+          className="rounded-[8px] bg-[var(--ui-ink)] px-3.5 py-2 text-[12px] font-semibold text-[var(--ui-on-ink)] disabled:opacity-50"
         >
           {busy ? g.sending : g.reply}
         </button>
@@ -145,9 +150,7 @@ function CommentRow({
   const { t, locale } = useI18n();
   const m = t.channelHub.facebook.comments;
   const inbound = c.direction === "inbound";
-  const who = inbound
-    ? c.author_name || m.userFallback
-    : pageName || m.yourPage;
+  const who = inbound ? c.author_name || m.userFallback : pageName || m.yourPage;
 
   const toggleHidden = async () => {
     setActionError(null);
@@ -175,27 +178,31 @@ function CommentRow({
   };
 
   return (
-    <li className={child ? "border-s-2 border-[var(--ui-line)] py-2 ps-4" : "border-b border-[var(--ui-line)] py-3 last:border-0"}>
+    <li
+      className={
+        child
+          ? "border-s-2 border-[var(--ui-line-strong)] py-3 ps-4"
+          : "border-b border-[var(--ui-line)] py-3.5 last:border-0"
+      }
+    >
       <div className="flex items-start gap-3">
         <Avatar name={inbound ? who : pageName || m.you} />
         <div className="min-w-0 flex-1">
-          <p className="text-[13px] leading-snug">
+          <p className="text-[13.5px] leading-relaxed">
             <span className={`font-semibold ${INK}`}>{who}</span>{" "}
             <span className={c.deleted_at ? `line-through opacity-60 ${INK}` : INK}>
               {c.content}
             </span>
           </p>
-          <p className={`mt-1 flex flex-wrap items-center gap-2 text-[12px] ${INK2}`}>
+          <p className="mt-1.5 flex flex-wrap items-center gap-2 text-[11.5px] text-[var(--ui-ink-2)]">
             <span>{timeAgo(c.platform_timestamp ?? c.created_at, locale) || m.justNow}</span>
             {c.hidden && <Chip>{m.hidden}</Chip>}
             {c.deleted_at && <Chip>{m.deleted}</Chip>}
-            {c.status === "failed" && <Chip>{m.failed}</Chip>}
+            {c.status === "failed" && <Chip tone="danger">{m.failed}</Chip>}
             {!inbound && c.status === "sent" && <Chip>{m.youChip}</Chip>}
           </p>
           {c.status === "failed" && c.error && (
-            <p className="mt-1 text-[12px] text-red-600 dark:text-red-400">
-              {m.refused}
-            </p>
+            <p className="mt-1 text-[12px] text-red-600 dark:text-red-400">{m.refused}</p>
           )}
           {actionError && (
             <p role="alert" className="mt-1 text-[12px] font-semibold text-red-600 dark:text-red-400">
@@ -204,25 +211,26 @@ function CommentRow({
           )}
 
           {inbound && c.comment_id && !c.deleted_at && (
-            <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[12px] font-semibold">
+            <div className="mt-2 flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => setReplying((v) => !v)}
-                className={`${INK} underline-offset-2 hover:underline`}
+                aria-expanded={replying}
+                className={ACTION}
               >
                 {replying ? m.cancel : m.reply}
               </button>
               <button
                 type="button"
                 onClick={() => void toggleHidden()}
-                className={`${INK2} underline-offset-2 hover:underline`}
+                className={ACTION}
               >
                 {c.hidden ? m.unhide : m.hide}
               </button>
               <button
                 type="button"
                 onClick={() => void remove()}
-                className="text-red-600 underline-offset-2 hover:underline dark:text-red-400"
+                className={ACTION_DANGER}
               >
                 {confirmDel ? m.reallyDelete : m.delete}
               </button>
@@ -277,6 +285,7 @@ export default function CommentsTab({
           if (p.id) map[p.id] = p.images[0] ?? p.full_picture ?? null;
         }
         setThumbs(map);
+        setError(null);
         setLoading(false);
       },
       (e: unknown) => {
@@ -302,87 +311,67 @@ export default function CommentsTab({
     }
   });
 
-  if (loading && comments === null) {
-    return (
-      <div className="space-y-3" aria-hidden>
-        {Array.from({ length: 4 }).map((_, i) => (
-          <div key={i} className="h-14 animate-pulse rounded-[8px] bg-[var(--ui-sunken)]" />
-        ))}
-      </div>
-    );
-  }
-
-  if (error && comments === null) {
-    return (
-      <div role="alert" className="rounded-[8px] border border-[var(--ui-ink)] bg-[var(--ui-sunken)] p-4">
-        <p className={`text-[13px] font-bold ${INK}`}>{error}</p>
-        <button
-          type="button"
-          onClick={refresh}
-          className="ui-btn mt-3 rounded-lg bg-[var(--ui-surface)] px-4 py-2.5 text-[12px] font-semibold text-[var(--ui-ink)]"
-        >
-          {m.retry}
-        </button>
-      </div>
-    );
-  }
-
   const rows = comments ?? [];
-  if (rows.length === 0) {
-    return (
-      <p className={`text-[13px] ${INK2}`}>
-        {m.empty}
-      </p>
-    );
-  }
-
-  // Newest conversation first; a thread reads oldest → newest, replies
-  // indented under the comment they answer.
-  const tops = rows
-    .filter((c) => !c.parent_comment_id)
-    .sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
-  const byParent = new Map<string, FacebookStoredComment[]>();
-  for (const c of rows) {
-    if (!c.parent_comment_id) continue;
-    const list = byParent.get(c.parent_comment_id) ?? [];
-    list.push(c);
-    byParent.set(c.parent_comment_id, list);
-  }
 
   return (
-    <section>
-      <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3">
-        <h3 className={`text-[15px] font-semibold ${INK}`}>{m.title}</h3>
-        <span className={`text-[12px] ${INK2}`}>
-          {fill(m.stored, { count: fmt(rows.length) })}
-        </span>
-      </div>
-      <ul>
-        {tops.map((c) => (
-          <li key={c.id}>
-            <ul>
-              <CommentRow
-                c={c}
-                pageId={pageId}
-                pageName={pageName ?? null}
-                thumbs={thumbs}
-                onChanged={refresh}
-              />
-              {(byParent.get(c.comment_id ?? "") ?? []).map((r) => (
-                <CommentRow
-                  key={r.id}
-                  c={r}
-                  pageId={pageId}
-                  pageName={pageName ?? null}
-                  thumbs={thumbs}
-                  onChanged={refresh}
-                  child
-                />
-              ))}
-            </ul>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <Section
+      title={m.title}
+      description={m.body}
+      action={
+        !loading && !error && rows.length > 0 ? (
+          <span className="ui-chip gap-1.5 px-2.5 py-1 text-[11.5px] font-semibold text-[var(--ui-ink)]">
+            <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+            {fill(m.stored, { count: fmt(rows.length) })}
+          </span>
+        ) : undefined
+      }
+    >
+      {loading && comments === null && (
+        <SkeletonRows count={4} height="h-16" label={m.loading} />
+      )}
+
+      {error && <ErrorPanel message={error} onRetry={refresh} retryLabel={m.retry} />}
+
+      {!loading && !error && rows.length === 0 && (
+        <EmptyState title={m.title} body={m.empty} />
+      )}
+
+      {!loading && rows.length > 0 && (
+        <ul>
+          {/* Newest conversation first; a thread reads oldest → newest,
+              replies indented under the comment they answer. */}
+          {rows
+            .filter((c) => !c.parent_comment_id)
+            .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
+            .map((top) => {
+              const replies = rows.filter((r) => r.parent_comment_id === top.comment_id);
+              return (
+                <li key={top.id}>
+                  <ul>
+                    <CommentRow
+                      c={top}
+                      pageId={pageId}
+                      pageName={pageName ?? null}
+                      thumbs={thumbs}
+                      onChanged={refresh}
+                    />
+                    {replies.map((r) => (
+                      <CommentRow
+                        key={r.id}
+                        c={r}
+                        pageId={pageId}
+                        pageName={pageName ?? null}
+                        thumbs={thumbs}
+                        onChanged={refresh}
+                        child
+                      />
+                    ))}
+                  </ul>
+                </li>
+              );
+            })}
+        </ul>
+      )}
+    </Section>
   );
 }

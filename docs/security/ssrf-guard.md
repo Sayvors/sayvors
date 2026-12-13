@@ -15,6 +15,14 @@ Any URL a tenant can influence must pass through `assert_public_http_url()` + `f
 | `fetch_pinned_status(url)` | HTTP status code | Reachability checks (HEAD, no body) |
 | `fetch_pinned_bytes(url)` | raw bytes | Image/media downloads (with size cap) |
 | `fetch_pinned_media(url)` | `(bytes, content_type)` | Media downloads where the upload needs the real MIME type |
+| `open_pinned_stream(url, allowed_hosts=… \| host_suffixes=…)` | `PinnedStream` (status, headers, `iter_bytes()`, `close()`) | Bodies too large to buffer: same validation and pinning, response left unread so the caller relays it chunk by chunk |
+
+`open_pinned_stream()` **requires** a host restriction (`allowed_hosts` for an
+exact host, `host_suffixes` for CDN-style suffixes such as `.fbcdn.net`).
+Without one it raises `ValueError`, because a pinned-but-unrestricted streamer
+is an open relay to any publicly resolvable host. The caller owns the returned
+stream and must `close()` it — the pinned connection lives exactly as long as
+the response does.
 
 ## What the guard validates
 
@@ -61,13 +69,46 @@ WhatsApp's business profile photo is uploaded as bytes, not fetched from a URL b
 
 The read prefers our own storage (`media_key` → `core/storage.get_media`), which needs no fetch at all. When only a pasted `media_url` is available it goes through `fetch_pinned_bytes()` in a thread pool, capped at Meta's 5 MB profile-photo limit. The content type is read from the image's magic bytes, not from a tenant-controlled filename.
 
+## Facebook video proxy (streaming, guarded by the pinned streamer)
+
+**Location:** `app/modules/channels/meta/router.py` — `mint_facebook_video_url` / `stream_facebook_video`
+
+Facebook's CDN refuses cross-origin playback of `scontent*.fbcdn.net` video, so
+a Page video cannot be watched in-app unless the bytes come from our own
+origin. Two routes make that work:
+
+1. `GET /api/v1/meta/facebook/video-url?url=…` (session required) validates the
+   target against the Meta host suffix allowlist, then returns a one-hour
+   capability URL: an HMAC keyed by `JWT_SECRET` under a `facebook-video-proxy`
+   domain separator, over `expiry + exact target URL`.
+2. `GET /api/v1/meta/facebook/video?url=…&exp=…&sig=…` (no session) verifies
+   the signature and expiry, then relays the body through
+   `open_pinned_stream(host_suffixes=_VIDEO_HOST_SUFFIXES)` with the caller's
+   `Range` header forwarded, so seeking works.
+
+Why no session on step 2: a `<video>` element cannot attach our auth headers,
+so the signature *is* the authorization. It is unguessable, bound to one exact
+URL (swapping the URL after minting invalidates it), and dies after an hour.
+
+Boundaries:
+
+- **Host allowlist first.** A non-Meta host is a 400 before the signature is
+  even looked at, so the route cannot be used as a signing oracle or a relay.
+- **Pinned fetch.** Resolves once, dials that IP, re-validates and re-pins every
+  redirect hop — no raw `httpx` anywhere on this path (see the guard table).
+- **Size cap.** Declared `Content-Length` above 512 MB is refused with a 413
+  before a byte is relayed; the bytes themselves are streamed, never buffered.
+- **Generic errors.** Upstream status codes, hosts and URLs are logged, never
+  echoed: a refused video answers 502 with a fixed message, and the player's
+  own error state offers "Watch on Facebook" instead of a raw CDN string.
+
 ## Rules
 
 1. **Never fetch user-supplied URLs with raw httpx/urllib/requests.** Every URL a tenant can influence must pass through `assert_public_http_url()` + `fetch_pinned()` / `fetch_pinned_status()` / `fetch_pinned_bytes()` / `fetch_pinned_media()`.
 
 2. **Never echo upstream status codes, URLs, or headers in HTTP responses.** Generic messages only.
 
-3. **Async context: run the pinned fetch in a thread pool.** `fetch_pinned*()` is sync (httpcore). Call via `asyncio.to_thread()` inside async route handlers.
+3. **Async context: run the pinned fetch in a thread pool.** `fetch_pinned*()` is sync (httpcore). Call via `asyncio.to_thread()` inside async route handlers. `open_pinned_stream()` is sync too, and so is every read of its body — relay it with `asyncio.to_thread(next, iterator, None)` per chunk, never on the event loop.
 
 4. **Validate before external services see it.** The preflight runs before `adapter.create_media_container` / `publish_photo`.
 
@@ -77,3 +118,4 @@ The read prefers our own storage (`media_key` → `core/storage.get_media`), whi
 - `tests/test_fetch_guard.py` — 42 tests (SSRF guard unit tests)
 - `tests/test_whatsapp_status_media.py` — status-media SSRF, MIME selection, empty bodies, and error redaction
 - `tests/test_review_media_and_removal.py` — 20 tests (review media download + removal)
+- `tests/test_meta_facebook_video_proxy.py` — Facebook video proxy: allowlist before signature, tampering/expiry/non-ASCII signature, egress cap, generic 502s, Range and `accept-encoding` forwarded, `open_pinned_stream` refusing to run without a host restriction, and dot-anchored suffix matching

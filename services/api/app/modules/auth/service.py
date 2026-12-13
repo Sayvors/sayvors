@@ -39,6 +39,26 @@ from .events import (
 from ...modules.email.service import send_welcome_email
 
 
+# A real bcrypt hash of a random value nobody knows. Verifying against it when
+# the email is unknown keeps a failed login at the same cost as a real one, so
+# response time cannot be used to enumerate accounts.
+_DUMMY_PASSWORD_HASH = (
+    "$2b$12$fYOQ6NA6qSnZv5VF/N0gd.MANourMv/1RpIJjEJklu2unDzrM0aUm"
+)
+
+# bcrypt reads at most 72 bytes. Longer passwords are refused at signup and
+# reset (they would silently share a prefix), while login truncates for
+# compatibility with hashes made before this check existed.
+BCRYPT_MAX_BYTES = 72
+
+
+def validate_password_length(password: str) -> None:
+    if len((password or "").encode()) > BCRYPT_MAX_BYTES:
+        raise ValueError(
+            f"Password must be at most {BCRYPT_MAX_BYTES} bytes."
+        )
+
+
 # Signup must not reveal whether an email is registered. The same response is
 # returned for a new account, an existing verified account and the rare
 # duplicate-insert race; the mailbox owner gets the actionable email.
@@ -80,6 +100,30 @@ async def _grant_trial(user: User, db: AsyncSession) -> None:
     await grant_trial_credit(user, db)
 
 
+def _rotate_unproven_password(user: User) -> bool:
+    """Discard a pending password that nobody has proved ownership of.
+
+    Two paths leave a password on an account the email owner may not be the
+    author of: a second signup targeting the same unverified email
+    (``reregistered_at``), or a provider sign-in linking by email. Once the
+    mailbox owner proves ownership (OTP, verification link, Google/Facebook),
+    keeping the old password valid would let its author log in as them
+    (signup pre-hijacking, 2026-12-08 audit H-4).
+
+    ``token_version`` is bumped too, so any access or refresh token minted for
+    the old credential dies. Verified accounts are untouched: there the email
+    owner already proved ownership when they set the password.
+    """
+    import secrets
+
+    if user.email_verified:
+        return False
+    user.password_hash = hash_password(secrets.token_urlsafe(32))
+    user.token_version = (user.token_version or 0) + 1
+    user.reregistered_at = None
+    return True
+
+
 async def _notify_existing_signup(user: User) -> None:
     """Send the mailbox owner an actionable email for a duplicate signup.
 
@@ -106,16 +150,26 @@ async def _notify_existing_signup(user: User) -> None:
 
 
 async def signup(body: SignupRequest, db: AsyncSession, user_agent: str, ip: str) -> dict:
-    existing = await db.execute(select(User).where(User.email == body.email))
+    from ...core.emails import canonical_email
+
+    validate_password_length(body.password)
+    email = canonical_email(body.email)
+    existing = await db.execute(select(User).where(User.email == email))
     user = existing.scalar_one_or_none()
     if user is not None:
+        if not user.email_verified:
+            # A second signup for the same pending email: the mailbox owner is
+            # not necessarily whoever set the password. Record it so the next
+            # email-ownership proof discards the unproven password (H-4).
+            user.reregistered_at = datetime.now(timezone.utc)
+            await db.commit()
         await _notify_existing_signup(user)
         return {"message": SIGNUP_GENERIC_MESSAGE}
 
     user = User(
         first_name=body.first_name,
         last_name=body.last_name,
-        email=body.email,
+        email=email,
         password_hash=hash_password(body.password),
         business_type=body.business_type,
         referral=body.referral,
@@ -129,7 +183,7 @@ async def signup(body: SignupRequest, db: AsyncSession, user_agent: str, ip: str
         # exactly like a duplicate, not like a 500.
         await db.rollback()
         user = (
-            await db.execute(select(User).where(User.email == body.email))
+            await db.execute(select(User).where(User.email == email))
         ).scalar_one_or_none()
         if user is None:
             raise
@@ -149,7 +203,7 @@ async def signup(body: SignupRequest, db: AsyncSession, user_agent: str, ip: str
     except IntegrityError:
         await db.rollback()
         user = (
-            await db.execute(select(User).where(User.email == body.email))
+            await db.execute(select(User).where(User.email == email))
         ).scalar_one_or_none()
         if user is None:
             raise
@@ -174,24 +228,46 @@ async def signup(body: SignupRequest, db: AsyncSession, user_agent: str, ip: str
 
 
 async def login(body: LoginRequest, db: AsyncSession, user_agent: str, ip: str) -> dict:
-    result = await db.execute(select(User).where(User.email == body.email))
+    from ...core.emails import canonical_email
+
+    email = canonical_email(body.email)
+    result = await db.execute(select(User).where(User.email == email))
     user = result.scalar_one_or_none()
 
-    if user and user.locked_until and user.locked_until > datetime.now(timezone.utc):
-        raise ValueError("Account is temporarily locked. Try again later.")
+    # One bcrypt verification for every attempt: an unknown email checks a
+    # fixed dummy hash, so response time never reveals whether the account
+    # exists. The old flow returned early for a locked account (no bcrypt)
+    # and skipped the hash entirely for an unknown one - both were oracles.
+    matched = verify_password(
+        body.password, user.password_hash if user is not None else _DUMMY_PASSWORD_HASH
+    )
 
-    if not user or not verify_password(body.password, user.password_hash):
-        # Only failures (and lockouts) hit the login_attempts table — at scale,
-        # a row per successful login is an insert firehose. Successes are
-        # already recorded via log_login events.
-        db.add(LoginAttempt(email=body.email, ip_address=ip, success=False))
-        if user:
-            user.failed_login_attempts += 1
-            if user.failed_login_attempts >= settings.MAX_LOGIN_ATTEMPTS:
-                user.locked_until = datetime.now(timezone.utc) + timedelta(minutes=settings.LOCKOUT_MINUTES)
-                await log_account_locked(body.email, ip)
+    # A lock is a speed bump for wrong guesses, never a door on the owner: a
+    # correct password always proceeds. An attacker who could lock the account
+    # otherwise denied the real owner access indefinitely (2026-12-08 audit).
+    if user is None or not matched:
+        # Only failures hit the login_attempts table - at scale, a row per
+        # successful login is an insert firehose. Successes are already
+        # recorded via log_login events.
+        db.add(LoginAttempt(email=email, ip_address=ip, success=False))
+        if user is not None:
+            user.failed_login_attempts = (user.failed_login_attempts or 0) + 1
+            attempts = user.failed_login_attempts
+            if attempts >= settings.MAX_LOGIN_ATTEMPTS:
+                # Exponential backoff, capped at an hour. It slows down the
+                # metadata an attacker sees; it cannot block the owner.
+                excess = min(attempts - settings.MAX_LOGIN_ATTEMPTS, 6)
+                seconds = min(
+                    settings.LOCKOUT_MINUTES * 60 * (2 ** excess), 3600
+                )
+                user.locked_until = datetime.now(timezone.utc) + timedelta(
+                    seconds=seconds
+                )
+                await log_account_locked(email, ip)
         await db.commit()
-        await log_login_failed(body.email, ip, user_agent[:200], "invalid_credentials")
+        await log_login_failed(email, ip, user_agent[:200], "invalid_credentials")
+        # Identical for unknown, wrong and locked - nothing here may reveal
+        # that an account exists.
         raise ValueError("Invalid email or password")
 
     # Suspension is checked only after the password proves ownership, so an
@@ -266,6 +342,13 @@ async def _issue_session(user: User, db: AsyncSession, event: str,
                          metadata: dict | None = None) -> dict:
     """Access + refresh tokens, refresh row, Redis session, auth event.
     The single session-issuance path shared by Google sign-in."""
+    # Every way of signing in (Google, Facebook, OTP, signup) funnels here, so
+    # the suspension gate lives here too - not only on the password login.
+    from ..users.status import suspension_message
+
+    suspended = await suspension_message(db, user)
+    if suspended:
+        raise ValueError(suspended)
     access_token = create_access_token(user.id, user.token_version or 0)
     refresh_raw = create_refresh_token(user.id)
     db.add(RefreshToken(
@@ -353,6 +436,10 @@ async def google_login(claims: dict, db: AsyncSession,
                 # Decision 1A: link — existing password account adopts Google.
                 if user.google_sub is None:
                     user.google_sub = sub
+                # Google proved email ownership; a password set on an
+                # unverified account was never proved and must not survive the
+                # link (H-4). Verified accounts keep theirs.
+                _rotate_unproven_password(user)
                 _adopt_provider_avatar(user, "google", picture)
             else:
                 user = User(
@@ -424,6 +511,9 @@ async def facebook_login(profile: dict, db: AsyncSession,
                 # Link — existing password account adopts Facebook.
                 if user.facebook_id is None:
                     user.facebook_id = fb_id
+                # Facebook proved email ownership: discard an unproven pending
+                # password (H-4); verified accounts keep theirs.
+                _rotate_unproven_password(user)
                 _adopt_provider_avatar(user, "facebook", picture)
             else:
                 user = User(
@@ -499,6 +589,14 @@ async def refresh_tokens(
             .where(RefreshToken.user_id == user_id)
             .values(revoked=True)
         )
+        # Bumping the token generation kills every ACCESS token already
+        # minted for this user - revoking refresh tokens alone would leave a
+        # stolen access token valid for its remaining lifetime.
+        await db.execute(
+            update(User)
+            .where(User.id == user_id)
+            .values(token_version=User.token_version + 1)
+        )
         await db.commit()
         try:
             await delete_all_sessions(user_id)
@@ -549,8 +647,19 @@ async def refresh_tokens(
             pass
         raise ValueError("Session validation failed. Please log in again.")
 
-    # Revoke old token (rotation) and blacklist in Redis
-    db_token.revoked = True
+    # ── Atomic rotation ─────────────────────────────────
+    # Two requests presenting the same token (two tabs, a retry) must not both
+    # mint a successor: the conditional UPDATE is the arbiter, and the loser
+    # simply retries with the rotated cookie. The reuse branch above still
+    # kills the family when a revoked token is presented later.
+    claimed = await db.execute(
+        update(RefreshToken)
+        .where(RefreshToken.id == db_token.id, RefreshToken.revoked.is_(False))
+        .values(revoked=True)
+    )
+    if (claimed.rowcount or 0) == 0:
+        await db.rollback()
+        raise ValueError("Refresh token already used. Please try again.")
     try:
         ttl = int((db_token.expires_at - datetime.now(timezone.utc)).total_seconds())
         if ttl > 0:
@@ -665,15 +774,25 @@ async def forgot_password(
         # the per-IP limit still applies.
         logger.warning("Forgot-password throttle unavailable; allowing send", exc_info=True)
 
-    result = await db.execute(select(User).where(User.email == body.email))
+    from ...core.emails import canonical_email
+
+    email = canonical_email(body.email)
+    result = await db.execute(select(User).where(User.email == email))
     user = result.scalar_one_or_none()
     if not user:
         await log_password_reset_request(
-            body.email, ip, user_agent=ua, success=True, metadata={"found": False}
+            email, ip, user_agent=ua, success=True, metadata={"found": False}
         )
         return None
 
     raw_token = create_password_reset_token(user.id)
+    # One live reset link per account: a new request invalidates older ones,
+    # so a leaked earlier link cannot outlive the owner retrying.
+    await db.execute(
+        update(PasswordReset)
+        .where(PasswordReset.user_id == user.id, PasswordReset.used.is_(False))
+        .values(used=True)
+    )
     reset = PasswordReset(
         user_id=user.id,
         token_hash=hash_token(raw_token),
@@ -827,16 +946,21 @@ async def reset_password(body: ResetPasswordRequest, db: AsyncSession, ip: str, 
         raise ValueError("Invalid or expired reset token")
 
     token_hash = hash_token(body.token)
-    result = await db.execute(
-        select(PasswordReset).where(
-            PasswordReset.token_hash == token_hash,
-            PasswordReset.used == False,
-        )
+    # Atomic consume: two concurrent uses of the same link (or a replay) can
+    # never both pass - one UPDATE claims the row.
+    claimed = await db.execute(
+        update(PasswordReset)
+        .where(PasswordReset.token_hash == token_hash, PasswordReset.used.is_(False))
+        .values(used=True)
     )
-    db_reset = result.scalar_one_or_none()
-
-    if not db_reset:
+    if (claimed.rowcount or 0) == 0:
         raise ValueError("Invalid or expired reset token")
+    db_reset = (
+        await db.execute(
+            select(PasswordReset).where(PasswordReset.token_hash == token_hash)
+        )
+    ).scalar_one()
+
     expires_at = db_reset.expires_at
     if expires_at.tzinfo is None:
         # SQLite (tests) returns naive timestamps; Postgres returns aware.
@@ -844,8 +968,7 @@ async def reset_password(body: ResetPasswordRequest, db: AsyncSession, ip: str, 
     if expires_at < datetime.now(timezone.utc):
         raise ValueError("Invalid or expired reset token")
 
-    db_reset.used = True
-
+    validate_password_length(body.password)
     user_result = await db.execute(select(User).where(User.id == payload["sub"]))
     user = user_result.scalar_one_or_none()
     if not user:
@@ -860,6 +983,12 @@ async def reset_password(body: ResetPasswordRequest, db: AsyncSession, ip: str, 
     user.token_version = (user.token_version or 0) + 1
 
     await db.execute(delete(RefreshToken).where(RefreshToken.user_id == user.id))
+    # Any other live reset link for this account dies with this one.
+    await db.execute(
+        update(PasswordReset)
+        .where(PasswordReset.user_id == user.id, PasswordReset.used.is_(False))
+        .values(used=True)
+    )
     await db.commit()
 
     # Delete all sessions
@@ -928,7 +1057,16 @@ async def verify_email(token: str, db: AsyncSession) -> bool:
     )
     db_verification = result.scalar_one_or_none()
 
-    if not db_verification or db_verification.expires_at < datetime.now(timezone.utc):
+    if db_verification is not None:
+        expires_at = db_verification.expires_at
+        if expires_at is not None and expires_at.tzinfo is None:
+            # SQLite drops tzinfo; stored UTC is UTC.
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if (
+        not db_verification
+        or db_verification.expires_at is None
+        or expires_at < datetime.now(timezone.utc)
+    ):
         raise ValueError(INVALID_VERIFICATION_MESSAGE)
 
     db_verification.used = True
@@ -938,6 +1076,10 @@ async def verify_email(token: str, db: AsyncSession) -> bool:
     if not user:
         raise ValueError(INVALID_VERIFICATION_MESSAGE)
 
+    # Same rule as the OTP path: proving the mailbox discards a password that
+    # a second signup left unproven (H-4).
+    if user.reregistered_at is not None:
+        _rotate_unproven_password(user)
     user.email_verified = True
     await db.commit()
 
@@ -955,6 +1097,9 @@ async def verify_signup_otp(
     """
     from ...modules.email.service import verify_otp
 
+    from ...core.emails import canonical_email
+
+    email = canonical_email(email)
     result = await db.execute(select(User).where(User.email == email))
     user = result.scalar_one_or_none()
     if not user:
@@ -970,6 +1115,11 @@ async def verify_signup_otp(
     if not await verify_otp(email, code):
         raise ValueError(INVALID_OTP_MESSAGE)
     just_verified = True
+    # A second signup may have targeted this pending email: its password is
+    # unproven, so proving the mailbox now discards it (H-4). The session
+    # below is minted for the verified owner either way.
+    if user.reregistered_at is not None:
+        _rotate_unproven_password(user)
     user.email_verified = True
     user.last_active_at = datetime.now(timezone.utc)
     await log_email_verified(user.id, user.email)
@@ -1100,7 +1250,33 @@ async def cleanup_expired_data(db: AsyncSession) -> dict:
         if (result.rowcount or 0) < batch:
             break
 
-    return {"login_attempts_deleted": login_deleted, "refresh_tokens_deleted": token_deleted}
+    # Email bodies and provider events carry addresses and content forever
+    # otherwise. Same bounded-batch rule as above.
+    from ..email.models import EmailEvent, EmailOutbox
+
+    email_cutoff = now - timedelta(days=int(cfg.EMAIL_RETENTION_DAYS))
+    email_deleted = 0
+    for model in (EmailOutbox, EmailEvent):
+        while True:
+            result = await db.execute(
+                delete(model).where(
+                    model.id.in_(
+                        select(model.id)
+                        .where(model.created_at < email_cutoff)
+                        .limit(batch)
+                    )
+                )
+            )
+            email_deleted += result.rowcount or 0
+            await db.commit()
+            if (result.rowcount or 0) < batch:
+                break
+
+    return {
+        "login_attempts_deleted": login_deleted,
+        "refresh_tokens_deleted": token_deleted,
+        "emails_deleted": email_deleted,
+    }
 
 
 async def run_retention_loop() -> None:

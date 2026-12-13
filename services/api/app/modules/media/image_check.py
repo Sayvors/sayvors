@@ -40,6 +40,9 @@ _ALLOWED_FORMATS = ("JPEG", "PNG", "WEBP")
 
 # Severity of each rule: "block" fails the overall check, "warn" lowers
 # confidence but does not fail it.
+# Decode ceiling shared with media.service: refuse a decompression bomb from
+# the header (40 MP) before Pillow allocates the pixel buffer.
+MAX_DECODE_PIXELS = 40_000_000
 _RULES: dict[str, dict[str, Any]] = {
     "format": {"label": "Format", "severity": "block", "weight": 45},
     "dimensions": {"label": "Size", "severity": "block", "weight": 30},
@@ -52,6 +55,9 @@ _RULES: dict[str, dict[str, Any]] = {
 def _load_image(data: bytes) -> Image.Image | None:
     try:
         image = Image.open(io.BytesIO(data))
+        # Refuse a decompression bomb from the header before decoding pixels.
+        if image.width * image.height > MAX_DECODE_PIXELS:
+            return None
         image.load()
         return image
     except Exception:

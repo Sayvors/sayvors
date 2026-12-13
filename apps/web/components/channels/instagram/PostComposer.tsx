@@ -547,6 +547,14 @@ export default function PostComposer({
                   <textarea
                     value={caption}
                     onChange={(e) => setCaption(e.target.value)}
+                    onKeyDown={(e) => {
+                      // Publish without reaching for the mouse; ignored while
+                      // busy or when there is nothing to publish.
+                      if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                        e.preventDefault();
+                        if (!busy && entries.length > 0) void publish();
+                      }
+                    }}
                     rows={3}
                     maxLength={CAPTION_MAX}
                     aria-label={k.captionAria}
@@ -571,7 +579,16 @@ export default function PostComposer({
                     />
                     {aiBusy ? k.writing : k.generate}
                   </button>
-                  <span className={`text-[11px] tabular-nums ${INK2}`}>
+                  <span
+                    className={`text-[11px] tabular-nums ${
+                      CAPTION_MAX - caption.length <= 0
+                        ? "font-semibold text-red-600 dark:text-red-400"
+                        : CAPTION_MAX - caption.length <= CAPTION_MAX * 0.1
+                          ? "font-semibold text-amber-600"
+                          : INK2
+                    }`}
+                    aria-live="polite"
+                  >
                     {fmt(caption.length)}/{fmt(CAPTION_MAX)}
                   </span>
                 </div>

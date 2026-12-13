@@ -332,6 +332,19 @@ def validate_response(
             problems.append("Policy violation: asking to change review or promising fix")
     checks["instruction_compliance"] = instruction_ok
 
+    # A review that openly tries to steer the model keeps its reply away from
+    # auto-posting: sanitising removes the steering channels, but a human
+    # should still read the final public text. Not a property of the reply,
+    # so it never triggers a regeneration loop - it just fails the gate.
+    from .sanitize import injection_suspected
+
+    injection_ok = not injection_suspected(review_text)
+    checks["review_injection"] = injection_ok
+    if not injection_ok:
+        problems.append(
+            "The review contains instruction-like text; the reply needs a human before it is posted."
+        )
+
     # Promotional CTA cap — only enforced when the merchant opted into
     # promotion (caller passes the configured max); otherwise untouched.
     promo_ok = True

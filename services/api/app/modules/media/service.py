@@ -515,6 +515,9 @@ def serialize_banner_check(row: "BannerCheck") -> dict:
 # empty frame and then publishes uncropped. Pillow decodes what browsers
 # cannot, so the conversion happens here and the composer swaps the bytes in.
 MAX_BROWSER_EDGE = 4096
+# Decode ceiling (40 MP = a 8000x5000 photo). Width/height are known from the
+# header, so a decompression bomb is refused before pixels are allocated.
+MAX_DECODE_PIXELS = 40_000_000
 
 
 def reencode_for_browser(data: bytes) -> tuple[bytes, str, int, int]:
@@ -534,7 +537,13 @@ def reencode_for_browser(data: bytes) -> tuple[bytes, str, int, int]:
         raise ValueError(f"File is too big — max {settings.MEDIA_MAX_MB}MB.")
     try:
         image = Image.open(io.BytesIO(data))
+        # The dimensions are in the header, so this refuses a decompression
+        # bomb before Pillow allocates the full pixel buffer.
+        if image.width * image.height > MAX_DECODE_PIXELS:
+            raise ValueError("That image is too large to process.")
         image.load()
+    except ValueError:
+        raise
     except Exception:
         raise ValueError("That file is not a readable image.")
 
@@ -569,9 +578,20 @@ def reencode_for_browser(data: bytes) -> tuple[bytes, str, int, int]:
 # Matches lib/crop-image.ts MAX_EXPORT_EDGE: the client bake caps exports at
 # this edge, so the server fallback must produce the same envelope.
 MAX_CROP_EDGE = 2048
+# The crop endpoint accepts real phone photos (up to ~50 MP) - its output is
+# tiny, so this is only a bomb guard, distinct from the stricter upload cap.
+MAX_CROP_DECODE_PIXELS = 80_000_000
 
 
-def crop_for_browser(data: bytes, *, x: int, y: int, w: int, h: int) -> tuple[bytes, str]:
+def crop_for_browser(
+    data: bytes,
+    *,
+    x: int | None = None,
+    y: int | None = None,
+    w: int | None = None,
+    h: int | None = None,
+    aspect: str | None = None,
+) -> tuple[bytes, str]:
     """Crop an image with Pillow when the browser cannot rasterise it.
 
     The rect arrives in DISPLAYED pixel coordinates — browsers apply EXIF
@@ -579,6 +599,10 @@ def crop_for_browser(data: bytes, *, x: int, y: int, w: int, h: int) -> tuple[by
     the crop lands in the wrong place on rotated photos. A rect that drifts
     outside the image (dims probed before a re-encode) is clamped to a sane
     crop rather than failing: an imperfect crop still beats an uncropped one.
+
+    When the browser could not even read the dimensions, ``aspect``
+    (``1:1``/``4:5``/``16:9``/``9:16``) is enough: the server centre-crops to
+    the format's frame itself.
     """
     import io
 
@@ -588,10 +612,37 @@ def crop_for_browser(data: bytes, *, x: int, y: int, w: int, h: int) -> tuple[by
         raise ValueError("Empty file.")
     try:
         image = Image.open(io.BytesIO(data))
+        # A real phone photo can be ~50 MP. This endpoint's OUTPUT is at most
+        # MAX_CROP_EDGE, so the cap here is only a decompression-bomb guard
+        # (Pillow's own MAX_IMAGE_PIXELS check still applies on top).
+        if image.width * image.height > MAX_CROP_DECODE_PIXELS:
+            raise ValueError("That image is too large to process.")
         image = ImageOps.exif_transpose(image)
         image.load()
+    except ValueError:
+        raise
     except Exception:
         raise ValueError("That file is not a readable image.")
+
+    if x is None or y is None or w is None or h is None:
+        # No rect (the browser could not even measure it): centre-crop to the
+        # selected format's aspect instead of publishing it uncropped.
+        ratio = {
+            "1:1": 1.0,
+            "4:5": 4 / 5,
+            "16:9": 16 / 9,
+            "9:16": 9 / 16,
+        }.get(str(aspect or ""))
+        if ratio is None:
+            raise ValueError("Provide a crop rect or a known aspect.")
+        if image.width / image.height > ratio:
+            h = image.height
+            w = round(h * ratio)
+        else:
+            w = image.width
+            h = round(w / ratio)
+        x = (image.width - w) // 2
+        y = (image.height - h) // 2
 
     x = max(0, min(int(x), image.width - 1))
     y = max(0, min(int(y), image.height - 1))

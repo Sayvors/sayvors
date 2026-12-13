@@ -80,6 +80,19 @@ def test_attributes_keep_booleans_and_skip_url_values():
     assert attrs == {"Free wifi": "yes", "Pet friendly": "no"}
 
 
+def test_attributes_tolerate_bare_boolean_values():
+    """Staging 500 on the Google callback: some accounts return [true]
+    instead of [{"boolValue": true}], and `in` a bool raised TypeError."""
+    attrs = location_attributes([
+        {"name": "attributes/has_wifi", "values": [True]},
+        {"name": "attributes/allows_dogs", "values": False},
+        {"name": "attributes/outdoor_seating", "values": ["false"]},
+    ])
+    assert attrs["Free wifi"] == "yes"
+    assert attrs["Pet friendly"] == "no"
+    assert attrs["Outdoor Seating"] == "no"
+
+
 def test_service_area_maps_place_names():
     assert location_service_area(_loc()) == ["Riyadh"]
 

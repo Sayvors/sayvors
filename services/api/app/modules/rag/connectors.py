@@ -46,6 +46,29 @@ def _redacted(cfg: DbConfig) -> str:
 
 _WS_OR_COMMENT = re.compile(r"^\s*(--[^\n]*|/\*.*?\*/|\()", re.DOTALL)
 
+# Shapes that are writes (or reach outside the query's rows) even though the
+# statement starts with SELECT/WITH, plus functions with side effects that a
+# keyword denylist can never see:
+#   Postgres: SELECT ... INTO new_table creates one; nextval/setval advance
+#     sequences; pg_read_file/pg_ls_dir/lo_import read server files; dblink
+#     opens other connections; pg_sleep/pg_terminate_backend/pg_switch_wal/
+#     pg_start_backup/set_config act on the server.
+#   MySQL: SELECT ... INTO OUTFILE writes a server file, LOAD_FILE reads one,
+#     SLEEP/BENCHMARK burn the connection.
+# This list is defence in depth, not the guarantee: the query also runs inside
+# a READ ONLY transaction, which the database itself enforces.
+_ESCAPE_OR_WRITE = re.compile(
+    r"\binto\b"
+    r"|\bload_file\s*\("
+    r"|\b(dblink|pg_read_file|pg_read_binary_file|pg_ls_dir|pg_stat_file"
+    r"|lo_import|lo_export|pg_sleep|pg_terminate_backend|pg_cancel_backend"
+    r"|pg_reload_conf|pg_rotate_logfile|pg_create_restore_point|pg_switch_wal"
+    r"|pg_start_backup|pg_stop_backup|pg_promote|pg_logical_emit_message"
+    r"|set_config|nextval|setval|pg_advisory_(xact_)?(try_)?lock)\s*\("
+    r"|\bsleep\s*\(|\bbenchmark\s*\(",
+    re.IGNORECASE,
+)
+
 
 def _strip_leading_comments(sql: str) -> str:
     text = sql.strip()
@@ -78,6 +101,8 @@ def validate_readonly_sql(sql: str, limit: int) -> str:
         re.IGNORECASE,
     ):
         raise ValueError("Only read-only SELECT / WITH queries are allowed")
+    if _ESCAPE_OR_WRITE.search(text):
+        raise ValueError("Only read-only SELECT / WITH queries are allowed")
     if not re.search(r"\bLIMIT\b", text, re.IGNORECASE):
         text = f"{text} LIMIT {limit}"
     return text
@@ -85,12 +110,40 @@ def validate_readonly_sql(sql: str, limit: int) -> str:
 
 # ── drivers ───────────────────────────────────────────────
 
+def _connect_host(cfg: DbConfig) -> str:
+    """The address the driver must dial (SSRF guard, no rebinding window).
+
+    Resolving here and connecting to the result means the address that was
+    checked is the address that is dialled: a hostname that rebinds after the
+    check cannot redirect the socket. Both drivers below connect without TLS,
+    so there is no SNI/certificate to preserve; if TLS is ever added, this must
+    keep the hostname for SNI while pinning the address for the socket.
+
+    This is the guard every path needs, including retrieval, which used to
+    call the drivers with no check at all.
+    """
+    from ...config import settings as _settings
+
+    if getattr(_settings, "RAG_DB_ALLOW_PRIVATE_HOSTS", False):
+        return cfg.host
+    host = (cfg.host or "").strip().rstrip(".")
+    if not host:
+        raise ValueError("Database host is required.")
+    from ...core.http import resolve_public_ips
+
+    ips = resolve_public_ips(host)
+    if not ips:
+        logger.warning("DB source host rejected (not publicly routable): %s", _redacted(cfg))
+        raise ValueError("Database host must be publicly reachable.")
+    return ips[0]
+
+
 async def _pg_fetch(cfg: DbConfig, sql: str, args: tuple = ()) -> tuple[list[str], list[tuple]]:
     import asyncpg
 
     conn = await asyncio.wait_for(
         asyncpg.connect(
-            host=cfg.host,
+            host=_connect_host(cfg),
             port=cfg.port,
             database=cfg.database,
             user=cfg.username,
@@ -100,9 +153,13 @@ async def _pg_fetch(cfg: DbConfig, sql: str, args: tuple = ()) -> tuple[list[str
         timeout=CONNECT_TIMEOUT + 2,
     )
     try:
-        rows = await asyncio.wait_for(
-            conn.fetch(sql, *args), timeout=QUERY_TIMEOUT
-        )
+        # READ ONLY is enforced by Postgres itself: even a statement the
+        # validator failed to recognise cannot write, create or advance a
+        # sequence. Belt to the validator's braces.
+        async with conn.transaction(readonly=True):
+            rows = await asyncio.wait_for(
+                conn.fetch(sql, *args), timeout=QUERY_TIMEOUT
+            )
         columns = list(rows[0].keys()) if rows else []
         return columns, [tuple(r.values()) for r in rows]
     finally:
@@ -114,7 +171,7 @@ async def _mysql_fetch(cfg: DbConfig, sql: str, args: tuple = ()) -> tuple[list[
 
     conn = await asyncio.wait_for(
         aiomysql.connect(
-            host=cfg.host,
+            host=_connect_host(cfg),
             port=cfg.port,
             db=cfg.database,
             user=cfg.username,
@@ -125,11 +182,17 @@ async def _mysql_fetch(cfg: DbConfig, sql: str, args: tuple = ()) -> tuple[list[
     )
     try:
         async with conn.cursor() as cur:
-            await asyncio.wait_for(
-                cur.execute(sql, args or None), timeout=QUERY_TIMEOUT
-            )
-            rows = await cur.fetchall()
-            columns = [d[0] for d in (cur.description or [])]
+            # MySQL enforces READ ONLY for the transaction: a write the
+            # validator missed still fails. Rolled back, never committed.
+            await cur.execute("START TRANSACTION READ ONLY")
+            try:
+                await asyncio.wait_for(
+                    cur.execute(sql, args or None), timeout=QUERY_TIMEOUT
+                )
+                rows = await cur.fetchall()
+                columns = [d[0] for d in (cur.description or [])]
+            finally:
+                await conn.rollback()
             return columns, [tuple(r) for r in rows]
     finally:
         conn.close()

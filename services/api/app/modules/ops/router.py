@@ -7,9 +7,10 @@ admin-console notifications (the bell) and, when configured, an ops email.
 from __future__ import annotations
 
 import hmac
+import json
 import logging
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...config import settings
@@ -32,11 +33,23 @@ def _authorized(authorization: str | None) -> bool:
 
 @router.post("/alerts")
 async def receive_alerts(
-    payload: dict,
+    request: Request,
     authorization: str | None = Header(default=None),
     db: AsyncSession = Depends(get_db),
 ):
     """Accept an Alertmanager webhook and fan it into admin notifications."""
+    from ...core.http import PayloadTooLarge, read_capped_body
+
+    try:
+        raw = await read_capped_body(request, 1_000_000)
+    except PayloadTooLarge:
+        raise HTTPException(status_code=413, detail="Payload too large.") from None
+    try:
+        payload = json.loads(raw or b"{}")
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid JSON.") from None
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="Invalid payload.")
     if not (settings.ALERT_WEBHOOK_SECRET or "").strip():
         raise HTTPException(status_code=503, detail="Alert webhook not configured")
     if not _authorized(authorization):

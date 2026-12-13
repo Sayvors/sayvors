@@ -34,7 +34,7 @@ from ...jobs.handlers.post_publish import _provider_for
 from ...jobs.models import Job, JobStatus
 from ...jobs.service import create_ui_job, submit_job
 from ...jobs.types import JobType
-from ...team.context import tenant_id_of
+from ...team.context import require_perm_by_method, tenant_id_of
 from ..google_reviews import GoogleReviewsError
 from ..meta.providers.google_post_fields import build_post_fields, parse_instant, topic_type_for
 from ..meta.providers.google_publish import GoogleBusinessPublisher
@@ -50,7 +50,13 @@ logger = logging.getLogger(__name__)
 # API worker) open forever.
 KAFKA_DISPATCH_TIMEOUT_SECONDS = 5.0
 
-router = APIRouter(prefix="/api/v1/channels", tags=["channels-publish"])
+router = APIRouter(
+    prefix="/api/v1/channels",
+    tags=["channels-publish"],
+    # Team RBAC: reading the publish feed needs posts.view; publishing,
+    # deleting, cancelling and refreshing need posts.publish.
+    dependencies=[Depends(require_perm_by_method("posts.view", "posts.publish"))],
+)
 
 
 # Platforms the publish pipeline can actually deliver to. Anything else is
@@ -310,6 +316,14 @@ async def publish_post(
     # Removal must land after publish, not before.
     try:
         body.check_delete_after_publish()
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+
+    # Fail closed on format/platform pairs the provider cannot deliver.
+    from .service import validate_publish_methods
+
+    try:
+        await validate_publish_methods(body.destinations)
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
 
@@ -646,6 +660,11 @@ async def batch_delete_published_posts(
             refresh_token = (
                 decrypt_token(channel.refresh_token) if channel.refresh_token else None
             )
+            if not access_token and platform in ("facebook", "instagram"):
+                # Meta tokens live on the Page asset, not the channel row.
+                from ..meta.service import channel_page_token
+
+                access_token = await channel_page_token(db, channel) or None
 
         job_result = job_row.result or {}
         post_id = job_result.get("id") or job_result.get("name") or job_result.get("media_id")
@@ -707,6 +726,13 @@ async def batch_delete_published_posts(
                 failure = f"delete is not supported for {platform}"
             else:
                 try:
+                    if platform == "x":
+                        # Billable delete: draw on the monthly cap first.
+                        from ..x import budget as x_budget
+
+                        meter = await x_budget.reserve(db, tenant_id, "post_delete")
+                        if not meter.allowed:
+                            raise ValueError(meter.reason or "X monthly limit reached")
                     r = await provider.delete_post(access_token, post_id)
                     job_row.result = {
                         **(job_row.result or {}),
@@ -997,6 +1023,10 @@ async def delete_published_post(
         refresh_token = (
             decrypt_token(channel.refresh_token) if channel.refresh_token else None
         )
+        if not access_token and platform in ("facebook", "instagram"):
+            from ..meta.service import channel_page_token
+
+            access_token = await channel_page_token(db, channel) or None
 
     # Call the provider's delete_post.
     provider = _provider_for(platform)
@@ -1030,6 +1060,13 @@ async def delete_published_post(
             await publisher.close()
     else:
         try:
+            if platform == "x":
+                # Billable delete: draw on the monthly cap first.
+                from ..x import budget as x_budget
+
+                meter = await x_budget.reserve(db, tenant_id, "post_delete")
+                if not meter.allowed:
+                    raise ValueError(meter.reason or "X monthly limit reached")
             delete_results.append(await provider.delete_post(access_token or "", post_id))
         except Exception as e:
             failure = str(e)[:200]

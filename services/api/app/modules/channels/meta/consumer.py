@@ -294,6 +294,61 @@ async def _refresh_instagram_profile(
         return None
     return row.name or row.username
 
+async def _refresh_facebook_profile(
+    db, tenant_id: str, adapter, page_token: str, psid: str
+) -> str | None:
+    """Upsert the Messenger contact cache; Graph read only when stale.
+
+    Same contract as the Instagram version: the avatar URL is a temporary
+    CDN link, so it is re-fetched once a day on inbound traffic. Returns the
+    display name or None.
+    """
+    from datetime import datetime, timedelta, timezone
+
+    from ..models import ContactProfile
+
+    row = (
+        await db.execute(
+            select(ContactProfile).where(
+                ContactProfile.tenant_id == tenant_id,
+                ContactProfile.platform == "facebook",
+                ContactProfile.contact_id == psid,
+            )
+        )
+    ).scalar_one_or_none()
+    fetched_at = row.profile_fetched_at if row else None
+    stale = (
+        fetched_at is None
+        or fetched_at < datetime.now(timezone.utc) - timedelta(days=1)
+        # A row cached without a name (failed read) retries next time.
+        or not (row.name or row.username)
+    )
+    if stale:
+        fetched = await adapter.get_contact_profile(page_token, psid)
+        if row is None:
+            row = ContactProfile(
+                tenant_id=tenant_id,
+                platform="facebook",
+                contact_id=psid,
+            )
+            db.add(row)
+        if fetched.get("name"):
+            row.name = fetched["name"][:120]
+        elif fetched.get("first_name") or fetched.get("last_name"):
+            row.name = " ".join(
+                p for p in (fetched.get("first_name"), fetched.get("last_name")) if p
+            )[:120]
+        if fetched.get("username"):
+            row.username = fetched["username"][:120]
+        if fetched.get("profile_pic"):
+            row.avatar_url = fetched["profile_pic"][:1024]
+        row.profile_fetched_at = datetime.now(timezone.utc)
+        db.add(row)
+    if row is None:
+        return None
+    return row.name or row.username
+
+
 TOPIC = "meta-events"
 
 # WhatsApp replies: short, human, no markdown scaffolding.
@@ -3425,6 +3480,194 @@ async def _handle_instagram_comment(event: dict, data: dict) -> None:
             "platform_timestamp": row.platform_timestamp,
             "created_at": row.created_at,
         })
+        # Autopilot (when enabled for this channel) may reply or hide spam;
+        # it claims the row and never raises into the events worker.
+        from .ig_automation import automate
+
+        await automate(db, channel, row)
+
+
+async def _handle_facebook_message(event: dict, data: dict) -> None:
+    """Messenger DM in -> persist, then AI reply + send via the Page token.
+
+    Mirrors the Instagram handler. Meta only allows a business reply within
+    24 hours of the customer's last message (messaging_type RESPONSE), so
+    older deliveries are stored for the inbox and never answered. Echoes of
+    the tenant's own sends are stored as outbound history without a reply.
+    """
+    from ..models import ChannelMessage
+    from .providers.base import MetaAPIError
+    from .providers.facebook import FacebookAdapter
+
+    page_id = event.get("external_asset_id") or ""
+    raw = data.get("raw") or {}
+    message = raw.get("message") or {}
+    mid = event.get("external_event_id") or message.get("mid") or ""
+    text = message.get("text") or ""
+    psid = (raw.get("sender") or {}).get("id") or ""
+    if not page_id or not psid or not mid:
+        return
+    is_echo = bool(message.get("is_echo"))
+
+    async with async_session() as db:
+        asset = await _resolve_asset(db, page_id, provider="facebook")
+        if asset is None:
+            logger.warning(
+                "Dropping messenger message %s for unknown asset %s",
+                mid[:32], page_id,
+            )
+            return
+        tenant_id = asset.tenant_id
+
+        existing = (
+            await db.execute(
+                select(ChannelMessage).where(ChannelMessage.platform_message_id == mid)
+            )
+        ).scalar_one_or_none()
+        if existing is not None:
+            return  # Kafka redelivery: the row already exists
+
+        channel = await _channel_for(
+            db, tenant_id, page_id, asset.username, platform="facebook",
+        )
+        page_token = str((asset.asset_metadata or {}).get("page_access_token") or "")
+        # Name + avatar for the inbox, cached like Instagram's. A profile read
+        # failure keeps the raw PSID rather than dropping the message.
+        adapter_for_profile = FacebookAdapter()
+        profile_name = await _refresh_facebook_profile(
+            db, tenant_id, adapter_for_profile, page_token, psid
+        )
+        row = ChannelMessage(
+            id=str(uuid.uuid4()),
+            channel_id=channel.id,
+            platform_message_id=mid[:200] or None,
+            direction="outbound" if is_echo else "inbound",
+            content=encrypt_message_content(text if text else "[non-text message]"),
+            content_type="text",
+            status="sent" if is_echo else "delivered",
+            contact_phone=encrypt_contact_phone(psid or None),
+            contact_phone_hash=hash_contact_phone(psid or None),
+            contact_name=profile_name,
+        )
+        db.add(row)
+        await db.commit()
+        logger.info(
+            "Messenger inbound stored mid=%s channel=%s from=%s",
+            mid[:32], channel.id, psid[-6:],
+        )
+        from ...channels.realtime import publish_inbox_event
+
+        await publish_inbox_event(tenant_id, {
+            "type": "message",
+            "id": row.id,
+            "channel_id": channel.id,
+            "platform": "facebook",
+            "direction": row.direction,
+            "content": decrypt_message_content(row.content),
+            "content_type": row.content_type,
+            "status": row.status,
+            "contact_phone": decrypt_contact_phone(row.contact_phone),
+            "created_at": row.created_at,
+        })
+        if is_echo:
+            logger.info("Messenger echo stored mid=%s", mid[:32])
+            return
+
+        await _publish_message_notification(db, tenant_id, row, "facebook")
+
+        if not text.strip():
+            # Non-text DM (media/sticker/reaction): kept for a human. The
+            # text assistant has nothing honest to answer with.
+            return
+
+        from ...channels.conversation_mode import get_mode
+
+        if not await _auto_reply_enabled(db, channel.id):
+            logger.info("Messenger AI reply skipped (auto-reply off) mid=%s", mid[:32])
+            return
+        if await get_mode(db, channel.id, psid) == "human":
+            logger.info("Messenger AI reply skipped (conversation mode=human) mid=%s", mid[:32])
+            return
+        age = _messenger_age(raw)
+        if age is not None and age > timedelta(hours=24):
+            logger.info(
+                "Messenger AI reply skipped (outside the 24h window, %dh old) mid=%s",
+                int(age.total_seconds() // 3600), mid[:32],
+            )
+            return
+        if not asset.active:
+            logger.info("Messenger AI reply skipped (asset deselected) mid=%s", mid[:32])
+            return
+        if not page_token:
+            logger.info("Messenger AI reply skipped (no Page token) mid=%s", mid[:32])
+            return
+
+        try:
+            reply = await _generate_reply(
+                db, channel, tenant_id, text, platform="Facebook", contact=psid,
+            )
+        except Exception as e:  # noqa: BLE001 - stored message is the truth
+            logger.warning("Messenger reply generation failed mid=%s: %s", mid[:32], e)
+            return
+        if not reply:
+            return
+
+        adapter = FacebookAdapter()
+        await adapter.send_typing_indicator(page_id, page_token, psid)
+        try:
+            provider_id = await adapter.send_text_message(
+                page_id, page_token, psid, reply
+            )
+        except MetaAPIError as e:
+            # Visible, retryable failure in the thread - never silently lost.
+            db.add(ChannelMessage(
+                id=str(uuid.uuid4()), channel_id=channel.id,
+                direction="outbound", content=encrypt_message_content(reply),
+                content_type="text", status="failed", error=str(e)[:500],
+                contact_phone=encrypt_contact_phone(psid),
+                contact_phone_hash=hash_contact_phone(psid),
+            ))
+            await db.commit()
+            return
+        outbound = ChannelMessage(
+            id=str(uuid.uuid4()), channel_id=channel.id,
+            platform_message_id=(provider_id or "")[:200] or None,
+            direction="outbound", content=encrypt_message_content(reply),
+            content_type="text", status="sent",
+            handled_by="ai", is_ai=True,
+            contact_phone=encrypt_contact_phone(psid),
+            contact_phone_hash=hash_contact_phone(psid),
+        )
+        db.add(outbound)
+        await db.commit()
+        try:
+            # The inbox shows the AI's answer without a refresh, like Instagram.
+            await publish_inbox_event(tenant_id, {
+                "type": "message",
+                "id": outbound.id,
+                "channel_id": channel.id,
+                "platform": "facebook",
+                "direction": "outbound",
+                "content": reply,
+                "content_type": "text",
+                "status": "sent",
+                "contact_phone": psid,
+                "created_at": outbound.created_at,
+            })
+        except Exception:
+            pass
+        logger.info("Messenger AI reply sent to=%s mid=%s", psid[-6:], mid[:32])
+
+
+def _messenger_age(raw: dict) -> timedelta | None:
+    """How old the Messenger message is, from its own millisecond timestamp."""
+    try:
+        when = datetime.fromtimestamp(
+            int(raw.get("timestamp")) / 1000, tz=timezone.utc
+        )
+    except (TypeError, ValueError):
+        return None
+    return datetime.now(timezone.utc) - when
 
 
 async def _handle_facebook_comment(event: dict, data: dict) -> None:
@@ -3518,6 +3761,11 @@ async def _handle_facebook_comment(event: dict, data: dict) -> None:
             "platform_timestamp": row.platform_timestamp,
             "created_at": row.created_at,
         })
+        # Autopilot (when enabled for this Page) may reply or hide spam; it
+        # claims the row and never raises into the events worker.
+        from .fb_automation import automate
+
+        await automate(db, channel, row)
 
 
 async def _send_whatsapp_bridge(
@@ -3611,6 +3859,110 @@ async def _send_whatsapp_bridge(
         )
 
 
+# Attachment kinds Meta can deliver on an Instagram DM. Anything else is kept
+# as "file" so the inbox still shows something honest.
+IG_MEDIA_KINDS = {"image", "video", "audio", "file", "story_mention", "share"}
+IG_MEDIA_MAX_BYTES = INBOUND_MEDIA_MAX_BYTES
+
+
+async def _download_instagram_media(url: str) -> tuple[bytes, str]:
+    """Fetch one IG attachment through the SSRF-pinned client, bounded.
+
+    Meta hosts attachments on its CDN; the URL is signed and needs no token.
+    The fetch is blocking, so it runs in a thread and never stalls the loop.
+    """
+    import asyncio as _asyncio
+
+    from ....core.pinned_http import fetch_pinned_media
+
+    return await _asyncio.to_thread(
+        fetch_pinned_media, url, max_bytes=IG_MEDIA_MAX_BYTES
+    )
+
+
+async def _store_meta_media(
+    tenant_id: str, row, url: str, kind: str
+) -> bool:
+    """Download one attachment into private storage and link it to the row.
+
+    Same contract as WhatsApp inbound media: the message stays in the inbox
+    even when the download fails, the failure is logged, and media is served
+    back through the authenticated inbox route (never a public URL).
+    """
+    from ....core.storage import put_doc
+    from ..attachments import display_name, normalize_mime, storage_suffix
+
+    try:
+        blob, mime = await _download_instagram_media(url)
+    except Exception as exc:  # noqa: BLE001 - the message still belongs in the inbox
+        logger.warning(
+            "Instagram media download failed kind=%s mid=%s: %s",
+            kind, (row.platform_message_id or "")[:32], str(exc)[:200],
+        )
+        return False
+    mime = normalize_mime(mime, None) or (
+        "audio/mp4" if kind == "audio" else "application/octet-stream"
+    )
+    extension = storage_suffix(mime, None)
+    key = f"{row.id}{extension}"
+    try:
+        import asyncio as _asyncio
+
+        await _asyncio.to_thread(put_doc, f"inbox-{tenant_id}", key, blob)
+    except Exception as exc:  # noqa: BLE001 - same rule as above
+        logger.warning(
+            "Instagram media store failed kind=%s mid=%s: %s",
+            kind, (row.platform_message_id or "")[:32], str(exc)[:200],
+        )
+        return False
+    row.media_key = key
+    row.media_mime_type = mime
+    row.media_filename = display_name(None, extension)
+    logger.info(
+        "Instagram inbound media stored kind=%s mime=%s bytes=%d tenant=%s",
+        kind, mime[:60], len(blob), tenant_id,
+    )
+    return True
+
+
+async def _transcribe_instagram_voice(url: str, mid: str) -> tuple[str, int]:
+    """Download and transcribe one IG voice note; ("", 0) when unreadable.
+
+    Same STT path as WhatsApp voice notes (provider-agnostic), but no local
+    Whisper fallback in the API process. An unreadable note is never handed to
+    the assistant as a placeholder: it would invent what the customer said.
+    """
+    if not url:
+        return "", 0
+    from ...stt.provider import transcribe_bytes
+
+    try:
+        audio, mime = await _download_instagram_media(url)
+    except Exception as e:  # noqa: BLE001 - caller stores the row anyway
+        logger.warning("Instagram voice download failed mid=%s: %s", mid[:32], e)
+        return "", 0
+    try:
+        result = await transcribe_bytes(
+            audio,
+            filename="voice.m4a",
+            content_type=mime or "audio/mp4",
+            language=None,
+            allow_local_fallback=False,
+        )
+    except Exception as e:  # noqa: BLE001 - honest skip beats invention
+        logger.warning(
+            "Instagram voice transcription failed mid=%s: %s: %s",
+            mid[:32], type(e).__name__, str(e)[:200],
+        )
+        return "", 0
+    text = (result.get("text") or "").strip()
+    logger.info(
+        "Instagram voice note transcribed mid=%s lang=%s chars=%d",
+        mid[:32], result.get("language") or "auto", len(text),
+    )
+    return text, int(result.get("duration_ms") or 0)
+
+
 async def _handle_instagram_message(event: dict, data: dict) -> None:
     """Instagram DM in → persist, then AI-reply + send via the parent Page.
 
@@ -3627,7 +3979,19 @@ async def _handle_instagram_message(event: dict, data: dict) -> None:
     mid = event.get("external_event_id") or ""
     raw = data.get("raw") or {}
     message = raw.get("message") or {}
-    text = message.get("text")
+    text = message.get("text") or ""
+    attachments = (
+        message.get("attachments")
+        if isinstance(message.get("attachments"), list)
+        else []
+    )
+    first_attachment = (
+        attachments[0] if attachments and isinstance(attachments[0], dict) else {}
+    )
+    media_kind = str(first_attachment.get("type") or "")
+    if media_kind not in IG_MEDIA_KINDS:
+        media_kind = "file" if first_attachment else ""
+    media_url = str((first_attachment.get("payload") or {}).get("url") or "")
     igsid = (raw.get("sender") or {}).get("id") or ""
     # Only the messages field carries DMs to answer — messaging_handovers
     # (a human took over) and standby (a human agent owns the thread)
@@ -3658,21 +4022,36 @@ async def _handle_instagram_message(event: dict, data: dict) -> None:
         if existing is not None:
             return
 
+        # A voice note is transcribed BEFORE the row is written so the inbox
+        # and the assistant see what was said, not "[audio message]". An
+        # unreadable one is stored honestly and never answered.
+        voice_unreadable = False
+        if media_kind == "audio" and media_url and not text:
+            text, _duration_ms = await _transcribe_instagram_voice(media_url, mid)
+            voice_unreadable = not text
+
         channel = await _channel_for(
             db, tenant_id, ig_account_id, asset.username,
             platform="instagram",
+        )
+        placeholder = (
+            f"[{media_kind} message]" if media_kind else "[non-text message]"
         )
         row = ChannelMessage(
             id=str(uuid.uuid4()),
             channel_id=channel.id,
             platform_message_id=mid[:200] or None,
             direction="inbound",
-            content=encrypt_message_content(text if text else "[non-text message]"),
-            content_type="text",
+            content=encrypt_message_content(text if text else placeholder),
+            content_type=media_kind or "text",
             status="delivered",
             contact_phone=encrypt_contact_phone(igsid or None),
             contact_phone_hash=hash_contact_phone(igsid or None),
         )
+        if media_kind and media_url:
+            # Photos, video, files and voice notes are kept in private storage
+            # and served through the authenticated inbox route.
+            await _store_meta_media(tenant_id, row, media_url, media_kind)
         db.add(row)
         await db.commit()
         from ...channels.realtime import publish_inbox_event
@@ -3717,6 +4096,14 @@ async def _handle_instagram_message(event: dict, data: dict) -> None:
         # from the inbox must stop the Instagram AI too. The message above is
         # stored regardless — muting the AI never hides the customer.
         from ...channels.conversation_mode import get_mode
+
+        if voice_unreadable:
+            # No transcript = nothing honest to answer. The audio is in the
+            # inbox for a human; the AI must not guess what was said.
+            logger.info(
+                "Instagram AI reply skipped (unreadable voice note) mid=%s", mid[:32]
+            )
+            return
 
         if not await _auto_reply_enabled(db, channel.id):
             logger.info(
@@ -4075,6 +4462,16 @@ async def _process_message(value: bytes | None) -> str | None:
     event_type = event.get("event_type", "")
     payload = event.get("payload") or {}
 
+    # One line per DM event so "did the consumer even see it?" is answerable
+    # from the worker log (the ingress log only proves the webhook arrived).
+    if event.get("provider") in ("facebook", "instagram") and event_type == "message.received":
+        logger.info(
+            "Meta DM event provider=%s asset=%s mid=%s",
+            event.get("provider"),
+            event.get("external_asset_id"),
+            str(event.get("external_event_id") or "")[:32],
+        )
+
     try:
         provider = event.get("provider")
         if provider == "whatsapp":
@@ -4107,7 +4504,9 @@ async def _process_message(value: bytes | None) -> str | None:
                     "Ignoring instagram event type %r on %s", event_type, TOPIC
                 )
         elif provider == "facebook":
-            if event_type == "comment.received":
+            if event_type == "message.received":
+                await _handle_facebook_message(event, payload)
+            elif event_type == "comment.received":
                 await _handle_facebook_comment(event, payload)
             else:
                 # post.published stays unhandled on purpose — nothing
@@ -4116,9 +4515,7 @@ async def _process_message(value: bytes | None) -> str | None:
                     "Ignoring facebook event type %r on %s", event_type, TOPIC
                 )
         else:
-            # Messenger (object=page) stays parsed + ledgered, unanswered —
-            # its own 24h-window/handover semantics are a later phase.
-            logger.debug("Ignoring non-whatsapp meta event %r", event_type)
+            logger.debug("Ignoring unknown meta provider %r", provider)
     except Exception as e:
         logger.exception("Failed processing %s event: %s", event_type, e)
         return f"{type(e).__name__}: {str(e)[:300]}"

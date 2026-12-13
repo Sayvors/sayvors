@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ...core.deps import get_db, get_current_user
 from ...modules.auth.rate_limit import rate_limit
 from ...modules.billing.budget import get_balance
-from ..team.context import tenant_id_of
+from ..team.context import require_perm, tenant_id_of
 from ..users.models import User
 from .providers.base import ProviderError
 from .schemas import (
@@ -33,7 +33,13 @@ from .service import (
     stream_message,
 )
 
-router = APIRouter(prefix="/api/v1/llm", tags=["llm"])
+router = APIRouter(
+    prefix="/api/v1/llm",
+    tags=["llm"],
+    # The LLM surface is an AI feature (chat, conversations, usage): a team
+    # member needs ai.view to use it. Spend stays metered by the wallet.
+    dependencies=[Depends(require_perm("ai.view"))],
+)
 
 
 # ── LLM chat rate limit ─────────────────────────────────────

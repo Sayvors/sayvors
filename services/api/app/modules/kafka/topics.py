@@ -27,6 +27,7 @@ TOPICS = [
     # Existing domains — keep partition counts but provision explicitly.
     ("review-events", 6, 1),
     ("meta-events", 12, 1),
+    ("x-events", 12, 1),
     ("auth-events", 6, 1),
 ]
 

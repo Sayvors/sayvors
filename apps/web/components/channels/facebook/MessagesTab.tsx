@@ -1,25 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api-rag";
-import { INK, INK2 } from "../instagram/ui";
+import { EmptyState, ErrorPanel, INK2, Section, SkeletonRows, fill } from "./ui";
 import { useI18n } from "@/lib/i18n/I18nProvider";
-
-function fill(s: string, vars: Record<string, string | number>): string {
-  return Object.entries(vars).reduce(
-    (out, [key, value]) => out.replaceAll(`{${key}}`, String(value)),
-    s,
-  );
-}
 
 /*
  * Messenger conversations with the Page, from our own inbox. Facebook
  * threads deep-link into the unified inbox like every other platform —
  * sending stays there, not here.
+ *
+ * Rows are cards, not a divider list: name, snippet, age and the one
+ * action sit in a bordered tile with a real hit target, which scans far
+ * faster than four bare text lines. Unread keeps its count chip.
  */
-
-const PANEL = "ui-panel bg-[var(--ui-surface)] p-6";
 
 /* Mirrors the API's InboxThread schema (channels/schemas.py). */
 type Thread = {
@@ -40,6 +35,15 @@ export default function MessagesTab() {
   const [data, setData] = useState<{ threads?: Thread[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [reload, setReload] = useState(0);
+
+  // The retry button owns the synchronous reset; the effect's promise
+  // callbacks own everything after the await.
+  const refresh = useCallback(() => {
+    setLoading(true);
+    setError(null);
+    setReload((n) => n + 1);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -63,73 +67,83 @@ export default function MessagesTab() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [m.loadError, reload]);
 
-  if (loading) return <p className={`text-[13px] ${INK2}`}>{m.loading}</p>;
-  if (error) {
-    return (
-      <div role="alert" className={`rounded-[8px] border border-[var(--ui-ink)] bg-[var(--ui-sunken)] p-4 text-[13px] font-bold ${INK}`}>
-        {error}
-      </div>
-    );
-  }
-  const threads = (data?.threads ?? []).filter((t) => t.platform === "facebook");
-  if (threads.length === 0) {
-    return (
-      <div className={PANEL}>
-        <h3 className={`text-[15px] font-semibold ${INK}`}>{m.title}</h3>
-        <p className={`mt-2 text-[13px] ${INK2}`}>
-          {m.empty}
-        </p>
-      </div>
-    );
-  }
+  const threads = (data?.threads ?? []).filter((th) => th.platform === "facebook");
+
   return (
-    <section className={PANEL}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className={`text-[15px] font-semibold ${INK}`}>{m.title}</h3>
-        <span className={`text-[12px] ${INK2}`}>{fill(m.conversations, { count: fmt(threads.length) })}</span>
-      </div>
-      <ul className="mt-4">
-        {threads.map((t) => (
-          <li
-            key={t.key}
-            className="flex flex-wrap items-center gap-3 border-b border-[var(--ui-line)] py-3 last:border-0"
-          >
-            <div className="min-w-[10rem] flex-1">
-              <p className={`text-[13px] font-semibold ${INK}`}>
-                {t.display_name || m.userFallback}
-                {!!t.unread && t.unread > 0 && (
-                  <span className="ms-2 rounded-[8px] bg-[var(--ui-ink)] px-2 py-0.5 text-[11px] font-bold text-[var(--ui-on-ink)]">
-                    {fill(m.newN, { count: fmt(t.unread) })}
-                  </span>
-                )}
-              </p>
-              <p className={`mt-0.5 line-clamp-1 text-[12px] ${INK2}`}>{t.last_message || "—"}</p>
-            </div>
-            {t.last_message_at && (
-              <time
-                dateTime={t.last_message_at}
-                className={`shrink-0 text-[12px] tabular-nums ${INK2}`}
+    <Section
+      title={m.title}
+      description={m.body}
+      action={
+        !loading && !error && threads.length > 0 ? (
+          <span className="ui-chip px-2.5 py-1 text-[11.5px] font-semibold text-[var(--ui-ink)]">
+            {fill(m.conversations, { count: fmt(threads.length) })}
+          </span>
+        ) : undefined
+      }
+    >
+      {loading && <SkeletonRows count={4} label={m.loading} />}
+
+      {!loading && error && (
+        <ErrorPanel message={error} onRetry={refresh} retryLabel={t.channelHub.facebook.retry} />
+      )}
+
+      {!loading && !error && threads.length === 0 && (
+        <EmptyState title={m.title} body={m.empty} />
+      )}
+
+      {!loading && !error && threads.length > 0 && (
+        <ul className="space-y-2">
+          {threads.map((th) => (
+            <li
+              key={th.key}
+              className="flex flex-wrap items-center gap-3 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3 transition hover:border-[var(--ui-line-strong)] hover:bg-[var(--ui-sunken)]"
+            >
+              <span
+                aria-hidden
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--ui-sunken)] text-[13px] font-bold text-[var(--ui-ink)]"
               >
-                {new Date(t.last_message_at).toLocaleDateString(dateLocale, {
-                  month: "short",
-                  day: "numeric",
-                })}
-              </time>
-            )}
-            <div className="flex shrink-0 items-center gap-2">
+                {(th.display_name || m.userFallback).charAt(0).toUpperCase()}
+              </span>
+
+              <div className="min-w-[10rem] flex-1">
+                <p className="flex flex-wrap items-center gap-2 text-[13.5px] font-semibold text-[var(--ui-ink)]">
+                  {th.display_name || m.userFallback}
+                  {!!th.unread && th.unread > 0 && (
+                    <span className="rounded-[8px] bg-[var(--ui-ink)] px-2 py-0.5 text-[11px] font-bold text-[var(--ui-on-ink)]">
+                      {fill(m.newN, { count: fmt(th.unread) })}
+                    </span>
+                  )}
+                </p>
+                <p className={`mt-0.5 line-clamp-1 text-[12.5px] leading-relaxed ${INK2}`}>
+                  {th.last_message || "—"}
+                </p>
+              </div>
+
+              {th.last_message_at && (
+                <time
+                  dateTime={th.last_message_at}
+                  className={`shrink-0 text-[11.5px] tabular-nums ${INK2}`}
+                >
+                  {new Date(th.last_message_at).toLocaleDateString(dateLocale, {
+                    month: "short",
+                    day: "numeric",
+                  })}
+                </time>
+              )}
+
               {/* In-dashboard route: same-tab Link, not a new tab. */}
               <Link
-                href={`/dashboard/channels/inbox?channel=${encodeURIComponent(t.channel_id)}&key=${encodeURIComponent(t.key)}`}
-                className="ui-btn rounded-lg bg-[var(--ui-ink)] px-4 py-2.5 text-[12px] font-semibold text-[var(--ui-on-ink)]"
+                href={`/dashboard/channels/inbox?channel=${encodeURIComponent(th.channel_id)}&key=${encodeURIComponent(th.key)}`}
+                className="ui-btn shrink-0 bg-[var(--ui-surface)] px-3.5 py-2 text-[12px] font-semibold text-[var(--ui-ink)]"
               >
                 {m.open}
               </Link>
-            </div>
-          </li>
-        ))}
-      </ul>
-    </section>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
   );
 }

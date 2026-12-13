@@ -121,3 +121,16 @@ async def test_backup_delete_requires_bucket(client, admin_csrf, no_s3_bucket):
 async def test_backup_download_requires_bucket(client, admin_csrf, no_s3_bucket):
     r = client.get("/api/v1/admin/backups/download?key=backups/x.sql.gz", headers=admin_csrf)
     assert r.status_code == 400
+
+
+def test_only_backup_objects_can_be_addressed():
+    """The bucket may hold other artifacts; a key is still request input."""
+    from app.modules.admin import backup as backup_mod
+
+    assert (
+        backup_mod._validated_backup_key("backups/sayvors-db-1.sql.gz")
+        == "backups/sayvors-db-1.sql.gz"
+    )
+    for bad in ("", "other/x.sql.gz", "backups/../secrets", "/backups/x", "backups\\x"):
+        with pytest.raises(ValueError):
+            backup_mod._validated_backup_key(bad)

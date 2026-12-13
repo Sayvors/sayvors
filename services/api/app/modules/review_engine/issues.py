@@ -166,9 +166,11 @@ def extract_issues(review_text: str, analysis: ReviewAnalysis) -> list[Extracted
         span = m.group(0).strip()
         if span and span not in keywords:
             keywords.append(span)
+        from .sanitize import neutralise as _neutralise
+
         issues.append(ExtractedIssue(
-            key=key, label=label, detail=detail,
-            keywords=[k for k in dict.fromkeys(keywords) if k][:12],
+            key=key, label=label, detail=_neutralise(detail, 120),
+            keywords=[_neutralise(k, 60) for k in dict.fromkeys(keywords) if k][:12],
             semantic=ISSUE_SEMANTICS.get(key, []),
             subject=_subject_for(key),
         ))

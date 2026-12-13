@@ -6,11 +6,21 @@
  * health at a glance, and a detail panel that can open a branch. */
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import { MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from "react-leaflet";
-import { HQ, arcPath, initials, positionFor, type Point } from "@/lib/location-network";
+import { HQ, arcPath, initials, isHttpImageUrl, positionFor, ratingRim, type Point } from "@/lib/location-network";
 import "leaflet/dist/leaflet.css";
+
+/* Globe (three.js) is the default view but loads as its own chunk via
+ * next/dynamic, so the Leaflet map code stays out of the globe path.
+ * ssr:false is legal here: this is a Client Component (see
+ * next/dist/docs lazy-loading guide). */
+const LocationsGlobe = dynamic(() => import("./LocationsGlobe"), {
+  ssr: false,
+  loading: () => <div aria-hidden className="h-[440px] w-full animate-pulse bg-[#14101F]" />,
+});
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -22,6 +32,8 @@ export interface NetworkLocation {
   rating?: number | null;
   reviews?: number | null;
   is_verified?: boolean | null;
+  /** Published profile photo (backend `logo_url`); null -> initials pin. */
+  logoUrl?: string | null;
   mapsUrl?: string | null;
 }
 
@@ -36,6 +48,11 @@ export interface NetworkLabels {
   unverified: string;
   satellite: string;
   streets: string;
+  globe: string;
+  mapView: string;
+  globeHint: string;
+  globeUnavailable: string;
+  globeReset: string;
   avgRating: string;
   totalReviews: string;
   reviewsWord: string;
@@ -60,33 +77,30 @@ function escapeHtml(value: string): string {
     .replace(/"/g, "&quot;");
 }
 
-/** One calm rating band per pin. No gradients, no extra hues. */
-function ratingRim(rating: number | null | undefined): string {
-  if (rating == null) return "#9C94AE";
-  if (rating >= 4.5) return "#10A96B";
-  if (rating >= 3.5) return "#F2B95E";
-  return "#C0392B";
-}
-
 function hqIcon(label: string) {
   // Sits above the point so it never covers a branch pin in a tight cluster.
   return L.divIcon({
     className: "sayvors-hq-pin",
-    html: `<div style="transform:translate(-50%,-100%);display:flex;align-items:center;gap:5px;background:#14101F;color:#fff;border:2px solid #fff;border-radius:999px;padding:5px 9px;font:700 10px/1 system-ui;white-space:nowrap;box-shadow:0 6px 18px rgba(20,16,31,.35)"><span style="width:7px;height:7px;border-radius:99px;background:#B0338A;display:inline-block"></span>${escapeHtml(label)}</div>`,
+    html: `<div style="transform:translate(-50%,-100%);display:flex;align-items:center;gap:5px;background:#14101F;color:#fff;border:2px solid #fff;border-radius:999px;padding:5px 9px;font:700 10px/1 system-ui;white-space:nowrap;box-shadow:0 6px 18px rgba(20,16,31,.35)"><img src="/Sayvors_Icon.png" alt="" width="14" height="14" style="display:block;border-radius:4px" />${escapeHtml(label)}</div>`,
     iconSize: [0, 0],
     iconAnchor: [0, 0],
   });
 }
 
-function branchIcon(name: string, rating: number | null | undefined, verified: boolean) {
+function branchIcon(name: string, rating: number | null | undefined, verified: boolean, logoUrl?: string | null) {
   const rim = ratingRim(rating);
   const badge = verified
     ? '<span style="position:absolute;right:-3px;bottom:-3px;width:13px;height:13px;border-radius:999px;background:#2E9E5B;border:2px solid #fff"></span>'
     : "";
+  /* With a profile photo the pin is a round photo disc; initials sit behind
+   * the image so a failed load still shows the branch lettering. */
+  const face = isHttpImageUrl(logoUrl)
+    ? `<div title="${escapeHtml(name)}" style="position:relative;display:flex;align-items:center;justify-content:center;width:38px;height:38px;background:#fff;color:#14101F;border:3px solid ${rim};border-radius:999px;font:800 11px/1 system-ui;box-shadow:0 5px 14px rgba(20,16,31,.22);overflow:hidden">${escapeHtml(initials(name))}<img src="${escapeHtml(logoUrl)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block" /></div>`
+    : `<div title="${escapeHtml(name)}" style="display:flex;align-items:center;justify-content:center;width:38px;height:38px;background:#fff;color:#14101F;border:3px solid ${rim};border-radius:11px;font:800 11px/1 system-ui;box-shadow:0 5px 14px rgba(20,16,31,.22)">${escapeHtml(initials(name))}</div>`;
   return L.divIcon({
     className: "sayvors-branch-pin",
     html: `<div style="position:relative;width:38px;height:38px">
-      <div title="${escapeHtml(name)}" style="display:flex;align-items:center;justify-content:center;width:38px;height:38px;background:#fff;color:#14101F;border:3px solid ${rim};border-radius:11px;font:800 11px/1 system-ui;box-shadow:0 5px 14px rgba(20,16,31,.22)">${escapeHtml(initials(name))}</div>
+      ${face}
       ${badge}
     </div>`,
     iconSize: [38, 38],
@@ -125,6 +139,8 @@ export default function HQNetworkMap({
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   const [baseLayer, setBaseLayer] = useState<"satellite" | "streets">("satellite");
+  const [view, setView] = useState<"map" | "globe">("globe");
+  const [globeFocus, setGlobeFocus] = useState<{ lat: number; lng: number; nonce: number } | null>(null);
   const [scope, setScope] = useState<"near" | "all">("near");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const mapRef = useRef<any>(null);
@@ -134,7 +150,7 @@ export default function HQNetworkMap({
       locations.map((loc, index) => ({
         loc,
         ...positionFor(loc, index),
-        icon: branchIcon(loc.name, loc.rating, Boolean(loc.is_verified)),
+        icon: branchIcon(loc.name, loc.rating, Boolean(loc.is_verified), loc.logoUrl),
       })),
     [locations]
   );
@@ -179,15 +195,38 @@ export default function HQNetworkMap({
     };
   }, [nodes, labels.avgRating, labels.totalReviews, labels.verifiedCount, labels.noRating]);
 
+  /* Globe always shows every branch — the near/HQ scope is a flat-map
+   * concept (a metro cluster at world zoom is one dot whatever we filter). */
+  const globePoints = useMemo(
+    () =>
+      nodes.map((node) => ({
+        id: node.loc.id,
+        name: node.loc.name,
+        lat: node.point.lat,
+        lng: node.point.lng,
+        rating: node.loc.rating ?? null,
+        verified: Boolean(node.loc.is_verified),
+        logoUrl: isHttpImageUrl(node.loc.logoUrl) ? node.loc.logoUrl : null,
+      })),
+    [nodes],
+  );
+
   const closePanel = useCallback(() => setSelectedId(null), []);
   const handleMapReady = useCallback((map: any) => {
     mapRef.current = map;
   }, []);
-  const zoomTo = useCallback((point: Point) => {
-    const map = mapRef.current;
-    if (!map) return;
-    map.flyTo([point.lat, point.lng], Math.max(map.getZoom(), 14), { duration: 0.8 });
-  }, []);
+  const zoomTo = useCallback(
+    (point: Point) => {
+      if (view === "globe") {
+        setGlobeFocus({ lat: point.lat, lng: point.lng, nonce: Date.now() });
+        return;
+      }
+      const map = mapRef.current;
+      if (!map) return;
+      map.flyTo([point.lat, point.lng], Math.max(map.getZoom(), 14), { duration: 0.8 });
+    },
+    [view],
+  );
 
   useEffect(() => {
     if (!selected) return;
@@ -249,6 +288,31 @@ export default function HQNetworkMap({
           <div
             className="flex overflow-hidden rounded-[6px] border border-ink/[0.12] dark:border-fog/[0.12]"
             role="group"
+            aria-label="Network view"
+          >
+            {(["map", "globe"] as const).map((option) => (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={view === option}
+                onClick={() => setView(option)}
+                className={`px-2 py-1 transition ${FOCUS} ${
+                  view === option
+                    ? "bg-deep-violet text-white"
+                    : "bg-white text-ink/60 hover:bg-ink/[0.04] dark:bg-[#1d1636] dark:text-fog/60"
+                }`}
+              >
+                {option === "map" ? labels.mapView : labels.globe}
+              </button>
+            ))}
+          </div>
+          {view === "globe" ? (
+            <span className="hidden lg:inline">{labels.globeHint}</span>
+          ) : (
+            <>
+          <div
+            className="flex overflow-hidden rounded-[6px] border border-ink/[0.12] dark:border-fog/[0.12]"
+            role="group"
             aria-label="Network scope"
           >
             {(["near", "all"] as const).map((option) => (
@@ -288,6 +352,8 @@ export default function HQNetworkMap({
               </button>
             ))}
           </div>
+            </>
+          )}
           <span className="flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-[#B0338A]" /> {labels.hq}
           </span>
@@ -307,6 +373,18 @@ export default function HQNetworkMap({
       ) : (
         <>
           <div className="relative">
+            {view === "globe" ? (
+              <LocationsGlobe
+                points={globePoints}
+                selectedId={selectedId}
+                focusRequest={globeFocus}
+                unavailableLabel={labels.globeUnavailable}
+                resetLabel={labels.globeReset}
+                hqLabel={labels.hq}
+                onSelect={setSelectedId}
+                onReset={closePanel}
+              />
+            ) : (
             <MapContainer
               center={[HQ.lat, HQ.lng]}
               zoom={10}
@@ -352,6 +430,7 @@ export default function HQNetworkMap({
               <FitNetwork points={fitPoints} />
               <MapBridge onReady={handleMapReady} />
             </MapContainer>
+            )}
 
             {selected ? (
               <div
@@ -360,7 +439,16 @@ export default function HQNetworkMap({
                 className="absolute bottom-3 left-3 z-[500] w-[min(300px,calc(100%-24px))] rounded-[12px] border border-ink/[0.08] bg-white p-3 shadow-[0_8px_24px_rgba(20,16,31,0.18)] dark:border-fog/[0.1] dark:bg-[#241b42]"
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
+                  <div className="flex min-w-0 items-center gap-2">
+                    {isHttpImageUrl(selected.loc.logoUrl) ? (
+                      <img
+                        src={selected.loc.logoUrl}
+                        alt=""
+                        className="h-10 w-10 shrink-0 rounded-full border-2 object-cover"
+                        style={{ borderColor: ratingRim(selected.loc.rating) }}
+                      />
+                    ) : null}
+                    <div className="min-w-0">
                     <h3
                       dir="auto"
                       className="truncate text-[12px] font-bold text-ink dark:text-fog"
@@ -373,6 +461,7 @@ export default function HQNetworkMap({
                     >
                       {selected.loc.address}
                     </p>
+                    </div>
                   </div>
                   <button
                     type="button"
@@ -434,7 +523,16 @@ export default function HQNetworkMap({
             <ul className="space-y-1.5 px-4 pb-4">
               {nodes.map((node) => (
                 <li key={node.loc.id} className="flex flex-wrap items-center gap-2 text-[12px]">
-                  <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-deep-violet" />
+                  {isHttpImageUrl(node.loc.logoUrl) ? (
+                    <img
+                      src={node.loc.logoUrl}
+                      alt=""
+                      className="h-5 w-5 shrink-0 rounded-full border object-cover"
+                      style={{ borderColor: ratingRim(node.loc.rating) }}
+                    />
+                  ) : (
+                    <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-deep-violet" />
+                  )}
                   <button
                     type="button"
                     onClick={() => {

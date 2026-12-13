@@ -7,6 +7,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     Enum,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -480,9 +481,71 @@ class ChannelComment(Base):
     deleted_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # Autopilot outcome for this comment (same contract as XMention):
+    # decision: reply | hide | none | escalate; action_status is claimed
+    # atomically before any Meta call so replays cannot act twice.
+    decision: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    decision_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    decision_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    action_status: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    action_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+
+class InstagramAutomationSettings(Base):
+    """Per-Instagram-channel Autopilot switches for comment automation.
+
+    Auto Pilot in the profile menu flips ``enabled`` for every Instagram
+    channel (like Google and X); the IG hub Comments tab exposes the
+    granular switches. ``auto_hide`` only ever applies to spam/abuse - a
+    complaint or criticism is answered, never hidden.
+    """
+
+    __tablename__ = "instagram_automation_settings"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    channel_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("channels.id", ondelete="CASCADE"), unique=True, index=True
+    )
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    auto_reply: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    auto_hide: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    dry_run: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    min_confidence: Mapped[float] = mapped_column(Float, default=0.75, server_default="0.75")
+    daily_action_cap: Mapped[int] = mapped_column(Integer, default=20, server_default="20")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+
+class FacebookAutomationSettings(Base):
+    """Per-Facebook-Page Autopilot switches for comment automation.
+
+    Same contract as the Instagram table: ``auto_hide`` only ever applies to
+    spam/abuse, and criticism is answered, never hidden.
+    """
+
+    __tablename__ = "facebook_automation_settings"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    channel_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("channels.id", ondelete="CASCADE"), unique=True, index=True
+    )
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    auto_reply: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    auto_hide: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    dry_run: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    min_confidence: Mapped[float] = mapped_column(Float, default=0.75, server_default="0.75")
+    daily_action_cap: Mapped[int] = mapped_column(Integer, default=20, server_default="20")
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
@@ -1367,3 +1430,176 @@ class ConnectImportEvent(Base):
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )
 
+
+class XOAuthTransaction(Base):
+    """Server-side X OAuth state: tenant binding, PKCE verifier, one-time use.
+
+    The browser carries only an opaque ``state``; the verifier and the tenant
+    live here, hashed and expiring, so a crafted callback URL can neither
+    choose the tenant nor replay a finished connect.
+    """
+
+    __tablename__ = "x_oauth_transactions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    tenant_id: Mapped[str] = mapped_column(String(36), index=True)
+    state_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    code_verifier: Mapped[str] = mapped_column(String(128))
+    # sha256 of the nonce in the initiating browser's cookie; the callback must
+    # present it or the state could be planted on someone else's browser.
+    browser_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+
+class XWebhookEvent(Base):
+    """One raw XAA delivery, kept for replay and debugging.
+
+    ``event_uuid`` is X's delivery id and is unique: X retries and can deliver
+    duplicates, so the unique index is what makes ingestion idempotent.
+    """
+
+    __tablename__ = "x_webhook_events"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    event_uuid: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    event_type: Mapped[str] = mapped_column(String(64), index=True)
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)
+    received_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class XActivitySubscription(Base):
+    """One X Activity API subscription per (channel, event type)."""
+
+    __tablename__ = "x_activity_subscriptions"
+    __table_args__ = (
+        UniqueConstraint("channel_id", "event_type", name="uq_x_activity_channel_event"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    channel_id: Mapped[str] = mapped_column(String(36), index=True)
+    subscription_id: Mapped[str] = mapped_column(String(64), unique=True)
+    event_type: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+
+class XMention(Base):
+    """One Post that mentions, replies to, quotes or reposts this account.
+
+    Kept apart from ChannelMessage on purpose: a public mention is not a
+    private conversation, and its reply is a public Post with a draft-first
+    approval flow. ``(channel_id, post_id)`` is unique so webhook retries,
+    polling backfill and the two paths overlapping can never twin a row.
+    """
+
+    __tablename__ = "x_mentions"
+    __table_args__ = (
+        UniqueConstraint("channel_id", "post_id", name="uq_x_mentions_channel_post"),
+        Index("ix_x_mentions_channel_created", "channel_id", "created_at"),
+        Index("ix_x_mentions_channel_status", "channel_id", "status"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    channel_id: Mapped[str] = mapped_column(String(36), index=True)
+    post_id: Mapped[str] = mapped_column(String(64))
+    author_id: Mapped[str] = mapped_column(String(64))
+    author_username: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    author_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    text: Mapped[str] = mapped_column(Text, default="")
+    # mention | reply | quote | repost
+    kind: Mapped[str] = mapped_column(String(16), default="mention")
+    conversation_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    in_reply_to_post_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    referenced_post_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    received_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    # new -> drafted -> sending -> sent | discarded. ``sending`` is claimed
+    # atomically so two workers can never post the same reply twice.
+    status: Mapped[str] = mapped_column(String(16), default="new", index=True)
+    draft_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reply_post_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    replied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # Autopilot outcome for this mention. The decision is stored before any
+    # action runs and action_status is claimed atomically, so a redelivery,
+    # a poll overlap or two workers can never act on the same mention twice.
+    # decision: like | reply | like_reply | bookmark | none | escalate
+    decision: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    decision_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    decision_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # NULL = not decided; running -> done | failed | skipped | dry_run
+    action_status: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    liked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    action_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
+
+class XAutomationSettings(Base):
+    """Per-X-channel Autopilot switches for mention automation.
+
+    Auto Pilot in the profile menu flips ``enabled`` for every X channel
+    (alongside the Google channels it already covers); the X hub Settings tab
+    exposes the granular switches. Defaults are the safe side of the product:
+    replies and likes only on clearly-classified mentions (min_confidence),
+    and a daily cap so one viral mention cannot spend a tenant's month.
+    """
+
+    __tablename__ = "x_automation_settings"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    channel_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("channels.id", ondelete="CASCADE"), unique=True, index=True
+    )
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    auto_like: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    auto_reply: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    # When true the decision is recorded but nothing is sent/liked.
+    dry_run: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    min_confidence: Mapped[float] = mapped_column(Float, default=0.75, server_default="0.75")
+    daily_action_cap: Mapped[int] = mapped_column(Integer, default=20, server_default="20")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+
+class XUsageDaily(Base):
+    """One row per (tenant, day, metered action): the X money counter.
+
+    X bills the Sayvors app owner per call, so every X API action is counted
+    here BEFORE the call is made (see channels/x/budget.reserve), and the
+    monthly total is the sum of the day rows. The primary key is the lock:
+    reserving takes the row FOR UPDATE inside a transaction, so concurrent
+    workers can never both spend the last unit of a tenant's monthly cap.
+    Days (not months) keep rows small and let an admin see the trend; the
+    month sum reads one indexed range (tenant, action, day).
+    """
+
+    __tablename__ = "x_usage_daily"
+    __table_args__ = (
+        # Month-sum + admin rollups scan (tenant, action) over a day range.
+        Index("ix_x_usage_tenant_action_day", "tenant_id", "action", "day"),
+    )
+
+    tenant_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    # Meter key from channels/x/budget.ACTION_SPECS (dm_create, post_create…).
+    action: Mapped[str] = mapped_column(String(32), primary_key=True)
+    units: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    # Estimated X bill for these units, in micro-USD (1e-6 USD), so money sums
+    # stay exact integers: units * COSTS_USD[action] * 1_000_000.
+    cost_micro_usd: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc), nullable=False,
+    )

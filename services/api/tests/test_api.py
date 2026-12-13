@@ -203,6 +203,41 @@ async def test_autoreply_config_default(client, channel_id):
 
 
 @pytest.mark.asyncio
+async def test_messaging_channels_default_to_ai_on(client, db, user_id):
+    """Opening the settings screen must never silently mute a messaging channel.
+
+    X and Facebook used to fall outside the default-on set, so the first GET
+    created a config row with enabled=False and turned their AI replies off.
+    """
+    from app.modules.channels.models import Channel
+
+    for platform in ("x", "facebook"):
+        channel = Channel(
+            id=f"auto-{platform}", user_id=user_id, platform=platform,
+            platform_user_id=f"{platform}-1", listing_key=f"auto-{platform}",
+            status="active",
+        )
+        db.add(channel)
+    await db.commit()
+
+    for platform in ("x", "facebook"):
+        r = client.get(f"/api/v1/channels/auto-{platform}/autoreply")
+        assert r.status_code == 200, r.text
+        assert r.json()["enabled"] is True, platform
+
+
+@pytest.mark.asyncio
+async def test_every_meta_connect_entry_point_has_a_flag(client, monkeypatch):
+    """WhatsApp used to be always-on; all four channels are env-gated now."""
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "META_WHATSAPP_CONNECT_ENABLED", False)
+    r = client.post("/api/v1/meta/whatsapp/connect")
+    assert r.status_code == 403
+    assert "paused" in r.json()["detail"].lower()
+
+
+@pytest.mark.asyncio
 async def test_autoreply_model_restricted_to_admin_enabled(client, channel_id, db):
     from app.modules.review_engine.models import Tone
 

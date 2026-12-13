@@ -101,6 +101,48 @@ async def list_locations(
             for channel_id, avg, total in rows
         }
 
+    # Pin image per listing: published profile photo first (the merchant's
+    # chosen face for the place), else the first published photo. One
+    # windowed query for the whole tenant. Cosmetic only — a media hiccup
+    # logs and degrades to initials pins instead of failing the list.
+    logo_by_listing: dict[str, str] = {}
+    listing_ids = [service.listing_id_of(channel) for channel in channels]
+    if listing_ids:
+        try:
+            from ..media.models import LocationMedia
+
+            ranked = (
+                select(
+                    LocationMedia.listing_id,
+                    LocationMedia.image_url,
+                    func.row_number()
+                    .over(
+                        partition_by=LocationMedia.listing_id,
+                        order_by=[
+                            LocationMedia.is_profile.desc(),
+                            LocationMedia.created_at.asc(),
+                        ],
+                    )
+                    .label("rn"),
+                )
+                .where(
+                    LocationMedia.listing_id.in_(listing_ids),
+                    LocationMedia.status == "published",
+                    LocationMedia.type == "PHOTO",
+                )
+                .subquery()
+            )
+            rows = (
+                await db.execute(
+                    select(ranked.c.listing_id, ranked.c.image_url).where(ranked.c.rn == 1)
+                )
+            ).all()
+            logo_by_listing = {lid: url for lid, url in rows if lid and url}
+        except Exception:
+            logger.exception(
+                "Location pin logos failed to load; falling back to initials pins"
+            )
+
     out: list[LocationSummary] = []
     verification = await service.verification_states(
         db, [channel.id for channel in channels]
@@ -108,8 +150,9 @@ async def list_locations(
     for channel in channels:
         meta = service.channel_meta(channel)
         rating, reviews = stats.get(channel.id, (None, 0))
+        listing_id = service.listing_id_of(channel)
         out.append(LocationSummary(
-            listing_id=service.listing_id_of(channel),
+            listing_id=listing_id,
             name=channel.display_name or "Google location",
             address=meta.get("address"),
             phone=meta.get("phone"),
@@ -122,6 +165,7 @@ async def list_locations(
             ),
             rating=rating,
             reviews=reviews,
+            logo_url=logo_by_listing.get(listing_id),
             source="google",
         ))
     return out
@@ -140,7 +184,7 @@ async def list_location_groups(
 @router.post("/groups", response_model=LocationGroupOut, status_code=201)
 async def create_location_group(
     body: LocationGroupIn,
-    ctx: TenantContext = Depends(require_perm("locations.view")),
+    ctx: TenantContext = Depends(require_perm("locations.manage")),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -154,7 +198,7 @@ async def create_location_group(
 async def update_location_group(
     group_id: str,
     body: LocationGroupUpdate,
-    ctx: TenantContext = Depends(require_perm("locations.view")),
+    ctx: TenantContext = Depends(require_perm("locations.manage")),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -170,7 +214,7 @@ async def update_location_group(
 @router.delete("/groups/{group_id}", status_code=204)
 async def delete_location_group(
     group_id: str,
-    ctx: TenantContext = Depends(require_perm("locations.view")),
+    ctx: TenantContext = Depends(require_perm("locations.manage")),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -206,7 +250,7 @@ async def download_bulk_template(
 @router.post("/bulk-upload")
 async def upload_bulk_csv(
     file: UploadFile = File(...),
-    ctx: TenantContext = Depends(require_perm("locations.view")),
+    ctx: TenantContext = Depends(require_perm("locations.manage")),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -275,7 +319,7 @@ async def search_location_candidates(
 @router.post("", response_model=LocationCreateOut, status_code=201)
 async def create_location(
     body: LocationCreateIn,
-    ctx: TenantContext = Depends(require_perm("locations.view")),
+    ctx: TenantContext = Depends(require_perm("locations.manage")),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -379,6 +423,22 @@ async def get_location(
     return await service.get_profile(db, tenant_id_of(user), listing_id)
 
 
+@router.get("/{listing_id}/health")
+async def get_location_health(
+    listing_id: str,
+    ctx: TenantContext = Depends(require_perm("locations.view")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """0-100 profile health with fix-next findings (stored data only)."""
+    from . import health
+
+    try:
+        return await health.location_health(db, tenant_id_of(user), listing_id)
+    except health.LocationNotFound as e:
+        raise HTTPException(status_code=404, detail=str(e)) from None
+
+
 @router.get("/{listing_id}/google-status", response_model=LocationGoogleStatusOut)
 async def get_location_google_status(
     listing_id: str,
@@ -402,7 +462,7 @@ async def get_location_google_status(
 async def update_location(
     listing_id: str,
     body: LocationUpdate,
-    ctx: TenantContext = Depends(require_perm("locations.view")),
+    ctx: TenantContext = Depends(require_perm("locations.manage")),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):

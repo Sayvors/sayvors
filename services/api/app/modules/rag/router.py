@@ -22,7 +22,7 @@ from .crawl_service import (
 from .crawler import preview_candidates
 from .models import CrawlPage, Document as DocumentModel
 from .activity import databank_activity
-from ..team.context import tenant_id_of
+from ..team.context import require_perm_by_method, tenant_id_of
 from .schemas import (
     ActivityEvent,
     ActivityResponse,
@@ -82,7 +82,13 @@ from .service import (
     upload_document,
 )
 
-router = APIRouter(prefix="/api/v1/rag", tags=["rag"])
+router = APIRouter(
+    prefix="/api/v1/rag",
+    tags=["rag"],
+    # Team RBAC for the whole databank surface: reads need databank.view,
+    # writes (upload, delete, crawl, jobs) databank.manage.
+    dependencies=[Depends(require_perm_by_method("databank.view", "databank.manage"))],
+)
 
 logger = logging.getLogger(__name__)
 
@@ -97,7 +103,7 @@ async def require_databank_feature(
     """Gate databank *writes* behind the plan feature. Reads stay open —
     per the billing docs, read-only data is never hidden by a feature gate."""
     from ..billing.entitlements import check_feature
-    from ..team.context import tenant_id_of
+    from ..team.context import require_perm_by_method, tenant_id_of
 
     await check_feature(tenant_id_of(user), "databank")
 

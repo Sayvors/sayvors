@@ -117,6 +117,10 @@ export function middleware(request: NextRequest) {
     // WhatsApp business profile photos are served from pps.whatsapp.net.
     // Uploaded profile media comes from the object store (see mediaSrc).
     `img-src 'self' data: blob: https: ${gsi} ${maps} https://www.gstatic.com https://*.cdninstagram.com https://*.fbcdn.net https://*.fbsbx.com https://*.whatsapp.net ${mediaSrc}`,
+    // Video/audio attachments stream from Meta's CDNs and our own media host.
+    // Without an explicit media-src they inherit default-src 'self': the
+    // thumbnail still shows (img-src allows fbcdn) but the player is blocked.
+    `media-src 'self' blob: https://*.fbcdn.net https://*.cdninstagram.com https://*.fbsbx.com https://*.whatsapp.net ${mediaSrc}`,
     "font-src 'self' data:",
     // Meta SDK subresources (graph calls, dialog/popup channel frames)
     // plus the realtime inbox WebSocket (wss:// form of the API host).

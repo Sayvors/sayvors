@@ -9,6 +9,7 @@ import { apiFetch } from "@/lib/api-rag";
 import type { Dict } from "@/lib/i18n/en";
 import {
   QUEUED_STATUSES,
+  TERMINAL_STATUSES,
   isRemovableJob,
   usePublishJobs,
   type PublishJob,
@@ -104,6 +105,15 @@ export default function PublishedPosts({ onPublish }: { onPublish: (date?: strin
   const [openLegacyId, setOpenLegacyId] = useState<string | null>(null);
   const [legacyBusy, setLegacyBusy] = useState<string | null>(null);
   const [legacyErrorState, setLegacyErrorState] = useState<string | null>(null);
+  // One feed holds two different things: posts we published through the
+  // pipeline (social + Google) and legacy Google posts. Filtering by source
+  // is what makes a long feed readable.
+  const [sourceFilter, setSourceFilter] = useState<"all" | "social" | "google">("all");
+  // Default "published": the common case is checking what went out, not
+  // scrolling drafts and failures. "All" is one click away.
+  const [statusFilter, setStatusFilter] = useState<"published" | "all" | "scheduled" | "failed">(
+    "published",
+  );
 
   const feedError = error ?? legacyError;
   const openJob = openId ? (jobs ?? []).find((j) => j.job_id === openId) ?? null : null;
@@ -152,6 +162,60 @@ export default function PublishedPosts({ onPublish }: { onPublish: (date?: strin
     }
     return entries.sort((a, b) => b.at - a.at);
   }, [jobs, legacyPosts]);
+
+  const labels =
+    locale === "ar"
+      ? {
+          all: "الكل",
+          allPosts: "كل المنشورات",
+          social: "منشورات التواصل",
+          google: "منشورات Google",
+          emptyFilter: "لا يوجد شيء في هذا التصنيف.",
+        }
+      : {
+          all: "All",
+          allPosts: "All posts",
+          social: "Social posts",
+          google: "Google Business posts",
+          emptyFilter: "Nothing in this filter.",
+        };
+  const isGoogleEntry = (e: FeedEntry) =>
+    e.kind === "legacy" || e.job.platform === "google_reviews";
+  // One state per entry, shared by the filter and the card badges:
+  // scheduled = still queued or waiting for its time, failed = terminal
+  // without a platform artifact, published = everything that actually went out.
+  const entryState = (e: FeedEntry): "published" | "scheduled" | "failed" => {
+    if (e.kind === "job") {
+      if (QUEUED_STATUSES.has(e.job.status) || e.job.status === "running") return "scheduled";
+      if (TERMINAL_STATUSES.has(e.job.status)) return "failed";
+      if (e.job.status === "succeeded" && e.job.scheduled_at && !e.job.result) return "scheduled";
+      return "published";
+    }
+    const s = (e.post.status || "").toLowerCase();
+    if (s === "failed" || s === "rejected") return "failed";
+    if (s === "scheduled" || s === "draft" || s === "pending") return "scheduled";
+    return "published";
+  };
+  const statusCounts = useMemo(() => {
+    const counts = { all: list.length, published: 0, scheduled: 0, failed: 0 };
+    for (const entry of list) counts[entryState(entry)] += 1;
+    return counts;
+  }, [list]);
+  const statusList = useMemo(
+    () =>
+      statusFilter === "all"
+        ? list
+        : list.filter((entry) => entryState(entry) === statusFilter),
+    [list, statusFilter],
+  );
+  const socialList = useMemo(() => statusList.filter((e) => !isGoogleEntry(e)), [statusList]);
+  const googleList = useMemo(() => statusList.filter(isGoogleEntry), [statusList]);
+  const filteredList =
+    sourceFilter === "social"
+      ? socialList
+      : sourceFilter === "google"
+        ? googleList
+        : statusList;
 
   const toggle = (id: string) => {
     setArmDelete(false);
@@ -306,6 +370,57 @@ export default function PublishedPosts({ onPublish }: { onPublish: (date?: strin
         </div>
       </div>
 
+      {/* Source filter: the feed holds pipeline posts and legacy Google posts,
+          so "show me only Google" or "only social" has to be one click. */}
+      <div className="px-6 pt-4">
+        <div className="mx-auto flex max-w-[1280px] flex-wrap items-center gap-1.5 border-b border-ink/[0.06] pb-3 dark:border-fog/[0.08] xl:max-w-[1600px] 2xl:max-w-[1800px]">
+          {/* Status first: it is the filter people reach for ("what went
+              out?"), and Published is the default. Source narrows it after. */}
+          {([
+            { key: "published", label: p.status.published, count: statusCounts.published },
+            { key: "all", label: labels.allPosts, count: statusCounts.all },
+            { key: "scheduled", label: p.status.scheduled, count: statusCounts.scheduled },
+            { key: "failed", label: p.status.failed, count: statusCounts.failed },
+          ] as const).map((chip) => (
+            <button
+              key={chip.key}
+              type="button"
+              onClick={() => setStatusFilter(chip.key)}
+              aria-pressed={statusFilter === chip.key}
+              className={`rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition ${
+                statusFilter === chip.key
+                  ? "bg-deep-violet text-white shadow-[0_8px_16px_-12px_rgba(61,29,110,0.9)]"
+                  : "text-ink/50 hover:bg-ink/[0.04] dark:text-fog/50 dark:hover:bg-fog/[0.06]"
+              }`}
+            >
+              {chip.label}
+              <span className="ms-1.5 tabular-nums opacity-60">{chip.count}</span>
+            </button>
+          ))}
+          <span aria-hidden className="mx-1 h-5 w-px self-center bg-ink/10 dark:bg-fog/10" />
+          {([
+            { key: "all", label: labels.all, count: statusList.length },
+            { key: "social", label: labels.social, count: socialList.length },
+            { key: "google", label: labels.google, count: googleList.length },
+          ] as const).map((chip) => (
+            <button
+              key={chip.key}
+              type="button"
+              onClick={() => setSourceFilter(chip.key)}
+              aria-pressed={sourceFilter === chip.key}
+              className={`rounded-full px-3 py-1 text-[11.5px] font-semibold transition ${
+                sourceFilter === chip.key
+                  ? "bg-ink text-[var(--ui-on-ink)]"
+                  : "text-ink/45 hover:bg-ink/[0.04] dark:text-fog/45 dark:hover:bg-fog/[0.06]"
+              }`}
+            >
+              {chip.label}
+              <span className="ms-1 tabular-nums opacity-60">{chip.count}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
       <div className="px-6 pb-6 pt-5">
         <div className="mx-auto max-w-[1280px] xl:max-w-[1600px] 2xl:max-w-[1800px]">
           {jobs === null && legacyPosts === null && !feedError && (
@@ -337,38 +452,58 @@ export default function PublishedPosts({ onPublish }: { onPublish: (date?: strin
               </button>
             </div>
           )}
-          {list.length > 0 && (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(360px,1fr))] gap-5">
-              {list.map((entry) =>
-                entry.kind === "job" ? (
-                  <PostCard
-                    key={entry.job.job_id}
-                    job={entry.job}
-                    destination={displayName(entry.job)}
-                    checked={checked.has(entry.job.job_id)}
-                    onToggle={() => toggle(entry.job.job_id)}
-                    onCancel={() => void doCancel(entry.job)}
-                    onOpen={() => setOpenId(entry.job.job_id)}
-                    busy={busy}
-                    removing={removingIds.has(entry.job.job_id)}
-                  />
-                ) : (
-                  <LegacyPostCard
-                    key={entry.post.id}
-                    post={entry.post}
-                    onDetails={() => setOpenLegacyId(entry.post.id)}
-                    onRemove={() => {
-                      if (window.confirm(`${p.detail.removeNow}: ${entry.post.location_name || entry.post.business_name}?`)) {
-                        void removeLegacy(entry.post);
-                      }
-                    }}
-                    busy={legacyBusy === `remove:${entry.post.id}`}
-                    removing={false}
-                  />
-                ),
-              )}
-            </div>
+          {list.length > 0 && filteredList.length === 0 && (
+            <p className="rounded-[8px] bg-ink/[0.03] px-4 py-6 text-center text-[13px] text-ink/45 dark:bg-fog/[0.05] dark:text-fog/45">
+              {labels.emptyFilter}
+            </p>
           )}
+          {(["social", "google"] as const).map((sectionKey) => {
+            const entries = sectionKey === "social" ? socialList : googleList;
+            if (entries.length === 0) return null;
+            if (sourceFilter !== "all" && sourceFilter !== sectionKey) return null;
+            return (
+              <section key={sectionKey} className="mt-8 first:mt-0">
+                <div className="mb-4 flex items-center gap-2 rounded-[8px] bg-[var(--ui-ink)] px-3.5 py-2 text-[var(--ui-on-ink)]">
+                  <h2 className="text-[12px] font-bold uppercase tracking-[0.12em]">
+                    {labels[sectionKey]}
+                  </h2>
+                  <span className="rounded-full bg-white/15 px-2 py-0.5 text-[10.5px] font-bold tabular-nums">
+                    {entries.length}
+                  </span>
+                </div>
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-5">
+                  {entries.map((entry) =>
+                    entry.kind === "job" ? (
+                      <PostCard
+                        key={entry.job.job_id}
+                        job={entry.job}
+                        destination={displayName(entry.job)}
+                        checked={checked.has(entry.job.job_id)}
+                        onToggle={() => toggle(entry.job.job_id)}
+                        onCancel={() => void doCancel(entry.job)}
+                        onOpen={() => setOpenId(entry.job.job_id)}
+                        busy={busy}
+                        removing={removingIds.has(entry.job.job_id)}
+                      />
+                    ) : (
+                      <LegacyPostCard
+                        key={entry.post.id}
+                        post={entry.post}
+                        onDetails={() => setOpenLegacyId(entry.post.id)}
+                        onRemove={() => {
+                          if (window.confirm(`${p.detail.removeNow}: ${entry.post.location_name || entry.post.business_name}?`)) {
+                            void removeLegacy(entry.post);
+                          }
+                        }}
+                        busy={legacyBusy === `remove:${entry.post.id}`}
+                        removing={false}
+                      />
+                    ),
+                  )}
+                </div>
+              </section>
+            );
+          })}
         </div>
       </div>
 
@@ -742,7 +877,6 @@ function PostCard({
   const { t, locale } = useI18n();
   const c = t.publish;
   const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
-  const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const chip = statusChip(job, c.status);
   const metaLabel = (m: string) => c.methods[m as keyof typeof c.methods]?.label ?? m;
   const platform = job.platform as PlatformKey | null;
@@ -753,92 +887,102 @@ function PostCard({
   const alreadyGone = job.result?.deleted === true;
 
   return (
-    <div className="group flex w-full flex-col overflow-hidden rounded-[8px] border border-ink/[0.06] bg-white text-left shadow-[0_18px_44px_-30px_rgba(61,29,110,0.45)] transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_28px_52px_-28px_rgba(61,29,110,0.55)] dark:border-fog/[0.07] dark:bg-ink">
+    <div className="group flex w-full flex-col rounded-[8px] border border-ink/[0.06] bg-white shadow-[0_18px_44px_-30px_rgba(61,29,110,0.45)] transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_28px_52px_-28px_rgba(61,29,110,0.55)] dark:border-fog/[0.07] dark:bg-ink">
+      {/* Flags first: network, format and state read as one line of tags. */}
+      <div className="flex items-center gap-2 border-b border-ink/[0.05] px-3.5 py-2 dark:border-fog/[0.07]">
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-ink/[0.04] dark:bg-fog/[0.06]">
+          <PlatformMark platform={platform ?? "google_reviews"} size={14} />
+        </span>
+        <span className="truncate text-[10.5px] font-bold uppercase tracking-[0.08em] text-ink/55 dark:text-fog/55">
+          {meta?.label ?? c.postFallback}
+        </span>
+        {job.method && (
+          <span className="shrink-0 rounded-full bg-deep-violet/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.06em] text-deep-violet">
+            {metaLabel(job.method)}
+          </span>
+        )}
+        <span className={`ms-auto shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.06em] ${chip.cls}`}>
+          {chip.label}
+        </span>
+      </div>
+
       <button
         type="button"
         onClick={onOpen}
         aria-label={`${c.detail.title}: ${destination}`}
-        className="relative block aspect-video w-full overflow-hidden bg-ink/[0.04] text-left focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-deep-violet/40 dark:bg-fog/[0.06]"
+        className="flex items-start gap-3 px-3.5 pt-3 text-left focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-deep-violet/40"
       >
-        <JobThumb url={job.media_url} platform={platform} />
-        <span className="absolute left-3 top-3 rounded-[8px] bg-white/90 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.08em] text-deep-violet dark:bg-ink/85">
-          {meta?.label ?? c.postFallback}
-        </span>
-        <span className="absolute right-3 top-3 flex flex-col items-end gap-1">
-          <span className={`rounded-[8px] px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.08em] ${chip.cls}`}>
-            {chip.label}
+        {job.media_url && (
+          <span className="relative block h-12 w-12 shrink-0 overflow-hidden rounded-[8px] bg-ink/[0.04] dark:bg-fog/[0.06]">
+            <JobThumb url={job.media_url} platform={platform} />
           </span>
-          {job.method && (
-            <span className="rounded-[8px] bg-deep-violet/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.08em] text-deep-violet">
-              {metaLabel(job.method)}
-            </span>
-          )}
+        )}
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[13px] font-bold text-ink dark:text-fog">
+            {destination}
+          </span>
+          <span className="mt-0.5 line-clamp-2 block text-[12px] leading-relaxed text-ink/55 dark:text-fog/55">
+            {job.caption || c.noCaption}
+          </span>
         </span>
       </button>
-      <div className="flex flex-1 flex-col p-4">
-        <span className="truncate text-[14px] font-bold text-ink dark:text-fog">{destination}</span>
-        <span className="mt-1.5 line-clamp-2 text-[13px] leading-relaxed text-ink/55 dark:text-fog/55">
-          {job.caption || c.noCaption}
-        </span>
-        {job.status === "failed" && job.last_error && (
-          <span className="mt-1 line-clamp-2 text-[11px] font-medium text-red-600 dark:text-red-400" title={job.last_error}>
-            {job.last_error}
-          </span>
+
+      {job.status === "failed" && job.last_error && (
+        <p className="mx-3.5 mt-1 line-clamp-2 text-[11px] font-medium text-red-600 dark:text-red-400" title={job.last_error}>
+          {job.last_error}
+        </p>
+      )}
+      {typeof job.result?.delete_error === "string" && (
+        <p className="mx-3.5 mt-1 line-clamp-2 text-[11px] font-medium text-red-600 dark:text-red-400" title={String(job.result.delete_error)}>
+          {c.deleteFailed}
+        </p>
+      )}
+
+      <div className="mt-auto flex flex-wrap items-center gap-1.5 border-t border-ink/[0.05] px-3.5 py-2.5 dark:border-fog/[0.07]">
+        <button
+          type="button"
+          onClick={onOpen}
+          className="rounded-[8px] border border-ink/[0.1] px-2 py-0.5 text-[11px] font-semibold text-ink/60 transition hover:bg-ink/[0.04] dark:border-fog/[0.12] dark:text-fog/60"
+        >
+          {c.detail.open}
+        </button>
+        {removable && !removing && (
+          <label className="flex cursor-pointer items-center gap-1.5 rounded-[8px] bg-ink/[0.05] px-2 py-1 text-[11px] font-semibold text-ink/60 dark:bg-fog/[0.07] dark:text-fog/60">
+            <input
+              type="checkbox"
+              checked={checked}
+              onChange={onToggle}
+              aria-label={fill(c.removeAria, { platform: meta?.label ?? c.unknownPlatform })}
+              className="h-3.5 w-3.5 accent-deep-violet"
+            />
+            {c.remove}
+          </label>
         )}
-        {typeof job.result?.delete_error === "string" && (
+        {job.delete_at && !alreadyGone && (
           <span
-            className="mt-1 line-clamp-2 text-[11px] font-medium text-red-600 dark:text-red-400"
-            title={job.result.delete_error}
+            className="rounded-[8px] bg-ink/[0.05] px-2 py-0.5 text-[11px] font-semibold text-ink/50 dark:bg-fog/[0.07] dark:text-fog/50"
+            title={fill(c.comesDownTitle, { date: new Date(job.delete_at).toLocaleString(dateLocale) })}
           >
-            {c.deleteFailed}
+            {fill(c.comesDown, { date: new Date(job.delete_at).toLocaleDateString(dateLocale) })}
           </span>
         )}
-        <span className="mt-auto flex flex-wrap items-center gap-1.5 pt-3">
+        {job.scheduled_at && (
+          <span className="rounded-[8px] bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:bg-amber-500/10 dark:text-amber-400">
+            {new Date(job.scheduled_at).toLocaleDateString(dateLocale)}
+          </span>
+        )}
+        {cancellable && (
           <button
             type="button"
-            onClick={onOpen}
-            className="rounded-[8px] border border-ink/[0.1] px-2 py-0.5 text-[11px] font-semibold text-ink/60 transition hover:bg-ink/[0.04] dark:border-fog/[0.12] dark:text-fog/60"
+            onClick={onCancel}
+            disabled={busy}
+            className="rounded-[8px] border border-ink/[0.1] px-2 py-0.5 text-[11px] font-semibold text-ink/60 transition hover:bg-ink/[0.04] disabled:opacity-50 dark:border-fog/[0.12] dark:text-fog/60"
           >
-            {c.detail.open}
+            {c.cancel}
           </button>
-          {removable && !removing && (
-            <label className="flex cursor-pointer items-center gap-1.5 rounded-[8px] bg-ink/[0.05] px-2 py-1 text-[11px] font-semibold text-ink/60 dark:bg-fog/[0.07] dark:text-fog/60">
-              <input
-                type="checkbox"
-                checked={checked}
-                onChange={onToggle}
-                aria-label={fill(c.removeAria, { platform: meta?.label ?? c.unknownPlatform })}
-                className="h-3.5 w-3.5 accent-deep-violet"
-              />
-              {c.remove}
-            </label>
-          )}
-          {job.delete_at && !alreadyGone && (
-            <span
-              className="rounded-[8px] bg-ink/[0.05] px-2 py-0.5 text-[11px] font-semibold text-ink/50 dark:bg-fog/[0.07] dark:text-fog/50"
-              title={fill(c.comesDownTitle, { date: new Date(job.delete_at).toLocaleString(dateLocale) })}
-            >
-              {fill(c.comesDown, { date: new Date(job.delete_at).toLocaleDateString(dateLocale) })}
-            </span>
-          )}
-          {job.scheduled_at && (
-            <span className="rounded-[8px] bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:bg-amber-500/10 dark:text-amber-400">
-              {new Date(job.scheduled_at).toLocaleDateString(dateLocale)}
-            </span>
-          )}
-          {cancellable && (
-            <button
-              type="button"
-              onClick={onCancel}
-              disabled={busy}
-              className="rounded-[8px] border border-ink/[0.1] px-2 py-0.5 text-[11px] font-semibold text-ink/60 transition hover:bg-ink/[0.04] disabled:opacity-50 dark:border-fog/[0.12] dark:text-fog/60"
-            >
-              {c.cancel}
-            </button>
-          )}
-          <span className="ml-auto shrink-0 text-[10px] text-ink/35 dark:text-fog/35">
-            {new Date(job.created_at).toLocaleDateString(dateLocale)}
-          </span>
+        )}
+        <span className="ml-auto shrink-0 text-[10px] text-ink/35 dark:text-fog/35">
+          {new Date(job.created_at).toLocaleDateString(dateLocale)}
         </span>
       </div>
     </div>

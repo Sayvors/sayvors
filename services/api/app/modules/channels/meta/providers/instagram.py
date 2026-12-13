@@ -586,8 +586,9 @@ class InstagramAdapter(MetaProviderAdapter):
         """Publish one post to an Instagram business account.
 
         Two-step: create container from public media_url, then publish it.
-        Only "post" and "story" methods are supported here; "reel" video
-        publishing needs async container status polling (later round).
+        The container TYPE follows the method: a story is a STORIES container
+        (it used to be created as a feed post whatever the method said).
+        Reel publishing needs async container status polling (later round).
         """
         if method == "reel":
             raise MetaAPIError(
@@ -600,10 +601,21 @@ class InstagramAdapter(MetaProviderAdapter):
         if not token:
             raise MetaAPIError("Instagram publish requires an access token", 401)
 
-        # Step 1: create container
-        creation_id = await self.create_media_container(
-            asset_id, token, image_url=media_url, caption=caption[: self.IG_CAPTION_MAX_CHARS],
-        )
+        # Step 1: create container - the method decides which one.
+        if method == "story":
+            if media_type == "video":
+                raise MetaAPIError(
+                    "Instagram video stories need async container polling "
+                    "(not yet wired). Use an image story.",
+                    501,
+                )
+            creation_id = await self.create_story_container(
+                asset_id, token, image_url=media_url
+            )
+        else:
+            creation_id = await self.create_media_container(
+                asset_id, token, image_url=media_url, caption=caption[: self.IG_CAPTION_MAX_CHARS],
+            )
         if not creation_id:
             raise MetaAPIError("Instagram media container creation returned no id", 502)
 

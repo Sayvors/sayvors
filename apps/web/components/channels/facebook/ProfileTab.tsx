@@ -8,46 +8,48 @@ import {
   type MetaAsset,
 } from "@/lib/api-meta";
 import PlatformMark from "@/components/channels/PlatformMark";
-import { INK2 } from "../instagram/ui";
+import { Chip, ErrorPanel, INK2, Section, StatTile } from "./ui";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 /*
- * The tenant's OWN Page — read-only, like Instagram's profile: Meta
- * exposes no profile-write API for Pages, so there is no save button and
- * the honesty line says where to edit instead.
+ * The tenant's OWN Page - read-only, like Instagram's profile: Meta exposes
+ * no profile-write API for Pages, so there is no save button and the honesty
+ * line says where to edit instead.
+ *
+ * Layout: one identity card (avatar, name, live link, refresh) with the two
+ * audience numbers as label-above-value tiles under a hairline, then one
+ * details card. Numbers are the large part of a tile because that is what
+ * people scan for.
  */
 
-const PANEL = "ui-panel bg-[var(--ui-surface)] p-6";
-const FIELD_LABEL = "text-[12px] font-semibold text-[var(--ui-ink-2)]";
-const HAIRLINE = "border-b border-[var(--ui-line)] pb-4";
-
-function Row({ label, value, href }: { label: string; value: string; href?: string }) {
+function Detail({
+  label,
+  value,
+  href,
+}: {
+  label: string;
+  value: string;
+  href?: string;
+}) {
   return (
-    <div className={HAIRLINE}>
-      <p className={FIELD_LABEL}>{label}</p>
-      {href ? (
-        <a
-          href={href}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-1 inline-block text-[13px] text-[var(--ui-ink)] underline underline-offset-2"
-        >
-          {value}
-        </a>
-      ) : (
-        <p className="mt-1 break-words text-[13px] text-[var(--ui-ink)]">{value}</p>
-      )}
-    </div>
-  );
-}
-
-function Counter({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)] px-4 py-3">
-      <p className="text-[20px] font-bold tabular-nums text-[var(--ui-ink)]">
-        {value}
-      </p>
-      <p className="mt-0.5 text-[12px] text-[var(--ui-ink-2)]">{label}</p>
+    <div className="min-w-0">
+      <dt className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ui-ink-2)]">
+        {label}
+      </dt>
+      <dd className="mt-1 break-words text-[13.5px] leading-relaxed text-[var(--ui-ink)]">
+        {href ? (
+          <a
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline underline-offset-2 hover:opacity-80"
+          >
+            {value}
+          </a>
+        ) : (
+          value
+        )}
+      </dd>
     </div>
   );
 }
@@ -66,7 +68,7 @@ export default function ProfileTab({ asset }: { asset: MetaAsset }) {
 
   useEffect(() => {
     let cancelled = false;
-    // Manual refreshes (refreshKey > 0) bypass the server's redis cache —
+    // Manual refreshes (refreshKey > 0) bypass the server's redis cache -
     // a Refresh button that serves a 5-minute-old copy would be a lie.
     fetchFacebookProfile(
       asset.external_asset_id,
@@ -90,7 +92,7 @@ export default function ProfileTab({ asset }: { asset: MetaAsset }) {
     return () => {
       cancelled = true;
     };
-  }, [asset.external_asset_id, refreshKey]);
+  }, [asset.external_asset_id, refreshKey, f.profileError]);
 
   const refresh = () => {
     setProfile(null);
@@ -99,90 +101,91 @@ export default function ProfileTab({ asset }: { asset: MetaAsset }) {
     setRefreshKey((k) => k + 1);
   };
 
+  const name = profile?.name || (loading ? f.profileLoading : f.notAvailable);
+
   return (
-    <div className="space-y-6">
-      <section className={PANEL}>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <h3 className="text-[15px] font-semibold text-[var(--ui-ink)]">{f.page}</h3>
+    <div className="space-y-4">
+      <Section
+        title={f.pageBadge}
+        description={f.profileBody}
+        action={
           <button
             type="button"
             onClick={refresh}
             disabled={loading}
-            className="ui-btn rounded-lg bg-[var(--ui-surface)] px-4 py-2.5 text-[12px] font-semibold text-[var(--ui-ink)]"
+            className="ui-btn bg-[var(--ui-surface)] px-3.5 py-2 text-[12px] font-semibold text-[var(--ui-ink)] disabled:opacity-50"
           >
             {loading ? f.refreshing : f.refresh}
           </button>
-        </div>
-
-        {error && (
-          <div
-            role="alert"
-            className="mt-4 rounded-[8px] border border-[var(--ui-ink)] bg-[var(--ui-sunken)] p-4"
-          >
-            <p className="text-[13px] font-bold text-[var(--ui-ink)]">{error}</p>
-            <button
-              type="button"
-              onClick={refresh}
-              className="ui-btn mt-3 rounded-lg bg-[var(--ui-surface)] px-4 py-2.5 text-[12px] font-semibold text-[var(--ui-ink)]"
-            >
-              {f.retry}
-            </button>
-          </div>
-        )}
-
-        <div className="mt-5 flex items-start gap-4">
+        }
+      >
+        <div className="flex flex-wrap items-start gap-4">
           {profile?.profile_picture_url ? (
             <Image
               src={profile.profile_picture_url}
               alt=""
               width={72}
               height={72}
-              className="h-[72px] w-[72px] shrink-0 rounded-full border border-[var(--ui-line)] object-cover"
+              className="h-16 w-16 shrink-0 rounded-full border border-[var(--ui-line)] object-cover sm:h-[72px] sm:w-[72px]"
               unoptimized
             />
           ) : (
             <span
               aria-hidden
-              className="flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-full border border-[var(--ui-line)] bg-[var(--ui-sunken)]"
+              className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border border-[var(--ui-line)] bg-[var(--ui-sunken)] sm:h-[72px] sm:w-[72px]"
             >
-              <PlatformMark platform="facebook" size={32} />
+              <PlatformMark platform="facebook" size={30} />
             </span>
           )}
-          <div className="min-w-0">
-            <p className="text-[17px] font-bold text-[var(--ui-ink)]">
-              {profile?.name || (loading ? f.profileLoading : f.notAvailable)}
+
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="break-words text-[18px] font-bold leading-tight text-[var(--ui-ink)]">
+                {name}
+              </h3>
+              <Chip>{f.pageBadge}</Chip>
+            </div>
+            <p className={`mt-1 text-[12.5px] leading-relaxed ${INK2}`}>
+              {profile?.link ? f.viewPage : "\u2014"}
             </p>
-            <p className="mt-0.5 text-[13px] text-[var(--ui-ink-2)]">
-              {profile?.link ? f.pageBadge : "—"}
-            </p>
+            {profile?.link && (
+              <a
+                href={profile.link}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="ui-btn mt-3 inline-block bg-[var(--ui-surface)] px-3.5 py-2 text-[12px] font-semibold text-[var(--ui-ink)]"
+              >
+                {f.openOn} ↗
+              </a>
+            )}
           </div>
         </div>
-      </section>
 
-      <section className={PANEL}>
-        <h3 className="text-[15px] font-semibold text-[var(--ui-ink)]">{f.details}</h3>
-        <p className={`mt-1 text-[12px] ${INK2}`}>
-          {f.detailsBody}
-        </p>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <Row label={f.pageRow} value={profile?.name || "—"} />
-          <Row
-            label={f.openOn}
-            value={profile?.link ? f.viewPage : "—"}
+        {error && (
+          <div className="mt-4">
+            <ErrorPanel message={error} onRetry={refresh} retryLabel={f.retry} />
+          </div>
+        )}
+
+        {profile && (
+          <dl className="mt-5 grid grid-cols-2 gap-3 border-t border-[var(--ui-line)] pt-4 sm:max-w-md">
+            <StatTile label={f.followers} value={fmtNum(profile.followers_count)} />
+            <StatTile label={f.pageLikes} value={fmtNum(profile.fan_count)} />
+          </dl>
+        )}
+      </Section>
+
+      <Section title={f.details} description={f.detailsBody}>
+        <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+          <Detail label={f.pageRow} value={profile?.name || "\u2014"} />
+          <Detail label={f.pageId} value={asset.external_asset_id} />
+          <Detail
+            label={f.pageLink}
+            value={profile?.link || "\u2014"}
             {...(profile?.link ? { href: profile.link } : {})}
           />
-        </div>
-      </section>
-
-      {profile && (
-        <section className={PANEL}>
-          <h3 className="text-[15px] font-semibold text-[var(--ui-ink)]">{f.audience}</h3>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            <Counter label={f.followers} value={fmtNum(profile.followers_count)} />
-            <Counter label={f.pageLikes} value={fmtNum(profile.fan_count)} />
-          </div>
-        </section>
-      )}
+        </dl>
+      </Section>
     </div>
   );
 }

@@ -43,6 +43,17 @@ REMOVABLE_METHODS = {
     "offer",
 }
 
+# What each provider can actually deliver today (mirrors the web composer's
+# fail-closed list). Anything else is refused at the API boundary instead of
+# being silently published as a different format.
+SUPPORTED_PUBLISH_METHODS: dict[str, set[str]] = {
+    "facebook": {"post", "story", "profile", "banner"},
+    "instagram": {"post", "story"},
+    "whatsapp": {"status", "profile"},
+    "google_reviews": {"update", "event", "offer", "gallery", "profile", "banner"},
+    "x": {"post"},
+}
+
 
 def is_removable_method(method: str | None) -> bool:
     """Whether this format publishes something that can be taken down."""
@@ -51,10 +62,13 @@ def is_removable_method(method: str | None) -> bool:
 
 def provider_for(platform: str):
     """Return the provider instance for a platform, or None if unsupported."""
+    from ..x.publish import XAdapter
+
     providers = {
         "whatsapp": WhatsAppAdapter(),
         "facebook": FacebookAdapter(),
         "instagram": InstagramAdapter(),
+        "x": XAdapter(),
     }
     return providers.get(platform)
 
@@ -82,6 +96,24 @@ async def resolve_publish_channel(
     return result.scalars().first()
 
 
+async def validate_publish_methods(destinations) -> None:
+    """Refuse a destination+format the provider cannot actually deliver.
+
+    The composer is fail-closed on the same set, but the API is public: a
+    direct call could otherwise queue e.g. a Facebook reel that the adapter
+    silently publishes as a feed post.
+    """
+    for dest in destinations:
+        supported = SUPPORTED_PUBLISH_METHODS.get(dest.platform)
+        if supported is None:
+            raise ValueError(f"Unknown publish platform: {dest.platform}")
+        for method in dest.methods:
+            if method not in supported:
+                raise ValueError(
+                    f"{dest.platform} cannot publish '{method}'."
+                )
+
+
 async def delete_published_from_platform(
     *,
     platform: str,
@@ -107,6 +139,11 @@ async def delete_published_from_platform(
         if channel is not None and channel.refresh_token
         else None
     )
+    if not access_token and channel is not None and platform in ("facebook", "instagram"):
+        # Meta tokens live on the Page asset, not the channel row.
+        from ..meta.service import channel_page_token
+
+        access_token = await channel_page_token(db, channel) or None
 
     if platform == "google_reviews":
         publisher = GoogleBusinessPublisher(access_token or "", refresh_token)
@@ -130,6 +167,17 @@ async def delete_published_from_platform(
     provider = provider_for(platform)
     if provider is None:
         raise ValueError(f"delete not supported for {platform}")
+    if platform == "x" and channel is not None:
+        from ..x.service import fresh_access_token
+
+        access_token = await fresh_access_token(db, channel)
+        # Deleting a Post is a billable X call; draw on the tenant's monthly
+        # delete cap before making it (raise = caller records the failure).
+        from ..x import budget as x_budget
+
+        meter = await x_budget.reserve(db, channel.user_id, "post_delete")
+        if not meter.allowed:
+            raise ValueError(meter.reason or "X monthly limit reached")
     return await provider.delete_post(access_token or "", post_id)
 
 

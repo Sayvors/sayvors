@@ -171,3 +171,32 @@ async def test_charge_voice_is_a_noop_at_zero_and_uses_the_ledger_above_it(
         ("reserve", "t1", 7, "asr:job-1"),
         ("settle", "hold-1", 7),
     ]
+
+
+# -- an unpriced family is never free (H-10) -------------------------------
+
+
+def test_known_families_used_to_be_free_are_priced():
+    from app.modules.billing import pricing
+
+    for family in ("grok", "kimi", "deepseek"):
+        assert pricing.rate(pricing.LLM_INPUT, family) > 0, family
+        assert pricing.rate(pricing.LLM_OUTPUT, family) > 0, family
+
+
+def test_an_unknown_family_falls_back_to_a_conservative_rate():
+    from app.modules.billing import pricing
+
+    assert pricing.rate(pricing.LLM_INPUT, "brandnew") == pricing._UNKNOWN_FAMILY_FALLBACK[
+        pricing.LLM_INPUT
+    ]
+    cents = pricing.llm_cost_cents("brandnew:model-1", 1_000_000, 0)
+    assert cents > 0
+
+
+def test_self_hosted_and_mock_families_stay_free():
+    from app.modules.billing import pricing
+
+    for family in ("local", "ollama", "mock"):
+        assert pricing.rate(pricing.LLM_INPUT, family) == 0.0
+        assert pricing.llm_cost_cents(f"{family}:m", 1_000_000, 1_000_000) == 0

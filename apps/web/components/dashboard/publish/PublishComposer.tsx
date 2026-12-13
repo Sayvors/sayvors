@@ -500,12 +500,34 @@ export default function PublishComposer({
     () => [...targets.filter((t) => selected.has(t.id)), ...googleTargets.filter((t) => selected.has(t.id))],
     [targets, googleTargets, selected],
   );
+  // Description and CTA exist only on Google Business Profile. When every
+  // selected destination is social, the composer shows ONE caption field
+  // (links and hashtags go inline) instead of fields that do nothing.
+  const hasGoogleTarget = selectedTargets.some((t) => t.platform === "google_reviews");
   // Several branches of the same platform share one format panel and one
   // configuration: selecting a format or a gallery category is entered once
   // and written to every selected branch.
   const sharedMode =
     selectedTargets.length > 1 &&
     selectedTargets.every((t) => t.platform === selectedTargets[0].platform);
+
+  // The panels actually rendered: one per platform, with the locations of that
+  // platform sharing a single panel. Before this, selecting Google + Facebook
+  // + Instagram together turned shared mode OFF entirely, so a tenant with 300
+  // branches had to configure every Google location separately.
+  const renderGroups = useMemo(() => {
+    const byPlatform = new Map<string, (typeof selectedTargets)[number][]>();
+    for (const target of selectedTargets) {
+      const list = byPlatform.get(target.platform) ?? [];
+      list.push(target);
+      byPlatform.set(target.platform, list);
+    }
+    return [...byPlatform.values()].map((group) => ({
+      target: group[0],
+      applyTargets: group,
+      shared: group.length > 1,
+    }));
+  }, [selectedTargets]);
 
   // ── Media + message ─────────────────────────────────────────────
   const [media, setMedia] = useState<MediaState | null>(null);
@@ -581,7 +603,15 @@ export default function PublishComposer({
   const methods = tr.publish.methods as MethodDict;
   const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
-  const methodLabel = (m: PostMethod) => methods[m].label;
+  const methodLabel = (m: PostMethod, platform?: string) => {
+    // Same job, different words: Google's 'banner' is the promotional cover
+    // on the business profile, Facebook's is the Page cover.
+    if (m === "banner" && platform === "google_reviews") {
+      const copy = methods as Record<string, { label: string } | undefined>;
+      return copy.bannerGoogle?.label ?? methods[m].label;
+    }
+    return methods[m].label;
+  };
 
   // ── Selection plumbing ──────────────────────────────────────────
   const applyAll = (v: boolean) => {
@@ -1109,14 +1139,20 @@ export default function PublishComposer({
             width = d.width; height = d.height;
           }
         } catch { /* dims unknown: the server still clamps a partial rect */ }
-        if (!width || !height) return null;
-        const rect = cropSourceRect(width, height, crop);
-        if (!rect) return null;
         const form = new FormData();
-        form.append("x", String(Math.round(rect.x)));
-        form.append("y", String(Math.round(rect.y)));
-        form.append("w", String(Math.round(rect.w)));
-        form.append("h", String(Math.round(rect.h)));
+        if (width && height) {
+          const rect = cropSourceRect(width, height, crop);
+          if (!rect) return null;
+          form.append("x", String(Math.round(rect.x)));
+          form.append("y", String(Math.round(rect.y)));
+          form.append("w", String(Math.round(rect.w)));
+          form.append("h", String(Math.round(rect.h)));
+        } else {
+          // Dimensions unknown (a cross-origin image the browser cannot
+          // read): Pillow centre-crops to the format's aspect instead of
+          // publishing it uncropped.
+          form.append("aspect", crop.key);
+        }
         if (media.file) {
           form.append("file", media.file);
         } else if (mediaUrl && !media.url.startsWith("blob:")) {
@@ -1163,9 +1199,10 @@ export default function PublishComposer({
         } catch (err) {
           // Browser bake failed. Try the server crop before giving up: an
           // uncropped publish is the outcome we are trying to avoid, so the
-          // notice is only shown when BOTH paths failed. The underlying
-          // error is logged for support ("why was it uncropped?").
+          // notice is only shown when BOTH paths failed. The reason rides in
+          // the notice so the next attempt is diagnosable without devtools.
           console.warn("crop bake failed; trying server crop:", err);
+          let reason = err instanceof Error ? err.message : String(err);
           try {
             const rescued = await serverCrop(crop);
             if (rescued && !(rescued instanceof File)) {
@@ -1174,11 +1211,9 @@ export default function PublishComposer({
             }
           } catch (serverErr) {
             console.warn("server crop fallback failed:", serverErr);
+            reason = serverErr instanceof Error ? serverErr.message : String(serverErr);
           }
-          // A pasted image on another origin can refuse to be read into a
-          // canvas. Publishing the original beats failing the whole draft,
-          // but the merchant is told the crop was not applied.
-          notices.add(pc.cropFallback);
+          notices.add(reason ? `${pc.cropFallback} (${reason})` : pc.cropFallback);
         }
         cropUploads.set(sig, out);
         return out;
@@ -1425,7 +1460,7 @@ export default function PublishComposer({
       : null;
   const thumbLabel =
     media && mirrorTarget && mirrorMethod
-      ? `${PLATFORM_META[mirrorTarget.platform].label} · ${methodLabel(mirrorMethod)}`
+      ? `${PLATFORM_META[mirrorTarget.platform].label} · ${methodLabel(mirrorMethod, mirrorTarget.platform)}`
       : "";
 
   // ── Caption budget ──────────────────────────────────────────────
@@ -1608,6 +1643,7 @@ export default function PublishComposer({
                   </p>
                 )}
               </div>
+              {hasGoogleTarget && (
               <div>
                 <div className="flex items-baseline justify-between gap-2">
                   <label htmlFor="pub-description" className={`text-[12px] font-semibold ${INK2}`}>
@@ -1654,9 +1690,11 @@ export default function PublishComposer({
                   </p>
                 )}
               </div>
+              )}
             </div>
           </section>
 
+          {hasGoogleTarget && (
           <section aria-labelledby="publish-cta-h" className="clay-panel bg-[var(--ui-surface)] p-4 sm:p-5">
             <h2 id="publish-cta-h" className={`text-[15px] font-bold ${INK}`}>
               {pc.wizard.ctaTitle}
@@ -1696,6 +1734,7 @@ export default function PublishComposer({
               )}
             </div>
           </section>
+          )}
 
           </div>{/* end message step */}
 
@@ -1782,7 +1821,7 @@ export default function PublishComposer({
                       <PlatformMark platform={target.platform} size={12} />
                       <span className="max-w-[140px] truncate">{target.name}</span>
                       <span className="font-medium opacity-70">
-                        {hasFormat ? chosenFor(target)[0] ? methodLabel(chosenFor(target)[0]) : "" : pc.noFormat}
+                        {hasFormat ? chosenFor(target)[0] ? methodLabel(chosenFor(target)[0], target.platform) : "" : pc.noFormat}
                       </span>
                     </button>
                   );
@@ -1859,13 +1898,12 @@ export default function PublishComposer({
                 </div>
               )}
               <div className="mt-4 space-y-4">
-                {(sharedMode ? selectedTargets.slice(0, 1) : selectedTargets).map((t) => {
-                  const applyTargets = sharedMode ? selectedTargets : [t];
+                {renderGroups.map(({ target: t, applyTargets, shared }) => {
                   const avail = availableFor(t);
-                  // Shared mode shows a format as on only when every selected
-                  // location has it, so the one panel never lies about the set.
-                  const chosen = sharedMode
-                    ? avail.filter((m) => selectedTargets.every((x) => chosenFor(x).includes(m)))
+                  // A shared group shows a format as on only when every
+                  // location in it has it, so the one panel never lies.
+                  const chosen = shared
+                    ? avail.filter((m) => applyTargets.every((x) => chosenFor(x).includes(m)))
                     : chosenFor(t);
                   const postFormats = avail.filter((m) => m !== "gallery" && m !== "profile" && m !== "banner");
                   const surfaceFormats = avail.filter((m) => m === "gallery" || m === "profile" || m === "banner");
@@ -1903,7 +1941,7 @@ export default function PublishComposer({
                         <FormatThumb media={media} crop={crop} size={40} className="rounded-[8px]" />
                         <span className="min-w-0 flex-1">
                           <span className="flex items-center gap-1.5">
-                            <span className={`truncate text-[12px] font-bold ${INK}`}>{methodLabel(m)}</span>
+                            <span className={`truncate text-[12px] font-bold ${INK}`}>{methodLabel(m, t.platform)}</span>
                             {isOn && isConfigured && (
                               <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" title="Crop set" />
                             )}
@@ -1938,10 +1976,10 @@ export default function PublishComposer({
                           </span>
                           <div className="min-w-0">
                             <p className={`truncate text-[13px] font-bold ${INK}`}>
-                              {sharedMode ? `All ${fmt(selectedTargets.length)} locations` : t.name}
+                              {shared ? `All ${fmt(applyTargets.length)} locations` : t.name}
                             </p>
                             <p className={`text-[11px] ${INK2}`}>
-                              {sharedMode
+                              {shared
                                 ? "Same formats and settings on every location"
                                 : `${fmt(chosen.length)} of ${fmt(avail.length)} selected`}
                             </p>
@@ -2081,7 +2119,7 @@ export default function PublishComposer({
                 </h2>
                 <p className={`text-[12px] ${INK2}`} role="status">
                   {previewTarget && previewMethod
-                    ? fill(pc.mirroring, { name: previewTarget.name, method: methodLabel(previewMethod) })
+                    ? fill(pc.mirroring, { name: previewTarget.name, method: methodLabel(previewMethod, previewTarget.platform) })
                     : (
                       <>
                         <span className="lg:hidden">{pc.mirrorNoneWide}</span>
@@ -2111,7 +2149,7 @@ export default function PublishComposer({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label={fill(pc.modalAria, { name: modalTarget.name, method: methodLabel(modalCtx.method) })}
+          aria-label={fill(pc.modalAria, { name: modalTarget.name, method: methodLabel(modalCtx.method, modalTarget.platform) })}
           onClick={(e) => {
             if (e.target === e.currentTarget) cancelConfig();
           }}
@@ -2121,7 +2159,7 @@ export default function PublishComposer({
             <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--ui-line)] p-4 sm:border-0 sm:p-5 sm:pb-0">
               <div>
                 <h2 className="text-[15px] font-bold text-[var(--ui-ink)] sm:text-[16px]">
-                  {fill(pc.modalTitle, { name: modalTarget.name, method: methodLabel(modalCtx.method) })}
+                  {fill(pc.modalTitle, { name: modalTarget.name, method: methodLabel(modalCtx.method, modalTarget.platform) })}
                 </h2>
                 <p className="mt-0.5 text-[12px] text-[var(--ui-ink-2)]">
                   {modalCtx.applyToIds.length > 1
@@ -2213,7 +2251,7 @@ export default function PublishComposer({
                 onClick={saveConfig}
                 className="clay-btn-primary px-5 py-2.5 text-[13px] font-semibold text-[var(--ui-on-ink)] transition hover:opacity-90 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)] sm:py-2"
               >
-                {fill(pc.saveMethod, { method: methodLabel(modalCtx.method) })}
+                {fill(pc.saveMethod, { method: methodLabel(modalCtx.method, modalTarget.platform) })}
               </button>
             </div>
           </div>

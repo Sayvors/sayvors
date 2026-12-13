@@ -75,7 +75,7 @@ async def test_google_links_existing_password_account(db, user_id):
 
     db.add(User(id=user_id, email="guser@sayvors.com", first_name="Old",
                 last_name="Name", password_hash=hash_password("Secret123!"),
-                onboarded=True))
+                email_verified=True, onboarded=True))
     await db.commit()
 
     with patch("app.modules.auth.service.log_login", new_callable=AsyncMock) as mock_ev:
@@ -86,6 +86,26 @@ async def test_google_links_existing_password_account(db, user_id):
     assert u.google_sub == "google-sub-001"         # linked
     assert verify_password("Secret123!", u.password_hash) is True  # password intact
     mock_ev.assert_awaited_once()
+
+
+async def test_google_link_discards_a_password_set_before_verification(db, user_id):
+    """An unverified account's password may not be the mailbox owner's (H-4)."""
+    from app.modules.auth.service import google_login
+    from app.security import hash_password, verify_password
+
+    db.add(User(id=user_id, email="guser@sayvors.com", first_name="Old",
+                last_name="Name", password_hash=hash_password("Attacker123!"),
+                email_verified=False, token_version=2))
+    await db.commit()
+
+    with patch("app.modules.auth.service.log_login", new_callable=AsyncMock):
+        await google_login(dict(GOOD_CLAIMS), db, "UA", "1.2.3.4")
+
+    u = await db.get(User, user_id)
+    assert u.google_sub == "google-sub-001"
+    assert verify_password("Attacker123!", u.password_hash) is False
+    # Existing tokens minted for that password are revoked too.
+    assert u.token_version == 3
 
 
 async def test_google_signin_refreshes_profile_snapshot(db):

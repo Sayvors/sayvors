@@ -1,4 +1,15 @@
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
+
+# bcrypt reads at most 72 bytes: longer passwords would silently share a
+# prefix, so they are refused where one is chosen (never at login, where the
+# historical truncation must keep working).
+BCRYPT_MAX_BYTES = 72
+
+
+def _check_password_bytes(value: str) -> str:
+    if len(value.encode()) > BCRYPT_MAX_BYTES:
+        raise ValueError(f"Password must be at most {BCRYPT_MAX_BYTES} bytes")
+    return value
 
 
 class SignupRequest(BaseModel):
@@ -9,6 +20,8 @@ class SignupRequest(BaseModel):
     business_type: str | None = None
     referral: str | None = None
     newsletter: bool = True
+
+    _password_bytes = field_validator("password")(_check_password_bytes)
 
 
 class LoginRequest(BaseModel):
@@ -50,6 +63,8 @@ class ResetPasswordRequest(BaseModel):
     token: str
     password: str = Field(..., min_length=8)
 
+    _password_bytes = field_validator("password")(_check_password_bytes)
+
 
 class VerifyEmailRequest(BaseModel):
     token: str
@@ -63,6 +78,8 @@ class VerifyOtpRequest(BaseModel):
 class ChangePasswordRequest(BaseModel):
     current_password: str
     new_password: str = Field(..., min_length=8)
+
+    _password_bytes = field_validator("new_password")(_check_password_bytes)
 
 
 class LogoutRequest(BaseModel):

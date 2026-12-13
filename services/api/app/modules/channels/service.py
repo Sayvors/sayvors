@@ -340,6 +340,30 @@ async def delete_channel(channel_id: str, user: User, db: AsyncSession) -> bool:
     channel = await get_channel(channel_id, user, db)
     if not channel:
         return False
+    if channel.platform == "x":
+        # Best-effort X-side cleanup: leftover subscriptions keep delivering
+        # (and billing) events for an account we no longer hold, and the
+        # token stays valid until revoked. Failures are logged, never fatal
+        # to the local delete.
+        from .x.activity import delete_subscriptions
+        from .x.oauth import revoke_token
+        from .x.service import fresh_access_token
+
+        token = ""
+        try:
+            token = await fresh_access_token(db, channel)
+        except Exception as e:  # noqa: BLE001 - cleanup is best effort
+            logger.warning("X disconnect token refresh failed channel=%s: %s", channel.id, e)
+            token = decrypt_token(channel.access_token) if channel.access_token else ""
+        if token:
+            try:
+                await delete_subscriptions(db, channel=channel, user_token=token)
+            except Exception as e:  # noqa: BLE001 - local delete must proceed
+                logger.warning("X unsubscribe cleanup failed channel=%s: %s", channel.id, e)
+            try:
+                await revoke_token(token)
+            except Exception as e:  # noqa: BLE001 - best effort
+                logger.warning("X token revoke failed channel=%s: %s", channel.id, e)
     await db.delete(channel)
     await db.commit()
     return True
@@ -445,6 +469,16 @@ async def send_message(
     try:
         if channel.platform == "instagram":
             provider_msg_id, error = await _dispatch_instagram(
+                db, user, channel, contact_phone, body.content
+            )
+        elif channel.platform == "x":
+            from .x.send import dispatch_x
+
+            provider_msg_id, error = await dispatch_x(
+                db, channel, contact_phone, body.content
+            )
+        elif channel.platform == "facebook":
+            provider_msg_id, error = await _dispatch_facebook(
                 db, user, channel, contact_phone, body.content
             )
         else:
@@ -1553,6 +1587,53 @@ async def _dispatch_instagram(
         return "", detail[:500]
     if not provider_msg_id:
         return "", "Instagram accepted the request but returned no message id."
+    return provider_msg_id, ""
+
+
+async def _dispatch_facebook(
+    db: AsyncSession,
+    user: User,
+    channel: Channel,
+    to: str,
+    text: str,
+) -> tuple[str, str]:
+    """(provider_message_id, error) for Messenger DMs. `to` is the customer PSID.
+
+    The Page access token stored on the asset is what sends; the channel row
+    only names which Page.
+    """
+    from .meta.models import MetaAsset
+    from .meta.providers.base import MetaAPIError
+    from .meta.providers.facebook import FacebookAdapter
+
+    page_id = channel.platform_user_id
+    if not page_id:
+        return "", "This channel has no Facebook Page attached."
+    asset = (
+        await db.execute(
+            select(MetaAsset).where(
+                MetaAsset.tenant_id == tenant_id_of(user),
+                MetaAsset.provider == "facebook",
+                MetaAsset.external_asset_id == page_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if asset is None:
+        return "", "No Facebook Page is connected for this channel."
+    if not asset.active:
+        return "", "This Facebook Page is not active."
+    page_token = str((asset.asset_metadata or {}).get("page_access_token") or "")
+    if not page_token:
+        return "", "The Facebook Page has no page token. Reconnect Facebook."
+    try:
+        provider_msg_id = await FacebookAdapter().send_text_message(
+            page_id, page_token, to, text
+        )
+    except MetaAPIError as exc:
+        detail = f"{exc.status_code}: {exc}" if exc.status_code else str(exc)
+        return "", detail[:500]
+    if not provider_msg_id:
+        return "", "Facebook accepted the request but returned no message id."
     return provider_msg_id, ""
 
 

@@ -447,6 +447,7 @@ export interface AdminTenant {
   reviews: number;
   posts: number;
   databanks: number;
+  team_members?: number;
   suspended_at?: string | null;
   suspension_reason?: string | null;
 }

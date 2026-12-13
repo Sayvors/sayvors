@@ -54,6 +54,32 @@ async def test_rejects_wrong_bearer(client, monkeypatch):
     assert resp.status_code == 401
 
 
+async def test_rejects_an_oversized_body(client, monkeypatch):
+    """A webhook body is capped while streaming, never buffered in full."""
+    monkeypatch.setattr(settings, "ALERT_WEBHOOK_SECRET", SECRET)
+    huge = {"alerts": [{"annotations": {"blob": "a" * 1_100_000}}]}
+
+    resp = client.post(
+        "/api/v1/ops/alerts",
+        json=huge,
+        headers={"Authorization": f"Bearer {SECRET}"},
+    )
+
+    assert resp.status_code == 413
+
+
+async def test_rejects_invalid_json_with_the_secret(client, monkeypatch):
+    monkeypatch.setattr(settings, "ALERT_WEBHOOK_SECRET", SECRET)
+
+    resp = client.post(
+        "/api/v1/ops/alerts",
+        content=b"not json",
+        headers={"Authorization": f"Bearer {SECRET}", "Content-Type": "application/json"},
+    )
+
+    assert resp.status_code == 400
+
+
 async def test_firing_alert_notifies_admin_and_queues_email(client, db, monkeypatch):
     monkeypatch.setattr(settings, "ALERT_WEBHOOK_SECRET", SECRET)
     monkeypatch.setattr(settings, "OPS_ALERT_EMAIL", "ops@sayvors.com")

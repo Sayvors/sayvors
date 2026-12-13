@@ -7,6 +7,8 @@ per-Page tokens persisted on the asset rows.
 import logging
 from urllib.parse import urlencode
 
+import httpx
+
 from .....config import settings
 from .base import DiscoveredAsset, MetaAPIError, MetaProviderAdapter, graph_base
 
@@ -132,7 +134,7 @@ class FacebookAdapter(MetaProviderAdapter):
                     "id,message,created_time,permalink_url,full_picture,"
                     "from{id,name},"
                     "likes.summary(true).limit(0),comments.summary(true).limit(0),"
-                    "attachments{title,unshimmed_url,media_type,subattachments{media}}"
+                    "attachments{title,unshimmed_url,media_type,media,subattachments{media_type,media}}"
                 ),
                 "limit": limit,
             },
@@ -163,8 +165,16 @@ class FacebookAdapter(MetaProviderAdapter):
             caption = kwargs.get("caption") or ""
             description = kwargs.get("description") or ""
             media_url = kwargs.get("media_url")
+            media_type = kwargs.get("media_type")
+            method = str(kwargs.get("method") or "post")
             scheduled_at = kwargs.get("scheduled_at")
             page_id = asset_id
+            if method == "story":
+                # Meta's Page Stories API has its own two-step flow; posting
+                # it to /feed would silently publish a normal post instead.
+                return await self._publish_story(
+                    page_id, token, media_url, media_type
+                )
             message = caption or description or ""
             data = {}
             if message:
@@ -220,6 +230,74 @@ class FacebookAdapter(MetaProviderAdapter):
 
         resp = await self._graph("POST", f"/{page_id}/feed", token, data=data)
         return resp.json()
+
+    async def _publish_story(
+        self, page_id: str, token: str, media_url: str | None, media_type: str | None
+    ) -> dict:
+        """Publish a Story on the Page (Meta's Page Stories API).
+
+        Photo: upload the photo with published=false, then
+        POST /{page}/photo_stories with its id.
+        Video: POST /{page}/video_stories upload_phase=start, upload the
+        hosted file to the returned rupload URL, then upload_phase=finish.
+        """
+        if not media_url:
+            raise MetaAPIError("A story needs media_url", 400)
+        if (media_type or "").lower() == "video":
+            started = (
+                await self._graph(
+                    "POST", f"/{page_id}/video_stories", token,
+                    json={"upload_phase": "start"},
+                )
+            ).json()
+            video_id = started.get("video_id")
+            upload_url = started.get("upload_url")
+            if not video_id or not upload_url:
+                raise MetaAPIError("Facebook video story init returned no upload URL", 502)
+            async with httpx.AsyncClient(timeout=120) as http:
+                uploaded = await http.post(
+                    upload_url,
+                    headers={
+                        "Authorization": f"OAuth {token}",
+                        "file_url": media_url,
+                    },
+                )
+            if uploaded.status_code >= 400:
+                raise MetaAPIError(
+                    f"Facebook video story upload failed: {uploaded.text[:200]}",
+                    uploaded.status_code,
+                )
+            finished = (
+                await self._graph(
+                    "POST", f"/{page_id}/video_stories", token,
+                    json={"video_id": video_id, "upload_phase": "finish"},
+                )
+            ).json()
+            return {
+                "provider": "facebook",
+                "id": str(finished.get("post_id") or video_id),
+                "method": "story",
+                "media_type": "video",
+            }
+
+        photo = await self.publish_photo(page_id, token, url=media_url, published=False)
+        photo_id = photo.get("id")
+        if not photo_id:
+            raise MetaAPIError("Facebook photo upload returned no id", 502)
+        finished = (
+            await self._graph(
+                "POST", f"/{page_id}/photo_stories", token,
+                json={"photo_id": photo_id},
+            )
+        ).json()
+        if not finished.get("success") and not finished.get("post_id"):
+            raise MetaAPIError("Facebook did not accept the story", 502)
+        return {
+            "provider": "facebook",
+            "id": str(finished.get("post_id") or photo_id),
+            "method": "story",
+            "media_type": "photo",
+        }
 
     async def delete_post(self, token: str, post_id: str) -> dict:
         """Delete a published Facebook post.
@@ -284,6 +362,63 @@ class FacebookAdapter(MetaProviderAdapter):
             "POST", f"/{comment_id}/comments", token, data={"message": message},
         )
         return resp.json().get("id", "")
+
+    # ── Messenger DMs ────────────────────────────────────────
+    # Same Send API as Instagram, addressed by the Page id with the
+    # customer's PSID as recipient; RESPONSE keeps us inside Meta's 24h
+    # window (the consumer refuses to answer outside it).
+    MESSENGER_TEXT_MAX = 2000
+
+    async def send_text_message(
+        self, page_id: str, page_token: str, psid: str, text: str
+    ) -> str:
+        body = (text or "")[: self.MESSENGER_TEXT_MAX]
+        resp = await self._graph(
+            "POST", f"/{page_id}/messages", page_token,
+            json={
+                "recipient": {"id": psid},
+                "messaging_type": "RESPONSE",
+                "message": {"text": body},
+            },
+        )
+        return resp.json().get("message_id", "")
+
+    async def send_typing_indicator(
+        self, page_id: str, page_token: str, psid: str
+    ) -> bool:
+        try:
+            await self._graph(
+                "POST", f"/{page_id}/messages", page_token,
+                json={"recipient": {"id": psid}, "sender_action": "typing_on"},
+            )
+            return True
+        except MetaAPIError:
+            return False
+
+    async def get_contact_profile(self, page_token: str, psid: str) -> dict:
+        """Best-effort name/avatar for the inbox - {} on any failure.
+
+        Messenger users have no public username, and the User Profile API
+        exposes first_name/last_name/profile_pic - not a combined "name"
+        field (asking for it fails the whole read).
+        """
+        try:
+            resp = await self._graph(
+                "GET", f"/{psid}", page_token,
+                params={"fields": "first_name,last_name,profile_pic"},
+            )
+            data = resp.json() or {}
+            composed = " ".join(
+                part for part in (data.get("first_name"), data.get("last_name")) if part
+            )
+            return {**data, "name": composed or data.get("name")}
+        except MetaAPIError as e:
+            # Say WHY (never the token): without a profile the inbox falls
+            # back to the numeric PSID, and this line is the only clue.
+            logger.info(
+                "Messenger profile read refused for %s: %s", psid[-6:], str(e)[:200]
+            )
+            return {}
 
     async def set_comment_hidden(self, comment_id: str, token: str, hidden: bool) -> None:
         await self._graph(

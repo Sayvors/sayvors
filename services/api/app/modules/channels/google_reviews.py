@@ -369,11 +369,25 @@ def location_attributes(attributes: list[dict] | None) -> dict[str, str]:
         raw = str((attr or {}).get("name") or "").split("/")[-1]
         if not raw:
             continue
-        values = (attr or {}).get("values") or []
+        values = (attr or {}).get("values")
+        # Google usually returns [{"boolValue": true}], but some accounts (and
+        # newer responses) hand back the bare boolean - `in` a bool raised
+        # TypeError and took the whole OAuth callback down. A bare False is
+        # also falsy, so it must be normalized before any `or []`.
+        if values is None:
+            values = []
+        elif isinstance(values, (bool, str)):
+            values = [values]
         bool_value = None
         for value in values:
-            if "boolValue" in value:
+            if isinstance(value, dict) and "boolValue" in value:
                 bool_value = bool(value["boolValue"])
+                break
+            if isinstance(value, bool):
+                bool_value = value
+                break
+            if isinstance(value, str) and value.strip().lower() in ("true", "false"):
+                bool_value = value.strip().lower() == "true"
                 break
         if bool_value is None:
             continue

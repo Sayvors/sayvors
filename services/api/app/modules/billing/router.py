@@ -25,6 +25,11 @@ from .schemas import (
     SubscriptionOut,
 )
 
+# Billing permissions: the sensitive surfaces (billing profile, saved cards,
+# ledger, plan, purchase requests) require billing.view, writes billing.manage.
+# The workspace-wide wallet reads (/budget, /entitlements) and /whatsapp-usage
+# stay open to members: the app shell and channel pages need them for everyone,
+# and they reveal balances, not payment details.
 router = APIRouter(prefix="/api/v1/billing", tags=["billing"])
 
 logger = logging.getLogger(__name__)
@@ -51,7 +56,11 @@ async def read_budget(user=Depends(get_current_user), db: AsyncSession = Depends
 
 
 @router.get("/profile", response_model=BillingProfileOut | None)
-async def read_profile(user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+async def read_profile(
+    user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    _can_view: TenantContext = Depends(require_perm("billing.view")),
+):
     return await service.get_profile(user.id, db)
 
 
@@ -60,17 +69,26 @@ async def write_profile(
     body: BillingProfileIn,
     user=Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
+    _can_manage: TenantContext = Depends(require_perm("billing.manage")),
 ):
     return await service.save_profile(user.id, body, db)
 
 
 @router.get("/methods", response_model=list[PaymentMethodOut])
-async def read_methods(user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+async def read_methods(
+    user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    _can_view: TenantContext = Depends(require_perm("billing.view")),
+):
     return await service.list_methods(user.id, db)
 
 
 @router.post("/gateway/tokenize", response_model=GatewayTokenizeOut)
-async def gateway_tokenize(body: GatewayTokenizeIn, user=Depends(get_current_user)):
+async def gateway_tokenize(
+    body: GatewayTokenizeIn,
+    user=Depends(get_current_user),
+    _can_manage: TenantContext = Depends(require_perm("billing.manage")),
+):
     """Stub-gateway tokenize: card metadata in, opaque token out.
 
     Never accepts a full PAN or CVC (see providers.py / models.py).
@@ -93,7 +111,11 @@ async def gateway_tokenize(body: GatewayTokenizeIn, user=Depends(get_current_use
 
 
 @router.post("/gateway/charge", response_model=GatewayChargeOut)
-async def gateway_charge(body: GatewayChargeIn, user=Depends(get_current_user)):
+async def gateway_charge(
+    body: GatewayChargeIn,
+    user=Depends(get_current_user),
+    _can_manage: TenantContext = Depends(require_perm("billing.manage")),
+):
     """Stub-gateway charge: always succeeds for a valid stub token.
 
     Pure stub — no money moves and no credits are granted yet; real
@@ -118,6 +140,7 @@ async def create_method(
     body: PaymentMethodIn,
     user=Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
+    _can_manage: TenantContext = Depends(require_perm("billing.manage")),
 ):
     try:
         return await service.add_method(user.id, body, db)
@@ -132,6 +155,7 @@ async def make_default(
     method_id: str,
     user=Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
+    _can_manage: TenantContext = Depends(require_perm("billing.manage")),
 ):
     try:
         return await service.set_default(method_id, user.id, db)
@@ -144,6 +168,7 @@ async def delete_method(
     method_id: str,
     user=Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
+    _can_manage: TenantContext = Depends(require_perm("billing.manage")),
 ):
     try:
         await service.remove_method(method_id, user.id, db)
@@ -159,6 +184,7 @@ async def read_ledger(
     sort: Literal["newest", "oldest", "cost_high", "cost_low"] = "newest",
     user=Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
+    _can_view: TenantContext = Depends(require_perm("billing.view")),
 ):
     """Durable AI credit ledger for the workspace: wallet, pending holds, and
     one page of ledger rows. Employees see the owner's workspace ledger.
@@ -181,7 +207,11 @@ async def read_ledger(
 
 
 @router.get("/plan", response_model=SubscriptionOut)
-async def read_plan(user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+async def read_plan(
+    user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    _can_view: TenantContext = Depends(require_perm("billing.view")),
+):
     """The tenant's current plan + status. Employees read the owner's."""
     from .models import TenantSubscription, Plan
 
@@ -244,6 +274,7 @@ async def create_purchase_request(
     body: BillingRequestIn,
     user=Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
+    _can_manage: TenantContext = Depends(require_perm("billing.manage")),
 ):
     """Ask an operator to top up messages, channels or AI credit, or to grant
     a sales-assisted plan. No payment is taken here."""
@@ -310,6 +341,7 @@ async def list_purchase_requests(
     limit: int = Query(50, ge=1, le=200),
     user=Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
+    _can_view: TenantContext = Depends(require_perm("billing.view")),
 ):
     from .requests import list_for_tenant, serialize
 

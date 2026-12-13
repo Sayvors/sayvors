@@ -11,9 +11,38 @@ import ipaddress
 import socket
 from urllib.parse import urlparse
 
+from fastapi import Request
+
+
 # Refuse pages larger than this (bomb protection + we only mine text).
 MAX_FETCH_BYTES = 8 * 1024 * 1024
 MAX_REDIRECT_HOPS = 3
+
+
+class PayloadTooLarge(ValueError):
+    """An inbound request body exceeded its endpoint's cap."""
+
+
+async def read_capped_body(request: Request, limit: int) -> bytes:
+    """Read a request body without ever buffering more than ``limit`` bytes.
+
+    ``await request.body()`` buffers whatever the client sends and only then
+    lets the caller check the size - a 100 MB unauthenticated POST would be
+    held in memory first. Streaming chunk by chunk and aborting at the cap
+    keeps the bound real; the declared Content-Length short-circuits the
+    obvious case before a byte is read.
+    """
+    declared = request.headers.get("content-length")
+    if declared and declared.isdigit() and int(declared) > limit:
+        raise PayloadTooLarge(f"body exceeds {limit} bytes")
+    chunks: list[bytes] = []
+    total = 0
+    async for chunk in request.stream():
+        total += len(chunk)
+        if total > limit:
+            raise PayloadTooLarge(f"body exceeds {limit} bytes")
+        chunks.append(chunk)
+    return b"".join(chunks)
 
 
 class UnsafeUrlError(ValueError):

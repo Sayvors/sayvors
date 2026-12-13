@@ -146,10 +146,11 @@ async def convert_media_for_browser(
 async def crop_media_server_side(
     file: UploadFile | None = File(default=None),
     url: str | None = Form(default=None),
-    x: int = Form(...),
-    y: int = Form(...),
-    w: int = Form(...),
-    h: int = Form(...),
+    x: int | None = Form(default=None),
+    y: int | None = Form(default=None),
+    w: int | None = Form(default=None),
+    h: int | None = Form(default=None),
+    aspect: str | None = Form(default=None),
     ctx: TenantContext = Depends(require_perm("media.manage")),
     user: User = Depends(get_current_user),
 ):
@@ -176,7 +177,7 @@ async def crop_media_server_side(
     else:
         raise HTTPException(status_code=400, detail="Provide a file or a url.")
     try:
-        out, mime = service.crop_for_browser(data, x=x, y=y, w=w, h=h)
+        out, mime = service.crop_for_browser(data, x=x, y=y, w=w, h=h, aspect=aspect)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     return Response(content=out, media_type=mime)

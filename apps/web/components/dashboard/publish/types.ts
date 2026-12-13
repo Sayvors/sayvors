@@ -101,7 +101,7 @@ export const METHOD_META: Record<PostMethod, MethodMeta> = {
   offer: { label: "Promotion", hint: "offer, discount or coupon" },
   gallery: { label: "Gallery", hint: "add a photo to location photos" },
   profile: { label: "Profile picture", hint: "1:1 · your avatar" },
-  banner: { label: "Promotion", hint: "16:9 · promotional image" },
+  banner: { label: "Cover image", hint: "16:9 · cover on your profile" },
 };
 
 export const GALLERY_CATEGORIES = [
@@ -151,8 +151,13 @@ const HIDDEN_COMPOSER_METHODS = new Set<PostMethod>(["event", "offer"]);
  * read-only for those fields ("Updating: not supported").
  */
 export const PLATFORM_METHODS: Record<PlatformKey, PostMethod[]> = {
-  facebook: ["post", "story", "reel", "profile", "banner"],
-  instagram: ["post", "story", "reel"],
+  // Feed, story (photo/video) and the two account surfaces (profile picture,
+  // cover) are implemented for Facebook. Reels need Meta's video-reels
+  // upload flow, so they are not offered.
+  facebook: ["post", "story", "profile", "banner"],
+  // A story is a STORIES container (the adapter branches on the method); a
+  // reel still needs async container polling, so it is not offered yet.
+  instagram: ["post", "story"],
   whatsapp: ["status", "profile"],
   google_reviews: ["update", "event", "offer", "gallery", "profile", "banner"],
   x: ["post"],
@@ -238,7 +243,14 @@ export const PLATFORM_META: Record<PlatformKey, PlatformMeta> = {
   facebook: { label: "Facebook", captionMax: 5000, video: true, enabled: true },
   instagram: { label: "Instagram", captionMax: 2200, video: true, enabled: true },
   google_reviews: { label: "Google Business Profile", captionMax: 1500, video: false, enabled: true },
-  x: { label: "X", captionMax: 280, video: true, enabled: false },
+  x: {
+    label: "X",
+    captionMax: 280,
+    video: true,
+    // Off until the X app is enrolled and connected; the flag is public and
+    // must be set at web build time, like the Meta connect flags.
+    enabled: process.env.NEXT_PUBLIC_X_CONNECT_ENABLED === "true",
+  },
   tiktok: { label: "TikTok", captionMax: 2200, video: true, enabled: false },
   linkedin: { label: "LinkedIn", captionMax: 3000, video: true, enabled: false },
   telegram: { label: "Telegram", captionMax: 4096, video: true, enabled: false },

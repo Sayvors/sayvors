@@ -697,6 +697,17 @@ function PostsInner({ initialLocationId, autoCreate, focusId, onExit }: PostsPag
                 + Create Post
               </button>
             )}
+            {view.kind === "list" && (
+              // Cross-network posting lives in the shared Publish composer
+              // (Google Business Profile + Facebook + Instagram in one draft).
+              // This is only a signpost: the Google post pipeline is unchanged.
+              <a
+                href="/dashboard/channels/publish"
+                className="rounded-[8px] border border-ink/[0.1] px-4 py-2 text-[13px] font-semibold text-ink/60 transition hover:bg-ink/[0.04] dark:border-fog/[0.1] dark:text-fog/60 dark:hover:bg-fog/[0.05]"
+              >
+                Publish everywhere →
+              </a>
+            )}
           </div>
         </div>
         {banner && (
