@@ -109,3 +109,9 @@ class FoodicsWebhookEvent(Base):
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Which tenant connection the event was routed to (NULL = unknown
+    # business, kept for debugging but never applied anywhere).
+    connection_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    # Normalized summary written by the worker (ids, branch, status, totals,
+    # phone hash - never raw personal data).
+    normalized: Mapped[dict | None] = mapped_column(JSON, nullable=True)
