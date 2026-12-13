@@ -19,7 +19,7 @@ from ...channels.oauth_binding import matches, new_binding
 from ...channels.service import decrypt_token, encrypt_token
 from ....config import settings
 from . import oauth
-from .models import FoodicsOAuthTransaction, PosBranchLink, PosConnection
+from .models import FoodicsOAuthTransaction, PosBranchLink, PosConnection, PosProductLink
 
 logger = logging.getLogger(__name__)
 
@@ -201,6 +201,29 @@ async def disconnect(
     if connection is None:
         return False
     token = decrypt_token(connection.access_token) if connection.access_token else ""
+    # The mirrored catalog items must not outlive the connection: the
+    # assistant quotes catalog rows as live prices, so a disconnected POS
+    # retires exactly the items it mirrored (manual items are untouched).
+    from ...catalog.models import CatalogItem
+
+    mirrored = (
+        await db.execute(
+            select(PosProductLink.catalog_item_id).where(
+                PosProductLink.connection_id == connection.id,
+                PosProductLink.catalog_item_id.isnot(None),
+            )
+        )
+    ).scalars().all()
+    if mirrored:
+        await db.execute(
+            update(CatalogItem)
+            .where(CatalogItem.id.in_(mirrored))
+            .values(
+                active=False,
+                in_stock=False,
+                availability_note="Foodics disconnected",
+            )
+        )
     try:
         revoked = await oauth.revoke_token(token)
         if not revoked:

@@ -132,3 +132,35 @@ async def test_a_revoked_token_parks_the_connection(db):
     assert result == {"error": "needs_reauth"}
     await db.refresh(connection)
     assert connection.status == "needs_reauth"
+
+
+async def test_disconnect_retires_the_mirrored_items_only(db, monkeypatch):
+    """A disconnected POS must stop being quoted - manual items stay."""
+    import uuid
+
+    from app.modules.integrations.foodics import service
+
+    connection = await _connection(db)
+    await sync_worker.sync_menu(db, connection, client=_Client([_page(PRODUCTS)]))
+    manual = CatalogItem(
+        id=str(uuid.uuid4()), tenant_id=connection.tenant_id,
+        name="Manual item", active=True,
+    )
+    db.add(manual)
+    await db.commit()
+
+    async def _revoke(token):
+        return True
+
+    monkeypatch.setattr(
+        "app.modules.integrations.foodics.oauth.revoke_token", _revoke
+    )
+
+    assert await service.disconnect(db, connection.tenant_id, connection.id) is True
+
+    burger = await _item(db, "Burger")
+    assert burger.active is False
+    assert burger.in_stock is False
+    assert burger.availability_note == "Foodics disconnected"
+    # The tenant's own catalog is untouched.
+    assert (await _item(db, "Manual item")).active is True
