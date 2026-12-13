@@ -300,8 +300,8 @@ function ConnectHub() {
           <div className="space-y-3">
             <h3 className="text-[13px] font-semibold text-ink dark:text-fog">{ch.hub.locationsTitle}</h3>
             {googleActive.map((c) => (
-              <div key={c.id} className="rounded-[8px] border border-ink/[0.06] bg-white p-4 dark:border-fog/[0.06] dark:bg-ink">
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div key={c.id} className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-1">
                   <p className="text-[14px] font-semibold text-ink dark:text-fog">
                     {c.display_name || ch.hub.businessLocation}
                   </p>
