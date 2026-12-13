@@ -86,6 +86,44 @@ class PosConnection(Base):
     )
 
 
+class PosProductLink(Base):
+    """A Foodics product mirrored into one Sayvors catalog item.
+
+    The catalog has no external-id column, so this link is the sync's
+    idempotency key (unique per connection+product). ``payload_hash`` makes an
+    unchanged product cost no write, and ``catalog_item_id`` is SET NULL when
+    the item is deleted by hand - the next pass recreates it.
+    """
+
+    __tablename__ = "pos_product_links"
+    __table_args__ = (
+        UniqueConstraint(
+            "connection_id", "foodics_product_id",
+            name="uq_pos_product_links_connection_product",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    connection_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("pos_connections.id", ondelete="CASCADE"), index=True
+    )
+    foodics_product_id: Mapped[str] = mapped_column(String(64))
+    catalog_item_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("catalog_items.id", ondelete="SET NULL"),
+        nullable=True, index=True,
+    )
+    payload_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    foodics_updated_at: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+
 class PosBranchLink(Base):
     """A Foodics branch mapped to one Sayvors location channel.
 
