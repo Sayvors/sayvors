@@ -573,12 +573,12 @@ export default function InstagramHub() {
             <p className={`mx-auto mt-1 max-w-sm text-[13px] ${INK2}`}>
               {h.instagram.emptyBody}
             </p>
-            <a
+            <Link
               href="/dashboard/channels/instagram/connect"
               className="mt-4 inline-block rounded-[8px] bg-[var(--ui-ink)] px-4 py-2 text-[12px] font-semibold text-[var(--ui-on-ink)]"
             >
               Instagram ↗
-            </a>
+            </Link>
           </div>
         )}
 
