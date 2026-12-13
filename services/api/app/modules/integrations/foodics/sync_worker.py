@@ -181,14 +181,17 @@ async def sync_menu(
     return totals
 
 
-async def sync_connection(db, connection: PosConnection) -> dict:
+async def sync_connection(
+    db, connection: PosConnection, *, client: FoodicsClient | None = None
+) -> dict:
     """One connection with its lifecycle handled.
 
     A revoked token parks the connection (needs_reauth) instead of retrying
     forever; a rate limit ends the pass quietly - the next one resumes.
+    ``client`` is injectable so tests never open a socket.
     """
     try:
-        return await sync_menu(db, connection)
+        return await sync_menu(db, connection, client=client)
     except FoodicsAuthError as e:
         await mark_needs_reauth(db, connection, str(e))
         return {"error": "needs_reauth"}

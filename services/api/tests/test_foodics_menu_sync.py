@@ -127,7 +127,7 @@ async def test_a_revoked_token_parks_the_connection(db):
         async def products(self, **params):
             raise FoodicsAuthError(401, "revoked")
 
-    result = await sync_worker.sync_connection(db, connection)
+    result = await sync_worker.sync_connection(db, connection, client=_Revoked())
 
     assert result == {"error": "needs_reauth"}
     await db.refresh(connection)
