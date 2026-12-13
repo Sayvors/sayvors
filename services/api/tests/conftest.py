@@ -18,6 +18,10 @@ os.environ.setdefault("ALLOWED_HOSTS", '["localhost", "127.0.0.1", "testclient"]
 # settings.TESTING — never sys.modules probing — so an import accident in the
 # deployed image cannot disarm security controls.
 os.environ.setdefault("TESTING", "true")
+# TestClient speaks plain http: a Secure cookie is stored but never replayed,
+# which silently broke every test that depends on a cookie round-trip (OAuth
+# browser binding, session cookies) on CI, where no .env lowers the default.
+os.environ.setdefault("COOKIE_SECURE", "false")
 
 import pytest
 import pytest_asyncio
