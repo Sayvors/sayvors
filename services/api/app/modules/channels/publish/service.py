@@ -43,6 +43,17 @@ REMOVABLE_METHODS = {
     "offer",
 }
 
+# What each provider can actually deliver today (mirrors the web composer's
+# fail-closed list). Anything else is refused at the API boundary instead of
+# being silently published as a different format.
+SUPPORTED_PUBLISH_METHODS: dict[str, set[str]] = {
+    "facebook": {"post", "story", "profile", "banner"},
+    "instagram": {"post", "story"},
+    "whatsapp": {"status", "profile"},
+    "google_reviews": {"update", "event", "offer", "gallery", "profile", "banner"},
+    "x": {"post"},
+}
+
 
 def is_removable_method(method: str | None) -> bool:
     """Whether this format publishes something that can be taken down."""
@@ -83,6 +94,24 @@ async def resolve_publish_channel(
                 return ch
         return None
     return result.scalars().first()
+
+
+async def validate_publish_methods(destinations) -> None:
+    """Refuse a destination+format the provider cannot actually deliver.
+
+    The composer is fail-closed on the same set, but the API is public: a
+    direct call could otherwise queue e.g. a Facebook reel that the adapter
+    silently publishes as a feed post.
+    """
+    for dest in destinations:
+        supported = SUPPORTED_PUBLISH_METHODS.get(dest.platform)
+        if supported is None:
+            raise ValueError(f"Unknown publish platform: {dest.platform}")
+        for method in dest.methods:
+            if method not in supported:
+                raise ValueError(
+                    f"{dest.platform} cannot publish '{method}'."
+                )
 
 
 async def delete_published_from_platform(

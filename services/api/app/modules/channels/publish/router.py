@@ -319,6 +319,14 @@ async def publish_post(
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
 
+    # Fail closed on format/platform pairs the provider cannot deliver.
+    from .service import validate_publish_methods
+
+    try:
+        await validate_publish_methods(body.destinations)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+
     # Google STANDARD/EVENT/OFFER and Meta feed posts allow a text-only post.
     # These formats do not — a job without media would only fail downstream.
     if body.media_url is None:

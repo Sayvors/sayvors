@@ -101,7 +101,7 @@ export const METHOD_META: Record<PostMethod, MethodMeta> = {
   offer: { label: "Promotion", hint: "offer, discount or coupon" },
   gallery: { label: "Gallery", hint: "add a photo to location photos" },
   profile: { label: "Profile picture", hint: "1:1 · your avatar" },
-  banner: { label: "Promotion", hint: "16:9 · promotional image" },
+  banner: { label: "Cover image", hint: "16:9 · cover on your profile" },
 };
 
 export const GALLERY_CATEGORIES = [

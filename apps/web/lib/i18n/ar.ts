@@ -3008,7 +3008,7 @@ const ar: Dict = {
       offer: { label: "عرض", hint: "عرض أو خصم أو قسيمة" },
       gallery: { label: "المعرض", hint: "أضف صورة إلى صور الموقع" },
       profile: { label: "الصورة الشخصية", hint: "1:1 · صورتك الرمزية" },
-      banner: { label: "عرض ترويجي", hint: "16:9 · صورة ترويجية" },
+      banner: { label: "صورة الغلاف", hint: "16:9 · غلاف ملفك" },
     },
     crops: {
       square: "مربع",
