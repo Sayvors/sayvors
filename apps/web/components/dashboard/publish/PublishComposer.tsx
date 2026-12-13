@@ -1199,9 +1199,10 @@ export default function PublishComposer({
         } catch (err) {
           // Browser bake failed. Try the server crop before giving up: an
           // uncropped publish is the outcome we are trying to avoid, so the
-          // notice is only shown when BOTH paths failed. The underlying
-          // error is logged for support ("why was it uncropped?").
+          // notice is only shown when BOTH paths failed. The reason rides in
+          // the notice so the next attempt is diagnosable without devtools.
           console.warn("crop bake failed; trying server crop:", err);
+          let reason = err instanceof Error ? err.message : String(err);
           try {
             const rescued = await serverCrop(crop);
             if (rescued && !(rescued instanceof File)) {
@@ -1210,11 +1211,9 @@ export default function PublishComposer({
             }
           } catch (serverErr) {
             console.warn("server crop fallback failed:", serverErr);
+            reason = serverErr instanceof Error ? serverErr.message : String(serverErr);
           }
-          // A pasted image on another origin can refuse to be read into a
-          // canvas. Publishing the original beats failing the whole draft,
-          // but the merchant is told the crop was not applied.
-          notices.add(pc.cropFallback);
+          notices.add(reason ? `${pc.cropFallback} (${reason})` : pc.cropFallback);
         }
         cropUploads.set(sig, out);
         return out;

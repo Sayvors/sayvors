@@ -578,6 +578,9 @@ def reencode_for_browser(data: bytes) -> tuple[bytes, str, int, int]:
 # Matches lib/crop-image.ts MAX_EXPORT_EDGE: the client bake caps exports at
 # this edge, so the server fallback must produce the same envelope.
 MAX_CROP_EDGE = 2048
+# The crop endpoint accepts real phone photos (up to ~50 MP) - its output is
+# tiny, so this is only a bomb guard, distinct from the stricter upload cap.
+MAX_CROP_DECODE_PIXELS = 80_000_000
 
 
 def crop_for_browser(
@@ -609,7 +612,10 @@ def crop_for_browser(
         raise ValueError("Empty file.")
     try:
         image = Image.open(io.BytesIO(data))
-        if image.width * image.height > MAX_DECODE_PIXELS:
+        # A real phone photo can be ~50 MP. This endpoint's OUTPUT is at most
+        # MAX_CROP_EDGE, so the cap here is only a decompression-bomb guard
+        # (Pillow's own MAX_IMAGE_PIXELS check still applies on top).
+        if image.width * image.height > MAX_CROP_DECODE_PIXELS:
             raise ValueError("That image is too large to process.")
         image = ImageOps.exif_transpose(image)
         image.load()
