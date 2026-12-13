@@ -60,9 +60,10 @@ function PostsMediaInner() {
         </div>
       )}
 
-      {/* Section switch — a compact segmented control, shared by both views. */}
-      <div className="shrink-0 border-b border-ink/[0.06] bg-white px-6 py-3 dark:border-fog/[0.06] dark:bg-ink">
-        <div className="mx-auto flex max-w-[1280px] justify-center xl:max-w-[1600px] 2xl:max-w-[1800px]">
+      {/* Section switch - a compact segmented control, aligned with the
+          content column so it reads as part of the page, not a floating bar. */}
+      <div className="shrink-0 border-b border-ink/[0.06] bg-white px-6 py-2.5 dark:border-fog/[0.06] dark:bg-ink">
+        <div className="mx-auto flex max-w-[1280px] xl:max-w-[1600px] 2xl:max-w-[1800px]">
           <nav aria-label="Posts and media views" className="flex items-center gap-1 rounded-[8px] bg-ink/[0.05] p-1 dark:bg-fog/[0.06]">
             {([
               {

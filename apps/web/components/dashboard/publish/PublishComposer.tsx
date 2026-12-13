@@ -500,6 +500,10 @@ export default function PublishComposer({
     () => [...targets.filter((t) => selected.has(t.id)), ...googleTargets.filter((t) => selected.has(t.id))],
     [targets, googleTargets, selected],
   );
+  // Description and CTA exist only on Google Business Profile. When every
+  // selected destination is social, the composer shows ONE caption field
+  // (links and hashtags go inline) instead of fields that do nothing.
+  const hasGoogleTarget = selectedTargets.some((t) => t.platform === "google_reviews");
   // Several branches of the same platform share one format panel and one
   // configuration: selecting a format or a gallery category is entered once
   // and written to every selected branch.
@@ -1626,6 +1630,7 @@ export default function PublishComposer({
                   </p>
                 )}
               </div>
+              {hasGoogleTarget && (
               <div>
                 <div className="flex items-baseline justify-between gap-2">
                   <label htmlFor="pub-description" className={`text-[12px] font-semibold ${INK2}`}>
@@ -1672,9 +1677,11 @@ export default function PublishComposer({
                   </p>
                 )}
               </div>
+              )}
             </div>
           </section>
 
+          {hasGoogleTarget && (
           <section aria-labelledby="publish-cta-h" className="clay-panel bg-[var(--ui-surface)] p-4 sm:p-5">
             <h2 id="publish-cta-h" className={`text-[15px] font-bold ${INK}`}>
               {pc.wizard.ctaTitle}
@@ -1714,6 +1721,7 @@ export default function PublishComposer({
               )}
             </div>
           </section>
+          )}
 
           </div>{/* end message step */}
 
