@@ -3002,6 +3002,9 @@ const en = {
       gallery: { label: "Gallery", hint: "add a photo to location photos" },
       profile: { label: "Profile picture", hint: "1:1 · your avatar" },
       banner: { label: "Cover image", hint: "16:9 · cover on your profile" },
+      // Google calls the same job a promotional cover; the composer shows
+      // this name there because that is what merchants recognise.
+      bannerGoogle: { label: "Promotion", hint: "16:9 · promotional image" },
     },
     crops: {
       square: "Square",

@@ -73,6 +73,7 @@ export async function fetchPublishTargets(): Promise<PublishTargetSet> {
         channels?: Array<{
           id: string;
           platform: string;
+          platform_user_id?: string | null;
           display_name: string | null;
           listing_id: string | null;
           status: string;
@@ -89,6 +90,34 @@ export async function fetchPublishTargets(): Promise<PublishTargetSet> {
           locationId: c.listing_id ?? null,
         });
       });
+    // Connected messaging channels are also publish destinations in their own
+    // right: an account can be live (webhook-created row, Page-linked IG)
+    // while asset discovery returns nothing, and it used to vanish from this
+    // list. Merged by provider:asset id so an asset and its channel never
+    // appear twice.
+    const seen = new Set(social.map((t) => t.id));
+    const fromChannel: Record<
+      string,
+      { prefix: string; platform: PublishTarget["platform"]; fallback: string }
+    > = {
+      instagram: { prefix: "instagram", platform: "instagram", fallback: "Instagram account" },
+      facebook: { prefix: "facebook", platform: "facebook", fallback: "Facebook Page" },
+      whatsapp: { prefix: "wa", platform: "whatsapp", fallback: "WhatsApp number" },
+    };
+    for (const c of channels) {
+      const mapping = fromChannel[c.platform];
+      if (!mapping || c.status !== "active") continue;
+      const assetId = c.platform_user_id || c.id;
+      const id = `${mapping.prefix}:${assetId}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      social.push({
+        id,
+        platform: mapping.platform,
+        name: c.display_name ?? mapping.fallback,
+        handle: null,
+      });
+    }
     // X accounts are ordinary channels; one target per connected account.
     // The asset id is the X user id (platform_user_id == listing_key on
     // connect), because that is what the publish pipeline resolves by.

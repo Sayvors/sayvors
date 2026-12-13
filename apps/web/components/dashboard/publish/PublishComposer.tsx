@@ -603,7 +603,15 @@ export default function PublishComposer({
   const methods = tr.publish.methods as MethodDict;
   const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
-  const methodLabel = (m: PostMethod) => methods[m].label;
+  const methodLabel = (m: PostMethod, platform?: string) => {
+    // Same job, different words: Google's 'banner' is the promotional cover
+    // on the business profile, Facebook's is the Page cover.
+    if (m === "banner" && platform === "google_reviews") {
+      const copy = methods as Record<string, { label: string } | undefined>;
+      return copy.bannerGoogle?.label ?? methods[m].label;
+    }
+    return methods[m].label;
+  };
 
   // ── Selection plumbing ──────────────────────────────────────────
   const applyAll = (v: boolean) => {
@@ -1453,7 +1461,7 @@ export default function PublishComposer({
       : null;
   const thumbLabel =
     media && mirrorTarget && mirrorMethod
-      ? `${PLATFORM_META[mirrorTarget.platform].label} · ${methodLabel(mirrorMethod)}`
+      ? `${PLATFORM_META[mirrorTarget.platform].label} · ${methodLabel(mirrorMethod, mirrorTarget.platform)}`
       : "";
 
   // ── Caption budget ──────────────────────────────────────────────
@@ -1814,7 +1822,7 @@ export default function PublishComposer({
                       <PlatformMark platform={target.platform} size={12} />
                       <span className="max-w-[140px] truncate">{target.name}</span>
                       <span className="font-medium opacity-70">
-                        {hasFormat ? chosenFor(target)[0] ? methodLabel(chosenFor(target)[0]) : "" : pc.noFormat}
+                        {hasFormat ? chosenFor(target)[0] ? methodLabel(chosenFor(target)[0], target.platform) : "" : pc.noFormat}
                       </span>
                     </button>
                   );
@@ -1934,7 +1942,7 @@ export default function PublishComposer({
                         <FormatThumb media={media} crop={crop} size={40} className="rounded-[8px]" />
                         <span className="min-w-0 flex-1">
                           <span className="flex items-center gap-1.5">
-                            <span className={`truncate text-[12px] font-bold ${INK}`}>{methodLabel(m)}</span>
+                            <span className={`truncate text-[12px] font-bold ${INK}`}>{methodLabel(m, t.platform)}</span>
                             {isOn && isConfigured && (
                               <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" title="Crop set" />
                             )}
@@ -2112,7 +2120,7 @@ export default function PublishComposer({
                 </h2>
                 <p className={`text-[12px] ${INK2}`} role="status">
                   {previewTarget && previewMethod
-                    ? fill(pc.mirroring, { name: previewTarget.name, method: methodLabel(previewMethod) })
+                    ? fill(pc.mirroring, { name: previewTarget.name, method: methodLabel(previewMethod, previewTarget.platform) })
                     : (
                       <>
                         <span className="lg:hidden">{pc.mirrorNoneWide}</span>
@@ -2142,7 +2150,7 @@ export default function PublishComposer({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label={fill(pc.modalAria, { name: modalTarget.name, method: methodLabel(modalCtx.method) })}
+          aria-label={fill(pc.modalAria, { name: modalTarget.name, method: methodLabel(modalCtx.method, modalTarget.platform) })}
           onClick={(e) => {
             if (e.target === e.currentTarget) cancelConfig();
           }}
@@ -2152,7 +2160,7 @@ export default function PublishComposer({
             <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--ui-line)] p-4 sm:border-0 sm:p-5 sm:pb-0">
               <div>
                 <h2 className="text-[15px] font-bold text-[var(--ui-ink)] sm:text-[16px]">
-                  {fill(pc.modalTitle, { name: modalTarget.name, method: methodLabel(modalCtx.method) })}
+                  {fill(pc.modalTitle, { name: modalTarget.name, method: methodLabel(modalCtx.method, modalTarget.platform) })}
                 </h2>
                 <p className="mt-0.5 text-[12px] text-[var(--ui-ink-2)]">
                   {modalCtx.applyToIds.length > 1
@@ -2244,7 +2252,7 @@ export default function PublishComposer({
                 onClick={saveConfig}
                 className="clay-btn-primary px-5 py-2.5 text-[13px] font-semibold text-[var(--ui-on-ink)] transition hover:opacity-90 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)] sm:py-2"
               >
-                {fill(pc.saveMethod, { method: methodLabel(modalCtx.method) })}
+                {fill(pc.saveMethod, { method: methodLabel(modalCtx.method, modalTarget.platform) })}
               </button>
             </div>
           </div>

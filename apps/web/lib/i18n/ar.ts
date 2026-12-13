@@ -3009,6 +3009,7 @@ const ar: Dict = {
       gallery: { label: "المعرض", hint: "أضف صورة إلى صور الموقع" },
       profile: { label: "الصورة الشخصية", hint: "1:1 · صورتك الرمزية" },
       banner: { label: "صورة الغلاف", hint: "16:9 · غلاف ملفك" },
+      bannerGoogle: { label: "عرض ترويجي", hint: "16:9 · صورة ترويجية" },
     },
     crops: {
       square: "مربع",
