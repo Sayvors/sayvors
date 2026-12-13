@@ -652,6 +652,11 @@ async def batch_delete_published_posts(
             refresh_token = (
                 decrypt_token(channel.refresh_token) if channel.refresh_token else None
             )
+            if not access_token and platform in ("facebook", "instagram"):
+                # Meta tokens live on the Page asset, not the channel row.
+                from ..meta.service import channel_page_token
+
+                access_token = await channel_page_token(db, channel) or None
 
         job_result = job_row.result or {}
         post_id = job_result.get("id") or job_result.get("name") or job_result.get("media_id")
@@ -1010,6 +1015,10 @@ async def delete_published_post(
         refresh_token = (
             decrypt_token(channel.refresh_token) if channel.refresh_token else None
         )
+        if not access_token and platform in ("facebook", "instagram"):
+            from ..meta.service import channel_page_token
+
+            access_token = await channel_page_token(db, channel) or None
 
     # Call the provider's delete_post.
     provider = _provider_for(platform)

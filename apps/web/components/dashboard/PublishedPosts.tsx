@@ -104,6 +104,10 @@ export default function PublishedPosts({ onPublish }: { onPublish: (date?: strin
   const [openLegacyId, setOpenLegacyId] = useState<string | null>(null);
   const [legacyBusy, setLegacyBusy] = useState<string | null>(null);
   const [legacyErrorState, setLegacyErrorState] = useState<string | null>(null);
+  // One feed holds two different things: posts we published through the
+  // pipeline (social + Google) and legacy Google posts. Filtering by source
+  // is what makes a long feed readable.
+  const [sourceFilter, setSourceFilter] = useState<"all" | "social" | "google">("all");
 
   const feedError = error ?? legacyError;
   const openJob = openId ? (jobs ?? []).find((j) => j.job_id === openId) ?? null : null;
@@ -152,6 +156,31 @@ export default function PublishedPosts({ onPublish }: { onPublish: (date?: strin
     }
     return entries.sort((a, b) => b.at - a.at);
   }, [jobs, legacyPosts]);
+
+  const labels =
+    locale === "ar"
+      ? {
+          all: "الكل",
+          social: "منشورات التواصل",
+          google: "منشورات Google",
+          emptyFilter: "لا يوجد شيء في هذا التصنيف.",
+        }
+      : {
+          all: "All",
+          social: "Social posts",
+          google: "Google Business posts",
+          emptyFilter: "Nothing in this filter.",
+        };
+  const isGoogleEntry = (e: FeedEntry) =>
+    e.kind === "legacy" || e.job.platform === "google_reviews";
+  const socialList = useMemo(() => list.filter((e) => !isGoogleEntry(e)), [list]);
+  const googleList = useMemo(() => list.filter(isGoogleEntry), [list]);
+  const filteredList =
+    sourceFilter === "social"
+      ? socialList
+      : sourceFilter === "google"
+        ? googleList
+        : list;
 
   const toggle = (id: string) => {
     setArmDelete(false);
@@ -306,6 +335,33 @@ export default function PublishedPosts({ onPublish }: { onPublish: (date?: strin
         </div>
       </div>
 
+      {/* Source filter: the feed holds pipeline posts and legacy Google posts,
+          so "show me only Google" or "only social" has to be one click. */}
+      <div className="px-6 pt-4">
+        <div className="mx-auto flex max-w-[1280px] flex-wrap items-center gap-1.5 border-b border-ink/[0.06] pb-3 dark:border-fog/[0.08] xl:max-w-[1600px] 2xl:max-w-[1800px]">
+          {([
+            { key: "all", label: labels.all, count: list.length },
+            { key: "social", label: labels.social, count: socialList.length },
+            { key: "google", label: labels.google, count: googleList.length },
+          ] as const).map((chip) => (
+            <button
+              key={chip.key}
+              type="button"
+              onClick={() => setSourceFilter(chip.key)}
+              aria-pressed={sourceFilter === chip.key}
+              className={`rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition ${
+                sourceFilter === chip.key
+                  ? "bg-deep-violet text-white shadow-[0_8px_16px_-12px_rgba(61,29,110,0.9)]"
+                  : "text-ink/50 hover:bg-ink/[0.04] dark:text-fog/50 dark:hover:bg-fog/[0.06]"
+              }`}
+            >
+              {chip.label}
+              <span className="ms-1.5 tabular-nums opacity-60">{chip.count}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
       <div className="px-6 pb-6 pt-5">
         <div className="mx-auto max-w-[1280px] xl:max-w-[1600px] 2xl:max-w-[1800px]">
           {jobs === null && legacyPosts === null && !feedError && (
@@ -337,38 +393,58 @@ export default function PublishedPosts({ onPublish }: { onPublish: (date?: strin
               </button>
             </div>
           )}
-          {list.length > 0 && (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(360px,1fr))] gap-5">
-              {list.map((entry) =>
-                entry.kind === "job" ? (
-                  <PostCard
-                    key={entry.job.job_id}
-                    job={entry.job}
-                    destination={displayName(entry.job)}
-                    checked={checked.has(entry.job.job_id)}
-                    onToggle={() => toggle(entry.job.job_id)}
-                    onCancel={() => void doCancel(entry.job)}
-                    onOpen={() => setOpenId(entry.job.job_id)}
-                    busy={busy}
-                    removing={removingIds.has(entry.job.job_id)}
-                  />
-                ) : (
-                  <LegacyPostCard
-                    key={entry.post.id}
-                    post={entry.post}
-                    onDetails={() => setOpenLegacyId(entry.post.id)}
-                    onRemove={() => {
-                      if (window.confirm(`${p.detail.removeNow}: ${entry.post.location_name || entry.post.business_name}?`)) {
-                        void removeLegacy(entry.post);
-                      }
-                    }}
-                    busy={legacyBusy === `remove:${entry.post.id}`}
-                    removing={false}
-                  />
-                ),
-              )}
-            </div>
+          {list.length > 0 && filteredList.length === 0 && (
+            <p className="rounded-[8px] bg-ink/[0.03] px-4 py-6 text-center text-[13px] text-ink/45 dark:bg-fog/[0.05] dark:text-fog/45">
+              {labels.emptyFilter}
+            </p>
           )}
+          {(["social", "google"] as const).map((sectionKey) => {
+            const entries = sectionKey === "social" ? socialList : googleList;
+            if (entries.length === 0) return null;
+            if (sourceFilter !== "all" && sourceFilter !== sectionKey) return null;
+            return (
+              <section key={sectionKey} className="mt-5 first:mt-0">
+                <div className="mb-3 flex items-baseline gap-2 border-b border-ink/[0.06] pb-2 dark:border-fog/[0.08]">
+                  <h2 className="text-[12px] font-bold uppercase tracking-[0.12em] text-ink/45 dark:text-fog/45">
+                    {labels[sectionKey]}
+                  </h2>
+                  <span className="text-[11px] tabular-nums text-ink/35 dark:text-fog/35">
+                    {entries.length}
+                  </span>
+                </div>
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(360px,1fr))] gap-5">
+                  {entries.map((entry) =>
+                    entry.kind === "job" ? (
+                      <PostCard
+                        key={entry.job.job_id}
+                        job={entry.job}
+                        destination={displayName(entry.job)}
+                        checked={checked.has(entry.job.job_id)}
+                        onToggle={() => toggle(entry.job.job_id)}
+                        onCancel={() => void doCancel(entry.job)}
+                        onOpen={() => setOpenId(entry.job.job_id)}
+                        busy={busy}
+                        removing={removingIds.has(entry.job.job_id)}
+                      />
+                    ) : (
+                      <LegacyPostCard
+                        key={entry.post.id}
+                        post={entry.post}
+                        onDetails={() => setOpenLegacyId(entry.post.id)}
+                        onRemove={() => {
+                          if (window.confirm(`${p.detail.removeNow}: ${entry.post.location_name || entry.post.business_name}?`)) {
+                            void removeLegacy(entry.post);
+                          }
+                        }}
+                        busy={legacyBusy === `remove:${entry.post.id}`}
+                        removing={false}
+                      />
+                    ),
+                  )}
+                </div>
+              </section>
+            );
+          })}
         </div>
       </div>
 

@@ -507,6 +507,24 @@ export default function PublishComposer({
     selectedTargets.length > 1 &&
     selectedTargets.every((t) => t.platform === selectedTargets[0].platform);
 
+  // The panels actually rendered: one per platform, with the locations of that
+  // platform sharing a single panel. Before this, selecting Google + Facebook
+  // + Instagram together turned shared mode OFF entirely, so a tenant with 300
+  // branches had to configure every Google location separately.
+  const renderGroups = useMemo(() => {
+    const byPlatform = new Map<string, (typeof selectedTargets)[number][]>();
+    for (const target of selectedTargets) {
+      const list = byPlatform.get(target.platform) ?? [];
+      list.push(target);
+      byPlatform.set(target.platform, list);
+    }
+    return [...byPlatform.values()].map((group) => ({
+      target: group[0],
+      applyTargets: group,
+      shared: group.length > 1,
+    }));
+  }, [selectedTargets]);
+
   // ── Media + message ─────────────────────────────────────────────
   const [media, setMedia] = useState<MediaState | null>(null);
   const [caption, setCaption] = useState("");
@@ -1859,13 +1877,12 @@ export default function PublishComposer({
                 </div>
               )}
               <div className="mt-4 space-y-4">
-                {(sharedMode ? selectedTargets.slice(0, 1) : selectedTargets).map((t) => {
-                  const applyTargets = sharedMode ? selectedTargets : [t];
+                {renderGroups.map(({ target: t, applyTargets, shared }) => {
                   const avail = availableFor(t);
-                  // Shared mode shows a format as on only when every selected
-                  // location has it, so the one panel never lies about the set.
-                  const chosen = sharedMode
-                    ? avail.filter((m) => selectedTargets.every((x) => chosenFor(x).includes(m)))
+                  // A shared group shows a format as on only when every
+                  // location in it has it, so the one panel never lies.
+                  const chosen = shared
+                    ? avail.filter((m) => applyTargets.every((x) => chosenFor(x).includes(m)))
                     : chosenFor(t);
                   const postFormats = avail.filter((m) => m !== "gallery" && m !== "profile" && m !== "banner");
                   const surfaceFormats = avail.filter((m) => m === "gallery" || m === "profile" || m === "banner");
@@ -1938,10 +1955,10 @@ export default function PublishComposer({
                           </span>
                           <div className="min-w-0">
                             <p className={`truncate text-[13px] font-bold ${INK}`}>
-                              {sharedMode ? `All ${fmt(selectedTargets.length)} locations` : t.name}
+                              {shared ? `All ${fmt(applyTargets.length)} locations` : t.name}
                             </p>
                             <p className={`text-[11px] ${INK2}`}>
-                              {sharedMode
+                              {shared
                                 ? "Same formats and settings on every location"
                                 : `${fmt(chosen.length)} of ${fmt(avail.length)} selected`}
                             </p>

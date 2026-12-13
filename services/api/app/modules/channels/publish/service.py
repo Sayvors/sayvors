@@ -110,6 +110,11 @@ async def delete_published_from_platform(
         if channel is not None and channel.refresh_token
         else None
     )
+    if not access_token and channel is not None and platform in ("facebook", "instagram"):
+        # Meta tokens live on the Page asset, not the channel row.
+        from ..meta.service import channel_page_token
+
+        access_token = await channel_page_token(db, channel) or None
 
     if platform == "google_reviews":
         publisher = GoogleBusinessPublisher(access_token or "", refresh_token)

@@ -97,6 +97,13 @@ async def handle_post_publish(job: Job, db: AsyncSession) -> dict | None:
 
     access_token = decrypt_token(channel.access_token) if channel.access_token else None
     refresh_token = decrypt_token(channel.refresh_token) if channel.refresh_token else None
+    if not access_token and platform in ("facebook", "instagram"):
+        # Meta channels hold no token of their own: Messenger/IG send with
+        # the parent Page token stored on the asset. One resolver covers
+        # every method (post/story/reel/profile/banner).
+        from ...channels.meta.service import channel_page_token
+
+        access_token = await channel_page_token(db, channel) or None
     if not access_token and not refresh_token:
         raise ValueError(
             f"no credentials stored for platform={platform} asset={external_asset_id}"

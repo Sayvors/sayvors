@@ -424,6 +424,35 @@ async def get_instagram_page_credentials(
     )
 
 
+async def channel_page_token(db: AsyncSession, channel) -> str:
+    """The Page token that sends for a Meta channel row, or "".
+
+    Messenger and Instagram messaging ride the parent Facebook Page's token;
+    the ``Channel`` row itself stores no Meta credential (the token lives on
+    the ``MetaAsset``). Every send path - posts, stories, reels, profile and
+    banner edits, deletes - must resolve it the same way, so the rule lives
+    here once instead of per caller.
+    """
+    platform = getattr(channel, "platform", "")
+    asset = (
+        await db.execute(
+            select(MetaAsset).where(
+                MetaAsset.tenant_id == channel.user_id,
+                MetaAsset.provider == platform,
+                MetaAsset.external_asset_id == channel.platform_user_id,
+            )
+        )
+    ).scalars().first()
+    if asset is None:
+        return ""
+    if platform == "instagram":
+        _page_id, token = await get_instagram_page_credentials(db, asset)
+        return token or ""
+    if asset.asset_type == "page":
+        return str((asset.asset_metadata or {}).get("page_access_token") or "")
+    return ""
+
+
 async def _subscribe_messaging_webhooks(
     db: AsyncSession, assets: list[MetaAsset]
 ) -> None:
