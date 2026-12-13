@@ -447,6 +447,7 @@ function ConnectHub() {
 
   return (
     <div className="h-full overflow-y-auto p-4 pb-24 space-y-5 sm:p-6">
+      <div className="mx-auto w-full max-w-5xl space-y-5">
       <div>
         <h1 className="text-[20px] font-bold text-ink dark:text-fog">{ch.hub.title}</h1>
         <p className="mt-0.5 text-[13px] text-ink/45 dark:text-fog/45">
@@ -471,8 +472,10 @@ function ConnectHub() {
         </div>
       )}
 
-      <section className="space-y-2">
-        <h2 className="text-[11px] font-bold uppercase tracking-wide text-ink/40 dark:text-fog/40">
+      {loading && <p className="text-[12px] text-ink/40 dark:text-fog/40">{ch.hub.loading}</p>}
+
+      <section className="space-y-3">
+        <h2 className="text-[15px] font-semibold text-ink dark:text-fog">
           {ch.hub.googleSection}
         </h2>
         <div className="rounded-[8px] border border-ink/[0.06] bg-white p-4 dark:border-fog/[0.06] dark:bg-ink">
@@ -583,8 +586,6 @@ function ConnectHub() {
         <WhatsAppUsageCard />
       </section>
 
-      {loading && <p className="text-[12px] text-ink/40 dark:text-fog/40">{ch.hub.loading}</p>}
-
       {confirmGoogleDisconnect && (
         <div
           role="alertdialog"
@@ -616,6 +617,7 @@ function ConnectHub() {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }
