@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import (
     DateTime,
+    ForeignKey,
     Index,
     JSON,
     String,
@@ -75,6 +76,43 @@ class PosConnection(Base):
     last_sync_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
     metadata_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+
+class PosBranchLink(Base):
+    """A Foodics branch mapped to one Sayvors location channel.
+
+    One branch maps to at most one channel (and the UI shows unmapped
+    branches too). ``channel_id`` is SET NULL on channel deletion: the mapping
+    becomes unmapped again rather than vanishing or blocking the delete.
+    Branch names are a snapshot - Foodics renames are picked up on the next
+    branch sync.
+    """
+
+    __tablename__ = "pos_branch_links"
+    __table_args__ = (
+        UniqueConstraint(
+            "connection_id", "foodics_branch_id",
+            name="uq_pos_branch_links_connection_branch",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    connection_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("pos_connections.id", ondelete="CASCADE"), index=True
+    )
+    foodics_branch_id: Mapped[str] = mapped_column(String(64))
+    foodics_branch_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    channel_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("channels.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )

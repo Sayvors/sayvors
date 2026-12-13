@@ -159,6 +159,8 @@ export default function FoodicsCard() {
       });
       setNotice(null);
       await load();
+      // The branches surface on the same page listens for this and clears.
+      window.dispatchEvent(new Event("foodics-connection-changed"));
     } catch (e) {
       setError(e instanceof Error ? e.message : copy.disconnectFail);
     } finally {

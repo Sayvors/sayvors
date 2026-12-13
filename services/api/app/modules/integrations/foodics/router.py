@@ -217,3 +217,69 @@ async def disconnect(
     """Revoke at Foodics (best effort) and purge the tenant's connection."""
     if not await _service.disconnect(db, tenant_id_of(user), connection_id):
         raise HTTPException(404, "Foodics connection not found")
+
+
+class BranchOut(BaseModel):
+    id: str
+    name: str
+    reference: str | None = None
+    phone: str | None = None
+    channel_id: str | None = None
+
+
+class BranchesOut(BaseModel):
+    connected: bool
+    status: str | None = None
+    branches: list[BranchOut] = []
+
+
+class BranchMappingIn(BaseModel):
+    # None = unmap.
+    channel_id: str | None = None
+    branch_name: str | None = None
+
+
+@router.get("/branches", response_model=BranchesOut)
+async def list_branches(
+    ctx: TenantContext = Depends(require_perm("channels.view")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Foodics branches (live) with the tenant's Sayvors mapping attached."""
+    try:
+        connection, rows = await _service.list_branches(db, tenant_id_of(user))
+    except _service.FoodicsConnectError as e:
+        raise HTTPException(409, str(e))
+    return BranchesOut(
+        connected=connection is not None,
+        status=connection.status if connection is not None else None,
+        branches=[BranchOut(**row) for row in rows],
+    )
+
+
+@router.put("/branches/{branch_id}")
+async def map_branch(
+    branch_id: str,
+    body: BranchMappingIn,
+    ctx: TenantContext = Depends(require_perm("channels.edit")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Map one Foodics branch to an owned location (or unmap with null)."""
+    try:
+        link = await _service.save_branch_mapping(
+            db,
+            tenant_id_of(user),
+            foodics_branch_id=branch_id,
+            branch_name=body.branch_name,
+            channel_id=body.channel_id,
+        )
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+    except _service.FoodicsConnectError as e:
+        raise HTTPException(409, str(e))
+    return {
+        "branch_id": link.foodics_branch_id,
+        "branch_name": link.foodics_branch_name,
+        "channel_id": link.channel_id,
+    }

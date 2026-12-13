@@ -19,7 +19,7 @@ from ...channels.oauth_binding import matches, new_binding
 from ...channels.service import decrypt_token, encrypt_token
 from ....config import settings
 from . import oauth
-from .models import FoodicsOAuthTransaction, PosConnection
+from .models import FoodicsOAuthTransaction, PosBranchLink, PosConnection
 
 logger = logging.getLogger(__name__)
 
@@ -222,3 +222,133 @@ async def mark_needs_reauth(
     connection.status = "needs_reauth"
     connection.last_error = error[:500]
     await db.commit()
+
+
+# ── Branches (F4) ────────────────────────────────────────────────────────
+
+# One Foodics page is plenty for most restaurants; the cap keeps a huge
+# account from turning one hub click into an unbounded crawl.
+BRANCH_PAGES_MAX = 5
+
+
+async def _connection(db: AsyncSession, tenant_id: str) -> PosConnection | None:
+    return (
+        await db.execute(
+            select(PosConnection).where(
+                PosConnection.tenant_id == tenant_id,
+                PosConnection.provider == PROVIDER,
+            )
+        )
+    ).scalar_one_or_none()
+
+
+async def list_branches(
+    db: AsyncSession, tenant_id: str
+) -> tuple[PosConnection | None, list[dict]]:
+    """Foodics branches with our mapping attached, or ([], no connection).
+
+    A revoked token flips the connection to needs_reauth and surfaces as a
+    FoodicsConnectError so the UI says "reconnect", not "empty list".
+    """
+    from .client import FoodicsAuthError, FoodicsClient, FoodicsError
+
+    connection = await _connection(db, tenant_id)
+    if connection is None:
+        return None, []
+    token = decrypt_token(connection.access_token) if connection.access_token else ""
+    if not token:
+        await mark_needs_reauth(db, connection, "no stored token")
+        raise FoodicsConnectError("Foodics access was revoked; reconnect it.")
+    client = FoodicsClient(token)
+    rows: list[dict] = []
+    params: dict = {}
+    try:
+        for _ in range(BRANCH_PAGES_MAX):
+            page = await client.branches(**params)
+            data = page.get("data") or []
+            rows.extend(
+                {
+                    "id": str(b.get("id") or b.get("uuid") or ""),
+                    "name": str(b.get("name") or b.get("name_localized") or ""),
+                    "reference": str(b.get("reference") or "") or None,
+                    "phone": str(b.get("phone") or "") or None,
+                }
+                for b in data
+                if isinstance(b, dict)
+            )
+            meta = page.get("meta") or {}
+            current = int(meta.get("current_page") or 1)
+            last = int(meta.get("last_page") or current)
+            if current >= last or not data:
+                break
+            params["page"] = current + 1
+    except FoodicsAuthError as e:
+        await mark_needs_reauth(db, connection, str(e))
+        raise FoodicsConnectError("Foodics access was revoked; reconnect it.") from e
+    except FoodicsError as e:
+        raise FoodicsConnectError(f"Foodics could not list branches ({e.status}).") from e
+
+    links = {
+        link.foodics_branch_id: link
+        for link in (
+            await db.execute(
+                select(PosBranchLink).where(PosBranchLink.connection_id == connection.id)
+            )
+        ).scalars().all()
+    }
+    for row in rows:
+        link = links.get(row["id"])
+        row["channel_id"] = link.channel_id if link else None
+    return connection, rows
+
+
+async def save_branch_mapping(
+    db: AsyncSession,
+    tenant_id: str,
+    *,
+    foodics_branch_id: str,
+    branch_name: str | None,
+    channel_id: str | None,
+) -> PosBranchLink:
+    """Map (or unmap, with channel_id None) one branch to an owned location."""
+    from ...channels.models import Channel
+
+    branch_id = (foodics_branch_id or "").strip()[:64]
+    if not branch_id:
+        raise ValueError("branch id is required")
+    connection = await _connection(db, tenant_id)
+    if connection is None:
+        raise FoodicsConnectError("Foodics is not connected.")
+    if channel_id:
+        # Never trust the id from the client: it must be THIS tenant's
+        # Google location channel.
+        owned = (
+            await db.execute(
+                select(Channel.id).where(
+                    Channel.id == channel_id,
+                    Channel.user_id == tenant_id,
+                    Channel.platform == "google_reviews",
+                )
+            )
+        ).scalar_one_or_none()
+        if owned is None:
+            raise ValueError("Location not found")
+    link = (
+        await db.execute(
+            select(PosBranchLink).where(
+                PosBranchLink.connection_id == connection.id,
+                PosBranchLink.foodics_branch_id == branch_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if link is None:
+        link = PosBranchLink(
+            connection_id=connection.id,
+            foodics_branch_id=branch_id,
+        )
+        db.add(link)
+    link.foodics_branch_name = (branch_name or None)
+    link.channel_id = channel_id or None
+    await db.commit()
+    await db.refresh(link)
+    return link

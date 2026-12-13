@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 
+import FoodicsBranches from "@/components/integrations/FoodicsBranches";
 import FoodicsCard from "@/components/integrations/FoodicsCard";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
@@ -54,8 +55,9 @@ export default function FoodicsPage() {
           </div>
         </header>
 
-        <div className="mt-5">
+        <div className="mt-5 space-y-4">
           <FoodicsCard />
+          <FoodicsBranches />
         </div>
       </div>
     </div>
