@@ -45,6 +45,12 @@ const COPY = {
     saveFail: "Could not save the AI settings.",
     loadFail: "Could not load the AI settings.",
     toggleFail: "Could not change the AI switch.",
+    applyAll: "Apply to all {count} locations",
+    applyConfirm: "Really apply to all?",
+    applying: "Applying {done}/{total}…",
+    bulkDone: "Applied to {done} locations.",
+    bulkPartial: "Applied to {done} locations, {failed} failed.",
+    bulkFail: "Could not apply to all locations.",
   },
   ar: {
     title: "ردود الذكاء الاصطناعي",
@@ -68,6 +74,12 @@ const COPY = {
     saveFail: "تعذّر حفظ إعدادات الذكاء الاصطناعي.",
     loadFail: "تعذّر تحميل إعدادات الذكاء الاصطناعي.",
     toggleFail: "تعذّر تغيير مفتاح الذكاء الاصطناعي.",
+    applyAll: "تطبيق على كل المواقع ({count})",
+    applyConfirm: "تطبيق فعلاً على الكل؟",
+    applying: "جارٍ التطبيق {done}/{total}…",
+    bulkDone: "طُبّق على {done} موقعاً.",
+    bulkPartial: "طُبّق على {done} موقعاً وفشل {failed}.",
+    bulkFail: "تعذّر التطبيق على كل المواقع.",
   },
 };
 
@@ -91,7 +103,14 @@ function SparkleGlyph() {
   );
 }
 
-export default function AiReplySettings({ channelId }: { channelId: string }) {
+export default function AiReplySettings({
+  channelId,
+  bulkChannelIds = [],
+}: {
+  channelId: string;
+  /** Every location's channel id, for the 'apply to all' fan-out. */
+  bulkChannelIds?: string[];
+}) {
   const { locale } = useI18n();
   const copy: Copy = COPY[locale === "ar" ? "ar" : "en"];
   const [cfg, setCfg] = useState<AutoReplyConfig | null>(null);
@@ -101,6 +120,11 @@ export default function AiReplySettings({ channelId }: { channelId: string }) {
   const [voice, setVoice] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  // Bulk apply: the same settings to every location, in small parallel
+  // batches so 300 branches do not open 300 sockets at once.
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkConfirm, setBulkConfirm] = useState(false);
+  const [bulkProgress, setBulkProgress] = useState<{ done: number; total: number } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -132,6 +156,13 @@ export default function AiReplySettings({ channelId }: { channelId: string }) {
       cancelled = true;
     };
   }, [channelId, copy.loadFail]);
+
+  useEffect(() => {
+    // A mass action must not stay armed: same rule as the delete confirms.
+    if (!bulkConfirm) return;
+    const id = window.setTimeout(() => setBulkConfirm(false), 4000);
+    return () => window.clearTimeout(id);
+  }, [bulkConfirm]);
 
   const toggle = async (enabled: boolean) => {
     setBusy(true);
@@ -180,6 +211,52 @@ export default function AiReplySettings({ channelId }: { channelId: string }) {
     } finally {
       setBusy(false);
     }
+  };
+
+  const applyAll = async () => {
+    if (bulkChannelIds.length === 0 || bulkBusy) return;
+    if (!bulkConfirm) {
+      setBulkConfirm(true);
+      return;
+    }
+    setBulkConfirm(false);
+    setBulkBusy(true);
+    setNotice(null);
+    const body = JSON.stringify({
+      enabled,
+      approval_mode: approval,
+      tone,
+      custom_instructions: voice,
+    });
+    let done = 0;
+    let failed = 0;
+    const total = bulkChannelIds.length;
+    setBulkProgress({ done: 0, total });
+    // Batches of five: bounded concurrency keeps the API and the browser calm
+    // at 300 branches while staying fast.
+    for (let i = 0; i < bulkChannelIds.length; i += 5) {
+      const results = await Promise.allSettled(
+        bulkChannelIds.slice(i, i + 5).map((id) =>
+          apiFetch(`/api/v1/channels/${encodeURIComponent(id)}/autoreply`, {
+            method: "PUT",
+            body,
+          }),
+        ),
+      );
+      for (const r of results) {
+        if (r.status === "fulfilled") done += 1;
+        else failed += 1;
+      }
+      setBulkProgress({ done: done + failed, total });
+    }
+    setBulkBusy(false);
+    setBulkProgress(null);
+    setNotice({
+      kind: failed ? "err" : "ok",
+      text: failed
+        ? fill(copy.bulkPartial, { done, failed })
+        : fill(copy.bulkDone, { done }),
+    });
   };
 
   const enabled = !!cfg?.enabled;
@@ -350,6 +427,27 @@ export default function AiReplySettings({ channelId }: { channelId: string }) {
         >
           {busy ? copy.saving : copy.save}
         </button>
+        {bulkChannelIds.length > 1 && (
+          <button
+            type="button"
+            onClick={() => void applyAll()}
+            disabled={busy || bulkBusy || !enabled}
+            className={`rounded-[8px] border px-3.5 py-2 text-[11.5px] font-semibold transition disabled:opacity-40 ${
+              bulkConfirm
+                ? "border-red-300 text-red-600 dark:border-red-500/40 dark:text-red-400"
+                : "border-ink/10 text-ink/60 hover:bg-ink/[0.03] dark:border-fog/10 dark:text-fog/60 dark:hover:bg-fog/[0.05]"
+            }`}
+          >
+            {bulkBusy
+              ? fill(copy.applying, {
+                  done: bulkProgress?.done ?? 0,
+                  total: bulkProgress?.total ?? bulkChannelIds.length,
+                })
+              : bulkConfirm
+                ? copy.applyConfirm
+                : fill(copy.applyAll, { count: bulkChannelIds.length })}
+          </button>
+        )}
         {notice && (
           <p
             role={notice.kind === "err" ? "alert" : "status"}

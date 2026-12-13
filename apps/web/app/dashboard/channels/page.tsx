@@ -12,7 +12,7 @@ import MetaConnections from "@/components/channels/MetaConnections";
 import XConnection from "@/components/channels/XConnection";
 import WhatsAppUsageCard from "@/components/channels/WhatsAppUsageCard";
 import PlatformMark from "@/components/channels/PlatformMark";
-import AiReplySettings from "@/components/channels/google/AiReplySettings";
+import LocationAiCard from "@/components/channels/google/LocationAiCard";
 import { setActiveConnectImport } from "@/lib/connect-import";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -300,20 +300,12 @@ function ConnectHub() {
           <div className="space-y-3">
             <h3 className="text-[13px] font-semibold text-ink dark:text-fog">{ch.hub.locationsTitle}</h3>
             {googleActive.map((c) => (
-              <div key={c.id} className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-                  <p className="text-[14px] font-semibold text-ink dark:text-fog">
-                    {c.display_name || ch.hub.businessLocation}
-                  </p>
-                  <Link
-                    href="/dashboard/locations"
-                    className="text-[11px] font-semibold text-deep-violet hover:underline"
-                  >
-                    {t.nav.locations} →
-                  </Link>
-                </div>
-                <AiReplySettings channelId={c.id} />
-              </div>
+              <LocationAiCard
+                key={c.id}
+                channelId={c.id}
+                name={c.display_name || ch.hub.businessLocation}
+                bulkChannelIds={googleActive.map((x) => x.id)}
+              />
             ))}
           </div>
         )}
