@@ -7,6 +7,8 @@ per-Page tokens persisted on the asset rows.
 import logging
 from urllib.parse import urlencode
 
+import httpx
+
 from .....config import settings
 from .base import DiscoveredAsset, MetaAPIError, MetaProviderAdapter, graph_base
 
@@ -163,8 +165,16 @@ class FacebookAdapter(MetaProviderAdapter):
             caption = kwargs.get("caption") or ""
             description = kwargs.get("description") or ""
             media_url = kwargs.get("media_url")
+            media_type = kwargs.get("media_type")
+            method = str(kwargs.get("method") or "post")
             scheduled_at = kwargs.get("scheduled_at")
             page_id = asset_id
+            if method == "story":
+                # Meta's Page Stories API has its own two-step flow; posting
+                # it to /feed would silently publish a normal post instead.
+                return await self._publish_story(
+                    page_id, token, media_url, media_type
+                )
             message = caption or description or ""
             data = {}
             if message:
@@ -220,6 +230,74 @@ class FacebookAdapter(MetaProviderAdapter):
 
         resp = await self._graph("POST", f"/{page_id}/feed", token, data=data)
         return resp.json()
+
+    async def _publish_story(
+        self, page_id: str, token: str, media_url: str | None, media_type: str | None
+    ) -> dict:
+        """Publish a Story on the Page (Meta's Page Stories API).
+
+        Photo: upload the photo with published=false, then
+        POST /{page}/photo_stories with its id.
+        Video: POST /{page}/video_stories upload_phase=start, upload the
+        hosted file to the returned rupload URL, then upload_phase=finish.
+        """
+        if not media_url:
+            raise MetaAPIError("A story needs media_url", 400)
+        if (media_type or "").lower() == "video":
+            started = (
+                await self._graph(
+                    "POST", f"/{page_id}/video_stories", token,
+                    json={"upload_phase": "start"},
+                )
+            ).json()
+            video_id = started.get("video_id")
+            upload_url = started.get("upload_url")
+            if not video_id or not upload_url:
+                raise MetaAPIError("Facebook video story init returned no upload URL", 502)
+            async with httpx.AsyncClient(timeout=120) as http:
+                uploaded = await http.post(
+                    upload_url,
+                    headers={
+                        "Authorization": f"OAuth {token}",
+                        "file_url": media_url,
+                    },
+                )
+            if uploaded.status_code >= 400:
+                raise MetaAPIError(
+                    f"Facebook video story upload failed: {uploaded.text[:200]}",
+                    uploaded.status_code,
+                )
+            finished = (
+                await self._graph(
+                    "POST", f"/{page_id}/video_stories", token,
+                    json={"video_id": video_id, "upload_phase": "finish"},
+                )
+            ).json()
+            return {
+                "provider": "facebook",
+                "id": str(finished.get("post_id") or video_id),
+                "method": "story",
+                "media_type": "video",
+            }
+
+        photo = await self.publish_photo(page_id, token, url=media_url, published=False)
+        photo_id = photo.get("id")
+        if not photo_id:
+            raise MetaAPIError("Facebook photo upload returned no id", 502)
+        finished = (
+            await self._graph(
+                "POST", f"/{page_id}/photo_stories", token,
+                json={"photo_id": photo_id},
+            )
+        ).json()
+        if not finished.get("success") and not finished.get("post_id"):
+            raise MetaAPIError("Facebook did not accept the story", 502)
+        return {
+            "provider": "facebook",
+            "id": str(finished.get("post_id") or photo_id),
+            "method": "story",
+            "media_type": "photo",
+        }
 
     async def delete_post(self, token: str, post_id: str) -> dict:
         """Delete a published Facebook post.

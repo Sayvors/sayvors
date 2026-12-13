@@ -151,9 +151,10 @@ const HIDDEN_COMPOSER_METHODS = new Set<PostMethod>(["event", "offer"]);
  * read-only for those fields ("Updating: not supported").
  */
 export const PLATFORM_METHODS: Record<PlatformKey, PostMethod[]> = {
-  // The Facebook adapter publishes feed posts only: story/reel/profile/banner
-  // are not implemented, and offering them would silently queue a feed post.
-  facebook: ["post"],
+  // Feed, story (photo/video) and the two account surfaces (profile picture,
+  // cover) are implemented for Facebook. Reels need Meta's video-reels
+  // upload flow, so they are not offered.
+  facebook: ["post", "story", "profile", "banner"],
   // A story is a STORIES container (the adapter branches on the method); a
   // reel still needs async container polling, so it is not offered yet.
   instagram: ["post", "story"],
