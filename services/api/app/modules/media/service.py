@@ -580,7 +580,15 @@ def reencode_for_browser(data: bytes) -> tuple[bytes, str, int, int]:
 MAX_CROP_EDGE = 2048
 
 
-def crop_for_browser(data: bytes, *, x: int, y: int, w: int, h: int) -> tuple[bytes, str]:
+def crop_for_browser(
+    data: bytes,
+    *,
+    x: int | None = None,
+    y: int | None = None,
+    w: int | None = None,
+    h: int | None = None,
+    aspect: str | None = None,
+) -> tuple[bytes, str]:
     """Crop an image with Pillow when the browser cannot rasterise it.
 
     The rect arrives in DISPLAYED pixel coordinates — browsers apply EXIF
@@ -588,6 +596,10 @@ def crop_for_browser(data: bytes, *, x: int, y: int, w: int, h: int) -> tuple[by
     the crop lands in the wrong place on rotated photos. A rect that drifts
     outside the image (dims probed before a re-encode) is clamped to a sane
     crop rather than failing: an imperfect crop still beats an uncropped one.
+
+    When the browser could not even read the dimensions, ``aspect``
+    (``1:1``/``4:5``/``16:9``/``9:16``) is enough: the server centre-crops to
+    the format's frame itself.
     """
     import io
 
@@ -605,6 +617,26 @@ def crop_for_browser(data: bytes, *, x: int, y: int, w: int, h: int) -> tuple[by
         raise
     except Exception:
         raise ValueError("That file is not a readable image.")
+
+    if x is None or y is None or w is None or h is None:
+        # No rect (the browser could not even measure it): centre-crop to the
+        # selected format's aspect instead of publishing it uncropped.
+        ratio = {
+            "1:1": 1.0,
+            "4:5": 4 / 5,
+            "16:9": 16 / 9,
+            "9:16": 9 / 16,
+        }.get(str(aspect or ""))
+        if ratio is None:
+            raise ValueError("Provide a crop rect or a known aspect.")
+        if image.width / image.height > ratio:
+            h = image.height
+            w = round(h * ratio)
+        else:
+            w = image.width
+            h = round(w / ratio)
+        x = (image.width - w) // 2
+        y = (image.height - h) // 2
 
     x = max(0, min(int(x), image.width - 1))
     y = max(0, min(int(y), image.height - 1))

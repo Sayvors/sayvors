@@ -1131,14 +1131,20 @@ export default function PublishComposer({
             width = d.width; height = d.height;
           }
         } catch { /* dims unknown: the server still clamps a partial rect */ }
-        if (!width || !height) return null;
-        const rect = cropSourceRect(width, height, crop);
-        if (!rect) return null;
         const form = new FormData();
-        form.append("x", String(Math.round(rect.x)));
-        form.append("y", String(Math.round(rect.y)));
-        form.append("w", String(Math.round(rect.w)));
-        form.append("h", String(Math.round(rect.h)));
+        if (width && height) {
+          const rect = cropSourceRect(width, height, crop);
+          if (!rect) return null;
+          form.append("x", String(Math.round(rect.x)));
+          form.append("y", String(Math.round(rect.y)));
+          form.append("w", String(Math.round(rect.w)));
+          form.append("h", String(Math.round(rect.h)));
+        } else {
+          // Dimensions unknown (a cross-origin image the browser cannot
+          // read): Pillow centre-crops to the format's aspect instead of
+          // publishing it uncropped.
+          form.append("aspect", crop.key);
+        }
         if (media.file) {
           form.append("file", media.file);
         } else if (mediaUrl && !media.url.startsWith("blob:")) {
