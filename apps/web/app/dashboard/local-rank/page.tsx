@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiFetch } from "@/lib/api-rag";
@@ -248,12 +249,12 @@ export default function LocalRankPage() {
         {channelsQuery.isPending ? null : channels.length === 0 ? (
           <div className="rounded-[8px] border border-dashed border-[var(--ui-line-strong)] bg-[var(--ui-surface)] p-8 text-center">
             <p className="text-[14px] font-semibold text-[var(--ui-ink)]">{copy.noChannels}</p>
-            <a
+            <Link
               href="/dashboard/channels"
               className="mt-3 inline-block rounded-[8px] bg-deep-violet px-4 py-2 text-[12px] font-semibold text-white"
             >
               {copy.connect}
-            </a>
+            </Link>
           </div>
         ) : (
           <>

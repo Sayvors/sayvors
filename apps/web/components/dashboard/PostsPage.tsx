@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Image from "next/image";
+import Link from "next/link";
 import { apiFetch } from "@/lib/api-rag";
 import LogoLoader from "@/components/LogoLoader";
 import LocationMultiSelect from "@/components/LocationMultiSelect";
@@ -701,12 +702,12 @@ function PostsInner({ initialLocationId, autoCreate, focusId, onExit }: PostsPag
               // Cross-network posting lives in the shared Publish composer
               // (Google Business Profile + Facebook + Instagram in one draft).
               // This is only a signpost: the Google post pipeline is unchanged.
-              <a
+              <Link
                 href="/dashboard/channels/publish"
                 className="rounded-[8px] border border-ink/[0.1] px-4 py-2 text-[13px] font-semibold text-ink/60 transition hover:bg-ink/[0.04] dark:border-fog/[0.1] dark:text-fog/60 dark:hover:bg-fog/[0.05]"
               >
                 Publish everywhere →
-              </a>
+              </Link>
             )}
           </div>
         </div>
