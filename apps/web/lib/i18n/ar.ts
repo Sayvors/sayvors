@@ -815,8 +815,6 @@ const ar: Dict = {
       tabDescription: "الوصف",
       tabGoogleUpdates: "تحديثات Google",
       tabServices: "الخدمات",
-      tabAiReplies: "ردود الذكاء الاصطناعي",
-      aiNoChannel: "هذا الموقع غير مرتبط بقناة بعد، لذا لا توجد إعدادات ردود للذكاء الاصطناعي.",
       dismiss: "إخفاء",
       completeness: "اكتمال الملف",
       essentialsDone: "{done} من {total} عناصر أساسية",

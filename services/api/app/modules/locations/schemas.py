@@ -162,7 +162,6 @@ class LocationCreateOut(BaseModel):
 
 class LocationProfileOut(BaseModel):
     listing_id: str
-    channel_id: str | None = None
     name: str
     address: str | None = None
     country: str | None = None

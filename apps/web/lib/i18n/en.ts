@@ -813,8 +813,6 @@ const en = {
       tabDescription: "Description",
       tabGoogleUpdates: "Google Updates",
       tabServices: "Services",
-      tabAiReplies: "AI replies",
-      aiNoChannel: "This location has no connected channel yet, so there are no AI reply settings to manage.",
       dismiss: "dismiss",
       completeness: "Profile completeness",
       essentialsDone: "{done} of {total} essentials",

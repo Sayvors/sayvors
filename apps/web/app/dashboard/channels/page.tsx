@@ -12,6 +12,7 @@ import MetaConnections from "@/components/channels/MetaConnections";
 import XConnection from "@/components/channels/XConnection";
 import WhatsAppUsageCard from "@/components/channels/WhatsAppUsageCard";
 import PlatformMark from "@/components/channels/PlatformMark";
+import AiReplySettings from "@/components/channels/google/AiReplySettings";
 import { setActiveConnectImport } from "@/lib/connect-import";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -296,17 +297,24 @@ function ConnectHub() {
         </div>
 
         {googleActive.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 rounded-[8px] border border-ink/[0.06] bg-white px-4 py-3 text-[12px] text-ink/50 dark:border-fog/[0.06] dark:bg-ink dark:text-fog/50">
-            <span>
-              {fill(ch.hub.connectedN, { count: googleActive.length })} ·{" "}
-              {ch.hub.locationsTitle}
-            </span>
-            <Link
-              href="/dashboard/locations"
-              className="ms-auto font-semibold text-deep-violet hover:underline"
-            >
-              {t.nav.locations} →
-            </Link>
+          <div className="space-y-3">
+            <h3 className="text-[13px] font-semibold text-ink dark:text-fog">{ch.hub.locationsTitle}</h3>
+            {googleActive.map((c) => (
+              <div key={c.id} className="rounded-[8px] border border-ink/[0.06] bg-white p-4 dark:border-fog/[0.06] dark:bg-ink">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[14px] font-semibold text-ink dark:text-fog">
+                    {c.display_name || ch.hub.businessLocation}
+                  </p>
+                  <Link
+                    href="/dashboard/locations"
+                    className="text-[11px] font-semibold text-deep-violet hover:underline"
+                  >
+                    {t.nav.locations} →
+                  </Link>
+                </div>
+                <AiReplySettings channelId={c.id} />
+              </div>
+            ))}
           </div>
         )}
       </section>
