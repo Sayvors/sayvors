@@ -10,6 +10,7 @@ import { getProfile, updateProfile } from "@/lib/api-profile";
 import { COUNTRIES } from "@/lib/countries";
 import { BUSINESS_TYPES } from "@/lib/business-types";
 import LeadSettingsSection from "@/components/leads/LeadSettingsSection";
+import FoodicsCard from "@/components/integrations/FoodicsCard";
 import { disconnectMeta, fetchMetaConnections, type MetaConnection } from "@/lib/api-meta";
 import {
   cancelPersonalDataDeletion,
@@ -230,7 +231,7 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
   // connected WhatsApp has no Google locations at all, so "all branches" is
   // meaningless to them -- the Google tab hides itself instead of showing an
   // empty location picker, and account-wide rules never sit under one.
-  const [tab, setTab] = useState<"account" | "google" | "social" | "leads">("account");
+  const [tab, setTab] = useState<"account" | "google" | "social" | "leads" | "integrations">("account");
 
   const [tones, setTones] = useState<ToneOpt[]>(FALLBACK_TONES);
 
@@ -671,6 +672,7 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
                 count: metaConnections.length > 0 ? metaConnections.length : null,
               },
               { key: "leads", label: st.tabs.leads, count: null },
+              { key: "integrations", label: st.tabs.integrations, count: null },
             ] as const
           )
             .filter((tb) => !("hide" in tb) || !tb.hide)
@@ -1304,6 +1306,11 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
 
           {/* ── Lead automation ────────────────────────────────────────── */}
           {tab === "leads" && <LeadSettingsSection />}
+          {tab === "integrations" && (
+            <div className="space-y-4">
+              <FoodicsCard />
+            </div>
+          )}
 
       {/* Danger zone — the only place a disconnect also deletes data. The
           channels-page dialog intentionally disconnects without wiping.

@@ -1423,6 +1423,7 @@ const ar: Dict = {
         google: "مواقع Google",
         social: "قنوات التواصل",
         leads: "أتمتة العملاء",
+        integrations: "التكاملات",
         sectionsAria: "أقسام الإعدادات",
       },
       bannerDismiss: "تجاهل",
