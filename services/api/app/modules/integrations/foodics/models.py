@@ -83,3 +83,29 @@ class PosConnection(Base):
         default=lambda: datetime.now(timezone.utc),
         onupdate=lambda: datetime.now(timezone.utc),
     )
+
+
+class FoodicsWebhookEvent(Base):
+    """One raw Foodics webhook delivery, kept for replay and debugging.
+
+    Foodics sends no event id, so ``dedupe_key`` is derived from the entity
+    identity and its timestamp (falling back to a body hash): two identical
+    deliveries are the same event and are stored once. Foodics retries twice
+    and blocks a URL that errors 100 times in a minute, so the ingress only
+    writes this row and the outbox row, then answers 200.
+    """
+
+    __tablename__ = "foodics_webhook_events"
+    __table_args__ = (
+        Index("ix_foodics_webhook_events_received", "received_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    dedupe_key: Mapped[str] = mapped_column(String(200), unique=True, index=True)
+    event_type: Mapped[str] = mapped_column(String(64), index=True)
+    business_ref: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)
+    received_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

@@ -28,6 +28,7 @@ TOPICS = [
     ("review-events", 6, 1),
     ("meta-events", 12, 1),
     ("x-events", 12, 1),
+    ("foodics-events", 6, 1),
     ("auth-events", 6, 1),
 ]
 

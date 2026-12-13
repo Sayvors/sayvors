@@ -481,6 +481,10 @@ class Settings(BaseSettings):
     # at console-sandbox.foodics.com (see integrations/foodics/oauth.py).
     FOODICS_API_BASE: str = "https://api-sandbox.foodics.com/v5"
     FOODICS_WEBHOOK_URL: str = ""
+    # Foodics does not sign its webhooks, so the URL itself carries a secret:
+    # the webhook is registered as <FOODICS_WEBHOOK_URL>?token=<this>. Empty
+    # means every webhook is rejected (fail closed).
+    FOODICS_WEBHOOK_SECRET: str = ""
     META_OAUTH_REDIRECT_URI: str = "http://localhost:8000/api/v1/meta/facebook/callback"
     META_WEBHOOK_VERIFY_TOKEN: str = ""
     # Embedded Signup v4 Builder configuration id (App Dashboard ->

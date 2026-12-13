@@ -88,6 +88,68 @@ async def connect(
     return {"authorize_url": url}
 
 
+MAX_WEBHOOK_BYTES = 1_000_000
+
+
+@router.post("/webhook")
+async def webhook(
+    request: Request,
+    token: str | None = None,
+    db: AsyncSession = Depends(get_db),
+):
+    """Foodics event ingress: authenticate, dedupe, enqueue, answer 200.
+
+    Foodics retries twice and blocks a URL that errors 100 times in a
+    minute, so this is the fast path only: verify -> persist raw -> outbox ->
+    200. Normalization happens in the worker.
+    """
+    import json
+
+    from sqlalchemy.exc import IntegrityError
+
+    from ....core.http import PayloadTooLarge, read_capped_body
+    from ...outbox.service import enqueue_event_in
+    from .models import FoodicsWebhookEvent
+    from .webhooks import business_ref, dedupe_key, event_type, verify_webhook
+
+    if not verify_webhook(token):
+        logger.warning("Foodics webhook rejected (bad token)")
+        return Response(status_code=403, content="Invalid token")
+    try:
+        raw = await read_capped_body(request, MAX_WEBHOOK_BYTES)
+    except PayloadTooLarge:
+        return Response(status_code=413)
+    try:
+        payload = json.loads(raw or b"{}")
+    except ValueError:
+        return Response(status_code=400)
+    if not isinstance(payload, dict):
+        return Response(status_code=400)
+
+    key = dedupe_key(payload)
+    try:
+        async with db.begin_nested():
+            db.add(FoodicsWebhookEvent(
+                dedupe_key=key,
+                event_type=event_type(payload),
+                business_ref=business_ref(payload),
+                payload=payload,
+            ))
+            await db.flush()
+    except IntegrityError:
+        # Foodics retried a delivery we already have; ack it and move on.
+        return {"status": "duplicate"}
+    await enqueue_event_in(
+        db,
+        "foodics.event",
+        {"dedupe_key": key},
+        topic="foodics-events",
+        dedupe_key=f"foodics:{key}",
+    )
+    await db.commit()
+    return {"status": "ok"}
+
+
 @router.get("/callback")
 async def callback(
     request: Request,

@@ -337,6 +337,9 @@ class CSRFMiddleware(BaseHTTPMiddleware):
             "/api/v1/channels/webhook/",
             "/api/v1/channels/x/webhooks",
             "/api/v1/meta/webhooks",
+            # Server-to-server POS webhooks: authenticated by the URL token,
+            # never by cookies (see integrations/foodics/webhooks.py).
+            "/api/v1/integrations/foodics/webhook",
             "/api/v1/team/invites/accept",  # token-in-body is the proof; works pre-auth
             "/health",
         )
