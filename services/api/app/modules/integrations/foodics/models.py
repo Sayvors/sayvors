@@ -1,0 +1,85 @@
+"""Foodics POS integration storage: per-tenant connections + OAuth state.
+
+A Foodics access token never expires (it can be revoked by the merchant), so
+the connection row is the lifecycle: ``active`` until Foodics answers 401/403,
+then ``needs_reauth`` until the tenant reconnects. One connection per tenant
+in v1 - a restaurant group with several Foodics businesses can be split into
+tenants, and keeping the unique constraint simple avoids "which token do I
+use?" ambiguity everywhere downstream.
+"""
+from __future__ import annotations
+
+import uuid
+from datetime import datetime, timezone
+
+from sqlalchemy import (
+    DateTime,
+    Index,
+    JSON,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from ....database import Base
+
+
+class FoodicsOAuthTransaction(Base):
+    """Server-side OAuth state: tenant binding, browser binding, one-time use.
+
+    The browser carries only an opaque ``state``; its hash lives here with the
+    tenant and a hash of the initiating browser's nonce cookie, so a planted
+    state can neither choose the tenant nor complete on another browser.
+    """
+
+    __tablename__ = "foodics_oauth_transactions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    tenant_id: Mapped[str] = mapped_column(String(36), index=True)
+    state_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    browser_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+
+
+class PosConnection(Base):
+    """One merchant's authorized POS connection (Foodics today).
+
+    ``access_token`` is encrypted with the channel key, exactly like every
+    other provider token we hold - it never leaves the server in clear.
+    ``metadata_json`` carries provider-specific facts (branch names, last
+    whoami) without a migration per field.
+    """
+
+    __tablename__ = "pos_connections"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "provider", name="uq_pos_connections_tenant_provider"),
+        Index("ix_pos_connections_tenant_status", "tenant_id", "status"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    tenant_id: Mapped[str] = mapped_column(String(36), index=True)
+    # "foodics" today; the row shape is provider-agnostic for a later POS.
+    provider: Mapped[str] = mapped_column(String(20), default="foodics")
+    business_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    business_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    access_token: Mapped[str] = mapped_column(Text)
+    scopes: Mapped[list] = mapped_column(JSON, default=list)
+    # active | needs_reauth | revoked
+    status: Mapped[str] = mapped_column(String(16), default="active")
+    connected_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    last_sync_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    metadata_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )

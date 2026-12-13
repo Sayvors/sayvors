@@ -1,0 +1,224 @@
+"""Foodics connect lifecycle: start, complete, disconnect, reauth.
+
+Same rules as every other provider connect in this repo: the state is opaque,
+stored hashed, bound to the tenant server-side, single-use and expiring, and
+the callback must also present the initiating browser's cookie. The access
+token is encrypted with the channel key before it touches the database.
+"""
+from __future__ import annotations
+
+import logging
+import secrets
+from datetime import datetime, timedelta, timezone
+from hashlib import sha256
+
+from sqlalchemy import delete, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ...channels.oauth_binding import matches, new_binding
+from ...channels.service import decrypt_token, encrypt_token
+from ....config import settings
+from . import oauth
+from .models import FoodicsOAuthTransaction, PosConnection
+
+logger = logging.getLogger(__name__)
+
+STATE_TTL = timedelta(minutes=10)
+# Consumed transactions are audit history only; keep the table bounded.
+TRANSACTION_RETENTION = timedelta(days=1)
+PROVIDER = "foodics"
+
+
+class FoodicsConnectError(ValueError):
+    """The connect request cannot be honoured (disabled, bad state, mismatch)."""
+
+
+def _state_hash(state: str) -> str:
+    return sha256(state.encode()).hexdigest()
+
+
+def _as_aware(value: datetime | None) -> datetime | None:
+    if value is not None and value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value
+
+
+async def start_connect(db: AsyncSession, tenant_id: str) -> tuple[str, str]:
+    """Create a one-time OAuth transaction; returns (authorize URL, nonce).
+
+    The nonce goes into the initiating browser's cookie (the router sets it);
+    only its hash is stored, so a state planted on another browser cannot
+    complete.
+    """
+    if not settings.FOODICS_CONNECT_ENABLED:
+        raise FoodicsConnectError("Foodics connections are paused")
+    if not settings.FOODICS_CLIENT_ID or not settings.FOODICS_CLIENT_SECRET:
+        raise FoodicsConnectError("Foodics app credentials are not configured")
+
+    now = datetime.now(timezone.utc)
+    await db.execute(
+        delete(FoodicsOAuthTransaction).where(
+            FoodicsOAuthTransaction.expires_at < now - TRANSACTION_RETENTION
+        )
+    )
+    state = secrets.token_urlsafe(32)
+    nonce, browser_hash = new_binding()
+    db.add(FoodicsOAuthTransaction(
+        tenant_id=tenant_id,
+        state_hash=_state_hash(state),
+        browser_hash=browser_hash,
+        expires_at=now + STATE_TTL,
+    ))
+    await db.commit()
+    logger.info("Foodics connect started tenant=%s", tenant_id)
+    return oauth.authorize_url(state), nonce
+
+
+async def consume_transaction(
+    db: AsyncSession, state: str | None
+) -> FoodicsOAuthTransaction | None:
+    """Atomically claim a pending, unexpired state (one-time use).
+
+    A conditional UPDATE, not SELECT-then-UPDATE: two concurrent callbacks
+    with the same state can never both win, on Postgres or SQLite.
+    """
+    if not state:
+        return None
+    state_hash = _state_hash(state)
+    now = datetime.now(timezone.utc)
+    claimed = await db.execute(
+        update(FoodicsOAuthTransaction)
+        .where(
+            FoodicsOAuthTransaction.state_hash == state_hash,
+            FoodicsOAuthTransaction.status == "pending",
+        )
+        .values(status="completed")
+    )
+    await db.commit()
+    if (claimed.rowcount or 0) == 0:
+        logger.warning("Foodics OAuth state rejected")
+        return None
+    row = (
+        await db.execute(
+            select(FoodicsOAuthTransaction).where(
+                FoodicsOAuthTransaction.state_hash == state_hash,
+                FoodicsOAuthTransaction.status == "completed",
+            )
+        )
+    ).scalar_one_or_none()
+    if row is None:  # pragma: no cover - just updated
+        return None
+    if (_as_aware(row.expires_at) or now) <= now:
+        row.status = "expired"
+        await db.commit()
+        logger.warning("Foodics OAuth state expired")
+        return None
+    return row
+
+
+async def complete_connect(
+    db: AsyncSession,
+    *,
+    state: str,
+    code: str,
+    browser_nonce: str | None,
+    connected_by: str | None = None,
+) -> PosConnection:
+    """Claim the state, exchange the code and upsert the tenant connection."""
+    row = await consume_transaction(db, state)
+    if row is None:
+        raise FoodicsConnectError("Invalid or expired Foodics connect request")
+    if not matches(row.browser_hash, browser_nonce):
+        logger.warning("Foodics OAuth state rejected: browser binding mismatch")
+        raise FoodicsConnectError("Invalid or expired Foodics connect request")
+
+    tokens = await oauth.exchange_code(code)
+    token = str(tokens.get("access_token") or "")
+    if not token:
+        raise oauth.FoodicsOAuthError(502, "token response had no access_token")
+
+    connection = (
+        await db.execute(
+            select(PosConnection).where(
+                PosConnection.tenant_id == row.tenant_id,
+                PosConnection.provider == PROVIDER,
+            )
+        )
+    ).scalar_one_or_none()
+    if connection is None:
+        connection = PosConnection(
+            tenant_id=row.tenant_id,
+            provider=PROVIDER,
+            access_token=encrypt_token(token),
+            status="active",
+            connected_by=connected_by,
+        )
+        db.add(connection)
+    else:
+        # Reconnect heals a needs_reauth/revoked row in place (same id, so
+        # branch links and history survive).
+        connection.access_token = encrypt_token(token)
+        connection.status = "active"
+        connection.last_error = None
+    await db.commit()
+    await db.refresh(connection)
+    logger.info(
+        "Foodics connect completed tenant=%s connection=%s",
+        row.tenant_id,
+        connection.id,
+    )
+    return connection
+
+
+async def list_connections(db: AsyncSession, tenant_id: str) -> list[PosConnection]:
+    return list(
+        (
+            await db.execute(
+                select(PosConnection)
+                .where(
+                    PosConnection.tenant_id == tenant_id,
+                    PosConnection.provider == PROVIDER,
+                )
+                .order_by(PosConnection.created_at)
+            )
+        ).scalars().all()
+    )
+
+
+async def disconnect(
+    db: AsyncSession, tenant_id: str, connection_id: str
+) -> bool:
+    """Revoke the token at Foodics (best effort) and purge the local row."""
+    connection = (
+        await db.execute(
+            select(PosConnection).where(
+                PosConnection.id == connection_id,
+                PosConnection.tenant_id == tenant_id,
+                PosConnection.provider == PROVIDER,
+            )
+        )
+    ).scalar_one_or_none()
+    if connection is None:
+        return False
+    token = decrypt_token(connection.access_token) if connection.access_token else ""
+    try:
+        revoked = await oauth.revoke_token(token)
+        if not revoked:
+            logger.warning(
+                "Foodics token revoke refused connection=%s; purging locally",
+                connection_id,
+            )
+    except Exception as e:  # noqa: BLE001 - local purge is what matters
+        logger.warning("Foodics token revoke failed connection=%s: %s", connection_id, e)
+    await db.delete(connection)
+    await db.commit()
+    return True
+
+
+async def mark_needs_reauth(
+    db: AsyncSession, connection: PosConnection, error: str
+) -> None:
+    """A 401/403 from Foodics means the merchant revoked us; stop retrying."""
+    connection.status = "needs_reauth"
+    connection.last_error = error[:500]
+    await db.commit()

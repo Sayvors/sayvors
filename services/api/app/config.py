@@ -470,6 +470,17 @@ class Settings(BaseSettings):
     X_WEBHOOK_ID: str = ""
     X_WEBHOOK_URL: str = ""
     X_DAILY_BUDGET_USD: float = 5.0
+
+    # ── Foodics POS ────────────────────────────────────────
+    # Gates the Connect entry point only; existing connections keep working.
+    FOODICS_CONNECT_ENABLED: bool = False
+    FOODICS_CLIENT_ID: str = ""
+    FOODICS_CLIENT_SECRET: str = ""
+    FOODICS_REDIRECT_URI: str = "http://localhost:8000/api/v1/integrations/foodics/callback"
+    # v5 API base. A base containing "sandbox" also points the consent screen
+    # at console-sandbox.foodics.com (see integrations/foodics/oauth.py).
+    FOODICS_API_BASE: str = "https://api-sandbox.foodics.com/v5"
+    FOODICS_WEBHOOK_URL: str = ""
     META_OAUTH_REDIRECT_URI: str = "http://localhost:8000/api/v1/meta/facebook/callback"
     META_WEBHOOK_VERIFY_TOKEN: str = ""
     # Embedded Signup v4 Builder configuration id (App Dashboard ->
