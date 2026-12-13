@@ -13,6 +13,7 @@ import XConnection from "@/components/channels/XConnection";
 import WhatsAppUsageCard from "@/components/channels/WhatsAppUsageCard";
 import PlatformMark from "@/components/channels/PlatformMark";
 import LocationAiCard from "@/components/channels/google/LocationAiCard";
+import FoodicsChannelCard from "@/components/integrations/FoodicsChannelCard";
 import { setActiveConnectImport } from "@/lib/connect-import";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -322,6 +323,10 @@ function ConnectHub() {
         </div>
         <WhatsAppUsageCard />
       </section>
+
+      <hr className="border-ink/[0.06] dark:border-fog/[0.06]" />
+
+      <FoodicsChannelCard />
 
       {confirmGoogleDisconnect && (
         <div
