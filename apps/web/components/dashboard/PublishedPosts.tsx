@@ -403,16 +403,16 @@ export default function PublishedPosts({ onPublish }: { onPublish: (date?: strin
             if (entries.length === 0) return null;
             if (sourceFilter !== "all" && sourceFilter !== sectionKey) return null;
             return (
-              <section key={sectionKey} className="mt-5 first:mt-0">
-                <div className="mb-3 flex items-baseline gap-2 border-b border-ink/[0.06] pb-2 dark:border-fog/[0.08]">
-                  <h2 className="text-[12px] font-bold uppercase tracking-[0.12em] text-ink/45 dark:text-fog/45">
+              <section key={sectionKey} className="mt-8 first:mt-0">
+                <div className="mb-4 flex items-center gap-2 rounded-[8px] bg-[var(--ui-ink)] px-3.5 py-2 text-[var(--ui-on-ink)]">
+                  <h2 className="text-[12px] font-bold uppercase tracking-[0.12em]">
                     {labels[sectionKey]}
                   </h2>
-                  <span className="text-[11px] tabular-nums text-ink/35 dark:text-fog/35">
+                  <span className="rounded-full bg-white/15 px-2 py-0.5 text-[10.5px] font-bold tabular-nums">
                     {entries.length}
                   </span>
                 </div>
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4">
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-5">
                   {entries.map((entry) =>
                     entry.kind === "job" ? (
                       <PostCard
