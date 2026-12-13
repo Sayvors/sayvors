@@ -17,6 +17,7 @@ import {
   applySpecialHoursTemplate,
 } from "@/lib/hours-templates";
 import BulkEditSheet from "@/components/locations/BulkEditSheet";
+import AiReplySettings from "@/components/channels/google/AiReplySettings";
 import CategoryPicker from "@/components/locations/CategoryPicker";
 import HQNetworkMap from "@/components/locations/HQNetworkMap";
 import VerificationGuide from "@/components/locations/VerificationGuide";
@@ -103,6 +104,7 @@ interface BulkFailed {
 
 interface FullProfile {
   listing_id: string;
+  channel_id?: string | null;
   name: string;
   address?: string | null;
   country?: string | null;
@@ -1605,6 +1607,7 @@ const bulk: BulkScope | null = isBulk
     { key: "attributes", label: copy.tabAttributes },
     { key: "description", label: copy.tabDescription },
     { key: "services", label: copy.tabServices },
+    { key: "ai", label: copy.tabAiReplies },
   ];
 
   // Visual grouping only: profile fields, then hours, then reach. The keys and
@@ -1613,6 +1616,7 @@ const bulk: BulkScope | null = isBulk
     ["details", "categories", "description", "attributes"],
     ["hours", "special-hours", "more-hours"],
     ["service-area", "services"],
+    ["ai"],
   ];
 
   // Google's review queue: the sections the merchant changed that are not
@@ -2292,6 +2296,15 @@ const bulk: BulkScope | null = isBulk
                   }}
                 />
               </div>
+            )}
+            {activeTab === "ai" && (
+              fullProfile?.channel_id ? (
+                <AiReplySettings channelId={fullProfile.channel_id} />
+              ) : (
+                <p className="text-[12.5px] text-ink/45 dark:text-fog/45">
+                  {copy.aiNoChannel}
+                </p>
+              )
             )}
           </div>
 

@@ -813,6 +813,8 @@ const en = {
       tabDescription: "Description",
       tabGoogleUpdates: "Google Updates",
       tabServices: "Services",
+      tabAiReplies: "AI replies",
+      aiNoChannel: "This location has no connected channel yet, so there are no AI reply settings to manage.",
       dismiss: "dismiss",
       completeness: "Profile completeness",
       essentialsDone: "{done} of {total} essentials",
@@ -938,8 +940,7 @@ const en = {
       saveServiceArea: "Save Service Area",
       serviceAreaSaved: "Service area saved.",
       serviceAreaCleared: "Service area → (cleared)",
-      serviceAreaSummary: "Service area → {areas}",
-    },
+      serviceAreaSummary: "Service area → {areas}",    },
     presence: {
       title: "Google presence",
       viaGoogle: "via Google Business Profile",

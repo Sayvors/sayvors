@@ -338,6 +338,9 @@ async def get_profile(
 
     merged = {
         "listing_id": listing_id,
+        # The channel row this location belongs to: the Locations page needs
+        # it to reach the per-channel AI-reply settings without a second lookup.
+        "channel_id": channel.id if channel is not None else None,
         "name": "",
         "address": None,
         "country": profile_country,
