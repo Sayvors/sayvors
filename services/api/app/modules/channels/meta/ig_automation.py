@@ -306,6 +306,13 @@ async def automate(
         from .service import get_adapter
 
         token = decrypt_token(channel.access_token) if channel.access_token else ""
+        if not token and channel.platform in ("instagram", "facebook"):
+            # Meta channels hold no token of their own: comments are answered
+            # with the parent Page token stored on the asset (same rule as
+            # publishing).
+            from .service import channel_page_token
+
+            token = await channel_page_token(db, channel)
         if not token:
             raise RuntimeError(f"{platform} account has no access token stored")
         adapter = get_adapter(platform)
@@ -333,7 +340,7 @@ async def automate(
         comment.action_error = None
         await db.commit()
     except Exception as e:  # noqa: BLE001 - recorded on the row, worker survives
-        logger.warning("IG comment automation failed comment=%s: %s", comment.id, e)
+        logger.warning("%s comment automation failed comment=%s: %s", platform, comment.id, e)
         try:
             await db.rollback()
         except Exception:  # noqa: BLE001 - session already unusable

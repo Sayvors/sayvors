@@ -160,6 +160,67 @@ async def test_the_real_decision_runs_with_a_fake_model(db, monkeypatch):
     assert decision.reply_text == "Yes, we deliver!"
 
 
+async def test_a_page_token_answers_when_the_channel_has_none(db, monkeypatch):
+    """Meta channel rows hold no token; the Page asset's token is used.
+
+    Regression: the comment automation raised 'account has no access token
+    stored' for every Instagram comment even with Autopilot on.
+    """
+    from app.modules.channels.meta import ig_automation
+    from app.modules.channels.meta.ig_automation import CommentDecision
+    from app.modules.channels.meta.models import MetaAsset, MetaConnection
+    from app.modules.channels.models import Channel, ChannelComment
+
+    channel = Channel(
+        id="ig-token-ch", user_id="t1", platform="instagram",
+        platform_user_id="178", listing_key="178", status="active",
+        access_token=None,
+    )
+    comment = ChannelComment(
+        id="tok-c1", channel_id=channel.id, platform_comment_id="c1",
+        direction="inbound", content="link please", author_name="other",
+        status="received",
+    )
+    conn = MetaConnection(
+        id="mc-1", tenant_id="t1", provider="facebook",
+        access_token_encrypted="x", status="active", connection_type="oauth",
+    )
+    page = MetaAsset(
+        id="page-1", tenant_id="t1", connection_id=conn.id, provider="facebook",
+        asset_type="page", external_asset_id="page-9", active=True,
+        asset_metadata={"page_access_token": "page-token"},
+    )
+    ig = MetaAsset(
+        id="ig-1", tenant_id="t1", connection_id=conn.id, provider="instagram",
+        asset_type="ig_account", external_asset_id="178", active=True,
+        parent_asset_id="page-1",
+    )
+    db.add_all([channel, comment, conn, page, ig])
+    db.add(InstagramAutomationSettings(channel_id=channel.id, enabled=True))
+    await db.commit()
+
+    async def _decide(db_, ch, c, settings, *, platform="Instagram"):
+        return CommentDecision("reply", "Here you go", 0.9, "question")
+
+    monkeypatch.setattr(ig_automation, "decide", _decide)
+    calls: list = []
+
+    class _Adapter:
+        async def reply_to_comment(self, comment_id, token, message):
+            calls.append((comment_id, token, message))
+            return "reply-1"
+
+    monkeypatch.setattr(
+        "app.modules.channels.meta.service.get_adapter", lambda p: _Adapter()
+    )
+
+    await ig_automation.automate(db, channel, comment)
+
+    assert calls == [("c1", "page-token", "Here you go")]
+    await db.refresh(comment)
+    assert comment.action_status == "done"
+
+
 async def test_dry_run_never_calls_meta(db, monkeypatch):
     channel, comment = await _seed(db)
     settings = (
