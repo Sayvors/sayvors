@@ -191,6 +191,10 @@ async def process_event(db, dedupe_key: str) -> None:
             from .context import _upsert_order
 
             await _upsert_order(db, connection, summary)
+        elif summary.get("kind") == "customer":
+            from .context import _upsert_customer
+
+            await _upsert_customer(db, connection, summary)
     row.normalized = summary
     row.processed_at = datetime.now(timezone.utc)
     await db.commit()

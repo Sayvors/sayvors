@@ -5,6 +5,7 @@ from app.modules.assistant.reply_context import (
     CATALOG,
     FACTS,
     GROUNDING,
+    GUEST,
     IDENTITY,
     MEMORY,
     ORDERS,
@@ -69,13 +70,18 @@ async def test_whatsapp_surface_gets_every_source(db, monkeypatch):
         assert contact == "966500000000"
         return "ORDERS-MARK"
 
+    async def _guest(db_, *, tenant_id, contact):
+        assert contact == "966500000000"
+        return "GUEST-MARK"
+
     monkeypatch.setattr(foodics_context, "orders_block", _orders)
+    monkeypatch.setattr(foodics_context, "customer_block", _guest)
     ctx = await build_reply_context(
         db, tenant_id="t1", surface="whatsapp", query="hi", channel_id="c1",
         contact="966500000000",
     )
     rendered = ctx.render()
-    for marker in ("IDENTITY-MARK", "FACTS-MARK", "GROUNDING-MARK", "CATALOG-MARK", "MEMORY-MARK", "ORDERS-MARK"):
+    for marker in ("IDENTITY-MARK", "FACTS-MARK", "GROUNDING-MARK", "CATALOG-MARK", "MEMORY-MARK", "ORDERS-MARK", "GUEST-MARK"):
         assert marker in rendered
     assert set(ctx.sizes) == set(SURFACE_SOURCES["whatsapp"])
 

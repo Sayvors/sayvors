@@ -13,10 +13,12 @@ import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy import (
+    Boolean,
     DateTime,
     Float,
     ForeignKey,
     Index,
+    Integer,
     JSON,
     String,
     Text,
@@ -199,6 +201,46 @@ class PosOrder(Base):
     items: Mapped[list] = mapped_column(JSON, default=list)
     opened_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
     closed_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    provider_updated_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+
+class PosCustomer(Base):
+    """A Foodics customer, cached for guest context in conversations.
+
+    Keyed by (connection, Foodics customer id). ``phone_hash`` is the match key
+    against an inbound contact; the raw phone is never stored here. Loyalty is
+    a flag plus an optional balance - the balance is only set when Foodics
+    actually sends it, never estimated.
+    """
+
+    __tablename__ = "pos_customers"
+    __table_args__ = (
+        UniqueConstraint(
+            "connection_id", "foodics_customer_id",
+            name="uq_pos_customers_connection_customer",
+        ),
+        Index("ix_pos_customers_phone", "connection_id", "phone_hash"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    connection_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("pos_connections.id", ondelete="CASCADE"), index=True
+    )
+    foodics_customer_id: Mapped[str] = mapped_column(String(64))
+    name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    phone_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    order_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    last_order_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    loyalty_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    loyalty_points: Mapped[float | None] = mapped_column(Float, nullable=True)
     provider_updated_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)

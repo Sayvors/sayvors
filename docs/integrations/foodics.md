@@ -95,6 +95,16 @@ The hub UI suggests matches by name only - never auto-commits.
 - removed products are retired **only after a complete pass** (a rate-limited
   run can never empty a catalog).
 
+## Customers (F3 - Guest Graph)
+
+`customer.*` webhooks fill `pos_customers` (keyed by connection + Foodics
+customer id, matched by `phone_hash`). The `guest` source of the reply context
+renders the returning customer's profile - name, order count, last order,
+loyalty flag and (only when Foodics sends it) the points balance. Sparse
+events never erase a known name or loyalty state, and loyalty is never
+estimated. The merge into Lead fields happens in the messaging engine, which
+already owns that rule; this module only supplies the data.
+
 ## Orders (F2 - Order Lens)
 
 Orders are cached in `pos_orders` (unique per connection + Foodics order id),
@@ -136,7 +146,7 @@ Shipped and tested against fakes: connect/token vault/reauth/revoke,
 webhook ingress + ledger + normalizer, branch mapping (API + UI), menu
 mirror, rate window.
 
-Not shipped: customer/loyalty graph (F3), revenue analytics (F6), the
+Not shipped: revenue analytics (F6), the
 monthly brief (F9), marketplace listing (F10).
 
 Never yet exercised against Foodics itself: the OAuth round-trip, pagination

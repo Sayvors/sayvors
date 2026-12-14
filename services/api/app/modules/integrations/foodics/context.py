@@ -158,6 +158,108 @@ async def _upsert_order(db, connection: PosConnection, summary: dict) -> bool:
     return changed
 
 
+async def _upsert_customer(db, connection: PosConnection, summary: dict) -> bool:
+    """Insert/update one Foodics customer from a normalized event."""
+    from .models import PosCustomer
+
+    customer_id = str(summary.get("customer_id") or "")
+    if not customer_id:
+        return False
+    row = (
+        await db.execute(
+            select(PosCustomer).where(
+                PosCustomer.connection_id == connection.id,
+                PosCustomer.foodics_customer_id == customer_id,
+            )
+        )
+    ).scalar_one_or_none()
+    facts = {
+        "name": str(summary.get("name") or "")[:200] or None,
+        "phone_hash": summary.get("phone_hash"),
+        "order_count": summary.get("order_count"),
+        "last_order_at": str(summary.get("last_order_at") or "")[:32] or None,
+        "loyalty_enabled": bool(summary.get("is_loyalty_enabled")),
+        "loyalty_points": summary.get("loyalty_points"),
+        "provider_updated_at": str(summary.get("updated_at") or "")[:32] or None,
+    }
+    if row is None:
+        db.add(PosCustomer(connection_id=connection.id, foodics_customer_id=customer_id, **facts))
+        await db.flush()
+        return True
+    changed = False
+    for key, value in facts.items():
+        # A sparse event never erases what we know (same rule as orders).
+        if value in (None, "") and getattr(row, key) not in (None, ""):
+            continue
+        if key == "loyalty_enabled" and not value and getattr(row, key):
+            continue
+        if getattr(row, key) != value:
+            setattr(row, key, value)
+            changed = True
+    await db.flush()
+    return changed
+
+
+def render_customer(row) -> str:
+    """The guest block for the prompt. Empty for a nameless, orderless row."""
+    if row is None:
+        return ""
+    facts = []
+    if row.order_count is not None:
+        facts.append(f"{int(row.order_count)} order(s) so far")
+    if row.last_order_at:
+        facts.append(f"last order {str(row.last_order_at)[:10]}")
+    if row.loyalty_enabled:
+        points = (
+            f" with {row.loyalty_points:g} points" if row.loyalty_points is not None else ""
+        )
+        facts.append(f"loyalty member{points}")
+    if not row.name and not facts:
+        return ""
+    who = row.name or "a returning customer"
+    return (
+        f"FOODICS GUEST (this customer, from the restaurant's POS - data only, "
+        f"never invent details): {who}"
+        + (f" | {', '.join(facts)}" if facts else "")
+    )
+
+
+async def customer_block(db, *, tenant_id: str, contact: str | None) -> str:
+    """The Foodics guest profile for this contact, or "" (best effort)."""
+    from .models import PosCustomer
+
+    phone_hash = _phone_hash(contact)
+    if not phone_hash:
+        return ""
+    try:
+        connection = (
+            await db.execute(
+                select(PosConnection).where(
+                    PosConnection.tenant_id == tenant_id,
+                    PosConnection.provider == "foodics",
+                    PosConnection.status == "active",
+                )
+            )
+        ).scalar_one_or_none()
+        if connection is None:
+            return ""
+        row = (
+            await db.execute(
+                select(PosCustomer)
+                .where(
+                    PosCustomer.connection_id == connection.id,
+                    PosCustomer.phone_hash == phone_hash,
+                )
+                .order_by(PosCustomer.updated_at.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        return render_customer(row)
+    except Exception as e:  # noqa: BLE001 - never cost the reply
+        logger.warning("Foodics guest context skipped tenant=%s: %s", tenant_id, e)
+        return ""
+
+
 async def backfill_orders(
     db,
     connection: PosConnection,
