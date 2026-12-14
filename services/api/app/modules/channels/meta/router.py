@@ -1552,13 +1552,16 @@ async def _instagram_asset_or_404(db: AsyncSession, user: User, ig_id: str):
 
 
 async def _stored_comment_out(row) -> InstagramStoredCommentOut:
+    from ..service import decrypt_message_content
+
     return InstagramStoredCommentOut(
         id=row.id,
         comment_id=row.platform_comment_id,
         parent_comment_id=row.parent_platform_comment_id,
         media_id=row.media_id,
         direction=row.direction,
-        content=row.content,
+        # Stored encrypted at rest; the UI must never show ciphertext.
+        content=decrypt_message_content(row.content),
         author_id=row.author_id,
         author_name=row.author_name,
         like_count=row.like_count,
@@ -2833,13 +2836,16 @@ async def publish_facebook_post(
 
 
 async def _fb_stored_comment_out(row) -> FacebookStoredCommentOut:
+    from ..service import decrypt_message_content
+
     return FacebookStoredCommentOut(
         id=row.id,
         comment_id=row.platform_comment_id,
         parent_comment_id=row.parent_platform_comment_id,
         media_id=row.media_id,
         direction=row.direction,
-        content=row.content,
+        # Stored encrypted at rest; the UI must never show ciphertext.
+        content=decrypt_message_content(row.content),
         author_id=row.author_id,
         author_name=row.author_name,
         like_count=row.like_count,
