@@ -3512,6 +3512,25 @@ async def _handle_facebook_message(event: dict, data: dict) -> None:
         return
     is_echo = bool(message.get("is_echo"))
 
+    # Messenger attachments share the Meta CDN shape with Instagram
+    # ({type, payload.url}), so the same kind set, private storage and
+    # transcription apply. A voice note is transcribed BEFORE the row is
+    # written, so the inbox shows what the customer said.
+    attachments = (
+        message.get("attachments")
+        if isinstance(message.get("attachments"), list)
+        else []
+    )
+    first = attachments[0] if attachments and isinstance(attachments[0], dict) else {}
+    media_kind = str(first.get("type") or "")
+    if media_kind not in IG_MEDIA_KINDS:
+        media_kind = "file" if first else ""
+    media_url = str((first.get("payload") or {}).get("url") or "")
+    voice_unreadable = False
+    if media_kind == "audio" and media_url and not text:
+        text, _duration_ms = await _transcribe_meta_voice(media_url, mid)
+        voice_unreadable = not text
+
     async with async_session() as db:
         asset = await _resolve_asset(db, page_id, provider="facebook")
         if asset is None:
@@ -3540,18 +3559,23 @@ async def _handle_facebook_message(event: dict, data: dict) -> None:
         profile_name = await _refresh_facebook_profile(
             db, tenant_id, adapter_for_profile, page_token, psid
         )
+        placeholder = f"[{media_kind} message]" if media_kind else "[non-text message]"
         row = ChannelMessage(
             id=str(uuid.uuid4()),
             channel_id=channel.id,
             platform_message_id=mid[:200] or None,
             direction="outbound" if is_echo else "inbound",
-            content=encrypt_message_content(text if text else "[non-text message]"),
-            content_type="text",
+            content=encrypt_message_content(text if text else placeholder),
+            content_type=media_kind or "text",
             status="sent" if is_echo else "delivered",
             contact_phone=encrypt_contact_phone(psid or None),
             contact_phone_hash=hash_contact_phone(psid or None),
             contact_name=profile_name,
         )
+        if media_kind and media_url:
+            # Photos, video, files and voice notes live in private storage,
+            # served through the authenticated inbox route.
+            await _store_meta_media(tenant_id, row, media_url, media_kind)
         db.add(row)
         await db.commit()
         logger.info(
@@ -3578,9 +3602,16 @@ async def _handle_facebook_message(event: dict, data: dict) -> None:
 
         await _publish_message_notification(db, tenant_id, row, "facebook")
 
+        if voice_unreadable:
+            # No transcript = nothing honest to answer. The audio is in the
+            # inbox for a human; the AI must not guess what was said.
+            logger.info(
+                "Messenger AI reply skipped (unreadable voice note) mid=%s", mid[:32]
+            )
+            return
         if not text.strip():
-            # Non-text DM (media/sticker/reaction): kept for a human. The
-            # text assistant has nothing honest to answer with.
+            # Non-text DM with no transcript (sticker/reaction/file): kept
+            # for a human. The text assistant has nothing honest to say.
             return
 
         from ...channels.conversation_mode import get_mode
@@ -3928,7 +3959,7 @@ async def _store_meta_media(
     return True
 
 
-async def _transcribe_instagram_voice(url: str, mid: str) -> tuple[str, int]:
+async def _transcribe_meta_voice(url: str, mid: str) -> tuple[str, int]:
     """Download and transcribe one IG voice note; ("", 0) when unreadable.
 
     Same STT path as WhatsApp voice notes (provider-agnostic), but no local
@@ -4030,7 +4061,7 @@ async def _handle_instagram_message(event: dict, data: dict) -> None:
         # unreadable one is stored honestly and never answered.
         voice_unreadable = False
         if media_kind == "audio" and media_url and not text:
-            text, _duration_ms = await _transcribe_instagram_voice(media_url, mid)
+            text, _duration_ms = await _transcribe_meta_voice(media_url, mid)
             voice_unreadable = not text
 
         channel = await _channel_for(

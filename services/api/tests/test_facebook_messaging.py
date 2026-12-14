@@ -82,16 +82,17 @@ async def _seed_channel(db):
     return channel
 
 
-def _dm(ts=None, text="do you deliver?", mid=MID, echo=False):
+def _dm(ts=None, text="do you deliver?", mid=MID, echo=False, raw=None):
     message = {"mid": mid, "text": text}
     if echo:
         message["is_echo"] = True
-    raw = {
-        "sender": {"id": PSID},
-        "recipient": {"id": PAGE_ID},
-        "timestamp": ts or int(time.time() * 1000),
-        "message": message,
-    }
+    if raw is None:
+        raw = {
+            "sender": {"id": PSID},
+            "recipient": {"id": PAGE_ID},
+            "timestamp": ts or int(time.time() * 1000),
+            "message": message,
+        }
     envelope = {
         "provider": "facebook",
         "external_asset_id": PAGE_ID,
@@ -198,3 +199,112 @@ async def test_redelivery_is_idempotent(db, fb_mocks):
 
     rows = await _messages(db)
     assert len([r for r in rows if r.direction == "inbound"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_photo_dm_is_stored_with_private_media(db, fb_mocks, monkeypatch):
+    await _seed_stack(db)
+    await _seed_channel(db)
+    stored: list[tuple] = []
+
+    async def _fetch(url):
+        assert url == "https://cdn.example.com/p.jpg"
+        return b"img-bytes", "image/jpeg"
+
+    monkeypatch.setattr(_consumer, "_download_instagram_media", _fetch)
+    monkeypatch.setattr(
+        "app.core.storage.put_doc",
+        lambda bucket, key, blob: stored.append((bucket, key, blob)),
+    )
+    raw = {
+        "sender": {"id": PSID},
+        "message": {
+            "mid": MID,
+            "attachments": [
+                {"type": "image", "payload": {"url": "https://cdn.example.com/p.jpg"}}
+            ],
+        },
+    }
+
+    await _consumer._process_message(_dm(raw=raw))
+
+    rows = await _messages(db)
+    inbound = [r for r in rows if r.direction == "inbound"][0]
+    assert inbound.content_type == "image"
+    assert inbound.media_key
+    assert decrypt_message_content(inbound.content) == "[image message]"
+    # Private inbox bucket, never a public URL.
+    assert stored[0][0] == f"inbox-{TENANT}"
+    assert stored[0][2] == b"img-bytes"
+    # No text to answer from: the AI stays silent.
+    fb_mocks.reply.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_a_voice_dm_is_transcribed_and_answered(db, fb_mocks, monkeypatch):
+    await _seed_stack(db)
+    await _seed_channel(db)
+
+    async def _fetch(url):
+        return b"audio-bytes", "audio/mp4"
+
+    async def _transcribe(audio, **kwargs):
+        assert audio == b"audio-bytes"
+        assert kwargs.get("allow_local_fallback") is False
+        return {"text": "where is my order", "language": "en", "duration_ms": 3000}
+
+    monkeypatch.setattr(_consumer, "_download_instagram_media", _fetch)
+    monkeypatch.setattr("app.modules.stt.provider.transcribe_bytes", _transcribe)
+    monkeypatch.setattr("app.core.storage.put_doc", lambda *a, **k: None)
+    raw = {
+        "sender": {"id": PSID},
+        "message": {
+            "mid": MID,
+            "attachments": [
+                {"type": "audio", "payload": {"url": "https://cdn.example.com/v.mp4"}}
+            ],
+        },
+    }
+
+    await _consumer._process_message(_dm(raw=raw))
+
+    rows = await _messages(db)
+    inbound = [r for r in rows if r.direction == "inbound"][0]
+    assert inbound.content_type == "audio"
+    assert decrypt_message_content(inbound.content) == "where is my order"
+    # The assistant answers the transcript, never a placeholder.
+    assert fb_mocks.reply.await_args.args[3] == "where is my order"
+
+
+@pytest.mark.asyncio
+async def test_an_unreadable_voice_dm_is_stored_but_not_answered(db, fb_mocks, monkeypatch):
+    await _seed_stack(db)
+    await _seed_channel(db)
+
+    async def _fetch(url):
+        return b"audio-bytes", "audio/mp4"
+
+    async def _transcribe(audio, **kwargs):
+        raise RuntimeError("asr down")
+
+    monkeypatch.setattr(_consumer, "_download_instagram_media", _fetch)
+    monkeypatch.setattr("app.modules.stt.provider.transcribe_bytes", _transcribe)
+    monkeypatch.setattr("app.core.storage.put_doc", lambda *a, **k: None)
+    raw = {
+        "sender": {"id": PSID},
+        "message": {
+            "mid": MID,
+            "attachments": [
+                {"type": "audio", "payload": {"url": "https://cdn.example.com/v.mp4"}}
+            ],
+        },
+    }
+
+    await _consumer._process_message(_dm(raw=raw))
+
+    rows = await _messages(db)
+    inbound = [r for r in rows if r.direction == "inbound"]
+    assert len(inbound) == 1
+    assert decrypt_message_content(inbound[0].content) == "[audio message]"
+    fb_mocks.reply.assert_not_called()
+    assert [r for r in rows if r.direction == "outbound"] == []

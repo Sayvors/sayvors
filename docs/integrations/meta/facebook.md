@@ -35,6 +35,26 @@ strings in App Dashboard before requesting review.
 `page` object: `feed` (posts/comments/reactions), `messages` (Messenger).
 App-level subscription + per-Page `subscribed_apps`.
 
+## Messenger DMs
+
+Inbound Messenger messages are stored in the shared inbox (`ChannelMessage`,
+tenant resolved from the Page asset) and answered by the AI through the
+Page token, with typing indicators and the 24-hour reply window enforced
+(older deliveries are stored for a human, never answered).
+
+Attachments use the same Meta CDN shape as Instagram, so they share its
+pipeline: images/video/files are downloaded through the SSRF-pinned client
+into private storage (served by the authenticated inbox route), and voice
+notes are transcribed before the row is written - the inbox shows what the
+customer said and the assistant answers the transcript. An unreadable voice
+note is stored with an honest placeholder and never handed to the AI.
+Echoes of the tenant's own sends are stored as outbound history without a
+reply loop, and a redelivery is deduped by message id.
+
+Contact names/avatars need Meta's "Business Asset User Profile Access"
+capability; without it the inbox shows the numeric PSID (the refusal is
+logged, not swallowed).
+
 ## Failure / recovery
 
 Permission revoked or token expired → status `needs_reauth`, tenant
