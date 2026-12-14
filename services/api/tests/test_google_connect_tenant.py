@@ -111,6 +111,76 @@ async def test_a_callback_from_an_employee_creates_the_channel_for_the_tenant(
 
 
 @pytest.mark.asyncio
+async def test_a_denied_account_list_says_permission_denied(client, db, monkeypatch):
+    """A real refusal must not read as 'try again in a minute'."""
+    from app.modules.channels import google_reviews, router as channels_router
+    from app.modules.channels.google_reviews import GoogleReviewsError
+    from app.modules.channels.oauth_binding import new_binding
+
+    owner, _employee = await _seed_team(db)
+
+    async def _exchange(code, redirect_uri):
+        return {"access_token": "at", "refresh_token": "rt", "expires_in": 3600}
+
+    async def _accounts(token):
+        raise GoogleReviewsError("denied", 403)
+
+    monkeypatch.setattr(google_reviews, "exchange_code", _exchange)
+    monkeypatch.setattr(google_reviews, "list_accounts", _accounts)
+
+    nonce, browser_hash = new_binding()
+    state = channels_router._google_oauth_state(owner.id, None, browser_hash)
+    client.cookies.set("oauth_bind_google", nonce)
+
+    res = client.get(
+        f"/api/v1/channels/google/callback?code=c&state={state}",
+        follow_redirects=False,
+    )
+
+    assert "google_error=permission_denied" in res.headers["location"]
+
+
+@pytest.mark.asyncio
+async def test_no_accessible_locations_is_an_error_not_a_zero_success(
+    client, db, monkeypatch
+):
+    """0 added used to render as 'connected! 0 locations added'."""
+    from app.modules.channels import google_reviews, router as channels_router
+    from app.modules.channels.google_reviews import GoogleReviewsError
+    from app.modules.channels.oauth_binding import new_binding
+
+    owner, _employee = await _seed_team(db)
+
+    async def _exchange(code, redirect_uri):
+        return {"access_token": "at", "refresh_token": "rt", "expires_in": 3600}
+
+    async def _accounts(token):
+        return [{"name": "accounts/acc-1", "accountName": "Acme"}]
+
+    async def _locations(self, account_id):
+        raise GoogleReviewsError("no access to locations", 403)
+
+    async def _close(self):
+        return None
+
+    monkeypatch.setattr(google_reviews, "exchange_code", _exchange)
+    monkeypatch.setattr(google_reviews, "list_accounts", _accounts)
+    monkeypatch.setattr(google_reviews.GoogleReviewsClient, "list_locations", _locations)
+    monkeypatch.setattr(google_reviews.GoogleReviewsClient, "close", _close)
+
+    nonce, browser_hash = new_binding()
+    state = channels_router._google_oauth_state(owner.id, None, browser_hash)
+    client.cookies.set("oauth_bind_google", nonce)
+
+    res = client.get(
+        f"/api/v1/channels/google/callback?code=c&state={state}",
+        follow_redirects=False,
+    )
+
+    assert "google_error=no_locations_access" in res.headers["location"]
+
+
+@pytest.mark.asyncio
 async def test_a_state_planted_in_another_browser_is_rejected(
     client, db, monkeypatch
 ):

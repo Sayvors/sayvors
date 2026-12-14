@@ -6011,6 +6011,8 @@ const en = {
       googleErrors: {
         noBusiness: "No Google Business Profile was found on that Google account.",
         noAccounts: "Google couldn't list your Business Profiles just now (rate limit or permissions). Please try again in a minute.",
+        permissionDenied: "Google denied access to this account's Business Profile. Sign in with the Google account that manages your business (or ask for access to it), then try again.",
+        noLocations: "Google returned no locations for that account. Make sure it manages at least one Business Profile location, then try again.",
         tokenFailed: "Google rejected the connection. Please try again.",
         badState: "The connect session expired. Please click Connect again.",
         noCode: "Google did not return an authorization code. Please try again.",

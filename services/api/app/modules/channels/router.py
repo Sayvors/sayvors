@@ -3064,7 +3064,8 @@ async def google_connect(
 
 _GOOGLE_ERROR_CODES = {
     "access_denied", "missing_code", "invalid_state", "token_exchange_failed",
-    "accounts_unavailable", "no_business_account", "server_error",
+    "accounts_unavailable", "permission_denied", "no_business_account",
+    "no_locations_access", "server_error",
 }
 
 
@@ -3148,8 +3149,10 @@ async def google_callback(
     except GoogleReviewsError as e:
         logger.error("Google accounts fetch failed: %s", e)
         # Don't lie to the user: surface the real cause (quota, auth, etc.)
-        # instead of the misleading "no_business_account" error.
-        return RedirectResponse(f"{base}?google_error=accounts_unavailable&detail={e.status_code}")
+        # instead of the misleading "no_business_account" error. A real
+        # permission refusal is not "try again in a minute".
+        code = "permission_denied" if e.status_code in (401, 403) else "accounts_unavailable"
+        return RedirectResponse(f"{base}?google_error={code}&detail={e.status_code}")
 
     if not accounts:
         return RedirectResponse(f"{base}?google_error=no_business_account")
@@ -3159,6 +3162,9 @@ async def google_callback(
     # reports them separately from newly added locations: "0 added" next to 5
     # working locations reads like a failure when it is a success.
     reconnected = 0
+    # Locations Google refused to list for an account (no access, quota...).
+    # If nothing usable came back we say so instead of "connected! 0 added".
+    location_errors = 0
 
     # Location cap: count existing google_reviews channels once, and stop
     # creating new ones once the tenant hits their plan's max_locations.
@@ -3199,6 +3205,7 @@ async def google_callback(
                     logger.debug("attributes unavailable for %s: %s", lid, e)
         except GoogleReviewsError as e:
             logger.warning("No locations for account %s: %s", account_id, e)
+            location_errors += 1
             continue
         finally:
             await client.close()
@@ -3368,6 +3375,14 @@ async def google_callback(
         import_session = await create_session(db, tenant_id)
     except Exception as e:  # noqa: BLE001
         logger.warning("Could not create connect import session: %s", e)
+    if created == 0 and reconnected == 0 and location_errors > 0:
+        # Google refused every location list: that is "no access", not a
+        # successful connect with zero locations.
+        logger.warning(
+            "Google connect found no usable locations tenant=%s errors=%d",
+            tenant_id, location_errors,
+        )
+        return RedirectResponse(f"{base}?google_error=no_locations_access")
     redirect = f"{base}?google_connected={created}&google_reconnected={reconnected}"
     if import_session is not None:
         redirect = f"{redirect}&import_session={import_session.id}"

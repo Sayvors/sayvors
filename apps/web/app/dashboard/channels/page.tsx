@@ -78,6 +78,8 @@ function ConnectHub() {
     ? {
         no_business_account: ch.googleErrors.noBusiness,
         accounts_unavailable: ch.googleErrors.noAccounts,
+        permission_denied: ch.googleErrors.permissionDenied,
+        no_locations_access: ch.googleErrors.noLocations,
         token_exchange_failed: ch.googleErrors.tokenFailed,
         invalid_state: ch.googleErrors.badState,
         missing_code: ch.googleErrors.noCode,
