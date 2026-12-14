@@ -38,6 +38,21 @@ plus Page-side `pages_show_list`, `pages_read_engagement`,
 `instagram` object: `comments`, `messages`, … Business verification required
 for webhooks; Advanced access required for non-owned accounts.
 
+## Comment Autopilot
+
+Every new comment is triaged by the tenant's model against the business facts:
+it may be answered, hidden (spam/abuse only - never criticism), escalated to a
+ticket, or left. It is configured per channel in the hub Settings tab
+(Autopilot, reply, hide, dry run, minimum confidence, daily cap) and runs
+exactly once per comment (an atomic claim; a failed one is terminal and can be
+re-done by posting a new comment).
+
+The decision reads more than the comment text when those switches are on
+(default): the post it sits on (caption and media type via
+`GET /{media_id}`) and, in a thread, the parent comment. Both are bounded and
+best-effort - a refused read degrades to "no context", never to a failed
+triage. Sending uses the parent Page's token (Meta channel rows store none).
+
 ## Failure / recovery
 
 IG unlinked from Page, switched to personal/private, or messaging access

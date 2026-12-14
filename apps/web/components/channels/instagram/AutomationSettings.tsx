@@ -25,6 +25,8 @@ interface CommentAutomation {
   dry_run: boolean;
   min_confidence: number;
   daily_action_cap: number;
+  use_post_context: boolean;
+  use_thread_context: boolean;
 }
 
 const COPY = {
@@ -42,6 +44,10 @@ const COPY = {
     hideHint: "Criticism is never hidden - only spam, scams and abuse.",
     dryRun: "Dry run",
     dryRunHint: "Record what the AI would do without posting or hiding.",
+    postContext: "Read the post being commented on",
+    postContextHint: "The AI knows the caption and type of the post, so 'is this available?' is answered in context. Costs one extra API call per comment.",
+    threadContext: "Read the comment being replied to",
+    threadContextHint: "In a thread, the AI sees the earlier comment it answers.",
     confidence: "Minimum confidence",
     confidenceHint: "Below this the comment goes to you instead of being answered.",
     dailyCap: "Daily action cap",
@@ -66,6 +72,10 @@ const COPY = {
     hideHint: "النقد لا يُخفى أبداً — فقط السبام والاحتيال والإساءة.",
     dryRun: "تشغيل تجريبي",
     dryRunHint: "سجّل ما سيفعله الذكاء الاصطناعي دون نشر أو إخفاء.",
+    postContext: "قراءة المنشور الذي عليه التعليق",
+    postContextHint: "يعرف الذكاء الاصطناعي نص المنشور ونوعه، فيُجاب «هل هذا متوفر؟» في سياقه. يكلّف طلباً إضافياً واحداً لكل تعليق.",
+    threadContext: "قراءة التعليق الذي يُرَد عليه",
+    threadContextHint: "في المحادثة المتسلسلة يرى الذكاء الاصطناعي التعليق السابق الذي يجيب عليه.",
     confidence: "الحد الأدنى للثقة",
     confidenceHint: "أقل من ذلك يُرسل التعليق إليك بدلاً من الإجابة عليه.",
     dailyCap: "سقف الإجراءات اليومي",
@@ -370,6 +380,22 @@ export default function AutomationSettings({
               disabled={!commentsOn}
               busy={busy === "dry_run"}
               onChange={(next) => void patchAuto({ dry_run: next }, "dry_run")}
+            />
+            <Toggle
+              label={copy.postContext}
+              hint={copy.postContextHint}
+              checked={!!auto?.use_post_context}
+              disabled={!commentsOn}
+              busy={busy === "use_post_context"}
+              onChange={(next) => void patchAuto({ use_post_context: next }, "use_post_context")}
+            />
+            <Toggle
+              label={copy.threadContext}
+              hint={copy.threadContextHint}
+              checked={!!auto?.use_thread_context}
+              disabled={!commentsOn}
+              busy={busy === "use_thread_context"}
+              onChange={(next) => void patchAuto({ use_thread_context: next }, "use_thread_context")}
             />
             {auto && (
               <>

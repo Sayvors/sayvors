@@ -520,6 +520,12 @@ class InstagramAutomationSettings(Base):
     dry_run: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     min_confidence: Mapped[float] = mapped_column(Float, default=0.75, server_default="0.75")
     daily_action_cap: Mapped[int] = mapped_column(Integer, default=20, server_default="20")
+    # What the decision may read besides the comment itself: the post it sits
+    # on (caption/type) and the parent comment it replies to. Both on by
+    # default - context is what makes a triage right - and switchable because
+    # reading the post costs one extra API call per comment.
+    use_post_context: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    use_thread_context: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
@@ -546,6 +552,9 @@ class FacebookAutomationSettings(Base):
     dry_run: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     min_confidence: Mapped[float] = mapped_column(Float, default=0.75, server_default="0.75")
     daily_action_cap: Mapped[int] = mapped_column(Integer, default=20, server_default="20")
+    # Same context switches as Instagram (shared executor, shared shape).
+    use_post_context: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    use_thread_context: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),

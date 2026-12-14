@@ -77,7 +77,7 @@ async def _seed(db):
 async def test_automate_replies_once_and_stores_the_outbound_row(db, monkeypatch):
     channel, comment = await _seed(db)
 
-    async def fake_decide(db_, ch, c, settings, *, platform="Instagram"):
+    async def fake_decide(db_, ch, c, settings, *, platform="Instagram", media_context=None, thread_context=None):
         return CommentDecision("reply", "Thank you!", 0.9, "praise")
 
     monkeypatch.setattr("app.modules.channels.meta.ig_automation.decide", fake_decide)
@@ -199,7 +199,7 @@ async def test_a_page_token_answers_when_the_channel_has_none(db, monkeypatch):
     db.add(InstagramAutomationSettings(channel_id=channel.id, enabled=True))
     await db.commit()
 
-    async def _decide(db_, ch, c, settings, *, platform="Instagram"):
+    async def _decide(db_, ch, c, settings, *, platform="Instagram", media_context=None, thread_context=None):
         return CommentDecision("reply", "Here you go", 0.9, "question")
 
     monkeypatch.setattr(ig_automation, "decide", _decide)
@@ -221,6 +221,67 @@ async def test_a_page_token_answers_when_the_channel_has_none(db, monkeypatch):
     assert comment.action_status == "done"
 
 
+async def test_the_decision_sees_the_post_and_thread(db, monkeypatch):
+    """Context, not just text: the model reads the post caption and the
+    parent comment before deciding what this comment means."""
+    import json
+    from types import SimpleNamespace
+
+    from app.modules.channels.meta import ig_automation
+    from app.modules.channels.models import Channel, ChannelComment
+    from app.modules.llm import gateway
+
+    channel = Channel(
+        id="ig-ctx-ch", user_id="t1", platform="instagram",
+        platform_user_id="178", listing_key="178", status="active",
+    )
+    comment = ChannelComment(
+        id="ctx-c1", channel_id=channel.id, platform_comment_id="c1",
+        direction="inbound", content="is this still available?",
+        author_name="other", status="received",
+    )
+    db.add_all([channel, comment])
+    await db.commit()
+
+    captured: dict = {}
+
+    async def _model(db_):
+        return "fake:model"
+
+    async def _complete(**kwargs):
+        captured["prompt"] = kwargs["messages"][0].content
+        return SimpleNamespace(content=json.dumps({
+            "intent": "question", "sentiment": "neutral",
+            "should_reply": True, "reply": "Yes!",
+            "should_hide": False, "confidence": 0.9, "reason": "question",
+        }))
+
+    monkeypatch.setattr(gateway, "resolve_tenant_model", _model)
+    monkeypatch.setattr(gateway, "complete", _complete)
+
+    await ig_automation.decide(
+        db, channel, comment, None,
+        media_context={"caption": "Spicy burger launch", "media_type": "IMAGE"},
+        thread_context="Do you have the spicy one?",
+    )
+
+    assert "Spicy burger launch" in captured["prompt"]
+    assert "(image)" in captured["prompt"]
+    assert "Do you have the spicy one?" in captured["prompt"]
+
+
+def test_the_context_block_is_bounded_and_optional():
+    from app.modules.channels.meta.ig_automation import _post_and_thread_block
+
+    assert _post_and_thread_block(None, None) == ""
+    block = _post_and_thread_block(
+        {"caption": "x" * 2000, "media_type": "VIDEO"}, "y" * 2000
+    )
+    # Long inputs are clipped: context must not crowd out the comment.
+    assert len(block) < 1200
+    assert "(video)" in block
+
+
 async def test_dry_run_never_calls_meta(db, monkeypatch):
     channel, comment = await _seed(db)
     settings = (
@@ -234,7 +295,7 @@ async def test_dry_run_never_calls_meta(db, monkeypatch):
     row.dry_run = True
     await db.commit()
 
-    async def fake_decide(db_, ch, c, s, *, platform="Instagram"):
+    async def fake_decide(db_, ch, c, s, *, platform="Instagram", media_context=None, thread_context=None):
         return CommentDecision("hide", None, 0.9, "spam")
 
     monkeypatch.setattr("app.modules.channels.meta.ig_automation.decide", fake_decide)

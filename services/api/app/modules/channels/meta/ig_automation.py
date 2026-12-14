@@ -125,8 +125,18 @@ def _parse_json(content: str) -> dict:
     return data
 
 
-async def decide(db, channel, comment, settings=None, *, platform: str = "Instagram") -> CommentDecision:
-    """Classify one comment and propose an action (never executes it)."""
+async def decide(
+    db, channel, comment, settings=None, *,
+    platform: str = "Instagram",
+    media_context: dict | None = None,
+    thread_context: str | None = None,
+) -> CommentDecision:
+    """Classify one comment and propose an action (never executes it).
+
+    ``media_context`` (the post's caption/type) and ``thread_context`` (the
+    parent comment) are gathered by the caller - they need a token and a DB
+    read - and only shape the prompt here.
+    """
     from ....modules.llm.gateway import LLMMessage, complete, resolve_tenant_model
     from ...retrieval.evidence import EvidenceNeed
     from ...retrieval.layer import identity as _layer_identity
@@ -166,7 +176,8 @@ async def decide(db, channel, comment, settings=None, *, platform: str = "Instag
     user_msg = (
         ("\n".join(context_parts) + "\n" if context_parts else "")
         + "Write ONLY what the facts above support.\n"
-        f"Commenter: @{comment.author_name or comment.author_id or 'someone'}\n"
+        + _post_and_thread_block(media_context, thread_context)
+        + f"Commenter: @{comment.author_name or comment.author_id or 'someone'}\n"
         f"Comment:\n{text[:2000]}"
     )
     resp = await complete(
@@ -191,6 +202,30 @@ async def decide(db, channel, comment, settings=None, *, platform: str = "Instag
 # ── settings + execution ─────────────────────────────────────────────────
 
 
+def _post_and_thread_block(
+    media_context: dict | None, thread_context: str | None
+) -> str:
+    """The context lines above the comment: what it is on, what it answers.
+
+    Bounded on purpose - a long caption must not crowd out the comment or
+    the facts.
+    """
+    lines: list[str] = []
+    if media_context:
+        caption = str(media_context.get("caption") or "").strip()
+        kind = str(media_context.get("media_type") or "").strip().lower()
+        if caption or kind:
+            head = f"The comment is on your post ({kind or 'media'})"
+            lines.append(
+                f"{head}: \"{caption[:600]}\"" if caption else f"{head}."
+            )
+    if thread_context:
+        lines.append(
+            f"It replies to this earlier comment: \"{thread_context[:400]}\""
+        )
+    return ("\n".join(lines) + "\n" if lines else "")
+
+
 async def get_settings(
     db, channel_id: str, model=InstagramAutomationSettings
 ):
@@ -208,6 +243,8 @@ def settings_out(row: InstagramAutomationSettings | None, channel_id: str) -> di
         "dry_run": bool(getattr(row, "dry_run", False)),
         "min_confidence": float(getattr(row, "min_confidence", 0.75) or 0.75),
         "daily_action_cap": int(getattr(row, "daily_action_cap", 20) or 0),
+        "use_post_context": bool(getattr(row, "use_post_context", True)),
+        "use_thread_context": bool(getattr(row, "use_thread_context", True)),
     }
 
 
@@ -271,7 +308,43 @@ async def automate(
             await db.commit()
             return
 
-        decision = await decide(db, channel, comment, settings, platform=platform)
+        # Context the commenter had: the post being commented on and the
+        # comment being answered. Both are optional and switched in settings;
+        # a failed read degrades to "no context", never to a failed triage.
+        media_context = None
+        thread_context = None
+        if getattr(settings, "use_post_context", True) and comment.media_id:
+            try:
+                from .service import get_adapter as _get_adapter
+
+                if platform == "instagram":
+                    adapter_ctx = _get_adapter("instagram")
+                    media_context = await adapter_ctx.get_media_context(
+                        comment.media_id, token
+                    )
+            except Exception as e:  # noqa: BLE001 - context is a bonus
+                logger.warning("Comment post context unavailable: %s", e)
+        if getattr(settings, "use_thread_context", True) and comment.parent_platform_comment_id:
+            try:
+                parent = (
+                    await db.execute(
+                        select(ChannelComment.content).where(
+                            ChannelComment.platform_comment_id
+                            == comment.parent_platform_comment_id
+                        )
+                    )
+                ).scalar_one_or_none()
+                if parent:
+                    from ..service import decrypt_message_content
+
+                    thread_context = decrypt_message_content(parent) or None
+            except Exception as e:  # noqa: BLE001 - context is a bonus
+                logger.warning("Comment thread context unavailable: %s", e)
+
+        decision = await decide(
+            db, channel, comment, settings, platform=platform,
+            media_context=media_context, thread_context=thread_context,
+        )
         comment.decision = decision.action
         comment.decision_reason = decision.reason
         comment.decision_confidence = decision.confidence

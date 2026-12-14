@@ -39,7 +39,7 @@ async def _seed(db):
 async def test_facebook_autopilot_uses_the_shared_executor(db, monkeypatch):
     channel, comment = await _seed(db)
 
-    async def fake_decide(db_, ch, c, settings, *, platform="Instagram"):
+    async def fake_decide(db_, ch, c, settings, *, platform="Instagram", media_context=None, thread_context=None):
         assert platform == "facebook"
         assert isinstance(settings, FacebookAutomationSettings)
         return CommentDecision("reply", "Thank you!", 0.9, "praise")

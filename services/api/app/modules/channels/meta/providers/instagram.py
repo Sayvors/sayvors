@@ -227,6 +227,22 @@ class InstagramAdapter(MetaProviderAdapter):
         "replies{id,text,timestamp,username,like_count,hidden}}"
     )
 
+    async def get_media_context(self, media_id: str, token: str) -> dict:
+        """Caption/type/permalink of one media object - {} on any failure.
+
+        Comment triage reads it to know WHAT the comment is about: "is this
+        available?" means something different under a dish photo than under
+        a hiring post. A refused read must never break triage.
+        """
+        try:
+            resp = await self._graph(
+                "GET", f"/{media_id}", token,
+                params={"fields": "caption,media_type,permalink"},
+            )
+            return resp.json() or {}
+        except MetaAPIError:
+            return {}
+
     async def get_recent_posts(
         self, ig_id: str, token: str, limit: int = 12, comment_limit: int = 20
     ) -> list[dict]:
