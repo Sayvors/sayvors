@@ -313,6 +313,80 @@ async def test_dry_run_never_calls_meta(db, monkeypatch):
     assert comment.action_status == "dry_run"
 
 
+# ── the deterministic pre-filter (A1) ────────────────────────────────────
+
+
+def test_the_prefilter_only_settles_certain_cases():
+    from app.modules.channels.meta.ig_automation import prefilter
+
+    # Nothing to answer: pure emoji, a bare thank-you, the account itself.
+    assert prefilter("❤️❤️🔥")[0] == "none"
+    assert prefilter("Thanks!")[0] == "none"
+    assert prefilter("شكراً")[0] == "none"
+    assert prefilter("thanks", author_is_self=True)[0] == "none"
+    # A thank-you WITH a question is not settled.
+    assert prefilter("Thanks! Can I get the link?") is None
+    # Questions and requests always reach the model.
+    assert prefilter("where is my order?") is None
+    assert prefilter("بكم البرجر") is None
+    assert prefilter("هل عندكم توصيل") is None
+    # Ordinary statements are left to the model too.
+    assert prefilter("the burger was cold") is None
+
+
+async def test_a_prefiltered_comment_never_calls_the_model_or_meta(db, monkeypatch):
+    channel, comment = await _seed(db)
+    comment.content = "Thanks!"
+    await db.commit()
+
+    async def _never(*args, **kwargs):
+        raise AssertionError("the model must not run for a settled comment")
+
+    def _never_adapter(provider):
+        raise AssertionError("no Meta call for a settled comment")
+
+    monkeypatch.setattr("app.modules.channels.meta.ig_automation.decide", _never)
+    monkeypatch.setattr("app.modules.channels.meta.service.get_adapter", _never_adapter)
+
+    from app.modules.channels.meta import ig_automation
+
+    await ig_automation.automate(db, channel, comment)
+
+    await db.refresh(comment)
+    assert comment.action_status == "skipped"
+    assert comment.decision == "none"
+    assert "prefilter" in (comment.decision_reason or "")
+
+
+async def test_with_the_prefilter_off_the_model_runs(db, monkeypatch):
+    channel, comment = await _seed(db)
+    comment.content = "Thanks!"
+    settings = (
+        await db.execute(
+            InstagramAutomationSettings.__table__.select().where(
+                InstagramAutomationSettings.channel_id == channel.id
+            )
+        )
+    ).first()
+    row = await db.get(InstagramAutomationSettings, settings[0])
+    row.use_prefilter = False
+    await db.commit()
+
+    calls: list = []
+
+    async def _decide(db_, ch, c, s, **kwargs):
+        calls.append(kwargs)
+        return CommentDecision("none", None, 0.9, "praise")
+
+    monkeypatch.setattr("app.modules.channels.meta.ig_automation.decide", _decide)
+
+    from app.modules.channels.meta import ig_automation
+
+    await ig_automation.automate(db, channel, comment)
+
+    assert len(calls) == 1
+
+
 # ── settings API ─────────────────────────────────────────────────────────
 
 

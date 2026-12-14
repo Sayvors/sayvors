@@ -202,6 +202,53 @@ async def decide(
 # ── settings + execution ─────────────────────────────────────────────────
 
 
+# Signals that the comment wants something back. Deliberately generous: a
+# false "needs the model" only costs a call, a false "no reply" loses a
+# customer. English and Arabic forms, plus the Arabic question mark.
+_NEEDS_ATTENTION = (
+    "?", "\u061f",
+    "how", "what", "where", "when", "which", "why", "can i", "could", "do you",
+    "is there", "price", "cost", "link", "available", "open", "closed",
+    "order", "deliver", "book", "reserve", "help", "menu", "wifi", "parking",
+    "\u0643\u0645", "\u0647\u0644", "\u0648\u064a\u0646", "\u0645\u062a\u0649",
+    "\u0628\u0643\u0645", "\u0623\u0628\u063a\u0649", "\u0627\u0628\u063a\u0649",
+    "\u0643\u064a\u0641", "\u0644\u064a\u0634", "\u0639\u0646\u062f\u0643\u0645",
+)
+
+# A short thank-you with no question is settled: a reply would only add noise.
+_THANKS = (
+    "thanks", "thank you", "thx", "much appreciated",
+    "\u0634\u0643\u0631\u0627", "\u0634\u0643\u0631\u0627\u064b",
+    "\u0645\u0634\u0643\u0648\u0631", "\u064a\u0639\u0637\u064a\u0643 \u0627\u0644\u0639\u0627\u0641\u064a\u0629",
+)
+
+# Bounds the free stage: longer text is judged by the model, not by a regex.
+_PREFILTER_MAX_CHARS = 80
+
+
+def prefilter(text: str, *, author_is_self: bool = False) -> tuple[str, str] | None:
+    """(action, reason) when the outcome is certain without a model, else None.
+
+    Free and deliberately narrow - it only ever concludes "nothing to do":
+    - the account's own comment (no self-replies);
+    - a comment with no letters at all (pure emoji) - nothing to answer;
+    - a short thank-you with no question signal.
+    Anything with a question signal, a link-ish ask or a complaint word goes
+    to the model. It never hides and never replies: those need judgement.
+    """
+    stripped = (text or "").strip()
+    if author_is_self:
+        return ("none", "prefilter: the account's own comment")
+    if not any(ch.isalpha() for ch in stripped):
+        return ("none", "prefilter: no text (emoji only)")
+    lowered = stripped.lower()
+    if any(signal in lowered for signal in _NEEDS_ATTENTION):
+        return None
+    if len(stripped) <= _PREFILTER_MAX_CHARS and any(word in lowered for word in _THANKS):
+        return ("none", "prefilter: a thank-you with no question")
+    return None
+
+
 def _post_and_thread_block(
     media_context: dict | None, thread_context: str | None
 ) -> str:
@@ -245,6 +292,7 @@ def settings_out(row: InstagramAutomationSettings | None, channel_id: str) -> di
         "daily_action_cap": int(getattr(row, "daily_action_cap", 20) or 0),
         "use_post_context": bool(getattr(row, "use_post_context", True)),
         "use_thread_context": bool(getattr(row, "use_thread_context", True)),
+        "use_prefilter": bool(getattr(row, "use_prefilter", True)),
     }
 
 
@@ -308,12 +356,30 @@ async def automate(
             await db.commit()
             return
 
+        # Free stage first: emoji-only, the account's own comment and a bare
+        # thank-you need no model at all. Anything uncertain goes to decide().
+        pre = None
+        if getattr(settings, "use_prefilter", True):
+            try:
+                from ..service import decrypt_message_content
+
+                plain = decrypt_message_content(comment.content) or ""
+            except Exception:  # noqa: BLE001 - the raw text is still triageable
+                plain = comment.content or ""
+            pre = prefilter(
+                plain,
+                author_is_self=bool(
+                    comment.author_id
+                    and comment.author_id == channel.platform_user_id
+                ),
+            )
+
         # Context the commenter had: the post being commented on and the
         # comment being answered. Both are optional and switched in settings;
         # a failed read degrades to "no context", never to a failed triage.
         media_context = None
         thread_context = None
-        if getattr(settings, "use_post_context", True) and comment.media_id:
+        if pre is None and getattr(settings, "use_post_context", True) and comment.media_id:
             try:
                 from .service import get_adapter as _get_adapter
 
@@ -341,9 +407,13 @@ async def automate(
             except Exception as e:  # noqa: BLE001 - context is a bonus
                 logger.warning("Comment thread context unavailable: %s", e)
 
-        decision = await decide(
-            db, channel, comment, settings, platform=platform,
-            media_context=media_context, thread_context=thread_context,
+        decision = (
+            CommentDecision(pre[0], None, 1.0, pre[1])
+            if pre is not None
+            else await decide(
+                db, channel, comment, settings, platform=platform,
+                media_context=media_context, thread_context=thread_context,
+            )
         )
         comment.decision = decision.action
         comment.decision_reason = decision.reason

@@ -526,6 +526,10 @@ class InstagramAutomationSettings(Base):
     # reading the post costs one extra API call per comment.
     use_post_context: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     use_thread_context: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    # A free deterministic stage before the reply model: emoji-only comments,
+    # the account's own comments and thank-yous with no question are settled
+    # without a model call. Off = every comment goes to the model.
+    use_prefilter: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
@@ -555,6 +559,7 @@ class FacebookAutomationSettings(Base):
     # Same context switches as Instagram (shared executor, shared shape).
     use_post_context: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     use_thread_context: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    use_prefilter: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
