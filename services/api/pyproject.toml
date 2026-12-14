@@ -15,6 +15,10 @@ dependencies = [
     "email-validator>=2.2",
     # Security floor for the DNS decoder pulled by email-validator.
     "dnspython>=2.9.2",
+    # Security floor for the HTML cleaner pulled by lxml_html_clean
+    # (CVE-2026-141555, fixed in 0.4.7). orjson 3.13.0 carries four PYSEC
+    # advisories with no fixed release yet - tracked, nothing to upgrade to.
+    "lxml-html-clean>=0.4.7",
     "pyjwt>=2.10",
     "bcrypt>=4.2",
     "openai>=1.60",

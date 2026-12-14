@@ -1930,6 +1930,10 @@
   application code change. Alerts are counted per advisory and per manifest, which is why
   one package (Next.js) appears many times.</p>
 
+  <p><strong>2026-12-14 re-sweep:</strong> GitHub's default branch showed <strong>45 open alerts</strong> again (2 critical, 5 high, 11 moderate, 27 low). Triaged locally with the real tools:
+  <code>npm audit</code> on <code>apps/web</code> found 8 issues (1 critical: <code>cross-spawn</code> command injection, 7 moderate) and on <code>apps/admin</code> the same critical; <code>npm audit fix</code> resolved both apps to <strong>0 vulnerabilities</strong> (lockfile-only changes, builds verified).
+  <code>pip-audit</code> on the API environment found 5 advisories in 2 packages: <code>lxml-html-clean</code> CVE-2026-141555 (fixed by the <code>&gt;=0.4.7</code> floor now pinned in <code>pyproject.toml</code>) and <code>orjson</code> 3.13.0 with four PYSEC advisories that <strong>no released version fixes yet</strong> (3.13.0 is the newest) — tracked, not actionable. The GitHub count also includes dev/transitive manifests (e.g. the tracked lockfile under <code>.opencode/</code>), which is why it is larger than the app-side audits.</p>
+
   <div class="stats">
     <div class="stat"><div class="n">55</div><div class="l">alerts closed</div></div>
     <div class="stat"><div class="n">7</div><div class="l">critical</div></div>
