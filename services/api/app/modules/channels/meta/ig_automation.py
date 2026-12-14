@@ -249,6 +249,44 @@ def prefilter(text: str, *, author_is_self: bool = False) -> tuple[str, str] | N
     return None
 
 
+async def _fast_needs_answer(db, channel, text: str) -> bool | None:
+    """A five-token yes/no from the cheapest model; None when unavailable.
+
+    Only ever saves money: a NO settles the comment, anything else (YES,
+    doubt, a missing model, an error) falls through to the full decision.
+    """
+    from ....modules.llm.gateway import (
+        LLMMessage,
+        complete,
+        resolve_fast_model,
+    )
+
+    try:
+        model_id = await resolve_fast_model(db)
+        if not model_id:
+            return None
+        resp = await complete(
+            model=model_id,
+            messages=[LLMMessage(role="user", content=(
+                "Does this customer comment need a public reply from the "
+                f"business?\nComment: {text[:500]}\n"
+                "Answer with exactly one word: YES or NO."
+            ))],
+            system_prompt="You classify social comments. Answer YES or NO only.",
+            temperature=0,
+            max_tokens=5,
+            tenant_id=channel.user_id,
+            purpose="instagram.comment_prefilter",
+        )
+        verdict = (resp.content or "").strip().upper()
+        if verdict.startswith("NO"):
+            return False
+        return True
+    except Exception as e:  # noqa: BLE001 - the full decision still runs
+        logger.warning("Fast comment pre-filter unavailable: %s", e)
+        return None
+
+
 def _post_and_thread_block(
     media_context: dict | None, thread_context: str | None
 ) -> str:
@@ -373,6 +411,11 @@ async def automate(
                     and comment.author_id == channel.platform_user_id
                 ),
             )
+            if pre is None:
+                # Ambiguous middle: the cheapest model answers one yes/no
+                # question before the full prompt is paid for.
+                if await _fast_needs_answer(db, channel, plain) is False:
+                    pre = ("none", "fast-model: no public reply needed")
 
         # Context the commenter had: the post being commented on and the
         # comment being answered. Both are optional and switched in settings;

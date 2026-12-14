@@ -387,6 +387,93 @@ async def test_with_the_prefilter_off_the_model_runs(db, monkeypatch):
     assert len(calls) == 1
 
 
+# ── A2: the cheapest-model tie-breaker ───────────────────────────────────
+
+
+async def test_the_cheapest_enabled_model_is_the_fast_one(db):
+    from app.modules.billing import pricing
+    from app.modules.llm.gateway import resolve_fast_model
+    from app.modules.llm.models import ModelConfig
+
+    db.add_all([
+        ModelConfig(model_id="groq:cheap", enabled=True),
+        ModelConfig(model_id="openai:pricey", enabled=True),
+        ModelConfig(model_id="groq:disabled", enabled=False),
+    ])
+    await db.commit()
+
+    chosen = await resolve_fast_model(db)
+
+    groq = pricing.rate(pricing.LLM_INPUT, "groq") + pricing.rate(pricing.LLM_OUTPUT, "groq")
+    openai = pricing.rate(pricing.LLM_INPUT, "openai") + pricing.rate(pricing.LLM_OUTPUT, "openai")
+    assert chosen == ("groq:cheap" if groq <= openai else "openai:pricey")
+
+
+async def test_a_no_from_the_fast_model_settles_without_the_full_decision(db, monkeypatch):
+    from types import SimpleNamespace
+
+    from app.modules.llm import gateway
+
+    channel, comment = await _seed(db)
+    comment.content = "good coffee"
+    await db.commit()
+
+    async def _fast(db_):
+        return "groq:fast"
+
+    async def _complete(**kwargs):
+        # Five tokens, one question: the cheap stage must stay tiny.
+        assert kwargs["max_tokens"] <= 10
+        return SimpleNamespace(content="NO")
+
+    monkeypatch.setattr(gateway, "resolve_fast_model", _fast)
+    monkeypatch.setattr(gateway, "complete", _complete)
+
+    async def _never(*args, **kwargs):
+        raise AssertionError("the full decision must not run after a NO")
+
+    monkeypatch.setattr("app.modules.channels.meta.ig_automation.decide", _never)
+
+    from app.modules.channels.meta import ig_automation
+
+    await ig_automation.automate(db, channel, comment)
+
+    await db.refresh(comment)
+    assert comment.action_status == "skipped"
+    assert "fast-model" in (comment.decision_reason or "")
+
+
+async def test_a_yes_from_the_fast_model_still_runs_the_full_decision(db, monkeypatch):
+    from types import SimpleNamespace
+
+    from app.modules.llm import gateway
+
+    channel, comment = await _seed(db)
+    comment.content = "good coffee"
+    await db.commit()
+    calls: list = []
+
+    async def _fast(db_):
+        return "groq:fast"
+
+    async def _complete(**kwargs):
+        return SimpleNamespace(content="YES")
+
+    async def _decide(db_, ch, c, s, **kwargs):
+        calls.append(kwargs)
+        return CommentDecision("none", None, 0.9, "praise")
+
+    monkeypatch.setattr(gateway, "resolve_fast_model", _fast)
+    monkeypatch.setattr(gateway, "complete", _complete)
+    monkeypatch.setattr("app.modules.channels.meta.ig_automation.decide", _decide)
+
+    from app.modules.channels.meta import ig_automation
+
+    await ig_automation.automate(db, channel, comment)
+
+    assert len(calls) == 1
+
+
 # ── settings API ─────────────────────────────────────────────────────────
 
 
