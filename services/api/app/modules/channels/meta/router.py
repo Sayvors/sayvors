@@ -1568,6 +1568,7 @@ async def _stored_comment_out(row) -> InstagramStoredCommentOut:
         hidden=row.hidden,
         status=row.status,
         error=row.error,
+        sentiment=row.sentiment,
         platform_timestamp=row.platform_timestamp,
         deleted_at=row.deleted_at,
         created_at=row.created_at,
@@ -1705,6 +1706,38 @@ async def list_instagram_comments(
             item.author_name = names.get(r.author_id) or None
         out.append(item)
     return InstagramCommentsOut(comments=out)
+
+
+@router.get("/instagram/{ig_id}/comments/summary")
+async def instagram_comments_summary(
+    ig_id: str,
+    days: int = Query(30, ge=1, le=365),
+    ctx: TenantContext = Depends(require_perm("channels.view")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """The comment dashboard: sentiment split, top words and top questions.
+
+    Computed on read from this channel's stored comments (bounded window) -
+    no model call, no extra table. A channel with no stored comments simply
+    returns zeros.
+    """
+    from .comment_insights import summarize_channel
+    from ...channels.models import Channel
+    from sqlalchemy import select
+
+    channel = (
+        await db.execute(
+            select(Channel).where(
+                Channel.user_id == tenant_id_of(user),
+                Channel.platform == "instagram",
+                Channel.platform_user_id == ig_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if channel is None:
+        raise HTTPException(status_code=404, detail="Instagram account not found")
+    return await summarize_channel(db, channel.id, days=days)
 
 
 @router.post(
@@ -2852,6 +2885,7 @@ async def _fb_stored_comment_out(row) -> FacebookStoredCommentOut:
         hidden=row.hidden,
         status=row.status,
         error=row.error,
+        sentiment=row.sentiment,
         platform_timestamp=row.platform_timestamp,
         deleted_at=row.deleted_at,
         created_at=row.created_at,

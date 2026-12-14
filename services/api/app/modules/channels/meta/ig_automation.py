@@ -418,6 +418,9 @@ async def automate(
         comment.decision = decision.action
         comment.decision_reason = decision.reason
         comment.decision_confidence = decision.confidence
+        # Stored once: the comments dashboard aggregates it without re-calling
+        # the model.
+        comment.sentiment = decision.sentiment or None
         await db.commit()
 
         # Complaints and low-confidence comments become tickets for the branch

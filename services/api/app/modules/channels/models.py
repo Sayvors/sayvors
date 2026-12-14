@@ -487,6 +487,9 @@ class ChannelComment(Base):
     decision: Mapped[str | None] = mapped_column(String(16), nullable=True)
     decision_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
     decision_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # The model's read of the comment: positive | neutral | negative. Stored so
+    # the comments dashboard can show the split without re-running the model.
+    sentiment: Mapped[str | None] = mapped_column(String(16), nullable=True, index=True)
     action_status: Mapped[str | None] = mapped_column(String(16), nullable=True)
     action_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(

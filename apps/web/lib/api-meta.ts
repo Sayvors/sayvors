@@ -325,6 +325,7 @@ export interface InstagramStoredComment {
   hidden: boolean;
   status: "received" | "sent" | "failed";
   error: string | null;
+  sentiment?: string | null;
   platform_timestamp: string | null;
   deleted_at: string | null;
   created_at: string;

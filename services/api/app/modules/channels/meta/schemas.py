@@ -289,6 +289,9 @@ class InstagramStoredCommentOut(BaseModel):
     hidden: bool = False
     status: str
     error: str | None = None
+    # The model's read of the comment (positive | neutral | negative), when it
+    # was triaged; the comments dashboard aggregates it.
+    sentiment: str | None = None
     platform_timestamp: datetime | None = None
     deleted_at: datetime | None = None
     created_at: datetime
@@ -472,6 +475,9 @@ class FacebookStoredCommentOut(BaseModel):
     hidden: bool = False
     status: str
     error: str | None = None
+    # The model's read of the comment (positive | neutral | negative), when it
+    # was triaged; the comments dashboard aggregates it.
+    sentiment: str | None = None
     platform_timestamp: datetime | None = None
     deleted_at: datetime | None = None
     created_at: datetime
