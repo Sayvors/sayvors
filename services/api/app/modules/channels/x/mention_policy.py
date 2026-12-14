@@ -152,9 +152,9 @@ async def decide(db, channel, mention, settings=None) -> MentionDecision:
     defaults apply.
     """
     from ....modules.llm.gateway import LLMMessage, complete, resolve_tenant_model
-    from ..retrieval.evidence import EvidenceNeed
-    from ..retrieval.layer import identity as _layer_identity
-    from ..retrieval.layer import retrieve_evidence
+    from ...retrieval.evidence import EvidenceNeed
+    from ...retrieval.layer import identity as _layer_identity
+    from ...retrieval.layer import retrieve_evidence
 
     model_id = await resolve_tenant_model(db)
     context_parts: list[str] = []

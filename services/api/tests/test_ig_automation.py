@@ -118,6 +118,48 @@ async def test_automate_replies_once_and_stores_the_outbound_row(db, monkeypatch
 
 
 @pytest.mark.asyncio
+async def test_the_real_decision_runs_with_a_fake_model(db, monkeypatch):
+    """The real decide() path, not a stubbed one: a bad import inside it used
+    to fail every live comment ('No module named ...channels.retrieval')."""
+    import json
+    from types import SimpleNamespace
+
+    from app.modules.channels.models import Channel, ChannelComment
+    from app.modules.channels.meta import ig_automation
+    from app.modules.llm import gateway
+
+    channel = Channel(
+        id="ig-real-ch", user_id="t1", platform="instagram",
+        platform_user_id="178", listing_key="178", status="active",
+        access_token="enc",
+    )
+    comment = ChannelComment(
+        id="real-c1", channel_id=channel.id, platform_comment_id="c1",
+        direction="inbound", content="Do you deliver?",
+        author_name="other", status="received",
+    )
+    db.add_all([channel, comment])
+    await db.commit()
+
+    async def _model(db_):
+        return "fake:model"
+
+    async def _complete(**kwargs):
+        return SimpleNamespace(content=json.dumps({
+            "intent": "question", "sentiment": "neutral",
+            "should_reply": True, "reply": "Yes, we deliver!",
+            "should_hide": False, "confidence": 0.9, "reason": "question",
+        }))
+
+    monkeypatch.setattr(gateway, "resolve_tenant_model", _model)
+    monkeypatch.setattr(gateway, "complete", _complete)
+
+    decision = await ig_automation.decide(db, channel, comment, None)
+
+    assert decision.action == "reply"
+    assert decision.reply_text == "Yes, we deliver!"
+
+
 async def test_dry_run_never_calls_meta(db, monkeypatch):
     channel, comment = await _seed(db)
     settings = (

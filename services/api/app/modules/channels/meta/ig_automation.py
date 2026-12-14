@@ -128,9 +128,9 @@ def _parse_json(content: str) -> dict:
 async def decide(db, channel, comment, settings=None, *, platform: str = "Instagram") -> CommentDecision:
     """Classify one comment and propose an action (never executes it)."""
     from ....modules.llm.gateway import LLMMessage, complete, resolve_tenant_model
-    from ..retrieval.evidence import EvidenceNeed
-    from ..retrieval.layer import identity as _layer_identity
-    from ..retrieval.layer import retrieve_evidence
+    from ...retrieval.evidence import EvidenceNeed
+    from ...retrieval.layer import identity as _layer_identity
+    from ...retrieval.layer import retrieve_evidence
 
     model_id = await resolve_tenant_model(db)
     context_parts: list[str] = []
