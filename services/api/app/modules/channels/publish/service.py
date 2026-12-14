@@ -178,6 +178,10 @@ async def delete_published_from_platform(
         meter = await x_budget.reserve(db, channel.user_id, "post_delete")
         if not meter.allowed:
             raise ValueError(meter.reason or "X monthly limit reached")
+    if not access_token and not refresh_token:
+        # No credential for this platform: say it plainly instead of letting
+        # the provider fail with an opaque 401.
+        raise ValueError("the channel for this post is not connected")
     return await provider.delete_post(access_token or "", post_id)
 
 
@@ -319,7 +323,10 @@ async def batch_remove_published_posts(
         failure: str | None = None
         if not post_id:
             failure = "the job has no recorded platform post id"
-        elif channel is None or (not channel.access_token and not channel.refresh_token):
+        elif channel is None:
+            # Meta channel rows carry no token (the Page asset does), so a
+            # missing row is the only hard stop; the resolver below decides
+            # whether a credential exists.
             failure = "the channel for this post is not connected"
         else:
             try:
