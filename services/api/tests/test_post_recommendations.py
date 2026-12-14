@@ -101,6 +101,8 @@ async def test_generate_validates_dedupes_and_keeps_signals(db, user_id, monkeyp
     assert [r.title for r in first] == ["Coffee o'clock", "Beat the queue"]
     assert first[0].hashtags == ["coffee", "ColdBrew"]  # deduped, no '#'
     assert first[0].signals["themes"]  # the grounding travels with the idea
+    # The output language follows the tenant setting and is recorded.
+    assert first[0].signals["language"] == "English"
 
     # Regenerating the same ideas never stacks them twice.
     again = await engine.generate(db, user_id)

@@ -181,6 +181,15 @@ async def gather_signals(db, tenant_id: str) -> dict:
     return signals
 
 
+async def _tenant_language(db, tenant_id: str) -> str:
+    """The language the tenant works in: Arabic when their setting is ar."""
+    from ..users.models import User
+
+    row = await db.get(User, tenant_id)
+    code = str(getattr(row, "language", "") or "en").lower()
+    return "Arabic" if code.startswith("ar") else "English"
+
+
 async def generate(
     db, tenant_id: str, *, count: int = IDEAS_PER_RUN
 ) -> list[PostRecommendation]:
@@ -189,6 +198,10 @@ async def generate(
 
     count = max(1, min(int(count), 5))
     signals = await gather_signals(db, tenant_id)
+    # The output language is a decision, not a model mood: it follows the
+    # tenant's own setting and is recorded with the idea.
+    language = await _tenant_language(db, tenant_id)
+    signals["language"] = language
     model_id = await resolve_tenant_model(db)
 
     system = (
@@ -200,7 +213,16 @@ async def generate(
         '"best_time": "<e.g. 18:00-20:00 local>", "score": <0..1>}]. '
         f"Give exactly {count} DIFFERENT ideas. Write ONLY what the signals "
         "support - never invent products, prices, offers, hours or events. "
-        "Write in the language the customers use."
+        f"Write every idea in {language}. "
+        "Tone: warm, confident and human, like the owner talking to a regular "
+        "customer - short sentences, no hype words, no em dashes, at most one "
+        "emoji. "
+        + (
+            "The Arabic must read as natural native Arabic (Gulf-friendly "
+            "Modern Standard Arabic), never machine-translation style. "
+            if language == "Arabic"
+            else ""
+        )
     )
     user_msg = (
         "Business signals (JSON):\n"

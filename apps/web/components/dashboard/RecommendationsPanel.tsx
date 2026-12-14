@@ -24,6 +24,13 @@ interface Recommendation {
   score: number;
   status: string;
   created_at: string | null;
+  signals: {
+    language?: string;
+    themes?: { topic: string; sentiment: string; count: number }[];
+    services?: string[];
+    peak_hours?: string[];
+    follower_growth_30d?: number | null;
+  };
 }
 
 const COPY = {
@@ -38,6 +45,7 @@ const COPY = {
     copied: "Copied",
     dismiss: "Dismiss",
     why: "Why",
+    basis: "Basis",
     bestTime: "Best time",
     loadFail: "Could not load the ideas.",
     generateFail: "Could not generate ideas.",
@@ -54,12 +62,29 @@ const COPY = {
     copied: "تم النسخ",
     dismiss: "تجاهل",
     why: "السبب",
+    basis: "الأساس",
     bestTime: "أفضل وقت",
     loadFail: "تعذّر تحميل الأفكار.",
     generateFail: "تعذّر توليد الأفكار.",
     retry: "إعادة المحاولة",
   },
 };
+
+function basisOf(item: Recommendation): string[] {
+  const signals = item.signals ?? {};
+  const chips: string[] = [];
+  if (signals.language) chips.push(signals.language);
+  for (const theme of (signals.themes ?? []).slice(0, 2)) {
+    chips.push(`${theme.topic} (${theme.count})`);
+  }
+  for (const svc of (signals.services ?? []).slice(0, 2)) chips.push(svc);
+  if ((signals.peak_hours ?? []).length > 0) chips.push(`peak ${signals.peak_hours![0]}`);
+  if (signals.follower_growth_30d != null) {
+    const delta = signals.follower_growth_30d;
+    chips.push(`${delta > 0 ? "+" : ""}${delta} followers / 30d`);
+  }
+  return chips;
+}
 
 export default function RecommendationsPanel({
   onUseDraft,
@@ -195,6 +220,21 @@ export default function RecommendationsPanel({
                 <p className="mt-2 text-[11px] leading-relaxed text-ink/40 dark:text-fog/40">
                   <span className="font-bold uppercase tracking-wide">{copy.why}</span>{" "}
                   {item.rationale}
+                </p>
+              )}
+              {basisOf(item).length > 0 && (
+                <p className="mt-1.5 flex flex-wrap items-center gap-1">
+                  <span className="text-[9px] font-bold uppercase tracking-[0.1em] text-ink/35 dark:text-fog/35">
+                    {copy.basis}
+                  </span>
+                  {basisOf(item).map((chip) => (
+                    <span
+                      key={chip}
+                      className="rounded-full bg-ink/[0.05] px-1.5 py-0.5 text-[9.5px] font-semibold text-ink/50 dark:bg-fog/[0.06] dark:text-fog/50"
+                    >
+                      {chip}
+                    </span>
+                  ))}
                 </p>
               )}
               {item.best_time && (

@@ -29,6 +29,9 @@ class RecommendationOut(BaseModel):
     score: float
     status: str
     created_at: str | None
+    # The signals the idea was grounded in (language, themes, services,
+    # peak hours, growth) - shown to the tenant as the BASIS of the idea.
+    signals: dict = {}
 
 
 def _out(row: PostRecommendation) -> RecommendationOut:
@@ -43,6 +46,7 @@ def _out(row: PostRecommendation) -> RecommendationOut:
         score=float(row.score or 0),
         status=row.status,
         created_at=row.created_at.isoformat() if row.created_at else None,
+        signals=dict(row.signals or {}),
     )
 
 
