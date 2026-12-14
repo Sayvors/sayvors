@@ -22,6 +22,7 @@ from .modules.channels.leads import router as leads_router
 from .modules.channels.review_issues import router as review_issues_router
 from .modules.integrations.foodics.router import router as foodics_router
 from .modules.reports.router import router as reports_router
+from .modules.posts.recommendations_router import router as recommendations_router
 from .modules.tickets.router import router as tickets_router
 from .modules.local_rank.router import router as local_rank_router
 from .modules.channels.customers_router import router as customers_router
@@ -764,6 +765,7 @@ app.include_router(leads_router)
 app.include_router(review_issues_router)
 app.include_router(foodics_router)
 app.include_router(reports_router)
+app.include_router(recommendations_router)
 app.include_router(tickets_router)
 app.include_router(local_rank_router)
 app.include_router(customers_router)
