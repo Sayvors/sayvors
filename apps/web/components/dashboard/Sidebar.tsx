@@ -38,6 +38,7 @@ const MAIN_ITEMS: NavItem[] = [
   { key: "reviews", icon: <StarIcon />, href: "/dashboard/reviews" },
   { key: "tickets", icon: <ChecklistIcon />, href: "/dashboard/tickets" },
   { key: "localRank", icon: <GridIcon />, href: "/dashboard/local-rank" },
+  { key: "reports", icon: <ReportIcon />, href: "/dashboard/reports" },
   { key: "databank", icon: <DatabaseIcon />, href: "/dashboard/databank" },
   { key: "memory", icon: <MemoryIcon />, href: "/dashboard/memory" },
 ];
@@ -758,6 +759,16 @@ function GridIcon() {
       <rect x="14" y="4" width="6" height="6" rx="1.5" />
       <rect x="4" y="14" width="6" height="6" rx="1.5" />
       <rect x="14" y="14" width="6" height="6" rx="1.5" />
+    </svg>
+  );
+}
+
+function ReportIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">
+      <path d="M7 3.5h7l4 4V20.5H7z" />
+      <path d="M14 3.5v4h4" />
+      <path d="M10 12.5h5M10 16h5M10 9h2" />
     </svg>
   );
 }

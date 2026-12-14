@@ -1,0 +1,137 @@
+"""Monthly location reports: snapshot from stored data, render, store, download."""
+from datetime import date, datetime, timezone
+
+import pytest
+from sqlalchemy import select
+
+from app.modules.analytics.models import ChannelDailyMetric, ReviewInsight
+from app.modules.channels.models import Channel
+from app.modules.reports import builder, service
+from app.modules.reports.models import LocationReport
+from app.modules.tickets.models import Ticket
+
+pytestmark = pytest.mark.asyncio
+
+MONTH = date(2026, 12, 1)
+IN_MONTH = datetime(2026, 12, 5, 12, 0, tzinfo=timezone.utc)
+
+
+async def _seed(db, user_id: str):
+    channel = Channel(
+        id="rep-ch", user_id=user_id, platform="google_reviews",
+        platform_user_id="acc-1", listing_key="loc-1", status="active",
+        display_name="Jubail <B>", metadata_json='{"location_id": "loc-1"}',
+    )
+    db.add(channel)
+    db.add_all([
+        ReviewInsight(
+            id="ri-1", user_id=user_id, channel_id=channel.id, review_id="r1",
+            rating=5, sentiment="positive", replied=True, created_at=IN_MONTH,
+        ),
+        ReviewInsight(
+            id="ri-2", user_id=user_id, channel_id=channel.id, review_id="r2",
+            rating=2, sentiment="negative", replied=False, created_at=IN_MONTH,
+        ),
+        ChannelDailyMetric(
+            id="cdm-1", user_id=user_id, channel_id=channel.id, date=date(2026, 12, 5),
+            messages_in=3, messages_out=2, conversations_in=2,
+            conversations_replied=1, median_first_response_seconds=120,
+            followers_count=42, comments_in=1, comments_replied=1,
+        ),
+        Ticket(
+            id="tk-1", tenant_id=user_id, channel_id=channel.id,
+            source="comment", source_ref="c-1", subject="Where is my order?",
+            body="angry", severity="medium", status="open", sla_minutes=1440,
+            sla_due_at=datetime(2026, 12, 20, tzinfo=timezone.utc),
+            created_at=IN_MONTH,
+        ),
+    ])
+    await db.commit()
+    return channel
+
+
+async def test_the_snapshot_comes_from_stored_sources(db, user_id):
+    channel = await _seed(db, user_id)
+
+    snap = await builder.build_snapshot(db, channel, MONTH)
+
+    assert snap["branch"]["name"] == "Jubail <B>"
+    assert snap["reviews"]["count"] == 2
+    assert snap["reviews"]["avg_rating"] == 3.5
+    assert snap["reviews"]["replied"] == 1
+    assert snap["reviews"]["reply_rate_pct"] == 50
+    assert snap["reviews"]["sentiment"] == {"positive": 1, "negative": 1}
+    assert snap["messaging"]["messages_in"] == 3
+    assert snap["messaging"]["messages_out"] == 2
+    assert snap["messaging"]["median_first_response_seconds"] == 120
+    assert snap["messaging"]["followers_end"] == 42
+    assert snap["tickets"]["opened"] == 1
+    assert snap["health"] is not None
+    assert isinstance(snap["health"]["score"], int)
+
+
+async def test_another_month_is_empty_but_still_renders(db, user_id):
+    channel = await _seed(db, user_id)
+
+    snap = await builder.build_snapshot(db, channel, date(2026, 11, 1))
+
+    assert snap["reviews"] == {} or snap["reviews"].get("count") == 0
+    html = __import__("app.modules.reports.render", fromlist=["render_report"]).render_report(snap)
+    assert "Jubail &lt;B&gt;" in html  # escaped, never raw HTML
+
+
+async def test_generate_stores_and_download_is_tenant_scoped(
+    client, db, user_id, other_user_id, monkeypatch
+):
+    channel = await _seed(db, user_id)
+
+    store: dict = {}
+    monkeypatch.setattr(service, "put_doc", lambda b, k, d: store.setdefault((b, k), d))
+    monkeypatch.setattr(service, "get_doc", lambda b, k: store[(b, k)])
+
+    async def _no_pdf(html):
+        return None  # no chromium in this environment
+
+    monkeypatch.setattr(service, "render_pdf", _no_pdf)
+
+    made = client.post(
+        "/api/v1/reports/generate",
+        json={"channel_id": channel.id, "month": "2026-12"},
+    )
+    assert made.status_code == 200, made.text
+    report_id = made.json()["id"]
+    assert made.json()["has_pdf"] is False
+    # Idempotent: the same month replaces the same row.
+    client.post(
+        "/api/v1/reports/generate",
+        json={"channel_id": channel.id, "month": "2026-12"},
+    )
+    rows = (await db.execute(select(LocationReport))).scalars().all()
+    assert len(rows) == 1
+
+    listed = client.get(f"/api/v1/reports?channel_id={channel.id}")
+    assert listed.status_code == 200
+    assert [r["id"] for r in listed.json()] == [report_id]
+
+    download = client.get(f"/api/v1/reports/{report_id}/download")
+    assert download.status_code == 200, download.text
+    assert download.headers["content-type"].startswith("text/html")
+    assert b"Jubail" in download.content
+
+    # Another tenant never gets the file, even with the exact id.
+    from app.main import app
+    from app.core.deps import get_current_user
+
+    async def _other():
+        from app.modules.users.models import User
+
+        return User(
+            id=other_user_id, email="other@sayvors.com", first_name="O",
+            last_name="T", password_hash="x", onboarded=True,
+        )
+
+    app.dependency_overrides[get_current_user] = _other
+    try:
+        assert client.get(f"/api/v1/reports/{report_id}/download").status_code == 404
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)

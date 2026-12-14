@@ -41,6 +41,7 @@ const en = {
     reviews: "Reviews",
     tickets: "Tickets",
     localRank: "Rank grid",
+    reports: "Reports",
     qa: "Q&A",
     menu: "Menu",
     attributes: "Attributes",
