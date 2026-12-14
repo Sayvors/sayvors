@@ -813,6 +813,9 @@ async def _generate_reply(
         facts_tool_framing=True,
         allow_catalog_image=(platform == "WhatsApp"),
         memory_enabled=bool(getattr(user, "ai_memory_enabled", True)),
+        # Order Lens: lets the POS block attach this contact's recent orders
+        # (does nothing when the tenant has no Foodics connection).
+        contact=contact,
     )
 
     # Lead capture rides this same call: the model may append one silent

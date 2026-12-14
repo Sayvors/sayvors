@@ -95,6 +95,20 @@ The hub UI suggests matches by name only - never auto-commits.
 - removed products are retired **only after a complete pass** (a rate-limited
   run can never empty a catalog).
 
+## Orders (F2 - Order Lens)
+
+Orders are cached in `pos_orders` (unique per connection + Foodics order id),
+fed by `order.*` webhooks and a bounded backfill from `GET /v5/orders`. The
+`orders` source of the shared reply context
+(`assistant/reply_context.py`) renders the customer's recent orders for an
+inbound DM, matched by `customer_phone_hash` - the raw phone is never stored
+or printed. Sparse update events never erase known fields, and a contact with
+no match (or another tenant's contact) gets no block at all.
+
+Still to verify in the sandbox: the exact order filter parameters, the meaning
+of the numeric `status` codes, and which order events Foodics sends in
+practice.
+
 ## Limits and rules
 
 - **90 requests/minute per access token per IP.** One window per connection
@@ -122,8 +136,8 @@ Shipped and tested against fakes: connect/token vault/reauth/revoke,
 webhook ingress + ledger + normalizer, branch mapping (API + UI), menu
 mirror, rate window.
 
-Not shipped: order lookup in DMs (F2), customer/loyalty graph (F3),
-revenue analytics (F6), the monthly brief (F9), marketplace listing (F10).
+Not shipped: customer/loyalty graph (F3), revenue analytics (F6), the
+monthly brief (F9), marketplace listing (F10).
 
 Never yet exercised against Foodics itself: the OAuth round-trip, pagination
 (assumed `page` + `meta.current_page/last_page`), payload field names and

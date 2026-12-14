@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import (
     DateTime,
+    Float,
     ForeignKey,
     Index,
     JSON,
@@ -151,6 +152,54 @@ class PosBranchLink(Base):
     channel_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("channels.id", ondelete="SET NULL"), nullable=True, index=True
     )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+
+class PosOrder(Base):
+    """A Foodics order, cached for customer lookup in conversations.
+
+    Orders are the single most-asked thing in restaurant DMs ("where is my
+    order?"), so a bounded local copy answers instantly. Keyed by
+    (connection, Foodics order id) so a webhook and a backfill never twin a
+    row. ``customer_phone_hash`` is the match key against an inbound contact -
+    the raw phone is never stored.
+    """
+
+    __tablename__ = "pos_orders"
+    __table_args__ = (
+        UniqueConstraint(
+            "connection_id", "foodics_order_id", name="uq_pos_orders_connection_order"
+        ),
+        Index("ix_pos_orders_customer", "connection_id", "customer_phone_hash"),
+        Index("ix_pos_orders_business_date", "connection_id", "business_date"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    connection_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("pos_connections.id", ondelete="CASCADE"), index=True
+    )
+    foodics_order_id: Mapped[str] = mapped_column(String(64))
+    reference: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    number: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    branch_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    branch_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    status: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    delivery_status: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    total_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    business_date: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    customer_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    customer_phone_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    items: Mapped[list] = mapped_column(JSON, default=list)
+    opened_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    closed_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    provider_updated_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )

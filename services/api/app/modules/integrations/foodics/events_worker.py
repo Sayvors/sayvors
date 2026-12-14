@@ -185,6 +185,12 @@ async def process_event(db, dedupe_key: str) -> None:
     else:
         row.connection_id = connection.id
         connection.last_sync_at = datetime.now(timezone.utc)
+        if summary.get("kind") == "order":
+            # The order cache is what the DM reply reads, so it is updated in
+            # the same transaction that marks the event processed.
+            from .context import _upsert_order
+
+            await _upsert_order(db, connection, summary)
     row.normalized = summary
     row.processed_at = datetime.now(timezone.utc)
     await db.commit()

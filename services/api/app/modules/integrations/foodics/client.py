@@ -76,3 +76,8 @@ class FoodicsClient:
     async def products(self, **params) -> dict:
         """Paged menu products; callers bound the pages they read."""
         return await self.get("/products", params or None)
+
+    async def orders(self, **params) -> dict:
+        """Paged orders; callers bound the pages they read and send only
+        Foodics' own documented params (no invented filters)."""
+        return await self.get("/orders", params or None)
