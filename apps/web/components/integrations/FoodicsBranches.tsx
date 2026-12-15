@@ -257,7 +257,6 @@ export default function FoodicsBranches() {
           </button>
         </div>
       )}
-
       {connected === false && (
         <p className="mt-4 rounded-[8px] bg-ink/[0.03] px-3 py-4 text-center text-[12px] text-ink/45 dark:bg-fog/[0.05] dark:text-fog/45">
           {copy.notConnected}

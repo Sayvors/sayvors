@@ -249,7 +249,7 @@ async def list_branches(
     try:
         connection, rows = await _service.list_branches(db, tenant_id_of(user))
     except _service.FoodicsConnectError as e:
-        raise HTTPException(409, str(e))
+        raise HTTPException(409, str(e)) from e
     return BranchesOut(
         connected=connection is not None,
         status=connection.status if connection is not None else None,
