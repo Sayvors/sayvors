@@ -84,6 +84,25 @@ ROLE_TEMPLATES: dict[str, list[str]] = {
         "notifications.view",
         "team.view",
     ],
+    # Same daily powers as an Agent plus drafting posts and reading settings,
+    # scoped to THEIR branches through per-channel overrides (the member's
+    # channel access in Team). The role alone never limits branches - the
+    # assignment does - so this template is what makes that combination a
+    # named, one-click role instead of hand-picking permissions.
+    "Branch Manager": [
+        "inbox.view", "inbox.reply",
+        "channels.view",
+        "reviews.view", "reviews.reply",
+        "posts.view", "posts.create",
+        "analytics.view",
+        "benchmark.view",
+        "media.view",
+        "ai.view",
+        "locations.view",
+        "notifications.view",
+        "team.view",
+        "settings.view",
+    ],
     "Viewer": [
         "inbox.view",
         "channels.view",

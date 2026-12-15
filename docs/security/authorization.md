@@ -186,9 +186,33 @@ async def get_overview(user: User = Depends(get_current_user), ...):
     return await service.get_overview(db, uid, ...)
 ```
 
-## Future: Fine-Grained RBAC
+## Team RBAC (implemented)
 
-### Planned Roles
+The "future" plan below happened; this is the real model
+(`app/modules/team/`).
+
+- **Permissions** are `{area}.{action}` from one catalog
+  (`team/permissions.py`: inbox, channels, reviews, posts, analytics,
+  benchmark, media, ai, locations, databank, notifications, team, billing,
+  settings). Roles are tenant-managed rows; the owner always has everything.
+- **Seeded role templates**: `Admin` (everything but billing and team
+  management), `Agent` (daily inbox/review/channel work), `Viewer` (read),
+  and **`Branch Manager`** - an Agent's daily powers plus post drafting and
+  settings read, without team or billing control. Templates are seeded
+  idempotently on boot and an admin edit is never overwritten.
+- **Per-channel access** is the branch scoping: each member has optional
+  per-channel levels (`none` / `view` / `edit`). A stored `none` is a real
+  denial; a channel left alone follows the role's `channels.view/edit`
+  default. `TenantContext.channel_level()` / `visible_channel_ids()` enforce
+  it everywhere, and a denied channel is a 404, never a 403 (no existence
+  leak). `test_team_rbac.py` proves a Branch Manager with one branch sees
+  only it.
+- Permissions are read from the database on every request (no claims in the
+  JWT), so a role change applies immediately.
+
+## Historical: the original RBAC sketch
+
+Kept for context; superseded by the section above.
 
 | Role | Description |
 |------|-------------|
@@ -197,31 +221,6 @@ async def get_overview(user: User = Depends(get_current_user), ...):
 | `manager` | Manage locations, posts, replies |
 | `analyst` | Read analytics, export reports |
 | `responder` | Reply to reviews/messages only |
-
-### Planned Implementation
-
-```python
-# Permission format: "resource:action"
-PERMISSIONS = {
-    "locations": ["read", "write", "delete"],
-    "posts": ["read", "write", "publish", "delete"],
-    "reviews": ["read", "reply", "approve"],
-    "analytics": ["read", "export"],
-    "channels": ["read", "connect", "disconnect"],
-    "databanks": ["read", "write", "delete"],
-    "team": ["invite", "remove", "manage_roles"],
-    "billing": ["read", "manage"],
-}
-
-# Token would include permissions claim
-{
-  "sub": "user-uuid",
-  "org_id": "org-uuid",
-  "role": "manager",
-  "permissions": ["locations:read", "posts:write", "reviews:reply"],
-  ...
-}
-```
 
 ## Authorization Testing
 
