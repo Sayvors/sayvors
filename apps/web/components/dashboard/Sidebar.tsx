@@ -36,8 +36,6 @@ const MAIN_ITEMS: NavItem[] = [
   { key: "postsMedia", icon: <PhotoIcon />, href: "/dashboard/posts-media" },
   { key: "customers", icon: <UsersIcon />, href: "/dashboard/customers" },
   { key: "reviews", icon: <StarIcon />, href: "/dashboard/reviews" },
-  { key: "tickets", icon: <ChecklistIcon />, href: "/dashboard/tickets" },
-  { key: "localRank", icon: <GridIcon />, href: "/dashboard/local-rank" },
   { key: "reports", icon: <ReportIcon />, href: "/dashboard/reports" },
   { key: "databank", icon: <DatabaseIcon />, href: "/dashboard/databank" },
   { key: "memory", icon: <MemoryIcon />, href: "/dashboard/memory" },
@@ -45,6 +43,10 @@ const MAIN_ITEMS: NavItem[] = [
 
 const ADVANCED_ITEMS: NavItem[] = [
   { key: "outbox", icon: <OutboxIcon />, href: "/dashboard/outbox" },
+  // The daily queue (Tickets) and the rank grid live here: powerful but not
+  // opened every day, so they do not compete with the main surfaces.
+  { key: "tickets", icon: <ChecklistIcon />, href: "/dashboard/tickets" },
+  { key: "localRank", icon: <GridIcon />, href: "/dashboard/local-rank" },
   // The old Issues page is hidden from navigation: /dashboard/tickets is the
   // unified queue now. The page itself still exists at /dashboard/issues.
   { key: "verification", icon: <ShieldCheckIcon />, href: "/dashboard/verification" },
