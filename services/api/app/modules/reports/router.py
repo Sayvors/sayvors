@@ -24,6 +24,7 @@ class ReportOut(BaseModel):
     id: str
     channel_id: str
     month: str
+    version: int = 1
     status: str
     has_pdf: bool
     size_bytes: int
@@ -75,6 +76,7 @@ def _out(row: LocationReport) -> ReportOut:
         id=row.id,
         channel_id=row.channel_id,
         month=row.month.isoformat()[:7] if row.month else "",
+        version=int(row.version or 1),
         status=row.status,
         has_pdf=bool(row.pdf_key),
         size_bytes=int(row.size_bytes or 0),
@@ -119,6 +121,7 @@ async def generate_report(
 @router.get("/{report_id}/download")
 async def download_report(
     report_id: str,
+    inline: bool = Query(False, description="Open in the browser instead of downloading"),
     ctx: TenantContext = Depends(require_perm("channels.view")),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -130,8 +133,55 @@ async def download_report(
         )
     except service.ReportNotFound as e:
         raise HTTPException(404, str(e)) from e
+    disposition = "inline" if inline else "attachment"
     return Response(
         content=data,
         media_type=mime,
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={"Content-Disposition": f'{disposition}; filename="{filename}"'},
     )
+
+
+@router.get("/{report_id}/preview")
+async def preview_report(
+    report_id: str,
+    ctx: TenantContext = Depends(require_perm("channels.view")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Page 1 of the stored report as a PNG (the archive card thumbnail).
+
+    A report stored as HTML only has no page image: 404, and the card shows
+    its branded placeholder.
+    """
+    import asyncio
+
+    from .pdf import first_page_png
+
+    try:
+        data, mime, _filename = await service.read_report(
+            db, tenant_id_of(user), report_id
+        )
+    except service.ReportNotFound as e:
+        raise HTTPException(404, str(e)) from e
+    if mime != "application/pdf":
+        raise HTTPException(404, "No preview for this report")
+    png = await asyncio.to_thread(first_page_png, data)
+    if png is None:
+        raise HTTPException(404, "No preview for this report")
+    return Response(
+        content=png,
+        media_type="image/png",
+        headers={"Cache-Control": "private, max-age=3600"},
+    )
+
+
+@router.delete("/{report_id}", status_code=204)
+async def delete_report(
+    report_id: str,
+    ctx: TenantContext = Depends(require_perm("channels.edit")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Delete one archived report (and its stored files)."""
+    if not await service.delete_report(db, tenant_id_of(user), report_id):
+        raise HTTPException(404, "Report not found")

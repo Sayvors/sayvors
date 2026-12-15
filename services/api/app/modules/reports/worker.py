@@ -50,7 +50,7 @@ async def monthly_reports_once(session_factory=None) -> dict:
         by_tenant: dict[str, list] = {}
         for channel in channels:
             try:
-                existing = await service.existing_report(db, channel.id, month)
+                existing = await service.latest_report(db, channel.id, month)
                 if existing is not None and existing.status == "ready":
                     totals["reused"] += 1
                     row = existing

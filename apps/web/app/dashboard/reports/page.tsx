@@ -1,22 +1,27 @@
 "use client";
 
+import Image from "next/image";
 import { useCallback, useEffect, useState } from "react";
 
+import GoogleBusinessLogo from "@/components/channels/GoogleBusinessLogo";
 import { apiFetch } from "@/lib/api-rag";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 /**
- * Monthly location reports: generate one now, download the archive.
+ * Monthly location reports: generate, preview, download, delete.
  *
- * The list is the stored reports (one per location per month); generating is
- * idempotent, so the button doubles as "rebuild". The monthly worker emails
- * the same rows on the 1st.
+ * The archive is versioned - regenerating a month adds a version instead of
+ * overwriting it - so the list is the history, newest first, each with its
+ * own preview and delete. The preview image is page 1 rendered server-side
+ * from the stored PDF; a report stored as HTML only falls back to the
+ * branded placeholder.
  */
 
 interface Report {
   id: string;
   channel_id: string;
   month: string;
+  version: number;
   status: string;
   has_pdf: boolean;
   size_bytes: number;
@@ -48,17 +53,24 @@ const COPY = {
     generate: "Generate report",
     generating: "Building…",
     empty: "No reports yet. Pick a location and a month, then generate one.",
+    allLocations: "All locations",
+    version: "v{n}",
+    preview: "Preview",
     download: "Download",
+    delete: "Delete",
+    reallyDelete: "Really delete?",
+    emailed: "Emailed",
     pdf: "PDF",
     html: "HTML",
-    emailed: "Emailed",
     health: "Health",
     replied: "Replied",
-    msgs: "Msgs",
     loadFail: "Could not load the reports.",
     generateFail: "Could not generate the report.",
+    deleteFail: "Could not delete the report.",
     retry: "Retry",
-    allLocations: "All locations",
+    close: "Close",
+    dialogAria: "Report preview",
+    history: "History",
   },
   ar: {
     title: "التقارير",
@@ -69,19 +81,28 @@ const COPY = {
     generate: "إنشاء تقرير",
     generating: "جارٍ الإنشاء…",
     empty: "لا توجد تقارير بعد. اختر موقعاً وشهراً ثم أنشئ تقريراً.",
+    allLocations: "كل المواقع",
+    version: "إصدار {n}",
+    preview: "معاينة",
     download: "تنزيل",
+    delete: "حذف",
+    reallyDelete: "حذف فعلاً؟",
+    emailed: "أُرسل بالبريد",
     pdf: "PDF",
     html: "HTML",
-    emailed: "أُرسل بالبريد",
     health: "الصحة",
     replied: "تم الرد",
-    msgs: "رسائل",
     loadFail: "تعذّر تحميل التقارير.",
     generateFail: "تعذّر إنشاء التقرير.",
+    deleteFail: "تعذّر حذف التقرير.",
     retry: "إعادة المحاولة",
-    allLocations: "كل المواقع",
+    close: "إغلاق",
+    dialogAria: "معاينة التقرير",
+    history: "السجل",
   },
 };
+
+type Copy = (typeof COPY)["en"];
 
 function lastMonth(): string {
   const now = new Date();
@@ -89,9 +110,12 @@ function lastMonth(): string {
   return `${prev.getUTCFullYear()}-${String(prev.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
+const FOCUS =
+  "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]";
+
 export default function ReportsPage() {
   const { locale } = useI18n();
-  const copy = COPY[locale === "ar" ? "ar" : "en"];
+  const copy = COPY[locale === "ar" ? "ar" : "en"] as Copy;
   const [locations, setLocations] = useState<LocationChannel[]>([]);
   const [channelId, setChannelId] = useState("");
   const [month, setMonth] = useState(lastMonth);
@@ -99,6 +123,8 @@ export default function ReportsPage() {
   const [rows, setRows] = useState<Report[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<Report | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -124,6 +150,23 @@ export default function ReportsPage() {
     );
   }, [load]);
 
+  // A delete confirmation that stays armed forever is a trap: reset it.
+  useEffect(() => {
+    if (!confirmId) return;
+    const id = window.setTimeout(() => setConfirmId(null), 4000);
+    return () => window.clearTimeout(id);
+  }, [confirmId]);
+
+  // Escape closes the viewer, like every dialog in the app.
+  useEffect(() => {
+    if (!viewing) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setViewing(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [viewing]);
+
   const generate = async () => {
     if (!channelId || busy) return;
     setBusy(true);
@@ -141,17 +184,44 @@ export default function ReportsPage() {
     }
   };
 
+  const remove = async (id: string) => {
+    if (confirmId !== id) {
+      setConfirmId(id);
+      return;
+    }
+    setConfirmId(null);
+    setRows((prev) => (prev ?? []).filter((r) => r.id !== id)); // optimistic
+    try {
+      await apiFetch(`/api/v1/reports/${encodeURIComponent(id)}`, { method: "DELETE" });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : copy.deleteFail);
+      await load(); // put it back if the server refused
+    }
+  };
+
   const nameOf = (id: string) =>
     locations.find((l) => l.id === id)?.display_name || id.slice(0, 8);
   const size = (n: number) => (n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`);
+  const visible = rows ?? [];
 
   return (
     <div className="team-ui h-full overflow-y-auto p-4 pb-24 sm:p-6">
-      <div className="mx-auto w-full max-w-4xl">
-        <h1 className="text-[20px] font-bold text-[var(--ui-ink)]">{copy.title}</h1>
-        <p className="mt-0.5 max-w-2xl text-[12.5px] leading-relaxed text-[var(--ui-ink-2)]">
-          {copy.sub}
-        </p>
+      <div className="mx-auto w-full max-w-5xl">
+        <header className="flex items-center gap-3">
+          <Image
+            src="/Sayvors_Icon.png"
+            alt=""
+            width={40}
+            height={40}
+            className="rounded-[8px]"
+          />
+          <div className="min-w-0">
+            <h1 className="text-[20px] font-bold text-[var(--ui-ink)]">{copy.title}</h1>
+            <p className="mt-0.5 max-w-2xl text-[12.5px] leading-relaxed text-[var(--ui-ink-2)]">
+              {copy.sub}
+            </p>
+          </div>
+        </header>
 
         <div className="mt-5 flex flex-wrap items-end gap-2 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5">
           <label className="block">
@@ -182,14 +252,6 @@ export default function ReportsPage() {
               className="h-9 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 text-[12px] font-semibold text-[var(--ui-ink)] outline-none"
             />
           </label>
-          <button
-            type="button"
-            onClick={() => void generate()}
-            disabled={busy || !channelId}
-            className="h-9 rounded-[8px] bg-deep-violet px-4 text-[12px] font-semibold text-white transition hover:bg-deep-violet/90 disabled:opacity-40"
-          >
-            {busy ? copy.generating : copy.generate}
-          </button>
           <label className="block">
             <span className="mb-1 block text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
               {copy.language}
@@ -203,10 +265,21 @@ export default function ReportsPage() {
               <option value="ar">العربية</option>
             </select>
           </label>
+          <button
+            type="button"
+            onClick={() => void generate()}
+            disabled={busy || !channelId}
+            className={`h-9 rounded-[8px] bg-deep-violet px-4 text-[12px] font-semibold text-white transition hover:bg-deep-violet/90 disabled:opacity-40 ${FOCUS}`}
+          >
+            {busy ? copy.generating : copy.generate}
+          </button>
         </div>
 
         {error && (
-          <div role="alert" className="mt-3 flex items-center gap-2 rounded-[8px] bg-red-50 px-3 py-2 text-[12px] font-semibold text-red-700 ring-1 ring-red-200">
+          <div
+            role="alert"
+            className="mt-3 flex items-center gap-2 rounded-[8px] bg-red-50 px-3 py-2 text-[12px] font-semibold text-red-700 ring-1 ring-red-200"
+          >
             <span className="min-w-0 flex-1">{error}</span>
             <button type="button" onClick={() => void load()} className="underline underline-offset-2">
               {copy.retry}
@@ -214,64 +287,166 @@ export default function ReportsPage() {
           </div>
         )}
 
-        <div className="mt-4 overflow-hidden rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)]">
-          {rows === null ? (
-            <div className="space-y-2 p-3" aria-hidden>
-              {[0, 1, 2].map((i) => (
-                <div key={i} className="h-12 animate-pulse rounded-[8px] bg-[var(--ui-sunken)]" />
-              ))}
-            </div>
-          ) : rows.length === 0 ? (
-            <p className="px-4 py-8 text-center text-[12.5px] text-[var(--ui-ink-2)]">{copy.empty}</p>
-          ) : (
-            <ul className="divide-y divide-[var(--ui-line)]">
-              {rows.map((r) => (
-                <li key={r.id} className="flex flex-wrap items-center gap-2 px-4 py-3">
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[12.5px] font-semibold text-[var(--ui-ink)]">
-                      {nameOf(r.channel_id)} · {r.month}
-                    </span>
-                    {r.overview && (
-                      <span className="mt-1 flex flex-wrap gap-1">
-                        {r.overview.health != null && (
-                          <span className="rounded-full bg-deep-violet/10 px-2 py-0.5 text-[10px] font-semibold text-deep-violet">
-                            {copy.health} {r.overview.health}/100
-                          </span>
-                        )}
-                        {r.overview.reviews != null && (
-                          <span className="rounded-full bg-ink/[0.05] px-2 py-0.5 text-[10px] font-semibold text-ink/55 dark:bg-fog/[0.06] dark:text-fog/55">
-                            ★ {r.overview.avg_rating ?? "—"} · {r.overview.reviews}
-                          </span>
-                        )}
-                        {r.overview.reply_rate != null && (
-                          <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-600">
-                            {copy.replied} {r.overview.reply_rate}%
-                          </span>
-                        )}
-                        {r.overview.messages != null && (
-                          <span className="rounded-full bg-ink/[0.05] px-2 py-0.5 text-[10px] font-semibold text-ink/55 dark:bg-fog/[0.06] dark:text-fog/55">
-                            {copy.msgs} {r.overview.messages}
-                          </span>
-                        )}
-                      </span>
-                    )}
-                    <span className="block text-[11px] text-[var(--ui-ink-2)]">
-                      {r.has_pdf ? copy.pdf : copy.html} · {size(r.size_bytes)}
-                      {r.sent_at ? ` · ${copy.emailed}` : ""}
+        <div className="mt-4 flex items-baseline justify-between gap-2">
+          <h2 className="text-[12px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
+            {copy.history}
+          </h2>
+          <span className="text-[11px] tabular-nums text-[var(--ui-ink-2)]">
+            {visible.length}
+          </span>
+        </div>
+
+        {rows === null ? (
+          <div className="mt-2 grid gap-3 sm:grid-cols-2" aria-hidden>
+            {[0, 1].map((i) => (
+              <div key={i} className="h-52 animate-pulse rounded-[8px] bg-[var(--ui-sunken)]" />
+            ))}
+          </div>
+        ) : visible.length === 0 ? (
+          <p className="mt-2 rounded-[8px] border border-dashed border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-4 py-8 text-center text-[12.5px] text-[var(--ui-ink-2)]">
+            {copy.empty}
+          </p>
+        ) : (
+          <ul className="mt-2 grid gap-3 sm:grid-cols-2">
+            {visible.map((r) => (
+              <li
+                key={r.id}
+                className="flex flex-col overflow-hidden rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)]"
+              >
+                {/* Page 1 as the card's face: a real render, or a branded placeholder. */}
+                <button
+                  type="button"
+                  onClick={() => setViewing(r)}
+                  aria-label={`${copy.preview}: ${nameOf(r.channel_id)} ${r.month}`}
+                  className={`group relative block aspect-[3/4] max-h-[260px] w-full overflow-hidden bg-[var(--ui-sunken)] ${FOCUS}`}
+                >
+                  {r.status === "ready" ? (
+                    <img
+                      src={`/api/v1/reports/${encodeURIComponent(r.id)}/preview`}
+                      alt=""
+                      className="h-full w-full object-cover object-top transition group-hover:opacity-90"
+                      onError={(e) => {
+                        (e.currentTarget as HTMLImageElement).style.display = "none";
+                      }}
+                    />
+                  ) : null}
+                  <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 text-[var(--ui-ink-2)]">
+                    <Image src="/Sayvors_Icon.png" alt="" width={34} height={34} className="rounded-[8px] opacity-70" />
+                    <span className="text-[10px] font-bold uppercase tracking-wide">
+                      {r.month}
                     </span>
                   </span>
-                  <a
-                    href={`/api/v1/reports/${encodeURIComponent(r.id)}/download`}
-                    className="rounded-[8px] border border-[var(--ui-line)] px-3 py-1.5 text-[11.5px] font-semibold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)]"
-                  >
-                    {copy.download}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+                  <span className="absolute start-2 top-2 rounded-full bg-[var(--ui-ink)] px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-[var(--ui-on-ink)]">
+                    {copy.version.replace("{n}", String(r.version))}
+                  </span>
+                  <span className="absolute end-2 top-2 flex items-center gap-1 rounded-full bg-white/95 px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-[var(--ui-ink)] dark:bg-ink/95 dark:text-fog">
+                    <GoogleBusinessLogo size={11} /> Google
+                  </span>
+                </button>
+
+                <div className="flex flex-1 flex-col p-3">
+                  <p className="truncate text-[13px] font-bold text-[var(--ui-ink)]">
+                    {nameOf(r.channel_id)} · {r.month}
+                  </p>
+                  <p className="mt-0.5 text-[10.5px] text-[var(--ui-ink-2)]">
+                    {r.has_pdf ? copy.pdf : copy.html} · {size(r.size_bytes)}
+                    {r.sent_at ? ` · ${copy.emailed}` : ""}
+                  </p>
+                  {r.overview && (
+                    <p className="mt-1.5 flex flex-wrap gap-1">
+                      {r.overview.health != null && (
+                        <span className="rounded-full bg-deep-violet/10 px-2 py-0.5 text-[9.5px] font-semibold text-deep-violet">
+                          {copy.health} {r.overview.health}/100
+                        </span>
+                      )}
+                      {r.overview.reviews != null && (
+                        <span className="rounded-full bg-ink/[0.05] px-2 py-0.5 text-[9.5px] font-semibold text-ink/55 dark:bg-fog/[0.06] dark:text-fog/55">
+                          ★ {r.overview.avg_rating ?? "—"} · {r.overview.reviews}
+                        </span>
+                      )}
+                      {r.overview.reply_rate != null && (
+                        <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[9.5px] font-semibold text-emerald-600">
+                          {copy.replied} {r.overview.reply_rate}%
+                        </span>
+                      )}
+                    </p>
+                  )}
+                  <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setViewing(r)}
+                      className={`rounded-[8px] border border-[var(--ui-line)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)] ${FOCUS}`}
+                    >
+                      {copy.preview}
+                    </button>
+                    <a
+                      href={`/api/v1/reports/${encodeURIComponent(r.id)}/download`}
+                      className={`rounded-[8px] bg-[var(--ui-ink)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ui-on-ink)] transition hover:opacity-90 ${FOCUS}`}
+                    >
+                      {copy.download}
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => void remove(r.id)}
+                      className={`ms-auto rounded-[8px] px-2 py-1 text-[11px] font-semibold transition ${
+                        confirmId === r.id
+                          ? "bg-red-600 text-white"
+                          : "text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10"
+                      } ${FOCUS}`}
+                    >
+                      {confirmId === r.id ? copy.reallyDelete : copy.delete}
+                    </button>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
+
+      {viewing && (
+        <div
+          className="fixed inset-0 z-[90] flex items-center justify-center bg-ink/50 p-4"
+          role="presentation"
+          onClick={() => setViewing(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={copy.dialogAria}
+            onClick={(e) => e.stopPropagation()}
+            className="flex h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-[8px] bg-[var(--ui-surface)] shadow-2xl"
+          >
+            <div className="flex flex-wrap items-center gap-2 border-b border-[var(--ui-line)] px-4 py-2.5">
+              <GoogleBusinessLogo size={15} />
+              <p className="min-w-0 flex-1 truncate text-[12.5px] font-bold text-[var(--ui-ink)]">
+                {nameOf(viewing.channel_id)} · {viewing.month} ·{" "}
+                {copy.version.replace("{n}", String(viewing.version))}
+              </p>
+              <a
+                href={`/api/v1/reports/${encodeURIComponent(viewing.id)}/download`}
+                className="rounded-[8px] bg-[var(--ui-ink)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ui-on-ink)]"
+              >
+                {copy.download}
+              </a>
+              <button
+                type="button"
+                onClick={() => setViewing(null)}
+                aria-label={copy.close}
+                className={`rounded-[8px] border border-[var(--ui-line)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ui-ink)] ${FOCUS}`}
+              >
+                {copy.close}
+              </button>
+            </div>
+            {/* Inline, so the browser renders the PDF (or the HTML) itself. */}
+            <iframe
+              title={copy.dialogAria}
+              src={`/api/v1/reports/${encodeURIComponent(viewing.id)}/download?inline=true`}
+              className="min-h-0 flex-1 bg-white"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

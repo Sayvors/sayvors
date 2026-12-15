@@ -198,17 +198,20 @@ async def test_generate_stores_and_download_is_tenant_scoped(
     assert made.status_code == 200, made.text
     report_id = made.json()["id"]
     assert made.json()["has_pdf"] is False
-    # Idempotent: the same month replaces the same row.
-    client.post(
+    assert made.json()["version"] == 1
+    # Regenerating the same month keeps history: a second version, not an edit.
+    second = client.post(
         "/api/v1/reports/generate",
         json={"channel_id": channel.id, "month": "2026-12"},
     )
+    assert second.json()["version"] == 2
     rows = (await db.execute(select(LocationReport))).scalars().all()
-    assert len(rows) == 1
+    assert sorted(r.version for r in rows) == [1, 2]
 
     listed = client.get(f"/api/v1/reports?channel_id={channel.id}")
     assert listed.status_code == 200
-    assert [r["id"] for r in listed.json()] == [report_id]
+    # Newest first.
+    assert [r["version"] for r in listed.json()] == [2, 1]
     # The archive carries page-1 headline numbers from the stored snapshot.
     overview = listed.json()[0]["overview"]
     assert overview["health"] is not None
@@ -217,7 +220,21 @@ async def test_generate_stores_and_download_is_tenant_scoped(
     download = client.get(f"/api/v1/reports/{report_id}/download")
     assert download.status_code == 200, download.text
     assert download.headers["content-type"].startswith("text/html")
+    assert "attachment" in download.headers["content-disposition"]
     assert b"Jubail" in download.content
+
+    # The dialog opens it inline instead of downloading.
+    inline = client.get(f"/api/v1/reports/{report_id}/download?inline=true")
+    assert "inline" in inline.headers["content-disposition"]
+
+    # No PDF in this environment -> no page image, honestly a 404.
+    assert client.get(f"/api/v1/reports/{report_id}/preview").status_code == 404
+
+    # Deleting one version removes it (and its files) but keeps the history.
+    monkeypatch.setattr("app.core.storage.delete_doc", lambda b, k: {"deleted": True})
+    assert client.delete(f"/api/v1/reports/{report_id}").status_code == 204
+    assert client.get(f"/api/v1/reports/{report_id}/download").status_code == 404
+    assert len((await db.execute(select(LocationReport))).scalars().all()) == 1
 
     # Another tenant never gets the file, even with the exact id.
     from app.main import app

@@ -45,15 +45,19 @@ async def owned_google_channel(
     ).scalar_one_or_none()
 
 
-async def existing_report(
+async def latest_report(
     db: AsyncSession, channel_id: str, month: date
 ) -> LocationReport | None:
+    """The newest version for that location and month, if any."""
     return (
         await db.execute(
-            select(LocationReport).where(
+            select(LocationReport)
+            .where(
                 LocationReport.channel_id == channel_id,
                 LocationReport.month == month,
             )
+            .order_by(LocationReport.version.desc())
+            .limit(1)
         )
     ).scalar_one_or_none()
 
@@ -92,12 +96,17 @@ async def generate_report(
         pdf_key = f"{channel_id}/{month_label(month)}/report.pdf"
         await asyncio.to_thread(put_doc, _bucket(tenant_id), pdf_key, pdf_bytes)
 
-    row = await existing_report(db, channel_id, month)
-    if row is None:
-        row = LocationReport(
-            tenant_id=tenant_id, channel_id=channel_id, month=month
-        )
-        db.add(row)
+    row = await latest_report(db, channel_id, month)
+    # A regeneration is a NEW version: history is kept (and deletable), the
+    # newest one is what the archive shows and the worker emails.
+    version = (row.version + 1) if row is not None else 1
+    row = LocationReport(
+        tenant_id=tenant_id,
+        channel_id=channel_id,
+        month=month,
+        version=version,
+    )
+    db.add(row)
     row.status = "ready"
     row.html_key = html_key
     row.pdf_key = pdf_key
@@ -107,10 +116,36 @@ async def generate_report(
     await db.commit()
     await db.refresh(row)
     logger.info(
-        "Report ready tenant=%s channel=%s month=%s pdf=%s",
-        tenant_id, channel_id, month_label(month), bool(pdf_bytes),
+        "Report ready tenant=%s channel=%s month=%s v%d pdf=%s",
+        tenant_id, channel_id, month_label(month), version, bool(pdf_bytes),
     )
     return row
+
+
+async def delete_report(db: AsyncSession, tenant_id: str, report_id: str) -> bool:
+    """Remove one archived report and its stored files (tenant scoped)."""
+    row = (
+        await db.execute(
+            select(LocationReport).where(
+                LocationReport.id == report_id,
+                LocationReport.tenant_id == tenant_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        return False
+    from ...core.storage import delete_doc
+
+    for key in (row.pdf_key, row.html_key):
+        if not key:
+            continue
+        try:
+            await asyncio.to_thread(delete_doc, _bucket(tenant_id), key)
+        except Exception as e:  # noqa: BLE001 - the row still goes
+            logger.warning("Report file delete failed key=%s: %s", key, e)
+    await db.delete(row)
+    await db.commit()
+    return True
 
 
 async def list_reports(
@@ -128,9 +163,12 @@ async def list_reports(
             await db.execute(
                 select(LocationReport)
                 .where(*where)
-                .order_by(LocationReport.month.desc(), LocationReport.created_at.desc())
-                .limit(max(1, min(limit, 200)))
-            )
+                .order_by(
+                    LocationReport.month.desc(),
+                    LocationReport.version.desc(),
+                    LocationReport.created_at.desc(),
+                )
+                .limit(max(1, min(limit, 200)))            )
         ).scalars().all()
     )
 

@@ -56,10 +56,19 @@ tickets and posts, and how the report is made.
 
 ## API and UI
 
-- `GET /api/v1/reports?channel_id=` - the tenant's archive.
-- `POST /api/v1/reports/generate` - build/rebuild one.
-- `GET /api/v1/reports/{id}/download` - PDF or HTML.
-- Web: `/dashboard/reports` (sidebar "Reports"), bilingual.
+- `GET /api/v1/reports?channel_id=` - the tenant's archive (every version,
+  newest first, each with its page-1 headline numbers).
+- `POST /api/v1/reports/generate` - build ONE version for a month; the
+  optional `language` (`en|ar`) overrides the tenant's setting. Regenerating
+  never overwrites: it adds version N+1, so history can be compared.
+- `GET /api/v1/reports/{id}/download[?inline=true]` - the stored PDF (or
+  HTML), as an attachment or inline for the dialog viewer.
+- `GET /api/v1/reports/{id}/preview` - page 1 as a PNG (pypdfium2), the card
+  thumbnail; 404 when the report is HTML-only.
+- `DELETE /api/v1/reports/{id}` - delete one version and its stored files.
+- Web: `/dashboard/reports` - Sayvors-branded cards with the real first-page
+  preview, version badge, Google mark, KPI chips, a Preview dialog (inline
+  document), Download and a two-step Delete. Bilingual.
 
 ## Tests
 

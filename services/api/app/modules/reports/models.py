@@ -10,18 +10,25 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime, timezone
 
-from sqlalchemy import Date, DateTime, Index, JSON, String, Text, UniqueConstraint
+from sqlalchemy import Date, DateTime, Index, Integer, JSON, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ...database import Base
 
 
 class LocationReport(Base):
-    """One location's report for one month (idempotent per channel+month)."""
+    """One location's report for one month (history kept by version).
+
+    Regenerating a month adds a version instead of overwriting: tenants can
+    compare what changed and delete old ones. ``(channel_id, month, version)``
+    is unique; the newest version is the one emailed and shown first.
+    """
 
     __tablename__ = "location_reports"
     __table_args__ = (
-        UniqueConstraint("channel_id", "month", name="uq_location_reports_channel_month"),
+        UniqueConstraint(
+            "channel_id", "month", "version", name="uq_location_reports_channel_month_version"
+        ),
         Index("ix_location_reports_tenant_month", "tenant_id", "month"),
     )
 
@@ -30,6 +37,8 @@ class LocationReport(Base):
     channel_id: Mapped[str] = mapped_column(String(36), index=True)
     # First day of the reported month, UTC.
     month: Mapped[date] = mapped_column(Date)
+    # 1, 2, 3 ... - a regeneration keeps the old one in history.
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
     # pending | ready | failed
     status: Mapped[str] = mapped_column(String(12), default="pending")
     html_key: Mapped[str | None] = mapped_column(String(300), nullable=True)
