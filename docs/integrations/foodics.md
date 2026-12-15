@@ -152,6 +152,45 @@ FOODICS_WEBHOOK_SECRET=
 NEXT_PUBLIC_FOODICS_CONNECT_ENABLED=false   # web, build time
 ```
 
+## Backlog - what Foodics offers that we have not wired yet
+
+Ordered by product value. Scope names come from Foodics' scopes page.
+Nothing here is built; v1 is read-only and the write items need Foodics'
+approval of the extended scope.
+
+### P1 - Customer safety and the top DM question
+1. **Allergens** (`general.read`) - answer "does it contain nuts?" from real data, in replies and the catalog.
+2. **Products Nutrition Facts** (`general.read`) - calories and nutrition next to a menu item.
+3. **Delivery Zones** (`general.read`) - answer "do you deliver to my area?" with the merchant's real zones.
+
+### P2 - The menu as customers see it
+4. **Categories**, **Groups**, **Modifiers**, **Modifier Options**, **Combos**, **Price Tags** (`general.read`) - sizes, options and combos in answers, not just flat products.
+5. **Menu Display** (`general.read`) - which items are actually on the customer-facing menu.
+
+### P3 - The customer
+6. **Loyalty** (`customers.loyalty.read`, later `customers.loyalty.write`) - points balance in DMs, redeem/earn flows through the documented adapter.
+7. **Gift Cards / Gift Card Transactions** (`orders.gift_cards.read`) - check a balance in a conversation.
+8. **House Account Transactions** (`customers.accounts.read`) - credit-customer balances.
+
+### P4 - Selling
+9. **Order creation** (`orders.write`, `orders.limited.create`, `...pay`, `...deliver`, `...decline`) - take an order in a DM and push it into Foodics. Needs a confirm-before-send UI and Foodics' write approval.
+10. **Promotions**, **Coupons**, **Discounts**, **Charges**, **Taxes** (`general.read`, `coupons.read`) - quote the real offer and its conditions.
+11. **Payment Methods** (`general.read`) - "do you accept Apple Pay / cash?".
+12. **Reservations** (`reservations.limited.read/write`) - book a table through the assistant.
+
+### P5 - Operations (analytics)
+13. **Tables / Sections** (`general.read`, `tables.write`) - walk-in and reservation context.
+14. **Shifts**, **Tills**, **Drawer Operations** (`operations.read`) - cashier and service metrics.
+15. **Users**, **Roles**, **Devices** (`users.read`, `general.read`) - staff attribution.
+16. **Inventory**: items, levels, categories, suppliers, warehouses, purchase orders, transfers (`inventory.settings.read`, `inventory.transactions.read`) - cost, margin and "out of stock" answers.
+17. **Orders Push Notifications** (`general.read`) - order-ready alerts as an alternative to webhooks.
+18. **Digital Receipt integration** - send the receipt into the chat.
+19. **Apps**, **Settings** (`general.read`) - marketplace metadata and business settings.
+
+### Not planned
+- **Menu write** (`menu.write`) - editing a merchant's menu from Sayvors is out of scope: the POS stays the source of truth.
+- **Inventory write** - same reason.
+
 ## Status (honest)
 
 Shipped and tested against fakes: connect/token vault/reauth/revoke,
