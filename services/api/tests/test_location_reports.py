@@ -80,6 +80,52 @@ async def test_another_month_is_empty_but_still_renders(db, user_id):
     assert "Jubail &lt;B&gt;" in html  # escaped, never raw HTML
 
 
+def test_a_quiet_month_is_one_honest_page():
+    """Empty sections are omitted, not rendered as zeros."""
+    from app.modules.reports.render import render_report
+
+    html = render_report({
+        "month": "2026-12-01", "language": "en", "branch": {"name": "Quiet Branch"},
+        "health": None, "reviews": {}, "messaging": {}, "rank": None,
+        "tickets": {}, "posts": 0, "next_steps": [],
+    })
+
+    assert "Quiet Branch" in html
+    assert "Response health" not in html  # no zero section
+    assert 'class="pagebreak"' not in html  # no second page at all
+
+
+async def test_the_report_includes_foodics_when_connected(db, user_id):
+    """A connected POS adds its month; a disconnected one adds nothing."""
+    from app.modules.channels.service import encrypt_token
+    from app.modules.integrations.foodics.models import PosConnection, PosOrder
+    from app.modules.reports.render import render_report
+
+    channel = await _seed(db, user_id)
+    quiet = render_report(await builder.build_snapshot(db, channel, MONTH))
+    assert "Best sellers (Foodics)" not in quiet
+
+    db.add(PosConnection(
+        id="conn-r", tenant_id=user_id, provider="foodics",
+        access_token=encrypt_token("tok"), status="active",
+    ))
+    db.add(PosOrder(
+        id="po-r1", connection_id="conn-r", foodics_order_id="o-r1",
+        business_date=MONTH.isoformat(), total_price=50.0,
+        items=[{"name": "Burger", "quantity": 2, "total_price": 20}],
+        opened_at=f"{MONTH.isoformat()} 19:00:00",
+    ))
+    await db.commit()
+
+    snap = await builder.build_snapshot(db, channel, MONTH)
+
+    assert snap["pos"]["orders"] == 1
+    assert snap["pos"]["revenue"] == 50.0
+    html = render_report(snap)
+    assert "Best sellers (Foodics)" in html
+    assert "Burger" in html
+
+
 async def test_an_arabic_tenant_gets_an_rtl_report(db, user_id):
     """The report speaks the tenant's language - Arabic lays out RTL."""
     from app.modules.reports.render import render_report
@@ -132,6 +178,10 @@ async def test_generate_stores_and_download_is_tenant_scoped(
     listed = client.get(f"/api/v1/reports?channel_id={channel.id}")
     assert listed.status_code == 200
     assert [r["id"] for r in listed.json()] == [report_id]
+    # The archive carries page-1 headline numbers from the stored snapshot.
+    overview = listed.json()[0]["overview"]
+    assert overview["health"] is not None
+    assert overview["reviews"] == 2
 
     download = client.get(f"/api/v1/reports/{report_id}/download")
     assert download.status_code == 200, download.text

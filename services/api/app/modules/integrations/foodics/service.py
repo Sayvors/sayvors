@@ -351,6 +351,58 @@ async def list_branches(
     return connection, rows
 
 
+async def list_products(
+    db: AsyncSession, tenant_id: str, *, search: str | None = None, limit: int = 200
+) -> list[dict]:
+    """Synced Foodics products (from the mirror links), grouped-friendly.
+
+    Reads our catalog, never Foodics: the hub stays fast and works offline.
+    """
+    from ...catalog.models import CatalogItem
+
+    connection = await _connection(db, tenant_id)
+    if connection is None:
+        return []
+    stmt = (
+        select(PosProductLink, CatalogItem)
+        .join(CatalogItem, CatalogItem.id == PosProductLink.catalog_item_id)
+        .where(PosProductLink.connection_id == connection.id)
+        .order_by(PosProductLink.foodics_category, CatalogItem.name)
+        .limit(max(1, min(limit, 500)))
+    )
+    if search and search.strip():
+        stmt = stmt.where(CatalogItem.name.ilike(f"%{search.strip()}%"))
+    rows = (await db.execute(stmt)).all()
+    return [
+        {
+            "foodics_product_id": link.foodics_product_id,
+            "name": item.name,
+            "category": link.foodics_category,
+            "price": float(item.price) if item.price is not None else None,
+            "currency": item.currency,
+            "in_stock": bool(item.in_stock),
+            "active": bool(item.active),
+            "updated_at": link.foodics_updated_at,
+        }
+        for link, item in rows
+    ]
+
+
+async def menu_groups(db: AsyncSession, tenant_id: str) -> list[dict]:
+    """The synced menu grouped by Foodics category (uncategorised last)."""
+    products = await list_products(db, tenant_id, limit=500)
+    groups: dict[str, list[dict]] = {}
+    for product in products:
+        key = product["category"] or "Other"
+        groups.setdefault(key, []).append(product)
+    return [
+        {"category": category, "items": items}
+        for category, items in sorted(
+            groups.items(), key=lambda pair: (pair[0] == "Other", pair[0].lower())
+        )
+    ]
+
+
 async def save_branch_mapping(
     db: AsyncSession,
     tenant_id: str,

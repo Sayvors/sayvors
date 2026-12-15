@@ -6,6 +6,8 @@ import { useState } from "react";
 import FoodicsAnalytics from "@/components/integrations/FoodicsAnalytics";
 import FoodicsBranches from "@/components/integrations/FoodicsBranches";
 import FoodicsCard from "@/components/integrations/FoodicsCard";
+import FoodicsMenu from "@/components/integrations/FoodicsMenu";
+import FoodicsProducts from "@/components/integrations/FoodicsProducts";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 /**
@@ -18,18 +20,30 @@ const COPY = {
     back: "Channels",
     title: "Foodics POS",
     sub: "Your restaurant's numbers, the branch mapping, and the connection.",
-    tabs: { overview: "Overview", branches: "Branches", settings: "Settings" },
+    tabs: {
+      overview: "Overview",
+      branches: "Branches",
+      products: "Products",
+      menu: "Menu",
+      settings: "Settings",
+    },
   },
   ar: {
     back: "القنوات",
     title: "Foodics POS",
     sub: "أرقام مطعمك، ومطابقة الفروع، والاتصال.",
-    tabs: { overview: "نظرة عامة", branches: "الفروع", settings: "الإعدادات" },
+    tabs: {
+      overview: "نظرة عامة",
+      branches: "الفروع",
+      products: "المنتجات",
+      menu: "القائمة",
+      settings: "الإعدادات",
+    },
   },
 };
 
-type Tab = "overview" | "branches" | "settings";
-const TABS: Tab[] = ["overview", "branches", "settings"];
+type Tab = "overview" | "branches" | "products" | "menu" | "settings";
+const TABS: Tab[] = ["overview", "branches", "products", "menu", "settings"];
 
 export default function FoodicsPage() {
   const { locale } = useI18n();
@@ -90,6 +104,8 @@ export default function FoodicsPage() {
         <div className="mt-5">
           {tab === "overview" && <FoodicsAnalytics />}
           {tab === "branches" && <FoodicsBranches />}
+          {tab === "products" && <FoodicsProducts />}
+          {tab === "menu" && <FoodicsMenu />}
           {tab === "settings" && <FoodicsCard />}
         </div>
       </div>

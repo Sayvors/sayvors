@@ -109,6 +109,12 @@ async def _upsert_product(db, connection: PosConnection, product: dict) -> str:
     link.catalog_item_id = item.id
     link.payload_hash = digest
     link.foodics_updated_at = str(product.get("updated_at") or "")[:64] or None
+    category = product.get("category")
+    link.foodics_category = (
+        str((category or {}).get("name") or "")[:200] or None
+        if isinstance(category, dict)
+        else None
+    )
     await db.flush()
     return "created" if created else "updated"
 

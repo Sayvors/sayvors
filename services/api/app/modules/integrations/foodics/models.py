@@ -117,6 +117,9 @@ class PosProductLink(Base):
     )
     payload_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     foodics_updated_at: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # The Foodics category name, snapshotted so the hub's Menu tab can group
+    # products without a live Foodics call.
+    foodics_category: Mapped[str | None] = mapped_column(String(200), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )

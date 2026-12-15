@@ -22,6 +22,14 @@ interface Report {
   size_bytes: number;
   sent_at: string | null;
   created_at: string | null;
+  overview: {
+    health: number | null;
+    grade: string | null;
+    reviews: number | null;
+    avg_rating: number | null;
+    reply_rate: number | null;
+    messages: number | null;
+  } | null;
 }
 
 interface LocationChannel {
@@ -36,6 +44,7 @@ const COPY = {
     sub: "A monthly report per location: profile health, reviews, response times, visibility, tickets and what to fix next.",
     location: "Location",
     month: "Month",
+    language: "Language",
     generate: "Generate report",
     generating: "Building…",
     empty: "No reports yet. Pick a location and a month, then generate one.",
@@ -43,6 +52,9 @@ const COPY = {
     pdf: "PDF",
     html: "HTML",
     emailed: "Emailed",
+    health: "Health",
+    replied: "Replied",
+    msgs: "Msgs",
     loadFail: "Could not load the reports.",
     generateFail: "Could not generate the report.",
     retry: "Retry",
@@ -53,6 +65,7 @@ const COPY = {
     sub: "تقرير شهري لكل موقع: صحة الملف، التقييمات، أوقات الاستجابة، الظهور، التذاكر، وما يجب إصلاحه.",
     location: "الموقع",
     month: "الشهر",
+    language: "اللغة",
     generate: "إنشاء تقرير",
     generating: "جارٍ الإنشاء…",
     empty: "لا توجد تقارير بعد. اختر موقعاً وشهراً ثم أنشئ تقريراً.",
@@ -60,6 +73,9 @@ const COPY = {
     pdf: "PDF",
     html: "HTML",
     emailed: "أُرسل بالبريد",
+    health: "الصحة",
+    replied: "تم الرد",
+    msgs: "رسائل",
     loadFail: "تعذّر تحميل التقارير.",
     generateFail: "تعذّر إنشاء التقرير.",
     retry: "إعادة المحاولة",
@@ -79,6 +95,7 @@ export default function ReportsPage() {
   const [locations, setLocations] = useState<LocationChannel[]>([]);
   const [channelId, setChannelId] = useState("");
   const [month, setMonth] = useState(lastMonth);
+  const [language, setLanguage] = useState<"en" | "ar">("en");
   const [rows, setRows] = useState<Report[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -114,7 +131,7 @@ export default function ReportsPage() {
     try {
       await apiFetch("/api/v1/reports/generate", {
         method: "POST",
-        body: JSON.stringify({ channel_id: channelId, month }),
+        body: JSON.stringify({ channel_id: channelId, month, language }),
       });
       await load();
     } catch (e) {
@@ -173,6 +190,19 @@ export default function ReportsPage() {
           >
             {busy ? copy.generating : copy.generate}
           </button>
+          <label className="block">
+            <span className="mb-1 block text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
+              {copy.language}
+            </span>
+            <select
+              value={language}
+              onChange={(e) => setLanguage(e.target.value as "en" | "ar")}
+              className="h-9 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 text-[12px] font-semibold text-[var(--ui-ink)] outline-none"
+            >
+              <option value="en">English</option>
+              <option value="ar">العربية</option>
+            </select>
+          </label>
         </div>
 
         {error && (
@@ -201,6 +231,30 @@ export default function ReportsPage() {
                     <span className="block truncate text-[12.5px] font-semibold text-[var(--ui-ink)]">
                       {nameOf(r.channel_id)} · {r.month}
                     </span>
+                    {r.overview && (
+                      <span className="mt-1 flex flex-wrap gap-1">
+                        {r.overview.health != null && (
+                          <span className="rounded-full bg-deep-violet/10 px-2 py-0.5 text-[10px] font-semibold text-deep-violet">
+                            {copy.health} {r.overview.health}/100
+                          </span>
+                        )}
+                        {r.overview.reviews != null && (
+                          <span className="rounded-full bg-ink/[0.05] px-2 py-0.5 text-[10px] font-semibold text-ink/55 dark:bg-fog/[0.06] dark:text-fog/55">
+                            ★ {r.overview.avg_rating ?? "—"} · {r.overview.reviews}
+                          </span>
+                        )}
+                        {r.overview.reply_rate != null && (
+                          <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-600">
+                            {copy.replied} {r.overview.reply_rate}%
+                          </span>
+                        )}
+                        {r.overview.messages != null && (
+                          <span className="rounded-full bg-ink/[0.05] px-2 py-0.5 text-[10px] font-semibold text-ink/55 dark:bg-fog/[0.06] dark:text-fog/55">
+                            {copy.msgs} {r.overview.messages}
+                          </span>
+                        )}
+                      </span>
+                    )}
                     <span className="block text-[11px] text-[var(--ui-ink-2)]">
                       {r.has_pdf ? copy.pdf : copy.html} · {size(r.size_bytes)}
                       {r.sent_at ? ` · ${copy.emailed}` : ""}

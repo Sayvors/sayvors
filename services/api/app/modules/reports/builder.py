@@ -251,4 +251,19 @@ async def build_snapshot(db, channel: Channel, month: date) -> dict:
     except Exception as e:  # noqa: BLE001
         logger.warning("Report posts source failed channel=%s: %s", channel.id, e)
 
+    # ── Foodics POS (only when the tenant connected it) ────────────
+    try:
+        from ..integrations.foodics.analytics import analytics as pos_analytics
+
+        pos = await pos_analytics(db, tenant_id, month=month)
+        if pos.get("connected") and any(point["orders"] for point in pos.get("series", [])):
+            snapshot["pos"] = {
+                "orders": sum(point["orders"] for point in pos["series"]),
+                "revenue": round(sum(point["revenue"] for point in pos["series"]), 2),
+                "top_items": pos.get("top_items", [])[:8],
+                "peak_hours": pos.get("peak_hours", []),
+            }
+    except Exception as e:  # noqa: BLE001 - the report is still complete without POS
+        logger.warning("Report POS source failed channel=%s: %s", channel.id, e)
+
     return snapshot

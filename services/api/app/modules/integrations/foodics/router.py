@@ -256,6 +256,29 @@ async def foodics_analytics(
     return await analytics(db, tenant_id_of(user), days=days)
 
 
+@router.get("/products")
+async def list_products(
+    search: str | None = Query(None, max_length=80),
+    ctx: TenantContext = Depends(require_perm("channels.view")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Synced Foodics products (our catalog mirror - no live Foodics call)."""
+    items = await _service.list_products(db, tenant_id_of(user), search=search)
+    return {"items": items}
+
+
+@router.get("/menu")
+async def menu(
+    ctx: TenantContext = Depends(require_perm("channels.view")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """The synced menu grouped by Foodics category."""
+    groups = await _service.menu_groups(db, tenant_id_of(user))
+    return {"groups": groups}
+
+
 @router.get("/branches", response_model=BranchesOut)
 async def list_branches(
     ctx: TenantContext = Depends(require_perm("channels.view")),

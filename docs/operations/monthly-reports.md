@@ -44,6 +44,16 @@ Private object storage through `core.storage.put_doc`, bucket
 Downloads are served only by the authenticated, tenant-scoped endpoint
 `GET /api/v1/reports/{id}/download` - never a public URL.
 
+## The document
+
+Page 1 is the whole answer: the Sayvors mark, the branch and month, four
+hero facts (profile health, reviews with average, reply rate, messages), a
+plain-language summary sentence per source, and the top fixes. A reader who
+stops after one page still knows their month.
+
+Page 2 and on are the details: response health, sentiment, Maps visibility,
+tickets and posts, and how the report is made.
+
 ## API and UI
 
 - `GET /api/v1/reports?channel_id=` - the tenant's archive.

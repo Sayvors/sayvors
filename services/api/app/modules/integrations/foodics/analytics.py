@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import logging
 from collections import Counter
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import func, select
 
@@ -47,15 +47,28 @@ async def _connection(db, tenant_id: str) -> PosConnection | None:
     ).scalar_one_or_none()
 
 
-async def analytics(db, tenant_id: str, *, days: int = 30) -> dict:
-    """Everything the Foodics cards need, or ``{"connected": False}``."""
+async def analytics(
+    db, tenant_id: str, *, days: int = 30, month: date | None = None
+) -> dict:
+    """Everything the Foodics cards need, or ``{"connected": False}``.
+
+    ``month`` scopes the window to one calendar month (the monthly report);
+    otherwise the last ``days`` days ending today.
+    """
     connection = await _connection(db, tenant_id)
     if connection is None:
         return {"connected": False}
 
-    days = max(1, min(int(days), 365))
-    today = datetime.now(timezone.utc).date()
-    start = today - timedelta(days=days - 1)
+    if month is not None:
+        first = month.replace(day=1)
+        end_date = (first + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+        start = first
+        days = (end_date - start).days + 1
+        today = end_date
+    else:
+        days = max(1, min(int(days), 365))
+        today = datetime.now(timezone.utc).date()
+        start = today - timedelta(days=days - 1)
     start_s = start.isoformat()
     end_s = today.isoformat()
     today_s = end_s

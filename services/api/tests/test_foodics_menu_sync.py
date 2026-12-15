@@ -120,6 +120,41 @@ async def test_a_rate_limited_pass_never_retires_anything(db, monkeypatch):
     assert (await _item(db, "Cola")).active is True
 
 
+async def test_products_and_menu_read_the_mirror(client, db, user_id):
+    """The hub's Products/Menu tabs read our mirror, never Foodics."""
+    from app.modules.catalog.models import CatalogItem
+    from app.modules.integrations.foodics.models import PosConnection, PosProductLink
+
+    db.add(PosConnection(
+        id="conn-hub", tenant_id=user_id, provider="foodics",
+        access_token=encrypt_token("tok"), status="active",
+    ))
+    db.add_all([
+        CatalogItem(id="cat-b", tenant_id=user_id, name="Burger", price=10, currency="SAR", in_stock=True),
+        CatalogItem(id="cat-c", tenant_id=user_id, name="Cola", price=3, in_stock=False),
+        PosProductLink(
+            id="lnk-b", connection_id="conn-hub", foodics_product_id="fp1",
+            catalog_item_id="cat-b", foodics_category="Mains",
+        ),
+        PosProductLink(
+            id="lnk-c", connection_id="conn-hub", foodics_product_id="fp2",
+            catalog_item_id="cat-c", foodics_category="Drinks",
+        ),
+    ])
+    await db.commit()
+
+    products = client.get("/api/v1/integrations/foodics/products").json()["items"]
+    assert {p["name"] for p in products} == {"Burger", "Cola"}
+    cola = next(p for p in products if p["name"] == "Cola")
+    assert cola["in_stock"] is False and cola["category"] == "Drinks"
+
+    filtered = client.get("/api/v1/integrations/foodics/products?search=bur").json()["items"]
+    assert [p["name"] for p in filtered] == ["Burger"]
+
+    groups = client.get("/api/v1/integrations/foodics/menu").json()["groups"]
+    assert [g["category"] for g in groups] == ["Drinks", "Mains"]
+
+
 async def test_a_revoked_token_parks_the_connection(db):
     connection = await _connection(db)
 

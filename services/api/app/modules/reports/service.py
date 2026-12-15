@@ -65,14 +65,22 @@ async def generate_report(
     month: date,
     *,
     with_pdf: bool = True,
+    language: str | None = None,
 ) -> LocationReport:
-    """Build, render and store one report (idempotent for the month)."""
+    """Build, render and store one report (idempotent for the month).
+
+    ``language`` ("en"/"ar") overrides the tenant's own setting for this
+    document; the stored row is replaced, so the download is in the chosen
+    language.
+    """
     channel = await owned_google_channel(db, tenant_id, channel_id)
     if channel is None:
         raise ReportNotFound("Location not found")
     month = month.replace(day=1)
 
     snapshot = await build_snapshot(db, channel, month)
+    if language in ("en", "ar"):
+        snapshot["language"] = language
     html = render_report(snapshot)
     html_bytes = html.encode("utf-8")
     pdf_bytes = await render_pdf(html) if with_pdf else None

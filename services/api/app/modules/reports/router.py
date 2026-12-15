@@ -29,12 +29,17 @@ class ReportOut(BaseModel):
     size_bytes: int
     sent_at: str | None
     created_at: str | None
+    # Page-1 headline numbers read from the stored snapshot, so the archive
+    # shows what a report says without downloading it.
+    overview: dict | None = None
 
 
 class GenerateIn(BaseModel):
     channel_id: str = Field(min_length=1, max_length=36)
     # YYYY-MM; omitted = last month.
     month: str | None = Field(default=None, max_length=7)
+    # The document's language; omitted = the tenant's own setting.
+    language: str | None = Field(default=None, pattern="^(en|ar)$")
 
 
 def _month_from(value: str | None) -> date:
@@ -47,6 +52,24 @@ def _month_from(value: str | None) -> date:
         raise HTTPException(422, "month must be YYYY-MM") from None
 
 
+def _overview(metrics: dict | None) -> dict | None:
+    """The page-1 facts from a stored snapshot (None for an old/empty one)."""
+    if not metrics:
+        return None
+    health = metrics.get("health") or {}
+    reviews = metrics.get("reviews") or {}
+    messaging = metrics.get("messaging") or {}
+    return {
+        "health": health.get("score"),
+        "grade": health.get("grade"),
+        "reviews": reviews.get("count"),
+        "avg_rating": reviews.get("avg_rating"),
+        "reply_rate": reviews.get("reply_rate_pct"),
+        "messages": (messaging.get("messages_in") or 0)
+        + (messaging.get("messages_out") or 0),
+    }
+
+
 def _out(row: LocationReport) -> ReportOut:
     return ReportOut(
         id=row.id,
@@ -57,6 +80,7 @@ def _out(row: LocationReport) -> ReportOut:
         size_bytes=int(row.size_bytes or 0),
         sent_at=row.sent_at.isoformat() if row.sent_at else None,
         created_at=row.created_at.isoformat() if row.created_at else None,
+        overview=_overview(row.metrics),
     )
 
 
@@ -84,7 +108,8 @@ async def generate_report(
     """Build this month's report for one location now (also runs monthly)."""
     try:
         row = await service.generate_report(
-            db, tenant_id_of(user), body.channel_id, _month_from(body.month)
+            db, tenant_id_of(user), body.channel_id, _month_from(body.month),
+            language=body.language,
         )
     except service.ReportNotFound as e:
         raise HTTPException(404, str(e)) from e
