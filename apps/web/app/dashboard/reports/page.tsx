@@ -51,7 +51,9 @@ const COPY = {
     month: "Month",
     language: "Language",
     generate: "Generate report",
+    generateAll: "Generate all locations",
     generating: "Building…",
+    queued: "Queued {n} location(s). They appear here as they finish.",
     empty: "No reports yet. Pick a location and a month, then generate one.",
     allLocations: "All locations",
     version: "v{n}",
@@ -79,7 +81,9 @@ const COPY = {
     month: "الشهر",
     language: "اللغة",
     generate: "إنشاء تقرير",
+    generateAll: "إنشاء لكل المواقع",
     generating: "جارٍ الإنشاء…",
+    queued: "تم جدولة {n} موقعاً. تظهر هنا عند الانتهاء.",
     empty: "لا توجد تقارير بعد. اختر موقعاً وشهراً ثم أنشئ تقريراً.",
     allLocations: "كل المواقع",
     version: "إصدار {n}",
@@ -125,6 +129,7 @@ export default function ReportsPage() {
   const [busy, setBusy] = useState(false);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [viewing, setViewing] = useState<Report | null>(null);
+  const [bulkNotice, setBulkNotice] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -177,6 +182,26 @@ export default function ReportsPage() {
         body: JSON.stringify({ channel_id: channelId, month, language }),
       });
       await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : copy.generateFail);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const generateAll = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    setBulkNotice(null);
+    try {
+      const out = (await apiFetch("/api/v1/reports/generate-all", {
+        method: "POST",
+        body: JSON.stringify({ month, language }),
+      })) as { queued?: number };
+      setBulkNotice(copy.queued.replace("{n}", String(out?.queued ?? 0)));
+      // They finish in the background: refresh the archive shortly after.
+      window.setTimeout(() => void load(), 4000);
     } catch (e) {
       setError(e instanceof Error ? e.message : copy.generateFail);
     } finally {
@@ -273,7 +298,21 @@ export default function ReportsPage() {
           >
             {busy ? copy.generating : copy.generate}
           </button>
+          <button
+            type="button"
+            onClick={() => void generateAll()}
+            disabled={busy || locations.length === 0}
+            className={`h-9 rounded-[8px] border border-deep-violet/30 px-4 text-[12px] font-semibold text-deep-violet transition hover:bg-deep-violet/[0.06] disabled:opacity-40 dark:border-fog/20 dark:text-fog ${FOCUS}`}
+          >
+            {copy.generateAll}
+          </button>
         </div>
+
+        {bulkNotice && (
+          <p role="status" className="mt-3 rounded-[8px] bg-deep-violet/[0.06] px-3 py-2 text-[12px] font-semibold text-deep-violet">
+            {bulkNotice}
+          </p>
+        )}
 
         {error && (
           <div

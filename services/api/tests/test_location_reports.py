@@ -16,6 +16,49 @@ MONTH = date(2026, 12, 1)
 IN_MONTH = datetime(2026, 12, 5, 12, 0, tzinfo=timezone.utc)
 
 
+async def test_bulk_generation_queues_one_report_per_location(
+    client, db, user_id, monkeypatch
+):
+    """'Generate for all locations' = a bounded background fan-out."""
+    from app.modules.channels.models import Channel
+    from app.modules.reports import service as reports_service
+    from app.modules.reports.models import LocationReport
+
+    db.add_all([
+        Channel(
+            id="bulk-ch-1", user_id=user_id, platform="google_reviews",
+            platform_user_id="acc1", listing_key="bulk-1", status="active",
+            display_name="Branch 1", metadata_json='{"location_id": "loc-1"}',
+        ),
+        Channel(
+            id="bulk-ch-2", user_id=user_id, platform="google_reviews",
+            platform_user_id="acc2", listing_key="bulk-2", status="active",
+            display_name="Branch 2", metadata_json='{"location_id": "loc-2"}',
+        ),
+    ])
+    await db.commit()
+
+    # The background task opens its own session: point it at the test one.
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+    factory = async_sessionmaker(db.bind, class_=AsyncSession, expire_on_commit=False)
+    monkeypatch.setattr("app.database.async_session", factory)
+    monkeypatch.setattr(reports_service, "put_doc", lambda b, k, d: {"key": k})
+    monkeypatch.setattr(reports_service, "get_doc", lambda b, k: b"<html/>")
+
+    async def _no_pdf(html):
+        return None
+
+    monkeypatch.setattr(reports_service, "render_pdf", _no_pdf)
+
+    res = client.post("/api/v1/reports/generate-all", json={"month": "2026-12"})
+
+    assert res.status_code == 202, res.text
+    assert res.json()["queued"] == 2
+    rows = (await db.execute(select(LocationReport))).scalars().all()
+    assert {r.channel_id for r in rows} == {"bulk-ch-1", "bulk-ch-2"}
+
+
 async def _seed(db, user_id: str):
     channel = Channel(
         id="rep-ch", user_id=user_id, platform="google_reviews",

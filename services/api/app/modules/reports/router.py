@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -40,6 +40,11 @@ class GenerateIn(BaseModel):
     # YYYY-MM; omitted = last month.
     month: str | None = Field(default=None, max_length=7)
     # The document's language; omitted = the tenant's own setting.
+    language: str | None = Field(default=None, pattern="^(en|ar)$")
+
+
+class GenerateAllIn(BaseModel):
+    month: str | None = Field(default=None, max_length=7)
     language: str | None = Field(default=None, pattern="^(en|ar)$")
 
 
@@ -116,6 +121,33 @@ async def generate_report(
     except service.ReportNotFound as e:
         raise HTTPException(404, str(e)) from e
     return _out(row)
+
+
+@router.post("/generate-all", status_code=202)
+async def generate_all_reports(
+    body: GenerateAllIn,
+    background: BackgroundTasks,
+    ctx: TenantContext = Depends(require_perm("channels.view")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Queue one report per connected Google location (bounded per request).
+
+    Generation renders a PDF per location, so it never runs inside the
+    request: the task opens its own sessions and the archive fills in.
+    """
+    channels = await service.active_google_channels(db, tenant_id_of(user))
+    if not channels:
+        raise HTTPException(404, "No connected Google locations")
+    month = _month_from(body.month)
+    background.add_task(
+        service.generate_all_task,
+        tenant_id_of(user),
+        [c.id for c in channels],
+        month,
+        body.language,
+    )
+    return {"queued": len(channels), "month": month.isoformat()[:7]}
 
 
 @router.get("/{report_id}/download")

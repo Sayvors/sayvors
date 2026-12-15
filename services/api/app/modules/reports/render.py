@@ -14,6 +14,7 @@ snapshot (Arabic lays out RTL with Arabic labels).
 from __future__ import annotations
 
 import html as _html
+from datetime import datetime, timezone
 
 _COPY = {
     "en": {
@@ -72,7 +73,7 @@ _COPY = {
             "performance."
         ),
         "footer": (
-            "Sayvors &middot; {month} &middot; Private to your workspace. "
+            "Sayvors &middot; it@sayvors.com &middot; {month} &middot; Private to your workspace. "
             "Download it again any time from Dashboard &rarr; Reports."
         ),
     },
@@ -131,7 +132,7 @@ _COPY = {
             "ذلك الشهر، لا أداءً صفرياً."
         ),
         "footer": (
-            "Sayvors &middot; {month} &middot; هذا التقرير خاص بمساحة عملك. "
+            "Sayvors &middot; it@sayvors.com &middot; {month} &middot; هذا التقرير خاص بمساحة عملك. "
             "نزّله مجدداً من لوحة التحكم &rarr; التقارير."
         ),
     },
@@ -229,6 +230,35 @@ def _logo_mark() -> str:
     )
 
 
+def _google_mark(size: int = 13) -> str:
+    """Google's four-colour G, inline (a brand mark rendered as-is)."""
+    return (
+        f"<svg width='{size}' height='{size}' viewBox='0 0 48 48' aria-hidden "
+        "style='vertical-align:-2px'>"
+        "<path fill='#EA4335' d='M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.8 6.1C12.3 13.3 17.7 9.5 24 9.5z'/>"
+        "<path fill='#4285F4' d='M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z'/>"
+        "<path fill='#FBBC05' d='M10.4 28.7a14.5 14.5 0 010-9.4l-7.8-6.1a24 24 0 000 21.6l7.8-6.1z'/>"
+        "<path fill='#34A853' d='M24 48c6.2 0 11.5-2 15.4-5.5l-7.5-5.8c-2.1 1.4-4.8 2.3-7.9 2.3-6.3 0-11.7-3.8-13.6-9.3l-7.8 6.1C6.5 42.6 14.6 48 24 48z'/>"
+        "</svg>"
+    )
+
+
+def _stars(rating) -> str:
+    """Five stars with the filled share for a 1-5 rating (never invented)."""
+    try:
+        value = max(0.0, min(5.0, float(rating)))
+    except (TypeError, ValueError):
+        return ""
+    full = int(round(value))
+    return (
+        "<span class='stars' aria-hidden>"
+        + "".join(
+            f"<span class='{ 'on' if i < full else 'off' }'>&#9733;</span>" for i in range(5)
+        )
+        + "</span>"
+    )
+
+
 def _hero(label: str, value: str, note: str, accent: str = VIOLET) -> str:
     return (
         f"<div class='hero' style='border-top-color:{accent}'>"
@@ -247,6 +277,13 @@ body[dir="rtl"] {{ direction: rtl; }}
 .logo {{ display: inline-flex; align-items: center; gap: 9px; }}
 .wordmark {{ font-size: 20px; font-weight: 800; letter-spacing: -0.03em; color: {VIOLET}; }}
 .topline {{ display: flex; align-items: center; justify-content: space-between; }}
+.masthead {{ display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }}
+.masthead-meta {{ text-align: end; font-size: 9.5px; color: #6b6478; line-height: 1.55; }}
+.masthead-meta b {{ color: {VIOLET}; }}
+.stars {{ letter-spacing: 1px; }}
+.stars .on {{ color: #D9A400; }}
+.stars .off {{ color: #e4e0ec; }}
+.business-line {{ display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: {INK}; }}
 .brand-sub {{ color: #6b6478; font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 700; }}
 .rule {{ height: 3px; background: {VIOLET}; border-radius: 2px; margin: 12px 0 0; }}
 .eyebrow {{ margin-top: 22px; font-size: 10px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: {MAGENTA}; }}
@@ -454,15 +491,26 @@ def render_report(snapshot: dict) -> str:
 <head><meta charset="utf-8"><title>{c['title'].format(branch=_e(branch_name), month=_e(month))}</title>
 <style>{_STYLE}</style></head>
 <body dir="{direction}">
-  <div class="topline">
+  <div class="masthead">
     {_logo_mark()}
-    <span class="brand-sub">{c['brand_sub']}</span>
+    <div class="masthead-meta">
+      <div><b>it@sayvors.com</b> &middot; sayvors.com</div>
+      <div>{_e(datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M'))} UTC</div>
+      <div>{c['brand_sub']}</div>
+    </div>
   </div>
   <div class="rule"></div>
 
   <div class="eyebrow">{c['eyebrow']}</div>
   <h1>{_e(branch_name)}</h1>
-  <div class="period">{c['period'].format(month=_e(month))}</div>
+  <div class="period">
+    <span class="business-line">
+      {_google_mark()} Google Business Profile
+      {_stars(reviews.get('avg_rating'))}
+      <span>{_e(reviews.get('avg_rating') or '&mdash;')} &middot; {_num(reviews.get('count'))}</span>
+    </span>
+    &nbsp;&middot;&nbsp; {c['period'].format(month=_e(month))}
+  </div>
 
   <div class="heroes">{heroes_block}</div>
   <div class="summary">{summary}</div>

@@ -203,3 +203,48 @@ async def mark_sent(db: AsyncSession, rows: list[LocationReport], email: str) ->
         row.sent_at = now
         row.emailed_to = email[:255]
     await db.commit()
+
+
+# One request may queue at most this many locations: a 300-branch tenant
+# gets them in batches instead of one hour-long HTTP request.
+MAX_GENERATE_ALL = 25
+
+
+async def active_google_channels(
+    db: AsyncSession, tenant_id: str, *, limit: int = MAX_GENERATE_ALL
+) -> list[Channel]:
+    return list(
+        (
+            await db.execute(
+                select(Channel)
+                .where(
+                    Channel.user_id == tenant_id,
+                    Channel.platform == "google_reviews",
+                    Channel.status == "active",
+                )
+                .order_by(Channel.created_at)
+                .limit(limit)
+            )
+        ).scalars().all()
+    )
+
+
+async def generate_all_task(
+    tenant_id: str,
+    channel_ids: list[str],
+    month: date,
+    language: str | None,
+) -> None:
+    """Background fan-out: one version per location, failures isolated."""
+    from ...database import async_session
+
+    for channel_id in channel_ids:
+        try:
+            async with async_session() as db:
+                await generate_report(
+                    db, tenant_id, channel_id, month, language=language
+                )
+        except Exception as e:  # noqa: BLE001 - one location must not stop the rest
+            logger.warning(
+                "Bulk report failed tenant=%s channel=%s: %s", tenant_id, channel_id, e
+            )
