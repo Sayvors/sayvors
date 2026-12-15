@@ -1,32 +1,40 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 
+import FoodicsAnalytics from "@/components/integrations/FoodicsAnalytics";
 import FoodicsBranches from "@/components/integrations/FoodicsBranches";
 import FoodicsCard from "@/components/integrations/FoodicsCard";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 /**
- * The Foodics hub: connection + settings for the POS integration, reached
- * from the Channels page like every other channel's management page.
+ * The Foodics hub: analytics, branch mapping and connection settings, in
+ * the same shell as the Facebook, Instagram, WhatsApp and X hubs.
  */
 
 const COPY = {
   en: {
     back: "Channels",
     title: "Foodics POS",
-    sub: "Connect your restaurant's Foodics account and manage what Sayvors may read.",
+    sub: "Your restaurant's numbers, the branch mapping, and the connection.",
+    tabs: { overview: "Overview", branches: "Branches", settings: "Settings" },
   },
   ar: {
     back: "القنوات",
     title: "Foodics POS",
-    sub: "اربط حساب Foodics لمطعمك وأدر ما يمكن لـ Sayvors قراءته.",
+    sub: "أرقام مطعمك، ومطابقة الفروع، والاتصال.",
+    tabs: { overview: "نظرة عامة", branches: "الفروع", settings: "الإعدادات" },
   },
 };
+
+type Tab = "overview" | "branches" | "settings";
+const TABS: Tab[] = ["overview", "branches", "settings"];
 
 export default function FoodicsPage() {
   const { locale } = useI18n();
   const copy = COPY[locale === "ar" ? "ar" : "en"];
+  const [tab, setTab] = useState<Tab>("overview");
 
   return (
     <div className="team-ui h-full overflow-y-auto">
@@ -55,9 +63,34 @@ export default function FoodicsPage() {
           </div>
         </header>
 
-        <div className="mt-5 space-y-4">
-          <FoodicsCard />
-          <FoodicsBranches />
+        <nav
+          aria-label={copy.title}
+          className="mt-4 overflow-x-auto"
+        >
+          <ul className="flex min-w-max gap-1 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)] p-1">
+            {TABS.map((key) => (
+              <li key={key}>
+                <button
+                  type="button"
+                  onClick={() => setTab(key)}
+                  aria-current={tab === key ? "page" : undefined}
+                  className={`rounded-[6px] px-3 py-2 text-[12.5px] font-semibold transition ${
+                    tab === key
+                      ? "bg-[var(--ui-surface)] text-[var(--ui-ink)] shadow-[0_1px_2px_rgba(61,29,110,0.16)]"
+                      : "text-[var(--ui-ink-2)] hover:text-[var(--ui-ink)]"
+                  }`}
+                >
+                  {copy.tabs[key]}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </nav>
+
+        <div className="mt-5">
+          {tab === "overview" && <FoodicsAnalytics />}
+          {tab === "branches" && <FoodicsBranches />}
+          {tab === "settings" && <FoodicsCard />}
         </div>
       </div>
     </div>

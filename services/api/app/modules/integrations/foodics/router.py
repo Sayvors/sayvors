@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -237,6 +237,23 @@ class BranchMappingIn(BaseModel):
     # None = unmap.
     channel_id: str | None = None
     branch_name: str | None = None
+
+
+@router.get("/analytics")
+async def foodics_analytics(
+    days: int = Query(30, ge=1, le=365),
+    ctx: TenantContext = Depends(require_perm("analytics.view")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Foodics cards for the hub (cache-only, never a live Foodics call).
+
+    Returns ``{"connected": False}`` when the tenant has no Foodics account,
+    so the UI renders one connect state instead of a dozen empty cards.
+    """
+    from .analytics import analytics
+
+    return await analytics(db, tenant_id_of(user), days=days)
 
 
 @router.get("/branches", response_model=BranchesOut)
