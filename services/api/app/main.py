@@ -23,6 +23,8 @@ from .modules.channels.review_issues import router as review_issues_router
 from .modules.integrations.foodics.router import router as foodics_router
 from .modules.reports.router import router as reports_router
 from .modules.posts.recommendations_router import router as recommendations_router
+from .modules.mcp_server.tokens_router import router as mcp_tokens_router
+from .modules.mcp_server.server import build_app as build_mcp_app
 from .modules.tickets.router import router as tickets_router
 from .modules.local_rank.router import router as local_rank_router
 from .modules.channels.customers_router import router as customers_router
@@ -666,8 +668,16 @@ async def lifespan(app: FastAPI):
             "worker deployment"
         )
 
+    # The MCP connector is a mounted ASGI app; FastAPI does not run a mounted
+    # app's lifespan, so its session manager runs inside this one.
+    from .modules.mcp_server.server import session_lifespan
+
+    mcp_lifespan = session_lifespan()
+    await mcp_lifespan.__aenter__()
+
     yield
 
+    await mcp_lifespan.__aexit__(None, None, None)
     # Shutdown
     retention_task.cancel()
     redis_rearmer_task.cancel()
@@ -766,6 +776,10 @@ app.include_router(review_issues_router)
 app.include_router(foodics_router)
 app.include_router(reports_router)
 app.include_router(recommendations_router)
+app.include_router(mcp_tokens_router)
+# The MCP connector: Streamable HTTP behind a per-tenant bearer token. Mounted
+# (not included) because the MCP SDK ships its own ASGI app.
+app.mount("/api/v1/mcp", build_mcp_app())
 app.include_router(tickets_router)
 app.include_router(local_rank_router)
 app.include_router(customers_router)

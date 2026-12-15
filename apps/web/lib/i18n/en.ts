@@ -1420,6 +1420,7 @@ const en = {
         google: "Google locations",
         social: "Social channels",
         leads: "Lead automation",
+        connections: "Connections",
         sectionsAria: "Settings sections",
       },
       bannerDismiss: "dismiss",

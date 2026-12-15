@@ -31,6 +31,8 @@ dependencies = [
     # Headless Chromium for the monthly report PDF (best effort: the report
     # stays HTML when no browser is installed - see modules/reports/pdf.py).
     "playwright>=1.40",
+    # Model Context Protocol server (the read-only Sayvors connector).
+    "mcp>=1.0",
     "python-docx>=1.1",
     "openpyxl>=3.1",
     "python-multipart>=0.0.12",
