@@ -80,6 +80,26 @@ async def test_another_month_is_empty_but_still_renders(db, user_id):
     assert "Jubail &lt;B&gt;" in html  # escaped, never raw HTML
 
 
+async def test_an_arabic_tenant_gets_an_rtl_report(db, user_id):
+    """The report speaks the tenant's language - Arabic lays out RTL."""
+    from app.modules.reports.render import render_report
+    from app.modules.users.models import User
+
+    db.add(User(
+        id=user_id, email="ar@sayvors.com", first_name="A", last_name="R",
+        password_hash="x", language="ar",
+    ))
+    channel = await _seed(db, user_id)
+
+    snap = await builder.build_snapshot(db, channel, MONTH)
+
+    assert snap["language"] == "ar"
+    html = render_report(snap)
+    assert 'dir="rtl"' in html
+    assert "صحة الملف" in html  # an Arabic KPI label
+    assert "Jubail &lt;B&gt;" in html  # tenant text is still escaped
+
+
 async def test_generate_stores_and_download_is_tenant_scoped(
     client, db, user_id, other_user_id, monkeypatch
 ):

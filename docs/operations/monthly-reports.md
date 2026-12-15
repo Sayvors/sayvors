@@ -28,12 +28,14 @@ numbers came from**, so a report stays truthful after the data changes.
 
 - HTML is built by plain string templating (`render.py`), escaped, and is
   the complete report by itself.
+- The report speaks the tenant's language: `users.language` starting with
+  `ar` renders the document `dir="rtl"` with Arabic labels (the language is
+  part of the stored snapshot).
 - PDF uses headless Chromium through Playwright (`pdf.py`). It is
-  **best effort**: the API image does not ship a browser by default, so a
-  deployment without one gets the HTML download and a log line, never a
-  failed report. To enable PDFs, install Chromium in the image
-  (`playwright install chromium` during build) - this also increases the
-  image size considerably.
+  **best effort**: the API image installs the Chromium headless shell and
+  Arabic-capable fonts (`fonts-noto-core`); if a deployment lacks them the
+  tenant still gets the HTML download and the log says why - a report never
+  fails because of the browser.
 
 ## Storage
 

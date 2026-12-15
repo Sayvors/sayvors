@@ -50,6 +50,7 @@ async def build_snapshot(db, channel: Channel, month: date) -> dict:
     snapshot: dict = {
         "version": SNAPSHOT_VERSION,
         "month": month.replace(day=1).isoformat(),
+        "language": "en",
         "branch": {
             "name": channel.display_name or "Google Business Profile",
             "listing_id": listing_id_of(channel),
@@ -62,6 +63,16 @@ async def build_snapshot(db, channel: Channel, month: date) -> dict:
         "posts": 0,
         "next_steps": [],
     }
+
+    # The report speaks the tenant's language (Arabic lays out RTL).
+    try:
+        from ..users.models import User
+
+        user = await db.get(User, tenant_id)
+        if (getattr(user, "language", "") or "").lower().startswith("ar"):
+            snapshot["language"] = "ar"
+    except Exception as e:  # noqa: BLE001 - English is the honest fallback
+        logger.warning("Report language lookup failed channel=%s: %s", channel.id, e)
 
     # ── Profile health (stored facts only) ────────────────────────────
     try:
