@@ -52,6 +52,8 @@ const COPY = {
     language: "Language",
     generate: "Generate report",
     generateAll: "Generate all locations",
+    generatePortfolio: "One PDF for all locations",
+    portfolio: "All locations",
     generating: "Building…",
     queued: "Queued {n} location(s). They appear here as they finish.",
     empty: "No reports yet. Pick a location and a month, then generate one.",
@@ -82,6 +84,8 @@ const COPY = {
     language: "اللغة",
     generate: "إنشاء تقرير",
     generateAll: "إنشاء لكل المواقع",
+    generatePortfolio: "ملف PDF واحد لكل المواقع",
+    portfolio: "كل المواقع",
     generating: "جارٍ الإنشاء…",
     queued: "تم جدولة {n} موقعاً. تظهر هنا عند الانتهاء.",
     empty: "لا توجد تقارير بعد. اختر موقعاً وشهراً ثم أنشئ تقريراً.",
@@ -209,6 +213,25 @@ export default function ReportsPage() {
     }
   };
 
+  const generatePortfolio = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    setBulkNotice(null);
+    try {
+      await apiFetch("/api/v1/reports/generate-portfolio", {
+        method: "POST",
+        body: JSON.stringify({ month, language }),
+      });
+      await load();
+      setBulkNotice(copy.queued.replace("{n}", copy.portfolio));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : copy.generateFail);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const remove = async (id: string) => {
     if (confirmId !== id) {
       setConfirmId(id);
@@ -225,7 +248,9 @@ export default function ReportsPage() {
   };
 
   const nameOf = (id: string) =>
-    locations.find((l) => l.id === id)?.display_name || id.slice(0, 8);
+    id === "all-locations"
+      ? copy.portfolio
+      : locations.find((l) => l.id === id)?.display_name || id.slice(0, 8);
   const size = (n: number) => (n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`);
   const visible = rows ?? [];
 
@@ -305,6 +330,14 @@ export default function ReportsPage() {
             className={`h-9 rounded-[8px] border border-deep-violet/30 px-4 text-[12px] font-semibold text-deep-violet transition hover:bg-deep-violet/[0.06] disabled:opacity-40 dark:border-fog/20 dark:text-fog ${FOCUS}`}
           >
             {copy.generateAll}
+          </button>
+          <button
+            type="button"
+            onClick={() => void generatePortfolio()}
+            disabled={busy || locations.length === 0}
+            className={`h-9 rounded-[8px] border border-deep-violet/30 px-4 text-[12px] font-semibold text-deep-violet transition hover:bg-deep-violet/[0.06] disabled:opacity-40 dark:border-fog/20 dark:text-fog ${FOCUS}`}
+          >
+            {copy.generatePortfolio}
           </button>
         </div>
 

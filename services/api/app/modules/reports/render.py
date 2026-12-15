@@ -64,6 +64,10 @@ _COPY = {
         "best_sellers": "Best sellers",
         "busiest_hour": "Busiest hour",
         "quiet": "A quiet month - there is no detailed activity to break down yet.",
+        "locations": "Locations",
+        "portfolio_eyebrow": "Portfolio report",
+        "portfolio_title": "All locations",
+        "portfolio_index": "Locations in this report",
         "method": "How this report is made",
         "method_body": (
             "Every figure comes from data Sayvors already stores for this location: the "
@@ -124,6 +128,10 @@ _COPY = {
         "best_sellers": "الأكثر مبيعاً",
         "busiest_hour": "أكثر ساعة ازدحاماً",
         "quiet": "شهر هادئ - لا يوجد نشاط تفصيلي لتحليله بعد.",
+        "locations": "المواقع",
+        "portfolio_eyebrow": "تقرير المحفظة",
+        "portfolio_title": "كل المواقع",
+        "portfolio_index": "المواقع في هذا التقرير",
         "method": "كيف يُعد هذا التقرير",
         "method_body": (
             "كل رقم يأتي من بيانات تخزّنها Sayvors لهذا الموقع: فحوص صحة الملف، "
@@ -214,17 +222,31 @@ def _fix_text(step, language: str) -> str:
 
 
 def _logo_mark() -> str:
-    """The Sayvors mark, inline: brand violet tile with the wordmark beside it.
+    """The real Sayvors logo, inlined as a data URI.
 
-    Inline SVG/text so the PDF needs no asset file and prints crisply.
+    The report is rendered by the API process, which has no access to the web
+    app's /public folder, so the icon ships with the API package
+    (app/assets/sayvors_icon.png) and is embedded base64 - a PDF has no origin
+    to load a relative URL from, and a data URI prints crisply.
     """
+    import base64
+    from functools import lru_cache
+    from pathlib import Path
+
+    @lru_cache(maxsize=1)
+    def _icon() -> str:
+        path = Path(__file__).resolve().parents[2] / "assets" / "sayvors_icon.png"
+        return base64.b64encode(path.read_bytes()).decode("ascii")
+
+    try:
+        src = f"data:image/png;base64,{_icon()}"
+    except OSError:
+        # The wordmark alone still identifies the document.
+        return "<span class='logo'><span class='wordmark'>Sayvors</span></span>"
     return (
         "<span class='logo'>"
-        "<svg width='34' height='34' viewBox='0 0 34 34' aria-hidden>"
-        f"<rect width='34' height='34' rx='9' fill='{VIOLET}'/>"
-        "<path d='M22.5 12.2c-1-1.2-2.6-1.9-4.4-1.9-2.6 0-4.4 1.3-4.4 3.3 0 1.7 1.3 2.6 4 3.2 3.6.8 5.6 2.2 5.6 4.9 0 3-2.6 5-6.1 5-2.5 0-4.8-.9-6.2-2.5' "
-        "fill='none' stroke='#fff' stroke-width='2.6' stroke-linecap='round'/>"
-        "</svg>"
+        f"<img src='{src}' width='34' height='34' alt='Sayvors' "
+        "style='border-radius:9px;display:inline-block;vertical-align:middle'/>"
         "<span class='wordmark'>Sayvors</span>"
         "</span>"
     )
@@ -314,6 +336,71 @@ td.v {{ text-align: end; font-weight: 600; }}
 """
 
 
+def _headline(snapshot: dict, c: dict) -> tuple[str, str]:
+    """(hero cards HTML, summary paragraph) for one location.
+
+    Shared by the single-location report and each page of the portfolio, so
+    a number can never read differently in the two documents. Only facts that
+    exist are rendered: a missing source is an absent card, not a zero.
+    """
+    health = snapshot.get("health") or {}
+    reviews = snapshot.get("reviews") or {}
+    messaging = snapshot.get("messaging") or {}
+    tickets = snapshot.get("tickets") or {}
+    score = health.get("score")
+    grade = health.get("grade") or ""
+
+    cards: list[str] = []
+    if score is not None:
+        cards.append(_hero(
+            c["health"],
+            f"{_num(score)}<small>{c['out_of']}</small>",
+            _e(c["grades"].get(grade, grade.title())),
+            _grade_color(grade),
+        ))
+    if reviews.get("count"):
+        cards.append(_hero(
+            c["reviews"], _num(reviews.get("count")),
+            c["avg_stars"].format(n=_e(reviews.get("avg_rating") or "&mdash;")),
+            MAGENTA,
+        ))
+        cards.append(_hero(
+            c["reply_rate"], _pct(reviews.get("reply_rate_pct")),
+            c["replied"].format(n=_num(reviews.get("replied"))), GREEN,
+        ))
+    total_messages = (messaging.get("messages_in") or 0) + (messaging.get("messages_out") or 0)
+    if total_messages:
+        cards.append(_hero(
+            c["messages"], _num(total_messages),
+            c["conversations"].format(n=_num(messaging.get("conversations_in"))), CORAL,
+        ))
+
+    bits: list[str] = []
+    if score is not None:
+        bits.append(c["summary_health"].format(
+            score=_num(score), grade=_e(c["grades"].get(grade, grade.title()))
+        ))
+    if reviews.get("count"):
+        bits.append(c["summary_reviews"].format(
+            count=_num(reviews.get("count")),
+            avg=_e(reviews.get("avg_rating") or "&mdash;"),
+            pct=_pct(reviews.get("reply_rate_pct")),
+        ))
+    if total_messages:
+        bits.append(c["summary_messages"].format(
+            total=_num(total_messages),
+            conv=_num(messaging.get("conversations_in")),
+            frt=_duration(messaging.get("median_first_response_seconds")),
+        ))
+    if tickets.get("opened") or tickets.get("resolved"):
+        bits.append(c["summary_tickets"].format(
+            opened=_num(tickets.get("opened")), resolved=_num(tickets.get("resolved"))
+        ))
+
+    hero_block = f"<div class='heroes'>{''.join(cards)}</div>" if cards else ""
+    return hero_block, (" ".join(bits) or c["summary_none"])
+
+
 def render_report(snapshot: dict) -> str:
     """The full HTML document for one snapshot, in the tenant's language."""
     language = "ar" if str(snapshot.get("language") or "en").startswith("ar") else "en"
@@ -346,63 +433,7 @@ def render_report(snapshot: dict) -> str:
         f"<div class='muted' style='margin-top:4px'>{c['sentiment'].format(pos=pos, neu=neu, neg=neg)}</div>"
     )
 
-    # ── Page 1: only the facts that exist ─────────────────────────────
-    hero_cards: list[str] = []
-    if score is not None:
-        hero_cards.append(_hero(
-            c["health"],
-            f"{_num(score)}<small>{c['out_of']}</small>",
-            _e(c["grades"].get(grade, grade.title())),
-            _grade_color(grade),
-        ))
-    if reviews.get("count"):
-        hero_cards.append(_hero(
-            c["reviews"], _num(reviews.get("count")),
-            c["avg_stars"].format(n=_e(reviews.get("avg_rating") or "&mdash;")),
-            MAGENTA,
-        ))
-        hero_cards.append(_hero(
-            c["reply_rate"], _pct(reviews.get("reply_rate_pct")),
-            c["replied"].format(n=_num(reviews.get("replied"))), GREEN,
-        ))
-    total_messages = (messaging.get("messages_in") or 0) + (messaging.get("messages_out") or 0)
-    if total_messages:
-        hero_cards.append(_hero(
-            c["messages"], _num(total_messages),
-            c["conversations"].format(n=_num(messaging.get("conversations_in"))), CORAL,
-        ))
-    heroes_block = (
-        f"<div class='heroes'>{''.join(hero_cards)}</div>" if hero_cards else ""
-    )
-
-    summary_bits: list[str] = []
-    if score is not None:
-        summary_bits.append(
-            c["summary_health"].format(score=_num(score), grade=_e(c["grades"].get(grade, grade.title())))
-        )
-    if reviews.get("count"):
-        summary_bits.append(
-            c["summary_reviews"].format(
-                count=_num(reviews.get("count")),
-                avg=_e(reviews.get("avg_rating") or "&mdash;"),
-                pct=_pct(reviews.get("reply_rate_pct")),
-            )
-        )
-    if messaging.get("messages_in") or messaging.get("messages_out"):
-        summary_bits.append(
-            c["summary_messages"].format(
-                total=_num((messaging.get("messages_in") or 0) + (messaging.get("messages_out") or 0)),
-                conv=_num(messaging.get("conversations_in")),
-                frt=_duration(messaging.get("median_first_response_seconds")),
-            )
-        )
-    if tickets.get("opened") or tickets.get("resolved"):
-        summary_bits.append(
-            c["summary_tickets"].format(
-                opened=_num(tickets.get("opened")), resolved=_num(tickets.get("resolved"))
-            )
-        )
-    summary = " ".join(summary_bits) or c["summary_none"]
+    heroes_block, summary = _headline(snapshot, c)
 
     fixes = "".join(
         f"<div class='fix'>{_e(_fix_text(step, language))}</div>" for step in steps
@@ -521,6 +552,136 @@ def render_report(snapshot: dict) -> str:
   </div>
 
   {page_two}
+  <div class="footer">{c['footer'].format(month=_e(month))}</div>
+</body>
+</html>"""
+
+
+def render_portfolio(snapshots: list[dict]) -> str:
+    """Every location in ONE document: a business cover, an index, then a
+    page per location (the same sections as the single report)."""
+    if not snapshots:
+        raise ValueError("portfolio needs at least one location")
+    first = snapshots[0]
+    language = "ar" if str(first.get("language") or "en").startswith("ar") else "en"
+    c = _COPY[language]
+    direction = "rtl" if language == "ar" else "ltr"
+    month = str(first.get("month") or "")[:7]
+    generated = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")
+
+    scores = [
+        (s.get("health") or {}).get("score")
+        for s in snapshots
+        if (s.get("health") or {}).get("score") is not None
+    ]
+    avg_health = round(sum(scores) / len(scores)) if scores else None
+    total_reviews = sum((s.get("reviews") or {}).get("count") or 0 for s in snapshots)
+    total_messages = sum(
+        ((s.get("messaging") or {}).get("messages_in") or 0)
+        + ((s.get("messaging") or {}).get("messages_out") or 0)
+        for s in snapshots
+    )
+    cover_cards = "".join([
+        _hero(c["locations"], _num(len(snapshots)), "", VIOLET),
+        _hero(
+            c["health"],
+            f"{_num(avg_health)}<small>{c['out_of']}</small>" if avg_health is not None else "&mdash;",
+            "", _grade_color("good"),
+        ),
+        _hero(c["reviews"], _num(total_reviews), "", MAGENTA),
+        _hero(c["messages"], _num(total_messages), "", CORAL),
+    ])
+    index_rows = "".join(
+        f"<tr><td class='k'>{_e((s.get('branch') or {}).get('name') or '&mdash;')}</td>"
+        f"<td class='v'>{_num((s.get('health') or {}).get('score'))} / 100 &middot; "
+        f"{_num((s.get('reviews') or {}).get('count'))} {_e(c['reviews'].lower())}</td></tr>"
+        for s in snapshots
+    )
+
+    pages: list[str] = []
+    for s in snapshots:
+        branch = s.get("branch") or {}
+        reviews = s.get("reviews") or {}
+        messaging = s.get("messaging") or {}
+        tickets = s.get("tickets") or {}
+        rank = s.get("rank")
+        pos_n = int((reviews.get("sentiment") or {}).get("positive") or 0)
+        neg_n = int((reviews.get("sentiment") or {}).get("negative") or 0)
+        neu_n = int((reviews.get("sentiment") or {}).get("neutral") or 0)
+        judged = pos_n + neg_n + neu_n or 1
+        sentiment = (
+            "<div class='bar' aria-hidden>"
+            f"<span style='width:{pos_n * 100 / judged:.1f}%;background:{GREEN}'></span>"
+            f"<span style='width:{neu_n * 100 / judged:.1f}%;background:#D9A400'></span>"
+            f"<span style='width:{neg_n * 100 / judged:.1f}%;background:#B3223C'></span>"
+            "</div>"
+            f"<div class='muted' style='margin-top:4px'>{c['sentiment'].format(pos=pos_n, neu=neu_n, neg=neg_n)}</div>"
+        ) if (pos_n + neg_n + neu_n) else ""
+        heroes_block, summary = _headline(s, c)
+        rank_html = ""
+        if rank:
+            rank_html = (
+                f"<h2>{c['visibility']}</h2><table>"
+                f"<tr><td class='k'>{_e(c['keyword'])}</td><td class='v'>{_e(rank.get('keyword'))}</td></tr>"
+                f"<tr><td class='k'>{_e(c['avg_rank'])}</td><td class='v'>#{_e(rank.get('avg_rank'))}</td></tr>"
+                f"<tr><td class='k'>{_e(c['top3'])}</td><td class='v'>{_pct(round((rank.get('top3_share') or 0) * 100))}</td></tr>"
+                "</table>"
+            )
+        work_html = (
+            f"<h2>{c['work']}</h2><table>"
+            f"<tr><td class='k'>{_e(c['tickets_opened'])}</td><td class='v'>{_num(tickets.get('opened'))}</td></tr>"
+            f"<tr><td class='k'>{_e(c['tickets_resolved'])}</td><td class='v'>{_num(tickets.get('resolved'))}</td></tr>"
+            f"<tr><td class='k'>{_e(c['open_now'])}</td><td class='v'>{_num(tickets.get('open_now'))}</td></tr>"
+            f"<tr><td class='k'>{_e(c['posts'])}</td><td class='v'>{_num(s.get('posts'))}</td></tr>"
+            "</table>"
+        )
+        pages.append(
+            f"""<div class="pagebreak"></div>
+  <div class="topline">
+    {_logo_mark()}
+    <span class="brand-sub">{_e(branch.get('name') or '')} &middot; {_e(month)}</span>
+  </div>
+  <div class="rule"></div>
+  <h1>{_e(branch.get('name') or '&mdash;')}</h1>
+  <div class="period">
+    <span class="business-line">
+      {_google_mark()} Google Business Profile
+      {_stars(reviews.get('avg_rating'))}
+      <span>{_e(reviews.get('avg_rating') or '&mdash;')} &middot; {_num(reviews.get('count'))}</span>
+    </span>
+  </div>
+  {heroes_block}
+  <div class="summary">{summary}</div>
+  {sentiment}
+  {rank_html}
+  {work_html}
+"""
+        )
+
+    return f"""<!DOCTYPE html>
+<html lang="{language}" dir="{direction}">
+<head><meta charset="utf-8"><title>{c['title'].format(branch=_e(c['portfolio_title']), month=_e(month))}</title>
+<style>{_STYLE}</style></head>
+<body dir="{direction}">
+  <div class="masthead">
+    {_logo_mark()}
+    <div class="masthead-meta">
+      <div><b>it@sayvors.com</b> &middot; sayvors.com</div>
+      <div>{_e(generated)} UTC</div>
+      <div>{c['brand_sub']}</div>
+    </div>
+  </div>
+  <div class="rule"></div>
+
+  <div class="eyebrow">{c['portfolio_eyebrow']}</div>
+  <h1>{c['portfolio_title']}</h1>
+  <div class="period">{c['period'].format(month=_e(month))} &middot; {_num(len(snapshots))} {_e(c['locations'].lower())}</div>
+
+  <div class="heroes">{cover_cards}</div>
+
+  <h2>{c['portfolio_index']}</h2>
+  <table>{index_rows}</table>
+{''.join(pages)}
   <div class="footer">{c['footer'].format(month=_e(month))}</div>
 </body>
 </html>"""

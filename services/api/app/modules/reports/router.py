@@ -150,6 +150,23 @@ async def generate_all_reports(
     return {"queued": len(channels), "month": month.isoformat()[:7]}
 
 
+@router.post("/generate-portfolio", response_model=ReportOut)
+async def generate_portfolio_report(
+    body: GenerateAllIn,
+    ctx: TenantContext = Depends(require_perm("channels.view")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """One PDF for the whole business: cover, index, then a page per location."""
+    try:
+        row = await service.generate_portfolio(
+            db, tenant_id_of(user), _month_from(body.month), language=body.language
+        )
+    except service.ReportNotFound as e:
+        raise HTTPException(404, str(e)) from e
+    return _out(row)
+
+
 @router.get("/{report_id}/download")
 async def download_report(
     report_id: str,

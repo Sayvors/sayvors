@@ -197,6 +197,71 @@ async def read_report(
     return data, mime, f"sayvors-report-{month_label(row.month)}.{ext}"
 
 
+async def generate_portfolio(
+    db: AsyncSession,
+    tenant_id: str,
+    month: date,
+    *,
+    language: str | None = None,
+    with_pdf: bool = True,
+) -> LocationReport:
+    """One document for every connected location: cover, index, then pages.
+
+    Stored as the ``all-locations`` archive entry (same table, so preview,
+    download and delete already work). Bounded: 50 locations per document.
+    """
+    from .render import render_portfolio
+
+    month = month.replace(day=1)
+    channels = await active_google_channels(db, tenant_id, limit=MAX_PORTFOLIO_LOCATIONS)
+    if not channels:
+        raise ReportNotFound("No connected Google locations")
+    snapshots = []
+    for channel in channels:
+        try:
+            snapshot = await build_snapshot(db, channel, month)
+        except Exception as e:  # noqa: BLE001 - one location must not sink the document
+            logger.warning("Portfolio skipped channel=%s: %s", channel.id, e)
+            continue
+        if language in ("en", "ar"):
+            snapshot["language"] = language
+        snapshots.append(snapshot)
+    if not snapshots:
+        raise ReportNotFound("No reportable locations")
+
+    html = render_portfolio(snapshots)
+    html_bytes = html.encode("utf-8")
+    pdf_bytes = await render_pdf(html) if with_pdf else None
+    base = f"{PORTFOLIO_CHANNEL_ID}/{month_label(month)}"
+    html_key = f"{base}/report.html"
+    await asyncio.to_thread(put_doc, _bucket(tenant_id), html_key, html_bytes)
+    pdf_key = None
+    if pdf_bytes:
+        pdf_key = f"{base}/report.pdf"
+        await asyncio.to_thread(put_doc, _bucket(tenant_id), pdf_key, pdf_bytes)
+
+    latest = await latest_report(db, PORTFOLIO_CHANNEL_ID, month)
+    row = LocationReport(
+        tenant_id=tenant_id,
+        channel_id=PORTFOLIO_CHANNEL_ID,
+        month=month,
+        version=(latest.version + 1) if latest is not None else 1,
+        status="ready",
+        html_key=html_key,
+        pdf_key=pdf_key,
+        size_bytes=len(pdf_bytes or html_bytes),
+        metrics={"kind": "portfolio", "locations": len(snapshots)},
+    )
+    db.add(row)
+    await db.commit()
+    await db.refresh(row)
+    logger.info(
+        "Portfolio report ready tenant=%s locations=%d month=%s v%d",
+        tenant_id, len(snapshots), month_label(month), row.version,
+    )
+    return row
+
+
 async def mark_sent(db: AsyncSession, rows: list[LocationReport], email: str) -> None:
     now = datetime.now(timezone.utc)
     for row in rows:
@@ -208,6 +273,10 @@ async def mark_sent(db: AsyncSession, rows: list[LocationReport], email: str) ->
 # One request may queue at most this many locations: a 300-branch tenant
 # gets them in batches instead of one hour-long HTTP request.
 MAX_GENERATE_ALL = 25
+# One portfolio document is bounded too (each location is a page).
+MAX_PORTFOLIO_LOCATIONS = 50
+# The archive's channel id for the combined document (no real channel row).
+PORTFOLIO_CHANNEL_ID = "all-locations"
 
 
 async def active_google_channels(

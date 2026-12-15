@@ -16,6 +16,84 @@ MONTH = date(2026, 12, 1)
 IN_MONTH = datetime(2026, 12, 5, 12, 0, tzinfo=timezone.utc)
 
 
+async def test_the_report_header_is_the_sayvors_identity(db, user_id):
+    """The masthead carries the real logo, the contact and the time."""
+    from app.modules.reports.render import render_report
+
+    channel = await _seed(db, user_id)
+    html = render_report(await builder.build_snapshot(db, channel, MONTH))
+
+    assert "data:image/png;base64," in html  # the actual logo asset
+    assert "it@sayvors.com" in html
+    assert "UTC" in html
+    # The business block carries Google's identity and the real rating.
+    assert "Google Business Profile" in html
+    assert "&#9733;" in html
+
+
+def test_the_portfolio_is_one_document_with_a_cover_and_a_page_per_location():
+    from app.modules.reports.render import render_portfolio
+
+    base = {
+        "month": "2026-12-01", "language": "en",
+        "health": {"score": 70, "grade": "fair", "checks": []},
+        "reviews": {
+            "count": 3, "avg_rating": 4.2, "replied": 2, "reply_rate_pct": 67,
+            "sentiment": {"positive": 2, "neutral": 1, "negative": 0},
+        },
+        "messaging": {"messages_in": 4, "messages_out": 3, "conversations_in": 2},
+        "rank": None, "tickets": {"opened": 1}, "posts": 2, "next_steps": [],
+    }
+
+    html = render_portfolio([
+        {**base, "branch": {"name": "Jubail"}},
+        {**base, "branch": {"name": "Dammam"}},
+    ])
+
+    assert "All locations" in html
+    assert "Locations in this report" in html
+    assert html.count('class="pagebreak"') == 2  # one page per location
+    assert "Jubail" in html and "Dammam" in html
+
+
+async def test_the_portfolio_archives_as_one_versioned_document(
+    client, db, user_id, monkeypatch
+):
+    from app.modules.channels.models import Channel
+    from app.modules.reports import service as reports_service
+    from app.modules.reports.models import LocationReport
+
+    db.add_all([
+        Channel(id="pf-ch-1", user_id=user_id, platform="google_reviews", platform_user_id="a1", listing_key="pf-1", status="active", display_name="B1"),
+        Channel(id="pf-ch-2", user_id=user_id, platform="google_reviews", platform_user_id="a2", listing_key="pf-2", status="active", display_name="B2"),
+    ])
+    await db.commit()
+
+    store: dict = {}
+    monkeypatch.setattr(reports_service, "put_doc", lambda b, k, d: store.setdefault((b, k), d))
+    monkeypatch.setattr(reports_service, "get_doc", lambda b, k: store[(b, k)])
+
+    async def _no_pdf(html):
+        return None
+
+    monkeypatch.setattr(reports_service, "render_pdf", _no_pdf)
+
+    first = client.post("/api/v1/reports/generate-portfolio", json={"month": "2026-12"})
+    assert first.status_code == 200, first.text
+    assert first.json()["version"] == 1
+    second = client.post("/api/v1/reports/generate-portfolio", json={"month": "2026-12"})
+    assert second.json()["version"] == 2
+
+    rows = (
+        await db.execute(
+            select(LocationReport).where(LocationReport.channel_id == "all-locations")
+        )
+    ).scalars().all()
+    assert sorted(r.version for r in rows) == [1, 2]
+    html = store[(f"reports-{user_id}", rows[0].html_key)]
+    assert b"All locations" in html
+
+
 async def test_bulk_generation_queues_one_report_per_location(
     client, db, user_id, monkeypatch
 ):
