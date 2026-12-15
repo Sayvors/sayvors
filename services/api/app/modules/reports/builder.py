@@ -252,17 +252,22 @@ async def build_snapshot(db, channel: Channel, month: date) -> dict:
         logger.warning("Report posts source failed channel=%s: %s", channel.id, e)
 
     # ── Foodics POS (only when the tenant connected it) ────────────
+    # A SAVEPOINT, not just try/except: a failed statement aborts the whole
+    # Postgres transaction, and a logged-but-abandoned error made the next
+    # query fail with InFailedSQLTransaction (a 500 on /reports/generate).
+    # The savepoint rolls back only this source.
     try:
         from ..integrations.foodics.analytics import analytics as pos_analytics
 
-        pos = await pos_analytics(db, tenant_id, month=month)
-        if pos.get("connected") and any(point["orders"] for point in pos.get("series", [])):
-            snapshot["pos"] = {
-                "orders": sum(point["orders"] for point in pos["series"]),
-                "revenue": round(sum(point["revenue"] for point in pos["series"]), 2),
-                "top_items": pos.get("top_items", [])[:8],
-                "peak_hours": pos.get("peak_hours", []),
-            }
+        async with db.begin_nested():
+            pos = await pos_analytics(db, tenant_id, month=month)
+            if pos.get("connected") and any(point["orders"] for point in pos.get("series", [])):
+                snapshot["pos"] = {
+                    "orders": sum(point["orders"] for point in pos["series"]),
+                    "revenue": round(sum(point["revenue"] for point in pos["series"]), 2),
+                    "top_items": pos.get("top_items", [])[:8],
+                    "peak_hours": pos.get("peak_hours", []),
+                }
     except Exception as e:  # noqa: BLE001 - the report is still complete without POS
         logger.warning("Report POS source failed channel=%s: %s", channel.id, e)
 

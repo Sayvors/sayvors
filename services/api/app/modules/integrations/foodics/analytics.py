@@ -103,7 +103,7 @@ async def analytics(
             )
         )
     ).scalar_one()
-    week_ago = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+    week_ago = datetime.now(timezone.utc) - timedelta(days=7)
     new_customers = (
         await db.execute(
             select(func.count(PosCustomer.id)).where(

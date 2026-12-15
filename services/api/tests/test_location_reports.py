@@ -95,6 +95,32 @@ def test_a_quiet_month_is_one_honest_page():
     assert 'class="pagebreak"' not in html  # no second page at all
 
 
+async def test_a_broken_pos_source_never_breaks_the_report(db, user_id, monkeypatch):
+    """A failed POS query must not poison the session (Postgres aborts it)."""
+    from app.modules.channels.models import Channel
+    from app.modules.channels.service import encrypt_token
+    from app.modules.integrations.foodics import analytics as pos_analytics
+    from app.modules.integrations.foodics.models import PosConnection
+
+    channel = await _seed(db, user_id)
+    db.add(PosConnection(
+        id="conn-broken", tenant_id=user_id, provider="foodics",
+        access_token=encrypt_token("tok"), status="active",
+    ))
+    await db.commit()
+
+    async def _boom(*args, **kwargs):
+        raise RuntimeError("operator does not exist: timestamptz >= varchar")
+
+    monkeypatch.setattr(pos_analytics, "analytics", _boom)
+
+    snap = await builder.build_snapshot(db, channel, MONTH)
+
+    assert "pos" not in snap
+    # The session survived: the next query still works.
+    assert (await db.execute(select(Channel.id))).first() is not None
+
+
 async def test_the_report_includes_foodics_when_connected(db, user_id):
     """A connected POS adds its month; a disconnected one adds nothing."""
     from app.modules.channels.service import encrypt_token
