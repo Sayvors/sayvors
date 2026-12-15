@@ -44,8 +44,13 @@ class FoodicsClient:
         self._http = http
 
     def _headers(self) -> dict:
-        # "Bearer" is case sensitive on Foodics' side.
-        return {"Authorization": f"Bearer {self._token}", "Accept": "application/json"}
+        # "Bearer" is case sensitive on Foodics' side, and the API requires
+        # both the Accept and Content-Type headers on every request.
+        return {
+            "Authorization": f"Bearer {self._token}",
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
 
     async def get(self, path: str, params: dict | None = None) -> dict:
         url = oauth.api_base() + path
@@ -54,6 +59,11 @@ class FoodicsClient:
         else:
             async with httpx.AsyncClient(timeout=20) as http:
                 resp = await http.get(url, params=params, headers=self._headers())
+        # Their rate headers feed the shared gate before the error is raised,
+        # so a 429 pauses every caller on this host.
+        from .ratelimit import observe_headers
+
+        await observe_headers(getattr(resp, "headers", {}))
         return self._unwrap(resp)
 
     @staticmethod
@@ -81,3 +91,8 @@ class FoodicsClient:
         """Paged orders; callers bound the pages they read and send only
         Foodics' own documented params (no invented filters)."""
         return await self.get("/orders", params or None)
+
+    async def whoami(self) -> dict:
+        """The business, owner and token scopes - the connect-time identity."""
+        payload = await self.get("/whoami")
+        return payload.get("data") or {}

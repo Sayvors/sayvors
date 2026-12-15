@@ -47,6 +47,11 @@ against the production console by accident.
 - The Foodics token **never expires**. A 401/403 is therefore treated as
   revocation: the connection flips to `needs_reauth`, and the tenant must
   reconnect. Only an explicit disconnect calls `DELETE /v5/tokens/client`.
+- **Whoami at connect** (`GET /v5/whoami`, no scope needed) records the
+  business id/name, the business reference webhooks are routed by, the country
+  and the granted scopes. It is best effort: a failed read never undoes a good
+  connect, but without it the connection is only routable once an event names
+  a reference we already stored.
 - Disconnecting also retires the catalog items mirrored from that
   connection, so the assistant stops quoting a POS that is gone (manual
   catalog items are untouched).
@@ -121,11 +126,18 @@ practice.
 
 ## Limits and rules
 
-- **90 requests/minute per access token per IP.** One window per connection
-  so tenants cannot starve each other; the limiter fails open (a 429 with
-  `Retry-After` is still handled).
+- **90 requests/minute per access token per IP.** Two layers: a window per
+  connection (one busy tenant cannot starve another) and one shared
+  "do not call until" gate fed by Foodics' own response headers
+  (`retry-after`, `X-RateLimit-Remaining`), because their policy blocks the
+  **IP**: 10 consecutive 429s in 10 s → 60 s block, 60 x 401/403 in 60 s →
+  1-hour block. A 429 therefore pauses every caller on the host, and a
+  revoked token parks its connection instead of hammering.
+- Every request sends `Accept` and `Content-Type: application/json`
+  (required) and `Authorization: Bearer`.
 - Webhook URL must be HTTPS and answer within 5 seconds.
 - Tokens are per business; one connection per tenant in v1.
+- All Foodics timestamps are UTC.
 
 ## Configuration
 

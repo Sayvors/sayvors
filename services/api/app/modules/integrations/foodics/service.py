@@ -160,6 +160,32 @@ async def complete_connect(
         connection.access_token = encrypt_token(token)
         connection.status = "active"
         connection.last_error = None
+
+    # Whoami is the connect-time identity: the business id/name and the
+    # reference webhooks are routed by. Best effort - a successful connect is
+    # never undone by a failed read.
+    try:
+        from .client import FoodicsClient
+
+        identity = await FoodicsClient(token).whoami()
+        business = identity.get("business") or {}
+        if isinstance(business, dict) and business:
+            connection.business_id = str(business.get("id") or "")[:64] or None
+            connection.business_name = str(business.get("name") or "")[:200] or None
+            meta = dict(connection.metadata_json or {})
+            if business.get("reference") is not None:
+                meta["business_reference"] = str(business.get("reference"))[:64]
+            if business.get("country_iso_code"):
+                meta["country"] = str(business["country_iso_code"])[:8]
+            connection.metadata_json = meta
+            if business.get("is_blocked"):
+                connection.last_error = "Foodics reports this business as blocked"
+        scopes = identity.get("scopes")
+        if isinstance(scopes, list):
+            connection.scopes = [str(s)[:60] for s in scopes][:50]
+    except Exception as e:  # noqa: BLE001 - connect already succeeded
+        logger.warning("Foodics whoami failed after connect: %s", e)
+
     await db.commit()
     await db.refresh(connection)
     logger.info(

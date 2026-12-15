@@ -30,6 +30,23 @@ def _foodics_ready(monkeypatch):
     monkeypatch.setattr(settings, "FOODICS_API_BASE", "https://api-sandbox.foodics.com/v5")
 
 
+@pytest.fixture(autouse=True)
+def _fake_whoami(monkeypatch):
+    """No test ever opens a socket for the connect-time identity read."""
+    from app.modules.integrations.foodics.client import FoodicsClient
+
+    async def _whoami(self):
+        return {
+            "business": {
+                "id": "biz-uuid", "name": "MenteE", "reference": 154543,
+                "country_iso_code": "SA", "is_blocked": False,
+            },
+            "scopes": ["general.read", "orders.list"],
+        }
+
+    monkeypatch.setattr(FoodicsClient, "whoami", _whoami)
+
+
 async def _start(client) -> str:
     res = client.post("/api/v1/integrations/foodics/connect")
     assert res.status_code == 200, res.text
@@ -75,6 +92,11 @@ async def test_the_callback_stores_an_encrypted_token(db, client, monkeypatch):
     assert row.access_token != TOKEN
     assert decrypt_token(row.access_token) == TOKEN
     assert row.status == "active"
+    # Whoami made the identity real: name, and the reference webhooks route by.
+    assert row.business_name == "MenteE"
+    assert row.business_id == "biz-uuid"
+    assert row.metadata_json["business_reference"] == "154543"
+    assert row.scopes == ["general.read", "orders.list"]
 
 
 async def test_a_replayed_state_is_rejected(db, client, monkeypatch):
@@ -150,8 +172,10 @@ class _Resp:
 class _Http:
     def __init__(self, response):
         self._response = response
+        self.last_headers = {}
 
     async def get(self, url, params=None, headers=None):
+        self.last_headers = headers or {}
         return self._response
 
 
@@ -168,6 +192,43 @@ async def test_429_carries_retry_after(monkeypatch):
     with pytest.raises(foodics_client.FoodicsRateLimited) as err:
         await cl.get("/branches")
     assert err.value.retry_after == 17
+
+
+async def test_a_failed_whoami_does_not_undo_the_connect(db, client, monkeypatch):
+    """Identity is a bonus: a refused read keeps the connection working."""
+    from app.modules.integrations.foodics.client import FoodicsClient
+
+    async def _boom(self):
+        raise RuntimeError("whoami down")
+
+    monkeypatch.setattr(FoodicsClient, "whoami", _boom)
+
+    async def _exchange(code):
+        return {"access_token": TOKEN}
+
+    monkeypatch.setattr(oauth, "exchange_code", _exchange)
+    state = await _start(client)
+
+    res = client.get(
+        f"/api/v1/integrations/foodics/callback?code=c&state={state}",
+        follow_redirects=False,
+    )
+
+    assert "foodics_connected=1" in res.headers["location"]
+    row = (await db.execute(PosConnection.__table__.select())).first()
+    assert row.status == "active"
+    assert row.business_name is None
+
+
+async def test_requests_carry_the_documented_headers():
+    """Their intro requires Accept AND Content-Type on every request."""
+    http = _Http(_Resp(200, {"data": []}))
+
+    await foodics_client.FoodicsClient("tok", http=http).get("/branches")
+
+    assert http.last_headers["Authorization"] == "Bearer tok"
+    assert http.last_headers["Accept"] == "application/json"
+    assert http.last_headers["Content-Type"] == "application/json"
 
 
 async def test_disconnect_revokes_and_purges(db, client, monkeypatch):

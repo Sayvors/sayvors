@@ -97,12 +97,60 @@ class _Redis:
         self.counts: dict[str, int] = {}
         self.expired: list[str] = []
 
+    async def get(self, key):
+        return None
+
     async def incr(self, key):
         self.counts[key] = self.counts.get(key, 0) + 1
         return self.counts[key]
 
     async def expire(self, key, ttl):
         self.expired.append(key)
+
+
+class _Gate:
+    """Redis stand-in for the shared IP gate (get/set/incr/expire)."""
+
+    def __init__(self):
+        self.store: dict[str, str] = {}
+
+    async def get(self, key):
+        return self.store.get(key)
+
+    async def set(self, key, value, ex=None):
+        self.store[key] = value
+
+    async def incr(self, key):
+        self.store[key] = str(int(self.store.get(key, 0)) + 1)
+        return int(self.store[key])
+
+    async def expire(self, key, ttl):
+        pass
+
+
+async def test_a_retry_after_closes_the_shared_gate():
+    gate = _Gate()
+
+    await ratelimit.observe_headers({"retry-after": "30"}, redis=gate)
+
+    assert await ratelimit.blocked_for(redis=gate) > 0
+    assert await ratelimit.acquire("conn-1", redis=gate) is False
+
+
+async def test_zero_remaining_closes_the_gate_for_the_minute():
+    gate = _Gate()
+
+    await ratelimit.observe_headers({"x-ratelimit-remaining": "0"}, redis=gate)
+
+    assert await ratelimit.acquire("conn-1", redis=gate) is False
+
+
+async def test_the_remaining_count_is_recorded():
+    gate = _Gate()
+
+    await ratelimit.observe_headers({"x-ratelimit-remaining": "42"}, redis=gate)
+
+    assert gate.store[ratelimit.REMAINING_KEY] == "42"
 
 
 async def test_the_window_allows_ninety_per_minute_per_connection():
