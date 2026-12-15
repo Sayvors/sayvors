@@ -170,6 +170,11 @@ async def test_an_arabic_tenant_gets_an_rtl_report(db, user_id):
     assert 'dir="rtl"' in html
     assert "صحة الملف" in html  # an Arabic KPI label
     assert "Jubail &lt;B&gt;" in html  # tenant text is still escaped
+    # The fix list is Arabic too, not English inside an Arabic document.
+    assert any(
+        fragment in html for fragment in ("أضف العنوان", "أضف رقم هاتف", "أضف موقعك")
+    )
+    assert "Add a phone number customers can call." not in html
 
 
 async def test_generate_stores_and_download_is_tenant_scoped(

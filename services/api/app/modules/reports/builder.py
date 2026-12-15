@@ -96,7 +96,9 @@ async def build_snapshot(db, channel: Channel, month: date) -> dict:
                 ],
             }
             snapshot["next_steps"] = [
-                c["fix"] for c in health["checks"] if c["status"] != "ok"
+                {"key": c["key"], "fix": c["fix"]}
+                for c in health["checks"]
+                if c["status"] != "ok"
             ][:5]
     except Exception as e:  # noqa: BLE001 - one source must not sink the report
         logger.warning("Report health source failed channel=%s: %s", channel.id, e)

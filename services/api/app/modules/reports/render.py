@@ -31,7 +31,7 @@ _COPY = {
         "conversations": "{n} conversations",
         "grades": {"excellent": "Excellent", "good": "Good", "fair": "Fair", "poor": "Weak"},
         "summary_health": "Your profile health is {score}/100 ({grade}).",
-        "summary_reviews": "{count} reviews this month averaged {avg} stars, and {pct}% of them got a reply.",
+        "summary_reviews": "{count} reviews this month averaged {avg} stars, and {pct} of them got a reply.",
         "summary_messages": "Your team handled {total} messages across {conv} conversations, with a median first response of {frt}.",
         "summary_tickets": "{opened} tickets opened and {resolved} resolved this month.",
         "summary_none": "This month has little activity yet - the details below fill in as data arrives.",
@@ -91,7 +91,7 @@ _COPY = {
         "conversations": "{n} محادثة",
         "grades": {"excellent": "ممتاز", "good": "جيد", "fair": "مقبول", "poor": "ضعيف"},
         "summary_health": "صحة ملفك {score}/100 ({grade}).",
-        "summary_reviews": "{count} تقييماً هذا الشهر بمتوسط {avg} نجوم، و{pct}% منها حصلت على رد.",
+        "summary_reviews": "{count} تقييماً هذا الشهر بمتوسط {avg} نجوم، و{pct} منها حصلت على رد.",
         "summary_messages": "تعامل فريقك مع {total} رسالة عبر {conv} محادثة، بوسيط أول استجابة {frt}.",
         "summary_tickets": "{opened} تذكرة مفتوحة و{resolved} محلولة هذا الشهر.",
         "summary_none": "نشاط هذا الشهر قليل بعد — التفاصيل أدناه تكتمل مع وصول البيانات.",
@@ -179,6 +179,37 @@ def _grade_color(grade: str) -> str:
     return {"excellent": GREEN, "good": "#2F7D32", "fair": AMBER, "poor": "#B3223C"}.get(
         grade, VIOLET
     )
+
+
+# Arabic for the health checks' fix lines, keyed by the check key. The
+# snapshot stores {key, fix} so an Arabic report is fully Arabic; an old
+# stored report (plain strings) still renders its English text.
+_AR_FIXES = {
+    "name": "حدّد اسم الموقع.",
+    "address": "أضف العنوان الكامل ليتمكن العملاء وMaps من إيجادك.",
+    "phone": "أضف رقم هاتف يمكن للعملاء الاتصال به.",
+    "website": "أضف موقعك الإلكتروني.",
+    "description": "اكتب 100 حرف على الأقل عما تقدمه.",
+    "categories": "اختر تصنيفاً رئيسياً وأضف تصنيفاً آخر مناسباً.",
+    "hours": "حدّد ساعات العمل لكل أيام الأسبوع.",
+    "services": "أعلن عن ثلاث خدمات على الأقل.",
+    "attributes": "حدّد ثلاث خصائص على الأقل (الدفع، الوصول، …).",
+    "media": "انشر خمس صور على الأقل — العملاء يثقون بالمكان الحقيقي.",
+    "recent_post": "انشر منشوراً على Google خلال آخر 30 يوماً.",
+}
+
+
+def _fix_text(step, language: str) -> str:
+    """One next-step line in the report language.
+
+    New snapshots carry {key, fix}; Arabic prefers the translated text.
+    Older stored snapshots carry a plain string, shown as it was.
+    """
+    if isinstance(step, dict):
+        if language == "ar":
+            return _AR_FIXES.get(str(step.get("key") or "")) or str(step.get("fix") or "")
+        return str(step.get("fix") or "")
+    return str(step)
 
 
 def _logo_mark() -> str:
@@ -336,9 +367,9 @@ def render_report(snapshot: dict) -> str:
         )
     summary = " ".join(summary_bits) or c["summary_none"]
 
-    fixes = "".join(f"<div class='fix'>{_e(step)}</div>" for step in steps) or (
-        f"<p class='muted'>{c['all_good']}</p>"
-    )
+    fixes = "".join(
+        f"<div class='fix'>{_e(_fix_text(step, language))}</div>" for step in steps
+    ) or f"<p class='muted'>{c['all_good']}</p>"
 
     def row(key: str, value: str) -> str:
         return f"<tr><td class='k'>{_e(key)}</td><td class='v'>{value}</td></tr>"
@@ -441,8 +472,7 @@ def render_report(snapshot: dict) -> str:
     {fixes}
   </div>
 
-  <div class="footer">{c['footer'].format(month=_e(month))}</div>
-
   {page_two}
+  <div class="footer">{c['footer'].format(month=_e(month))}</div>
 </body>
 </html>"""
