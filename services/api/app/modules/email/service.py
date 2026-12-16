@@ -87,6 +87,7 @@ async def send_email(
     tenant_id: str | None = None,
     idempotency_key: str | None = None,
     headers: dict | None = None,
+    attachments: list[dict] | None = None,
 ) -> str:
     """Queue one email; delivery is handled by the outbox worker.
 
@@ -102,7 +103,7 @@ async def send_email(
                 recipient, subject, html, text,
                 kind=kind, tenant_id=tenant_id,
                 idempotency_key=f"{idempotency_key}:{recipient}" if idempotency_key else None,
-                headers=headers,
+                headers=headers, attachments=attachments,
             )
             last = queued or last
         return last
@@ -110,6 +111,7 @@ async def send_email(
         to, subject, html, text,
         kind=kind, tenant_id=tenant_id,
         idempotency_key=idempotency_key, headers=headers,
+        attachments=attachments,
     ) or ""
 
 
@@ -123,6 +125,7 @@ async def _enqueue(
     tenant_id: str | None = None,
     idempotency_key: str | None = None,
     headers: dict | None = None,
+    attachments: list[dict] | None = None,
 ) -> str | None:
     from ...database import async_session
     from .outbox import enqueue_email
@@ -138,6 +141,7 @@ async def _enqueue(
             tenant_id=tenant_id,
             idempotency_key=idempotency_key,
             headers=headers,
+            attachments=attachments,
         )
 
 
@@ -527,6 +531,7 @@ async def send_notification_email(
     cta_url: str | None = None,
     *,
     idempotency_key: str | None = None,
+    attachments: list[dict] | None = None,
 ) -> str:
     """Send a generic internal notification email to a user.
 
@@ -562,4 +567,5 @@ async def send_notification_email(
         text=f"{full_subject}\n{message}" + (f"\n{cta_url}" if cta_url else ""),
         kind="notification",
         idempotency_key=idempotency_key,
+        attachments=attachments,
     )

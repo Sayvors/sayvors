@@ -231,6 +231,61 @@ async def test_exhausted_stale_sending_becomes_dead(db, monkeypatch):
     assert "retry budget exhausted" in (row.error or "")
 
 
+async def test_attachments_are_queued_and_sent_to_resend(db, monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "RESEND_API_KEY", "re_test_key")
+    monkeypatch.setattr(settings, "RESEND_FROM", "Sayvors <it@sayvors.com>")
+    row_id = await outbox.enqueue_email(
+        db,
+        to="person@example.com",
+        subject="Your report",
+        html="<p>Attached</p>",
+        text="Attached",
+        kind="notification",
+        idempotency_key="report:attach:1",
+        attachments=[
+            {"filename": "dir/report.pdf", "content": "JVBERi0xLjQ=", "extra": "drop"},
+            {"filename": "", "content": "ignored"},
+            "junk",
+        ],
+    )
+    row = await db.get(EmailOutbox, row_id)
+    await db.refresh(row)
+    assert row.attachments == [{"filename": "report.pdf", "content": "JVBERi0xLjQ="}]
+
+    captured: dict = {}
+
+    class _Resp:
+        status_code = 200
+        text = ""
+
+        def json(self):
+            return {"id": "resend-att-1"}
+
+    class _Client:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def post(self, url, **kwargs):
+            captured["json"] = kwargs.get("json")
+            return _Resp()
+
+    monkeypatch.setattr(outbox.httpx, "AsyncClient", _Client)
+    provider_id = await outbox._deliver(row)
+
+    assert provider_id == "resend-att-1"
+    assert captured["json"]["attachments"] == [
+        {"filename": "report.pdf", "content": "JVBERi0xLjQ="}
+    ]
+
+
 async def test_bounce_suppresses_and_duplicate_event_is_ignored(db):
     from app.modules.email.outbox import apply_provider_event
 

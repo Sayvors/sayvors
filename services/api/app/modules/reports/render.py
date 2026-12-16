@@ -59,6 +59,19 @@ _COPY = {
         "open_now": "Open now",
         "overdue": "Overdue now",
         "posts": "Posts published",
+        "compare": "How you compare",
+        "compare_business": "Business",
+        "compare_rating": "Rating",
+        "compare_reviews": "Total reviews",
+        "compare_month_reviews": "Reviews this month",
+        "compare_reply": "Reply rate",
+        "compare_you": "you",
+        "compare_note": (
+            "Competitors are the saved benchmark places in your workspace. Their rating "
+            "and total reviews are the last stored Google figures before the month ended; "
+            "monthly figures come from the stored monthly summary. A dash means there is "
+            "no stored figure for that month."
+        ),
         "revenue": "Revenue",
         "orders": "Orders",
         "best_sellers": "Best sellers",
@@ -123,6 +136,18 @@ _COPY = {
         "open_now": "مفتوحة الآن",
         "overdue": "متأخرة الآن",
         "posts": "منشورات نُشرت",
+        "compare": "المقارنة مع المنافسين",
+        "compare_business": "النشاط",
+        "compare_rating": "التقييم",
+        "compare_reviews": "إجمالي التقييمات",
+        "compare_month_reviews": "تقييمات الشهر",
+        "compare_reply": "نسبة الرد",
+        "compare_you": "أنت",
+        "compare_note": (
+            "المنافسون هم الأماكن المحفوظة في مساحة عملك. تقييمهم وإجمالي تقييماتهم آخر "
+            "أرقام Google المحفوظة قبل نهاية الشهر؛ وأرقام الشهر من الملخص الشهري المحفوظ. "
+            "الشرطة تعني عدم وجود رقم محفوظ لذلك الشهر."
+        ),
         "revenue": "الإيراد",
         "orders": "الطلبات",
         "best_sellers": "الأكثر مبيعاً",
@@ -331,6 +356,11 @@ td.k {{ color: #6b6478; width: 45%; }}
 td.v {{ text-align: end; font-weight: 600; }}
 .bar {{ height: 9px; border-radius: 5px; background: #f0edf5; overflow: hidden; display: flex; direction: ltr; }}
 .bar span {{ height: 100%; }}
+.cmp {{ width: 100%; border-collapse: collapse; font-size: 10.5px; }}
+.cmp th {{ text-align: start; font-size: 8.5px; letter-spacing: 0.08em; text-transform: uppercase; color: #8a8398; padding: 4px 5px; border-bottom: 1px solid #e9e4f1; }}
+.cmp td {{ padding: 5px; border-bottom: 1px solid #f0edf5; vertical-align: top; }}
+.cmp th.num, .cmp td.num {{ text-align: end; font-variant-numeric: tabular-nums; }}
+.cmp tr.you td {{ font-weight: 700; color: {VIOLET}; }}
 .muted {{ color: #8a8398; }}
 .footer {{ margin-top: 26px; border-top: 1px solid #e9e4f1; padding-top: 8px; font-size: 9.5px; color: #8a8398; }}
 """
@@ -399,6 +429,57 @@ def _headline(snapshot: dict, c: dict) -> tuple[str, str]:
 
     hero_block = f"<div class='heroes'>{''.join(cards)}</div>" if cards else ""
     return hero_block, (" ".join(bits) or c["summary_none"])
+
+
+def _compare_table(snapshot: dict, c: dict) -> str:
+    """The competitor comparison section, or "" when the tenant saved none."""
+    comp = snapshot.get("competitors") or {}
+    places = comp.get("places") or []
+    own = comp.get("own") or {}
+    if not places:
+        return ""
+
+    def cells(business: str, rating, reviews, month_reviews, reply) -> str:
+        return (
+            f"<tr><td>{business}</td>"
+            f"<td class='num'>{_e(rating) if rating is not None else '&mdash;'}</td>"
+            f"<td class='num'>{_num(reviews) if reviews is not None else '&mdash;'}</td>"
+            f"<td class='num'>{_num(month_reviews) if month_reviews is not None else '&mdash;'}</td>"
+            f"<td class='num'>{_pct(reply) if reply is not None else '&mdash;'}</td></tr>"
+        )
+
+    own_label = (
+        f"{_e(own.get('name') or '')} "
+        f"<span class='muted'>({_e(c['compare_you'])})</span>"
+    )
+    rows = cells(
+        own_label,
+        own.get("rating"),
+        own.get("review_count"),
+        own.get("month_reviews"),
+        own.get("reply_rate_pct"),
+    ).replace("<tr>", "<tr class='you'>", 1)
+    rows += "".join(
+        cells(
+            _e(p.get("name") or "&mdash;"),
+            p.get("rating"),
+            p.get("review_count"),
+            p.get("month_reviews"),
+            p.get("reply_rate_pct"),
+        )
+        for p in places
+    )
+    return (
+        f"<h2>{_e(c['compare'])}</h2>"
+        "<table class='cmp'><thead><tr>"
+        f"<th>{_e(c['compare_business'])}</th>"
+        f"<th class='num'>{_e(c['compare_rating'])}</th>"
+        f"<th class='num'>{_e(c['compare_reviews'])}</th>"
+        f"<th class='num'>{_e(c['compare_month_reviews'])}</th>"
+        f"<th class='num'>{_e(c['compare_reply'])}</th>"
+        f"</tr></thead><tbody>{rows}</tbody></table>"
+        f"<div class='muted' style='margin-top:4px'>{_e(c['compare_note'])}</div>"
+    )
 
 
 def render_report(snapshot: dict) -> str:
@@ -479,6 +560,9 @@ def render_report(snapshot: dict) -> str:
         detail_parts.append(f"<h2>{c['customers']}</h2>{sentiment_bar}")
     if visibility:
         detail_parts.append(visibility)
+    compare_html = _compare_table(snapshot, c)
+    if compare_html:
+        detail_parts.append(compare_html)
     if any((tickets.get(k) or 0) for k in ("opened", "resolved", "open_now", "overdue")) or snapshot.get("posts"):
         detail_parts.append(f"<h2>{c['work']}</h2><table>{work_rows}</table>")
     pos_summary = snapshot.get("pos")
@@ -635,6 +719,7 @@ def render_portfolio(snapshots: list[dict]) -> str:
             f"<tr><td class='k'>{_e(c['posts'])}</td><td class='v'>{_num(s.get('posts'))}</td></tr>"
             "</table>"
         )
+        compare_html = _compare_table(s, c)
         pages.append(
             f"""<div class="pagebreak"></div>
   <div class="topline">
@@ -654,6 +739,7 @@ def render_portfolio(snapshots: list[dict]) -> str:
   <div class="summary">{summary}</div>
   {sentiment}
   {rank_html}
+  {compare_html}
   {work_html}
 """
         )

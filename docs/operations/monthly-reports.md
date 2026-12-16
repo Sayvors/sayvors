@@ -17,10 +17,18 @@ numbers came from**, so a report stays truthful after the data changes.
 
 ## How it runs
 
-- `monthly-reports` worker (`workers/main.py`): every 6 hours, acts on the
-  1st and 2nd of the month only (a deploy on the 1st cannot lose a month),
-  generates the previous month for every active Google location, then
-  emails each tenant once with a link to `/dashboard/reports`.
+- `monthly-reports` worker (`workers/main.py`) is the automation: it polls
+  every 6 hours, acts on the **1st and 2nd of the month only** (a deploy on
+  the 1st cannot lose a month), generates the full **previous calendar month**
+  for every active Google location, then emails each tenant once with a link
+  to `/dashboard/reports` **and the report PDF(s) attached**. It is calendar
+  month-based, not a rolling 30 days from signup.
+- The email is queued through the durable email outbox with an idempotency
+  key per tenant/month; attachments are stored on the outbox row
+  (`email_outbox.attachments`, Resend base64 format) so retries send the same
+  bytes. Bounded: at most 5 PDFs / 15 MB raw per email; extra locations stay
+  linked in the dashboard. If Chromium was unavailable (HTML-only report) the
+  email still sends without an attachment.
 - Idempotent: a rerun reuses ready rows and never re-emails a sent one.
 - On demand: `POST /api/v1/reports/generate` with `{channel_id, month}`.
 
@@ -52,7 +60,16 @@ plain-language summary sentence per source, and the top fixes. A reader who
 stops after one page still knows their month.
 
 Page 2 and on are the details: response health, sentiment, Maps visibility,
-tickets and posts, and how the report is made.
+the competitor comparison (**How you compare**: your location against up to
+five saved benchmark places - rating/total reviews from the last stored
+Google snapshot before month end, reviews this month and reply rate from the
+stored monthly summary), tickets and posts, and how the report is made. The
+competitor section is omitted when the tenant saved no benchmark places, so a
+report with no competitors stays one honest page. The same section rides each
+location page of the portfolio PDF.
+
+Per-location figures are filtered to that location's `channel_id` (reviews of
+other branches no longer leak into a branch report).
 
 ## API and UI
 
@@ -73,5 +90,7 @@ tickets and posts, and how the report is made.
 ## Tests
 
 `tests/test_location_reports.py`: the snapshot from stored sources, an
-empty month rendering escaped HTML, idempotent generation, and the
-tenant-scoped download (a foreign report id is 404).
+empty month rendering escaped HTML, idempotent generation, the competitor
+section from stored benchmark rows, the monthly worker attaching the PDF and
+emailing once, and the tenant-scoped download (a foreign report id is 404).
+`tests/test_email_outbox.py`: attachments queued and delivered to Resend.

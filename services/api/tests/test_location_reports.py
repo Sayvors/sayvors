@@ -298,6 +298,172 @@ async def test_an_arabic_tenant_gets_an_rtl_report(db, user_id):
     assert "Add a phone number customers can call." not in html
 
 
+async def test_competitor_section_from_stored_benchmark_rows(db, user_id):
+    """Competitors are the saved bench: snapshot before month end + monthly summary."""
+    from app.modules.benchmark.models import (
+        BenchmarkPlace,
+        BenchmarkPlaceMonthlySummary,
+        BenchmarkSnapshot,
+    )
+    from app.modules.reports.render import render_report
+
+    channel = await _seed(db, user_id)
+    db.add_all([
+        BenchmarkPlace(
+            id="bp-1", tenant_id=user_id, place_id="google-rival-1",
+            name="Rival Cafe", in_bench_set=True, in_heatmap=True,
+            rating=4.0, review_count=100,
+        ),
+        BenchmarkPlace(
+            id="bp-2", tenant_id=user_id, place_id="google-rival-2",
+            name="Rival Two", in_bench_set=False, in_heatmap=True,
+            rating=3.8, review_count=12,
+        ),
+        BenchmarkSnapshot(
+            id="bs-1", tenant_id=user_id, place_id="bp-1",
+            rating=4.4, review_count=250, fetched_at=IN_MONTH,
+        ),
+        # After the month ends: must not leak into the month's comparison.
+        BenchmarkSnapshot(
+            id="bs-2", tenant_id=user_id, place_id="bp-1",
+            rating=5.0, review_count=500,
+            fetched_at=datetime(2027, 1, 2, tzinfo=timezone.utc),
+        ),
+        BenchmarkPlaceMonthlySummary(
+            id="bms-1", tenant_id=user_id, place_id="bp-1",
+            month_start=MONTH, month_end=date(2027, 1, 1),
+            review_count=4, avg_rating=4.5, response_rate=0.75,
+        ),
+        # A review on another branch must not leak into this branch's report.
+        Channel(
+            id="rep-ch-other", user_id=user_id, platform="google_reviews",
+            platform_user_id="acc-1", listing_key="loc-2", status="active",
+            display_name="Other Branch",
+        ),
+    ])
+    await db.commit()
+    db.add(ReviewInsight(
+        id="ri-other", user_id=user_id, channel_id="rep-ch-other",
+        review_id="r-other", rating=1, sentiment="negative", replied=False,
+        created_at=IN_MONTH,
+    ))
+    await db.commit()
+
+    snap = await builder.build_snapshot(db, channel, MONTH)
+
+    # The per-location month count ignores the other branch's review.
+    assert snap["reviews"]["count"] == 2
+    comp = snap["competitors"]
+    assert comp["own"]["review_count"] == 2
+    assert comp["own"]["rating"] == 3.5
+    assert comp["own"]["month_reviews"] == 2
+    assert comp["own"]["reply_rate_pct"] == 50
+    first = next(p for p in comp["places"] if p["name"] == "Rival Cafe")
+    assert first["rating"] == 4.4 and first["review_count"] == 250
+    assert first["month_reviews"] == 4
+    assert first["month_avg_rating"] == 4.5
+    assert first["reply_rate_pct"] == 75
+    second = next(p for p in comp["places"] if p["name"] == "Rival Two")
+    assert second["rating"] == 3.8 and second["review_count"] == 12
+    assert second["month_reviews"] is None and second["reply_rate_pct"] is None
+
+    html = render_report(snap)
+    assert "How you compare" in html
+    assert "Rival Cafe" in html and "4.4" in html and "75%" in html
+
+    # An Arabic tenant gets the section in Arabic.
+    snap["language"] = "ar"
+    assert "المقارنة مع المنافسين" in render_report(snap)
+
+
+async def test_no_saved_competitors_means_no_section(db, user_id):
+    from app.modules.reports.render import render_report
+
+    channel = await _seed(db, user_id)
+    snap = await builder.build_snapshot(db, channel, MONTH)
+    assert snap["competitors"] is None
+    assert "How you compare" not in render_report(snap)
+
+
+async def test_monthly_worker_emails_the_attached_pdf_once(db, user_id, monkeypatch):
+    """The calendar-month sweep attaches the stored report PDF to the email."""
+    import base64
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+    from app.modules.reports import worker
+    from app.modules.users.models import User
+
+    db.add(User(
+        id=user_id, email="reports-owner@example.com", first_name="R", last_name="O",
+        password_hash="x", language="en",
+    ))
+    db.add(Channel(
+        id="rep-w-ch", user_id=user_id, platform="google_reviews",
+        platform_user_id="acc-w", listing_key="loc-w", status="active",
+        display_name="Jubail",
+    ))
+    await db.commit()
+    db.add(LocationReport(
+        id="rep-w-1", tenant_id=user_id, channel_id="rep-w-ch",
+        month=date(2026, 11, 1), version=1, status="ready",
+        html_key="rep-w-ch/2026-11/report.html",
+        pdf_key="rep-w-ch/2026-11/report.pdf",
+        metrics={"branch": {"name": "Jubail"}},
+    ))
+    await db.commit()
+
+    read: list[tuple[str, str]] = []
+
+    def _get_doc(bucket, key):
+        read.append((bucket, key))
+        return b"%PDF-1.4 monthly-report-bytes"
+
+    monkeypatch.setattr("app.core.storage.get_doc", _get_doc)
+    sent: list[dict] = []
+
+    async def _fake_email(email, subject, message, cta_url=None, **kwargs):
+        sent.append({
+            "email": email, "subject": subject, "message": message,
+            "cta_url": cta_url, **kwargs,
+        })
+        return "outbox-1"
+
+    monkeypatch.setattr(
+        "app.modules.email.service.send_notification_email", _fake_email
+    )
+
+    factory = async_sessionmaker(db.bind, class_=AsyncSession, expire_on_commit=False)
+    first = await worker.monthly_reports_once(
+        factory, now=datetime(2026, 12, 1, 9, 0, tzinfo=timezone.utc)
+    )
+
+    assert first["reused"] == 1 and first["emails"] == 1 and first["attachments"] == 1
+    assert read == [(f"reports-{user_id}", "rep-w-ch/2026-11/report.pdf")]
+    assert len(sent) == 1
+    mail = sent[0]
+    assert mail["email"] == "reports-owner@example.com"
+    assert "November 2026" in mail["subject"]
+    assert "Attached: 1 PDF report(s)." in mail["message"]
+    assert mail["cta_url"].endswith("/dashboard/reports")
+    assert len(mail["attachments"]) == 1
+    attachment = mail["attachments"][0]
+    assert attachment["filename"] == "sayvors-report-2026-11-Jubail.pdf"
+    assert base64.b64decode(attachment["content"]) == b"%PDF-1.4 monthly-report-bytes"
+    assert mail["idempotency_key"].startswith(f"monthly-report:{user_id}:2026-11-01:")
+
+    async with factory() as check:
+        row = await check.get(LocationReport, "rep-w-1")
+        assert row.sent_at is not None
+        assert row.emailed_to == "reports-owner@example.com"
+
+    # A second sweep on the same month emails nobody twice.
+    second = await worker.monthly_reports_once(
+        factory, now=datetime(2026, 12, 2, 9, 0, tzinfo=timezone.utc)
+    )
+    assert second["emails"] == 0 and second["attachments"] == 0
+    assert len(sent) == 1
+
+
 async def test_generate_stores_and_download_is_tenant_scoped(
     client, db, user_id, other_user_id, monkeypatch
 ):

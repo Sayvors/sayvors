@@ -172,6 +172,23 @@ def _suppression_blocks(kind: str, reason: str) -> bool:
     return True
 
 
+def _clean_attachments(items: list[dict] | None) -> list[dict]:
+    """Keep only valid Resend attachment entries (filename + base64 content)."""
+    out: list[dict] = []
+    for item in items or []:
+        if not isinstance(item, dict):
+            continue
+        filename = (
+            str(item.get("filename") or "").strip()
+            .replace("\\", "/").rsplit("/", 1)[-1][:200]
+        )
+        content = item.get("content")
+        if not filename or not isinstance(content, str) or not content:
+            continue
+        out.append({"filename": filename, "content": content})
+    return out
+
+
 async def enqueue_email(
     db: AsyncSession,
     *,
@@ -183,6 +200,7 @@ async def enqueue_email(
     tenant_id: str | None = None,
     idempotency_key: str | None = None,
     headers: dict | None = None,
+    attachments: list[dict] | None = None,
     max_attempts: int = 6,
     campaign_id: str | None = None,
 ) -> str | None:
@@ -216,6 +234,7 @@ async def enqueue_email(
         text=text,
         kind=(kind or "notification")[:32],
         headers=headers or {},
+        attachments=_clean_attachments(attachments),
         idempotency_key=(idempotency_key[:160] if idempotency_key else None),
         campaign_id=campaign_id,
         max_attempts=max(1, min(int(max_attempts), 10)),
@@ -256,6 +275,8 @@ async def _deliver(row: EmailOutbox) -> str:
         payload["text"] = row.text
     if row.headers:
         payload["headers"] = row.headers
+    if row.attachments:
+        payload["attachments"] = row.attachments
 
     headers = {
         "Authorization": f"Bearer {settings.RESEND_API_KEY}",

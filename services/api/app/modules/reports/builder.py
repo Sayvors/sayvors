@@ -28,7 +28,11 @@ logger = logging.getLogger(__name__)
 
 # Bumped when the snapshot shape changes, so an old stored report is
 # recognisable as an old format rather than silently misread.
-SNAPSHOT_VERSION = 1
+SNAPSHOT_VERSION = 2
+
+# Bounded competitor comparison: named benchmark-set places first, then the
+# heatmap bench. All figures come from stored rows - never a live provider call.
+MAX_COMPETITORS = 5
 
 
 def month_bounds(month: date) -> tuple[datetime, datetime]:
@@ -61,6 +65,7 @@ async def build_snapshot(db, channel: Channel, month: date) -> dict:
         "rank": None,
         "tickets": {},
         "posts": 0,
+        "competitors": None,
         "next_steps": [],
     }
 
@@ -115,6 +120,10 @@ async def build_snapshot(db, channel: Channel, month: date) -> dict:
                 )
                 .where(
                     ReviewInsight.user_id == tenant_id,
+                    # A per-location report counts only THIS location's reviews;
+                    # without the channel filter every branch of a multi-location
+                    # tenant showed the tenant-wide total.
+                    ReviewInsight.channel_id == channel.id,
                     ReviewInsight.created_at >= start,
                     ReviewInsight.created_at < end,
                 )
@@ -252,6 +261,111 @@ async def build_snapshot(db, channel: Channel, month: date) -> dict:
         )
     except Exception as e:  # noqa: BLE001
         logger.warning("Report posts source failed channel=%s: %s", channel.id, e)
+
+    # ── Competitor comparison (stored benchmark rows only) ──────────
+    # Savepoint so a broken benchmark source cannot poison the transaction.
+    try:
+        from ..benchmark.models import (
+            BenchmarkPlace,
+            BenchmarkPlaceMonthlySummary,
+            BenchmarkSnapshot,
+        )
+
+        async with db.begin_nested():
+            places = (
+                await db.execute(
+                    select(BenchmarkPlace)
+                    .where(BenchmarkPlace.tenant_id == tenant_id)
+                    .order_by(
+                        BenchmarkPlace.in_bench_set.desc(),
+                        BenchmarkPlace.in_heatmap.desc(),
+                        BenchmarkPlace.created_at.asc(),
+                    )
+                    .limit(MAX_COMPETITORS)
+                )
+            ).scalars().all()
+            if places:
+                place_ids = [p.id for p in places]
+                summaries = (
+                    await db.execute(
+                        select(BenchmarkPlaceMonthlySummary).where(
+                            BenchmarkPlaceMonthlySummary.place_id.in_(place_ids),
+                            BenchmarkPlaceMonthlySummary.month_start == month.replace(day=1),
+                        )
+                    )
+                ).scalars().all()
+                summary_by_place = {s.place_id: s for s in summaries}
+                competitor_rows: list[dict] = []
+                for place in places:
+                    snap = (
+                        await db.execute(
+                            select(BenchmarkSnapshot)
+                            .where(
+                                BenchmarkSnapshot.tenant_id == tenant_id,
+                                BenchmarkSnapshot.place_id == place.id,
+                                BenchmarkSnapshot.fetched_at < end,
+                            )
+                            .order_by(BenchmarkSnapshot.fetched_at.desc())
+                            .limit(1)
+                        )
+                    ).scalar_one_or_none()
+                    rating = (
+                        snap.rating if snap is not None and snap.rating is not None
+                        else place.rating
+                    )
+                    review_count = (
+                        snap.review_count
+                        if snap is not None and snap.review_count is not None
+                        else place.review_count
+                    )
+                    summary = summary_by_place.get(place.id)
+                    competitor_rows.append({
+                        "name": (
+                            place.name or place.label or place.address
+                            or "Saved business"
+                        )[:200],
+                        "rating": round(float(rating), 2) if rating is not None else None,
+                        "review_count": int(review_count) if review_count is not None else None,
+                        "month_reviews": (
+                            int(summary.review_count) if summary is not None else None
+                        ),
+                        "month_avg_rating": (
+                            round(float(summary.avg_rating), 2)
+                            if summary is not None and summary.avg_rating is not None
+                            else None
+                        ),
+                        "reply_rate_pct": (
+                            round(float(summary.response_rate) * 100)
+                            if summary is not None and summary.response_rate is not None
+                            else None
+                        ),
+                    })
+                own_count, own_avg = (
+                    await db.execute(
+                        select(
+                            func.count(ReviewInsight.id),
+                            func.avg(ReviewInsight.rating),
+                        ).where(
+                            ReviewInsight.user_id == tenant_id,
+                            ReviewInsight.channel_id == channel.id,
+                            ReviewInsight.removed_at.is_(None),
+                        )
+                    )
+                ).one()
+                reviews_now = snapshot.get("reviews") or {}
+                snapshot["competitors"] = {
+                    "own": {
+                        "name": snapshot["branch"]["name"],
+                        "rating": round(float(own_avg), 2) if own_avg is not None else None,
+                        "review_count": int(own_count or 0),
+                        "month_reviews": reviews_now.get("count") or 0,
+                        "month_avg_rating": reviews_now.get("avg_rating"),
+                        "reply_rate_pct": reviews_now.get("reply_rate_pct"),
+                    },
+                    "places": competitor_rows,
+                }
+    except Exception as e:  # noqa: BLE001 - the report is complete without competitors
+        logger.warning("Report competitor source failed channel=%s: %s", channel.id, e)
 
     # ── Foodics POS (only when the tenant connected it) ────────────
     # A SAVEPOINT, not just try/except: a failed statement aborts the whole
