@@ -65,3 +65,69 @@ def normalize_mime(mime: str | None, filename: str | None) -> str:
         return value[:100]
     guessed, _ = mimetypes.guess_type(filename or "")
     return (guessed or "application/octet-stream")[:100]
+
+
+def sniff_mime(blob: bytes) -> str | None:
+    """Detect a few safe inline media types from magic bytes.
+
+    Meta CDNs sometimes declare voice notes as ``video/mp4`` or
+    ``application/octet-stream`` and stickers without a usable type; the bytes
+    are authoritative. Only fixed raster/audio types are ever returned, never
+    anything a browser could execute.
+    """
+    if not blob:
+        return None
+    if blob[:4] == b"RIFF" and blob[8:12] == b"WEBP":
+        return "image/webp"
+    if blob[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if blob[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    if blob[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if blob[:4] == b"OggS":
+        return "audio/ogg"
+    if blob[:4] == b"RIFF" and blob[8:12] == b"WAVE":
+        return "audio/wav"
+    if blob[:3] == b"ID3" or blob[:2] in (b"\xff\xfb", b"\xff\xf3", b"\xff\xf2"):
+        return "audio/mpeg"
+    if blob[4:8] == b"ftyp":
+        return "video/mp4"
+    return None
+
+
+_AUDIO_KINDS = {"audio", "voice"}
+
+
+def media_mime_for_kind(kind: str, fetched: str | None, blob: bytes) -> str:
+    """Mime for a stored inbound attachment, fixing CDN/declared mismatches.
+
+    Voice notes shared with audio-only MP4 files (the CDN labels them
+    ``video/mp4``), and stickers arrive with missing or octet-stream types.
+    The webhook kind plus the bytes' magic numbers decide what the inbox
+    serves back inline.
+    """
+    base = (fetched or "").split(";")[0].strip().lower()
+    sniffed = sniff_mime(blob)
+    if kind in _AUDIO_KINDS:
+        if sniffed in ("audio/ogg", "audio/mpeg", "audio/wav"):
+            return sniffed
+        if sniffed == "video/mp4":
+            return "audio/mp4"
+        if base in (
+            "video/mp4", "audio/mp4", "audio/m4a", "audio/x-m4a",
+            "application/octet-stream", "",
+        ):
+            return "audio/mp4"
+        if base.startswith("audio/"):
+            return base
+        return "audio/mp4"
+    if kind in ("image", "sticker"):
+        if sniffed and sniffed.startswith("image/"):
+            return sniffed
+        if base.startswith("image/") and base != "image/svg+xml":
+            return base
+        return "image/webp" if kind == "sticker" else "image/jpeg"
+    if sniffed and (sniffed.startswith("audio/") or sniffed.startswith("image/")):
+        return sniffed
+    return base or "application/octet-stream"

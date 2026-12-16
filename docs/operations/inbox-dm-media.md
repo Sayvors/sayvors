@@ -63,9 +63,38 @@ Message bubbles render image attachments as before and **audio attachments
 with a native audio player** (inbound voice messages get the player too, with
 their transcript underneath). All labels are bilingual (en/ar).
 
+## Inbox playback: voice notes and stickers
+
+- **WhatsApp inbound voice notes** are stored in the private inbox before the
+  auto-reply switch (like images/documents/stickers), so the player works even
+  when the AI is off. Transcription reuses the stored bytes instead of
+  downloading from Meta twice. The message bubble renders `<audio controls>`
+  with the transcript shown faded underneath.
+- **Instagram/Messenger voice notes** are stored with a playable audio MIME:
+  Meta's CDN labels audio-only MP4s as `video/mp4` (or octet-stream), so the
+  storage path and the media route derive the type from the message kind and
+  the bytes' magic numbers (`attachments.sniff_mime` /
+  `media_mime_for_kind`). Legacy rows are repaired when served.
+- **AI voice replies** (WhatsApp TTS) store the exact sent audio privately and
+  point the row at it, so the reply bubble has a player plus its faded
+  transcript. **AI stickers** include `media_url` in the realtime event, so
+  they appear immediately instead of only after a reload.
+- **Stickers** from WhatsApp (WebP) and Instagram/Messenger (image attachments,
+  including the `sticker` attachment kind) are stored as images; CDN headers
+  that say octet-stream are corrected from the bytes.
+- Instagram/Messenger realtime events for inbound media include `media_url`,
+  `media_mime_type` and `media_filename`, matching the WhatsApp path.
+
 ## Tests
 
 `tests/test_inbox_dm_media.py`: Instagram photo + separate caption row,
 Messenger voice note + caption, WebM→M4A conversion, X DM photo (endpoint and
 `dm_image` media category unit), wrong type/platform refusals, and a provider
 refusal becoming a failed row.
+
+`tests/test_inbox_voice_media.py` plus voice/sticker assertions in
+`test_voice_and_followup.py`, `test_ai_stickers.py`,
+`test_instagram_messaging.py` and `test_facebook_messaging.py`: inbound voice
+and sticker storage, single-download transcription reuse, AI voice/sticker
+realtime media, CDN `video/mp4`/octet-stream MIME repair, and legacy media
+route repair.

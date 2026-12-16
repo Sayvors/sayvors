@@ -2213,16 +2213,92 @@ async def _thread_assignee_names(
     }
 
 
+# Meta's standard 24-hour customer-service window applies to WhatsApp,
+# Instagram and Messenger (Facebook Page) DMs. X DMs and Google reviews have
+# no such window.
+META_REPLY_WINDOW_PLATFORMS = frozenset({"whatsapp", "instagram", "facebook"})
+REPLY_WINDOW_HOURS = 24
+
+
+async def _thread_last_inbound_map(
+    db: AsyncSession, threads: list[ChannelThread]
+) -> dict[tuple[str, str], datetime]:
+    """The newest inbound message timestamp for each thread on one page.
+
+    One indexed grouped query for the page instead of a per-thread query.
+    ChannelThread stores ``__unknown__`` for the null-hash catch-all thread,
+    while ChannelMessage keeps that hash NULL.
+    """
+    known: set[tuple[str, str]] = set()
+    unknown_channels: set[str] = set()
+    for t in threads:
+        h = t.contact_phone_hash
+        if not h or h == "__unknown__":
+            unknown_channels.add(t.channel_id)
+        else:
+            known.add((t.channel_id, h))
+    result: dict[tuple[str, str], datetime] = {}
+    if known:
+        rows = await db.execute(
+            select(
+                ChannelMessage.channel_id,
+                ChannelMessage.contact_phone_hash,
+                func.max(ChannelMessage.created_at),
+            )
+            .where(
+                ChannelMessage.direction == "inbound",
+                tuple_(
+                    ChannelMessage.channel_id,
+                    ChannelMessage.contact_phone_hash,
+                ).in_(list(known)),
+            )
+            .group_by(
+                ChannelMessage.channel_id,
+                ChannelMessage.contact_phone_hash,
+            )
+        )
+        for channel_id, phone_hash, last_at in rows.all():
+            if last_at is not None:
+                result[(channel_id, phone_hash)] = last_at
+    if unknown_channels:
+        rows = await db.execute(
+            select(
+                ChannelMessage.channel_id,
+                func.max(ChannelMessage.created_at),
+            )
+            .where(
+                ChannelMessage.direction == "inbound",
+                ChannelMessage.channel_id.in_(unknown_channels),
+                ChannelMessage.contact_phone_hash.is_(None),
+            )
+            .group_by(ChannelMessage.channel_id)
+        )
+        for channel_id, last_at in rows.all():
+            if last_at is not None:
+                result[(channel_id, "__unknown__")] = last_at
+    return result
+
+
+def _thread_last_inbound_for(
+    last_inbound: dict[tuple[str, str], datetime],
+    thread: ChannelThread,
+) -> datetime | None:
+    key_hash = thread.contact_phone_hash or "__unknown__"
+    return last_inbound.get((thread.channel_id, key_hash))
+
+
 def _thread_payloads(
     threads: list[ChannelThread],
     by_id: dict[str, Channel],
     profiles: dict,
     lead_categories: dict[tuple[str, str], str] | None = None,
     assignee_names: dict[str, str] | None = None,
+    last_inbound: dict[tuple[str, str], datetime] | None = None,
 ) -> list[dict]:
     """Serialise thread rows for the inbox response."""
     lead_categories = lead_categories or {}
     assignee_names = assignee_names or {}
+    last_inbound = last_inbound or {}
     out: list[dict] = []
     for t in threads:
         ch = by_id.get(t.channel_id)
@@ -2252,6 +2328,7 @@ def _thread_payloads(
         )
         category = t.category or "normal"
         priority = t.priority or "normal"
+        last_inbound_at = _thread_last_inbound_for(last_inbound, t)
         out.append(
             {
                 "key": thread_key(decrypted_phone),
@@ -2264,6 +2341,9 @@ def _thread_payloads(
                 "platform": ch.platform,
                 "last_message": (decrypted_last or "")[:280],
                 "last_message_at": t.last_message_at.isoformat() if t.last_message_at else None,
+                "last_inbound_at": (
+                    last_inbound_at.isoformat() if last_inbound_at else None
+                ),
                 "last_direction": t.last_direction,
                 "message_count": int(t.total_count or 0),
                 "unread": 0 if phone is None else int(t.unread_count or 0),
@@ -2681,6 +2761,9 @@ async def list_inbox_threads(
             category = last_row.category or "normal"
             priority = last_row.priority or "normal"
             platform = by_id[channel_id].platform
+            last_inbound_at = next(
+                (m.created_at for m in msgs if m.direction == "inbound"), None
+            )
             out.append(
                 {
                     "key": thread_key(decrypted_phone),
@@ -2693,6 +2776,9 @@ async def list_inbox_threads(
                     "platform": platform,
                     "last_message": (decrypted_last or "")[:280],
                     "last_message_at": last_at.isoformat() if last_at else None,
+                    "last_inbound_at": (
+                        last_inbound_at.isoformat() if last_inbound_at else None
+                    ),
                     "last_direction": last_row.direction,
                     "message_count": total,
                     "unread": int(unread or 0),
@@ -2726,8 +2812,10 @@ async def list_inbox_threads(
             db, tenant_id_of(user), _thread_lead_pairs(threads)
         )
         assignee_names = await _thread_assignee_names(db, threads)
+        last_inbound = await _thread_last_inbound_map(db, threads)
         return _thread_payloads(
-            threads, by_id, profiles, lead_categories, assignee_names
+            threads, by_id, profiles, lead_categories, assignee_names,
+            last_inbound,
         )
 
     # --- Fast path: read from denormalized thread table (1 query) ---
@@ -2758,8 +2846,10 @@ async def list_inbox_threads(
         db, tenant_id_of(user), _thread_lead_pairs(threads)
     )
     assignee_names = await _thread_assignee_names(db, threads)
+    last_inbound = await _thread_last_inbound_map(db, threads)
     return _thread_payloads(
-        threads, by_id, profiles, lead_categories, assignee_names
+        threads, by_id, profiles, lead_categories, assignee_names,
+        last_inbound,
     )
 
 
@@ -2954,8 +3044,10 @@ async def list_inbox_threads_page(
         db, tenant_id_of(user), _thread_lead_pairs(threads)
     )
     assignee_names = await _thread_assignee_names(db, threads)
+    last_inbound = await _thread_last_inbound_map(db, threads)
     payloads = _thread_payloads(
-        threads, by_id, profiles, lead_categories, assignee_names
+        threads, by_id, profiles, lead_categories, assignee_names,
+        last_inbound,
     )
     next_cursor = (
         _encode_thread_cursor(

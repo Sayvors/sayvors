@@ -35,6 +35,12 @@ import { apiFetch } from "@/lib/api-rag";
 import { useAuth } from "@/lib/auth-context";
 import { platformMeta } from "@/lib/platform";
 import { resolveMediaUrl } from "@/lib/media-url";
+import {
+  hasMetaReplyWindow,
+  partitionThreadsByWindow,
+  replyWindowExpiresAt,
+  replyWindowOpen,
+} from "@/lib/inbox-window";
 import { setActiveThread } from "@/lib/active-thread";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { leadCategoryLabelKnown } from "@/lib/lead-labels";
@@ -305,27 +311,10 @@ function StatusTick({ message }: { message: InboxMessage }) {
   );
 }
 
-const REPLY_WINDOW_MS = 24 * 60 * 60 * 1000;
-
-/** Meta's free-form messaging window: 24h from the customer's last inbound
- *  message. Returns the expiry timestamp, or null for platforms without a
- *  hard window (e.g. Google reviews, which are answered elsewhere). */
-function replyWindowExpiresAt(thread: InboxThread | null): Date | null {
-  if (!thread) return null;
-  const platform = (thread.platform ?? "").toLowerCase();
-  if (platform === "google_reviews" || platform === "google") return null;
-  if (!thread.last_message_at) return null;
-  // If the last message was outbound, the customer's last inbound was
-  // earlier — use last_message_at as a conservative (slightly generous)
-  // reference so we never block a reply that might still be allowed.
-  return new Date(new Date(thread.last_message_at).getTime() + REPLY_WINDOW_MS);
-}
-
-function replyWindowOpen(thread: InboxThread | null): boolean {
-  const expires = replyWindowExpiresAt(thread);
-  if (!expires) return true; // no window constraint
-  return Date.now() < expires.getTime();
-}
+type ThreadListRow =
+  | { kind: "thread"; thread: InboxThread }
+  | { kind: "divider" }
+  | { kind: "placeholder"; slot: "active" | "expired" };
 
 /** The one inbox. `initialPlatform` pre-filters it for a channel hub link
  *  ("instagram", "whatsapp"…) so a channel page opens its own conversations. */
@@ -336,6 +325,13 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const [threads, setThreads] = useState<InboxThread[]>([]);
+  // Re-evaluate Meta's time-based 24h window while the inbox stays open, so
+  // expiring threads move below the divider and the composer locks on time.
+  const [windowTick, setWindowTick] = useState(0);
+  useEffect(() => {
+    const id = window.setInterval(() => setWindowTick((n) => n + 1), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
   const [nextThreadCursor, setNextThreadCursor] = useState<string | null>(null);
   const [loadingMoreThreads, setLoadingMoreThreads] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -1104,12 +1100,17 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
   // one; the list row is the fallback before the messages call returns.
   const activeMode: "ai" | "human" =
     threadState?.mode ?? target?.mode ?? "ai";
-  // Meta's window is per conversation. Once it closes a free-form reply is
-  // rejected, so the composer steps aside for the template picker.
-  const windowClosed =
-    (target?.platform ?? "").toLowerCase() === "whatsapp" &&
-    loadedKey === targetKey &&
-    threadState?.reply_window_open === false;  const approvedTemplates = useMemo(
+  // Meta's window is per conversation (WhatsApp, Instagram, Messenger).
+  // Once it closes a free-form reply is rejected, so the composer steps aside.
+  // The loaded thread state is authoritative; the list row is the fallback.
+  const targetHasWindow = hasMetaReplyWindow(target);
+  const targetIsWhatsApp = (target?.platform ?? "").toLowerCase() === "whatsapp";
+  const windowClosed = targetHasWindow
+    ? loadedKey === targetKey && threadState?.reply_window_open !== undefined
+      ? threadState.reply_window_open === false
+      : !replyWindowOpen(target)
+    : false;
+  const approvedTemplates = useMemo(
     () =>
       (templates ?? []).filter(
         (t) => t.status === "approved" && t.category === "utility",
@@ -1288,6 +1289,8 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
           platform: e.platform ?? null,
           last_message: msg.content,
           last_message_at: msg.created_at,
+          last_inbound_at:
+            msg.direction === "inbound" ? msg.created_at : null,
           last_direction: msg.direction,
           message_count: 1,
           unread: msg.direction === "inbound" && !open ? 1 : 0,
@@ -1302,6 +1305,10 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
         display_name: t.display_name ?? e.contact_name ?? null,
         last_message: msg.content,
         last_message_at: msg.created_at,
+        last_inbound_at:
+          msg.direction === "inbound"
+            ? msg.created_at
+            : t.last_inbound_at,
         last_direction: msg.direction,
         message_count: t.message_count + 1,
         unread: msg.direction === "inbound" && !open ? t.unread + 1 : open ? 0 : t.unread,
@@ -1435,6 +1442,26 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
     });
   }, [threads, filter, platformFilter, showArchived]);
 
+  // Active conversations (inside Meta's 24h reply window, or platforms with
+  // no window) stay above the divider; expired one-to-one Meta threads go
+  // below it. Both sections keep the pinned-first order of `visible`.
+  const threadRows = useMemo<ThreadListRow[]>(() => {
+    const { active, expired } = partitionThreadsByWindow(visible);
+    const rows: ThreadListRow[] = [];
+    if (active.length > 0) {
+      for (const t of active) rows.push({ kind: "thread", thread: t });
+    } else {
+      rows.push({ kind: "placeholder", slot: "active" });
+    }
+    rows.push({ kind: "divider" });
+    if (expired.length > 0) {
+      for (const t of expired) rows.push({ kind: "thread", thread: t });
+    } else {
+      rows.push({ kind: "placeholder", slot: "expired" });
+    }
+    return rows;
+  }, [visible, windowTick]);
+
   const loadMoreThreads = async () => {
     if (!nextThreadCursor || loadingMoreThreads) return;
     setLoadingMoreThreads(true);
@@ -1466,9 +1493,14 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
   // overflow-y-auto div below; rows are absolutely positioned by offset.
   const threadListRef = useRef<HTMLDivElement>(null);
   const threadVirtualizer = useVirtualizer({
-    count: visible.length,
+    count: threadRows.length,
     getScrollElement: () => threadListRef.current,
-    estimateSize: () => 76,
+    estimateSize: (index) => {
+      const row = threadRows[index];
+      if (row?.kind === "divider") return 46;
+      if (row?.kind === "placeholder") return 128;
+      return 76;
+    },
     overscan: 6,
   });
 
@@ -1597,7 +1629,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
   // `can_reply === false` (not `!can_reply`) so a thread from an older
   // API — which does not send the field — can still be replied to.
   const canSend =
-    !!target && !target.is_unknown && target.can_reply !== false && replyWindowOpen(target) && !!draft.trim() && !sending;
+    !!target && !target.is_unknown && target.can_reply !== false && !windowClosed && !!draft.trim() && !sending;
   const openThread = !!target;
 
   return (
@@ -1747,12 +1779,65 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
             ) : (
               <div style={{ height: threadVirtualizer.getTotalSize(), position: "relative", width: "100%" }}>
                 {threadVirtualizer.getVirtualItems().map((vi) => {
-                  const t = visible[vi.index];
+                  const row = threadRows[vi.index];
+                  if (!row) return null;
+                  const rowStyle = {
+                    position: "absolute" as const,
+                    top: 0,
+                    left: 0,
+                    width: "100%",
+                    transform: `translateY(${vi.start}px)`,
+                  };
+                  if (row.kind === "divider") {
+                    return (
+                      <div
+                        key={`divider-${vi.index}`}
+                        data-index={vi.index}
+                        ref={threadVirtualizer.measureElement}
+                        style={rowStyle}
+                        role="separator"
+                        className="flex items-center gap-2 px-3.5 py-3"
+                      >
+                        <span className="h-px flex-1 bg-ink/[0.08] dark:bg-fog/[0.1]" />
+                        <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-ink/35 dark:text-fog/35">
+                          {u.expiredDivider}
+                        </span>
+                        <span className="h-px flex-1 bg-ink/[0.08] dark:bg-fog/[0.1]" />
+                      </div>
+                    );
+                  }
+                  if (row.kind === "placeholder") {
+                    return (
+                      <div
+                        key={`placeholder-${row.slot}`}
+                        data-index={vi.index}
+                        ref={threadVirtualizer.measureElement}
+                        style={rowStyle}
+                        className="flex flex-col items-center justify-center gap-2 px-5 py-7 text-center"
+                      >
+                        <div aria-hidden className="flex flex-col items-center gap-1.5">
+                          <span className="h-2 w-24 rounded-full bg-ink/[0.06] dark:bg-fog/[0.08]" />
+                          <span className="h-2 w-16 rounded-full bg-ink/[0.04] dark:bg-fog/[0.06]" />
+                        </div>
+                        <p className="max-w-[230px] text-[11.5px] font-medium text-ink/40 dark:text-fog/40">
+                          {row.slot === "active"
+                            ? u.noActiveThreads
+                            : u.noExpiredThreads}
+                        </p>
+                        {row.slot === "expired" && (
+                          <p className="max-w-[230px] text-[10.5px] text-ink/30 dark:text-fog/30">
+                            {u.noExpiredHint}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  }
+                  const t = row.thread;
                   const composite = `${t.channel_id}:${t.key}`;
                   const active = composite === targetKey;
                   const isPinned = !!t.pinned;
                   return (
-                    <div key={composite} data-index={vi.index} ref={threadVirtualizer.measureElement} style={{ position: "absolute", top: 0, left: 0, width: "100%", transform: `translateY(${vi.start}px)` }}>
+                    <div key={composite} data-index={vi.index} ref={threadVirtualizer.measureElement} style={rowStyle}>
                       <div className={`flex items-start border-b border-ink/[0.04] dark:border-fog/[0.04] ${active ? "bg-deep-violet/[0.06]" : "hover:bg-ink/[0.02] dark:hover:bg-fog/[0.03]"}`}>
                         <button
                           onClick={() => {
@@ -2198,14 +2283,17 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                       (m.content_type === "image" || m.content_type === "sticker");
                     const isDocumentAttachment =
                       !!mediaSrc && m.content_type === "document";
-                    const isAudioAttachment =
-                      !!mediaSrc && m.content_type === "audio";
+                    const isAudioMessage =
+                      m.content_type === "audio" || m.content_type === "voice";
+                    const isAudioAttachment = !!mediaSrc && isAudioMessage;
                     const isPlaceholder = /^\[[a-z]+ message\]$/.test(m.content);
+                    const audioTranscript =
+                      isAudioMessage && !isPlaceholder ? m.content.trim() : "";
                     const missingMediaLabel =
                       m.content_type === "image"
                         ? u.imageFail
-                        : m.content_type === "audio"
-                          ? u.voice
+                        : isAudioMessage
+                          ? u.voiceFail
                           : m.content_type === "document"
                             ? u.documentFail
                             : m.content_type === "sticker"
@@ -2216,13 +2304,15 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                     const attachmentText =
                       m.content_type === "sticker" && mediaSrc
                         ? ""
-                        : isDocumentAttachment && m.content === m.media_filename
+                        : isAudioMessage
                           ? ""
-                          : isPlaceholder
-                            ? mediaSrc
-                              ? ""
-                              : missingMediaLabel
-                            : m.content;
+                          : isDocumentAttachment && m.content === m.media_filename
+                            ? ""
+                            : isPlaceholder
+                              ? mediaSrc
+                                ? ""
+                                : missingMediaLabel
+                              : m.content;
                     if (m.content_type === "reaction") {
                       if (!m.content) return null;
                       const emoji = m.content.startsWith("[") ? "👍" : m.content;
@@ -2363,13 +2453,39 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                                     />
                                   </a>
                                 ) : null}
-                                {isAudioAttachment && mediaSrc ? (
-                                  <audio
-                                    controls
-                                    src={mediaSrc}
-                                    aria-label={m.media_filename || u.voice}
-                                    className="mb-1 block max-w-full"
-                                  />
+                                {isAudioMessage ? (
+                                  <div className="mb-1">
+                                    {isAudioAttachment && mediaSrc ? (
+                                      <audio
+                                        controls
+                                        preload="metadata"
+                                        src={mediaSrc}
+                                        aria-label={m.media_filename || u.voice}
+                                        className="block max-w-full"
+                                      />
+                                    ) : (
+                                      <p
+                                        className={`text-[11px] font-semibold ${
+                                          mine
+                                            ? "text-white/75"
+                                            : "text-ink/45 dark:text-fog/45"
+                                        }`}
+                                      >
+                                        {u.voiceFail}
+                                      </p>
+                                    )}
+                                    {audioTranscript ? (
+                                      <p
+                                        className={`mt-1 whitespace-pre-wrap break-words text-[11.5px] italic leading-4 ${
+                                          mine
+                                            ? "text-white/65"
+                                            : "text-ink/45 dark:text-fog/45"
+                                        }`}
+                                      >
+                                        {audioTranscript}
+                                      </p>
+                                    ) : null}
+                                  </div>
                                 ) : null}
                                 {isDocumentAttachment && mediaSrc ? (
                                   <a
@@ -2592,43 +2708,45 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                   </p>
                 ) : (
                   <>
-                    {(!replyWindowOpen(target) || windowClosed) && (
+                    {windowClosed && (
                       <div className="mb-2 rounded-[8px] border border-amber-200 bg-amber-50 px-3 py-2.5 dark:border-amber-500/30 dark:bg-amber-500/10">
                         <p className="text-[12px] font-medium text-amber-800 dark:text-amber-300">
                           {u.windowNote}
                         </p>
-                        <div className="mt-2 flex flex-wrap items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => void openTemplatePicker(target)}
-                            className="rounded-full bg-deep-violet px-3 py-1 text-[11px] font-bold text-white transition active:translate-y-[1px] active:scale-[0.98]"
-                          >
-                            {templateOpen ? u.hideTemplates : u.sendTemplate}
-                          </button>
-                          {threadState?.opt_in_at ? (
-                            <span className="rounded-full bg-white/70 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-ink/40 dark:text-amber-200">
-                              {u.optIn}
-                              {threadState.opt_in_source
-                                ? ` · ${threadState.opt_in_source.replace(/_/g, " ")}`
-                                : ""}
-                            </span>
-                          ) : (
-                            <>
-                              <span className="text-[11px] font-medium text-amber-800/80 dark:text-amber-300/80">
-                                {u.noOptIn}
-                              </span>
+                        {targetIsWhatsApp ? (
+                          <>
+                            <div className="mt-2 flex flex-wrap items-center gap-2">
                               <button
                                 type="button"
-                                onClick={() => void handleRecordConsent(target)}
-                                className="rounded-full border border-amber-400/60 px-2.5 py-0.5 text-[10px] font-bold text-amber-800 transition hover:bg-amber-100 dark:border-amber-400/40 dark:text-amber-200"
+                                onClick={() => void openTemplatePicker(target)}
+                                className="rounded-full bg-deep-violet px-3 py-1 text-[11px] font-bold text-white transition active:translate-y-[1px] active:scale-[0.98]"
                               >
-                                {u.recordConsent}
+                                {templateOpen ? u.hideTemplates : u.sendTemplate}
                               </button>
-                            </>
-                          )}
-                        </div>
+                              {threadState?.opt_in_at ? (
+                                <span className="rounded-full bg-white/70 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-ink/40 dark:text-amber-200">
+                                  {u.optIn}
+                                  {threadState.opt_in_source
+                                    ? ` · ${threadState.opt_in_source.replace(/_/g, " ")}`
+                                    : ""}
+                                </span>
+                              ) : (
+                                <>
+                                  <span className="text-[11px] font-medium text-amber-800/80 dark:text-amber-300/80">
+                                    {u.noOptIn}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleRecordConsent(target)}
+                                    className="rounded-full border border-amber-400/60 px-2.5 py-0.5 text-[10px] font-bold text-amber-800 transition hover:bg-amber-100 dark:border-amber-400/40 dark:text-amber-200"
+                                  >
+                                    {u.recordConsent}
+                                  </button>
+                                </>
+                              )}
+                            </div>
 
-                        {templateOpen && (
+                            {templateOpen && (
                           <div className="mt-3 rounded-[8px] bg-white/80 p-3 dark:bg-ink/40">
                             {templateError && (
                               <p className="mb-2 text-[11px] font-medium text-[#C4304B] dark:text-[#FF8FA3]">
@@ -2702,6 +2820,12 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                             )}
                           </div>
                         )}
+                          </>
+                        ) : (
+                          <p className="mt-1 text-[11px] font-medium text-amber-800/80 dark:text-amber-300/80">
+                            {u.nonWaWindowNote}
+                          </p>
+                        )}
                       </div>
                     )}
                     <div className="flex items-end gap-2">
@@ -2715,24 +2839,24 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                           }
                         }}
                         rows={2}
-                        placeholder={
-                          !replyWindowOpen(target) || windowClosed
-                            ? u.closedPh
-                            : u.writePh
-                        }
+                        placeholder={windowClosed ? u.closedPh : u.writePh}
                         aria-label={u.writeAria}
-                        disabled={!replyWindowOpen(target) || windowClosed}
+                        disabled={windowClosed}
                         className="input-field flex-1 resize-none disabled:opacity-50"
                       />
                       <button onClick={() => void send()} disabled={!canSend} className="btn-primary disabled:opacity-40">
                         {sending ? u.sending : u.send}
                       </button>
                     </div>
-                    <p className="mt-1.5 text-[11px] text-ink/35 dark:text-fog/35">
-                      {replyWindowOpen(target) && !windowClosed
-                        ? fill(u.windowOpen, { date: replyWindowExpiresAt(target)?.toLocaleString(localeTag) ?? "" })
-                        : u.windowRules}
-                    </p>
+                    {targetHasWindow && (
+                      <p className="mt-1.5 text-[11px] text-ink/35 dark:text-fog/35">
+                        {!windowClosed && replyWindowExpiresAt(target)
+                          ? fill(u.windowOpen, {
+                              date: replyWindowExpiresAt(target)!.toLocaleString(localeTag),
+                            })
+                          : u.windowRules}
+                      </p>
+                    )}
                   </>
                 )}
               </div>

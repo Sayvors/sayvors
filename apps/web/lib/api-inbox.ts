@@ -20,6 +20,8 @@ export interface InboxThread {
   platform: string | null;
   last_message: string;
   last_message_at: string;
+  /** Customer's last inbound message — the 24h Meta reply window starts here. */
+  last_inbound_at?: string | null;
   last_direction: string;
   message_count: number;
   unread: number;

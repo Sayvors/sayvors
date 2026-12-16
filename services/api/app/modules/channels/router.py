@@ -65,6 +65,7 @@ from .schemas import (
 )
 from .service import (
     UNKNOWN_THREAD_KEY,
+    META_REPLY_WINDOW_PLATFORMS,
     MAX_OUTBOUND_DOCUMENT_BYTES,
     MAX_OUTBOUND_MEDIA_BYTES,
     MAX_OUTBOUND_STICKER_BYTES,
@@ -1910,21 +1911,31 @@ async def _thread_state(db, tenant_id: str, channel_id: str, phone: str) -> Thre
     opt_in_at = opt_in_source = None
     opted_out = False
     try:
-        last_inbound = (
+        channel_platform = (
             await db.execute(
-                select(func.max(ChannelMessage.created_at)).where(
-                    ChannelMessage.channel_id == channel_id,
-                    ChannelMessage.contact_phone_hash == hash_contact_phone(phone),
-                    ChannelMessage.direction == "inbound",
-                )
+                select(Channel.platform).where(Channel.id == channel_id)
             )
-        ).scalar()
-        if last_inbound is not None:
-            if last_inbound.tzinfo is None:
-                last_inbound = last_inbound.replace(tzinfo=timezone.utc)
-            window_open = (
-                datetime.now(timezone.utc) - last_inbound
-            ) < timedelta(hours=24)
+        ).scalar_one_or_none() or ""
+        if channel_platform not in META_REPLY_WINDOW_PLATFORMS:
+            # No Meta 24h customer-service window (X DMs, Google reviews).
+            window_open = True
+        else:
+            window_open = False
+            last_inbound = (
+                await db.execute(
+                    select(func.max(ChannelMessage.created_at)).where(
+                        ChannelMessage.channel_id == channel_id,
+                        ChannelMessage.contact_phone_hash == hash_contact_phone(phone),
+                        ChannelMessage.direction == "inbound",
+                    )
+                )
+            ).scalar()
+            if last_inbound is not None:
+                if last_inbound.tzinfo is None:
+                    last_inbound = last_inbound.replace(tzinfo=timezone.utc)
+                window_open = (
+                    datetime.now(timezone.utc) - last_inbound
+                ) < timedelta(hours=24)
 
         lead = (
             await db.execute(
@@ -2578,6 +2589,26 @@ async def inbox_message_media(
         (mime.startswith("image/") and mime != "image/svg+xml")
         or mime.startswith("audio/")
     )
+    if not inline:
+        # Older rows stored Meta's CDN header verbatim: voice notes as
+        # video/mp4 or octet-stream, stickers as octet-stream. Repair the
+        # served type from the message kind and the stored bytes' magic
+        # numbers so those attachments still play/show.
+        from .attachments import sniff_mime
+
+        sniffed = sniff_mime(blob)
+        if row.content_type in ("audio", "voice"):
+            mime = (
+                sniffed
+                if sniffed and sniffed.startswith("audio/")
+                else "audio/mp4"
+            )
+            inline = True
+        elif row.content_type in ("image", "sticker") and (
+            sniffed and sniffed.startswith("image/")
+        ):
+            mime = sniffed
+            inline = True
     if not inline:
         mime = "application/octet-stream"
 

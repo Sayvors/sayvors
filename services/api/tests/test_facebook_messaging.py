@@ -289,9 +289,17 @@ async def test_a_voice_dm_is_transcribed_and_answered(db, fb_mocks, monkeypatch)
         assert kwargs.get("allow_local_fallback") is False
         return {"text": "where is my order", "language": "en", "duration_ms": 3000}
 
+    events: list[dict] = []
+
+    async def _pub(tenant_id, event):
+        events.append(event)
+
     monkeypatch.setattr(_consumer, "_download_instagram_media", _fetch)
     monkeypatch.setattr("app.modules.stt.provider.transcribe_bytes", _transcribe)
     monkeypatch.setattr("app.core.storage.put_doc", lambda *a, **k: None)
+    monkeypatch.setattr(
+        "app.modules.channels.realtime.publish_inbox_event", _pub
+    )
     raw = {
         "sender": {"id": PSID},
         "message": {
@@ -307,9 +315,17 @@ async def test_a_voice_dm_is_transcribed_and_answered(db, fb_mocks, monkeypatch)
     rows = await _messages(db)
     inbound = [r for r in rows if r.direction == "inbound"][0]
     assert inbound.content_type == "audio"
+    assert inbound.media_key and inbound.media_key.endswith(".m4a")
+    assert inbound.media_mime_type == "audio/mp4"
     assert decrypt_message_content(inbound.content) == "where is my order"
     # The assistant answers the transcript, never a placeholder.
     assert fb_mocks.reply.await_args.args[3] == "where is my order"
+    inbound_events = [
+        e for e in events if e.get("type") == "message" and e.get("id") == inbound.id
+    ]
+    assert inbound_events
+    assert inbound_events[0]["media_url"] == f"/api/v1/inbox/media/{inbound.id}"
+    assert inbound_events[0]["media_mime_type"] == "audio/mp4"
 
 
 @pytest.mark.asyncio

@@ -1250,8 +1250,9 @@ VOICE_UNREADABLE_TEXT = {
 }
 
 # Inbound attachments rendered in the inbox. Video is deliberately excluded
-# until the pipeline stores and renders it end to end.
-INBOUND_MEDIA_TYPES = ("image", "document", "sticker")
+# until the pipeline stores and renders it end to end. Voice notes are stored
+# before transcription so the inbox can play the audio next to its transcript.
+INBOUND_MEDIA_TYPES = ("image", "document", "sticker", "audio", "voice")
 
 # One file is pulled into memory for the private store, so the ceiling bounds
 # the worker's worst-case memory. WhatsApp permits larger documents; past this
@@ -1294,7 +1295,12 @@ async def _store_inbound_media(
     can tell the customer honestly that the file could not be opened.
     """
     from ....core.storage import put_doc
-    from ..attachments import display_name, normalize_mime, storage_suffix
+    from ..attachments import (
+        display_name,
+        media_mime_for_kind,
+        normalize_mime,
+        storage_suffix,
+    )
     from .media import MediaDownloadError, download_whatsapp_media
 
     media = data.get("media") or {}
@@ -1303,12 +1309,20 @@ async def _store_inbound_media(
         return False
 
     declared = str(media.get("mime_type") or "").strip()
+    fallback = normalize_mime(declared, None) if declared else ""
+    if not fallback or fallback == "application/octet-stream":
+        if row.content_type in ("audio", "voice"):
+            fallback = "audio/ogg"
+        elif row.content_type == "sticker":
+            fallback = "image/webp"
+        else:
+            fallback = "application/octet-stream"
     try:
         blob, mime = await download_whatsapp_media(
             media_id,
             token,
             max_bytes=INBOUND_MEDIA_MAX_BYTES,
-            fallback_mime=declared or "application/octet-stream",
+            fallback_mime=fallback,
         )
     except MediaDownloadError as exc:
         logger.warning(
@@ -1318,6 +1332,7 @@ async def _store_inbound_media(
         return False
 
     mime = normalize_mime(mime or declared, media.get("filename"))
+    mime = media_mime_for_kind(row.content_type, mime, blob)
     extension = storage_suffix(mime, media.get("filename"))
     key = f"{row.id}{extension}"
     try:
@@ -1331,7 +1346,13 @@ async def _store_inbound_media(
 
     row.media_key = key
     row.media_mime_type = mime
-    row.media_filename = display_name(media.get("filename"), extension)
+    original = media.get("filename")
+    if not original:
+        if row.content_type in ("audio", "voice"):
+            original = f"voice-note{extension}"
+        elif row.content_type == "sticker":
+            original = f"sticker{extension}"
+    row.media_filename = display_name(original, extension)
     logger.info(
         "WhatsApp inbound media stored type=%s mime=%s bytes=%d tenant=%s",
         row.content_type, mime[:60], len(blob), tenant_id,
@@ -1345,8 +1366,14 @@ async def _transcribe_voice_note(
     media_id: str,
     token: str | None,
     wamid: str,
+    audio: bytes | None = None,
+    mime: str | None = None,
 ) -> tuple[str, int]:
-    """Download and transcribe one WhatsApp voice note.
+    """Transcribe one WhatsApp voice note.
+
+    When the consumer already stored the audio privately, pass the bytes in
+    ``audio``/``mime`` so the note is downloaded from Meta once; otherwise the
+    note is fetched here with the tenant token.
 
     Returns (text, duration_ms); "" when unreadable. Transcription is inline
     because the reply pipeline is inline: making the audio a job would move
@@ -1361,20 +1388,21 @@ async def _transcribe_voice_note(
     from ...stt.provider import transcribe_bytes
     from .media import MediaDownloadError, download_whatsapp_media
 
-    if not token:
-        logger.info("Voice note skipped (no access token) wamid=%s", wamid[:32])
-        return "", 0
     started = time.perf_counter()
-    try:
-        audio, mime = await download_whatsapp_media(media_id, token)
-    except MediaDownloadError as e:
-        logger.warning("Voice note download failed wamid=%s: %s", wamid[:32], e)
-        return "", 0
+    if audio is None:
+        if not token:
+            logger.info("Voice note skipped (no access token) wamid=%s", wamid[:32])
+            return "", 0
+        try:
+            audio, mime = await download_whatsapp_media(media_id, token)
+        except MediaDownloadError as e:
+            logger.warning("Voice note download failed wamid=%s: %s", wamid[:32], e)
+            return "", 0
     try:
         result = await transcribe_bytes(
             audio,
             filename="voice.ogg",
-            content_type=mime,
+            content_type=mime or "audio/ogg",
             language=None,
             allow_local_fallback=False,
         )
@@ -2048,13 +2076,32 @@ async def _process_inbound_message(event: dict, data: dict) -> None:
                 msg_type = "text"
             else:
                 media_id = str((data.get("media") or {}).get("id") or "")
+                # The stored inbox copy is reused for transcription: Meta media
+                # URLs are short-lived and a second download is wasted work.
+                stored_audio: bytes | None = None
+                stored_mime: str | None = None
+                if row.media_key:
+                    try:
+                        from ....core.storage import get_doc
+
+                        stored_audio = await asyncio.to_thread(
+                            get_doc, f"inbox-{tenant_id}", row.media_key
+                        )
+                        stored_mime = row.media_mime_type
+                    except Exception as exc:  # noqa: BLE001 - fall back to download
+                        logger.warning(
+                            "Voice note stored copy read failed wamid=%s: %s",
+                            wamid[:32], str(exc)[:200],
+                        )
                 transcript, voice_duration_ms = (
                     await _transcribe_voice_note(
                         media_id=media_id,
                         token=token,
                         wamid=wamid,
+                        audio=stored_audio,
+                        mime=stored_mime,
                     )
-                    if media_id
+                    if (media_id or stored_audio is not None)
                     else ("", 0)
                 )
                 if transcript:
@@ -2702,8 +2749,29 @@ async def _process_inbound_message(event: dict, data: dict) -> None:
                         from_wa[-6:], type(e).__name__, str(e)[:200],
                     )
                 else:
+                    row_id = str(uuid.uuid4())
+                    from ..attachments import storage_suffix
+
+                    audio_ext = storage_suffix(mime_type, None)
+                    audio_key: str | None = f"{row_id}{audio_ext}"
+                    audio_name = f"voice-note{audio_ext}"
+                    # Keep the exact audio that was sent so the inbox can play
+                    # the note back next to its transcript. A storage failure
+                    # hides the player but never undoes a sent reply.
+                    try:
+                        from ....core.storage import put_doc
+
+                        await asyncio.to_thread(
+                            put_doc, f"inbox-{tenant_id}", audio_key, audio_bytes
+                        )
+                    except Exception as exc:  # noqa: BLE001 - reply already landed
+                        logger.warning(
+                            "AI voice note inbox copy failed channel=%s: %s: %s",
+                            channel.id, type(exc).__name__, str(exc)[:200],
+                        )
+                        audio_key = None
                     row = ChannelMessage(
-                            id=str(uuid.uuid4()),
+                            id=row_id,
                             channel_id=channel.id,
                             platform_message_id=provider_msg_id[:200] or None,
                             direction="outbound",
@@ -2714,6 +2782,9 @@ async def _process_inbound_message(event: dict, data: dict) -> None:
                             contact_phone_hash=hash_contact_phone(from_wa or None),
                             is_ai=True,  # drives the escalation counter
                             handled_by="ai",
+                            media_key=audio_key,
+                            media_mime_type=mime_type if audio_key else None,
+                            media_filename=audio_name if audio_key else None,
                         )
                     db.add(row)
                     # The voice note is the remedy for the confusion that
@@ -2735,6 +2806,11 @@ async def _process_inbound_message(event: dict, data: dict) -> None:
                         "content_type": row.content_type,
                         "status": "sent",
                         "contact_phone": decrypt_contact_phone(row.contact_phone),
+                        "media_url": (
+                            f"/api/v1/inbox/media/{row.id}" if row.media_key else None
+                        ),
+                        "media_mime_type": row.media_mime_type,
+                        "media_filename": row.media_filename,
                         "created_at": row.created_at,
                     })
                     logger.info(
@@ -3614,6 +3690,11 @@ async def _handle_facebook_message(event: dict, data: dict) -> None:
             "content_type": row.content_type,
             "status": row.status,
             "contact_phone": decrypt_contact_phone(row.contact_phone),
+            "media_url": (
+                f"/api/v1/inbox/media/{row.id}" if row.media_key else None
+            ),
+            "media_mime_type": row.media_mime_type,
+            "media_filename": row.media_filename,
             "created_at": row.created_at,
         })
         if is_echo:
@@ -4056,7 +4137,9 @@ async def _send_whatsapp_bridge(
 
 # Attachment kinds Meta can deliver on an Instagram DM. Anything else is kept
 # as "file" so the inbox still shows something honest.
-IG_MEDIA_KINDS = {"image", "video", "audio", "file", "story_mention", "share"}
+IG_MEDIA_KINDS = {
+    "image", "sticker", "video", "audio", "file", "story_mention", "share",
+}
 IG_MEDIA_MAX_BYTES = INBOUND_MEDIA_MAX_BYTES
 
 
@@ -4085,7 +4168,12 @@ async def _store_meta_media(
     back through the authenticated inbox route (never a public URL).
     """
     from ....core.storage import put_doc
-    from ..attachments import display_name, normalize_mime, storage_suffix
+    from ..attachments import (
+        display_name,
+        media_mime_for_kind,
+        normalize_mime,
+        storage_suffix,
+    )
 
     try:
         blob, mime = await _download_instagram_media(url)
@@ -4095,9 +4183,8 @@ async def _store_meta_media(
             kind, (row.platform_message_id or "")[:32], str(exc)[:200],
         )
         return False
-    mime = normalize_mime(mime, None) or (
-        "audio/mp4" if kind == "audio" else "application/octet-stream"
-    )
+    fetched = normalize_mime(mime, None)
+    mime = media_mime_for_kind(kind, fetched, blob)
     extension = storage_suffix(mime, None)
     key = f"{row.id}{extension}"
     try:
@@ -4112,7 +4199,14 @@ async def _store_meta_media(
         return False
     row.media_key = key
     row.media_mime_type = mime
-    row.media_filename = display_name(None, extension)
+    base_name = (
+        "voice-note" if kind in ("audio", "voice")
+        else "sticker" if kind == "sticker"
+        else None
+    )
+    row.media_filename = display_name(
+        f"{base_name}{extension}" if base_name else None, extension
+    )
     logger.info(
         "Instagram inbound media stored kind=%s mime=%s bytes=%d tenant=%s",
         kind, mime[:60], len(blob), tenant_id,
@@ -4261,6 +4355,11 @@ async def _handle_instagram_message(event: dict, data: dict) -> None:
             "content_type": row.content_type,
             "status": row.status,
             "contact_phone": decrypt_contact_phone(row.contact_phone),
+            "media_url": (
+                f"/api/v1/inbox/media/{row.id}" if row.media_key else None
+            ),
+            "media_mime_type": row.media_mime_type,
+            "media_filename": row.media_filename,
             "created_at": row.created_at,
         })
 

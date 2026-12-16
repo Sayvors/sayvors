@@ -343,9 +343,17 @@ async def test_voice_dm_is_transcribed_and_answered(db, ig_mocks, monkeypatch):
         assert kwargs.get("allow_local_fallback") is False
         return {"text": "do you deliver to Maadi?", "language": "en", "duration_ms": 4200}
 
+    events: list[dict] = []
+
+    async def _pub(tenant_id, event):
+        events.append(event)
+
     monkeypatch.setattr(_consumer, "_download_instagram_media", _fetch)
     monkeypatch.setattr("app.modules.stt.provider.transcribe_bytes", _transcribe)
     monkeypatch.setattr("app.core.storage.put_doc", lambda *a, **k: None)
+    monkeypatch.setattr(
+        "app.modules.channels.realtime.publish_inbox_event", _pub
+    )
 
     raw = {
         "sender": {"id": IGSID},
@@ -361,10 +369,20 @@ async def test_voice_dm_is_transcribed_and_answered(db, ig_mocks, monkeypatch):
     rows = await _messages(db)
     inbound = [r for r in rows if r.direction == "inbound"][0]
     assert inbound.content_type == "audio"
+    assert inbound.media_key and inbound.media_key.endswith(".m4a")
+    assert inbound.media_mime_type == "audio/mp4"
+    assert inbound.media_filename == "voice-note.m4a"
     assert decrypt_message_content(inbound.content) == "do you deliver to Maadi?"
     # The assistant answers the transcript, not "[audio message]".
     assert ig_mocks.reply.await_args.args[3] == "do you deliver to Maadi?"
     ig_mocks.send.assert_called_once()
+    # An open inbox gets the player immediately, not only after a refresh.
+    inbound_events = [
+        e for e in events if e.get("type") == "message" and e.get("id") == inbound.id
+    ]
+    assert inbound_events
+    assert inbound_events[0]["media_url"] == f"/api/v1/inbox/media/{inbound.id}"
+    assert inbound_events[0]["media_mime_type"] == "audio/mp4"
 
 
 @pytest.mark.asyncio
