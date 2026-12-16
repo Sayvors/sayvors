@@ -163,6 +163,42 @@ async def test_inbound_messenger_is_stored_and_answered(db, fb_mocks):
 
 
 @pytest.mark.asyncio
+async def test_pipeline_markers_never_reach_the_customer(db, fb_mocks):
+    """The reply prompt asks the model to append silent LEAD / OPEN_TICKET
+    lines. They are instructions, not text: split them, capture the lead and
+    open the ticket before anything is sent."""
+    await _seed_stack(db)
+    channel = await _seed_channel(db)
+    fb_mocks.reply.return_value = (
+        "I can help with that.\n"
+        "OPEN_TICKET\n"
+        'LEAD: {"category": "retail", "intent": "buying", '
+        '"request": "delivery to Riyadh", "summary": "wants delivery", '
+        '"confidence": 0.9}'
+    )
+
+    await _consumer._process_message(_dm())
+
+    rows = await _messages(db)
+    outbound = [r for r in rows if r.direction == "outbound"][0]
+    assert decrypt_message_content(outbound.content) == "I can help with that."
+    fb_mocks.send.assert_called_once_with(
+        PAGE_ID, PAGE_TOKEN, PSID, "I can help with that."
+    )
+    from app.modules.channels.models import Lead
+
+    lead = (
+        await db.execute(
+            select(Lead).where(
+                Lead.channel_id == channel.id, Lead.contact_id == PSID
+            )
+        )
+    ).scalar_one()
+    assert lead.ticket_status == "open"
+    assert lead.request == "delivery to Riyadh"
+
+
+@pytest.mark.asyncio
 async def test_outside_the_24h_window_is_stored_but_not_answered(db, fb_mocks):
     await _seed_stack(db)
     await _seed_channel(db)

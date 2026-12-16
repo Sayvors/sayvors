@@ -881,7 +881,7 @@ async def _generate_reply(
     # block tells the model whether a human actually owes this customer a
     # reply and whether the sales qualification exists.
     ticket_block = ""
-    if platform in ("WhatsApp", "Instagram"):
+    if platform in ("WhatsApp", "Instagram", "Facebook"):
         from ..tickets import prompt_block as ticket_prompt_block
 
         ticket_block = ticket_prompt_block(ticket)
@@ -3363,7 +3363,7 @@ async def _handle_instagram_echo(event: dict, data: dict) -> None:
             db, asset.tenant_id, ig_account_id, asset.username,
             platform="instagram",
         )
-        db.add(ChannelMessage(
+        row = ChannelMessage(
             id=str(uuid.uuid4()),
             channel_id=channel.id,
             platform_message_id=mid[:200] or None,
@@ -3373,8 +3373,28 @@ async def _handle_instagram_echo(event: dict, data: dict) -> None:
             status="sent",
             contact_phone=encrypt_contact_phone(to_contact or None),
             contact_phone_hash=hash_contact_phone(to_contact or None),
-        ))
+        )
+        db.add(row)
         await db.commit()
+        # History stored from another surface still shows in an open inbox
+        # without a reload, the same realtime contract as the other platforms.
+        try:
+            from ...channels.realtime import publish_inbox_event
+
+            await publish_inbox_event(asset.tenant_id, {
+                "type": "message",
+                "id": row.id,
+                "channel_id": channel.id,
+                "platform": "instagram",
+                "direction": "outbound",
+                "content": decrypt_message_content(row.content),
+                "content_type": row.content_type,
+                "status": row.status,
+                "contact_phone": decrypt_contact_phone(row.contact_phone),
+                "created_at": row.created_at,
+            })
+        except Exception as e:  # noqa: BLE001 - the echo is already stored
+            logger.warning("Instagram echo realtime publish failed: %s", e)
 
 
 def _platform_timestamp(value) -> datetime | None:
@@ -3602,6 +3622,25 @@ async def _handle_facebook_message(event: dict, data: dict) -> None:
 
         await _publish_message_notification(db, tenant_id, row, "facebook")
 
+        # Lead engine: the customer spoke — pending follow-ups for this thread
+        # are stale, and deterministic capture runs on every inbound. Same
+        # contract as Instagram/WhatsApp.
+        from .lead_engine import cancel_pending_actions, capture_lead
+
+        await cancel_pending_actions(db, channel.id, psid, reason="answered")
+        await db.commit()
+        lead = await capture_lead(
+            db,
+            tenant_id=tenant_id,
+            channel_id=channel.id,
+            platform="facebook",
+            contact_id=psid,
+            message_id=mid[:200] or None,
+            inbound_text=text,
+            occurred_at=row.created_at,
+            require_intent=True,
+        )
+
         if voice_unreadable:
             # No transcript = nothing honest to answer. The audio is in the
             # inbox for a human; the AI must not guess what was said.
@@ -3636,17 +3675,102 @@ async def _handle_facebook_message(event: dict, data: dict) -> None:
             logger.info("Messenger AI reply skipped (no Page token) mid=%s", mid[:32])
             return
 
+        adapter = FacebookAdapter()
+
+        # Same human/urgent guard as Instagram: a person asking for a
+        # colleague, or urgent language, hands the thread to a human instead
+        # of being interviewed by the AI.
+        from .lead_escalation import (
+            detect_human_request,
+            detect_urgency,
+            escalate_to_human,
+            should_ai_reply,
+        )
+
+        human_requested = detect_human_request(text)
+        urgent = detect_urgency(text)
+        if human_requested and lead is None:
+            lead = await capture_lead(
+                db,
+                tenant_id=tenant_id,
+                channel_id=channel.id,
+                platform="facebook",
+                contact_id=psid,
+                message_id=mid[:200] or None,
+                inbound_text=text or "Customer asked for a colleague",
+                require_intent=False,
+            )
+        if lead is not None and (
+            human_requested or urgent or not should_ai_reply(lead)
+        ):
+            await escalate_to_human(
+                db, lead, adapter, page_id, page_token,
+                urgent=urgent and not human_requested,
+            )
+            await db.commit()
+            logger.info(
+                "Messenger handover mid=%s human=%s urgent=%s",
+                mid[:32], human_requested, urgent,
+            )
+            return
+
         try:
-            reply = await _generate_reply(
+            raw_reply = await _generate_reply(
                 db, channel, tenant_id, text, platform="Facebook", contact=psid,
+                ticket=lead,
             )
         except Exception as e:  # noqa: BLE001 - stored message is the truth
             logger.warning("Messenger reply generation failed mid=%s: %s", mid[:32], e)
             return
+
+        # The reply call may carry silent pipeline markers (LEAD: {...},
+        # OPEN_TICKET, SEND_ITEM, sticker). They are instructions, never text
+        # for the customer; split them before anything is sent.
+        from .lead_engine import split_reply_and_lead
+
+        reply, lead_delta = split_reply_and_lead(raw_reply)
+
+        from ...catalog.service import split_catalog_request
+
+        reply, _ = split_catalog_request(reply)
+
+        from ..tickets import split_ticket_request, ticket_kind_for
+
+        reply, open_ticket = split_ticket_request(reply)
+        if open_ticket:
+            if lead is None:
+                lead = await capture_lead(
+                    db,
+                    tenant_id=tenant_id,
+                    channel_id=channel.id,
+                    platform="facebook",
+                    contact_id=psid,
+                    message_id=mid[:200] or None,
+                    inbound_text=text or "Customer requested a ticket",
+                    require_intent=False,
+                )
+            if lead is not None:
+                lead.ticket_status = "open"
+                lead.ticket_kind = ticket_kind_for(lead.category, lead.intent)
+                db.add(lead)
+                await db.commit()
+            if not reply:
+                reply = (
+                    "Done — I've opened a ticket for the team. They'll follow up here."
+                    if lead is not None
+                    else "I couldn't open a ticket right now. Try again in a moment."
+                )
+
+        from ...channels.ai_stickers import split_sticker_marker
+
+        reply, _ = split_sticker_marker(reply)
         if not reply:
+            logger.warning(
+                "Messenger AI reply was empty after stripping markers — skipping "
+                "send mid=%s", mid[:32],
+            )
             return
 
-        adapter = FacebookAdapter()
         await adapter.send_typing_indicator(page_id, page_token, psid)
         try:
             provider_id = await adapter.send_text_message(
@@ -3691,6 +3815,43 @@ async def _handle_facebook_message(event: dict, data: dict) -> None:
         except Exception:
             pass
         logger.info("Messenger AI reply sent to=%s mid=%s", psid[-6:], mid[:32])
+
+        # Lead engine, send side: merge the silent extraction and arm a
+        # durable follow-up when the reply ended with a question (the lead
+        # follow-up worker sends Messenger nudges too).
+        from .lead_engine import is_open_question, schedule_followup
+        from ...users.models import User
+
+        lead = await capture_lead(
+            db,
+            tenant_id=tenant_id,
+            channel_id=channel.id,
+            platform="facebook",
+            contact_id=psid,
+            contact_name=profile_name,
+            message_id=mid[:200] or None,
+            inbound_text=text,
+            delta=lead_delta,
+            require_intent=True,
+        )
+        if lead is not None and is_open_question(reply):
+            lead_settings_row = (
+                await db.execute(
+                    select(User.lead_settings).where(User.id == tenant_id)
+                )
+            ).first()
+            await schedule_followup(
+                db,
+                lead=lead,
+                channel_id=channel.id,
+                contact_id=psid,
+                platform="facebook",
+                guard_message_id=mid[:200] or None,
+                question=reply,
+                settings=(
+                    lead_settings_row.lead_settings if lead_settings_row else None
+                ),
+            )
 
 
 def _messenger_age(raw: dict) -> timedelta | None:

@@ -137,6 +137,23 @@ async def _send_nudge(db, action: LeadAction, text: str) -> str:
             page_id, page_token, action.contact_id, text
         )
 
+    if action.platform == "facebook":
+        from .providers.facebook import FacebookAdapter
+
+        asset = await _resolve_asset(
+            db, channel.platform_user_id, provider="facebook"
+        )
+        if asset is None:
+            raise _PermanentSendError(f"asset {channel.platform_user_id} missing")
+        if not asset.active:
+            raise _PermanentSendError("asset deselected")
+        page_token = str((asset.asset_metadata or {}).get("page_access_token") or "")
+        if not page_token:
+            raise _PermanentSendError("no Page token for facebook asset")
+        return await FacebookAdapter().send_text_message(
+            channel.platform_user_id, page_token, action.contact_id, text
+        )
+
     raise _PermanentSendError(
         f"platform {action.platform} has no messaging sender wired"
     )

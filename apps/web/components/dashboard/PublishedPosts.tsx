@@ -187,6 +187,10 @@ export default function PublishedPosts({ onPublish }: { onPublish: (date?: strin
   const entryState = (e: FeedEntry): "published" | "scheduled" | "failed" => {
     if (e.kind === "job") {
       if (QUEUED_STATUSES.has(e.job.status) || e.job.status === "running") return "scheduled";
+      // A post removed from its platform was published and then taken down:
+      // it stays in the feed as a history card with a "Deleted" chip rather
+      // than being binned under "Failed".
+      if (e.job.status === "cancelled" && e.job.result?.deleted === true) return "published";
       if (TERMINAL_STATUSES.has(e.job.status)) return "failed";
       if (e.job.status === "succeeded" && e.job.scheduled_at && !e.job.result) return "scheduled";
       return "published";

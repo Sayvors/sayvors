@@ -51,9 +51,67 @@ note is stored with an honest placeholder and never handed to the AI.
 Echoes of the tenant's own sends are stored as outbound history without a
 reply loop, and a redelivery is deduped by message id.
 
+The messaging loop matches Instagram's: lead capture/merge on every inbound,
+the human/urgent guard (handover when the customer asks for a person or is
+urgent), the silent `LEAD:` / `OPEN_TICKET` markers stripped from every reply
+(never sent to the customer), ticket opening on the lead, and lead follow-up
+nudges (the follow-up worker now dispatches Messenger actions through the
+Page token as well). Auto-reply off and `conversation_mode=human` silence the
+AI exactly like the other messaging channels. Deleting a conversation thread
+from the inbox permanently removes the Sayvors-side history and cancels its
+pending follow-ups (Meta has no delete-for-everyone DM endpoint).
+
 Contact names/avatars need Meta's "Business Asset User Profile Access"
 capability; without it the inbox shows the numeric PSID (the refusal is
 logged, not swallowed).
+
+## Publishing and deleting Page posts
+
+- The cross-platform composer publishes through `post.publish` jobs.
+- The Page hub composer (`POST /api/v1/meta/facebook/{page_id}/posts/publish`)
+  publishes directly: text, link, 1-10 photos (single photo or unpublished
+  children + one feed post), and optional `schedule_at` scheduling. It now
+  records a succeeded `post.publish` job (`result.id` = the feed post id,
+  payload carries the asset id, caption and first image) so the post appears
+  in the published-posts feed and can be removed from there.
+- Removal (`FacebookAdapter.delete_post`) calls `DELETE /{post_id}` on Graph
+  with the Page token; channel resolution matches `platform_user_id` to the
+  job's `external_asset_id`, so a tenant managing several Pages deletes with
+  the correct Page's token. The feed row stays in Sayvors as history with a
+  "Deleted" chip (`result.deleted = true`).
+
+## Comments and comment Autopilot
+
+- `feed` comment webhooks (`verb: add` / `edited`) are stored encrypted in
+  `channel_comments` and fanned out over realtime. An edit reuses the comment
+  id; the webhook ledger fingerprints `comment.received` payloads so the
+  edited text is delivered and updates the row instead of being dropped as a
+  duplicate.
+- The Comments tab reads stored rows; reply, hide/unhide and delete call
+  Graph with the Page token (delete is permanent on Facebook; Sayvors keeps
+  the row with `deleted_at` set). Every stored comment/reply - including
+  manually sent replies and failed attempts - is encrypted at rest; realtime
+  frames carry plaintext.
+- Comment Autopilot shares `ig_automation`'s gate, atomic claim, daily cap,
+  dry-run, prefilter, thread context and ticket opening. The post-context
+  switch is real for Facebook too: `FacebookAdapter.get_media_context` reads
+  `GET /{post_id}?fields=message,type` and the shared executor passes the
+  caption/type into the decision. A ticket opened from a complaint carries
+  the plaintext comment inside the ticket's own at-rest encryption, and the
+  auto-reply/hide outcome is published over realtime.
+
+## Deletion semantics (what is removed where)
+
+- **Delete post** from the feed deletes the object on Facebook/Instagram via
+  Graph and marks the Sayvors job row deleted (history card stays with a
+  "Deleted" chip). Queued/failed/cancelled rows are cancelled/dismissed in
+  Sayvors only.
+- **Delete comment** deletes it on Facebook/Instagram and marks the Sayvors
+  row `deleted_at` (history kept, struck through).
+- **Delete chat / remove message** in the inbox is Sayvors-side only
+  (messages, stored context, thread row, pending follow-ups); Meta's APIs
+  expose no delete-for-everyone for business DMs. Both require `inbox.reply`
+  and edit access to the channel.
 
 ## Failure / recovery
 

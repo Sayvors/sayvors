@@ -313,6 +313,94 @@ async def test_dry_run_never_calls_meta(db, monkeypatch):
     assert comment.action_status == "dry_run"
 
 
+async def test_automate_passes_the_post_context_to_the_decision(db, monkeypatch):
+    """The post-context read must actually run inside automate(), not just
+    inside decide(). Regression: `token` was referenced before assignment,
+    the UnboundLocalError was swallowed by the best-effort except, and every
+    live comment was triaged with media_context=None."""
+    channel, comment = await _seed(db)
+    captured: dict = {}
+
+    async def fake_decide(
+        db_, ch, c, settings, *, platform="Instagram",
+        media_context=None, thread_context=None,
+    ):
+        captured["media_context"] = media_context
+        return CommentDecision("reply", "Thanks!", 0.9, "praise")
+
+    class _Adapter:
+        async def get_media_context(self, media_id, token):
+            captured["ctx_args"] = (media_id, token)
+            return {"caption": "Spicy burger launch", "media_type": "IMAGE"}
+
+        async def reply_to_comment(self, comment_id, token, message):
+            return "reply-ctx-1"
+
+    monkeypatch.setattr("app.modules.channels.meta.ig_automation.decide", fake_decide)
+    monkeypatch.setattr(
+        "app.modules.channels.meta.ig_automation.decrypt_token", lambda v: "tok"
+    )
+    monkeypatch.setattr(
+        "app.modules.channels.meta.service.get_adapter", lambda p: _Adapter()
+    )
+
+    from app.modules.channels.meta import ig_automation
+
+    await ig_automation.automate(db, channel, comment)
+
+    assert captured["ctx_args"] == ("m1", "tok")
+    assert captured["media_context"] == {
+        "caption": "Spicy burger launch", "media_type": "IMAGE",
+    }
+
+
+async def test_automated_ticket_body_is_plaintext_not_double_encrypted(db, monkeypatch):
+    """Comment content is encrypted at rest; open_ticket encrypts its body
+    itself. Passing the stored ciphertext through encrypted it twice, so the
+    ticket showed a Fernet token instead of the customer's words."""
+    from sqlalchemy import select
+
+    from app.modules.channels.meta import ig_automation
+    from app.modules.channels.models import ChannelComment
+    from app.modules.channels.service import (
+        decrypt_message_content,
+        encrypt_message_content,
+    )
+    from app.modules.tickets.models import Ticket
+
+    channel, comment = await _seed(db)
+    comment.content = encrypt_message_content("the soup was cold")
+    await db.commit()
+
+    async def fake_decide(
+        db_, ch, c, settings, *, platform="Instagram",
+        media_context=None, thread_context=None,
+    ):
+        return CommentDecision(
+            "escalate", None, 0.2, "needs a human",
+            intent="complaint", sentiment="negative",
+        )
+
+    monkeypatch.setattr(ig_automation, "decide", fake_decide)
+    # The claim query updates the row; reload the object the handler holds.
+    fresh = (
+        await db.execute(select(ChannelComment).where(ChannelComment.id == comment.id))
+    ).scalar_one()
+    await ig_automation.automate(db, channel, fresh)
+
+    ticket = (
+        await db.execute(
+            select(Ticket).where(
+                Ticket.tenant_id == channel.user_id,
+                Ticket.source == "comment",
+                Ticket.source_ref == "c1",
+            )
+        )
+    ).scalar_one_or_none()
+    assert ticket is not None
+    assert decrypt_message_content(ticket.body) == "the soup was cold"
+
+
 # ── the deterministic pre-filter (A1) ────────────────────────────────────
 
 

@@ -40,7 +40,7 @@ from ..meta.providers.google_post_fields import build_post_fields, parse_instant
 from ..meta.providers.google_publish import GoogleBusinessPublisher
 from ..models import Channel
 from ..service import channel_location_ids, encrypt_token, decrypt_token
-from .service import schedule_removal
+from .service import resolve_publish_channel, schedule_removal
 
 logger = logging.getLogger(__name__)
 
@@ -632,24 +632,11 @@ async def batch_delete_published_posts(
             # Skip non-succeeded, non-cancellable jobs.
             continue
 
-        # Resolve channel + token for deletion.
-        result = await db.execute(
-            select(Channel).where(
-                Channel.user_id == tenant_id,
-                Channel.platform == platform,
-                Channel.status == "active",
-            )
+        # Resolve the channel matching this job's asset so multi-account
+        # tenants delete with the right Page token.
+        channel = await resolve_publish_channel(
+            db, tenant_id, str(platform or ""), str(external_asset_id or "")
         )
-        channel = None
-        if platform == "google_reviews":
-            # A branch can be identified by its Google location id or its
-            # dedupe key - accept either.
-            for ch in result.scalars().all():
-                if str(external_asset_id) in channel_location_ids(ch):
-                    channel = ch
-                    break
-        else:
-            channel = result.scalars().first()
 
         access_token = None
         refresh_token = None
@@ -955,24 +942,10 @@ async def delete_published_post(
             detail=f"job is in '{job_row.status}' state; cannot delete",
         )
 
-    # Resolve the channel for token access.
-    result = await db.execute(
-        select(Channel).where(
-            Channel.user_id == tenant_id,
-            Channel.platform == platform,
-            Channel.status == "active",
-        )
+    # Resolve the channel matching this job's asset for token access.
+    channel = await resolve_publish_channel(
+        db, tenant_id, str(platform or ""), str(external_asset_id or "")
     )
-    channel = None
-    if platform == "google_reviews":
-        # A branch can be identified by its Google location id or its dedupe
-        # key - accept either.
-        for ch in result.scalars().all():
-            if str(external_asset_id) in channel_location_ids(ch):
-                channel = ch
-                break
-    else:
-        channel = result.scalars().first()
 
     # Get the platform post id from the job result.
     job_result = job_row.result or {}

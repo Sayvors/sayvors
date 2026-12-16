@@ -79,7 +79,9 @@ async def resolve_publish_channel(
     """The tenant's active channel for a publish destination, if any.
 
     Google branches can be identified by their Google location id or their
-    dedupe key, so either matches.
+    dedupe key, so either matches. Meta channels are identified by the asset
+    id stored in platform_user_id; matching it is what picks the right
+    account's token when a tenant has more than one Page or IG account.
     """
     result = await db.execute(
         select(Channel).where(
@@ -88,12 +90,26 @@ async def resolve_publish_channel(
             Channel.status == "active",
         )
     )
+    channels = list(result.scalars().all())
+    asset = str(external_asset_id or "")
     if platform == "google_reviews":
-        for ch in result.scalars().all():
-            if str(external_asset_id) in channel_location_ids(ch):
+        for ch in channels:
+            if asset in channel_location_ids(ch):
                 return ch
         return None
-    return result.scalars().first()
+    if platform in ("facebook", "instagram", "whatsapp"):
+        for ch in channels:
+            if str(ch.platform_user_id or "") == asset:
+                return ch
+        return None
+    for ch in channels:
+        if asset and asset in {
+            str(ch.platform_user_id or ""),
+            str(ch.listing_key or ""),
+            str(ch.id),
+        }:
+            return ch
+    return channels[0] if channels else None
 
 
 async def validate_publish_methods(destinations) -> None:
@@ -232,8 +248,6 @@ async def batch_remove_published_posts(
     share one implementation.
     """
     from ...jobs.models import Job
-    from ..models import Channel
-    from ..service import channel_location_ids, decrypt_token
 
     requested_platforms = platforms or []
     rows = await db.execute(select(Job).where(Job.id.in_(job_ids), Job.tenant_id == tenant_id))
@@ -302,21 +316,9 @@ async def batch_remove_published_posts(
             out.append(base)
             continue
 
-        result = await db.execute(
-            select(Channel).where(
-                Channel.user_id == tenant_id,
-                Channel.platform == platform,
-                Channel.status == "active",
-            )
+        channel = await resolve_publish_channel(
+            db, tenant_id, str(platform or ""), str(external_asset_id or "")
         )
-        channel = None
-        if platform == "google_reviews":
-            for ch in result.scalars().all():
-                if str(external_asset_id) in channel_location_ids(ch):
-                    channel = ch
-                    break
-        else:
-            channel = result.scalars().first()
 
         job_result = job_row.result or {}
         post_id = job_result.get("id") or job_result.get("name") or job_result.get("media_id")

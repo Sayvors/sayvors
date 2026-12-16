@@ -209,6 +209,11 @@ The "future" plan below happened; this is the real model
   only it.
 - Permissions are read from the database on every request (no claims in the
   JWT), so a role change applies immediately.
+- Destructive inbox actions (permanently deleting a conversation thread,
+  removing a message) require `inbox.reply` plus edit access to the channel
+  (`can_edit_channel`); a read-only Viewer with `inbox.view` cannot wipe a
+  thread. Deleting a thread also cancels pending lead follow-ups for that
+  contact.
 
 ## Historical: the original RBAC sketch
 

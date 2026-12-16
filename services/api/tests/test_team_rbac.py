@@ -759,6 +759,20 @@ async def test_a_branch_manager_is_scoped_to_their_branch(client, db, channel_id
 
 
 @pytest.mark.asyncio
+async def test_a_viewer_cannot_delete_a_conversation_thread(client, db, channel_id):
+    """Deleting a thread is destructive and permanent: a read-only Viewer
+    must not be able to do it, while an owner still can."""
+    _viewer, mu = await _seed_member(db, role_name="Viewer")
+    url = f"/api/v1/inbox/threads/{CHANNEL}/966500000001"
+
+    _auth_as(mu)
+    assert client.delete(url).status_code == 403
+
+    _auth_owner()
+    assert client.delete(url).status_code == 204
+
+
+@pytest.mark.asyncio
 async def test_remove_member_resets_tenant(client, db, channel_id):
     member, mu = await _seed_member(db, overrides={CHANNEL: "view"})
     assert mu.tenant_id == TENANT

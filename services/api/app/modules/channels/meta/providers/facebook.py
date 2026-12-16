@@ -148,6 +148,26 @@ class FacebookAdapter(MetaProviderAdapter):
         )
         return resp.json().get("data", [])
 
+    async def get_media_context(self, post_id: str, token: str) -> dict:
+        """Message/type of one Page post for comment triage - {} on failure.
+
+        Same contract as InstagramAdapter.get_media_context (the triage block
+        reads ``caption`` and ``media_type``); a refused read must never break
+        triage. Facebook posts carry their text in ``message``, not ``caption``.
+        """
+        try:
+            resp = await self._graph(
+                "GET", f"/{post_id}", token,
+                params={"fields": "message,type"},
+            )
+            data = resp.json() or {}
+        except MetaAPIError:
+            return {}
+        return {
+            "caption": data.get("message") or "",
+            "media_type": data.get("type") or "post",
+        }
+
     async def publish_post(self, *args, **kwargs) -> dict:
         """POST /{page}/feed for one destination+format."""
         # --- Resolve calling convention ---

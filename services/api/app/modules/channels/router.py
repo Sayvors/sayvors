@@ -2385,17 +2385,30 @@ async def inbox_thread_archive(
 async def inbox_thread_delete(
     channel_id: str,
     contact_phone: str,
-    ctx: TenantContext = Depends(require_perm("inbox.view")),
+    ctx: TenantContext = Depends(require_perm("inbox.reply")),
     db: AsyncSession = Depends(get_db),
 ):
     """Permanently delete a thread and all its messages.
 
     Destructive: removes every channel_messages row for this (channel,
-    contact) and the channel_threads summary row. Cannot be undone.
+    contact) and the channel_threads summary row. Cannot be undone, so it
+    needs an edit-level permission and edit access to this channel (a
+    read-only Viewer must not be able to wipe a conversation).
     """
     await _require_owned_channel(db, ctx, channel_id)
+    if not ctx.can_edit_channel(channel_id):
+        raise HTTPException(status_code=403, detail="No edit access to this channel")
     phone = None if contact_phone == UNKNOWN_THREAD_KEY else contact_phone
     phone_hash = hash_contact_phone(phone) if phone else None
+    if phone:
+        # A deleted conversation must not still send a scheduled follow-up:
+        # close pending lead actions for this thread now instead of relying
+        # on the worker's staleness guard to cancel them later.
+        from .meta.lead_engine import cancel_pending_actions
+
+        await cancel_pending_actions(
+            db, channel_id, phone, reason="conversation_deleted"
+        )
     from sqlalchemy import delete
 
     msg_conditions = [ChannelMessage.channel_id == channel_id]

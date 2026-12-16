@@ -295,6 +295,63 @@ async def test_publish_without_page_token_is_403_not_500(db, client, monkeypatch
     assert calls == []
 
 
+async def test_hub_publish_records_a_job_that_the_feed_can_delete(
+    db, client, monkeypatch,
+):
+    """A Page post published from the hub must show in the published-posts
+    feed and be removable there: a succeeded job with the post id is recorded
+    and deletion calls Graph with the Page token."""
+    from conftest import TEST_SESSION
+    from app.modules.channels.models import Channel
+    from app.modules.jobs.models import Job, JobStatus
+
+    pid = _fb()
+    await _seed(db, pid)
+    db.add(Channel(
+        id=f"fb-hub-{pid}", user_id=TENANT, platform="facebook",
+        platform_user_id=pid, listing_key=pid, status="active",
+    ))
+    await db.commit()
+    calls: list = []
+    monkeypatch.setattr(FacebookAdapter, "_graph", _graph_capture(calls))
+
+    res = client.post(
+        f"/api/v1/meta/facebook/{pid}/posts/publish",
+        json={"message": "Fresh roast Friday"},
+    )
+    assert res.status_code == 200, res.text
+    assert res.json()["post_id"] == "pageid_post-1"
+
+    async with TEST_SESSION() as session:
+        jobs = (
+            await session.execute(
+                select(Job).where(
+                    Job.tenant_id == TENANT, Job.job_type == "post.publish"
+                )
+            )
+        ).scalars().all()
+    assert len(jobs) == 1
+    job = jobs[0]
+    assert job.status == JobStatus.succeeded.value
+    assert job.payload["platform"] == "facebook"
+    assert job.payload["external_asset_id"] == pid
+    assert job.result["id"] == "pageid_post-1"
+
+    deleted: dict = {}
+
+    async def _delete_post(self, token, post_id):
+        deleted["token"] = token
+        deleted["post_id"] = post_id
+        return {"deleted": True, "platform": "facebook", "post_id": post_id}
+
+    monkeypatch.setattr(FacebookAdapter, "delete_post", _delete_post)
+    res = client.post(f"/api/v1/channels/publish/{job.id}/delete", json={})
+    assert res.status_code == 200, res.text
+    assert res.json()["status"] == "cancelled"
+    assert res.json()["result"]["deleted"] is True
+    assert deleted == {"token": "page-token", "post_id": "pageid_post-1"}
+
+
 async def test_feed_failure_is_502_and_never_partial(db, client, monkeypatch):
     pid = _fb()
     await _seed(db, pid)

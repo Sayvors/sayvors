@@ -429,9 +429,9 @@ class ChannelComment(Base):
     text is Meta's "edited" redelivery and updates the row.
 
     platform_timestamp is when the comment was written on Instagram —
-    created_at is only when we stored it. Meta sends no delete webhook, so
-    deleted-on-Instagram is discovered lazily (a probe 404s) and recorded
-    in deleted_at; a delete via Sayvors sets it immediately.
+    created_at is only when we stored it. Meta sends no delete webhook: a
+    delete via Sayvors sets deleted_at immediately, while a comment removed
+    natively in the Instagram app stays in our history as it was last seen.
     """
 
     __tablename__ = "channel_comments"

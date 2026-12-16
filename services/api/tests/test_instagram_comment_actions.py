@@ -127,12 +127,23 @@ async def test_reply_sends_stores_and_publishes(db, client, monkeypatch, _realti
     assert body["parent_comment_id"] == "c-target"
     assert body["direction"] == "outbound"
     assert body["status"] == "sent"
+    assert body["content"] == "Thanks so much!"
     assert body["media_id"] == "media-1", "thread context inherited"
     assert InstagramAdapter.reply_to_comment.await_count == 1
+
+    # Same at-rest rule as inbound comments: ciphertext in the row, plain in
+    # the API answer and the realtime frame.
+    from app.modules.channels.service import decrypt_message_content
+
+    stored = await _row("reply-9")
+    assert stored is not None
+    assert stored.content != "Thanks so much!"
+    assert decrypt_message_content(stored.content) == "Thanks so much!"
 
     tenant_id, ev = _realtime_captured[-1]
     assert tenant_id == TENANT
     assert ev["type"] == "comment" and ev["direction"] == "outbound"
+    assert ev["content"] == "Thanks so much!"
 
 
 async def test_failed_reply_is_a_failed_row_and_a_502(db, client, monkeypatch):
@@ -165,6 +176,10 @@ async def test_failed_reply_is_a_failed_row_and_a_502(db, client, monkeypatch):
             )
         ).scalar_one()
     assert "graph down" in failed.error
+    from app.modules.channels.service import decrypt_message_content
+
+    assert failed.content != "Thanks!"
+    assert decrypt_message_content(failed.content) == "Thanks!"
 
 
 async def test_hide_flips_the_row(db, client, monkeypatch, _realtime_captured):

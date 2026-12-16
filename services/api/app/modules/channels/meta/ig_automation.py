@@ -417,17 +417,40 @@ async def automate(
                 if await _fast_needs_answer(db, channel, plain) is False:
                     pre = ("none", "fast-model: no public reply needed")
 
+        # Resolve the credential once, before any read: the post-context
+        # lookup needs it and the executor needs it below. Meta channels hold
+        # no token of their own - comments are answered with the parent Page
+        # token stored on the asset (same rule as publishing). A missing or
+        # unreadable token is not fatal here: the context read is skipped and
+        # an action that needs Meta fails loudly at execution time.
+        from .service import channel_page_token, get_adapter
+
+        try:
+            token = decrypt_token(channel.access_token) if channel.access_token else ""
+        except Exception as e:  # noqa: BLE001 - surfaces as "no token" on action
+            logger.warning("Comment automation token decrypt failed channel=%s: %s", channel.id, e)
+            token = ""
+        if not token and channel.platform in ("instagram", "facebook"):
+            try:
+                token = await channel_page_token(db, channel)
+            except Exception as e:  # noqa: BLE001 - same rule
+                logger.warning("Comment automation Page token lookup failed channel=%s: %s", channel.id, e)
+                token = ""
+
         # Context the commenter had: the post being commented on and the
         # comment being answered. Both are optional and switched in settings;
         # a failed read degrades to "no context", never to a failed triage.
         media_context = None
         thread_context = None
-        if pre is None and getattr(settings, "use_post_context", True) and comment.media_id:
+        if (
+            pre is None
+            and token
+            and getattr(settings, "use_post_context", True)
+            and comment.media_id
+        ):
             try:
-                from .service import get_adapter as _get_adapter
-
-                if platform == "instagram":
-                    adapter_ctx = _get_adapter("instagram")
+                if platform in ("instagram", "facebook"):
+                    adapter_ctx = get_adapter(platform)
                     media_context = await adapter_ctx.get_media_context(
                         comment.media_id, token
                     )
@@ -470,6 +493,7 @@ async def automate(
         # (idempotent by comment id), even in dry-run: internal triage.
         if decision.intent == "complaint" or decision.action == "escalate":
             from ...tickets.service import open_ticket
+            from ..service import decrypt_message_content
 
             await open_ticket(
                 db,
@@ -477,7 +501,10 @@ async def automate(
                 source="comment",
                 source_ref=comment.platform_comment_id or comment.id,
                 subject=f"{platform} comment from @{comment.author_name or comment.author_id or 'someone'}",
-                body=comment.content or "",
+                # The stored comment is ciphertext; open_ticket encrypts its
+                # own body, so hand it the plaintext or the ticket shows a
+                # Fernet token instead of the customer's words.
+                body=decrypt_message_content(comment.content) or "",
                 severity="high" if decision.action == "escalate" else "medium",
                 channel_id=channel.id,
             )
@@ -492,20 +519,11 @@ async def automate(
             await db.commit()
             return
 
-        from .service import get_adapter
-
-        token = decrypt_token(channel.access_token) if channel.access_token else ""
-        if not token and channel.platform in ("instagram", "facebook"):
-            # Meta channels hold no token of their own: comments are answered
-            # with the parent Page token stored on the asset (same rule as
-            # publishing).
-            from .service import channel_page_token
-
-            token = await channel_page_token(db, channel)
         if not token:
             raise RuntimeError(f"{platform} account has no access token stored")
         adapter = get_adapter(platform)
 
+        outbound_row = None
         if decision.action == "hide":
             await adapter.set_comment_hidden(comment.platform_comment_id, token, True)
             comment.hidden = True
@@ -513,7 +531,7 @@ async def automate(
             provider_id = await adapter.reply_to_comment(
                 comment.platform_comment_id, token, decision.reply_text
             )
-            db.add(ChannelComment(
+            outbound_row = ChannelComment(
                 id=str(uuid.uuid4()),
                 channel_id=channel.id,
                 platform_comment_id=(provider_id or "")[:200] or None,
@@ -523,11 +541,43 @@ async def automate(
                 # Same at-rest rule as inbound comments.
                 content=encrypt_message_content(decision.reply_text),
                 status="sent",
-            ))
+            )
+            db.add(outbound_row)
 
         comment.action_status = "done"
         comment.action_error = None
         await db.commit()
+
+        # An open Comments tab already refreshed on the inbound "comment"
+        # event, which fires before the model/Graph round-trip. Publish the
+        # outcome so an auto-reply or hide shows up without a manual reload.
+        try:
+            from ...channels.realtime import publish_inbox_event
+
+            if decision.action == "hide":
+                await publish_inbox_event(channel.user_id, {
+                    "type": "comment_updated",
+                    "id": comment.id,
+                    "channel_id": channel.id,
+                    "platform": platform,
+                    "hidden": True,
+                })
+            elif decision.action == "reply" and outbound_row is not None:
+                await publish_inbox_event(channel.user_id, {
+                    "type": "comment",
+                    "id": outbound_row.id,
+                    "channel_id": channel.id,
+                    "platform": platform,
+                    "comment_id": outbound_row.platform_comment_id,
+                    "parent_comment_id": comment.platform_comment_id,
+                    "media_id": outbound_row.media_id,
+                    "direction": "outbound",
+                    "content": decision.reply_text,
+                    "status": "sent",
+                    "created_at": outbound_row.created_at,
+                })
+        except Exception as e:  # noqa: BLE001 - realtime is best-effort
+            logger.warning("%s comment realtime publish failed: %s", platform, e)
     except Exception as e:  # noqa: BLE001 - recorded on the row, worker survives
         logger.warning("%s comment automation failed comment=%s: %s", platform, comment.id, e)
         try:
