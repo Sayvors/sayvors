@@ -181,6 +181,15 @@ FOODICS_WEBHOOK_SECRET=
 NEXT_PUBLIC_FOODICS_CONNECT_ENABLED=false   # web, build time
 ```
 
+The webhook URL registered with Foodics must carry the secret query parameter —
+`https://<api-origin>/api/v1/integrations/foodics/webhook?token=<FOODICS_WEBHOOK_SECRET>`
+— because Foodics does not sign deliveries and the endpoint rejects a missing or
+wrong token with 403. Our original access-request email listed the URL without the
+query string; send the full URL when the integrations team sets up the Private
+Integration. `FOODICS_REDIRECT_URI` must match exactly what Foodics registers on
+the app (for the pilot that is our dev-api callback while the tunnel is up; a
+production launch needs the production callback registered by Foodics).
+
 ## Backlog - what Foodics offers that we have not wired yet
 
 Ordered by product value. Scope names come from Foodics' scopes page.
