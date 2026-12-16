@@ -338,7 +338,12 @@ async def batch_remove_published_posts(
                     channel=channel,
                     db=db,
                 )
-                job_row.result = {**(job_row.result or {}), "deleted": True, "delete_results": [r]}
+                job_row.result = {
+                    **(job_row.result or {}),
+                    "deleted": True,
+                    "delete_results": [r],
+                    "delete_error": None,
+                }
             except Exception as e:
                 failure = str(e)[:200]
 

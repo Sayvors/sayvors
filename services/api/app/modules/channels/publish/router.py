@@ -702,6 +702,9 @@ async def batch_delete_published_posts(
                     **(job_row.result or {}),
                     "deleted": True,
                     "delete_results": [r],
+                    # A successful retry clears the previous failure so the
+                    # feed stops showing a stale delete error.
+                    "delete_error": None,
                 }
             except Exception as e:
                 failure = str(e)[:200]
@@ -725,6 +728,7 @@ async def batch_delete_published_posts(
                         **(job_row.result or {}),
                         "deleted": True,
                         "delete_results": [r],
+                        "delete_error": None,
                     }
                 except Exception as e:
                     failure = str(e)[:200]
@@ -1059,6 +1063,7 @@ async def delete_published_post(
         **(job_row.result or {}),
         "deleted": True,
         "delete_results": delete_results,
+        "delete_error": None,
     }
     job_row.status = "cancelled"
     job_row.last_error = "deleted from the platform by user"

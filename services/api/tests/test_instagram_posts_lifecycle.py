@@ -176,7 +176,11 @@ async def test_deletion_uses_the_matching_account_not_the_first_channel(db, clie
             "platform": "instagram", "external_asset_id": ig_b,
             "method": "post", "caption": "for B",
         },
-        result={"provider": "instagram", "media_id": "media-b-9", "method": "post"},
+        # A previous attempt failed with the old wrong-account resolver.
+        result={
+            "provider": "instagram", "media_id": "media-b-9", "method": "post",
+            "delete_error": "the channel for this post is not connected",
+        },
     )
     db.add(job)
     await db.commit()
@@ -191,7 +195,10 @@ async def test_deletion_uses_the_matching_account_not_the_first_channel(db, clie
 
     res = client.post(f"/api/v1/channels/publish/{job.id}/delete", json={})
     assert res.status_code == 200, res.text
-    assert res.json()["status"] == "cancelled"
+    body = res.json()
+    assert body["status"] == "cancelled"
+    assert body["result"]["deleted"] is True
+    assert body["result"]["delete_error"] is None, "a retry clears the old error"
     assert calls == [("page-token-B", "media-b-9")]
 
 
