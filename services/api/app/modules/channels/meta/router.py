@@ -1552,19 +1552,23 @@ async def _instagram_asset_or_404(db: AsyncSession, user: User, ig_id: str):
 
 
 async def _stored_comment_out(row) -> InstagramStoredCommentOut:
+    from ..service import decrypt_message_content
+
     return InstagramStoredCommentOut(
         id=row.id,
         comment_id=row.platform_comment_id,
         parent_comment_id=row.parent_platform_comment_id,
         media_id=row.media_id,
         direction=row.direction,
-        content=row.content,
+        # Stored encrypted at rest; the UI must never show ciphertext.
+        content=decrypt_message_content(row.content),
         author_id=row.author_id,
         author_name=row.author_name,
         like_count=row.like_count,
         hidden=row.hidden,
         status=row.status,
         error=row.error,
+        sentiment=row.sentiment,
         platform_timestamp=row.platform_timestamp,
         deleted_at=row.deleted_at,
         created_at=row.created_at,
@@ -1704,6 +1708,38 @@ async def list_instagram_comments(
     return InstagramCommentsOut(comments=out)
 
 
+@router.get("/instagram/{ig_id}/comments/summary")
+async def instagram_comments_summary(
+    ig_id: str,
+    days: int = Query(30, ge=1, le=365),
+    ctx: TenantContext = Depends(require_perm("channels.view")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """The comment dashboard: sentiment split, top words and top questions.
+
+    Computed on read from this channel's stored comments (bounded window) -
+    no model call, no extra table. A channel with no stored comments simply
+    returns zeros.
+    """
+    from .comment_insights import summarize_channel
+    from ...channels.models import Channel
+    from sqlalchemy import select
+
+    channel = (
+        await db.execute(
+            select(Channel).where(
+                Channel.user_id == tenant_id_of(user),
+                Channel.platform == "instagram",
+                Channel.platform_user_id == ig_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if channel is None:
+        raise HTTPException(status_code=404, detail="Instagram account not found")
+    return await summarize_channel(db, channel.id, days=days)
+
+
 @router.post(
     "/instagram/{ig_id}/comments/{comment_id}/replies",
     response_model=InstagramStoredCommentOut,
@@ -1728,6 +1764,7 @@ async def reply_to_instagram_comment(
 
     from ...channels.models import Channel, ChannelComment
     from ...channels.realtime import publish_inbox_event
+    from ..service import encrypt_message_content
 
     asset, token = await _instagram_asset_or_404(db, user, ig_id)
     tenant_id = tenant_id_of(user)
@@ -1755,7 +1792,7 @@ async def reply_to_instagram_comment(
                 parent_platform_comment_id=comment_id,
                 media_id=parent.media_id,
                 direction="outbound",
-                content=body.message,
+                content=encrypt_message_content(body.message),
                 status="failed",
                 error=str(e)[:500],
             ))
@@ -1792,7 +1829,7 @@ async def reply_to_instagram_comment(
         parent_platform_comment_id=comment_id,
         media_id=parent.media_id if parent else None,
         direction="outbound",
-        content=body.message,
+        content=encrypt_message_content(body.message),
         status="sent",
     )
     db.add(row)
@@ -1806,7 +1843,9 @@ async def reply_to_instagram_comment(
         "parent_comment_id": comment_id,
         "media_id": row.media_id,
         "direction": "outbound",
-        "content": row.content,
+        # Stored encrypted like every comment row; the frame carries the
+        # plaintext the operator just typed.
+        "content": body.message,
         "status": "sent",
         "created_at": row.created_at,
     })
@@ -1989,6 +2028,71 @@ def _publish_error_detail(e: MetaAPIError) -> str:
     return detail
 
 
+async def _record_hub_publish_jobs(
+    db: AsyncSession,
+    *,
+    tenant_id: str,
+    platform: str,
+    asset_id: str,
+    entries: list[dict],
+) -> None:
+    """Write a hub's direct publish into the publish job feed.
+
+    Hub composers post straight through Graph (carousels, stories, photos,
+    links, scheduled posts) rather than the queued composer; without a job
+    row the post is invisible in the published-posts feed and has no removal
+    action. Each published object gets a succeeded job so the existing delete
+    flow can take it down. The post is already live on the platform: a
+    bookkeeping failure is logged, never a 502.
+    """
+    import uuid
+    from datetime import datetime, timezone
+
+    from ...jobs.models import Job, JobStatus
+    from ...jobs.types import JobType
+
+    now = datetime.now(timezone.utc)
+    try:
+        for entry in entries:
+            job_id = str(uuid.uuid4())
+            method = str(entry["method"])
+            db.add(Job(
+                id=job_id,
+                tenant_id=tenant_id,
+                job_type=JobType.post_publish.value,
+                lane="publishing",
+                status=JobStatus.succeeded.value,
+                priority=50,
+                payload={
+                    "platform": platform,
+                    "external_asset_id": asset_id,
+                    "method": method,
+                    "caption": entry.get("caption") or "",
+                    "media_url": entry.get("media_url"),
+                    "media_type": entry.get("media_type") or "image",
+                    "scheduled_at": entry.get("scheduled_at"),
+                    "delete_at": None,
+                },
+                result=entry["result"],
+                subject_type="post",
+                subject_id=job_id,
+                lane_key=f"{tenant_id}:{platform}:{asset_id}:{method}:{job_id}"[:200],
+                attempts=1,
+                max_attempts=5,
+                next_run_at=now,
+            ))
+        await db.commit()
+    except Exception as e:  # noqa: BLE001 - the post is already live
+        logger.exception(
+            "Could not record publish job for hub-posted %s media asset=%s: %s",
+            platform, asset_id, e,
+        )
+        try:
+            await db.rollback()
+        except Exception:
+            pass
+
+
 @router.post("/instagram/{ig_id}/posts/publish", response_model=InstagramPublishOut)
 async def publish_instagram_post(
     ig_id: str,
@@ -2065,6 +2169,7 @@ async def publish_instagram_post(
         )
 
     story_media_ids: list[str] = []
+    story_published: list[tuple[str, str]] = []
     if body.story_image_urls:
         for story_url in body.story_image_urls:
             try:
@@ -2084,6 +2189,39 @@ async def publish_instagram_post(
                 continue
             if story_id:
                 story_media_ids.append(story_id)
+                story_published.append((str(story_url), story_id))
+
+    entries = [{
+        "method": "post",
+        "caption": body.caption or "",
+        "media_url": str(body.image_urls[0]),
+        "media_type": "image",
+        "result": {
+            "provider": "instagram",
+            "media_id": media_id,
+            "method": "post",
+            "asset_id": ig_id,
+        },
+    }]
+    entries += [{
+        "method": "story",
+        "caption": "",
+        "media_url": story_url,
+        "media_type": "image",
+        "result": {
+            "provider": "instagram",
+            "media_id": story_id,
+            "method": "story",
+            "asset_id": ig_id,
+        },
+    } for story_url, story_id in story_published]
+    await _record_hub_publish_jobs(
+        db,
+        tenant_id=tenant_id_of(user),
+        platform="instagram",
+        asset_id=ig_id,
+        entries=entries,
+    )
 
     return InstagramPublishOut(media_id=media_id, story_media_ids=story_media_ids)
 
@@ -2827,25 +2965,52 @@ async def publish_facebook_post(
             status_code=502,
             detail="Facebook accepted the post but returned no post id.",
         )
+    await _record_hub_publish_jobs(
+        db,
+        tenant_id=tenant_id_of(user),
+        platform="facebook",
+        asset_id=page_id,
+        entries=[{
+            "method": "post",
+            "caption": message,
+            "media_url": urls[0] if urls else None,
+            "media_type": "image" if urls else "text",
+            "scheduled_at": (
+                body.schedule_at.isoformat() if body.schedule_at is not None else None
+            ),
+            "result": {
+                "provider": "facebook",
+                "id": post_id,
+                "photo_ids": photo_ids,
+                "scheduled": schedule_ts is not None,
+                "method": "post",
+                "asset_id": page_id,
+            },
+        }],
+    )
     return FacebookPublishOut(
         post_id=post_id, photo_ids=photo_ids, scheduled=schedule_ts is not None
     )
 
 
 async def _fb_stored_comment_out(row) -> FacebookStoredCommentOut:
+    from ..service import decrypt_message_content
+
     return FacebookStoredCommentOut(
         id=row.id,
         comment_id=row.platform_comment_id,
         parent_comment_id=row.parent_platform_comment_id,
         media_id=row.media_id,
         direction=row.direction,
-        content=row.content,
+        # Stored encrypted at rest; the UI must never show ciphertext.
+        content=decrypt_message_content(row.content),
         author_id=row.author_id,
         author_name=row.author_name,
         like_count=row.like_count,
         hidden=row.hidden,
         status=row.status,
         error=row.error,
+        sentiment=row.sentiment,
         platform_timestamp=row.platform_timestamp,
         deleted_at=row.deleted_at,
         created_at=row.created_at,
@@ -2946,6 +3111,7 @@ async def reply_to_facebook_comment(
 
     from ...channels.models import Channel, ChannelComment
     from ...channels.realtime import publish_inbox_event
+    from ..service import encrypt_message_content
 
     asset, token = await _facebook_asset_or_404(db, user, page_id)
     tenant_id = tenant_id_of(user)
@@ -2974,7 +3140,7 @@ async def reply_to_facebook_comment(
                 parent_platform_comment_id=comment_id,
                 media_id=parent.media_id,
                 direction="outbound",
-                content=body.message,
+                content=encrypt_message_content(body.message),
                 status="failed",
                 error=str(e)[:500],
             ))
@@ -3011,7 +3177,7 @@ async def reply_to_facebook_comment(
         parent_platform_comment_id=comment_id,
         media_id=parent.media_id if parent else None,
         direction="outbound",
-        content=body.message,
+        content=encrypt_message_content(body.message),
         status="sent",
     )
     db.add(row)
@@ -3025,7 +3191,7 @@ async def reply_to_facebook_comment(
         "parent_comment_id": comment_id,
         "media_id": row.media_id,
         "direction": "outbound",
-        "content": row.content,
+        "content": body.message,
         "status": "sent",
         "created_at": row.created_at,
     })

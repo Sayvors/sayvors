@@ -15,7 +15,7 @@ async def test_send_notification_email_resolves_relative_cta(monkeypatch):
     captured: dict = {}
 
     async def fake_enqueue(to, subject, html, text, *, kind, tenant_id=None,
-                           idempotency_key=None, headers=None):
+                           idempotency_key=None, headers=None, attachments=None):
         captured.update(to=to, subject=subject, html=html, text=text, kind=kind)
         return "outbox-id"
 
@@ -42,7 +42,7 @@ async def test_send_notification_email_neutralizes_non_http_cta(monkeypatch):
     captured: dict = {}
 
     async def fake_enqueue(to, subject, html, text, *, kind, tenant_id=None,
-                           idempotency_key=None, headers=None):
+                           idempotency_key=None, headers=None, attachments=None):
         captured.update(to=to, subject=subject, html=html, text=text, kind=kind)
         return "outbox-id"
 

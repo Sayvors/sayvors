@@ -138,6 +138,35 @@ class InstagramAdapter(MetaProviderAdapter):
         )
         return resp.json().get("message_id", "")
 
+    async def send_attachment(
+        self,
+        page_id: str,
+        page_token: str,
+        igsid: str,
+        attachment_type: str,
+        url: str,
+    ) -> str:
+        """Send one image or audio attachment to an IGSID via the parent Page.
+
+        Instagram's Send API takes either an attachment OR text per message, so
+        a caption is sent as its own follow-up text message. The attachment URL
+        must be publicly fetchable by Meta.
+        """
+        kind = attachment_type if attachment_type in ("image", "audio") else "image"
+        resp = await self._graph(
+            "POST", f"/{page_id}/messages", page_token,
+            json={
+                "recipient": {"id": igsid},
+                "message": {
+                    "attachment": {
+                        "type": kind,
+                        "payload": {"url": url},
+                    }
+                },
+            },
+        )
+        return resp.json().get("message_id", "")
+
     async def send_typing_indicator(
         self, page_id: str, page_token: str, igsid: str
     ) -> bool:
@@ -226,6 +255,22 @@ class InstagramAdapter(MetaProviderAdapter):
         "comments{id,text,timestamp,username,like_count,from{id},hidden,"
         "replies{id,text,timestamp,username,like_count,hidden}}"
     )
+
+    async def get_media_context(self, media_id: str, token: str) -> dict:
+        """Caption/type/permalink of one media object - {} on any failure.
+
+        Comment triage reads it to know WHAT the comment is about: "is this
+        available?" means something different under a dish photo than under
+        a hiring post. A refused read must never break triage.
+        """
+        try:
+            resp = await self._graph(
+                "GET", f"/{media_id}", token,
+                params={"fields": "caption,media_type,permalink"},
+            )
+            return resp.json() or {}
+        except MetaAPIError:
+            return {}
 
     async def get_recent_posts(
         self, ig_id: str, token: str, limit: int = 12, comment_limit: int = 20

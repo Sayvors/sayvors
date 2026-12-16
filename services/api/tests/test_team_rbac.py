@@ -721,6 +721,58 @@ async def test_channel_none_is_a_real_denial_and_absence_follows_role(client, db
 
 
 @pytest.mark.asyncio
+async def test_a_branch_manager_is_scoped_to_their_branch(client, db, channel_id):
+    """Branch Manager + per-channel access = exactly their branch.
+
+    The role is a named template (daily inbox/review powers, post drafting,
+    settings read); the branch restriction is the member's channel access,
+    where 'none' is a real denial and a channel left alone follows the role.
+    """
+    from app.modules.channels.models import Channel
+
+    member, mu = await _seed_member(db, role_name="Branch Manager")
+    roles = await service.ensure_system_roles(db, TENANT)
+    role = next(r for r in roles if r.name == "Branch Manager")
+    assert {"inbox.reply", "reviews.reply", "posts.create", "settings.view"} <= set(role.permissions)
+    # A branch manager is not an admin: no team or billing control.
+    assert "team.manage" not in role.permissions
+    assert "billing.manage" not in role.permissions
+
+    db.add(Channel(
+        id="branch-two", user_id=TENANT, platform="google_reviews",
+        platform_user_id="acc-2", listing_key="branch-two", status="active",
+        display_name="Other Branch",
+    ))
+    await db.commit()
+
+    _auth_owner()
+    res = client.patch(
+        f"/api/v1/team/members/{member.id}",
+        json={"channel_levels": {CHANNEL: "edit", "branch-two": "none"}},
+    )
+    assert res.status_code == 200, res.text
+
+    _auth_as(mu)
+    assert client.get(f"/api/v1/channels/{CHANNEL}").status_code == 200
+    # The other branch is a 404, not a 403: no existence leak.
+    assert client.get("/api/v1/channels/branch-two").status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_a_viewer_cannot_delete_a_conversation_thread(client, db, channel_id):
+    """Deleting a thread is destructive and permanent: a read-only Viewer
+    must not be able to do it, while an owner still can."""
+    _viewer, mu = await _seed_member(db, role_name="Viewer")
+    url = f"/api/v1/inbox/threads/{CHANNEL}/966500000001"
+
+    _auth_as(mu)
+    assert client.delete(url).status_code == 403
+
+    _auth_owner()
+    assert client.delete(url).status_code == 204
+
+
+@pytest.mark.asyncio
 async def test_remove_member_resets_tenant(client, db, channel_id):
     member, mu = await _seed_member(db, overrides={CHANNEL: "view"})
     assert mu.tenant_id == TENANT

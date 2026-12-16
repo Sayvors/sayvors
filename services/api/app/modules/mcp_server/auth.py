@@ -1,0 +1,240 @@
+"""MCP authentication: a per-tenant bearer token, resolved to a tenant.
+
+The MCP spec's OAuth flow is one option; a personal access token is the one
+that works with every client today (ChatGPT connectors, Claude, Gemini, Siri
+shortcuts) and is what the tenant creates in Settings -> Connections. The
+token IS the tenant boundary: every tool reads the tenant from the context
+this middleware sets, never from a tool argument.
+"""
+from __future__ import annotations
+
+import hashlib
+import logging
+import secrets
+from contextvars import ContextVar
+from dataclasses import dataclass
+from datetime import datetime, timezone
+
+from sqlalchemy import select
+
+from ...config import settings
+from .constants import (
+    ACCESS_TOKEN_PREFIX,
+    PAT_PREFIX,
+    READ_SCOPE,
+    READ_SCOPES,
+)
+
+logger = logging.getLogger(__name__)
+
+TOKEN_PREFIX = PAT_PREFIX
+_last_used_update: dict[str, datetime] = {}
+_LAST_USED_THROTTLE_SECONDS = 300
+
+
+def hash_token(raw: str) -> str:
+    return hashlib.sha256((raw or "").encode()).hexdigest()
+
+
+def new_token() -> tuple[str, str, str]:
+    """(raw token, prefix, hash). The raw value is shown once and never stored."""
+    raw = TOKEN_PREFIX + secrets.token_urlsafe(32)
+    return raw, raw[:12], hash_token(raw)
+
+
+# The tenant of the request being served. Set by the middleware, read by tools.
+_current_tenant: ContextVar[str | None] = ContextVar("mcp_tenant", default=None)
+_current_scopes: ContextVar[frozenset[str] | None] = ContextVar("mcp_scopes", default=None)
+
+
+@dataclass(frozen=True)
+class McpAuthIdentity:
+    tenant_id: str
+    scopes: frozenset[str]
+    kind: str  # "pat" | "oauth"
+    client_id: str | None = None
+
+
+def current_tenant() -> str:
+    tenant = _current_tenant.get()
+    if not tenant:
+        raise RuntimeError("No authenticated MCP tenant in this request")
+    return tenant
+
+
+def current_scopes() -> frozenset[str]:
+    scopes = _current_scopes.get()
+    if scopes is not None:
+        return scopes
+    # Direct tool callers/tests set only the tenant context. Every tool is
+    # read-only, so the implicit scope is the read scope.
+    return frozenset(READ_SCOPES) if _current_tenant.get() else frozenset()
+
+
+def _should_touch(key: str, now: datetime) -> bool:
+    """Throttle last-used writes and bound the in-process memo."""
+    seen = _last_used_update.get(key)
+    if seen is not None and (now - seen).total_seconds() <= _LAST_USED_THROTTLE_SECONDS:
+        return False
+    if len(_last_used_update) > 50_000:
+        cutoff = now.timestamp() - _LAST_USED_THROTTLE_SECONDS
+        for stale in [
+            name for name, at in _last_used_update.items()
+            if at.timestamp() < cutoff
+        ]:
+            _last_used_update.pop(stale, None)
+    _last_used_update[key] = now
+    return True
+
+
+async def _resolve_pat(raw: str) -> str | None:
+    from ...database import async_session
+    from .models import McpToken
+
+    digest = hash_token(raw)
+    try:
+        async with async_session() as db:
+            row = (
+                await db.execute(
+                    select(McpToken).where(
+                        McpToken.token_hash == digest,
+                        McpToken.revoked_at.is_(None),
+                    )
+                )
+            ).scalar_one_or_none()
+            if row is None:
+                return None
+            # Throttled write: "last used" is useful, a write per request is not.
+            now = datetime.now(timezone.utc)
+            if _should_touch(f"pat:{row.id}", now):
+                row.last_used_at = now
+                await db.commit()
+            return row.tenant_id
+    except Exception as e:  # noqa: BLE001 - an auth store failure is a 401, not a 500
+        logger.warning("MCP token lookup failed: %s", e)
+        return None
+
+
+async def _resolve_oauth_access(raw: str) -> McpAuthIdentity | None:
+    from ...database import async_session
+    from .models import McpOAuthAccessToken, McpOAuthConnection
+
+    digest = hash_token(raw)
+    try:
+        async with async_session() as db:
+            row = (
+                await db.execute(
+                    select(McpOAuthAccessToken).where(
+                        McpOAuthAccessToken.token_hash == digest,
+                        McpOAuthAccessToken.revoked_at.is_(None),
+                    )
+                )
+            ).scalar_one_or_none()
+            if row is None:
+                return None
+            now = datetime.now(timezone.utc)
+            expires = row.expires_at
+            if expires is not None and expires.tzinfo is None:
+                expires = expires.replace(tzinfo=timezone.utc)
+            if expires is None or expires <= now:
+                return None
+            connection = await db.get(McpOAuthConnection, row.connection_id)
+            if connection is None or connection.revoked_at is not None:
+                return None
+            if _should_touch(f"oauth:{row.id}", now):
+                row.last_used_at = now
+                connection.last_used_at = now
+                await db.commit()
+            scopes = frozenset((row.scopes or READ_SCOPE).split()) or frozenset(
+                READ_SCOPES
+            )
+            return McpAuthIdentity(
+                tenant_id=row.tenant_id,
+                scopes=scopes,
+                kind="oauth",
+                client_id=row.client_id,
+            )
+    except Exception as e:  # noqa: BLE001 - auth store failure is a 401
+        logger.warning("MCP OAuth token lookup failed: %s", e)
+        return None
+
+
+async def resolve_auth(raw: str) -> McpAuthIdentity | None:
+    """Resolve either credential kind to its tenant + scopes + client."""
+    if not raw:
+        return None
+    if raw.startswith(TOKEN_PREFIX):
+        tenant = await _resolve_pat(raw)
+        if tenant is None:
+            return None
+        return McpAuthIdentity(
+            tenant_id=tenant, scopes=frozenset(READ_SCOPES), kind="pat"
+        )
+    if raw.startswith(ACCESS_TOKEN_PREFIX):
+        return await _resolve_oauth_access(raw)
+    return None
+
+
+async def resolve_token(raw: str) -> str | None:
+    """Backward-compatible tenant id resolver (PAT or OAuth access token)."""
+    identity = await resolve_auth(raw)
+    return identity.tenant_id if identity is not None else None
+
+
+def _bearer(scope) -> str:
+    for name, value in scope.get("headers") or []:
+        if name.lower() == b"authorization":
+            text = value.decode("latin-1").strip()
+            if text.lower().startswith("bearer "):
+                return text[7:].strip()
+    return ""
+
+
+def _public_base(scope) -> str:
+    configured = (settings.PUBLIC_API_URL or "").strip().rstrip("/")
+    if configured:
+        return configured
+    headers = {
+        name.lower(): value.decode("latin-1")
+        for name, value in (scope.get("headers") or [])
+    }
+    host = headers.get(b"host") or "localhost"
+    return f"{scope.get('scheme') or 'http'}://{host}"
+
+
+class McpAuthMiddleware:
+    """ASGI gate in front of the MCP app: Bearer token -> tenant context."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        identity = await resolve_auth(_bearer(scope))
+        if identity is None:
+            base = _public_base(scope)
+            metadata = f"{base}/.well-known/oauth-protected-resource/api/v1/mcp"
+            body = b'{"error":"unauthorized"}'
+            await send({
+                "type": "http.response.start",
+                "status": 401,
+                "headers": [
+                    (b"content-type", b"application/json"),
+                    (b"content-length", str(len(body)).encode()),
+                    (
+                        b"www-authenticate",
+                        f'Bearer realm="sayvors-mcp", resource_metadata="{metadata}"'.encode(),
+                    ),
+                ],
+            })
+            await send({"type": "http.response.body", "body": body})
+            return
+        tenant_token = _current_tenant.set(identity.tenant_id)
+        scopes_token = _current_scopes.set(identity.scopes)
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            _current_scopes.reset(scopes_token)
+            _current_tenant.reset(tenant_token)

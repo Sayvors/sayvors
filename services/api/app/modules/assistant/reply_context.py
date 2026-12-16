@@ -29,15 +29,17 @@ FACTS = "facts"
 GROUNDING = "grounding"
 CATALOG = "catalog"
 MEMORY = "memory"
+ORDERS = "orders"
+GUEST = "guest"
 
-ALL_SOURCES = (IDENTITY, FACTS, GROUNDING, CATALOG, MEMORY)
+ALL_SOURCES = (IDENTITY, FACTS, GROUNDING, CATALOG, MEMORY, ORDERS, GUEST)
 
 # Per-surface defaults. Review replies deliberately exclude catalog and
 # memory: a public Google reply must not commit to prices that can go stale,
 # and approved memory is private conversation history — quoting it in a
 # public reply would leak it.
 SURFACE_SOURCES: dict[str, tuple[str, ...]] = {
-    "whatsapp": (IDENTITY, FACTS, GROUNDING, CATALOG, MEMORY),
+    "whatsapp": (IDENTITY, FACTS, GROUNDING, CATALOG, MEMORY, ORDERS, GUEST),
     "reviews": (FACTS,),
     "dashboard": (IDENTITY, FACTS, GROUNDING, CATALOG, MEMORY),
 }
@@ -75,6 +77,7 @@ async def build_reply_context(
     facts_tool_framing: bool = False,
     allow_catalog_image: bool = False,
     memory_enabled: bool = True,
+    contact: str | None = None,
 ) -> ReplyContext:
     """Assemble the shared knowledge blocks for one reply.
 
@@ -179,5 +182,33 @@ async def build_reply_context(
         if block:
             ctx.blocks.append(block)
             ctx.sizes[MEMORY] = len(block)
+
+    if ORDERS in sources and contact:
+        # POS orders for THIS contact (matched by phone hash). Empty when the
+        # tenant has no POS, the contact has no orders, or anything fails -
+        # an absent order block is never an error.
+        block = ""
+        try:
+            from ..integrations.foodics.context import orders_block
+
+            block = await orders_block(db, tenant_id=tenant_id, contact=contact)
+        except Exception as e:  # noqa: BLE001 - never cost the reply
+            logger.warning("context orders skipped surface=%s: %s", surface, e)
+        if block:
+            ctx.blocks.append(block)
+            ctx.sizes[ORDERS] = len(block)
+
+    if GUEST in sources and contact:
+        # The returning customer's POS profile (name, order count, loyalty).
+        block = ""
+        try:
+            from ..integrations.foodics.context import customer_block
+
+            block = await customer_block(db, tenant_id=tenant_id, contact=contact)
+        except Exception as e:  # noqa: BLE001 - never cost the reply
+            logger.warning("context guest skipped surface=%s: %s", surface, e)
+        if block:
+            ctx.blocks.append(block)
+            ctx.sizes[GUEST] = len(block)
 
     return ctx

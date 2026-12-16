@@ -10,6 +10,7 @@ import {
   setInstagramCommentHidden,
   type InstagramStoredComment,
 } from "@/lib/api-meta";
+import { apiFetch } from "@/lib/api-rag";
 import { useInboxRealtime } from "@/lib/use-inbox-realtime";
 import { Avatar, Chip, INK, INK2, timeAgo } from "./ui";
 import { useI18n } from "@/lib/i18n/I18nProvider";
@@ -313,7 +314,24 @@ function CommentRow({
   );
 }
 
-type Filter = "all" | "needs_reply" | "hidden";
+type Filter = "all" | "needs_reply" | "hidden" | "positive" | "negative" | "question";
+
+interface CommentSummary {
+  total: number;
+  needs_reply: number;
+  sentiment: {
+    positive: number;
+    neutral: number;
+    negative: number;
+    unknown: number;
+    positive_pct: number | null;
+    negative_pct: number | null;
+  };
+  top_words: { word: string; count: number }[];
+  top_questions: { text: string; count: number }[];
+}
+
+const QUESTION_RE = /[?\u061f]|\b(how|what|where|when|which|why|can|could|do|does|is|are)\b|\b(هل|كم|وين|أين|اين|متى|ليش|كيف|بكم)\b/i;
 
 export default function CommentsTab({
   igId,
@@ -323,6 +341,7 @@ export default function CommentsTab({
   accountUsername?: string | null;
 }) {
   const [comments, setComments] = useState<InstagramStoredComment[] | null>(null);
+  const [summary, setSummary] = useState<CommentSummary | null>(null);
   const [thumbs, setThumbs] = useState<Record<string, string | null>>({});
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -346,10 +365,14 @@ export default function CommentsTab({
     Promise.all([
       fetchInstagramComments(igId),
       fetchInstagramPosts(igId).catch(() => null),
+      apiFetch(
+        `/api/v1/meta/instagram/${encodeURIComponent(igId)}/comments/summary?days=30`,
+      ).catch(() => null),
     ]).then(
-      ([inbox, posts]) => {
+      ([inbox, posts, insights]) => {
         if (cancelled) return;
         setComments(inbox.comments);
+        setSummary((insights as CommentSummary | null) ?? null);
         const map: Record<string, string | null> = {};
         for (const p of posts?.posts ?? []) {
           if (p.id) map[p.id] = p.thumbnail_url ?? p.media_url ?? null;
@@ -403,10 +426,16 @@ export default function CommentsTab({
       all: rows.length,
       needs_reply: needs,
       hidden: rows.filter((c) => c.hidden).length,
+      positive: rows.filter((c) => c.sentiment === "positive").length,
+      negative: rows.filter((c) => c.sentiment === "negative").length,
+      question: rows.filter((c) => QUESTION_RE.test(c.content || "")).length,
     };
   }, [rows, answeredParents]);
   const visible = useMemo(() => {
     if (filter === "hidden") return rows.filter((c) => c.hidden);
+    if (filter === "positive") return rows.filter((c) => c.sentiment === "positive");
+    if (filter === "negative") return rows.filter((c) => c.sentiment === "negative");
+    if (filter === "question") return rows.filter((c) => QUESTION_RE.test(c.content || ""));
     if (filter === "needs_reply") {
       return rows.filter(
         (c) =>
@@ -469,8 +498,81 @@ export default function CommentsTab({
   const filters: { key: Filter; label: string }[] = [
     { key: "all", label: m.filterAll },
     { key: "needs_reply", label: m.filterNeedsReply },
+    { key: "positive", label: m.filterPositive },
+    { key: "negative", label: m.filterNegative },
+    { key: "question", label: m.filterQuestion },
     { key: "hidden", label: m.filterHidden },
   ];
+
+  // The 30-day strip: sentiment split, the words people use most and the
+  // questions they keep asking. Each part hides itself when empty.
+  const sent = summary?.sentiment;
+  const judged = sent ? sent.positive + sent.neutral + sent.negative : 0;
+  const summaryStrip = summary && summary.total > 0 && (
+    <div className="mb-3 space-y-2.5 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3">
+      <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-[var(--ui-ink-2)]">
+        <span className="text-[var(--ui-ink)]">
+          {fill(m.last30, { count: fmt(summary.total) })}
+        </span>
+        {summary.needs_reply > 0 && (
+          <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-amber-700 dark:text-amber-400">
+            {fill(m.needsReplyN, { count: fmt(summary.needs_reply) })}
+          </span>
+        )}
+      </div>
+
+      {sent && judged > 0 && (
+        <div>
+          <div
+            className="flex h-2 overflow-hidden rounded-full bg-[var(--ui-sunken)]"
+            role="img"
+            aria-label={fill(m.sentimentAria, {
+              pos: fmt(sent.positive), neg: fmt(sent.negative), neu: fmt(sent.neutral),
+            })}
+          >
+            {sent.positive > 0 && <span className="h-full bg-emerald-500" style={{ width: `${(sent.positive / judged) * 100}%` }} />}
+            {sent.neutral > 0 && <span className="h-full bg-amber-400" style={{ width: `${(sent.neutral / judged) * 100}%` }} />}
+            {sent.negative > 0 && <span className="h-full bg-red-500" style={{ width: `${(sent.negative / judged) * 100}%` }} />}
+          </div>
+          <p className="mt-1 flex flex-wrap gap-x-3 text-[10.5px] text-[var(--ui-ink-2)]">
+            <span className="text-emerald-600">● {fmt(sent.positive)} {m.sentPositive}</span>
+            <span className="text-amber-600">● {fmt(sent.neutral)} {m.sentNeutral}</span>
+            <span className="text-red-600">● {fmt(sent.negative)} {m.sentNegative}</span>
+            {sent.unknown > 0 && <span>● {fmt(sent.unknown)} {m.sentUnknown}</span>}
+          </p>
+        </div>
+      )}
+
+      {(summary.top_words ?? []).length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
+            {m.topWords}
+          </span>
+          {summary.top_words.slice(0, 8).map((w) => (
+            <span key={w.word} className="rounded-full bg-[var(--ui-sunken)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--ui-ink)]">
+              {w.word} <span className="tabular-nums opacity-60">{fmt(w.count)}</span>
+            </span>
+          ))}
+        </div>
+      )}
+
+      {(summary.top_questions ?? []).length > 0 && (
+        <div>
+          <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
+            {m.topQuestions}
+          </p>
+          <ul className="mt-1 space-y-0.5">
+            {summary.top_questions.slice(0, 3).map((q) => (
+              <li key={q.text} className="flex gap-2 text-[11.5px] text-[var(--ui-ink)]">
+                <span className="tabular-nums text-[var(--ui-ink-2)]">{fmt(q.count)}×</span>
+                <span className="truncate">{q.text}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <section>
@@ -480,6 +582,8 @@ export default function CommentsTab({
           {fill(m.stored, { count: fmt(rows.length) })}
         </span>
       </div>
+
+      {summaryStrip}
 
       <div className="flex flex-wrap gap-1.5 pb-3" role="group" aria-label={m.title}>
         {filters.map((f) => (

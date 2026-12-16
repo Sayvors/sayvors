@@ -125,12 +125,22 @@ def _parse_json(content: str) -> dict:
     return data
 
 
-async def decide(db, channel, comment, settings=None, *, platform: str = "Instagram") -> CommentDecision:
-    """Classify one comment and propose an action (never executes it)."""
+async def decide(
+    db, channel, comment, settings=None, *,
+    platform: str = "Instagram",
+    media_context: dict | None = None,
+    thread_context: str | None = None,
+) -> CommentDecision:
+    """Classify one comment and propose an action (never executes it).
+
+    ``media_context`` (the post's caption/type) and ``thread_context`` (the
+    parent comment) are gathered by the caller - they need a token and a DB
+    read - and only shape the prompt here.
+    """
     from ....modules.llm.gateway import LLMMessage, complete, resolve_tenant_model
-    from ..retrieval.evidence import EvidenceNeed
-    from ..retrieval.layer import identity as _layer_identity
-    from ..retrieval.layer import retrieve_evidence
+    from ...retrieval.evidence import EvidenceNeed
+    from ...retrieval.layer import identity as _layer_identity
+    from ...retrieval.layer import retrieve_evidence
 
     model_id = await resolve_tenant_model(db)
     context_parts: list[str] = []
@@ -166,7 +176,8 @@ async def decide(db, channel, comment, settings=None, *, platform: str = "Instag
     user_msg = (
         ("\n".join(context_parts) + "\n" if context_parts else "")
         + "Write ONLY what the facts above support.\n"
-        f"Commenter: @{comment.author_name or comment.author_id or 'someone'}\n"
+        + _post_and_thread_block(media_context, thread_context)
+        + f"Commenter: @{comment.author_name or comment.author_id or 'someone'}\n"
         f"Comment:\n{text[:2000]}"
     )
     resp = await complete(
@@ -191,6 +202,115 @@ async def decide(db, channel, comment, settings=None, *, platform: str = "Instag
 # ── settings + execution ─────────────────────────────────────────────────
 
 
+# Signals that the comment wants something back. Deliberately generous: a
+# false "needs the model" only costs a call, a false "no reply" loses a
+# customer. English and Arabic forms, plus the Arabic question mark.
+_NEEDS_ATTENTION = (
+    "?", "\u061f",
+    "how", "what", "where", "when", "which", "why", "can i", "could", "do you",
+    "is there", "price", "cost", "link", "available", "open", "closed",
+    "order", "deliver", "book", "reserve", "help", "menu", "wifi", "parking",
+    "\u0643\u0645", "\u0647\u0644", "\u0648\u064a\u0646", "\u0645\u062a\u0649",
+    "\u0628\u0643\u0645", "\u0623\u0628\u063a\u0649", "\u0627\u0628\u063a\u0649",
+    "\u0643\u064a\u0641", "\u0644\u064a\u0634", "\u0639\u0646\u062f\u0643\u0645",
+)
+
+# A short thank-you with no question is settled: a reply would only add noise.
+_THANKS = (
+    "thanks", "thank you", "thx", "much appreciated",
+    "\u0634\u0643\u0631\u0627", "\u0634\u0643\u0631\u0627\u064b",
+    "\u0645\u0634\u0643\u0648\u0631", "\u064a\u0639\u0637\u064a\u0643 \u0627\u0644\u0639\u0627\u0641\u064a\u0629",
+)
+
+# Bounds the free stage: longer text is judged by the model, not by a regex.
+_PREFILTER_MAX_CHARS = 80
+
+
+def prefilter(text: str, *, author_is_self: bool = False) -> tuple[str, str] | None:
+    """(action, reason) when the outcome is certain without a model, else None.
+
+    Free and deliberately narrow - it only ever concludes "nothing to do":
+    - the account's own comment (no self-replies);
+    - a comment with no letters at all (pure emoji) - nothing to answer;
+    - a short thank-you with no question signal.
+    Anything with a question signal, a link-ish ask or a complaint word goes
+    to the model. It never hides and never replies: those need judgement.
+    """
+    stripped = (text or "").strip()
+    if author_is_self:
+        return ("none", "prefilter: the account's own comment")
+    if not any(ch.isalpha() for ch in stripped):
+        return ("none", "prefilter: no text (emoji only)")
+    lowered = stripped.lower()
+    if any(signal in lowered for signal in _NEEDS_ATTENTION):
+        return None
+    if len(stripped) <= _PREFILTER_MAX_CHARS and any(word in lowered for word in _THANKS):
+        return ("none", "prefilter: a thank-you with no question")
+    return None
+
+
+async def _fast_needs_answer(db, channel, text: str) -> bool | None:
+    """A five-token yes/no from the cheapest model; None when unavailable.
+
+    Only ever saves money: a NO settles the comment, anything else (YES,
+    doubt, a missing model, an error) falls through to the full decision.
+    """
+    from ....modules.llm.gateway import (
+        LLMMessage,
+        complete,
+        resolve_fast_model,
+    )
+
+    try:
+        model_id = await resolve_fast_model(db)
+        if not model_id:
+            return None
+        resp = await complete(
+            model=model_id,
+            messages=[LLMMessage(role="user", content=(
+                "Does this customer comment need a public reply from the "
+                f"business?\nComment: {text[:500]}\n"
+                "Answer with exactly one word: YES or NO."
+            ))],
+            system_prompt="You classify social comments. Answer YES or NO only.",
+            temperature=0,
+            max_tokens=5,
+            tenant_id=channel.user_id,
+            purpose="instagram.comment_prefilter",
+        )
+        verdict = (resp.content or "").strip().upper()
+        if verdict.startswith("NO"):
+            return False
+        return True
+    except Exception as e:  # noqa: BLE001 - the full decision still runs
+        logger.warning("Fast comment pre-filter unavailable: %s", e)
+        return None
+
+
+def _post_and_thread_block(
+    media_context: dict | None, thread_context: str | None
+) -> str:
+    """The context lines above the comment: what it is on, what it answers.
+
+    Bounded on purpose - a long caption must not crowd out the comment or
+    the facts.
+    """
+    lines: list[str] = []
+    if media_context:
+        caption = str(media_context.get("caption") or "").strip()
+        kind = str(media_context.get("media_type") or "").strip().lower()
+        if caption or kind:
+            head = f"The comment is on your post ({kind or 'media'})"
+            lines.append(
+                f"{head}: \"{caption[:600]}\"" if caption else f"{head}."
+            )
+    if thread_context:
+        lines.append(
+            f"It replies to this earlier comment: \"{thread_context[:400]}\""
+        )
+    return ("\n".join(lines) + "\n" if lines else "")
+
+
 async def get_settings(
     db, channel_id: str, model=InstagramAutomationSettings
 ):
@@ -208,6 +328,9 @@ def settings_out(row: InstagramAutomationSettings | None, channel_id: str) -> di
         "dry_run": bool(getattr(row, "dry_run", False)),
         "min_confidence": float(getattr(row, "min_confidence", 0.75) or 0.75),
         "daily_action_cap": int(getattr(row, "daily_action_cap", 20) or 0),
+        "use_post_context": bool(getattr(row, "use_post_context", True)),
+        "use_thread_context": bool(getattr(row, "use_thread_context", True)),
+        "use_prefilter": bool(getattr(row, "use_prefilter", True)),
     }
 
 
@@ -271,16 +394,106 @@ async def automate(
             await db.commit()
             return
 
-        decision = await decide(db, channel, comment, settings, platform=platform)
+        # Free stage first: emoji-only, the account's own comment and a bare
+        # thank-you need no model at all. Anything uncertain goes to decide().
+        pre = None
+        if getattr(settings, "use_prefilter", True):
+            try:
+                from ..service import decrypt_message_content
+
+                plain = decrypt_message_content(comment.content) or ""
+            except Exception:  # noqa: BLE001 - the raw text is still triageable
+                plain = comment.content or ""
+            pre = prefilter(
+                plain,
+                author_is_self=bool(
+                    comment.author_id
+                    and comment.author_id == channel.platform_user_id
+                ),
+            )
+            if pre is None:
+                # Ambiguous middle: the cheapest model answers one yes/no
+                # question before the full prompt is paid for.
+                if await _fast_needs_answer(db, channel, plain) is False:
+                    pre = ("none", "fast-model: no public reply needed")
+
+        # Resolve the credential once, before any read: the post-context
+        # lookup needs it and the executor needs it below. Meta channels hold
+        # no token of their own - comments are answered with the parent Page
+        # token stored on the asset (same rule as publishing). A missing or
+        # unreadable token is not fatal here: the context read is skipped and
+        # an action that needs Meta fails loudly at execution time.
+        from .service import channel_page_token, get_adapter
+
+        try:
+            token = decrypt_token(channel.access_token) if channel.access_token else ""
+        except Exception as e:  # noqa: BLE001 - surfaces as "no token" on action
+            logger.warning("Comment automation token decrypt failed channel=%s: %s", channel.id, e)
+            token = ""
+        if not token and channel.platform in ("instagram", "facebook"):
+            try:
+                token = await channel_page_token(db, channel)
+            except Exception as e:  # noqa: BLE001 - same rule
+                logger.warning("Comment automation Page token lookup failed channel=%s: %s", channel.id, e)
+                token = ""
+
+        # Context the commenter had: the post being commented on and the
+        # comment being answered. Both are optional and switched in settings;
+        # a failed read degrades to "no context", never to a failed triage.
+        media_context = None
+        thread_context = None
+        if (
+            pre is None
+            and token
+            and getattr(settings, "use_post_context", True)
+            and comment.media_id
+        ):
+            try:
+                if platform in ("instagram", "facebook"):
+                    adapter_ctx = get_adapter(platform)
+                    media_context = await adapter_ctx.get_media_context(
+                        comment.media_id, token
+                    )
+            except Exception as e:  # noqa: BLE001 - context is a bonus
+                logger.warning("Comment post context unavailable: %s", e)
+        if getattr(settings, "use_thread_context", True) and comment.parent_platform_comment_id:
+            try:
+                parent = (
+                    await db.execute(
+                        select(ChannelComment.content).where(
+                            ChannelComment.platform_comment_id
+                            == comment.parent_platform_comment_id
+                        )
+                    )
+                ).scalar_one_or_none()
+                if parent:
+                    from ..service import decrypt_message_content
+
+                    thread_context = decrypt_message_content(parent) or None
+            except Exception as e:  # noqa: BLE001 - context is a bonus
+                logger.warning("Comment thread context unavailable: %s", e)
+
+        decision = (
+            CommentDecision(pre[0], None, 1.0, pre[1])
+            if pre is not None
+            else await decide(
+                db, channel, comment, settings, platform=platform,
+                media_context=media_context, thread_context=thread_context,
+            )
+        )
         comment.decision = decision.action
         comment.decision_reason = decision.reason
         comment.decision_confidence = decision.confidence
+        # Stored once: the comments dashboard aggregates it without re-calling
+        # the model.
+        comment.sentiment = decision.sentiment or None
         await db.commit()
 
         # Complaints and low-confidence comments become tickets for the branch
         # (idempotent by comment id), even in dry-run: internal triage.
         if decision.intent == "complaint" or decision.action == "escalate":
             from ...tickets.service import open_ticket
+            from ..service import decrypt_message_content
 
             await open_ticket(
                 db,
@@ -288,7 +501,10 @@ async def automate(
                 source="comment",
                 source_ref=comment.platform_comment_id or comment.id,
                 subject=f"{platform} comment from @{comment.author_name or comment.author_id or 'someone'}",
-                body=comment.content or "",
+                # The stored comment is ciphertext; open_ticket encrypts its
+                # own body, so hand it the plaintext or the ticket shows a
+                # Fernet token instead of the customer's words.
+                body=decrypt_message_content(comment.content) or "",
                 severity="high" if decision.action == "escalate" else "medium",
                 channel_id=channel.id,
             )
@@ -303,13 +519,11 @@ async def automate(
             await db.commit()
             return
 
-        from .service import get_adapter
-
-        token = decrypt_token(channel.access_token) if channel.access_token else ""
         if not token:
             raise RuntimeError(f"{platform} account has no access token stored")
         adapter = get_adapter(platform)
 
+        outbound_row = None
         if decision.action == "hide":
             await adapter.set_comment_hidden(comment.platform_comment_id, token, True)
             comment.hidden = True
@@ -317,7 +531,7 @@ async def automate(
             provider_id = await adapter.reply_to_comment(
                 comment.platform_comment_id, token, decision.reply_text
             )
-            db.add(ChannelComment(
+            outbound_row = ChannelComment(
                 id=str(uuid.uuid4()),
                 channel_id=channel.id,
                 platform_comment_id=(provider_id or "")[:200] or None,
@@ -327,13 +541,45 @@ async def automate(
                 # Same at-rest rule as inbound comments.
                 content=encrypt_message_content(decision.reply_text),
                 status="sent",
-            ))
+            )
+            db.add(outbound_row)
 
         comment.action_status = "done"
         comment.action_error = None
         await db.commit()
+
+        # An open Comments tab already refreshed on the inbound "comment"
+        # event, which fires before the model/Graph round-trip. Publish the
+        # outcome so an auto-reply or hide shows up without a manual reload.
+        try:
+            from ...channels.realtime import publish_inbox_event
+
+            if decision.action == "hide":
+                await publish_inbox_event(channel.user_id, {
+                    "type": "comment_updated",
+                    "id": comment.id,
+                    "channel_id": channel.id,
+                    "platform": platform,
+                    "hidden": True,
+                })
+            elif decision.action == "reply" and outbound_row is not None:
+                await publish_inbox_event(channel.user_id, {
+                    "type": "comment",
+                    "id": outbound_row.id,
+                    "channel_id": channel.id,
+                    "platform": platform,
+                    "comment_id": outbound_row.platform_comment_id,
+                    "parent_comment_id": comment.platform_comment_id,
+                    "media_id": outbound_row.media_id,
+                    "direction": "outbound",
+                    "content": decision.reply_text,
+                    "status": "sent",
+                    "created_at": outbound_row.created_at,
+                })
+        except Exception as e:  # noqa: BLE001 - realtime is best-effort
+            logger.warning("%s comment realtime publish failed: %s", platform, e)
     except Exception as e:  # noqa: BLE001 - recorded on the row, worker survives
-        logger.warning("IG comment automation failed comment=%s: %s", comment.id, e)
+        logger.warning("%s comment automation failed comment=%s: %s", platform, comment.id, e)
         try:
             await db.rollback()
         except Exception:  # noqa: BLE001 - session already unusable

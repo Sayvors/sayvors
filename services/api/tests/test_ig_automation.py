@@ -77,7 +77,7 @@ async def _seed(db):
 async def test_automate_replies_once_and_stores_the_outbound_row(db, monkeypatch):
     channel, comment = await _seed(db)
 
-    async def fake_decide(db_, ch, c, settings, *, platform="Instagram"):
+    async def fake_decide(db_, ch, c, settings, *, platform="Instagram", media_context=None, thread_context=None):
         return CommentDecision("reply", "Thank you!", 0.9, "praise")
 
     monkeypatch.setattr("app.modules.channels.meta.ig_automation.decide", fake_decide)
@@ -118,6 +118,170 @@ async def test_automate_replies_once_and_stores_the_outbound_row(db, monkeypatch
 
 
 @pytest.mark.asyncio
+async def test_the_real_decision_runs_with_a_fake_model(db, monkeypatch):
+    """The real decide() path, not a stubbed one: a bad import inside it used
+    to fail every live comment ('No module named ...channels.retrieval')."""
+    import json
+    from types import SimpleNamespace
+
+    from app.modules.channels.models import Channel, ChannelComment
+    from app.modules.channels.meta import ig_automation
+    from app.modules.llm import gateway
+
+    channel = Channel(
+        id="ig-real-ch", user_id="t1", platform="instagram",
+        platform_user_id="178", listing_key="178", status="active",
+        access_token="enc",
+    )
+    comment = ChannelComment(
+        id="real-c1", channel_id=channel.id, platform_comment_id="c1",
+        direction="inbound", content="Do you deliver?",
+        author_name="other", status="received",
+    )
+    db.add_all([channel, comment])
+    await db.commit()
+
+    async def _model(db_):
+        return "fake:model"
+
+    async def _complete(**kwargs):
+        return SimpleNamespace(content=json.dumps({
+            "intent": "question", "sentiment": "neutral",
+            "should_reply": True, "reply": "Yes, we deliver!",
+            "should_hide": False, "confidence": 0.9, "reason": "question",
+        }))
+
+    monkeypatch.setattr(gateway, "resolve_tenant_model", _model)
+    monkeypatch.setattr(gateway, "complete", _complete)
+
+    decision = await ig_automation.decide(db, channel, comment, None)
+
+    assert decision.action == "reply"
+    assert decision.reply_text == "Yes, we deliver!"
+
+
+async def test_a_page_token_answers_when_the_channel_has_none(db, monkeypatch):
+    """Meta channel rows hold no token; the Page asset's token is used.
+
+    Regression: the comment automation raised 'account has no access token
+    stored' for every Instagram comment even with Autopilot on.
+    """
+    from app.modules.channels.meta import ig_automation
+    from app.modules.channels.meta.ig_automation import CommentDecision
+    from app.modules.channels.meta.models import MetaAsset, MetaConnection
+    from app.modules.channels.models import Channel, ChannelComment
+
+    channel = Channel(
+        id="ig-token-ch", user_id="t1", platform="instagram",
+        platform_user_id="178", listing_key="178", status="active",
+        access_token=None,
+    )
+    comment = ChannelComment(
+        id="tok-c1", channel_id=channel.id, platform_comment_id="c1",
+        direction="inbound", content="link please", author_name="other",
+        status="received",
+    )
+    conn = MetaConnection(
+        id="mc-1", tenant_id="t1", provider="facebook",
+        access_token_encrypted="x", status="active", connection_type="oauth",
+    )
+    page = MetaAsset(
+        id="page-1", tenant_id="t1", connection_id=conn.id, provider="facebook",
+        asset_type="page", external_asset_id="page-9", active=True,
+        asset_metadata={"page_access_token": "page-token"},
+    )
+    ig = MetaAsset(
+        id="ig-1", tenant_id="t1", connection_id=conn.id, provider="instagram",
+        asset_type="ig_account", external_asset_id="178", active=True,
+        parent_asset_id="page-1",
+    )
+    db.add_all([channel, comment, conn, page, ig])
+    db.add(InstagramAutomationSettings(channel_id=channel.id, enabled=True))
+    await db.commit()
+
+    async def _decide(db_, ch, c, settings, *, platform="Instagram", media_context=None, thread_context=None):
+        return CommentDecision("reply", "Here you go", 0.9, "question")
+
+    monkeypatch.setattr(ig_automation, "decide", _decide)
+    calls: list = []
+
+    class _Adapter:
+        async def reply_to_comment(self, comment_id, token, message):
+            calls.append((comment_id, token, message))
+            return "reply-1"
+
+    monkeypatch.setattr(
+        "app.modules.channels.meta.service.get_adapter", lambda p: _Adapter()
+    )
+
+    await ig_automation.automate(db, channel, comment)
+
+    assert calls == [("c1", "page-token", "Here you go")]
+    await db.refresh(comment)
+    assert comment.action_status == "done"
+
+
+async def test_the_decision_sees_the_post_and_thread(db, monkeypatch):
+    """Context, not just text: the model reads the post caption and the
+    parent comment before deciding what this comment means."""
+    import json
+    from types import SimpleNamespace
+
+    from app.modules.channels.meta import ig_automation
+    from app.modules.channels.models import Channel, ChannelComment
+    from app.modules.llm import gateway
+
+    channel = Channel(
+        id="ig-ctx-ch", user_id="t1", platform="instagram",
+        platform_user_id="178", listing_key="178", status="active",
+    )
+    comment = ChannelComment(
+        id="ctx-c1", channel_id=channel.id, platform_comment_id="c1",
+        direction="inbound", content="is this still available?",
+        author_name="other", status="received",
+    )
+    db.add_all([channel, comment])
+    await db.commit()
+
+    captured: dict = {}
+
+    async def _model(db_):
+        return "fake:model"
+
+    async def _complete(**kwargs):
+        captured["prompt"] = kwargs["messages"][0].content
+        return SimpleNamespace(content=json.dumps({
+            "intent": "question", "sentiment": "neutral",
+            "should_reply": True, "reply": "Yes!",
+            "should_hide": False, "confidence": 0.9, "reason": "question",
+        }))
+
+    monkeypatch.setattr(gateway, "resolve_tenant_model", _model)
+    monkeypatch.setattr(gateway, "complete", _complete)
+
+    await ig_automation.decide(
+        db, channel, comment, None,
+        media_context={"caption": "Spicy burger launch", "media_type": "IMAGE"},
+        thread_context="Do you have the spicy one?",
+    )
+
+    assert "Spicy burger launch" in captured["prompt"]
+    assert "(image)" in captured["prompt"]
+    assert "Do you have the spicy one?" in captured["prompt"]
+
+
+def test_the_context_block_is_bounded_and_optional():
+    from app.modules.channels.meta.ig_automation import _post_and_thread_block
+
+    assert _post_and_thread_block(None, None) == ""
+    block = _post_and_thread_block(
+        {"caption": "x" * 2000, "media_type": "VIDEO"}, "y" * 2000
+    )
+    # Long inputs are clipped: context must not crowd out the comment.
+    assert len(block) < 1200
+    assert "(video)" in block
+
+
 async def test_dry_run_never_calls_meta(db, monkeypatch):
     channel, comment = await _seed(db)
     settings = (
@@ -131,7 +295,7 @@ async def test_dry_run_never_calls_meta(db, monkeypatch):
     row.dry_run = True
     await db.commit()
 
-    async def fake_decide(db_, ch, c, s, *, platform="Instagram"):
+    async def fake_decide(db_, ch, c, s, *, platform="Instagram", media_context=None, thread_context=None):
         return CommentDecision("hide", None, 0.9, "spam")
 
     monkeypatch.setattr("app.modules.channels.meta.ig_automation.decide", fake_decide)
@@ -147,6 +311,255 @@ async def test_dry_run_never_calls_meta(db, monkeypatch):
 
     await db.refresh(comment)
     assert comment.action_status == "dry_run"
+
+
+async def test_automate_passes_the_post_context_to_the_decision(db, monkeypatch):
+    """The post-context read must actually run inside automate(), not just
+    inside decide(). Regression: `token` was referenced before assignment,
+    the UnboundLocalError was swallowed by the best-effort except, and every
+    live comment was triaged with media_context=None."""
+    channel, comment = await _seed(db)
+    captured: dict = {}
+
+    async def fake_decide(
+        db_, ch, c, settings, *, platform="Instagram",
+        media_context=None, thread_context=None,
+    ):
+        captured["media_context"] = media_context
+        return CommentDecision("reply", "Thanks!", 0.9, "praise")
+
+    class _Adapter:
+        async def get_media_context(self, media_id, token):
+            captured["ctx_args"] = (media_id, token)
+            return {"caption": "Spicy burger launch", "media_type": "IMAGE"}
+
+        async def reply_to_comment(self, comment_id, token, message):
+            return "reply-ctx-1"
+
+    monkeypatch.setattr("app.modules.channels.meta.ig_automation.decide", fake_decide)
+    monkeypatch.setattr(
+        "app.modules.channels.meta.ig_automation.decrypt_token", lambda v: "tok"
+    )
+    monkeypatch.setattr(
+        "app.modules.channels.meta.service.get_adapter", lambda p: _Adapter()
+    )
+
+    from app.modules.channels.meta import ig_automation
+
+    await ig_automation.automate(db, channel, comment)
+
+    assert captured["ctx_args"] == ("m1", "tok")
+    assert captured["media_context"] == {
+        "caption": "Spicy burger launch", "media_type": "IMAGE",
+    }
+
+
+async def test_automated_ticket_body_is_plaintext_not_double_encrypted(db, monkeypatch):
+    """Comment content is encrypted at rest; open_ticket encrypts its body
+    itself. Passing the stored ciphertext through encrypted it twice, so the
+    ticket showed a Fernet token instead of the customer's words."""
+    from sqlalchemy import select
+
+    from app.modules.channels.meta import ig_automation
+    from app.modules.channels.models import ChannelComment
+    from app.modules.channels.service import (
+        decrypt_message_content,
+        encrypt_message_content,
+    )
+    from app.modules.tickets.models import Ticket
+
+    channel, comment = await _seed(db)
+    comment.content = encrypt_message_content("the soup was cold")
+    await db.commit()
+
+    async def fake_decide(
+        db_, ch, c, settings, *, platform="Instagram",
+        media_context=None, thread_context=None,
+    ):
+        return CommentDecision(
+            "escalate", None, 0.2, "needs a human",
+            intent="complaint", sentiment="negative",
+        )
+
+    monkeypatch.setattr(ig_automation, "decide", fake_decide)
+    # The claim query updates the row; reload the object the handler holds.
+    fresh = (
+        await db.execute(select(ChannelComment).where(ChannelComment.id == comment.id))
+    ).scalar_one()
+    await ig_automation.automate(db, channel, fresh)
+
+    ticket = (
+        await db.execute(
+            select(Ticket).where(
+                Ticket.tenant_id == channel.user_id,
+                Ticket.source == "comment",
+                Ticket.source_ref == "c1",
+            )
+        )
+    ).scalar_one_or_none()
+    assert ticket is not None
+    assert decrypt_message_content(ticket.body) == "the soup was cold"
+
+
+# ── the deterministic pre-filter (A1) ────────────────────────────────────
+
+
+def test_the_prefilter_only_settles_certain_cases():
+    from app.modules.channels.meta.ig_automation import prefilter
+
+    # Nothing to answer: pure emoji, a bare thank-you, the account itself.
+    assert prefilter("❤️❤️🔥")[0] == "none"
+    assert prefilter("Thanks!")[0] == "none"
+    assert prefilter("شكراً")[0] == "none"
+    assert prefilter("thanks", author_is_self=True)[0] == "none"
+    # A thank-you WITH a question is not settled.
+    assert prefilter("Thanks! Can I get the link?") is None
+    # Questions and requests always reach the model.
+    assert prefilter("where is my order?") is None
+    assert prefilter("بكم البرجر") is None
+    assert prefilter("هل عندكم توصيل") is None
+    # Ordinary statements are left to the model too.
+    assert prefilter("the burger was cold") is None
+
+
+async def test_a_prefiltered_comment_never_calls_the_model_or_meta(db, monkeypatch):
+    channel, comment = await _seed(db)
+    comment.content = "Thanks!"
+    await db.commit()
+
+    async def _never(*args, **kwargs):
+        raise AssertionError("the model must not run for a settled comment")
+
+    def _never_adapter(provider):
+        raise AssertionError("no Meta call for a settled comment")
+
+    monkeypatch.setattr("app.modules.channels.meta.ig_automation.decide", _never)
+    monkeypatch.setattr("app.modules.channels.meta.service.get_adapter", _never_adapter)
+
+    from app.modules.channels.meta import ig_automation
+
+    await ig_automation.automate(db, channel, comment)
+
+    await db.refresh(comment)
+    assert comment.action_status == "skipped"
+    assert comment.decision == "none"
+    assert "prefilter" in (comment.decision_reason or "")
+
+
+async def test_with_the_prefilter_off_the_model_runs(db, monkeypatch):
+    channel, comment = await _seed(db)
+    comment.content = "Thanks!"
+    settings = (
+        await db.execute(
+            InstagramAutomationSettings.__table__.select().where(
+                InstagramAutomationSettings.channel_id == channel.id
+            )
+        )
+    ).first()
+    row = await db.get(InstagramAutomationSettings, settings[0])
+    row.use_prefilter = False
+    await db.commit()
+
+    calls: list = []
+
+    async def _decide(db_, ch, c, s, **kwargs):
+        calls.append(kwargs)
+        return CommentDecision("none", None, 0.9, "praise")
+
+    monkeypatch.setattr("app.modules.channels.meta.ig_automation.decide", _decide)
+
+    from app.modules.channels.meta import ig_automation
+
+    await ig_automation.automate(db, channel, comment)
+
+    assert len(calls) == 1
+
+
+# ── A2: the cheapest-model tie-breaker ───────────────────────────────────
+
+
+async def test_the_cheapest_enabled_model_is_the_fast_one(db):
+    from app.modules.billing import pricing
+    from app.modules.llm.gateway import resolve_fast_model
+    from app.modules.llm.models import ModelConfig
+
+    db.add_all([
+        ModelConfig(model_id="groq:cheap", enabled=True),
+        ModelConfig(model_id="openai:pricey", enabled=True),
+        ModelConfig(model_id="groq:disabled", enabled=False),
+    ])
+    await db.commit()
+
+    chosen = await resolve_fast_model(db)
+
+    groq = pricing.rate(pricing.LLM_INPUT, "groq") + pricing.rate(pricing.LLM_OUTPUT, "groq")
+    openai = pricing.rate(pricing.LLM_INPUT, "openai") + pricing.rate(pricing.LLM_OUTPUT, "openai")
+    assert chosen == ("groq:cheap" if groq <= openai else "openai:pricey")
+
+
+async def test_a_no_from_the_fast_model_settles_without_the_full_decision(db, monkeypatch):
+    from types import SimpleNamespace
+
+    from app.modules.llm import gateway
+
+    channel, comment = await _seed(db)
+    comment.content = "good coffee"
+    await db.commit()
+
+    async def _fast(db_):
+        return "groq:fast"
+
+    async def _complete(**kwargs):
+        # Five tokens, one question: the cheap stage must stay tiny.
+        assert kwargs["max_tokens"] <= 10
+        return SimpleNamespace(content="NO")
+
+    monkeypatch.setattr(gateway, "resolve_fast_model", _fast)
+    monkeypatch.setattr(gateway, "complete", _complete)
+
+    async def _never(*args, **kwargs):
+        raise AssertionError("the full decision must not run after a NO")
+
+    monkeypatch.setattr("app.modules.channels.meta.ig_automation.decide", _never)
+
+    from app.modules.channels.meta import ig_automation
+
+    await ig_automation.automate(db, channel, comment)
+
+    await db.refresh(comment)
+    assert comment.action_status == "skipped"
+    assert "fast-model" in (comment.decision_reason or "")
+
+
+async def test_a_yes_from_the_fast_model_still_runs_the_full_decision(db, monkeypatch):
+    from types import SimpleNamespace
+
+    from app.modules.llm import gateway
+
+    channel, comment = await _seed(db)
+    comment.content = "good coffee"
+    await db.commit()
+    calls: list = []
+
+    async def _fast(db_):
+        return "groq:fast"
+
+    async def _complete(**kwargs):
+        return SimpleNamespace(content="YES")
+
+    async def _decide(db_, ch, c, s, **kwargs):
+        calls.append(kwargs)
+        return CommentDecision("none", None, 0.9, "praise")
+
+    monkeypatch.setattr(gateway, "resolve_fast_model", _fast)
+    monkeypatch.setattr(gateway, "complete", _complete)
+    monkeypatch.setattr("app.modules.channels.meta.ig_automation.decide", _decide)
+
+    from app.modules.channels.meta import ig_automation
+
+    await ig_automation.automate(db, channel, comment)
+
+    assert len(calls) == 1
 
 
 # ── settings API ─────────────────────────────────────────────────────────

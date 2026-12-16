@@ -33,17 +33,22 @@ const MAIN_ITEMS: NavItem[] = [
   { key: "analytics", icon: <AnalyticsIcon />, href: "/dashboard/analytics" },
   { key: "benchmark", icon: <BenchmarkIcon />, href: "/dashboard/benchmark" },
   { key: "locations", icon: <PinIcon />, href: "/dashboard/locations" },
+  // Reviews sits right under Locations and above Channels: it is the daily
+  // surface tying a location's reputation to its conversations.
+  { key: "reviews", icon: <StarIcon />, href: "/dashboard/reviews" },
   { key: "postsMedia", icon: <PhotoIcon />, href: "/dashboard/posts-media" },
   { key: "customers", icon: <UsersIcon />, href: "/dashboard/customers" },
-  { key: "reviews", icon: <StarIcon />, href: "/dashboard/reviews" },
-  { key: "tickets", icon: <ChecklistIcon />, href: "/dashboard/tickets" },
-  { key: "localRank", icon: <GridIcon />, href: "/dashboard/local-rank" },
+  { key: "reports", icon: <ReportIcon />, href: "/dashboard/reports" },
   { key: "databank", icon: <DatabaseIcon />, href: "/dashboard/databank" },
   { key: "memory", icon: <MemoryIcon />, href: "/dashboard/memory" },
 ];
 
 const ADVANCED_ITEMS: NavItem[] = [
   { key: "outbox", icon: <OutboxIcon />, href: "/dashboard/outbox" },
+  // The daily queue (Tickets) and the rank grid live here: powerful but not
+  // opened every day, so they do not compete with the main surfaces.
+  { key: "tickets", icon: <ChecklistIcon />, href: "/dashboard/tickets" },
+  { key: "localRank", icon: <GridIcon />, href: "/dashboard/local-rank" },
   // The old Issues page is hidden from navigation: /dashboard/tickets is the
   // unified queue now. The page itself still exists at /dashboard/issues.
   { key: "verification", icon: <ShieldCheckIcon />, href: "/dashboard/verification" },
@@ -758,6 +763,16 @@ function GridIcon() {
       <rect x="14" y="4" width="6" height="6" rx="1.5" />
       <rect x="4" y="14" width="6" height="6" rx="1.5" />
       <rect x="14" y="14" width="6" height="6" rx="1.5" />
+    </svg>
+  );
+}
+
+function ReportIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">
+      <path d="M7 3.5h7l4 4V20.5H7z" />
+      <path d="M14 3.5v4h4" />
+      <path d="M10 12.5h5M10 16h5M10 9h2" />
     </svg>
   );
 }

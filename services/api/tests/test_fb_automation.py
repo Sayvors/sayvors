@@ -39,7 +39,7 @@ async def _seed(db):
 async def test_facebook_autopilot_uses_the_shared_executor(db, monkeypatch):
     channel, comment = await _seed(db)
 
-    async def fake_decide(db_, ch, c, settings, *, platform="Instagram"):
+    async def fake_decide(db_, ch, c, settings, *, platform="Instagram", media_context=None, thread_context=None):
         assert platform == "facebook"
         assert isinstance(settings, FacebookAutomationSettings)
         return CommentDecision("reply", "Thank you!", 0.9, "praise")
@@ -67,6 +67,44 @@ async def test_facebook_autopilot_uses_the_shared_executor(db, monkeypatch):
     await db.refresh(comment)
     assert comment.action_status == "done"
     assert comment.decision == "reply"
+
+
+@pytest.mark.asyncio
+async def test_facebook_autopilot_reads_the_post_context(db, monkeypatch):
+    """The Facebook Settings 'Read the post' switch must actually work:
+    the shared executor asks FacebookAdapter for the post's message/type."""
+    channel, comment = await _seed(db)
+    captured: dict = {}
+
+    async def fake_decide(
+        db_, ch, c, settings, *, platform="Instagram",
+        media_context=None, thread_context=None,
+    ):
+        captured["media_context"] = media_context
+        captured["platform"] = platform
+        return CommentDecision("reply", "Thank you!", 0.9, "praise")
+
+    class _Adapter:
+        async def get_media_context(self, post_id, token):
+            captured["ctx_args"] = (post_id, token)
+            return {"caption": "Weekend market", "media_type": "status"}
+
+        async def reply_to_comment(self, comment_id, token, message):
+            return "reply-ctx-1"
+
+    monkeypatch.setattr(ig_automation, "decide", fake_decide)
+    monkeypatch.setattr(ig_automation, "decrypt_token", lambda value: "tok")
+    monkeypatch.setattr(
+        "app.modules.channels.meta.service.get_adapter", lambda platform: _Adapter()
+    )
+
+    await fb_automation.automate(db, channel, comment)
+
+    assert captured["platform"] == "facebook"
+    assert captured["ctx_args"] == ("m1", "tok")
+    assert captured["media_context"] == {
+        "caption": "Weekend market", "media_type": "status",
+    }
 
 
 @pytest.mark.asyncio

@@ -813,6 +813,9 @@ async def _generate_reply(
         facts_tool_framing=True,
         allow_catalog_image=(platform == "WhatsApp"),
         memory_enabled=bool(getattr(user, "ai_memory_enabled", True)),
+        # Order Lens: lets the POS block attach this contact's recent orders
+        # (does nothing when the tenant has no Foodics connection).
+        contact=contact,
     )
 
     # Lead capture rides this same call: the model may append one silent
@@ -878,7 +881,7 @@ async def _generate_reply(
     # block tells the model whether a human actually owes this customer a
     # reply and whether the sales qualification exists.
     ticket_block = ""
-    if platform in ("WhatsApp", "Instagram"):
+    if platform in ("WhatsApp", "Instagram", "Facebook"):
         from ..tickets import prompt_block as ticket_prompt_block
 
         ticket_block = ticket_prompt_block(ticket)
@@ -1247,8 +1250,9 @@ VOICE_UNREADABLE_TEXT = {
 }
 
 # Inbound attachments rendered in the inbox. Video is deliberately excluded
-# until the pipeline stores and renders it end to end.
-INBOUND_MEDIA_TYPES = ("image", "document", "sticker")
+# until the pipeline stores and renders it end to end. Voice notes are stored
+# before transcription so the inbox can play the audio next to its transcript.
+INBOUND_MEDIA_TYPES = ("image", "document", "sticker", "audio", "voice")
 
 # One file is pulled into memory for the private store, so the ceiling bounds
 # the worker's worst-case memory. WhatsApp permits larger documents; past this
@@ -1291,7 +1295,12 @@ async def _store_inbound_media(
     can tell the customer honestly that the file could not be opened.
     """
     from ....core.storage import put_doc
-    from ..attachments import display_name, normalize_mime, storage_suffix
+    from ..attachments import (
+        display_name,
+        media_mime_for_kind,
+        normalize_mime,
+        storage_suffix,
+    )
     from .media import MediaDownloadError, download_whatsapp_media
 
     media = data.get("media") or {}
@@ -1300,12 +1309,20 @@ async def _store_inbound_media(
         return False
 
     declared = str(media.get("mime_type") or "").strip()
+    fallback = normalize_mime(declared, None) if declared else ""
+    if not fallback or fallback == "application/octet-stream":
+        if row.content_type in ("audio", "voice"):
+            fallback = "audio/ogg"
+        elif row.content_type == "sticker":
+            fallback = "image/webp"
+        else:
+            fallback = "application/octet-stream"
     try:
         blob, mime = await download_whatsapp_media(
             media_id,
             token,
             max_bytes=INBOUND_MEDIA_MAX_BYTES,
-            fallback_mime=declared or "application/octet-stream",
+            fallback_mime=fallback,
         )
     except MediaDownloadError as exc:
         logger.warning(
@@ -1315,6 +1332,7 @@ async def _store_inbound_media(
         return False
 
     mime = normalize_mime(mime or declared, media.get("filename"))
+    mime = media_mime_for_kind(row.content_type, mime, blob)
     extension = storage_suffix(mime, media.get("filename"))
     key = f"{row.id}{extension}"
     try:
@@ -1328,7 +1346,13 @@ async def _store_inbound_media(
 
     row.media_key = key
     row.media_mime_type = mime
-    row.media_filename = display_name(media.get("filename"), extension)
+    original = media.get("filename")
+    if not original:
+        if row.content_type in ("audio", "voice"):
+            original = f"voice-note{extension}"
+        elif row.content_type == "sticker":
+            original = f"sticker{extension}"
+    row.media_filename = display_name(original, extension)
     logger.info(
         "WhatsApp inbound media stored type=%s mime=%s bytes=%d tenant=%s",
         row.content_type, mime[:60], len(blob), tenant_id,
@@ -1342,8 +1366,14 @@ async def _transcribe_voice_note(
     media_id: str,
     token: str | None,
     wamid: str,
+    audio: bytes | None = None,
+    mime: str | None = None,
 ) -> tuple[str, int]:
-    """Download and transcribe one WhatsApp voice note.
+    """Transcribe one WhatsApp voice note.
+
+    When the consumer already stored the audio privately, pass the bytes in
+    ``audio``/``mime`` so the note is downloaded from Meta once; otherwise the
+    note is fetched here with the tenant token.
 
     Returns (text, duration_ms); "" when unreadable. Transcription is inline
     because the reply pipeline is inline: making the audio a job would move
@@ -1358,20 +1388,21 @@ async def _transcribe_voice_note(
     from ...stt.provider import transcribe_bytes
     from .media import MediaDownloadError, download_whatsapp_media
 
-    if not token:
-        logger.info("Voice note skipped (no access token) wamid=%s", wamid[:32])
-        return "", 0
     started = time.perf_counter()
-    try:
-        audio, mime = await download_whatsapp_media(media_id, token)
-    except MediaDownloadError as e:
-        logger.warning("Voice note download failed wamid=%s: %s", wamid[:32], e)
-        return "", 0
+    if audio is None:
+        if not token:
+            logger.info("Voice note skipped (no access token) wamid=%s", wamid[:32])
+            return "", 0
+        try:
+            audio, mime = await download_whatsapp_media(media_id, token)
+        except MediaDownloadError as e:
+            logger.warning("Voice note download failed wamid=%s: %s", wamid[:32], e)
+            return "", 0
     try:
         result = await transcribe_bytes(
             audio,
             filename="voice.ogg",
-            content_type=mime,
+            content_type=mime or "audio/ogg",
             language=None,
             allow_local_fallback=False,
         )
@@ -2045,13 +2076,32 @@ async def _process_inbound_message(event: dict, data: dict) -> None:
                 msg_type = "text"
             else:
                 media_id = str((data.get("media") or {}).get("id") or "")
+                # The stored inbox copy is reused for transcription: Meta media
+                # URLs are short-lived and a second download is wasted work.
+                stored_audio: bytes | None = None
+                stored_mime: str | None = None
+                if row.media_key:
+                    try:
+                        from ....core.storage import get_doc
+
+                        stored_audio = await asyncio.to_thread(
+                            get_doc, f"inbox-{tenant_id}", row.media_key
+                        )
+                        stored_mime = row.media_mime_type
+                    except Exception as exc:  # noqa: BLE001 - fall back to download
+                        logger.warning(
+                            "Voice note stored copy read failed wamid=%s: %s",
+                            wamid[:32], str(exc)[:200],
+                        )
                 transcript, voice_duration_ms = (
                     await _transcribe_voice_note(
                         media_id=media_id,
                         token=token,
                         wamid=wamid,
+                        audio=stored_audio,
+                        mime=stored_mime,
                     )
-                    if media_id
+                    if (media_id or stored_audio is not None)
                     else ("", 0)
                 )
                 if transcript:
@@ -2699,8 +2749,29 @@ async def _process_inbound_message(event: dict, data: dict) -> None:
                         from_wa[-6:], type(e).__name__, str(e)[:200],
                     )
                 else:
+                    row_id = str(uuid.uuid4())
+                    from ..attachments import storage_suffix
+
+                    audio_ext = storage_suffix(mime_type, None)
+                    audio_key: str | None = f"{row_id}{audio_ext}"
+                    audio_name = f"voice-note{audio_ext}"
+                    # Keep the exact audio that was sent so the inbox can play
+                    # the note back next to its transcript. A storage failure
+                    # hides the player but never undoes a sent reply.
+                    try:
+                        from ....core.storage import put_doc
+
+                        await asyncio.to_thread(
+                            put_doc, f"inbox-{tenant_id}", audio_key, audio_bytes
+                        )
+                    except Exception as exc:  # noqa: BLE001 - reply already landed
+                        logger.warning(
+                            "AI voice note inbox copy failed channel=%s: %s: %s",
+                            channel.id, type(exc).__name__, str(exc)[:200],
+                        )
+                        audio_key = None
                     row = ChannelMessage(
-                            id=str(uuid.uuid4()),
+                            id=row_id,
                             channel_id=channel.id,
                             platform_message_id=provider_msg_id[:200] or None,
                             direction="outbound",
@@ -2711,6 +2782,9 @@ async def _process_inbound_message(event: dict, data: dict) -> None:
                             contact_phone_hash=hash_contact_phone(from_wa or None),
                             is_ai=True,  # drives the escalation counter
                             handled_by="ai",
+                            media_key=audio_key,
+                            media_mime_type=mime_type if audio_key else None,
+                            media_filename=audio_name if audio_key else None,
                         )
                     db.add(row)
                     # The voice note is the remedy for the confusion that
@@ -2732,6 +2806,11 @@ async def _process_inbound_message(event: dict, data: dict) -> None:
                         "content_type": row.content_type,
                         "status": "sent",
                         "contact_phone": decrypt_contact_phone(row.contact_phone),
+                        "media_url": (
+                            f"/api/v1/inbox/media/{row.id}" if row.media_key else None
+                        ),
+                        "media_mime_type": row.media_mime_type,
+                        "media_filename": row.media_filename,
                         "created_at": row.created_at,
                     })
                     logger.info(
@@ -3360,7 +3439,7 @@ async def _handle_instagram_echo(event: dict, data: dict) -> None:
             db, asset.tenant_id, ig_account_id, asset.username,
             platform="instagram",
         )
-        db.add(ChannelMessage(
+        row = ChannelMessage(
             id=str(uuid.uuid4()),
             channel_id=channel.id,
             platform_message_id=mid[:200] or None,
@@ -3370,8 +3449,28 @@ async def _handle_instagram_echo(event: dict, data: dict) -> None:
             status="sent",
             contact_phone=encrypt_contact_phone(to_contact or None),
             contact_phone_hash=hash_contact_phone(to_contact or None),
-        ))
+        )
+        db.add(row)
         await db.commit()
+        # History stored from another surface still shows in an open inbox
+        # without a reload, the same realtime contract as the other platforms.
+        try:
+            from ...channels.realtime import publish_inbox_event
+
+            await publish_inbox_event(asset.tenant_id, {
+                "type": "message",
+                "id": row.id,
+                "channel_id": channel.id,
+                "platform": "instagram",
+                "direction": "outbound",
+                "content": decrypt_message_content(row.content),
+                "content_type": row.content_type,
+                "status": row.status,
+                "contact_phone": decrypt_contact_phone(row.contact_phone),
+                "created_at": row.created_at,
+            })
+        except Exception as e:  # noqa: BLE001 - the echo is already stored
+            logger.warning("Instagram echo realtime publish failed: %s", e)
 
 
 def _platform_timestamp(value) -> datetime | None:
@@ -3509,6 +3608,25 @@ async def _handle_facebook_message(event: dict, data: dict) -> None:
         return
     is_echo = bool(message.get("is_echo"))
 
+    # Messenger attachments share the Meta CDN shape with Instagram
+    # ({type, payload.url}), so the same kind set, private storage and
+    # transcription apply. A voice note is transcribed BEFORE the row is
+    # written, so the inbox shows what the customer said.
+    attachments = (
+        message.get("attachments")
+        if isinstance(message.get("attachments"), list)
+        else []
+    )
+    first = attachments[0] if attachments and isinstance(attachments[0], dict) else {}
+    media_kind = str(first.get("type") or "")
+    if media_kind not in IG_MEDIA_KINDS:
+        media_kind = "file" if first else ""
+    media_url = str((first.get("payload") or {}).get("url") or "")
+    voice_unreadable = False
+    if media_kind == "audio" and media_url and not text:
+        text, _duration_ms = await _transcribe_meta_voice(media_url, mid)
+        voice_unreadable = not text
+
     async with async_session() as db:
         asset = await _resolve_asset(db, page_id, provider="facebook")
         if asset is None:
@@ -3537,18 +3655,23 @@ async def _handle_facebook_message(event: dict, data: dict) -> None:
         profile_name = await _refresh_facebook_profile(
             db, tenant_id, adapter_for_profile, page_token, psid
         )
+        placeholder = f"[{media_kind} message]" if media_kind else "[non-text message]"
         row = ChannelMessage(
             id=str(uuid.uuid4()),
             channel_id=channel.id,
             platform_message_id=mid[:200] or None,
             direction="outbound" if is_echo else "inbound",
-            content=encrypt_message_content(text if text else "[non-text message]"),
-            content_type="text",
+            content=encrypt_message_content(text if text else placeholder),
+            content_type=media_kind or "text",
             status="sent" if is_echo else "delivered",
             contact_phone=encrypt_contact_phone(psid or None),
             contact_phone_hash=hash_contact_phone(psid or None),
             contact_name=profile_name,
         )
+        if media_kind and media_url:
+            # Photos, video, files and voice notes live in private storage,
+            # served through the authenticated inbox route.
+            await _store_meta_media(tenant_id, row, media_url, media_kind)
         db.add(row)
         await db.commit()
         logger.info(
@@ -3567,6 +3690,11 @@ async def _handle_facebook_message(event: dict, data: dict) -> None:
             "content_type": row.content_type,
             "status": row.status,
             "contact_phone": decrypt_contact_phone(row.contact_phone),
+            "media_url": (
+                f"/api/v1/inbox/media/{row.id}" if row.media_key else None
+            ),
+            "media_mime_type": row.media_mime_type,
+            "media_filename": row.media_filename,
             "created_at": row.created_at,
         })
         if is_echo:
@@ -3575,9 +3703,35 @@ async def _handle_facebook_message(event: dict, data: dict) -> None:
 
         await _publish_message_notification(db, tenant_id, row, "facebook")
 
+        # Lead engine: the customer spoke — pending follow-ups for this thread
+        # are stale, and deterministic capture runs on every inbound. Same
+        # contract as Instagram/WhatsApp.
+        from .lead_engine import cancel_pending_actions, capture_lead
+
+        await cancel_pending_actions(db, channel.id, psid, reason="answered")
+        await db.commit()
+        lead = await capture_lead(
+            db,
+            tenant_id=tenant_id,
+            channel_id=channel.id,
+            platform="facebook",
+            contact_id=psid,
+            message_id=mid[:200] or None,
+            inbound_text=text,
+            occurred_at=row.created_at,
+            require_intent=True,
+        )
+
+        if voice_unreadable:
+            # No transcript = nothing honest to answer. The audio is in the
+            # inbox for a human; the AI must not guess what was said.
+            logger.info(
+                "Messenger AI reply skipped (unreadable voice note) mid=%s", mid[:32]
+            )
+            return
         if not text.strip():
-            # Non-text DM (media/sticker/reaction): kept for a human. The
-            # text assistant has nothing honest to answer with.
+            # Non-text DM with no transcript (sticker/reaction/file): kept
+            # for a human. The text assistant has nothing honest to say.
             return
 
         from ...channels.conversation_mode import get_mode
@@ -3602,17 +3756,102 @@ async def _handle_facebook_message(event: dict, data: dict) -> None:
             logger.info("Messenger AI reply skipped (no Page token) mid=%s", mid[:32])
             return
 
+        adapter = FacebookAdapter()
+
+        # Same human/urgent guard as Instagram: a person asking for a
+        # colleague, or urgent language, hands the thread to a human instead
+        # of being interviewed by the AI.
+        from .lead_escalation import (
+            detect_human_request,
+            detect_urgency,
+            escalate_to_human,
+            should_ai_reply,
+        )
+
+        human_requested = detect_human_request(text)
+        urgent = detect_urgency(text)
+        if human_requested and lead is None:
+            lead = await capture_lead(
+                db,
+                tenant_id=tenant_id,
+                channel_id=channel.id,
+                platform="facebook",
+                contact_id=psid,
+                message_id=mid[:200] or None,
+                inbound_text=text or "Customer asked for a colleague",
+                require_intent=False,
+            )
+        if lead is not None and (
+            human_requested or urgent or not should_ai_reply(lead)
+        ):
+            await escalate_to_human(
+                db, lead, adapter, page_id, page_token,
+                urgent=urgent and not human_requested,
+            )
+            await db.commit()
+            logger.info(
+                "Messenger handover mid=%s human=%s urgent=%s",
+                mid[:32], human_requested, urgent,
+            )
+            return
+
         try:
-            reply = await _generate_reply(
+            raw_reply = await _generate_reply(
                 db, channel, tenant_id, text, platform="Facebook", contact=psid,
+                ticket=lead,
             )
         except Exception as e:  # noqa: BLE001 - stored message is the truth
             logger.warning("Messenger reply generation failed mid=%s: %s", mid[:32], e)
             return
+
+        # The reply call may carry silent pipeline markers (LEAD: {...},
+        # OPEN_TICKET, SEND_ITEM, sticker). They are instructions, never text
+        # for the customer; split them before anything is sent.
+        from .lead_engine import split_reply_and_lead
+
+        reply, lead_delta = split_reply_and_lead(raw_reply)
+
+        from ...catalog.service import split_catalog_request
+
+        reply, _ = split_catalog_request(reply)
+
+        from ..tickets import split_ticket_request, ticket_kind_for
+
+        reply, open_ticket = split_ticket_request(reply)
+        if open_ticket:
+            if lead is None:
+                lead = await capture_lead(
+                    db,
+                    tenant_id=tenant_id,
+                    channel_id=channel.id,
+                    platform="facebook",
+                    contact_id=psid,
+                    message_id=mid[:200] or None,
+                    inbound_text=text or "Customer requested a ticket",
+                    require_intent=False,
+                )
+            if lead is not None:
+                lead.ticket_status = "open"
+                lead.ticket_kind = ticket_kind_for(lead.category, lead.intent)
+                db.add(lead)
+                await db.commit()
+            if not reply:
+                reply = (
+                    "Done — I've opened a ticket for the team. They'll follow up here."
+                    if lead is not None
+                    else "I couldn't open a ticket right now. Try again in a moment."
+                )
+
+        from ...channels.ai_stickers import split_sticker_marker
+
+        reply, _ = split_sticker_marker(reply)
         if not reply:
+            logger.warning(
+                "Messenger AI reply was empty after stripping markers — skipping "
+                "send mid=%s", mid[:32],
+            )
             return
 
-        adapter = FacebookAdapter()
         await adapter.send_typing_indicator(page_id, page_token, psid)
         try:
             provider_id = await adapter.send_text_message(
@@ -3657,6 +3896,43 @@ async def _handle_facebook_message(event: dict, data: dict) -> None:
         except Exception:
             pass
         logger.info("Messenger AI reply sent to=%s mid=%s", psid[-6:], mid[:32])
+
+        # Lead engine, send side: merge the silent extraction and arm a
+        # durable follow-up when the reply ended with a question (the lead
+        # follow-up worker sends Messenger nudges too).
+        from .lead_engine import is_open_question, schedule_followup
+        from ...users.models import User
+
+        lead = await capture_lead(
+            db,
+            tenant_id=tenant_id,
+            channel_id=channel.id,
+            platform="facebook",
+            contact_id=psid,
+            contact_name=profile_name,
+            message_id=mid[:200] or None,
+            inbound_text=text,
+            delta=lead_delta,
+            require_intent=True,
+        )
+        if lead is not None and is_open_question(reply):
+            lead_settings_row = (
+                await db.execute(
+                    select(User.lead_settings).where(User.id == tenant_id)
+                )
+            ).first()
+            await schedule_followup(
+                db,
+                lead=lead,
+                channel_id=channel.id,
+                contact_id=psid,
+                platform="facebook",
+                guard_message_id=mid[:200] or None,
+                question=reply,
+                settings=(
+                    lead_settings_row.lead_settings if lead_settings_row else None
+                ),
+            )
 
 
 def _messenger_age(raw: dict) -> timedelta | None:
@@ -3861,7 +4137,9 @@ async def _send_whatsapp_bridge(
 
 # Attachment kinds Meta can deliver on an Instagram DM. Anything else is kept
 # as "file" so the inbox still shows something honest.
-IG_MEDIA_KINDS = {"image", "video", "audio", "file", "story_mention", "share"}
+IG_MEDIA_KINDS = {
+    "image", "sticker", "video", "audio", "file", "story_mention", "share",
+}
 IG_MEDIA_MAX_BYTES = INBOUND_MEDIA_MAX_BYTES
 
 
@@ -3890,7 +4168,12 @@ async def _store_meta_media(
     back through the authenticated inbox route (never a public URL).
     """
     from ....core.storage import put_doc
-    from ..attachments import display_name, normalize_mime, storage_suffix
+    from ..attachments import (
+        display_name,
+        media_mime_for_kind,
+        normalize_mime,
+        storage_suffix,
+    )
 
     try:
         blob, mime = await _download_instagram_media(url)
@@ -3900,9 +4183,8 @@ async def _store_meta_media(
             kind, (row.platform_message_id or "")[:32], str(exc)[:200],
         )
         return False
-    mime = normalize_mime(mime, None) or (
-        "audio/mp4" if kind == "audio" else "application/octet-stream"
-    )
+    fetched = normalize_mime(mime, None)
+    mime = media_mime_for_kind(kind, fetched, blob)
     extension = storage_suffix(mime, None)
     key = f"{row.id}{extension}"
     try:
@@ -3917,7 +4199,14 @@ async def _store_meta_media(
         return False
     row.media_key = key
     row.media_mime_type = mime
-    row.media_filename = display_name(None, extension)
+    base_name = (
+        "voice-note" if kind in ("audio", "voice")
+        else "sticker" if kind == "sticker"
+        else None
+    )
+    row.media_filename = display_name(
+        f"{base_name}{extension}" if base_name else None, extension
+    )
     logger.info(
         "Instagram inbound media stored kind=%s mime=%s bytes=%d tenant=%s",
         kind, mime[:60], len(blob), tenant_id,
@@ -3925,7 +4214,7 @@ async def _store_meta_media(
     return True
 
 
-async def _transcribe_instagram_voice(url: str, mid: str) -> tuple[str, int]:
+async def _transcribe_meta_voice(url: str, mid: str) -> tuple[str, int]:
     """Download and transcribe one IG voice note; ("", 0) when unreadable.
 
     Same STT path as WhatsApp voice notes (provider-agnostic), but no local
@@ -4027,7 +4316,7 @@ async def _handle_instagram_message(event: dict, data: dict) -> None:
         # unreadable one is stored honestly and never answered.
         voice_unreadable = False
         if media_kind == "audio" and media_url and not text:
-            text, _duration_ms = await _transcribe_instagram_voice(media_url, mid)
+            text, _duration_ms = await _transcribe_meta_voice(media_url, mid)
             voice_unreadable = not text
 
         channel = await _channel_for(
@@ -4066,6 +4355,11 @@ async def _handle_instagram_message(event: dict, data: dict) -> None:
             "content_type": row.content_type,
             "status": row.status,
             "contact_phone": decrypt_contact_phone(row.contact_phone),
+            "media_url": (
+                f"/api/v1/inbox/media/{row.id}" if row.media_key else None
+            ),
+            "media_mime_type": row.media_mime_type,
+            "media_filename": row.media_filename,
             "created_at": row.created_at,
         })
 

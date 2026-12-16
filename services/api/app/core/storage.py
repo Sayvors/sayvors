@@ -145,8 +145,9 @@ def _local_doc_path(databank_id: str, filename: str) -> Path:
 def put_media(user_id: str, filename: str, data: bytes, content_type: str | None) -> tuple[str, str]:
     """Store a media file. Returns (storage_key, public_url).
 
-    Public-bucket objects are only ever served as image/* or video/*; a
-    caller-supplied type outside that set (or a missing one) degrades to
+    Public-bucket objects are only ever served as image/*, video/* or audio/*
+    (Meta's Send API fetches voice notes and photos by URL); a caller-supplied
+    type outside that set (or a missing one) degrades to
     application/octet-stream so an attacker can never store renderable
     HTML/SVG on a public URL.
     """
@@ -154,7 +155,11 @@ def put_media(user_id: str, filename: str, data: bytes, content_type: str | None
     stored = f"{uuid.uuid4().hex}{ext}"
     safe_type = (
         content_type
-        if content_type and (content_type.startswith("image/") or content_type.startswith("video/"))
+        if content_type and (
+            content_type.startswith("image/")
+            or content_type.startswith("video/")
+            or content_type.startswith("audio/")
+        )
         else "application/octet-stream"
     )
     if _media_backend() == "s3":

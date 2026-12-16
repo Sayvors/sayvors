@@ -289,6 +289,9 @@ class InstagramStoredCommentOut(BaseModel):
     hidden: bool = False
     status: str
     error: str | None = None
+    # The model's read of the comment (positive | neutral | negative), when it
+    # was triaged; the comments dashboard aggregates it.
+    sentiment: str | None = None
     platform_timestamp: datetime | None = None
     deleted_at: datetime | None = None
     created_at: datetime
@@ -311,6 +314,9 @@ class InstagramAutomationIn(BaseModel):
     dry_run: bool | None = None
     min_confidence: float | None = Field(None, ge=0.0, le=1.0)
     daily_action_cap: int | None = Field(None, ge=0, le=1000)
+    use_post_context: bool | None = None
+    use_thread_context: bool | None = None
+    use_prefilter: bool | None = None
 
 
 class InstagramCommentHideIn(BaseModel):
@@ -469,6 +475,9 @@ class FacebookStoredCommentOut(BaseModel):
     hidden: bool = False
     status: str
     error: str | None = None
+    # The model's read of the comment (positive | neutral | negative), when it
+    # was triaged; the comments dashboard aggregates it.
+    sentiment: str | None = None
     platform_timestamp: datetime | None = None
     deleted_at: datetime | None = None
     created_at: datetime

@@ -33,12 +33,19 @@ WORKDIR /app
 # for Edge-tier voice conversion, postgresql-client for pg_dump/pg_restore
 # (admin console backups). No build-essential, no headers.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    libpq5 curl ffmpeg postgresql-client \
+    libpq5 curl ffmpeg postgresql-client fonts-noto-core \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd --gid 10001 appuser \
  && useradd --uid 10001 --gid appuser --create-home appuser
 
 COPY --from=builder /venv /venv
+
+# PDF rendering for monthly reports (modules/reports/pdf.py). The headless
+# shell is far smaller than the full browser; if it is ever missing the report
+# is still complete as HTML, so this is an enhancement, not a requirement.
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+RUN /venv/bin/python -m playwright install --with-deps --only-shell chromium \
+ && chmod -R a+rX /ms-playwright
 COPY services/api/alembic/ ./alembic/
 COPY services/api/alembic.ini ./
 COPY --chown=appuser:appuser integrations/ ./integrations/

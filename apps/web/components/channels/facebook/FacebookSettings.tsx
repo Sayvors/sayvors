@@ -34,6 +34,12 @@ const COPY = {
     hideHint: "Criticism is never hidden - only spam, scams and abuse.",
     dryRun: "Dry run",
     dryRunHint: "Record what the AI would do without posting or hiding.",
+    postContext: "Read the post being commented on",
+    postContextHint: "The AI knows the caption and type of the post, so 'is this available?' is answered in context.",
+    threadContext: "Read the comment being replied to",
+    threadContextHint: "In a thread, the AI sees the earlier comment it answers.",
+    prefilter: "Skip comments that need no reply",
+    prefilterHint: "Emoji-only comments, your own comments and bare thank-yous are settled without calling the AI.",
     openComments: "Open Comments",
     page: "Connected Page",
     pageId: "Page ID",
@@ -59,6 +65,12 @@ const COPY = {
     hideHint: "النقد لا يُخفى أبداً — فقط السبام والاحتيال والإساءة.",
     dryRun: "تشغيل تجريبي",
     dryRunHint: "سجّل ما سيفعله الذكاء الاصطناعي دون نشر أو إخفاء.",
+    postContext: "قراءة المنشور الذي عليه التعليق",
+    postContextHint: "يعرف الذكاء الاصطناعي نص المنشور ونوعه، فيُجاب «هل هذا متوفر؟» في سياقه.",
+    threadContext: "قراءة التعليق الذي يُرَد عليه",
+    threadContextHint: "في المحادثة المتسلسلة يرى الذكاء الاصطناعي التعليق السابق الذي يجيب عليه.",
+    prefilter: "تخطّي التعليقات التي لا تحتاج رداً",
+    prefilterHint: "التعليقات الرمزية فقط، وتعليقاتك أنت، والشكر المجرّد تُحسم دون استدعاء الذكاء الاصطناعي.",
     openComments: "فتح التعليقات",
     page: "الصفحة المتصلة",
     pageId: "معرّف الصفحة",
@@ -84,6 +96,9 @@ interface CommentAutomation {
   dry_run: boolean;
   min_confidence: number;
   daily_action_cap: number;
+  use_post_context: boolean;
+  use_thread_context: boolean;
+  use_prefilter: boolean;
 }
 
 function SwitchRow({
@@ -334,6 +349,30 @@ export default function FacebookSettings({
             disabled={!auto?.enabled}
             busy={autoBusy === "dry_run"}
             onChange={(next) => void patchAuto({ dry_run: next }, "dry_run")}
+          />
+          <SwitchRow
+            label={copy.postContext}
+            hint={copy.postContextHint}
+            checked={!!auto?.use_post_context}
+            disabled={!auto?.enabled}
+            busy={autoBusy === "use_post_context"}
+            onChange={(next) => void patchAuto({ use_post_context: next }, "use_post_context")}
+          />
+          <SwitchRow
+            label={copy.threadContext}
+            hint={copy.threadContextHint}
+            checked={!!auto?.use_thread_context}
+            disabled={!auto?.enabled}
+            busy={autoBusy === "use_thread_context"}
+            onChange={(next) => void patchAuto({ use_thread_context: next }, "use_thread_context")}
+          />
+          <SwitchRow
+            label={copy.prefilter}
+            hint={copy.prefilterHint}
+            checked={!!auto?.use_prefilter}
+            disabled={!auto?.enabled}
+            busy={autoBusy === "use_prefilter"}
+            onChange={(next) => void patchAuto({ use_prefilter: next }, "use_prefilter")}
           />
         </div>
         <button

@@ -315,6 +315,54 @@ async def test_consumer_sends_the_bundled_sticker_and_strips_the_marker(
 
 
 @pytest.mark.asyncio
+async def test_ai_sticker_realtime_event_carries_the_media_url(db, monkeypatch):
+    uid, channel = await _seed(db)
+    adapter = _Adapter()
+    stored: dict = {}
+    monkeypatch.setattr(
+        "app.core.storage.put_doc",
+        lambda bucket, key, data: stored.setdefault((bucket, key), data),
+    )
+    events: list[dict] = []
+
+    async def _pub(tenant_id, event):
+        events.append(event)
+
+    async def _generate(*args, **kwargs):
+        return "All set!\n[[sticker:done]]"
+
+    await _patch_consumer(monkeypatch, adapter, generate=_generate)
+    monkeypatch.setattr(
+        "app.modules.channels.realtime.publish_inbox_event", _pub
+    )
+
+    event = {
+        "external_asset_id": PHONE_NUMBER_ID,
+        "external_event_id": "wamid-sticker-rt-1",
+        "occurred_at": datetime.now(UTC).isoformat(),
+    }
+    await consumer._handle_message_received(
+        event, {"from": CUSTOMER, "text": "I finished the form", "msg_type": "text"}
+    )
+
+    sticker = (await db.execute(
+        select(ChannelMessage).where(
+            ChannelMessage.channel_id == channel.id,
+            ChannelMessage.content_type == "sticker",
+        )
+    )).scalars().one()
+    assert sticker.media_key
+    assert (f"inbox-{uid}", sticker.media_key) in stored
+    sticker_events = [
+        e for e in events if e.get("type") == "message" and e.get("id") == sticker.id
+    ]
+    assert sticker_events
+    assert sticker_events[-1]["media_url"] == f"/api/v1/inbox/media/{sticker.id}"
+    assert sticker_events[-1]["media_mime_type"] == "image/webp"
+    assert sticker_events[-1]["media_filename"] == "done.webp"
+
+
+@pytest.mark.asyncio
 async def test_a_sticker_only_reply_falls_back_to_text(db, monkeypatch):
     await _seed(db)
     adapter = _Adapter()

@@ -79,7 +79,9 @@ async def resolve_publish_channel(
     """The tenant's active channel for a publish destination, if any.
 
     Google branches can be identified by their Google location id or their
-    dedupe key, so either matches.
+    dedupe key, so either matches. Meta channels are identified by the asset
+    id stored in platform_user_id; matching it is what picks the right
+    account's token when a tenant has more than one Page or IG account.
     """
     result = await db.execute(
         select(Channel).where(
@@ -88,12 +90,26 @@ async def resolve_publish_channel(
             Channel.status == "active",
         )
     )
+    channels = list(result.scalars().all())
+    asset = str(external_asset_id or "")
     if platform == "google_reviews":
-        for ch in result.scalars().all():
-            if str(external_asset_id) in channel_location_ids(ch):
+        for ch in channels:
+            if asset in channel_location_ids(ch):
                 return ch
         return None
-    return result.scalars().first()
+    if platform in ("facebook", "instagram", "whatsapp"):
+        for ch in channels:
+            if str(ch.platform_user_id or "") == asset:
+                return ch
+        return None
+    for ch in channels:
+        if asset and asset in {
+            str(ch.platform_user_id or ""),
+            str(ch.listing_key or ""),
+            str(ch.id),
+        }:
+            return ch
+    return channels[0] if channels else None
 
 
 async def validate_publish_methods(destinations) -> None:
@@ -112,6 +128,26 @@ async def validate_publish_methods(destinations) -> None:
                 raise ValueError(
                     f"{dest.platform} cannot publish '{method}'."
                 )
+
+
+def is_already_gone(exc: Exception) -> bool:
+    """True when the platform says the object no longer exists.
+
+    A post the tenant already removed in the native Instagram/Facebook app
+    (or on Google) is the state we wanted: the removal succeeds instead of
+    failing with "not found" and pinning the card in the feed forever.
+    """
+    if getattr(exc, "status_code", None) == 404:
+        return True
+    low = str(exc).lower()
+    return any(marker in low for marker in (
+        "does not exist",
+        "doesn't exist",
+        "not found",
+        "been deleted",
+        "was deleted",
+        "no longer exists",
+    ))
 
 
 async def delete_published_from_platform(
@@ -162,7 +198,13 @@ async def delete_published_from_platform(
 
             publisher.set_token_persister(_persist)
             publisher.set_known_expiry(channel.token_expires_at)
-        return await publisher.delete_post(access_token or "", post_id)
+        try:
+            return await publisher.delete_post(access_token or "", post_id)
+        except Exception as e:
+            if is_already_gone(e):
+                return {"deleted": True, "already_gone": True,
+                        "platform": platform, "post_id": post_id}
+            raise
 
     provider = provider_for(platform)
     if provider is None:
@@ -178,7 +220,17 @@ async def delete_published_from_platform(
         meter = await x_budget.reserve(db, channel.user_id, "post_delete")
         if not meter.allowed:
             raise ValueError(meter.reason or "X monthly limit reached")
-    return await provider.delete_post(access_token or "", post_id)
+    if not access_token and not refresh_token:
+        # No credential for this platform: say it plainly instead of letting
+        # the provider fail with an opaque 401.
+        raise ValueError("the channel for this post is not connected")
+    try:
+        return await provider.delete_post(access_token or "", post_id)
+    except Exception as e:
+        if is_already_gone(e):
+            return {"deleted": True, "already_gone": True,
+                    "platform": platform, "post_id": post_id}
+        raise
 
 
 async def schedule_removal(
@@ -228,8 +280,6 @@ async def batch_remove_published_posts(
     share one implementation.
     """
     from ...jobs.models import Job
-    from ..models import Channel
-    from ..service import channel_location_ids, decrypt_token
 
     requested_platforms = platforms or []
     rows = await db.execute(select(Job).where(Job.id.in_(job_ids), Job.tenant_id == tenant_id))
@@ -298,28 +348,19 @@ async def batch_remove_published_posts(
             out.append(base)
             continue
 
-        result = await db.execute(
-            select(Channel).where(
-                Channel.user_id == tenant_id,
-                Channel.platform == platform,
-                Channel.status == "active",
-            )
+        channel = await resolve_publish_channel(
+            db, tenant_id, str(platform or ""), str(external_asset_id or "")
         )
-        channel = None
-        if platform == "google_reviews":
-            for ch in result.scalars().all():
-                if str(external_asset_id) in channel_location_ids(ch):
-                    channel = ch
-                    break
-        else:
-            channel = result.scalars().first()
 
         job_result = job_row.result or {}
         post_id = job_result.get("id") or job_result.get("name") or job_result.get("media_id")
         failure: str | None = None
         if not post_id:
             failure = "the job has no recorded platform post id"
-        elif channel is None or (not channel.access_token and not channel.refresh_token):
+        elif channel is None:
+            # Meta channel rows carry no token (the Page asset does), so a
+            # missing row is the only hard stop; the resolver below decides
+            # whether a credential exists.
             failure = "the channel for this post is not connected"
         else:
             try:
@@ -329,7 +370,12 @@ async def batch_remove_published_posts(
                     channel=channel,
                     db=db,
                 )
-                job_row.result = {**(job_row.result or {}), "deleted": True, "delete_results": [r]}
+                job_row.result = {
+                    **(job_row.result or {}),
+                    "deleted": True,
+                    "delete_results": [r],
+                    "delete_error": None,
+                }
             except Exception as e:
                 failure = str(e)[:200]
 

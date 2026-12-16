@@ -20,6 +20,15 @@ from .modules.stt.router import router as stt_router
 from .modules.llm.router import router as llm_router
 from .modules.channels.leads import router as leads_router
 from .modules.channels.review_issues import router as review_issues_router
+from .modules.integrations.foodics.router import router as foodics_router
+from .modules.reports.router import router as reports_router
+from .modules.posts.recommendations_router import router as recommendations_router
+from .modules.mcp_server.tokens_router import router as mcp_tokens_router
+from .modules.mcp_server.oauth import router as mcp_oauth_router
+from .modules.mcp_server.server import (
+    McpPathAliasMiddleware,
+    build_app as build_mcp_app,
+)
 from .modules.tickets.router import router as tickets_router
 from .modules.local_rank.router import router as local_rank_router
 from .modules.channels.customers_router import router as customers_router
@@ -322,6 +331,20 @@ class CSRFMiddleware(BaseHTTPMiddleware):
         # Exempt paths: auth endpoints, webhooks, health. Admin is exempt
         # as a whole: Bearer-header auth only, no CSRF confused deputy.
         path = request.url.path
+        # The MCP connector and its OAuth machine endpoints are authenticated
+        # by Authorization: Bearer, PKCE codes, or client credentials — never
+        # by cookies — so external MCP clients have no CSRF cookie/header to
+        # send. Only these exact paths are exempt: /api/v1/mcp/tokens,
+        # /api/v1/mcp/oauth/connections and /api/v1/mcp/oauth/authorize/*
+        # are browser (cookie) APIs and keep CSRF protection.
+        if path in (
+            "/api/v1/mcp",
+            "/api/v1/mcp/",
+            "/api/v1/mcp/oauth/register",
+            "/api/v1/mcp/oauth/token",
+            "/api/v1/mcp/oauth/revoke",
+        ):
+            return await call_next(request)
         skip_prefixes = (
             "/api/v1/auth/login", "/api/v1/auth/signup", "/api/v1/auth/refresh",
             "/api/v1/auth/forgot-password", "/api/v1/auth/reset-password",
@@ -336,6 +359,9 @@ class CSRFMiddleware(BaseHTTPMiddleware):
             "/api/v1/channels/webhook/",
             "/api/v1/channels/x/webhooks",
             "/api/v1/meta/webhooks",
+            # Server-to-server POS webhooks: authenticated by the URL token,
+            # never by cookies (see integrations/foodics/webhooks.py).
+            "/api/v1/integrations/foodics/webhook",
             "/api/v1/team/invites/accept",  # token-in-body is the proof; works pre-auth
             "/health",
         )
@@ -660,8 +686,16 @@ async def lifespan(app: FastAPI):
             "worker deployment"
         )
 
+    # The MCP connector is a mounted ASGI app; FastAPI does not run a mounted
+    # app's lifespan, so its session manager runs inside this one.
+    from .modules.mcp_server.server import session_lifespan
+
+    mcp_lifespan = session_lifespan()
+    await mcp_lifespan.__aenter__()
+
     yield
 
+    await mcp_lifespan.__aexit__(None, None, None)
     # Shutdown
     retention_task.cancel()
     redis_rearmer_task.cancel()
@@ -714,6 +748,8 @@ app.add_middleware(
     expose_headers=["X-CSRF-Token", "X-Request-ID"],
 )
 app.add_middleware(CSRFMiddleware)
+# Outermost: normalise the exact MCP path before routing/CSRF/redirects.
+app.add_middleware(McpPathAliasMiddleware)
 if settings.ALLOWED_HOSTS:
     # "api" is the compose service DNS name used by internal callers
     # (Prometheus scrape, Alertmanager webhook). It is not a public hostname:
@@ -757,6 +793,16 @@ app.include_router(templates_router)
 app.include_router(channels_router)
 app.include_router(leads_router)
 app.include_router(review_issues_router)
+app.include_router(foodics_router)
+app.include_router(reports_router)
+app.include_router(recommendations_router)
+app.include_router(mcp_tokens_router)
+# OAuth discovery/authorize/token/consent/docs routes must be registered
+# BEFORE the /api/v1/mcp mount, which otherwise swallows every subpath.
+app.include_router(mcp_oauth_router)
+# The MCP connector: Streamable HTTP behind a per-tenant bearer token. Mounted
+# (not included) because the MCP SDK ships its own ASGI app.
+app.mount("/api/v1/mcp", build_mcp_app())
 app.include_router(tickets_router)
 app.include_router(local_rank_router)
 app.include_router(customers_router)

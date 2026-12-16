@@ -1082,6 +1082,125 @@ async def test_consumer_confused_advanced_sends_voice_note(db, user_id, monkeypa
 
 
 @pytest.mark.asyncio
+async def test_consumer_voice_reply_stores_audio_for_inbox_playback(
+    db, user_id, monkeypatch
+):
+    await _seed_voice_tenant(db, user_id, voice_replies="advanced")
+    stored: dict = {}
+    monkeypatch.setattr(
+        "app.core.storage.put_doc",
+        lambda bucket, key, data: stored.setdefault((bucket, key), data),
+    )
+    events: list[dict] = []
+
+    async def _pub(tenant_id, event):
+        events.append(event)
+
+    monkeypatch.setattr(
+        "app.modules.channels.realtime.publish_inbox_event", _pub
+    )
+    adapter = _VoiceAdapter()
+    _wire_voice_consumer(
+        monkeypatch, adapter,
+        reply="No problem! Let me explain it out loud for you.",
+        confused=True, language="ur", voice_result=(b"OggS-fake", "audio/ogg"),
+    )
+
+    event, data = _event()
+    await meta_consumer._handle_message_received(event, data)
+
+    rows = await _outbound_rows()
+    row = rows[-1]
+    assert row.content_type == "audio"
+    assert row.media_key == f"{row.id}.ogg"
+    assert row.media_mime_type == "audio/ogg"
+    assert row.media_filename == "voice-note.ogg"
+    assert stored[(f"inbox-{user_id}", row.media_key)] == b"OggS-fake"
+    audio_events = [
+        e for e in events if e.get("type") == "message" and e.get("id") == row.id
+    ]
+    assert audio_events
+    assert audio_events[-1]["media_url"] == f"/api/v1/inbox/media/{row.id}"
+    assert audio_events[-1]["media_mime_type"] == "audio/ogg"
+
+
+@pytest.mark.asyncio
+async def test_consumer_inbound_voice_is_stored_and_transcribed_once(
+    db, user_id, monkeypatch, tmp_path
+):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "UPLOAD_DIR", str(tmp_path))
+    monkeypatch.setattr(settings, "S3_DOCS_BUCKET", "")
+    monkeypatch.setattr(settings, "AWS_S3_BUCKET", "")
+    monkeypatch.setattr(settings, "GCS_PRIVATE_BUCKET", "")
+    await _seed_voice_tenant(db, user_id, voice_replies="off")
+    adapter = _VoiceAdapter()
+    _wire_voice_consumer(
+        monkeypatch, adapter, reply="Sure, we are open 9 to 5.",
+        confused=False, language="en", voice_result=None,
+    )
+    downloads: list[str] = []
+
+    async def _download(media_id, token, **kwargs):
+        downloads.append(media_id)
+        return b"OggS-fake-voice", "audio/ogg; codecs=opus"
+
+    monkeypatch.setattr(
+        "app.modules.channels.meta.media.download_whatsapp_media", _download
+    )
+
+    async def _transcribe(audio, **kwargs):
+        assert audio == b"OggS-fake-voice"
+        assert kwargs["content_type"] == "audio/ogg"
+        return {
+            "text": "What are your hours?", "language": "en", "duration_ms": 2500,
+        }
+
+    monkeypatch.setattr("app.modules.stt.provider.transcribe_bytes", _transcribe)
+    events: list[dict] = []
+
+    async def _pub(tenant_id, event):
+        events.append(event)
+
+    monkeypatch.setattr(
+        "app.modules.channels.realtime.publish_inbox_event", _pub
+    )
+
+    event = {"external_asset_id": _PHONE_ID, "external_event_id": "wamid-voice-in-1"}
+    data = {
+        "from": _FROM, "msg_type": "audio", "text": None,
+        "media": {
+            "id": "media-voice-1", "mime_type": "audio/ogg; codecs=opus",
+            "voice": True,
+        },
+    }
+    await meta_consumer._handle_message_received(event, data)
+
+    assert downloads == ["media-voice-1"]  # stored once, reused for ASR
+    async with _test_session_factory()() as session:
+        inbound = (
+            await session.execute(
+                select(ChannelMessage).where(
+                    ChannelMessage.platform_message_id == "wamid-voice-in-1"
+                )
+            )
+        ).scalars().one()
+    assert inbound.content_type == "audio"
+    assert decrypt_message_content(inbound.content) == "What are your hours?"
+    assert inbound.media_key == f"{inbound.id}.ogg"
+    assert inbound.media_mime_type == "audio/ogg"
+    assert inbound.media_filename == "voice-note.ogg"
+    stored = tmp_path / f"inbox-{user_id}" / inbound.media_key
+    assert stored.read_bytes() == b"OggS-fake-voice"
+    inbound_events = [
+        e for e in events if e.get("type") == "message" and e.get("id") == inbound.id
+    ]
+    assert inbound_events
+    assert inbound_events[0]["media_url"] == f"/api/v1/inbox/media/{inbound.id}"
+
+
+@pytest.mark.asyncio
 async def test_consumer_stale_webhook_is_stored_but_never_answered(db, user_id, monkeypatch):
     """Redelivered / backlogged webhooks (Meta retry, outbox drain after a
     downtime window) keep their inbox row — but the AI must not answer a

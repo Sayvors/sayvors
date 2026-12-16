@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -33,6 +34,19 @@ logger = logging.getLogger(__name__)
 # from pinning an API worker; a sticker is a small WebP by design.
 MAX_OUTBOUND_DOCUMENT_BYTES = 32 * 1024 * 1024
 MAX_OUTBOUND_STICKER_BYTES = 500 * 1024
+# DM photos and voice notes (Instagram, Messenger, X). Meta caps images at
+# 8 MB and audio at 25 MB; X caps DM images at 5 MB and has no audio category.
+MAX_OUTBOUND_MEDIA_BYTES = 25 * 1024 * 1024
+MAX_META_IMAGE_BYTES = 8 * 1024 * 1024
+MAX_X_IMAGE_BYTES = 5 * 1024 * 1024
+# Meta's supported attachment types/formats for DMs.
+META_IMAGE_MIMES = {"image/jpeg", "image/png", "image/gif"}
+META_AUDIO_MIMES = {
+    "audio/aac", "audio/mp4", "audio/m4a", "audio/x-m4a",
+    "audio/wav", "audio/x-wav",
+}
+X_IMAGE_MIMES = {"image/jpeg", "image/png", "image/webp", "image/gif"}
+DM_MEDIA_PLATFORMS = ("instagram", "facebook", "x")
 
 
 @asynccontextmanager
@@ -945,6 +959,330 @@ async def send_document_message(
     db.add(outbound)
     await db.commit()
     await db.refresh(outbound)
+    if outbound.status != "failed":
+        await _mark_human_owned(db, user, channel_id, to)
+    return outbound
+
+
+async def _dispatch_instagram_attachment(
+    db: AsyncSession,
+    user: User,
+    channel: Channel,
+    to: str,
+    kind: str,
+    url: str,
+) -> tuple[str, str]:
+    """(message_id, error) for one Instagram photo/voice attachment URL."""
+    from .meta.models import MetaAsset
+    from .meta.providers.base import MetaAPIError
+    from .meta.providers.instagram import InstagramAdapter
+    from .meta.service import get_instagram_page_credentials
+
+    ig_account_id = channel.platform_user_id
+    if not ig_account_id:
+        return "", "This channel has no Instagram account attached."
+    asset = (
+        await db.execute(
+            select(MetaAsset).where(
+                MetaAsset.tenant_id == tenant_id_of(user),
+                MetaAsset.provider == "instagram",
+                MetaAsset.external_asset_id == ig_account_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if asset is None:
+        return "", "No Instagram account is connected for this channel."
+    if not asset.active:
+        return "", "This Instagram account is not active."
+    page_id, page_token = await get_instagram_page_credentials(db, asset)
+    if not page_id or not page_token:
+        return (
+            "",
+            "The Facebook Page linked to this Instagram account has no page token. Reconnect Instagram.",
+        )
+    adapter = InstagramAdapter()
+    try:
+        provider_msg_id = await adapter.send_attachment(
+            page_id, page_token, to, kind, url
+        )
+    except MetaAPIError as exc:
+        detail = f"{exc.status_code}: {exc}" if exc.status_code else str(exc)
+        return "", detail[:500]
+    finally:
+        try:
+            await adapter.close()
+        except Exception:  # noqa: BLE001 - cleanup only
+            pass
+    if not provider_msg_id:
+        return "", "Instagram accepted the request but returned no message id."
+    return provider_msg_id, ""
+
+
+async def _dispatch_facebook_attachment(
+    db: AsyncSession,
+    user: User,
+    channel: Channel,
+    to: str,
+    kind: str,
+    url: str,
+    caption: str | None,
+) -> tuple[str, str]:
+    """(message_id, error) for one Messenger photo/voice attachment URL."""
+    from .meta.models import MetaAsset
+    from .meta.providers.base import MetaAPIError
+    from .meta.providers.facebook import FacebookAdapter
+
+    page_id = channel.platform_user_id
+    if not page_id:
+        return "", "This channel has no Facebook Page attached."
+    asset = (
+        await db.execute(
+            select(MetaAsset).where(
+                MetaAsset.tenant_id == tenant_id_of(user),
+                MetaAsset.provider == "facebook",
+                MetaAsset.external_asset_id == page_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if asset is None:
+        return "", "No Facebook Page is connected for this channel."
+    if not asset.active:
+        return "", "This Facebook Page is not active."
+    page_token = str((asset.asset_metadata or {}).get("page_access_token") or "")
+    if not page_token:
+        return "", "The Facebook Page has no page token. Reconnect Facebook."
+    adapter = FacebookAdapter()
+    try:
+        provider_msg_id = await adapter.send_attachment(
+            page_id, page_token, to, kind, url, caption=caption
+        )
+    except MetaAPIError as exc:
+        detail = f"{exc.status_code}: {exc}" if exc.status_code else str(exc)
+        return "", detail[:500]
+    finally:
+        try:
+            await adapter.close()
+        except Exception:  # noqa: BLE001 - cleanup only
+            pass
+    if not provider_msg_id:
+        return "", "Facebook accepted the request but returned no message id."
+    return provider_msg_id, ""
+
+
+async def send_media_message(
+    channel_id: str,
+    contact_phone: str,
+    *,
+    data: bytes,
+    filename: str,
+    mime_type: str,
+    caption: str | None,
+    user: User,
+    db: AsyncSession,
+    media_base_url: str,
+) -> ChannelMessage:
+    """Send a photo or voice note from the inbox on Instagram, Messenger or X.
+
+    The bytes are stored in the private inbox first (so the thread can always
+    show exactly what was sent). Meta fetches attachments by URL, so a public
+    copy is also written for Instagram/Messenger; X uploads the bytes directly
+    with its DM media category. Non-Meta audio formats (WebM/Ogg from a browser
+    recorder, MP3) are converted to M4A when ffmpeg is available.
+    """
+    from .attachments import display_name, normalize_mime, storage_suffix
+
+    channel = await get_channel(channel_id, user, db)
+    if not channel:
+        raise ValueError("Channel not found")
+    if channel.platform not in DM_MEDIA_PLATFORMS:
+        raise ValueError(
+            "Photos and voice notes are available on Instagram, Messenger and X"
+        )
+    to = (contact_phone or "").strip()
+    if not to:
+        raise ValueError("A recipient is required to send")
+    if not data:
+        raise ValueError("The attachment is empty")
+    if len(data) > MAX_OUTBOUND_MEDIA_BYTES:
+        raise ValueError("Media must be under 25 MB")
+
+    mime = normalize_mime(mime_type, filename)
+    if mime.startswith("image/"):
+        kind = "image"
+    elif mime.startswith("audio/"):
+        kind = "audio"
+    else:
+        raise ValueError("Only photos and voice notes can be sent here")
+
+    if kind == "image":
+        if channel.platform == "x":
+            if mime not in X_IMAGE_MIMES:
+                raise ValueError("X Direct Messages accept JPG, PNG, WEBP or GIF photos")
+            if len(data) > MAX_X_IMAGE_BYTES:
+                raise ValueError("Photos on X must be under 5 MB")
+        else:
+            if mime not in META_IMAGE_MIMES:
+                raise ValueError("Instagram and Messenger accept JPG, PNG or GIF photos")
+            if len(data) > MAX_META_IMAGE_BYTES:
+                raise ValueError("Photos must be under 8 MB")
+    else:
+        if channel.platform == "x":
+            raise ValueError(
+                "X Direct Messages do not support voice notes — send a photo instead"
+            )
+        if mime not in META_AUDIO_MIMES:
+            from ..tts.audio import AudioFormat, convert_audio
+
+            converted = await convert_audio(data, mime, AudioFormat.M4A)
+            if converted is None:
+                raise ValueError(
+                    "Voice notes must be AAC, M4A or WAV audio "
+                    "(install ffmpeg to convert other formats)."
+                )
+            data, mime = converted
+            filename = "voice-note.m4a"
+
+    suffix = storage_suffix(mime, filename)
+    name = display_name(filename, suffix)
+    key = f"{uuid.uuid4().hex}{suffix}"
+    body = (caption or "").strip()
+    placeholder = "[image message]" if kind == "image" else "[audio message]"
+    # Instagram takes attachment OR text per message, so its caption rides a
+    # separate text message and the media row keeps the placeholder. Messenger
+    # and X accept text with the attachment in one message.
+    inline_caption = channel.platform != "instagram"
+
+    outbound = ChannelMessage(
+        id=str(uuid.uuid4()),
+        channel_id=channel_id,
+        direction="outbound",
+        content=encrypt_message_content(
+            body if (body and inline_caption) else placeholder
+        ),
+        content_type=kind,
+        status="sent",
+        contact_phone=encrypt_contact_phone(to),
+        contact_phone_hash=hash_contact_phone(to),
+        handled_by="human",
+        media_key=key,
+        media_mime_type=mime,
+        media_filename=name,
+    )
+
+    from ...core.storage import put_doc
+
+    try:
+        await asyncio.to_thread(
+            put_doc, f"inbox-{tenant_id_of(user)}", key, data
+        )
+    except Exception as exc:  # noqa: BLE001 - recorded on the row
+        logger.warning(
+            "Outbound media store failed channel=%s: %s: %s",
+            channel_id, type(exc).__name__, str(exc)[:200],
+        )
+        outbound.status = "failed"
+        outbound.error = "The attachment could not be stored; nothing was sent."
+        outbound.media_key = None
+        db.add(outbound)
+        await db.commit()
+        await db.refresh(outbound)
+        return outbound
+
+    public_url = ""
+    if channel.platform in ("instagram", "facebook"):
+        from ...core.storage import local_media_url, put_media
+
+        try:
+            media_key, public_url = await asyncio.to_thread(
+                put_media, tenant_id_of(user), name, data, mime
+            )
+            if not public_url:
+                public_url = local_media_url(
+                    media_base_url, tenant_id_of(user), media_key
+                )
+        except Exception as exc:  # noqa: BLE001 - recorded on the row
+            logger.warning(
+                "Outbound media public copy failed channel=%s: %s: %s",
+                channel_id, type(exc).__name__, str(exc)[:200],
+            )
+            outbound.status = "failed"
+            outbound.error = (
+                "The attachment could not be made reachable to the platform; "
+                "nothing was sent."
+            )
+            db.add(outbound)
+            await db.commit()
+            await db.refresh(outbound)
+            return outbound
+
+    error = ""
+    provider_msg_id = ""
+    caption_row: ChannelMessage | None = None
+    try:
+        if channel.platform == "instagram":
+            provider_msg_id, error = await _dispatch_instagram_attachment(
+                db, user, channel, to, kind, public_url
+            )
+            if not error and body:
+                cap_id, cap_err = await _dispatch_instagram(
+                    db, user, channel, to, body
+                )
+                caption_row = ChannelMessage(
+                    id=str(uuid.uuid4()),
+                    channel_id=channel_id,
+                    platform_message_id=(cap_id or "")[:200] or None,
+                    direction="outbound",
+                    content=encrypt_message_content(body),
+                    content_type="text",
+                    status="failed" if cap_err else "sent",
+                    error=cap_err[:500] if cap_err else None,
+                    contact_phone=encrypt_contact_phone(to),
+                    contact_phone_hash=hash_contact_phone(to),
+                    handled_by="human",
+                )
+        elif channel.platform == "facebook":
+            provider_msg_id, error = await _dispatch_facebook_attachment(
+                db, user, channel, to, kind, public_url, body or None
+            )
+        else:
+            from .x.send import dispatch_x_media
+
+            provider_msg_id, error = await dispatch_x_media(
+                db, channel, to, data=data, mime=mime, caption=body or None
+            )
+    except Exception as exc:  # noqa: BLE001 - recorded on the row
+        error = str(exc)
+
+    if error:
+        outbound.status = "failed"
+        outbound.error = error[:500]
+    else:
+        outbound.platform_message_id = (provider_msg_id or "")[:200] or None
+    db.add(outbound)
+    if caption_row is not None:
+        db.add(caption_row)
+    await db.commit()
+    await db.refresh(outbound)
+    if caption_row is not None:
+        await db.refresh(caption_row)
+        try:
+            from .realtime import publish_inbox_event
+
+            await publish_inbox_event(tenant_id_of(user), {
+                "type": "message",
+                "id": caption_row.id,
+                "channel_id": caption_row.channel_id,
+                "platform": "instagram",
+                "direction": "outbound",
+                "content": body,
+                "content_type": "text",
+                "status": caption_row.status,
+                "error": caption_row.error,
+                "contact_phone": decrypt_contact_phone(caption_row.contact_phone),
+                "created_at": caption_row.created_at,
+            })
+        except Exception:  # noqa: BLE001 - realtime is best-effort
+            pass
     if outbound.status != "failed":
         await _mark_human_owned(db, user, channel_id, to)
     return outbound
@@ -1875,16 +2213,92 @@ async def _thread_assignee_names(
     }
 
 
+# Meta's standard 24-hour customer-service window applies to WhatsApp,
+# Instagram and Messenger (Facebook Page) DMs. X DMs and Google reviews have
+# no such window.
+META_REPLY_WINDOW_PLATFORMS = frozenset({"whatsapp", "instagram", "facebook"})
+REPLY_WINDOW_HOURS = 24
+
+
+async def _thread_last_inbound_map(
+    db: AsyncSession, threads: list[ChannelThread]
+) -> dict[tuple[str, str], datetime]:
+    """The newest inbound message timestamp for each thread on one page.
+
+    One indexed grouped query for the page instead of a per-thread query.
+    ChannelThread stores ``__unknown__`` for the null-hash catch-all thread,
+    while ChannelMessage keeps that hash NULL.
+    """
+    known: set[tuple[str, str]] = set()
+    unknown_channels: set[str] = set()
+    for t in threads:
+        h = t.contact_phone_hash
+        if not h or h == "__unknown__":
+            unknown_channels.add(t.channel_id)
+        else:
+            known.add((t.channel_id, h))
+    result: dict[tuple[str, str], datetime] = {}
+    if known:
+        rows = await db.execute(
+            select(
+                ChannelMessage.channel_id,
+                ChannelMessage.contact_phone_hash,
+                func.max(ChannelMessage.created_at),
+            )
+            .where(
+                ChannelMessage.direction == "inbound",
+                tuple_(
+                    ChannelMessage.channel_id,
+                    ChannelMessage.contact_phone_hash,
+                ).in_(list(known)),
+            )
+            .group_by(
+                ChannelMessage.channel_id,
+                ChannelMessage.contact_phone_hash,
+            )
+        )
+        for channel_id, phone_hash, last_at in rows.all():
+            if last_at is not None:
+                result[(channel_id, phone_hash)] = last_at
+    if unknown_channels:
+        rows = await db.execute(
+            select(
+                ChannelMessage.channel_id,
+                func.max(ChannelMessage.created_at),
+            )
+            .where(
+                ChannelMessage.direction == "inbound",
+                ChannelMessage.channel_id.in_(unknown_channels),
+                ChannelMessage.contact_phone_hash.is_(None),
+            )
+            .group_by(ChannelMessage.channel_id)
+        )
+        for channel_id, last_at in rows.all():
+            if last_at is not None:
+                result[(channel_id, "__unknown__")] = last_at
+    return result
+
+
+def _thread_last_inbound_for(
+    last_inbound: dict[tuple[str, str], datetime],
+    thread: ChannelThread,
+) -> datetime | None:
+    key_hash = thread.contact_phone_hash or "__unknown__"
+    return last_inbound.get((thread.channel_id, key_hash))
+
+
 def _thread_payloads(
     threads: list[ChannelThread],
     by_id: dict[str, Channel],
     profiles: dict,
     lead_categories: dict[tuple[str, str], str] | None = None,
     assignee_names: dict[str, str] | None = None,
+    last_inbound: dict[tuple[str, str], datetime] | None = None,
 ) -> list[dict]:
     """Serialise thread rows for the inbox response."""
     lead_categories = lead_categories or {}
     assignee_names = assignee_names or {}
+    last_inbound = last_inbound or {}
     out: list[dict] = []
     for t in threads:
         ch = by_id.get(t.channel_id)
@@ -1914,6 +2328,7 @@ def _thread_payloads(
         )
         category = t.category or "normal"
         priority = t.priority or "normal"
+        last_inbound_at = _thread_last_inbound_for(last_inbound, t)
         out.append(
             {
                 "key": thread_key(decrypted_phone),
@@ -1926,6 +2341,9 @@ def _thread_payloads(
                 "platform": ch.platform,
                 "last_message": (decrypted_last or "")[:280],
                 "last_message_at": t.last_message_at.isoformat() if t.last_message_at else None,
+                "last_inbound_at": (
+                    last_inbound_at.isoformat() if last_inbound_at else None
+                ),
                 "last_direction": t.last_direction,
                 "message_count": int(t.total_count or 0),
                 "unread": 0 if phone is None else int(t.unread_count or 0),
@@ -2343,6 +2761,9 @@ async def list_inbox_threads(
             category = last_row.category or "normal"
             priority = last_row.priority or "normal"
             platform = by_id[channel_id].platform
+            last_inbound_at = next(
+                (m.created_at for m in msgs if m.direction == "inbound"), None
+            )
             out.append(
                 {
                     "key": thread_key(decrypted_phone),
@@ -2355,6 +2776,9 @@ async def list_inbox_threads(
                     "platform": platform,
                     "last_message": (decrypted_last or "")[:280],
                     "last_message_at": last_at.isoformat() if last_at else None,
+                    "last_inbound_at": (
+                        last_inbound_at.isoformat() if last_inbound_at else None
+                    ),
                     "last_direction": last_row.direction,
                     "message_count": total,
                     "unread": int(unread or 0),
@@ -2388,8 +2812,10 @@ async def list_inbox_threads(
             db, tenant_id_of(user), _thread_lead_pairs(threads)
         )
         assignee_names = await _thread_assignee_names(db, threads)
+        last_inbound = await _thread_last_inbound_map(db, threads)
         return _thread_payloads(
-            threads, by_id, profiles, lead_categories, assignee_names
+            threads, by_id, profiles, lead_categories, assignee_names,
+            last_inbound,
         )
 
     # --- Fast path: read from denormalized thread table (1 query) ---
@@ -2420,8 +2846,10 @@ async def list_inbox_threads(
         db, tenant_id_of(user), _thread_lead_pairs(threads)
     )
     assignee_names = await _thread_assignee_names(db, threads)
+    last_inbound = await _thread_last_inbound_map(db, threads)
     return _thread_payloads(
-        threads, by_id, profiles, lead_categories, assignee_names
+        threads, by_id, profiles, lead_categories, assignee_names,
+        last_inbound,
     )
 
 
@@ -2616,8 +3044,10 @@ async def list_inbox_threads_page(
         db, tenant_id_of(user), _thread_lead_pairs(threads)
     )
     assignee_names = await _thread_assignee_names(db, threads)
+    last_inbound = await _thread_last_inbound_map(db, threads)
     payloads = _thread_payloads(
-        threads, by_id, profiles, lead_categories, assignee_names
+        threads, by_id, profiles, lead_categories, assignee_names,
+        last_inbound,
     )
     next_cursor = (
         _encode_thread_cursor(

@@ -5,13 +5,16 @@ import { useRouter, useSearchParams } from "next/navigation";
 import PublishedPosts from "@/components/dashboard/PublishedPosts";
 import PublishComposer from "@/components/dashboard/publish/PublishComposer";
 import GoogleLiveGallery from "@/components/dashboard/GoogleLiveGallery";
+import RecommendationsPanel from "@/components/dashboard/RecommendationsPanel";
+import { apiFetch } from "@/lib/api-rag";
 import LogoLoader from "@/components/LogoLoader";
 
 type View = "feed" | "compose";
-type Tab = "posts" | "google";
+type Tab = "posts" | "google" | "recommend";
 
 function normalizeTab(v: string | null): Tab {
   if (v === "google") return "google";
+  if (v === "recommend") return "recommend";
   return "posts";
 }
 
@@ -22,6 +25,9 @@ function PostsMediaInner() {
   const [tab, setTab] = useState<Tab>(() => normalizeTab(searchParams.get("tab")));
   const [scheduleDate, setScheduleDate] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // The recommendation the draft came from: marked published only after the
+  // post actually goes out, never when it is merely opened in the composer.
+  const [draft, setDraft] = useState<{ id: string; caption: string } | null>(null);
 
   const changeTab = (next: Tab) => {
     setTab(next);
@@ -35,9 +41,23 @@ function PostsMediaInner() {
       <div className="team-ui flex h-full flex-col bg-[var(--ui-page)]">
         <PublishComposer
           initialScheduleDate={scheduleDate}
+          initialCaption={draft?.caption}
           onNotice={(text) => setNotice(text)}
-          onPublished={() => { setScheduleDate(null); setView("feed"); setTab("posts"); changeTab("posts"); }}
-          onCancel={() => { setScheduleDate(null); setView("feed"); }}
+          onPublished={() => {
+            if (draft) {
+              apiFetch(`/api/v1/recommendations/${encodeURIComponent(draft.id)}/published`, {
+                method: "POST",
+              }).catch(() => {
+                /* the post went out; the idea's status can lag */
+              });
+            }
+            setDraft(null);
+            setScheduleDate(null);
+            setView("feed");
+            setTab("posts");
+            changeTab("posts");
+          }}
+          onCancel={() => { setDraft(null); setScheduleDate(null); setView("feed"); }}
         />
       </div>
     );
@@ -87,6 +107,16 @@ function PostsMediaInner() {
                   </svg>
                 ),
               },
+              {
+                key: "recommend",
+                label: "Recommended",
+                icon: (
+                  <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+                    <path d="M12 3l1.9 4.9 4.9 1.9-4.9 1.9L12 16.6l-1.9-4.9L5.2 9.8l4.9-1.9L12 3z" strokeLinejoin="round" />
+                    <path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2z" strokeLinejoin="round" />
+                  </svg>
+                ),
+              },
             ] as const).map((t) => (
               <button
                 key={t.key}
@@ -118,6 +148,14 @@ function PostsMediaInner() {
           <div className="pb-6">
             <PublishedPosts onPublish={(date) => { setScheduleDate(date ?? null); setView("compose"); }} />
           </div>
+        ) : tab === "recommend" ? (
+          <RecommendationsPanel
+            onUseDraft={(recommendation) => {
+              setDraft(recommendation);
+              setScheduleDate(null);
+              setView("compose");
+            }}
+          />
         ) : (
           <div className="mx-auto max-w-[1280px] px-6 pb-24 pt-6 xl:max-w-[1600px] 2xl:max-w-[1800px]">
             <GoogleLiveGallery />

@@ -113,6 +113,34 @@ async def resolve_tenant_model(db: AsyncSession, preferred: str | None = None) -
     return await _resolve(db, preferred)
 
 
+async def resolve_fast_model(db: AsyncSession) -> str | None:
+    """The cheapest enabled model, for tiny classifications.
+
+    None when nothing is enabled or nothing is priced: the caller then simply
+    skips the cheap stage and runs the full model. The choice uses the same
+    price table that bills the call, so an admin rate override is honoured.
+    """
+    from sqlalchemy import select as _select
+
+    from ..billing import pricing
+    from .models import ModelConfig
+
+    rows = (
+        await db.execute(_select(ModelConfig).where(ModelConfig.enabled.is_(True)))
+    ).scalars().all()
+    best: tuple[float, str] | None = None
+    for row in rows:
+        family = (row.provider or row.model_id.split(":", 1)[0]).lower()
+        score = pricing.rate(pricing.LLM_INPUT, family) + pricing.rate(
+            pricing.LLM_OUTPUT, family
+        )
+        if score <= 0:
+            continue
+        if best is None or score < best[0]:
+            best = (score, row.model_id)
+    return best[1] if best else None
+
+
 def _build_request(
     *,
     model_id: str,

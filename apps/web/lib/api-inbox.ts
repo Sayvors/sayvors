@@ -20,6 +20,8 @@ export interface InboxThread {
   platform: string | null;
   last_message: string;
   last_message_at: string;
+  /** Customer's last inbound message — the 24h Meta reply window starts here. */
+  last_inbound_at?: string | null;
   last_direction: string;
   message_count: number;
   unread: number;
@@ -368,6 +370,24 @@ export async function sendInboxDocument(params: {
   form.append("caption", params.caption ?? "");
   form.append("file", params.file);
   return (await apiFetch("/api/v1/inbox/send-document", {
+    method: "POST",
+    body: form,
+  })) as InboxSendResult;
+}
+
+/** Send a photo or voice note (Instagram, Messenger, X). */
+export async function sendInboxMedia(params: {
+  channelId: string;
+  contactPhone: string;
+  file: File;
+  caption?: string | null;
+}): Promise<InboxSendResult> {
+  const form = new FormData();
+  form.append("channel_id", params.channelId);
+  form.append("contact_phone", params.contactPhone);
+  form.append("caption", params.caption ?? "");
+  form.append("file", params.file);
+  return (await apiFetch("/api/v1/inbox/send-media", {
     method: "POST",
     body: form,
   })) as InboxSendResult;

@@ -65,7 +65,9 @@ from .schemas import (
 )
 from .service import (
     UNKNOWN_THREAD_KEY,
+    META_REPLY_WINDOW_PLATFORMS,
     MAX_OUTBOUND_DOCUMENT_BYTES,
+    MAX_OUTBOUND_MEDIA_BYTES,
     MAX_OUTBOUND_STICKER_BYTES,
     create_channel,
     decrypt_contact_phone,
@@ -83,6 +85,7 @@ from .service import (
     send_location_message,
     send_contact_message,
     send_document_message,
+    send_media_message,
     send_sticker_message,
     set_contact_blocked,
     soft_delete_message,
@@ -1908,21 +1911,31 @@ async def _thread_state(db, tenant_id: str, channel_id: str, phone: str) -> Thre
     opt_in_at = opt_in_source = None
     opted_out = False
     try:
-        last_inbound = (
+        channel_platform = (
             await db.execute(
-                select(func.max(ChannelMessage.created_at)).where(
-                    ChannelMessage.channel_id == channel_id,
-                    ChannelMessage.contact_phone_hash == hash_contact_phone(phone),
-                    ChannelMessage.direction == "inbound",
-                )
+                select(Channel.platform).where(Channel.id == channel_id)
             )
-        ).scalar()
-        if last_inbound is not None:
-            if last_inbound.tzinfo is None:
-                last_inbound = last_inbound.replace(tzinfo=timezone.utc)
-            window_open = (
-                datetime.now(timezone.utc) - last_inbound
-            ) < timedelta(hours=24)
+        ).scalar_one_or_none() or ""
+        if channel_platform not in META_REPLY_WINDOW_PLATFORMS:
+            # No Meta 24h customer-service window (X DMs, Google reviews).
+            window_open = True
+        else:
+            window_open = False
+            last_inbound = (
+                await db.execute(
+                    select(func.max(ChannelMessage.created_at)).where(
+                        ChannelMessage.channel_id == channel_id,
+                        ChannelMessage.contact_phone_hash == hash_contact_phone(phone),
+                        ChannelMessage.direction == "inbound",
+                    )
+                )
+            ).scalar()
+            if last_inbound is not None:
+                if last_inbound.tzinfo is None:
+                    last_inbound = last_inbound.replace(tzinfo=timezone.utc)
+                window_open = (
+                    datetime.now(timezone.utc) - last_inbound
+                ) < timedelta(hours=24)
 
         lead = (
             await db.execute(
@@ -2385,17 +2398,30 @@ async def inbox_thread_archive(
 async def inbox_thread_delete(
     channel_id: str,
     contact_phone: str,
-    ctx: TenantContext = Depends(require_perm("inbox.view")),
+    ctx: TenantContext = Depends(require_perm("inbox.reply")),
     db: AsyncSession = Depends(get_db),
 ):
     """Permanently delete a thread and all its messages.
 
     Destructive: removes every channel_messages row for this (channel,
-    contact) and the channel_threads summary row. Cannot be undone.
+    contact) and the channel_threads summary row. Cannot be undone, so it
+    needs an edit-level permission and edit access to this channel (a
+    read-only Viewer must not be able to wipe a conversation).
     """
     await _require_owned_channel(db, ctx, channel_id)
+    if not ctx.can_edit_channel(channel_id):
+        raise HTTPException(status_code=403, detail="No edit access to this channel")
     phone = None if contact_phone == UNKNOWN_THREAD_KEY else contact_phone
     phone_hash = hash_contact_phone(phone) if phone else None
+    if phone:
+        # A deleted conversation must not still send a scheduled follow-up:
+        # close pending lead actions for this thread now instead of relying
+        # on the worker's staleness guard to cancel them later.
+        from .meta.lead_engine import cancel_pending_actions
+
+        await cancel_pending_actions(
+            db, channel_id, phone, reason="conversation_deleted"
+        )
     from sqlalchemy import delete
 
     msg_conditions = [ChannelMessage.channel_id == channel_id]
@@ -2555,10 +2581,34 @@ async def inbox_message_media(
         raise HTTPException(status_code=404, detail="Attachment is no longer available") from None
 
     mime = (row.media_mime_type or "application/octet-stream").lower()
-    # Only raster images are rendered in place. PDFs and every other document
-    # download, so an untrusted file is never handed to a browser viewer on the
-    # API origin. SVG is excluded on purpose (it can carry script).
-    inline = mime.startswith("image/") and mime != "image/svg+xml"
+    # Raster images and audio play in place (audio elements cannot execute
+    # script). PDFs and every other document download, so an untrusted file is
+    # never handed to a browser viewer on the API origin. SVG is excluded on
+    # purpose (it can carry script).
+    inline = (
+        (mime.startswith("image/") and mime != "image/svg+xml")
+        or mime.startswith("audio/")
+    )
+    if not inline:
+        # Older rows stored Meta's CDN header verbatim: voice notes as
+        # video/mp4 or octet-stream, stickers as octet-stream. Repair the
+        # served type from the message kind and the stored bytes' magic
+        # numbers so those attachments still play/show.
+        from .attachments import sniff_mime
+
+        sniffed = sniff_mime(blob)
+        if row.content_type in ("audio", "voice"):
+            mime = (
+                sniffed
+                if sniffed and sniffed.startswith("audio/")
+                else "audio/mp4"
+            )
+            inline = True
+        elif row.content_type in ("image", "sticker") and (
+            sniffed and sniffed.startswith("image/")
+        ):
+            mime = sniffed
+            inline = True
     if not inline:
         mime = "application/octet-stream"
 
@@ -2660,6 +2710,61 @@ async def inbox_send_document(
             caption=caption,
             user=ctx.user,
             db=db,
+        )
+    except ValueError as exc:
+        detail = str(exc)
+        raise HTTPException(
+            status_code=404 if detail == "Channel not found" else 422,
+            detail=detail,
+        ) from exc
+    await _publish_outbound_message(ctx.tenant_id, msg)
+    return InboxSendResponse(
+        message=_message_out(msg),
+        sent=msg.status != "failed",
+        error=msg.error,
+    )
+
+
+@_inbox_router.post("/send-media", response_model=InboxSendResponse)
+async def inbox_send_media(
+    request: Request,
+    channel_id: str = Form(...),
+    contact_phone: str = Form(...),
+    caption: str = Form(""),
+    file: UploadFile = File(...),
+    ctx: TenantContext = Depends(require_perm("inbox.reply")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Send a photo or voice note from the inbox (Instagram, Messenger, X).
+
+    Validation errors (wrong type/size for the platform) are 4xx; a provider
+    refusal is recorded on a failed outbound row and returned as sent=false,
+    the same contract as the text and document send endpoints.
+    """
+    if not ctx.can_edit_channel(channel_id):
+        raise HTTPException(status_code=403, detail="No edit access to this channel")
+    await ensure_messaging_quota(ctx, db, channel_id)
+
+    data = await file.read(MAX_OUTBOUND_MEDIA_BYTES + 1)
+    await file.close()
+    if not data:
+        raise HTTPException(status_code=422, detail="The attachment is empty")
+    if len(data) > MAX_OUTBOUND_MEDIA_BYTES:
+        raise HTTPException(status_code=413, detail="Media must be under 25 MB")
+
+    from ...core.storage import public_media_base
+
+    try:
+        msg = await send_media_message(
+            channel_id,
+            contact_phone,
+            data=data,
+            filename=file.filename or "media",
+            mime_type=file.content_type or "application/octet-stream",
+            caption=caption,
+            user=ctx.user,
+            db=db,
+            media_base_url=public_media_base(str(request.base_url)),
         )
     except ValueError as exc:
         detail = str(exc)
@@ -3064,7 +3169,8 @@ async def google_connect(
 
 _GOOGLE_ERROR_CODES = {
     "access_denied", "missing_code", "invalid_state", "token_exchange_failed",
-    "accounts_unavailable", "no_business_account", "server_error",
+    "accounts_unavailable", "permission_denied", "no_business_account",
+    "no_locations_access", "server_error",
 }
 
 
@@ -3148,8 +3254,10 @@ async def google_callback(
     except GoogleReviewsError as e:
         logger.error("Google accounts fetch failed: %s", e)
         # Don't lie to the user: surface the real cause (quota, auth, etc.)
-        # instead of the misleading "no_business_account" error.
-        return RedirectResponse(f"{base}?google_error=accounts_unavailable&detail={e.status_code}")
+        # instead of the misleading "no_business_account" error. A real
+        # permission refusal is not "try again in a minute".
+        code = "permission_denied" if e.status_code in (401, 403) else "accounts_unavailable"
+        return RedirectResponse(f"{base}?google_error={code}&detail={e.status_code}")
 
     if not accounts:
         return RedirectResponse(f"{base}?google_error=no_business_account")
@@ -3159,6 +3267,9 @@ async def google_callback(
     # reports them separately from newly added locations: "0 added" next to 5
     # working locations reads like a failure when it is a success.
     reconnected = 0
+    # Locations Google refused to list for an account (no access, quota...).
+    # If nothing usable came back we say so instead of "connected! 0 added".
+    location_errors = 0
 
     # Location cap: count existing google_reviews channels once, and stop
     # creating new ones once the tenant hits their plan's max_locations.
@@ -3199,6 +3310,7 @@ async def google_callback(
                     logger.debug("attributes unavailable for %s: %s", lid, e)
         except GoogleReviewsError as e:
             logger.warning("No locations for account %s: %s", account_id, e)
+            location_errors += 1
             continue
         finally:
             await client.close()
@@ -3368,6 +3480,14 @@ async def google_callback(
         import_session = await create_session(db, tenant_id)
     except Exception as e:  # noqa: BLE001
         logger.warning("Could not create connect import session: %s", e)
+    if created == 0 and reconnected == 0 and location_errors > 0:
+        # Google refused every location list: that is "no access", not a
+        # successful connect with zero locations.
+        logger.warning(
+            "Google connect found no usable locations tenant=%s errors=%d",
+            tenant_id, location_errors,
+        )
+        return RedirectResponse(f"{base}?google_error=no_locations_access")
     redirect = f"{base}?google_connected={created}&google_reconnected={reconnected}"
     if import_session is not None:
         redirect = f"{redirect}&import_session={import_session.id}"

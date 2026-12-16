@@ -110,7 +110,10 @@ async function apiFetch(path: string, options: RequestInit = {}): Promise<Respon
       // Public catalog links are opened by customers with no session at all;
       // the token in the URL is the credential. Without this the provider's
       // own anonymous /auth/me probe would bounce every visitor to /login.
-      pathname.startsWith("/catalog");
+      pathname.startsWith("/catalog") ||
+      // OAuth consent: the page itself redirects to /login?next=<consent URL>
+      // so returning from sign-in preserves the authorization request.
+      pathname.startsWith("/mcp/authorize");
     if (typeof window !== "undefined" && !publicPath) {
       window.location.href = "/login";
     }

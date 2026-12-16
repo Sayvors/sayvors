@@ -3,6 +3,7 @@
 Fast path only: verify -> persist raw -> enqueue -> 200. AI/automation
 consumes the normalized events asynchronously (Phase 2).
 """
+import hashlib
 import json
 import logging
 import uuid
@@ -119,10 +120,22 @@ async def _store_event(
     connection_id = asset.connection_id if asset else None
     status = "received" if asset else "unresolved"
 
+    # Edited comments reuse the comment id. The ledger dedupes on (provider,
+    # external_event_id, event_type), so an edit would be swallowed as a
+    # duplicate before the consumer saw the new text. Fingerprint the ledger
+    # id only - the normalized envelope keeps the real comment id.
+    external_id = str(raw.get("external_event_id") or "")
+    ledger_external_id = external_id[:255]
+    if raw.get("event_type") == "comment.received":
+        fingerprint = hashlib.sha256(
+            json.dumps(raw.get("data") or {}, sort_keys=True, default=str).encode()
+        ).hexdigest()[:16]
+        ledger_external_id = f"{external_id[:238]}#{fingerprint}"
+
     row = MetaWebhookEvent(
         id=str(uuid.uuid4()),
         provider=provider if provider != "unknown" else "unknown",
-        external_event_id=str(raw.get("external_event_id") or "")[:255],
+        external_event_id=ledger_external_id,
         event_type=str(raw.get("event_type") or "unknown"),
         tenant_id=tenant_id,
         connection_id=connection_id,

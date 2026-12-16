@@ -13,6 +13,46 @@ NOW = datetime.now(timezone.utc)
 # ── the pure gate: the model proposes, the rules veto ─────────────────────
 
 
+@pytest.mark.asyncio
+async def test_the_real_mention_policy_decide_runs(db, monkeypatch):
+    """The real decide() path, not a stubbed one: a bad import inside it used
+    to fail every live mention ('No module named ...channels.retrieval')."""
+    import json
+    from types import SimpleNamespace
+
+    from app.modules.llm import gateway
+
+    channel = Channel(
+        id="x-real-ch", user_id="t1", platform="x", platform_user_id="111",
+        listing_key="111", status="active",
+    )
+    mention = XMention(
+        channel_id=channel.id, post_id="p1", author_id="222",
+        text="thanks, great service!", kind="mention", created_at=NOW,
+    )
+    db.add_all([channel, mention])
+    await db.commit()
+
+    async def _model(db_):
+        return "fake:model"
+
+    async def _complete(**kwargs):
+        return SimpleNamespace(content=json.dumps({
+            "intent": "praise", "sentiment": "positive",
+            "should_reply": True, "reply": "Thank you!",
+            "should_like": True, "should_bookmark": False,
+            "confidence": 0.9, "reason": "praise",
+        }))
+
+    monkeypatch.setattr(gateway, "resolve_tenant_model", _model)
+    monkeypatch.setattr(gateway, "complete", _complete)
+
+    decision = await mention_policy.decide(db, channel, mention)
+
+    assert decision.action == "like_reply"
+    assert decision.reply_text == "Thank you!"
+
+
 def test_spam_and_abuse_never_get_a_public_reaction():
     raw = {"intent": "spam", "sentiment": "neutral", "should_reply": True,
            "reply": "Hi!", "should_like": True, "confidence": 0.99}

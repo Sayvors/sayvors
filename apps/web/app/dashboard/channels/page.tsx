@@ -13,6 +13,7 @@ import XConnection from "@/components/channels/XConnection";
 import WhatsAppUsageCard from "@/components/channels/WhatsAppUsageCard";
 import PlatformMark from "@/components/channels/PlatformMark";
 import LocationAiCard from "@/components/channels/google/LocationAiCard";
+import FoodicsChannelCard from "@/components/integrations/FoodicsChannelCard";
 import { setActiveConnectImport } from "@/lib/connect-import";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -77,6 +78,8 @@ function ConnectHub() {
     ? {
         no_business_account: ch.googleErrors.noBusiness,
         accounts_unavailable: ch.googleErrors.noAccounts,
+        permission_denied: ch.googleErrors.permissionDenied,
+        no_locations_access: ch.googleErrors.noLocations,
         token_exchange_failed: ch.googleErrors.tokenFailed,
         invalid_state: ch.googleErrors.badState,
         missing_code: ch.googleErrors.noCode,
@@ -322,6 +325,10 @@ function ConnectHub() {
         </div>
         <WhatsAppUsageCard />
       </section>
+
+      <hr className="border-ink/[0.06] dark:border-fog/[0.06]" />
+
+      <FoodicsChannelCard />
 
       {confirmGoogleDisconnect && (
         <div

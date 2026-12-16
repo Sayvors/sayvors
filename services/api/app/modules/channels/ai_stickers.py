@@ -376,6 +376,11 @@ async def _publish_row(channel, row: ChannelMessage) -> None:
         "content_type": row.content_type,
         "status": row.status,
         "contact_phone": contact_phone_for(row),
+        "media_url": (
+            f"/api/v1/inbox/media/{row.id}" if row.media_key else None
+        ),
+        "media_mime_type": row.media_mime_type,
+        "media_filename": row.media_filename,
         "created_at": row.created_at,
     })
 

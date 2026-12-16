@@ -459,6 +459,7 @@ export default function PublishComposer({
   onCancel,
   onNotice,
   initialScheduleDate,
+  initialCaption,
 }: {
   onPublished?: () => void;
   onCancel?: () => void;
@@ -470,6 +471,8 @@ export default function PublishComposer({
    */
   onNotice?: (text: string) => void;
   initialScheduleDate?: string | null;
+  /** Prefilled caption (a recommendation handed to the composer). */
+  initialCaption?: string;
 }) {
   // ── Destinations ─────────────────────────────────────────────────
   const [targets, setTargets] = useState<PublishTarget[]>([]);
@@ -531,7 +534,7 @@ export default function PublishComposer({
 
   // ── Media + message ─────────────────────────────────────────────
   const [media, setMedia] = useState<MediaState | null>(null);
-  const [caption, setCaption] = useState("");
+  const [caption, setCaption] = useState(initialCaption ?? "");
   const [description, setDescription] = useState("");
   const [ctaType, setCtaType] = useState("");
   const [ctaUrl, setCtaUrl] = useState("");

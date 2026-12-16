@@ -107,6 +107,7 @@ async def handle_post_delete(job: Job, db: AsyncSession) -> dict | None:
         **(publish_job.result or {}),
         "deleted": True,
         "delete_results": [result],
+        "delete_error": None,
     }
     publish_job.status = "cancelled"
     publish_job.last_error = "removed on schedule"

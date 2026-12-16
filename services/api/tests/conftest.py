@@ -200,6 +200,20 @@ async def engine():
 @pytest_asyncio.fixture
 async def db(engine):
     async with TEST_SESSION() as session:
+        # The admin login lockout counter lives in the shared local Redis and
+        # survives between test runs, so a lockout tripped by one run failed
+        # every later admin-login test (429). Each test deserves a clean
+        # counter; the lockout test registers its own failures on purpose.
+        try:
+            from app.modules.admin.router import _ADMIN_FAIL_PREFIX
+            from app.modules.redis.client import get_redis
+
+            redis = await get_redis()
+            stale = [key async for key in redis.scan_iter(f"{_ADMIN_FAIL_PREFIX}*")]
+            if stale:
+                await redis.delete(*stale)
+        except Exception:  # noqa: BLE001 - no Redis means no shared lockout state
+            pass
         # The Google Reviews worker gives each review its own session in
         # production (Postgres). In tests we hand it the fixture session:
         # otherwise assertions on `db` cannot see rows another session

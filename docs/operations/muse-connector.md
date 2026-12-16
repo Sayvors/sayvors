@@ -1,0 +1,87 @@
+# Meta Muse connector: build, deploy, submit
+
+Order: build the flow -> deploy production -> verify in Muse -> submit the
+Muse Connector Platform listing with real production links. Do not submit the
+temporary `dev-api.sayvors.com` tunnel for review.
+
+## 1. Build (done in repo)
+
+- OAuth 2.1 account linking + discovery metadata + Dynamic Client
+  Registration + PKCE + rotating refresh tokens + revoke.
+- Consent page `<FRONTEND_URL>/mcp/authorize` with allow/deny, English +
+  Arabic.
+- Settings -> Connections shows OAuth-connected apps and lets the owner
+  disconnect them; PAT tokens remain for custom connectors.
+- New `sayvors_business_overview` tool answers "How many reviews do I have?"
+  with all-time + recent totals, average rating, reply rate, locations and
+  tickets.
+- Public docs page at `<PUBLIC_API_URL>/api/v1/mcp/docs`.
+- Migration `20261229120000_mcp_oauth.py` adds the OAuth tables.
+
+## 2. Deploy checklist
+
+1. Set production env:
+   - `PUBLIC_API_URL=https://<production-api-host>` (public HTTPS; used by
+     discovery metadata, WWW-Authenticate and the docs URL)
+   - `FRONTEND_URL=https://<production-web-host>` (the consent page origin)
+   - `COOKIE_SECURE=true`, production cookie domain/samesite as usual.
+2. Run migrations: `alembic upgrade head` (head `20261229120000`).
+3. Restart API + web + tunnels/reverse proxy. Verify from the public internet:
+   - `GET https://<api>/.well-known/oauth-authorization-server` -> 200 JSON
+   - `GET https://<api>/.well-known/oauth-protected-resource/api/v1/mcp` -> 200
+   - `GET https://<api>/api/v1/mcp/docs` -> 200 HTML
+   - `POST https://<api>/api/v1/mcp` without token -> 401 with
+     `resource_metadata` in `WWW-Authenticate` (not 403/307)
+4. In Muse app + WhatsApp: create/refresh the custom connector using the
+   copied Muse prompt (or OAuth if Muse follows discovery). Ask:
+   - "How many Google reviews did my business get this month?"
+   - "Give me an overview of my business."
+   - "Show my open support tickets."
+5. Create a **reviewer test workspace** with sample reviews, tickets and
+   reports, plus credentials that stay usable during review. Reviewers cannot
+   depend on SMS/email codes or interactive MFA for the test account; document
+   any regional limits.
+
+## 3. Muse Connector Platform submission
+
+Step 1 Overview:
+
+- Connector name: `Sayvors`
+- Company/developer: `Sayvors`
+- Product website: `https://www.sayvors.com`
+- Example prompts: review count for this month, 30-day review summary and top
+  complaints, overdue support tickets, business hours and connected locations,
+  recent monthly reports.
+- Icon: `apps/web/public/Sayvors_Muse_Icon_512.png` (512x512 opaque RGB PNG).
+- Payments: **My connector does not accept payments** (read-only; no
+  purchases/checkout).
+- Your name / work email: real legal name (matching government ID) and company
+  email.
+- Support: monitored support email (e.g. `support@sayvors.com`) or help URL.
+- Privacy: `https://www.sayvors.com/privacy`
+- Terms: `https://www.sayvors.com/terms`
+- Anything else: read-only MCP connector for business owners; tools expose
+  business facts, locations, reviews, review summaries, tickets, monthly
+  reports; no write actions or payments.
+
+Step 2 Technical specs:
+
+- Existing MCP; hosted endpoint `https://<api>/api/v1/mcp` (Streamable HTTP,
+  production only).
+- Documentation URL: `https://<api>/api/v1/mcp/docs`.
+- Authentication: OAuth account linking (read-only scope `sayvors:read`) with
+  bearer PAT fallback for custom connector testing.
+- Test credentials: workspace email/password + test review/ticket/report data,
+  or an active reviewer token/consent path; keep usable throughout review.
+
+Review expects: complete tasks you start, real value beyond browser browsing,
+factual tool docs/classifications, sensitive writes require approval (none
+here), tenant isolation, prompt-injection-safe tool output, immediate stop on
+revocation, privacy/security answers consistent with the policy.
+
+## Known follow-ups after this phase
+
+- Per-credential rate limiting + audit metrics for MCP tool calls.
+- ChatGPT Apps directory, Gemini Enterprise/CLI docs, Alexa+ MCP add-on, Siri
+  App Intents/Shortcut packaging (reuse the same OAuth MCP server).
+- Optional test reviewers' own isolated tenant provisioning.

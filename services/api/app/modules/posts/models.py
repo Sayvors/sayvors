@@ -9,7 +9,7 @@ scheduled local deletion (delete_at).
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import JSON, DateTime, Enum, ForeignKey, Index, String, Text
+from sqlalchemy import JSON, DateTime, Enum, Float, ForeignKey, Index, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ...database import Base
@@ -87,4 +87,39 @@ class LocationPost(Base):
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
         onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+
+class PostRecommendation(Base):
+    """An AI-drafted content idea grounded in this tenant's own signals.
+
+    Generated from review themes, declared services, locations, audience
+    hours and follower movement - never from thin air. ``dedupe_key`` (a hash
+    of the title) keeps a regenerate from stacking the same suggestion, and
+    the status is the tenant's decision: new -> published | dismissed.
+    """
+
+    __tablename__ = "post_recommendations"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "dedupe_key", name="uq_post_recommendations_dedupe"),
+        Index("ix_post_recommendations_tenant_status", "tenant_id", "status", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    tenant_id: Mapped[str] = mapped_column(String(36), index=True)
+    dedupe_key: Mapped[str] = mapped_column(String(64))
+    title: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text)
+    hashtags: Mapped[list] = mapped_column(JSON, default=list)
+    keywords: Mapped[list] = mapped_column(JSON, default=list)
+    # Why this idea: the exact signals it cites (shown to the tenant).
+    rationale: Mapped[str | None] = mapped_column(String(600), nullable=True)
+    best_time: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    score: Mapped[float] = mapped_column(Float, default=0.0)
+    signals: Mapped[dict] = mapped_column(JSON, default=dict)
+    status: Mapped[str] = mapped_column(String(12), default="new")
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    dismissed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )

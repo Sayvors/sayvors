@@ -522,6 +522,68 @@ async def test_ingress_cross_tenant_isolation(client, engine, db):
 
 
 @pytest.mark.asyncio
+async def test_ingress_comment_edit_is_not_swallowed_as_a_duplicate(client, engine, db):
+    """Edited comments reuse the comment id. The ledger's dedupe key must
+    let the new text through (and still drop an identical replay), while the
+    normalized envelope keeps the real comment id for the consumer."""
+    tenant = "test-user-0000-0000-0000-000000000001"
+    conn = MetaConnection(
+        id=str(uuid.uuid4()), tenant_id=tenant,
+        provider="instagram", access_token_encrypted="x", status="active",
+    )
+    db.add(conn)
+    await db.flush()
+    db.add(MetaAsset(
+        id=str(uuid.uuid4()), tenant_id=tenant, connection_id=conn.id,
+        provider="instagram", asset_type="ig_account",
+        external_asset_id="ig-edit", active=True,
+    ))
+    await db.commit()
+
+    def _body(text: str) -> bytes:
+        return json.dumps({
+            "object": "instagram",
+            "entry": [{
+                "id": "ig-edit", "time": 1757721600,
+                "changes": [{
+                    "field": "comments",
+                    "value": {
+                        "id": "ic-edit", "text": text,
+                        "media": {"id": "m-1"},
+                        "from": {"id": "u-1", "username": "fan"},
+                        "timestamp": "2026-10-10T09:00:00+00:00",
+                    },
+                }],
+            }],
+        }).encode()
+
+    first = _body("love it")
+    edited = _body("love it (edited)")
+    for body in (first, edited, edited):  # the third is an identical replay
+        resp = client.post(
+            "/api/v1/meta/webhooks", content=body,
+            headers={"host": "localhost", "x-hub-signature-256": _sign(body)},
+        )
+        assert resp.status_code == 200, resp.text
+
+    rows = (await db.execute(
+        select(MetaWebhookEvent).where(
+            MetaWebhookEvent.provider == "instagram",
+            MetaWebhookEvent.event_type == "comment.received",
+        )
+    )).scalars().all()
+    assert len(rows) == 2, "original + edit stored; exact replay deduped"
+
+    outbox = (await db.execute(
+        select(EventOutbox).where(EventOutbox.topic == "meta-events")
+    )).scalars().all()
+    assert len(outbox) == 2
+    # The consumer still receives the real Instagram comment id.
+    assert {e.payload["external_event_id"] for e in outbox} == {"ic-edit"}
+    assert [e.payload["payload"]["text"] for e in outbox] == ["love it", "love it (edited)"]
+
+
+@pytest.mark.asyncio
 async def test_ingress_fast_no_ai_sync(client, engine, db):
     """Ingress is a fast path: returns quickly and never calls the LLM."""
     await _seed_asset(db, "pn-fast")

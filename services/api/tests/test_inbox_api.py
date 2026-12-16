@@ -81,6 +81,82 @@ async def test_inbox_threads_http(client, db, user_id):
 
 
 @pytest.mark.asyncio
+async def test_inbox_threads_include_last_inbound_not_outbound(client, db, user_id):
+    """The 24h window runs from the customer's message, never our reply."""
+    await _seed(db, user_id)
+    await _msg(
+        db, "chan-1", phone="966500000010", content="customer asked",
+        minutes_ago=30 * 60,
+    )
+    await _msg(
+        db, "chan-1", phone="966500000010", direction="outbound",
+        content="we replied later", minutes_ago=5,
+    )
+
+    r = client.get("/api/v1/inbox/threads")
+    assert r.status_code == 200, r.text
+    row = next(t for t in r.json()["threads"] if t["key"] == "966500000010")
+    assert row["last_message"] == "we replied later"
+    assert row["last_inbound_at"]
+    inbound_at = datetime.fromisoformat(
+        row["last_inbound_at"].replace("Z", "+00:00")
+    )
+    if inbound_at.tzinfo is None:
+        inbound_at = inbound_at.replace(tzinfo=timezone.utc)
+    assert datetime.now(timezone.utc) - inbound_at > timedelta(hours=24)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("platform", "expected_open"),
+    [
+        ("whatsapp", False),
+        ("instagram", False),
+        ("facebook", False),
+        ("x", True),
+        ("google_reviews", True),
+    ],
+)
+async def test_reply_window_state_is_platform_aware(
+    client, db, user_id, platform, expected_open,
+):
+    ch = Channel(
+        id=f"chan-win-{platform}",
+        user_id=user_id,
+        platform=platform,
+        platform_user_id=f"acct-{platform}",
+        display_name="Window",
+        status="active",
+    )
+    db.add(ch)
+    await db.commit()
+    await _msg(
+        db, ch.id, phone="966500000020",
+        content=f"old question {platform}", minutes_ago=30 * 60,
+    )
+    await _msg(
+        db, ch.id, phone="966500000020", direction="outbound",
+        content=f"recent reply {platform}", minutes_ago=5,
+    )
+
+    r = client.get(f"/api/v1/inbox/threads/{ch.id}/966500000020")
+    assert r.status_code == 200, r.text
+    assert r.json()["thread"]["reply_window_open"] is expected_open
+
+
+@pytest.mark.asyncio
+async def test_reply_window_open_with_recent_inbound_on_meta(client, db, user_id):
+    await _seed(db, user_id)
+    await _msg(
+        db, "chan-1", phone="966500000030", content="fresh question",
+        minutes_ago=60,
+    )
+    r = client.get("/api/v1/inbox/threads/chan-1/966500000030")
+    assert r.status_code == 200, r.text
+    assert r.json()["thread"]["reply_window_open"] is True
+
+
+@pytest.mark.asyncio
 async def test_inbox_threads_cursor_pages_every_thread(client, db, user_id):
     await _seed(db, user_id)
     phones = [f"966500000{i:03d}" for i in range(5)]

@@ -429,9 +429,9 @@ class ChannelComment(Base):
     text is Meta's "edited" redelivery and updates the row.
 
     platform_timestamp is when the comment was written on Instagram —
-    created_at is only when we stored it. Meta sends no delete webhook, so
-    deleted-on-Instagram is discovered lazily (a probe 404s) and recorded
-    in deleted_at; a delete via Sayvors sets it immediately.
+    created_at is only when we stored it. Meta sends no delete webhook: a
+    delete via Sayvors sets deleted_at immediately, while a comment removed
+    natively in the Instagram app stays in our history as it was last seen.
     """
 
     __tablename__ = "channel_comments"
@@ -487,6 +487,9 @@ class ChannelComment(Base):
     decision: Mapped[str | None] = mapped_column(String(16), nullable=True)
     decision_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
     decision_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # The model's read of the comment: positive | neutral | negative. Stored so
+    # the comments dashboard can show the split without re-running the model.
+    sentiment: Mapped[str | None] = mapped_column(String(16), nullable=True, index=True)
     action_status: Mapped[str | None] = mapped_column(String(16), nullable=True)
     action_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
@@ -520,6 +523,16 @@ class InstagramAutomationSettings(Base):
     dry_run: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     min_confidence: Mapped[float] = mapped_column(Float, default=0.75, server_default="0.75")
     daily_action_cap: Mapped[int] = mapped_column(Integer, default=20, server_default="20")
+    # What the decision may read besides the comment itself: the post it sits
+    # on (caption/type) and the parent comment it replies to. Both on by
+    # default - context is what makes a triage right - and switchable because
+    # reading the post costs one extra API call per comment.
+    use_post_context: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    use_thread_context: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    # A free deterministic stage before the reply model: emoji-only comments,
+    # the account's own comments and thank-yous with no question are settled
+    # without a model call. Off = every comment goes to the model.
+    use_prefilter: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
@@ -546,6 +559,10 @@ class FacebookAutomationSettings(Base):
     dry_run: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     min_confidence: Mapped[float] = mapped_column(Float, default=0.75, server_default="0.75")
     daily_action_cap: Mapped[int] = mapped_column(Integer, default=20, server_default="20")
+    # Same context switches as Instagram (shared executor, shared shape).
+    use_post_context: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    use_thread_context: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    use_prefilter: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),

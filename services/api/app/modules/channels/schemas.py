@@ -329,6 +329,9 @@ class InboxThread(BaseModel):
     platform: str | None = None
     last_message: str
     last_message_at: str
+    # Latest inbound message timestamp. Meta's 24h reply window is measured
+    # from the customer's last message, not from an outbound reply.
+    last_inbound_at: str | None = None
     last_direction: str
     message_count: int
     category: str | None = None

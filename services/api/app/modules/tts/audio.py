@@ -36,6 +36,7 @@ class AudioFormat(str, Enum):
 
     NATIVE = "native"
     MP3 = "audio/mpeg"
+    M4A = "audio/mp4"
     OGG_OPUS = "audio/ogg"
     WAV = "audio/wav"
     PCM16_8K = "audio/pcm"
@@ -44,7 +45,12 @@ class AudioFormat(str, Enum):
 _SOURCE_SUFFIX = {
     "audio/mpeg": ".mp3",
     "audio/mp3": ".mp3",
+    "audio/mp4": ".m4a",
+    "audio/m4a": ".m4a",
+    "audio/x-m4a": ".m4a",
+    "audio/aac": ".aac",
     "audio/ogg": ".ogg",
+    "audio/webm": ".webm",
     "audio/wav": ".wav",
     "audio/x-wav": ".wav",
     "audio/pcm": ".pcm",
@@ -64,6 +70,8 @@ def format_for_mime(mime_type: str) -> AudioFormat:
         return AudioFormat.WAV
     if mime_type == "audio/pcm":
         return AudioFormat.PCM16_8K
+    if mime_type in ("audio/mp4", "audio/m4a", "audio/x-m4a", "audio/aac"):
+        return AudioFormat.M4A
     return AudioFormat.MP3
 
 
@@ -75,6 +83,10 @@ def _ffmpeg_args(target: AudioFormat, out_path: str) -> list[str] | None:
         ]
     if target == AudioFormat.MP3:
         return ["-c:a", "libmp3lame", "-b:a", _MP3_BITRATE, out_path]
+    if target == AudioFormat.M4A:
+        # AAC in an MP4 container: the audio format Meta's messaging APIs
+        # accept as voice notes (aac/m4a/wav/mp4) for Instagram and Messenger.
+        return ["-c:a", "aac", "-b:a", _MP3_BITRATE, "-f", "mp4", out_path]
     if target == AudioFormat.WAV:
         return ["-c:a", "pcm_s16le", out_path]
     if target == AudioFormat.PCM16_8K:
@@ -88,6 +100,7 @@ def _out_suffix(target: AudioFormat) -> str:
     return {
         AudioFormat.OGG_OPUS: ".ogg",
         AudioFormat.MP3: ".mp3",
+        AudioFormat.M4A: ".m4a",
         AudioFormat.WAV: ".wav",
         AudioFormat.PCM16_8K: ".pcm",
     }.get(target, ".bin")

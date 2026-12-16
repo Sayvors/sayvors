@@ -5,8 +5,10 @@ from app.modules.assistant.reply_context import (
     CATALOG,
     FACTS,
     GROUNDING,
+    GUEST,
     IDENTITY,
     MEMORY,
+    ORDERS,
     SURFACE_SOURCES,
     build_reply_context,
 )
@@ -60,11 +62,26 @@ def _patch_sources(monkeypatch, markers=None, raisers=()):
 
 async def test_whatsapp_surface_gets_every_source(db, monkeypatch):
     _patch_sources(monkeypatch)
+    # The POS order block is contact-scoped: with a contact it must appear
+    # like every other source of this surface.
+    from app.modules.integrations.foodics import context as foodics_context
+
+    async def _orders(db_, *, tenant_id, contact):
+        assert contact == "966500000000"
+        return "ORDERS-MARK"
+
+    async def _guest(db_, *, tenant_id, contact):
+        assert contact == "966500000000"
+        return "GUEST-MARK"
+
+    monkeypatch.setattr(foodics_context, "orders_block", _orders)
+    monkeypatch.setattr(foodics_context, "customer_block", _guest)
     ctx = await build_reply_context(
-        db, tenant_id="t1", surface="whatsapp", query="hi", channel_id="c1"
+        db, tenant_id="t1", surface="whatsapp", query="hi", channel_id="c1",
+        contact="966500000000",
     )
     rendered = ctx.render()
-    for marker in ("IDENTITY-MARK", "FACTS-MARK", "GROUNDING-MARK", "CATALOG-MARK", "MEMORY-MARK"):
+    for marker in ("IDENTITY-MARK", "FACTS-MARK", "GROUNDING-MARK", "CATALOG-MARK", "MEMORY-MARK", "ORDERS-MARK", "GUEST-MARK"):
         assert marker in rendered
     assert set(ctx.sizes) == set(SURFACE_SOURCES["whatsapp"])
 

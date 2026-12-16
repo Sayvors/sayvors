@@ -1,0 +1,502 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+
+import { apiFetch } from "@/lib/api-rag";
+import { useI18n } from "@/lib/i18n/I18nProvider";
+
+/**
+ * Settings -> Connections: personal MCP tokens.
+ *
+ * One token per connector (ChatGPT, Claude, Gemini, Siri shortcut...). The
+ * value is shown exactly once, right after creation, because only its hash is
+ * stored; revoking takes effect immediately. Read-only by design - the
+ * connector cannot change anything in the workspace.
+ */
+
+interface McpToken {
+  id: string;
+  name: string;
+  prefix: string;
+  created_at: string | null;
+  last_used_at: string | null;
+  revoked_at: string | null;
+}
+
+interface CreatedToken extends McpToken {
+  token: string;
+  mcp_url: string;
+}
+
+interface OAuthConnection {
+  id: string;
+  client_id: string;
+  client_name: string;
+  scopes: string[];
+  created_at: string | null;
+  last_used_at: string | null;
+  expires_at: string | null;
+}
+
+const COPY = {
+  en: {
+    title: "AI connections (MCP)",
+    sub: "Connect ChatGPT, Claude, Gemini, Siri or any MCP client to your business data. Read-only: they can analyse, never change anything.",
+    nameLabel: "Connection name",
+    namePh: "e.g. ChatGPT",
+    create: "Create connection",
+    creating: "Creating…",
+    tokenOnce: "Copy this now - it is shown once and never again.",
+    copy: "Copy",
+    copied: "Copied",
+    url: "MCP server URL",
+    empty: "No connections yet.",
+    revoke: "Revoke",
+    reallyRevoke: "Really revoke?",
+    cancel: "Cancel",
+    active: "Active",
+    revoked: "Revoked",
+    never: "never",
+    lastUsed: "last used {when}",
+    created: "created {when}",
+    loadFail: "Could not load the connections.",
+    createFail: "Could not create the connection.",
+    revokeFail: "Could not revoke it.",
+    howTitle: "How to connect",
+    how1: "Create a connection and copy its token.",
+    how2: "In your AI client, add an MCP server with the URL above and the token as the bearer credential.",
+    how3: "Ask it about your reviews, locations, tickets or reports - it can read, not act.",
+    museNoteTitle: "Meta Muse",
+    museNote: "Copy this prompt and send it to Muse. It gives Muse the endpoint URL, this connection's token, and Bearer authentication as one setup — no auth option to choose.",
+    copyMusePrompt: "Copy Muse prompt",
+    connectedTitle: "Connected AI apps (OAuth)",
+    connectedSub: "Apps you authorized with Sayvors sign-in. Disconnecting stops their access immediately.",
+    connectedEmpty: "No apps connected with OAuth yet.",
+    readOnlyScope: "Read-only",
+    disconnect: "Disconnect",
+    reallyDisconnect: "Really disconnect?",
+    connectedOn: "connected {when}",
+    connectionsLoadFail: "Could not load connected apps.",
+    disconnectFail: "Could not disconnect the app.",
+  },
+  ar: {
+    title: "اتصالات الذكاء الاصطناعي (MCP)",
+    sub: "اربط ChatGPT أو Claude أو Gemini أو Siri أو أي عميل MCP ببيانات نشاطك. للقراءة فقط: يحلّلون ولا يغيّرون شيئاً.",
+    nameLabel: "اسم الاتصال",
+    namePh: "مثال: ChatGPT",
+    create: "إنشاء اتصال",
+    creating: "جارٍ الإنشاء…",
+    tokenOnce: "انسخه الآن — يُعرض مرة واحدة ولا يعود.",
+    copy: "نسخ",
+    copied: "تم النسخ",
+    url: "عنوان خادم MCP",
+    empty: "لا اتصالات بعد.",
+    revoke: "إبطال",
+    reallyRevoke: "إبطال فعلاً؟",
+    cancel: "إلغاء",
+    active: "نشط",
+    revoked: "مُبطل",
+    never: "أبداً",
+    lastUsed: "آخر استخدام {when}",
+    created: "أُنشئ {when}",
+    loadFail: "تعذّر تحميل الاتصالات.",
+    createFail: "تعذّر إنشاء الاتصال.",
+    revokeFail: "تعذّر إبطاله.",
+    howTitle: "كيف تربط",
+    how1: "أنشئ اتصالاً وانسخ رمزه.",
+    how2: "في تطبيق الذكاء الاصطناعي أضف خادم MCP بالعنوان أعلاه والرمز كاعتماد Bearer.",
+    how3: "اسأله عن تقييماتك أو مواقعك أو تذاكرك أو تقاريرك — يقرأ ولا ينفّذ.",
+    museNoteTitle: "Meta Muse",
+    museNote: "انسخ هذا الطلب وأرسله إلى Muse. يتضمن رابط الخادم ورمز هذا الاتصال ومصادقة Bearer كإعداد واحد — دون اختيار طريقة مصادقة.",
+    copyMusePrompt: "نسخ طلب Muse",
+    connectedTitle: "تطبيقات الذكاء الاصطناعي المرتبطة (OAuth)",
+    connectedSub: "التطبيقات التي فوضتها عبر تسجيل الدخول إلى Sayvors. الفصل يوقف وصولها فوراً.",
+    connectedEmpty: "لا توجد تطبيقات مرتبطة عبر OAuth بعد.",
+    readOnlyScope: "قراءة فقط",
+    disconnect: "فصل",
+    reallyDisconnect: "فصل فعلاً؟",
+    connectedOn: "ارتبط {when}",
+    connectionsLoadFail: "تعذّر تحميل التطبيقات المرتبطة.",
+    disconnectFail: "تعذّر فصل التطبيق.",
+  },
+};
+
+function when(value: string | null, fallback: string): string {
+  if (!value) return fallback;
+  return new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
+/** The exact setup Muse needs. One endpoint, one Bearer token, no choice to
+ *  make: Muse creates the custom connector from this and tests it. */
+function musePrompt(mcpUrl: string, token: string): string {
+  return [
+    "Add Sayvors as a custom connector in Muse.",
+    `Endpoint URL (remote MCP server, Streamable HTTP): ${mcpUrl}`,
+    `Authentication: Bearer token in the Authorization header — use this exact token: ${token}`,
+    "Create and connect it with this URL and Bearer authentication, save it as Sayvors, and test it now. Do not ask me to choose another authentication type.",
+  ].join("\n");
+}
+
+export default function McpConnections() {
+  const { locale } = useI18n();
+  const copy = COPY[locale === "ar" ? "ar" : "en"];
+  const [rows, setRows] = useState<McpToken[] | null>(null);
+  const [name, setName] = useState("");
+  const [created, setCreated] = useState<CreatedToken | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
+  const [connections, setConnections] = useState<OAuthConnection[] | null>(null);
+  const [confirmConnId, setConfirmConnId] = useState<string | null>(null);
+  const [connectionsError, setConnectionsError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const data = await apiFetch("/api/v1/mcp/tokens");
+      setRows(data as McpToken[]);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : copy.loadFail);
+      setRows([]);
+    }
+  }, [copy.loadFail]);
+
+  const loadConnections = useCallback(async () => {
+    try {
+      const data = await apiFetch("/api/v1/mcp/oauth/connections");
+      setConnections(data as OAuthConnection[]);
+      setConnectionsError(null);
+    } catch (e) {
+      setConnectionsError(
+        e instanceof Error ? e.message : copy.connectionsLoadFail,
+      );
+      setConnections([]);
+    }
+  }, [copy.connectionsLoadFail]);
+
+  useEffect(() => {
+    void load();
+    void loadConnections();
+  }, [load, loadConnections]);
+
+  useEffect(() => {
+    if (!confirmId) return;
+    const id = window.setTimeout(() => setConfirmId(null), 4000);
+    return () => window.clearTimeout(id);
+  }, [confirmId]);
+
+  useEffect(() => {
+    if (!confirmConnId) return;
+    const id = window.setTimeout(() => setConfirmConnId(null), 4000);
+    return () => window.clearTimeout(id);
+  }, [confirmConnId]);
+
+  const disconnectConnection = async (id: string) => {
+    if (confirmConnId !== id) {
+      setConfirmConnId(id);
+      return;
+    }
+    setConfirmConnId(null);
+    try {
+      await apiFetch(`/api/v1/mcp/oauth/connections/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      await loadConnections();
+    } catch (e) {
+      setConnectionsError(
+        e instanceof Error ? e.message : copy.disconnectFail,
+      );
+    }
+  };
+
+  const create = async () => {
+    if (!name.trim() || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const out = (await apiFetch("/api/v1/mcp/tokens", {
+        method: "POST",
+        body: JSON.stringify({ name: name.trim() }),
+      })) as CreatedToken;
+      setCreated(out);
+      setName("");
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : copy.createFail);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const revoke = async (id: string) => {
+    if (confirmId !== id) {
+      setConfirmId(id);
+      return;
+    }
+    setConfirmId(null);
+    try {
+      await apiFetch(`/api/v1/mcp/tokens/${encodeURIComponent(id)}`, { method: "DELETE" });
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : copy.revokeFail);
+    }
+  };
+
+  const copyValue = async (value: string, key: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(key);
+      window.setTimeout(() => setCopied(null), 1500);
+    } catch {
+      /* clipboard unavailable: the value is still selectable */
+    }
+  };
+
+  return (
+    <section className="rounded-[8px] border border-ink/[0.07] bg-white p-4 dark:border-fog/[0.07] dark:bg-ink sm:p-5">
+      <h3 className="text-[14px] font-semibold text-ink dark:text-fog">{copy.title}</h3>
+      <p className="mt-0.5 max-w-2xl text-[11.5px] leading-relaxed text-ink/45 dark:text-fog/45">
+        {copy.sub}
+      </p>
+
+      {error && (
+        <p role="alert" className="mt-3 rounded-[8px] bg-red-50 px-3 py-2 text-[12px] font-semibold text-red-700 ring-1 ring-red-200">
+          {error}
+        </p>
+      )}
+
+      <div className="mt-3 flex flex-wrap items-end gap-2">
+        <label className="block">
+          <span className="mb-1 block text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
+            {copy.nameLabel}
+          </span>
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") void create();
+            }}
+            placeholder={copy.namePh}
+            maxLength={80}
+            className="h-9 w-[220px] rounded-[8px] border border-ink/10 bg-white px-3 text-[12.5px] text-ink outline-none focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-ink/20 dark:border-fog/10 dark:bg-ink dark:text-fog"
+          />
+        </label>
+        <button
+          type="button"
+          onClick={() => void create()}
+          disabled={busy || !name.trim()}
+          className="h-9 rounded-[8px] bg-deep-violet px-4 text-[12px] font-semibold text-white transition hover:bg-deep-violet/90 disabled:opacity-40"
+        >
+          {busy ? copy.creating : copy.create}
+        </button>
+      </div>
+
+      {created && (
+        <div className="mt-3 rounded-[8px] border border-deep-violet/25 bg-deep-violet/[0.05] p-3">
+          <p className="text-[11.5px] font-bold text-deep-violet">{copy.tokenOnce}</p>
+          <div className="mt-2 flex items-center gap-2">
+            <code className="min-w-0 flex-1 truncate rounded-[8px] bg-white px-2 py-1.5 font-mono text-[12px] text-ink dark:bg-ink dark:text-fog">
+              {created.token}
+            </code>
+            <button
+              type="button"
+              onClick={() => void copyValue(created.token, "token")}
+              className="shrink-0 rounded-[8px] border border-deep-violet/30 px-3 py-1.5 text-[11.5px] font-semibold text-deep-violet"
+            >
+              {copied === "token" ? copy.copied : copy.copy}
+            </button>
+          </div>
+          <p className="mt-2 text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
+            {copy.url}
+          </p>
+          <div className="mt-1 flex items-center gap-2">
+            <code className="min-w-0 flex-1 truncate rounded-[8px] bg-white px-2 py-1.5 font-mono text-[11.5px] text-ink dark:bg-ink dark:text-fog">
+              {created.mcp_url}
+            </code>
+            <button
+              type="button"
+              onClick={() => void copyValue(created.mcp_url, "url")}
+              className="shrink-0 rounded-[8px] border border-deep-violet/30 px-3 py-1.5 text-[11.5px] font-semibold text-deep-violet"
+            >
+              {copied === "url" ? copy.copied : copy.copy}
+            </button>
+          </div>
+          <div className="mt-3 rounded-[8px] border border-ink/[0.08] bg-white px-3 py-2.5 dark:border-fog/[0.1] dark:bg-ink">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
+                  {copy.museNoteTitle}
+                </p>
+                <p className="mt-0.5 text-[11.5px] leading-relaxed text-ink/55 dark:text-fog/55">
+                  {copy.museNote}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  void copyValue(musePrompt(created.mcp_url, created.token), "muse")
+                }
+                className="shrink-0 rounded-[8px] bg-deep-violet px-3 py-1.5 text-[11.5px] font-semibold text-white transition hover:bg-deep-violet/90"
+              >
+                {copied === "muse" ? copy.copied : copy.copyMusePrompt}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {rows === null ? (
+        <div className="mt-4 h-12 animate-pulse rounded-[8px] bg-[var(--ui-sunken)]" aria-hidden />
+      ) : rows.length === 0 ? (
+        <p className="mt-3 rounded-[8px] bg-ink/[0.03] px-3 py-4 text-center text-[12px] text-ink/45 dark:bg-fog/[0.05] dark:text-fog/45">
+          {copy.empty}
+        </p>
+      ) : (
+        <ul className="mt-3 divide-y divide-ink/[0.06] dark:divide-fog/[0.08]">
+          {rows.map((row) => (
+            <li key={row.id} className="flex flex-wrap items-center gap-2 py-2.5">
+              <span className="min-w-[10rem] flex-1">
+                <span className="block truncate text-[12.5px] font-semibold text-ink dark:text-fog">
+                  {row.name}{" "}
+                  <span className="font-mono text-[10.5px] font-normal text-ink/35 dark:text-fog/35">
+                    {row.prefix}…
+                  </span>
+                </span>
+                <span className="block text-[10.5px] text-ink/40 dark:text-fog/40">
+                  {copy.created.replace("{when}", when(row.created_at, copy.never))} ·{" "}
+                  {copy.lastUsed.replace("{when}", when(row.last_used_at, copy.never))}
+                </span>
+              </span>
+              <span
+                className={`shrink-0 rounded-full px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide ${
+                  row.revoked_at
+                    ? "bg-ink/[0.05] text-ink/40 dark:bg-fog/[0.06] dark:text-fog/40"
+                    : "bg-emerald-500/10 text-emerald-600"
+                }`}
+              >
+                {row.revoked_at ? copy.revoked : copy.active}
+              </span>
+              {!row.revoked_at && (
+                <button
+                  type="button"
+                  onClick={() => void revoke(row.id)}
+                  className={`shrink-0 rounded-[8px] px-2.5 py-1 text-[11px] font-semibold transition ${
+                    confirmId === row.id
+                      ? "bg-red-600 text-white"
+                      : "text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10"
+                  }`}
+                >
+                  {confirmId === row.id ? copy.reallyRevoke : copy.revoke}
+                </button>
+              )}
+              {confirmId === row.id && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmId(null)}
+                  className="text-[11px] font-semibold text-ink/45 underline underline-offset-2 dark:text-fog/45"
+                >
+                  {copy.cancel}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="mt-4 border-t border-ink/[0.06] pt-3 dark:border-fog/[0.08]">
+        <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
+          {copy.connectedTitle}
+        </p>
+        <p className="mt-0.5 text-[11px] leading-relaxed text-ink/45 dark:text-fog/45">
+          {copy.connectedSub}
+        </p>
+        {connectionsError && (
+          <p
+            role="alert"
+            className="mt-2 rounded-[8px] bg-red-50 px-3 py-2 text-[11.5px] font-medium text-red-700 ring-1 ring-red-200 dark:bg-red-950/30 dark:text-red-300 dark:ring-red-900/50"
+          >
+            {connectionsError}
+          </p>
+        )}
+        {connections === null ? (
+          <div
+            aria-hidden
+            className="mt-3 h-10 animate-pulse rounded-[8px] bg-[var(--ui-sunken)]"
+          />
+        ) : connections.length === 0 ? (
+          <p className="mt-2 text-[11.5px] text-ink/40 dark:text-fog/40">
+            {copy.connectedEmpty}
+          </p>
+        ) : (
+          <ul className="mt-2 divide-y divide-ink/[0.06] dark:divide-fog/[0.08]">
+            {connections.map((conn) => (
+              <li
+                key={conn.id}
+                className="flex flex-wrap items-center gap-2 py-2.5"
+              >
+                <span className="min-w-[10rem] flex-1">
+                  <span className="block truncate text-[12.5px] font-semibold text-ink dark:text-fog">
+                    {conn.client_name}
+                  </span>
+                  <span className="block text-[10.5px] text-ink/40 dark:text-fog/40">
+                    {copy.connectedOn.replace(
+                      "{when}",
+                      when(conn.created_at, copy.never),
+                    )}
+                    {" · "}
+                    {copy.lastUsed.replace(
+                      "{when}",
+                      when(conn.last_used_at, copy.never),
+                    )}
+                  </span>
+                </span>
+                {conn.scopes.map((scope) => (
+                  <span
+                    key={scope}
+                    className="shrink-0 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-emerald-600"
+                  >
+                    {copy.readOnlyScope}
+                  </span>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => void disconnectConnection(conn.id)}
+                  className={`shrink-0 rounded-[8px] px-2.5 py-1 text-[11px] font-semibold transition ${
+                    confirmConnId === conn.id
+                      ? "bg-red-600 text-white"
+                      : "text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10"
+                  }`}
+                >
+                  {confirmConnId === conn.id
+                    ? copy.reallyDisconnect
+                    : copy.disconnect}
+                </button>
+                {confirmConnId === conn.id && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmConnId(null)}
+                    className="text-[11px] font-semibold text-ink/45 underline underline-offset-2 dark:text-fog/45"
+                  >
+                    {copy.cancel}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div className="mt-4 border-t border-ink/[0.06] pt-3 dark:border-fog/[0.08]">
+        <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
+          {copy.howTitle}
+        </p>
+        <ol className="mt-1.5 list-inside list-decimal space-y-0.5 text-[11.5px] leading-relaxed text-ink/55 dark:text-fog/55">
+          <li>{copy.how1}</li>
+          <li>{copy.how2}</li>
+          <li>{copy.how3}</li>
+        </ol>
+      </div>
+    </section>
+  );
+}

@@ -52,6 +52,12 @@ class EmailOutbox(Base):
     # review_request | newsletter | billing
     kind: Mapped[str] = mapped_column(String(32), index=True)
     headers: Mapped[dict] = mapped_column(JSONB, default=dict, server_default=sa_text("'{}'"))
+    # Resend attachments: [{"filename": "...", "content": "<base64>"}]. Kept on
+    # the row so retries send the same bytes and the worker needs no provider
+    # call at enqueue time.
+    attachments: Mapped[list] = mapped_column(
+        JSONB, default=list, server_default=sa_text("'[]'")
+    )
     idempotency_key: Mapped[str | None] = mapped_column(String(160), nullable=True)
     # Newsletter campaign that produced this row (NULL for transactional mail).
     campaign_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
