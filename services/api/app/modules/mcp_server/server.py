@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 
 INSTRUCTIONS = (
     "Sayvors gives you read-only access to one business's customer data: "
-    "locations, Google reviews, inbox metrics, tickets, posts and monthly "
+    "locations, Google reviews, review summaries, support tickets and monthly "
     "reports. Start with sayvors_business_facts for what the business is, "
     "then sayvors_list_locations for their ids. Never claim you changed "
     "anything - this server cannot write."
@@ -58,15 +58,16 @@ async def sayvors_business_facts(topic: str | None = None) -> str:
     """What this business is: profile, hours, contact, services, locations.
 
     Args:
-        topic: optional slice - hours, contact, services, locations,
-            categories, description. Omit for the operational core.
+        topic: optional slice - hours, locations, website, contact, services,
+            details, team, owner, all. Omit for the operational core.
 
     Returns:
         Markdown facts, or a clear note when nothing is stored yet.
     """
     tenant = current_tenant()
     async with _session() as db:
-        from ..profile.facts_store import get_facts, render_core, render_topic
+        from ..profile.facts_store import get_facts, render_core
+        from ..profile.facts_tool import render_topic
 
         facts = await get_facts(db, tenant)
         if not facts:
@@ -74,7 +75,10 @@ async def sayvors_business_facts(topic: str | None = None) -> str:
         if topic:
             slice_text = render_topic(facts, topic.strip().lower())
             if not slice_text:
-                return f"No '{topic}' facts are stored. Try: hours, contact, services, locations."
+                return (
+                    f"No '{topic}' facts are stored. Try: hours, locations, "
+                    "website, contact, services, details, team, owner, all."
+                )
             return f"# Business facts - {topic}\n{slice_text}"
         return f"# Business facts\n{render_core(facts)}"
 
@@ -322,6 +326,24 @@ async def sayvors_list_reports(limit: int = 10) -> str:
             f"{covers} | {row.status} | {_num(row.size_bytes)} B |"
         )
     return "\n".join(lines)
+
+
+class McpPathAliasMiddleware:
+    """Serve ``/api/v1/mcp`` exactly like ``/api/v1/mcp/`` without a 307.
+
+    MCP clients POST JSON-RPC to the configured server URL; a redirect can
+    drop the method, body or Authorization header. Rewriting the exact path
+    before routing keeps both forms working.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") == "http" and scope.get("path") == "/api/v1/mcp":
+            scope = dict(scope)
+            scope["path"] = "/api/v1/mcp/"
+        await self.app(scope, receive, send)
 
 
 def build_app():

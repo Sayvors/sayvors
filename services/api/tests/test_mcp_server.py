@@ -28,6 +28,29 @@ async def test_without_a_token_it_is_401(client):
     assert res.headers.get("www-authenticate", "").startswith("Bearer")
 
 
+async def test_mcp_endpoint_is_csrf_exempt_but_token_api_is_not(
+    client, db, user_id, monkeypatch,
+):
+    """External MCP clients have no CSRF cookie/header; token management does."""
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+    factory = async_sessionmaker(db.bind, class_=AsyncSession, expire_on_commit=False)
+    monkeypatch.setattr("app.database.async_session", factory)
+    raw = await _token(db, user_id)
+    client.headers.pop("x-csrf-token", None)
+    client.cookies.clear()
+    body = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}
+
+    # Without trailing slash: no 307, no 403 CSRF rejection — auth answers 401.
+    res = client.post("/api/v1/mcp", json=body, follow_redirects=False)
+    assert res.status_code == 401, res.text
+    assert res.history == []
+
+    # The browser token API under the same prefix is still CSRF-protected.
+    tokens = client.post("/api/v1/mcp/tokens", json={"name": "X"})
+    assert tokens.status_code == 403
+
+
 async def test_a_revoked_token_is_refused(client, db, user_id, monkeypatch):
     from datetime import datetime, timezone
 
@@ -124,3 +147,88 @@ async def test_the_token_api_shows_the_value_once(client):
     assert client.delete(f"/api/v1/mcp/tokens/{body['id']}").status_code == 204
     again = client.get("/api/v1/mcp/tokens").json()[0]
     assert again["revoked_at"] is not None
+
+
+async def test_every_mcp_tool_runs_against_real_tables(
+    db, user_id, monkeypatch,
+):
+    """Each tool is exercised against seeded rows.
+
+    Regression guard for the Muse test run where `sayvors_business_facts`
+    raised ImportError at call time: the catalog test alone only listed names.
+    """
+    from datetime import date, datetime, timedelta, timezone
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+    from app.modules.analytics.models import ReviewInsight
+    from app.modules.channels.models import Channel
+    from app.modules.mcp_server import auth
+    from app.modules.mcp_server.server import (
+        sayvors_business_facts,
+        sayvors_list_locations,
+        sayvors_list_reports,
+        sayvors_list_reviews,
+        sayvors_list_tickets,
+        sayvors_reviews_summary,
+    )
+    from app.modules.profile.models import TenantFacts
+    from app.modules.reports.models import LocationReport
+    from app.modules.tickets.models import Ticket
+    from app.modules.users.models import User
+
+    factory = async_sessionmaker(db.bind, class_=AsyncSession, expire_on_commit=False)
+    monkeypatch.setattr("app.database.async_session", factory)
+    db.add(User(
+        id=user_id, email="mcp@example.com", first_name="M", last_name="C",
+        password_hash="x",
+    ))
+    db.add(Channel(
+        id="mcp-loc-1", user_id=user_id, platform="google_reviews",
+        platform_user_id="acct-1", listing_key="loc-1", status="active",
+        display_name="Main Branch",
+        metadata_json='{"location_id": "loc-1"}',
+    ))
+    db.add(ReviewInsight(
+        id="mcp-review-1", user_id=user_id, channel_id="mcp-loc-1",
+        review_id="accounts/1/locations/loc-1/reviews/r1", rating=2,
+        review_text="Cold food", reviewer_name="Sara", sentiment="negative",
+        topics=[{"name": "food", "sentiment": "negative"}], replied=False,
+    ))
+    db.add(Ticket(
+        id="mcp-ticket-1", tenant_id=user_id, channel_id="mcp-loc-1",
+        source="review", source_ref="r1", subject="Cold order",
+        body="encrypted", severity="high", status="open",
+        sla_due_at=datetime.now(timezone.utc) + timedelta(hours=1),
+    ))
+    db.add(LocationReport(
+        id="mcp-report-1", tenant_id=user_id, channel_id="all-locations",
+        month=date(2026, 12, 1), version=1, status="ready", size_bytes=2048,
+    ))
+    db.add(TenantFacts(
+        tenant_id=user_id,
+        facts={
+            "business": {"name": "Test Burgers", "type": "restaurant"},
+            "services": {"offered": ["delivery"], "not_offered": []},
+        },
+        updated_at=datetime.now(timezone.utc),
+    ))
+    await db.commit()
+
+    token = auth._current_tenant.set(user_id)
+    try:
+        facts = await sayvors_business_facts()
+        assert "Test Burgers" in facts
+        services = await sayvors_business_facts(topic="services")
+        assert "delivery" in services
+        locations = await sayvors_list_locations()
+        assert "loc-1" in locations and "Main Branch" in locations
+        reviews = await sayvors_list_reviews(location_id="loc-1", max_rating=2)
+        assert "Cold food" in reviews and "Sara" in reviews
+        summary = await sayvors_reviews_summary(days=30)
+        assert "Reviews: 1" in summary and "Average rating: 2.00" in summary
+        tickets = await sayvors_list_tickets()
+        assert "Cold order" in tickets and "high" in tickets
+        reports = await sayvors_list_reports()
+        assert "2026-12" in reports and "All locations" in reports
+    finally:
+        auth._current_tenant.reset(token)

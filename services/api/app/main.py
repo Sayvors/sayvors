@@ -24,7 +24,10 @@ from .modules.integrations.foodics.router import router as foodics_router
 from .modules.reports.router import router as reports_router
 from .modules.posts.recommendations_router import router as recommendations_router
 from .modules.mcp_server.tokens_router import router as mcp_tokens_router
-from .modules.mcp_server.server import build_app as build_mcp_app
+from .modules.mcp_server.server import (
+    McpPathAliasMiddleware,
+    build_app as build_mcp_app,
+)
 from .modules.tickets.router import router as tickets_router
 from .modules.local_rank.router import router as local_rank_router
 from .modules.channels.customers_router import router as customers_router
@@ -327,6 +330,13 @@ class CSRFMiddleware(BaseHTTPMiddleware):
         # Exempt paths: auth endpoints, webhooks, health. Admin is exempt
         # as a whole: Bearer-header auth only, no CSRF confused deputy.
         path = request.url.path
+        # The MCP connector is a server-to-server endpoint authenticated by
+        # Authorization: Bearer (resolved inside McpAuthMiddleware), never by
+        # cookies — MCP clients have no CSRF cookie/header to send. Only the
+        # connector itself is exempt: /api/v1/mcp/tokens is the cookie-authed
+        # token management API and keeps CSRF protection.
+        if path in ("/api/v1/mcp", "/api/v1/mcp/"):
+            return await call_next(request)
         skip_prefixes = (
             "/api/v1/auth/login", "/api/v1/auth/signup", "/api/v1/auth/refresh",
             "/api/v1/auth/forgot-password", "/api/v1/auth/reset-password",
@@ -730,6 +740,8 @@ app.add_middleware(
     expose_headers=["X-CSRF-Token", "X-Request-ID"],
 )
 app.add_middleware(CSRFMiddleware)
+# Outermost: normalise the exact MCP path before routing/CSRF/redirects.
+app.add_middleware(McpPathAliasMiddleware)
 if settings.ALLOWED_HOSTS:
     # "api" is the compose service DNS name used by internal callers
     # (Prometheus scrape, Alertmanager webhook). It is not a public hostname:
