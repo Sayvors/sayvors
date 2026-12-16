@@ -56,6 +56,9 @@ const COPY = {
     how1: "Create a connection and copy its token.",
     how2: "In your AI client, add an MCP server with the URL above and the token as the bearer credential.",
     how3: "Ask it about your reviews, locations, tickets or reports - it can read, not act.",
+    museNoteTitle: "Meta Muse",
+    museNote: "Copy this prompt and send it to Muse. It gives Muse the endpoint URL, this connection's token, and Bearer authentication as one setup — no auth option to choose.",
+    copyMusePrompt: "Copy Muse prompt",
   },
   ar: {
     title: "اتصالات الذكاء الاصطناعي (MCP)",
@@ -84,12 +87,26 @@ const COPY = {
     how1: "أنشئ اتصالاً وانسخ رمزه.",
     how2: "في تطبيق الذكاء الاصطناعي أضف خادم MCP بالعنوان أعلاه والرمز كاعتماد Bearer.",
     how3: "اسأله عن تقييماتك أو مواقعك أو تذاكرك أو تقاريرك — يقرأ ولا ينفّذ.",
+    museNoteTitle: "Meta Muse",
+    museNote: "انسخ هذا الطلب وأرسله إلى Muse. يتضمن رابط الخادم ورمز هذا الاتصال ومصادقة Bearer كإعداد واحد — دون اختيار طريقة مصادقة.",
+    copyMusePrompt: "نسخ طلب Muse",
   },
 };
 
 function when(value: string | null, fallback: string): string {
   if (!value) return fallback;
   return new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
+/** The exact setup Muse needs. One endpoint, one Bearer token, no choice to
+ *  make: Muse creates the custom connector from this and tests it. */
+function musePrompt(mcpUrl: string, token: string): string {
+  return [
+    "Add Sayvors as a custom connector in Muse.",
+    `Endpoint URL (remote MCP server, Streamable HTTP): ${mcpUrl}`,
+    `Authentication: Bearer token in the Authorization header — use this exact token: ${token}`,
+    "Create and connect it with this URL and Bearer authentication, save it as Sayvors, and test it now. Do not ask me to choose another authentication type.",
+  ].join("\n");
 }
 
 export default function McpConnections() {
@@ -235,6 +252,27 @@ export default function McpConnections() {
             >
               {copied === "url" ? copy.copied : copy.copy}
             </button>
+          </div>
+          <div className="mt-3 rounded-[8px] border border-ink/[0.08] bg-white px-3 py-2.5 dark:border-fog/[0.1] dark:bg-ink">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
+                  {copy.museNoteTitle}
+                </p>
+                <p className="mt-0.5 text-[11.5px] leading-relaxed text-ink/55 dark:text-fog/55">
+                  {copy.museNote}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  void copyValue(musePrompt(created.mcp_url, created.token), "muse")
+                }
+                className="shrink-0 rounded-[8px] bg-deep-violet px-3 py-1.5 text-[11.5px] font-semibold text-white transition hover:bg-deep-violet/90"
+              >
+                {copied === "muse" ? copy.copied : copy.copyMusePrompt}
+              </button>
+            </div>
           </div>
         </div>
       )}
