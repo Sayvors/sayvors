@@ -10,6 +10,7 @@ from sqlalchemy import select
 
 from app.modules.channels.meta.credentials import encrypt_credential
 from app.modules.channels.meta.models import MetaAsset, MetaConnection
+from app.modules.channels.meta.providers.base import MetaAPIError
 from app.modules.channels.meta.providers.instagram import InstagramAdapter
 from app.modules.channels.models import Channel
 from app.modules.jobs.models import Job, JobStatus
@@ -124,6 +125,10 @@ async def test_hub_publish_records_a_job_that_the_feed_can_delete(db, client, mo
     assert res.json()["result"]["deleted"] is True
     assert deleted == {"token": "page-token-hub", "media_id": "media-feed-1"}
 
+    # Removed from the platform -> gone from the Sayvors feed too.
+    listed = client.get("/api/v1/channels/publish?limit=50").json()
+    assert all(item["job_id"] != job.id for item in listed)
+
 
 async def test_hub_story_images_record_story_jobs(db, client, monkeypatch):
     ig = _ig()
@@ -200,6 +205,69 @@ async def test_deletion_uses_the_matching_account_not_the_first_channel(db, clie
     assert body["result"]["deleted"] is True
     assert body["result"]["delete_error"] is None, "a retry clears the old error"
     assert calls == [("page-token-B", "media-b-9")]
+
+
+async def test_background_delete_creates_a_fresh_job_each_time(db, client):
+    """Retrying Delete after a failed removal must actually run again: the
+    old stable idempotency key reused the finished removal job, so the feed
+    button appeared to do nothing."""
+    job = Job(
+        id="job-ig-retry-0000-0000-000000000001", tenant_id=TENANT,
+        job_type="post.publish", lane="publishing", lane_key="ig-retry",
+        status=JobStatus.succeeded.value,
+        payload={"platform": "instagram", "external_asset_id": "ig-x",
+                 "method": "post"},
+        result={"provider": "instagram", "media_id": "media-x",
+                "delete_error": "the channel for this post is not connected"},
+    )
+    db.add(job)
+    await db.commit()
+
+    first = client.post(
+        "/api/v1/channels/publish/delete/background", json={"job_ids": [job.id]}
+    )
+    second = client.post(
+        "/api/v1/channels/publish/delete/background", json={"job_ids": [job.id]}
+    )
+    assert first.status_code == 200 and second.status_code == 200
+    assert first.json()["job_id"] != second.json()["job_id"]
+    assert second.json()["status"] == "queued"
+
+
+async def test_a_post_already_gone_on_the_platform_is_cleared_from_the_feed(
+    db, client, monkeypatch,
+):
+    """The tenant may have deleted the post in the native app already; Graph
+    then answers not-found. The removal is the state we wanted and the card
+    must leave the Sayvors feed."""
+    ig = _ig()
+    await _seed_account(db, ig, "page-gone", "page-token-gone")
+    job = Job(
+        id="job-ig-gone-0000-0000-000000000001", tenant_id=TENANT,
+        job_type="post.publish", lane="publishing", lane_key="ig-gone",
+        status=JobStatus.succeeded.value,
+        payload={"platform": "instagram", "external_asset_id": ig,
+                 "method": "post"},
+        result={"provider": "instagram", "media_id": "media-gone",
+                "method": "post"},
+    )
+    db.add(job)
+    await db.commit()
+
+    async def _delete_post(self, token, media_id):
+        raise MetaAPIError("Meta Graph DELETE failed (400): Media not found", 400)
+
+    monkeypatch.setattr(InstagramAdapter, "delete_post", _delete_post)
+
+    res = client.post(f"/api/v1/channels/publish/{job.id}/delete", json={})
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["status"] == "cancelled"
+    assert body["result"]["deleted"] is True
+    assert body["result"]["delete_results"][0]["already_gone"] is True
+
+    listed = client.get("/api/v1/channels/publish?limit=50").json()
+    assert all(item["job_id"] != job.id for item in listed)
 
 
 async def test_batch_removal_uses_the_matching_account(db, monkeypatch):

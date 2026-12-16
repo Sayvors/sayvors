@@ -40,7 +40,7 @@ from ..meta.providers.google_post_fields import build_post_fields, parse_instant
 from ..meta.providers.google_publish import GoogleBusinessPublisher
 from ..models import Channel
 from ..service import channel_location_ids, encrypt_token, decrypt_token
-from .service import resolve_publish_channel, schedule_removal
+from .service import is_already_gone, resolve_publish_channel, schedule_removal
 
 logger = logging.getLogger(__name__)
 
@@ -502,6 +502,11 @@ async def list_publish_jobs(
     out: list[JobOut] = []
     for job_row in rows.scalars().all():
         payload = job_row.payload or {}
+        # A post removed from its platform is gone from the feed: the list
+        # shows what is live, scheduled, queued or failed. The row stays in
+        # the database as the internal record.
+        if (job_row.result or {}).get("deleted") is True:
+            continue
         if platform and payload.get("platform") != platform:
             continue
         out.append(_to_out(job_row))
@@ -707,7 +712,18 @@ async def batch_delete_published_posts(
                     "delete_error": None,
                 }
             except Exception as e:
-                failure = str(e)[:200]
+                if is_already_gone(e):
+                    job_row.result = {
+                        **(job_row.result or {}),
+                        "deleted": True,
+                        "delete_results": [{
+                            "deleted": True, "already_gone": True,
+                            "platform": platform, "post_id": post_id,
+                        }],
+                        "delete_error": None,
+                    }
+                else:
+                    failure = str(e)[:200]
             finally:
                 await publisher.close()
         else:
@@ -731,7 +747,18 @@ async def batch_delete_published_posts(
                         "delete_error": None,
                     }
                 except Exception as e:
-                    failure = str(e)[:200]
+                    if is_already_gone(e):
+                        job_row.result = {
+                            **(job_row.result or {}),
+                            "deleted": True,
+                            "delete_results": [{
+                                "deleted": True, "already_gone": True,
+                                "platform": platform, "post_id": post_id,
+                            }],
+                            "delete_error": None,
+                        }
+                    else:
+                        failure = str(e)[:200]
 
         if failure is not None:
             # The post is still live. Return the row with the reason so the
@@ -771,7 +798,13 @@ async def batch_delete_published_posts_background(
         lane="publishing",
         priority=50,
         max_attempts=5,
-        idempotency_key=f"post-remove:{tenant_id}:{','.join(sorted(body.job_ids))}:{','.join(sorted(body.platforms or []))}",
+        # Every click is its own removal run. A stable key reused the old
+        # finished job (status succeeded, old failure result) after a failed
+        # attempt, so retrying Delete from the feed did nothing at all.
+        idempotency_key=(
+            f"post-remove:{tenant_id}:{','.join(sorted(body.job_ids))}:"
+            f"{','.join(sorted(body.platforms or []))}:{uuid.uuid4().hex[:12]}"
+        ),
         subject_type="publish_batch",
         subject_id=None,
         lane_key=f"{tenant_id}:publish-remove:{body.job_ids[0]}",
@@ -1032,7 +1065,13 @@ async def delete_published_post(
         try:
             delete_results.append(await publisher.delete_post(access_token or "", post_id))
         except Exception as e:
-            failure = str(e)[:200]
+            if is_already_gone(e):
+                delete_results.append({
+                    "deleted": True, "already_gone": True,
+                    "platform": platform, "post_id": post_id,
+                })
+            else:
+                failure = str(e)[:200]
         finally:
             await publisher.close()
     else:
@@ -1046,7 +1085,13 @@ async def delete_published_post(
                     raise ValueError(meter.reason or "X monthly limit reached")
             delete_results.append(await provider.delete_post(access_token or "", post_id))
         except Exception as e:
-            failure = str(e)[:200]
+            if is_already_gone(e):
+                delete_results.append({
+                    "deleted": True, "already_gone": True,
+                    "platform": platform, "post_id": post_id,
+                })
+            else:
+                failure = str(e)[:200]
 
     if failure is not None:
         # Google still has the post, so it stays published in the feed. The

@@ -130,6 +130,26 @@ async def validate_publish_methods(destinations) -> None:
                 )
 
 
+def is_already_gone(exc: Exception) -> bool:
+    """True when the platform says the object no longer exists.
+
+    A post the tenant already removed in the native Instagram/Facebook app
+    (or on Google) is the state we wanted: the removal succeeds instead of
+    failing with "not found" and pinning the card in the feed forever.
+    """
+    if getattr(exc, "status_code", None) == 404:
+        return True
+    low = str(exc).lower()
+    return any(marker in low for marker in (
+        "does not exist",
+        "doesn't exist",
+        "not found",
+        "been deleted",
+        "was deleted",
+        "no longer exists",
+    ))
+
+
 async def delete_published_from_platform(
     *,
     platform: str,
@@ -178,7 +198,13 @@ async def delete_published_from_platform(
 
             publisher.set_token_persister(_persist)
             publisher.set_known_expiry(channel.token_expires_at)
-        return await publisher.delete_post(access_token or "", post_id)
+        try:
+            return await publisher.delete_post(access_token or "", post_id)
+        except Exception as e:
+            if is_already_gone(e):
+                return {"deleted": True, "already_gone": True,
+                        "platform": platform, "post_id": post_id}
+            raise
 
     provider = provider_for(platform)
     if provider is None:
@@ -198,7 +224,13 @@ async def delete_published_from_platform(
         # No credential for this platform: say it plainly instead of letting
         # the provider fail with an opaque 401.
         raise ValueError("the channel for this post is not connected")
-    return await provider.delete_post(access_token or "", post_id)
+    try:
+        return await provider.delete_post(access_token or "", post_id)
+    except Exception as e:
+        if is_already_gone(e):
+            return {"deleted": True, "already_gone": True,
+                    "platform": platform, "post_id": post_id}
+        raise
 
 
 async def schedule_removal(
