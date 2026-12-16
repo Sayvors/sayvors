@@ -23,6 +23,35 @@ Foodics is a **data source**, not a messaging channel: it never appears in the
 | API surface | `/api/v1/integrations/foodics/*` |
 | UI | Channels entry + `/dashboard/channels/foodics` hub (`apps/web/components/integrations/`) |
 
+## Access model (as of 2026-12-16)
+
+Foodics' App Marketplace team answered Sayvors' developer-app request on
+2026-12-15/16:
+
+- **App Marketplace listing** requires at least **20 active Foodics clients**
+  using the solution. Sayvors is not listed until then.
+- **Developer access and sandbox environments are provided only to accepted
+  App Marketplace partners** - so there is no independent sandbox/developer
+  app for Sayvors at this stage. (The sandbox developer-app request was
+  declined for the same reason.)
+- **Private Integration** is the route today, at no cost to Sayvors:
+  - Each Private Integration covers **one client** and is not listed on the
+    Marketplace.
+  - The **client asks their Foodics Account Manager** to connect Sayvors;
+    depending on the client's plan it may be included or added to their
+    subscription.
+  - The Foodics **integrations team reviews the request and sets up the
+    connection** with Sayvors; development access is provided only through
+    such a client request.
+  - Foodics' help centre notes the client's plan should be **Advanced** or
+    have an **API license** to proceed with an integration.
+- Until a pilot client's request reaches Foodics' integrations team, the OAuth
+  round-trip, webhook registration and real payload shapes cannot be tested
+  against Foodics. The code below is built and tested against fakes; confirm
+  with the integrations team whether the Private Integration issues
+  `client_id`/`client_secret` + redirect URL (the flow this module expects)
+  or a pre-issued token.
+
 ## Hosts (sandbox vs production)
 
 | | Sandbox | Production |
