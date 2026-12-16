@@ -24,9 +24,11 @@ logger = logging.getLogger(__name__)
 INSTRUCTIONS = (
     "Sayvors gives you read-only access to one business's customer data: "
     "locations, Google reviews, review summaries, support tickets and monthly "
-    "reports. Start with sayvors_business_facts for what the business is, "
-    "then sayvors_list_locations for their ids. Never claim you changed "
-    "anything - this server cannot write."
+    "reports. For 'how many reviews do I have' or general business health, "
+    "call sayvors_business_overview first (all-time totals plus the recent "
+    "window). Use sayvors_business_facts for what the business is, then "
+    "sayvors_list_locations for their ids. Never claim you changed anything "
+    "- this server cannot write."
 )
 
 mcp = MCPServer("sayvors_mcp", instructions=INSTRUCTIONS)
@@ -81,6 +83,147 @@ async def sayvors_business_facts(topic: str | None = None) -> str:
                 )
             return f"# Business facts - {topic}\n{slice_text}"
         return f"# Business facts\n{render_core(facts)}"
+
+
+@mcp.tool()
+async def sayvors_business_overview(period_days: int = 30) -> str:
+    """Business health at a glance: total and recent reviews, rating, replies, tickets.
+
+    Args:
+        period_days: recent window length in days (1-365), ending today.
+
+    Returns:
+        Markdown: all-time review count and average rating, reply rate, recent
+        review count and average, open/overdue ticket counts, and a per-location
+        review table.
+    """
+    tenant = current_tenant()
+    period_days = max(1, min(int(period_days), 365))
+    now = datetime.now(timezone.utc)
+    since = now - timedelta(days=period_days)
+    async with _session() as db:
+        from sqlalchemy import case, func, select
+
+        from ..analytics.models import ReviewInsight
+        from ..channels.models import Channel
+        from ..profile.facts_store import get_facts
+        from ..tickets.models import Ticket
+
+        facts = await get_facts(db, tenant)
+        business_name = (
+            ((facts.get("business") or {}).get("name") or "Your business")
+            if facts
+            else "Your business"
+        )
+        base_filters = (
+            ReviewInsight.user_id == tenant,
+            ReviewInsight.removed_at.is_(None),
+        )
+        total, average, replied = (
+            await db.execute(
+                select(
+                    func.count(ReviewInsight.id),
+                    func.coalesce(func.avg(ReviewInsight.rating), 0.0),
+                    func.coalesce(
+                        func.sum(
+                            case((ReviewInsight.replied.is_(True), 1), else_=0)
+                        ),
+                        0,
+                    ),
+                ).where(*base_filters)
+            )
+        ).one()
+        recent, recent_average = (
+            await db.execute(
+                select(
+                    func.count(ReviewInsight.id),
+                    func.coalesce(func.avg(ReviewInsight.rating), 0.0),
+                ).where(*base_filters, ReviewInsight.created_at >= since)
+            )
+        ).one()
+        channels = (
+            await db.execute(
+                select(Channel)
+                .where(Channel.user_id == tenant, Channel.platform == "google_reviews")
+                .order_by(Channel.created_at)
+            )
+        ).scalars().all()
+        open_tickets, overdue = (
+            await db.execute(
+                select(
+                    func.count(Ticket.id),
+                    func.coalesce(
+                        func.sum(case((Ticket.sla_due_at < now, 1), else_=0)), 0
+                    ),
+                ).where(
+                    Ticket.tenant_id == tenant,
+                    Ticket.status.in_(("open", "acknowledged")),
+                )
+            )
+        ).one()
+        per_location = (
+            await db.execute(
+                select(
+                    ReviewInsight.channel_id,
+                    func.count(ReviewInsight.id),
+                    func.coalesce(func.avg(ReviewInsight.rating), 0.0),
+                    func.coalesce(
+                        func.sum(
+                            case((ReviewInsight.created_at >= since, 1), else_=0)
+                        ),
+                        0,
+                    ),
+                )
+                .where(*base_filters)
+                .group_by(ReviewInsight.channel_id)
+            )
+        ).all()
+        names = {
+            c.id: c.display_name or c.listing_key or c.id for c in channels
+        }
+
+    lines = [
+        f"# Business overview — {business_name}",
+        f"- Locations: {len(channels)}",
+    ]
+    if int(total or 0) > 0:
+        reply_pct = round(int(replied or 0) * 100 / int(total))
+        lines.append(
+            f"- Reviews (all time): {int(total)} · Average rating: "
+            f"{float(average or 0):.2f} / 5 · Replied: {int(replied or 0)} "
+            f"({reply_pct}%)"
+        )
+        lines.append(
+            f"- Reviews (last {period_days} days): {int(recent or 0)} · "
+            f"Average rating: {float(recent_average or 0):.2f} / 5"
+        )
+    else:
+        lines.append("- Reviews (all time): 0")
+        lines.append(f"- Reviews (last {period_days} days): 0")
+    lines.append(
+        f"- Open tickets: {int(open_tickets or 0)} ({int(overdue or 0)} overdue)"
+    )
+    if per_location:
+        ordered = sorted(
+            per_location, key=lambda row: (-int(row[1]), str(row[0]))
+        )
+        lines.extend(
+            [
+                "",
+                "## Reviews by location",
+                "| Location | Reviews | Average | New in window |",
+                "|---|---|---|---|",
+            ]
+        )
+        for channel_id, count, loc_average, new_count in ordered[:25]:
+            name = names.get(channel_id) or channel_id
+            lines.append(
+                f"| {name} | {int(count)} | {float(loc_average or 0):.2f} / 5 | "
+                f"{int(new_count or 0)} |"
+            )
+        if len(ordered) > 25:
+            lines.append(f"| +{len(ordered) - 25} more locations | | | |")
+    return "\n".join(lines)
 
 
 @mcp.tool()

@@ -34,9 +34,13 @@ async def test_mcp_endpoint_is_csrf_exempt_but_token_api_is_not(
     """External MCP clients have no CSRF cookie/header; token management does."""
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+    from app.modules.mcp_server import auth
+
     factory = async_sessionmaker(db.bind, class_=AsyncSession, expire_on_commit=False)
     monkeypatch.setattr("app.database.async_session", factory)
     raw = await _token(db, user_id)
+    # PATs remain valid alongside OAuth access tokens.
+    assert await auth.resolve_token(raw) == user_id
     client.headers.pop("x-csrf-token", None)
     client.cookies.clear()
     body = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}
@@ -82,6 +86,7 @@ async def test_the_catalog_is_read_only():
     names = {getattr(t, "name", str(t)) for t in tools}
 
     assert {
+        "sayvors_business_overview",
         "sayvors_business_facts",
         "sayvors_list_locations",
         "sayvors_list_reviews",
@@ -165,6 +170,7 @@ async def test_every_mcp_tool_runs_against_real_tables(
     from app.modules.mcp_server import auth
     from app.modules.mcp_server.server import (
         sayvors_business_facts,
+        sayvors_business_overview,
         sayvors_list_locations,
         sayvors_list_reports,
         sayvors_list_reviews,
@@ -216,6 +222,12 @@ async def test_every_mcp_tool_runs_against_real_tables(
 
     token = auth._current_tenant.set(user_id)
     try:
+        overview = await sayvors_business_overview()
+        assert "Test Burgers" in overview
+        assert "Reviews (all time): 1" in overview
+        assert "Average rating: 2.00 / 5" in overview
+        assert "Open tickets: 1 (0 overdue)" in overview
+        assert "| Main Branch | 1 | 2.00 / 5 | 1 |" in overview
         facts = await sayvors_business_facts()
         assert "Test Burgers" in facts
         services = await sayvors_business_facts(topic="services")

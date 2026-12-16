@@ -1,0 +1,972 @@
+"""MCP OAuth 2.1 authorization server (account linking for AI clients).
+
+Flow (RFC 8414 / RFC 7591 / RFC 9728 / MCP authorization):
+1. ``GET /.well-known/oauth-protected-resource[/api/v1/mcp]`` and
+   ``GET /.well-known/oauth-authorization-server`` publish the endpoints.
+2. A client registers once at ``POST /api/v1/mcp/oauth/register`` (DCR).
+3. The user is sent to ``GET /api/v1/mcp/oauth/authorize`` which redirects to
+   the Sayvors consent page; after sign-in + approval the API issues a
+   short-lived single-use code bound to PKCE S256.
+4. ``POST /api/v1/mcp/oauth/token`` exchanges the code for an opaque access
+   token (1h) + rotating refresh token (30d). No cookies or CSRF are involved
+   in the machine endpoints — client identity + PKCE prove the request.
+5. Browsers manage and revoke grants through the normal cookie/CSRF APIs:
+   ``GET /api/v1/mcp/oauth/connections`` and ``DELETE .../{id}``.
+
+Personal access tokens (``svm_...``) remain supported for custom connectors
+and CLI use; OAuth access tokens use prefix ``svo_at_``.
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import logging
+import re
+import secrets
+import time
+import uuid
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from typing import Mapping
+from urllib.parse import parse_qsl, unquote, urlencode, urlsplit, urlunsplit
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from pydantic import BaseModel, Field
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ...config import settings
+from ...core.deps import get_db
+from ..team.context import TenantContext, require_perm
+from .constants import (
+    ACCESS_TOKEN_PREFIX,
+    CODE_PREFIX,
+    READ_SCOPE,
+    REFRESH_TOKEN_PREFIX,
+)
+from .models import (
+    McpOAuthAccessToken,
+    McpOAuthClient,
+    McpOAuthCode,
+    McpOAuthConnection,
+)
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(tags=["mcp-oauth"])
+
+CODE_TTL_SECONDS = 300
+ACCESS_TTL_SECONDS = 3600
+REFRESH_TTL_SECONDS = 30 * 24 * 3600
+MAX_REDIRECT_URIS = 10
+MAX_REDIRECT_URI_LENGTH = 2000
+_AUTH_METHODS = ("none", "client_secret_basic", "client_secret_post")
+_PKCE_CHALLENGE_RE = re.compile(r"^[A-Za-z0-9_-]{43,128}$")
+_PKCE_VERIFIER_RE = re.compile(r"^[A-Za-z0-9\-._~]{43,128}$")
+
+
+def _hash(value: str) -> str:
+    return hashlib.sha256((value or "").encode("utf-8")).hexdigest()
+
+
+def _new_token(prefix: str, nbytes: int = 32) -> str:
+    return prefix + secrets.token_urlsafe(nbytes)
+
+
+def _utc(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value
+
+
+def _base(request: Request | None = None) -> str:
+    """The public API origin (never a localhost fallback in a deployed env)."""
+    configured = (settings.PUBLIC_API_URL or "").strip().rstrip("/")
+    if configured:
+        return configured
+    if request is not None:
+        return str(request.base_url).rstrip("/")
+    return "http://localhost:8000"
+
+
+def _frontend_base() -> str:
+    return (settings.FRONTEND_URL or "").strip().rstrip("/")
+
+
+def resource_url(base: str) -> str:
+    return f"{base.rstrip('/')}/api/v1/mcp"
+
+
+def _pkce_s256(verifier: str) -> str:
+    digest = hashlib.sha256(verifier.encode("ascii")).digest()
+    return base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
+
+
+def _with_query(url: str, params: Mapping[str, str | None]) -> str:
+    parts = urlsplit(url)
+    query = parse_qsl(parts.query, keep_blank_values=True)
+    for key, value in params.items():
+        if value is not None:
+            query.append((key, value))
+    return urlunsplit(
+        (parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment)
+    )
+
+
+def _oauth_error(
+    error: str,
+    description: str,
+    status_code: int = 400,
+    *,
+    headers: dict[str, str] | None = None,
+) -> JSONResponse:
+    response = JSONResponse(
+        {
+            "error": error,
+            "error_description": description,
+            # Readable `detail` lets the web consent page's apiFetch surface
+            # the same message as its other errors.
+            "detail": description,
+        },
+        status_code=status_code,
+        headers=headers,
+    )
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
+    return response
+
+
+@dataclass
+class _AuthorizeParams:
+    client: McpOAuthClient
+    client_id: str
+    redirect_uri: str
+    state: str | None
+    code_challenge: str
+    resource: str
+
+
+class AuthorizeError(Exception):
+    def __init__(
+        self,
+        error: str,
+        description: str,
+        *,
+        redirect_uri: str | None = None,
+        state: str | None = None,
+    ) -> None:
+        super().__init__(description)
+        self.error = error
+        self.description = description
+        self.redirect_uri = redirect_uri
+        self.state = state
+
+
+def _validate_redirect_uri(uri: object) -> str | None:
+    if not isinstance(uri, str):
+        return None
+    value = uri.strip()
+    if not value or len(value) > MAX_REDIRECT_URI_LENGTH:
+        return None
+    try:
+        parts = urlsplit(value)
+    except ValueError:
+        return None
+    if parts.fragment or parts.username or parts.password:
+        return None
+    host = (parts.hostname or "").lower()
+    if not host:
+        return None
+    if parts.scheme == "https":
+        return value
+    # Native/desktop MCP clients use loopback callbacks (RFC 8252 §7.3).
+    if parts.scheme == "http" and host in ("localhost", "127.0.0.1", "::1"):
+        return value
+    return None
+
+
+async def _validate_authorize(
+    db: AsyncSession, params: Mapping[str, str], base: str
+) -> _AuthorizeParams:
+    client_id = str(params.get("client_id") or "").strip()
+    client = await db.get(McpOAuthClient, client_id) if client_id else None
+    if client is None:
+        raise AuthorizeError("invalid_client", "Unknown client_id.")
+    redirect_uri = str(params.get("redirect_uri") or "").strip()
+    if redirect_uri not in [str(u) for u in (client.redirect_uris or [])]:
+        raise AuthorizeError(
+            "invalid_request", "redirect_uri is not registered for this client."
+        )
+    state = params.get("state")
+    if state is not None:
+        state = str(state)
+        if len(state) > 512:
+            raise AuthorizeError(
+                "invalid_request", "state is too long.", redirect_uri=redirect_uri
+            )
+
+    def fail(code: str, description: str) -> None:
+        raise AuthorizeError(
+            code, description, redirect_uri=redirect_uri, state=state
+        )
+
+    if str(params.get("response_type") or "") != "code":
+        fail("unsupported_response_type", "Only response_type=code is supported.")
+    method = str(params.get("code_challenge_method") or "")
+    challenge = str(params.get("code_challenge") or "")
+    if method != "S256":
+        fail("invalid_request", "PKCE with code_challenge_method=S256 is required.")
+    if not _PKCE_CHALLENGE_RE.fullmatch(challenge):
+        fail("invalid_request", "Invalid code_challenge.")
+    raw_scope = str(params.get("scope") or "").strip()
+    scopes = raw_scope.split() if raw_scope else [READ_SCOPE]
+    if not scopes or any(scope != READ_SCOPE for scope in scopes):
+        fail("invalid_scope", "Only the sayvors:read scope is supported.")
+    resource = str(params.get("resource") or "").strip() or resource_url(base)
+    if resource.rstrip("/") != resource_url(base).rstrip("/"):
+        fail("invalid_target", "resource does not match this MCP server.")
+    return _AuthorizeParams(
+        client=client,
+        client_id=client_id,
+        redirect_uri=redirect_uri,
+        state=state,
+        code_challenge=challenge,
+        resource=resource_url(base),
+    )
+
+
+def _error_redirect(exc: AuthorizeError, base: str) -> str | None:
+    if not exc.redirect_uri:
+        return None
+    return _with_query(
+        exc.redirect_uri,
+        {
+            "error": exc.error,
+            "error_description": exc.description,
+            "state": exc.state,
+            "iss": base,
+        },
+    )
+
+
+# ── Discovery metadata (public) ─────────────────────────────────────────────
+
+
+def _resource_metadata(request: Request) -> dict:
+    base = _base(request)
+    return {
+        "resource": resource_url(base),
+        "authorization_servers": [base],
+        "bearer_methods_supported": ["header"],
+        "scopes_supported": [READ_SCOPE],
+        "resource_documentation": f"{resource_url(base)}/docs",
+    }
+
+
+def _authorization_server_metadata(request: Request) -> dict:
+    base = _base(request)
+    oauth = f"{resource_url(base)}/oauth"
+    return {
+        "issuer": base,
+        "authorization_endpoint": f"{oauth}/authorize",
+        "token_endpoint": f"{oauth}/token",
+        "registration_endpoint": f"{oauth}/register",
+        "revocation_endpoint": f"{oauth}/revoke",
+        "response_types_supported": ["code"],
+        "response_modes_supported": ["query"],
+        "grant_types_supported": ["authorization_code", "refresh_token"],
+        "token_endpoint_auth_methods_supported": list(_AUTH_METHODS),
+        "revocation_endpoint_auth_methods_supported": list(_AUTH_METHODS),
+        "code_challenge_methods_supported": ["S256"],
+        "scopes_supported": [READ_SCOPE],
+        "authorization_response_iss_parameter_supported": True,
+        "service_documentation": f"{resource_url(base)}/docs",
+    }
+
+
+@router.get("/.well-known/oauth-protected-resource")
+@router.get("/.well-known/oauth-protected-resource/api/v1/mcp")
+async def oauth_protected_resource(request: Request):
+    return JSONResponse(
+        _resource_metadata(request),
+        headers={"Cache-Control": "public, max-age=300"},
+    )
+
+
+@router.get("/.well-known/oauth-authorization-server")
+async def oauth_authorization_server(request: Request):
+    return JSONResponse(
+        _authorization_server_metadata(request),
+        headers={"Cache-Control": "public, max-age=300"},
+    )
+
+
+# ── Dynamic client registration ─────────────────────────────────────────────
+
+
+@router.post("/api/v1/mcp/oauth/register")
+async def register_client(request: Request, db: AsyncSession = Depends(get_db)):
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001 - malformed JSON is a client error
+        return _oauth_error(
+            "invalid_client_metadata", "Request body must be JSON.", 400
+        )
+    if not isinstance(body, dict):
+        return _oauth_error(
+            "invalid_client_metadata", "Request body must be a JSON object.", 400
+        )
+    redirect_uris = body.get("redirect_uris")
+    if not isinstance(redirect_uris, list) or not redirect_uris:
+        return _oauth_error(
+            "invalid_redirect_uri", "redirect_uris must be a non-empty list.", 400
+        )
+    if len(redirect_uris) > MAX_REDIRECT_URIS:
+        return _oauth_error(
+            "invalid_redirect_uri",
+            f"At most {MAX_REDIRECT_URIS} redirect URIs are allowed.",
+            400,
+        )
+    clean_uris: list[str] = []
+    for uri in redirect_uris:
+        normalized = _validate_redirect_uri(uri)
+        if normalized is None:
+            return _oauth_error(
+                "invalid_redirect_uri",
+                "Each redirect URI must be absolute HTTPS, or HTTP on localhost/127.0.0.1/[::1], without a fragment.",
+                400,
+            )
+        if normalized not in clean_uris:
+            clean_uris.append(normalized)
+    method = str(body.get("token_endpoint_auth_method") or "none").strip()
+    if method not in _AUTH_METHODS:
+        return _oauth_error(
+            "invalid_client_metadata",
+            "token_endpoint_auth_method must be none, client_secret_basic or client_secret_post.",
+            400,
+        )
+    grant_types = body.get("grant_types") or ["authorization_code", "refresh_token"]
+    if not isinstance(grant_types, list) or any(
+        gt not in ("authorization_code", "refresh_token") for gt in grant_types
+    ):
+        return _oauth_error(
+            "invalid_client_metadata", "Unsupported grant_types.", 400
+        )
+    response_types = body.get("response_types") or ["code"]
+    if not isinstance(response_types, list) or response_types != ["code"]:
+        return _oauth_error(
+            "invalid_client_metadata", "Only response_types=['code'] is supported.", 400
+        )
+    raw_scope = str(body.get("scope") or READ_SCOPE)
+    scopes = raw_scope.split()
+    if not scopes or any(scope != READ_SCOPE for scope in scopes):
+        return _oauth_error("invalid_client_metadata", "Unsupported scope.", 400)
+    client_name = str(body.get("client_name") or "MCP client").strip()[:120]
+    if not client_name:
+        client_name = "MCP client"
+
+    client_id = "sv_mcp_" + secrets.token_urlsafe(16)
+    secret: str | None = None
+    if method in ("client_secret_basic", "client_secret_post"):
+        secret = "sv_cs_" + secrets.token_urlsafe(32)
+    db.add(
+        McpOAuthClient(
+            client_id=client_id,
+            client_name=client_name,
+            redirect_uris=clean_uris,
+            token_endpoint_auth_method=method,
+            client_secret_hash=_hash(secret) if secret else None,
+        )
+    )
+    await db.commit()
+    payload: dict = {
+        "client_id": client_id,
+        "client_id_issued_at": int(time.time()),
+        "client_name": client_name,
+        "redirect_uris": clean_uris,
+        "grant_types": grant_types,
+        "response_types": ["code"],
+        "token_endpoint_auth_method": method,
+        "scope": READ_SCOPE,
+    }
+    if secret is not None:
+        payload["client_secret"] = secret
+        payload["client_secret_expires_at"] = 0
+    response = JSONResponse(payload, status_code=201)
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
+    return response
+
+
+# ── Authorization endpoint (redirects to the Sayvors consent page) ──────────
+
+
+@router.get("/api/v1/mcp/oauth/authorize")
+async def authorize_redirect(
+    request: Request, db: AsyncSession = Depends(get_db)
+):
+    base = _base(request)
+    try:
+        auth = await _validate_authorize(db, request.query_params, base)
+    except AuthorizeError as exc:
+        target = _error_redirect(exc, base)
+        if target:
+            return RedirectResponse(target, status_code=302)
+        return _oauth_error(exc.error, exc.description, 400)
+    frontend = _frontend_base()
+    if not frontend:
+        return _oauth_error(
+            "server_error", "FRONTEND_URL is not configured.", 500
+        )
+    query: dict[str, str] = {
+        "client_id": auth.client_id,
+        "redirect_uri": auth.redirect_uri,
+        "response_type": "code",
+        "code_challenge": auth.code_challenge,
+        "code_challenge_method": "S256",
+        "scope": READ_SCOPE,
+        "resource": auth.resource,
+    }
+    if auth.state is not None:
+        query["state"] = auth.state
+    return RedirectResponse(
+        f"{frontend}/mcp/authorize?{urlencode(query)}", status_code=302
+    )
+
+
+class AuthorizeDecisionIn(BaseModel):
+    decision: str = Field(pattern="^(allow|deny)$")
+    client_id: str = Field(min_length=1, max_length=80)
+    redirect_uri: str = Field(min_length=1, max_length=MAX_REDIRECT_URI_LENGTH)
+    response_type: str = Field(default="code", max_length=32)
+    code_challenge: str = Field(min_length=1, max_length=128)
+    code_challenge_method: str = Field(default="S256", max_length=16)
+    scope: str = Field(default=READ_SCOPE, max_length=200)
+    resource: str | None = Field(default=None, max_length=500)
+    state: str | None = Field(default=None, max_length=512)
+
+
+@router.get("/api/v1/mcp/oauth/authorize/info")
+async def authorize_info(
+    request: Request,
+    ctx: TenantContext = Depends(require_perm("settings.edit")),
+    db: AsyncSession = Depends(get_db),
+):
+    base = _base(request)
+    try:
+        auth = await _validate_authorize(db, request.query_params, base)
+    except AuthorizeError as exc:
+        return _oauth_error(exc.error, exc.description, 400)
+    user = ctx.user
+    workspace_name = (
+        f"{getattr(user, 'first_name', '') or ''} {getattr(user, 'last_name', '') or ''}".strip()
+        or getattr(user, "email", "")
+        or "Sayvors workspace"
+    )
+    return {
+        "client_id": auth.client_id,
+        "client_name": auth.client.client_name,
+        "redirect_uri": auth.redirect_uri,
+        "scopes": [READ_SCOPE],
+        "resource": auth.resource,
+        "issuer": base,
+        "workspace_name": workspace_name,
+    }
+
+
+@router.post("/api/v1/mcp/oauth/authorize/decision")
+async def authorize_decision(
+    body: AuthorizeDecisionIn,
+    request: Request,
+    ctx: TenantContext = Depends(require_perm("settings.edit")),
+    db: AsyncSession = Depends(get_db),
+):
+    base = _base(request)
+    params = body.model_dump()
+    try:
+        auth = await _validate_authorize(db, params, base)
+    except AuthorizeError as exc:
+        return _oauth_error(exc.error, exc.description, 400)
+    user = ctx.user
+    if body.decision == "deny":
+        target = _with_query(
+            auth.redirect_uri,
+            {
+                "error": "access_denied",
+                "error_description": "The user denied the authorization request.",
+                "state": auth.state,
+                "iss": base,
+            },
+        )
+        return {"redirect_to": target}
+    now = datetime.now(timezone.utc)
+    code_raw = _new_token(CODE_PREFIX)
+    db.add(
+        McpOAuthCode(
+            code_hash=_hash(code_raw),
+            client_id=auth.client_id,
+            tenant_id=ctx.tenant_id,
+            user_id=user.id,
+            redirect_uri=auth.redirect_uri,
+            code_challenge=auth.code_challenge,
+            scopes=READ_SCOPE,
+            resource=auth.resource,
+            expires_at=now + timedelta(seconds=CODE_TTL_SECONDS),
+        )
+    )
+    await db.commit()
+    target = _with_query(
+        auth.redirect_uri,
+        {"code": code_raw, "state": auth.state, "iss": base},
+    )
+    return {"redirect_to": target}
+
+
+# ── Token + revocation endpoints (machine-to-machine) ───────────────────────
+
+
+async def _authenticate_client(
+    request: Request, db: AsyncSession, form: Mapping[str, object]
+) -> tuple[McpOAuthClient | None, JSONResponse | None]:
+    auth_header = request.headers.get("authorization") or ""
+    client_id = ""
+    client_secret: str | None = None
+    used_basic = False
+    if auth_header.lower().startswith("basic "):
+        used_basic = True
+        try:
+            raw = base64.b64decode(auth_header.split(None, 1)[1].strip()).decode("utf-8")
+            raw_id, sep, raw_secret = raw.partition(":")
+            if not sep:
+                raise ValueError("missing separator")
+            client_id = unquote(raw_id)
+            client_secret = unquote(raw_secret)
+        except Exception:  # noqa: BLE001 - malformed auth header
+            return None, _oauth_error(
+                "invalid_client",
+                "Invalid client authentication.",
+                401,
+                headers={"WWW-Authenticate": 'Basic realm="sayvors-mcp"'},
+            )
+        form_client_id = str(form.get("client_id") or "")
+        if form_client_id and form_client_id != client_id:
+            return None, _oauth_error(
+                "invalid_client",
+                "client_id mismatch.",
+                401,
+                headers={"WWW-Authenticate": 'Basic realm="sayvors-mcp"'},
+            )
+    else:
+        client_id = str(form.get("client_id") or "")
+        secret = form.get("client_secret")
+        client_secret = str(secret) if secret else None
+    client = await db.get(McpOAuthClient, client_id) if client_id else None
+    if client is None:
+        return None, _oauth_error(
+            "invalid_client",
+            "Unknown client.",
+            401,
+            headers={"WWW-Authenticate": 'Basic realm="sayvors-mcp"'},
+        )
+    method = client.token_endpoint_auth_method or "none"
+    if method == "none":
+        # Public clients rely on PKCE. A supplied secret is not valid for them.
+        if used_basic and client_secret:
+            return None, _oauth_error(
+                "invalid_client",
+                "This client does not use a client secret.",
+                401,
+                headers={"WWW-Authenticate": 'Basic realm="sayvors-mcp"'},
+            )
+    else:
+        if method == "client_secret_basic" and not used_basic:
+            return None, _oauth_error(
+                "invalid_client",
+                "client_secret_basic authentication is required.",
+                401,
+                headers={"WWW-Authenticate": 'Basic realm="sayvors-mcp"'},
+            )
+        if method == "client_secret_post" and used_basic:
+            return None, _oauth_error(
+                "invalid_client",
+                "client_secret_post authentication is required.",
+                401,
+                headers={"WWW-Authenticate": 'Basic realm="sayvors-mcp"'},
+            )
+        if not client_secret or not client.client_secret_hash:
+            return None, _oauth_error(
+                "invalid_client",
+                "Missing client secret.",
+                401,
+                headers={"WWW-Authenticate": 'Basic realm="sayvors-mcp"'},
+            )
+        if not hmac.compare_digest(_hash(client_secret), client.client_secret_hash):
+            return None, _oauth_error(
+                "invalid_client",
+                "Invalid client secret.",
+                401,
+                headers={"WWW-Authenticate": 'Basic realm="sayvors-mcp"'},
+            )
+    return client, None
+
+
+def _token_response(
+    access_token: str, refresh_token: str, scopes: str
+) -> JSONResponse:
+    response = JSONResponse(
+        {
+            "access_token": access_token,
+            "token_type": "Bearer",
+            "expires_in": ACCESS_TTL_SECONDS,
+            "refresh_token": refresh_token,
+            "scope": scopes,
+        }
+    )
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
+    return response
+
+
+def _issue_tokens(
+    db: AsyncSession,
+    *,
+    client_id: str,
+    tenant_id: str,
+    user_id: str,
+    scopes: str,
+    resource: str,
+    connection_id: str | None = None,
+    refresh_raw: str | None = None,
+    now: datetime | None = None,
+) -> tuple[str, str, str]:
+    """Create/rotate a connection and insert a fresh access token.
+
+    Returns (connection_id, access_raw, refresh_raw). The caller commits.
+    """
+    now = now or datetime.now(timezone.utc)
+    access_raw = _new_token(ACCESS_TOKEN_PREFIX)
+    refresh_raw = refresh_raw or _new_token(REFRESH_TOKEN_PREFIX, 40)
+    if connection_id is None:
+        connection_id = str(uuid.uuid4())
+        connection = McpOAuthConnection(
+            id=connection_id,
+            client_id=client_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            scopes=scopes,
+            resource=resource,
+            refresh_token_hash=_hash(refresh_raw),
+            refresh_expires_at=now + timedelta(seconds=REFRESH_TTL_SECONDS),
+            last_used_at=now,
+        )
+        db.add(connection)
+    db.add(
+        McpOAuthAccessToken(
+            token_hash=_hash(access_raw),
+            connection_id=connection_id,
+            client_id=client_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            scopes=scopes,
+            resource=resource,
+            expires_at=now + timedelta(seconds=ACCESS_TTL_SECONDS),
+        )
+    )
+    return connection_id, access_raw, refresh_raw
+
+
+@router.post("/api/v1/mcp/oauth/token")
+async def token_endpoint(request: Request, db: AsyncSession = Depends(get_db)):
+    form = await request.form()
+    client, error = await _authenticate_client(request, db, form)
+    if error is not None:
+        return error
+    assert client is not None
+    grant_type = str(form.get("grant_type") or "")
+    now = datetime.now(timezone.utc)
+    if grant_type == "authorization_code":
+        code_raw = str(form.get("code") or "")
+        redirect_uri = str(form.get("redirect_uri") or "")
+        verifier = str(form.get("code_verifier") or "")
+        if not code_raw or not redirect_uri or not verifier:
+            return _oauth_error(
+                "invalid_request",
+                "code, redirect_uri and code_verifier are required.",
+            )
+        code = (
+            await db.execute(
+                select(McpOAuthCode).where(McpOAuthCode.code_hash == _hash(code_raw))
+            )
+        ).scalar_one_or_none()
+        if (
+            code is None
+            or code.client_id != client.client_id
+            or code.redirect_uri != redirect_uri
+            or code.used_at is not None
+            or _utc(code.expires_at) <= now
+        ):
+            return _oauth_error("invalid_grant", "Invalid or expired authorization code.")
+        if not _PKCE_VERIFIER_RE.fullmatch(verifier) or not hmac.compare_digest(
+            _pkce_s256(verifier), code.code_challenge
+        ):
+            return _oauth_error("invalid_grant", "Invalid code_verifier.")
+        consumed = await db.execute(
+            update(McpOAuthCode)
+            .where(McpOAuthCode.id == code.id, McpOAuthCode.used_at.is_(None))
+            .values(used_at=now)
+        )
+        if consumed.rowcount != 1:
+            await db.rollback()
+            return _oauth_error("invalid_grant", "Authorization code was already used.")
+        connection_id, access_raw, refresh_raw = _issue_tokens(
+            db,
+            client_id=client.client_id,
+            tenant_id=code.tenant_id,
+            user_id=code.user_id,
+            scopes=code.scopes,
+            resource=code.resource,
+            now=now,
+        )
+        await db.commit()
+        return _token_response(access_raw, refresh_raw, code.scopes)
+
+    if grant_type == "refresh_token":
+        refresh_raw = str(form.get("refresh_token") or "")
+        if not refresh_raw:
+            return _oauth_error("invalid_request", "refresh_token is required.")
+        connection = (
+            await db.execute(
+                select(McpOAuthConnection).where(
+                    McpOAuthConnection.refresh_token_hash == _hash(refresh_raw)
+                )
+            )
+        ).scalar_one_or_none()
+        if (
+            connection is None
+            or connection.client_id != client.client_id
+            or connection.revoked_at is not None
+            or _utc(connection.refresh_expires_at) <= now
+        ):
+            return _oauth_error("invalid_grant", "Invalid or expired refresh token.")
+        new_refresh = _new_token(REFRESH_TOKEN_PREFIX, 40)
+        connection.refresh_token_hash = _hash(new_refresh)
+        connection.refresh_expires_at = now + timedelta(seconds=REFRESH_TTL_SECONDS)
+        connection.last_used_at = now
+        _, access_raw, _ = _issue_tokens(
+            db,
+            client_id=connection.client_id,
+            tenant_id=connection.tenant_id,
+            user_id=connection.user_id,
+            scopes=connection.scopes,
+            resource=connection.resource,
+            connection_id=connection.id,
+            refresh_raw=new_refresh,
+            now=now,
+        )
+        await db.commit()
+        return _token_response(access_raw, new_refresh, connection.scopes)
+
+    return _oauth_error("unsupported_grant_type", "Unsupported grant_type.")
+
+
+@router.post("/api/v1/mcp/oauth/revoke")
+async def revoke_endpoint(request: Request, db: AsyncSession = Depends(get_db)):
+    """RFC 7009 revocation: invalid tokens still return 200."""
+    form = await request.form()
+    raw = str(form.get("token") or "")
+    client, error = await _authenticate_client(request, db, form)
+    if error is not None:
+        return error
+    assert client is not None
+    if not raw:
+        return JSONResponse({})
+    now = datetime.now(timezone.utc)
+    token_hash = _hash(raw)
+    access = (
+        await db.execute(
+            select(McpOAuthAccessToken).where(
+                McpOAuthAccessToken.token_hash == token_hash
+            )
+        )
+    ).scalar_one_or_none()
+    if access is not None and access.client_id == client.client_id:
+        if access.revoked_at is None:
+            access.revoked_at = now
+            await db.commit()
+        return JSONResponse({})
+    connection = (
+        await db.execute(
+            select(McpOAuthConnection).where(
+                McpOAuthConnection.refresh_token_hash == token_hash
+            )
+        )
+    ).scalar_one_or_none()
+    if connection is not None and connection.client_id == client.client_id:
+        if connection.revoked_at is None:
+            connection.revoked_at = now
+            await db.execute(
+                update(McpOAuthAccessToken)
+                .where(
+                    McpOAuthAccessToken.connection_id == connection.id,
+                    McpOAuthAccessToken.revoked_at.is_(None),
+                )
+                .values(revoked_at=now)
+            )
+            await db.commit()
+    return JSONResponse({})
+
+
+# ── Browser connection management (cookie + CSRF via normal APIs) ───────────
+
+
+@router.get("/api/v1/mcp/oauth/connections")
+async def list_connections(
+    ctx: TenantContext = Depends(require_perm("settings.view")),
+    db: AsyncSession = Depends(get_db),
+):
+    rows = (
+        await db.execute(
+            select(McpOAuthConnection, McpOAuthClient.client_name)
+            .outerjoin(
+                McpOAuthClient,
+                McpOAuthClient.client_id == McpOAuthConnection.client_id,
+            )
+            .where(
+                McpOAuthConnection.tenant_id == ctx.tenant_id,
+                McpOAuthConnection.revoked_at.is_(None),
+                McpOAuthConnection.refresh_expires_at > datetime.now(timezone.utc),
+            )
+            .order_by(McpOAuthConnection.created_at.desc())
+            .limit(100)
+        )
+    ).all()
+    return [
+        {
+            "id": row.id,
+            "client_id": row.client_id,
+            "client_name": client_name or row.client_id,
+            "scopes": row.scopes.split(),
+            "created_at": row.created_at.isoformat() if row.created_at else None,
+            "last_used_at": (
+                row.last_used_at.isoformat() if row.last_used_at else None
+            ),
+            "expires_at": (
+                row.refresh_expires_at.isoformat()
+                if row.refresh_expires_at
+                else None
+            ),
+        }
+        for row, client_name in rows
+    ]
+
+
+@router.delete("/api/v1/mcp/oauth/connections/{connection_id}", status_code=204)
+async def revoke_connection(
+    connection_id: str,
+    ctx: TenantContext = Depends(require_perm("settings.edit")),
+    db: AsyncSession = Depends(get_db),
+):
+    row = (
+        await db.execute(
+            select(McpOAuthConnection).where(
+                McpOAuthConnection.id == connection_id,
+                McpOAuthConnection.tenant_id == ctx.tenant_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        return Response(status_code=404)
+    if row.revoked_at is None:
+        now = datetime.now(timezone.utc)
+        row.revoked_at = now
+        await db.execute(
+            update(McpOAuthAccessToken)
+            .where(
+                McpOAuthAccessToken.connection_id == row.id,
+                McpOAuthAccessToken.revoked_at.is_(None),
+            )
+            .values(revoked_at=now)
+        )
+        await db.commit()
+    return Response(status_code=204)
+
+
+# ── Public documentation page ───────────────────────────────────────────────
+
+
+_DOCS_HTML = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sayvors MCP Connector — Documentation</title>
+<style>
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; line-height: 1.55; color: #14101F; margin: 0; background: #fff; }
+  main { max-width: 820px; margin: 0 auto; padding: 40px 20px 64px; }
+  h1 { font-size: 28px; margin-bottom: 4px; }
+  h2 { font-size: 18px; margin-top: 32px; border-top: 1px solid #eee; padding-top: 20px; }
+  code { background: #f4f2f7; padding: 2px 5px; border-radius: 4px; font-size: 0.92em; }
+  pre { background: #f4f2f7; padding: 12px; border-radius: 8px; overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { text-align: left; border-bottom: 1px solid #eee; padding: 7px 8px; vertical-align: top; }
+  .muted { color: #6b6578; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Sayvors MCP Connector</h1>
+  <p class="muted">Read-only access for AI assistants (Meta Muse, ChatGPT, Claude, Gemini, Alexa+) to one Sayvors workspace.</p>
+
+  <h2>Endpoint</h2>
+  <p><code>POST __RESOURCE__</code> — remote MCP over Streamable HTTP (JSON responses, stateless).</p>
+
+  <h2>Authentication</h2>
+  <p><strong>OAuth 2.1 (recommended, account linking):</strong> clients discover it automatically from
+  <code>WWW-Authenticate: Bearer resource_metadata="__BASE__/.well-known/oauth-protected-resource/api/v1/mcp"</code>.
+  Protected resource metadata lives at <code>/.well-known/oauth-protected-resource</code> and
+  <code>/.well-known/oauth-protected-resource/api/v1/mcp</code>; authorization server metadata at
+  <code>/.well-known/oauth-authorization-server</code>. Dynamic client registration, Authorization Code + PKCE
+  (S256), rotating refresh tokens and RFC 7009 revocation are supported. The only scope is <code>sayvors:read</code>.</p>
+  <p><strong>Personal access token (custom connectors / CLI):</strong> create one in Sayvors under
+  Settings → Connections and send <code>Authorization: Bearer svm_...</code>.</p>
+
+  <h2>Tools (all read-only)</h2>
+  <table>
+    <tr><th>Tool</th><th>Purpose</th><th>Class</th></tr>
+    <tr><td><code>sayvors_business_overview</code></td><td>All-time + recent review totals, average rating, replies, locations, open/overdue tickets</td><td>Read</td></tr>
+    <tr><td><code>sayvors_business_facts</code></td><td>Business profile, hours, contact, services, locations, team/owner</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_locations</code></td><td>Connected Google locations and channel/location ids</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_reviews</code></td><td>Recent Google reviews with rating, sentiment and reply state</td><td>Read</td></tr>
+    <tr><td><code>sayvors_reviews_summary</code></td><td>Review volume, average rating, reply rate, sentiment and top topics for a window</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_tickets</code></td><td>Support tickets by status with severity and SLA state</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_reports</code></td><td>Archived monthly location/portfolio reports</td><td>Read</td></tr>
+  </table>
+  <p>There is no write tool. Responses are compact Markdown for model consumption. Data is strictly tenant-scoped by
+  the authenticated credential, never by a tool argument.</p>
+
+  <h2>Transport &amp; errors</h2>
+  <p>Standard MCP JSON-RPC 2.0 messages (initialize, tools/list, tools/call). Tool validation errors return MCP tool
+  error results; missing/expired/revoked credentials return HTTP 401. Limits: tool row limits 1–100; summary windows
+  1–365 days.</p>
+
+  <h2>Privacy, terms &amp; support</h2>
+  <p>Tools expose only the minimum data needed for the asked question. Disconnect a client at any time in Sayvors
+  Settings → Connections; revoking makes its tokens invalid immediately. See
+  <a href="https://www.sayvors.com/privacy">Privacy Policy</a> and
+  <a href="https://www.sayvors.com/terms">Terms of Service</a>.</p>
+</main>
+</body>
+</html>"""
+
+
+@router.get("/api/v1/mcp/docs", response_class=HTMLResponse)
+async def mcp_docs(request: Request):
+    base = _base(request)
+    html = _DOCS_HTML.replace("__RESOURCE__", resource_url(base)).replace(
+        "__BASE__", base
+    )
+    return HTMLResponse(html, headers={"Cache-Control": "public, max-age=300"})
