@@ -66,6 +66,7 @@ from .schemas import (
 from .service import (
     UNKNOWN_THREAD_KEY,
     MAX_OUTBOUND_DOCUMENT_BYTES,
+    MAX_OUTBOUND_MEDIA_BYTES,
     MAX_OUTBOUND_STICKER_BYTES,
     create_channel,
     decrypt_contact_phone,
@@ -83,6 +84,7 @@ from .service import (
     send_location_message,
     send_contact_message,
     send_document_message,
+    send_media_message,
     send_sticker_message,
     set_contact_blocked,
     soft_delete_message,
@@ -2568,10 +2570,14 @@ async def inbox_message_media(
         raise HTTPException(status_code=404, detail="Attachment is no longer available") from None
 
     mime = (row.media_mime_type or "application/octet-stream").lower()
-    # Only raster images are rendered in place. PDFs and every other document
-    # download, so an untrusted file is never handed to a browser viewer on the
-    # API origin. SVG is excluded on purpose (it can carry script).
-    inline = mime.startswith("image/") and mime != "image/svg+xml"
+    # Raster images and audio play in place (audio elements cannot execute
+    # script). PDFs and every other document download, so an untrusted file is
+    # never handed to a browser viewer on the API origin. SVG is excluded on
+    # purpose (it can carry script).
+    inline = (
+        (mime.startswith("image/") and mime != "image/svg+xml")
+        or mime.startswith("audio/")
+    )
     if not inline:
         mime = "application/octet-stream"
 
@@ -2673,6 +2679,61 @@ async def inbox_send_document(
             caption=caption,
             user=ctx.user,
             db=db,
+        )
+    except ValueError as exc:
+        detail = str(exc)
+        raise HTTPException(
+            status_code=404 if detail == "Channel not found" else 422,
+            detail=detail,
+        ) from exc
+    await _publish_outbound_message(ctx.tenant_id, msg)
+    return InboxSendResponse(
+        message=_message_out(msg),
+        sent=msg.status != "failed",
+        error=msg.error,
+    )
+
+
+@_inbox_router.post("/send-media", response_model=InboxSendResponse)
+async def inbox_send_media(
+    request: Request,
+    channel_id: str = Form(...),
+    contact_phone: str = Form(...),
+    caption: str = Form(""),
+    file: UploadFile = File(...),
+    ctx: TenantContext = Depends(require_perm("inbox.reply")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Send a photo or voice note from the inbox (Instagram, Messenger, X).
+
+    Validation errors (wrong type/size for the platform) are 4xx; a provider
+    refusal is recorded on a failed outbound row and returned as sent=false,
+    the same contract as the text and document send endpoints.
+    """
+    if not ctx.can_edit_channel(channel_id):
+        raise HTTPException(status_code=403, detail="No edit access to this channel")
+    await ensure_messaging_quota(ctx, db, channel_id)
+
+    data = await file.read(MAX_OUTBOUND_MEDIA_BYTES + 1)
+    await file.close()
+    if not data:
+        raise HTTPException(status_code=422, detail="The attachment is empty")
+    if len(data) > MAX_OUTBOUND_MEDIA_BYTES:
+        raise HTTPException(status_code=413, detail="Media must be under 25 MB")
+
+    from ...core.storage import public_media_base
+
+    try:
+        msg = await send_media_message(
+            channel_id,
+            contact_phone,
+            data=data,
+            filename=file.filename or "media",
+            mime_type=file.content_type or "application/octet-stream",
+            caption=caption,
+            user=ctx.user,
+            db=db,
+            media_base_url=public_media_base(str(request.base_url)),
         )
     except ValueError as exc:
         detail = str(exc)

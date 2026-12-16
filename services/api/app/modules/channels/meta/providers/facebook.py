@@ -403,6 +403,36 @@ class FacebookAdapter(MetaProviderAdapter):
         )
         return resp.json().get("message_id", "")
 
+    async def send_attachment(
+        self,
+        page_id: str,
+        page_token: str,
+        psid: str,
+        attachment_type: str,
+        url: str,
+        caption: str | None = None,
+    ) -> str:
+        """Send one image or audio attachment to a PSID via the Send API.
+
+        The URL must be publicly fetchable by Meta. Unlike Instagram, Messenger
+        accepts the caption text in the same message as the attachment.
+        """
+        kind = attachment_type if attachment_type in ("image", "audio") else "image"
+        message: dict = {
+            "attachment": {"type": kind, "payload": {"url": url}},
+        }
+        if caption:
+            message["text"] = caption[:2000]
+        resp = await self._graph(
+            "POST", f"/{page_id}/messages", page_token,
+            json={
+                "recipient": {"id": psid},
+                "messaging_type": "RESPONSE",
+                "message": message,
+            },
+        )
+        return resp.json().get("message_id", "")
+
     async def send_typing_indicator(
         self, page_id: str, page_token: str, psid: str
     ) -> bool:

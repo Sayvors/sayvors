@@ -138,6 +138,35 @@ class InstagramAdapter(MetaProviderAdapter):
         )
         return resp.json().get("message_id", "")
 
+    async def send_attachment(
+        self,
+        page_id: str,
+        page_token: str,
+        igsid: str,
+        attachment_type: str,
+        url: str,
+    ) -> str:
+        """Send one image or audio attachment to an IGSID via the parent Page.
+
+        Instagram's Send API takes either an attachment OR text per message, so
+        a caption is sent as its own follow-up text message. The attachment URL
+        must be publicly fetchable by Meta.
+        """
+        kind = attachment_type if attachment_type in ("image", "audio") else "image"
+        resp = await self._graph(
+            "POST", f"/{page_id}/messages", page_token,
+            json={
+                "recipient": {"id": igsid},
+                "message": {
+                    "attachment": {
+                        "type": kind,
+                        "payload": {"url": url},
+                    }
+                },
+            },
+        )
+        return resp.json().get("message_id", "")
+
     async def send_typing_indicator(
         self, page_id: str, page_token: str, igsid: str
     ) -> bool:
