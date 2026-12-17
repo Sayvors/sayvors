@@ -113,10 +113,11 @@ Migrations `20261229120000_mcp_oauth.py`,
   cookies. `/api/v1/mcp/tokens`, `/oauth/connections` and `/oauth/authorize/decision`
   remain cookie APIs with CSRF protection.
 
-## What it can do (read-only by design)
+## Read tools (`sayvors:read`, 39 tools)
 
-There is **no write tool**, so a connected assistant can analyse a business
-but cannot change it. Phase 1 exposes **39 read-only tools** across seven
+Read tools cannot mutate data. Draft, write and approval-gated publish tools
+are separate scopes described below; no external publish/send runs from an MCP
+call without a human approval in Sayvors. Phase 1 exposes **39 read-only tools** across seven
 modules under `mcp_server/tools/` (`overview.py`, `locations.py`,
 `reviews.py`, `inbox.py`, `social.py`, `insights.py`, `foodics.py`):
 
@@ -215,21 +216,22 @@ Storage and security:
     reply `channels.edit`; review request `reviews.reply`; content calendar /
     campaign pack `posts.publish`. Single-text drafts may be edited on
     approval; packs cannot. Repeated identical decisions are idempotent;
-    conflicting ones return 409. Approved/rejected rows are never executed in
-    Phase 2 (`executed: false` in the response) - external send/publish
-    execution ships in Phase 3 behind fresh approval.
+    conflicting ones return 409. Phase 2 drafts have `execution_kind` NULL and
+    never execute (`executed: false` in the response) - only Phase 3 action
+    requests with `execution_kind` set execute after fresh approval.
   - `GET /api/v1/mcp/approvals/{id}/events` - bounded transition trail.
 - UI: `/dashboard/approvals` (sidebar -> Advanced -> Approvals) lists
   pending/approved/rejected/all drafts, edits single-text drafts, records
-  decisions with an optional note, and states clearly that nothing was sent
-  or published. Review reply drafts stay in `/dashboard/outbox`.
-- Retention: terminal approval requests (approved/rejected/cancelled/failed)
+  decisions with an optional note, marks executable requests "Approve & execute"
+  and shows execution result/error. Review reply drafts stay in `/dashboard/outbox`.
+- Retention: terminal approval requests (approved/executed/rejected/cancelled/failed)
   older than 365 days are pruned with their events
   (`retention.cleanup_mcp_approval_requests`); pending drafts are never
   pruned by retention.
-- Settings -> Connections token creation has an opt-in "Allow preparing
-  drafts" checkbox (`sayvors:draft`); default tokens stay read-only. The
-  consent page renders requested scopes dynamically in EN/AR.
+- Settings -> Connections token creation has opt-in "Allow preparing drafts",
+  "Allow ticket actions" and "Allow publish requests" checkboxes
+  (`sayvors:draft`, `sayvors:write`, `sayvors:publish`); default tokens stay
+  read-only. The consent page renders requested scopes dynamically in EN/AR.
 
 ### Tool wrapper (`tooling.py` + `tools/`)
 
@@ -238,13 +240,13 @@ All tools are declared in `mcp_server/tools/*.py` and registered via
 original seven functions. Every registration passes through one guard:
 
 - **Scope check** - required scope must be in the request's scopes
-  (`sayvors:read` for these tools); missing scope returns an MCP tool error
-  (no data).
+  (`sayvors:read` for read tools, `sayvors:draft` for drafts, `sayvors:write`
+  for ticket writes, `sayvors:publish` for action requests); missing scope
+  returns an MCP tool error (no data).
 - **Per-credential rate limits** - Redis sliding windows keyed by credential
   (PAT id / OAuth connection id, or `direct:<tenant>` for in-process calls):
-  reads 60/min + 600/hour and fail open with a warning if Redis is
-  unavailable (bounded, read-only); draft/write/publish scopes will use
-  20/30/10 per minute and fail closed.
+  reads 60/min + 600/hour (fail open if Redis unavailable because bounded and
+  read-only); draft/write/publish use 20/30/10 per minute and fail closed.
 - **Audit** - every call writes one `mcp_tool_calls` row: tenant, credential
   kind/id/client, tool, scope, redacted argument summary (ids/filters/limits
   only; strings capped at 120 chars), status (`ok|denied|error`), duration,
@@ -288,6 +290,8 @@ original seven functions. Every registration passes through one guard:
 | `sayvors_request_post_publish` | Google local post via `posts.service.create_post` (publish or future-dated schedule); Instagram via Meta adapter containers; Facebook Page via adapter post/photo helpers. |
 | `sayvors_request_review_request_send` | One compliant review request via `analytics.review_requests.create_and_deliver`; requires active campaign, re-runs compliance gate, uses `{link}` tracked redirect. |
 | `sayvors_trigger_report` | Generates one archived monthly `LocationReport` snapshot (`reports.service.generate_report`, HTML archive; no email sent). |
+| `sayvors_request_hours_update` | Updates a Google location's regular/special/more hours via `locations.service.update_profile` (partial regular days merge with current hours; `special`/`more` replace lists). Result records Google per-section status (`pending`/`accepted`/`rejected`/`skipped`) so the assistant/user knows what is pending on Google review before it appears publicly. |
+| `sayvors_request_location_details_update` | Updates Google location fields via `locations.service.update_profile`: name, phone, website, description, categories, service_area, attributes (merged with stored set) or opening_date. Address is read-only. Result records Google per-section status and pending review sections. |
 
 **Execution model (`executor.py`):**
 - Requests store `execution_kind` (NULL for legacy Phase 2 drafts). The
@@ -305,6 +309,18 @@ original seven functions. Every registration passes through one guard:
   targets (tenant ownership, pending status, still-open mention/comment,
   compliance gate, provider credentials). One text-edit allowance applies only
   to single-text Phase 2 drafts; action requests execute their stored payload.
+- Profile updates (`hours_update`, `location_details_update`) require
+  `locations.manage` + branch edit and an active tokenized Google channel.
+  The executor calls `locations.service.update_profile` (local save + Google
+  push) and stores `result_ref` with `google_pushed`, `google_skipped`,
+  `google_status`, `pending_google_review`, `accepted_by_google`,
+  `rejected_by_google`, `partial` and `summary`. If Google skips every section
+  the request is marked `failed` with the reasons (the local save is noted);
+  partial pushes execute with `partial: true` and visible skipped reasons.
+  The approval notice includes the result summary, so "pending on Google
+  review" is shown immediately. `sayvors_location_health` also reads the
+  cached Google status snapshot (no extra quota) to list pending/rejected
+  sections.
 - Rate limits: write 30/min, publish 10/min per credential, fail closed.
 - UI: executable requests are marked "Approve & execute", show the execution
   warning/result/error; status labels include executing/executed/failed.
@@ -351,8 +367,9 @@ original seven functions. Every registration passes through one guard:
   connections list + disconnect revoke, deny redirect, revoke endpoint,
   confidential client auth; multi-scope subset validation in DCR, authorize
   info/consent/decision/token/refresh/connections and unknown-scope rejection
-  while discovery still advertises only `sayvors:read`.
-- `tests/test_mcp_tooling.py`: read-only annotations on the catalog, audit
+  while discovery advertises all four supported scopes.
+- `tests/test_mcp_tooling.py`: read-only annotations on the 60-tool catalog
+  (39 read + 7 draft + 4 write + 10 publish request), audit
   row content/credential/args, scope denial (tool never runs, denied audit),
   granted draft scope runs, rate-limit refusal + fail-closed policy differs
   by scope class, output truncation note, audit failure never breaks reads,
@@ -372,12 +389,15 @@ original seven functions. Every registration passes through one guard:
   + idempotency conflicts, review-request compliance gate/templates/AR copy,
   content calendar/campaign pack, approvals API list/edit/approve/reject
   events + tenant/permission/branch isolation, and 365-day retention pruning.
-- `tests/test_mcp_actions.py` (4): write tools (ticket open/assign/resolve,
+- `tests/test_mcp_actions.py` (5): write tools (ticket open/assign/resolve,
   cancel draft, permission denial), publish-request validation + idempotency +
-  draft reuse + compliance block + pending request rows, executor happy paths
-  for all 8 action kinds with policy re-checks, legacy Phase 2 never executed,
-  duplicate execution blocked, failure visible on row/event, and HTTP approval
-  endpoint executing a comment reply end-to-end.
+  draft reuse + compliance block + pending request rows (including hours/details
+  validation), executor happy paths for all 10 action kinds with policy
+  re-checks (hours/details verify pending/accepted Google status and stored
+  local profile), legacy Phase 2 never executed, duplicate execution blocked,
+  failure visible on row/event (including Google skipping all sections), and
+  HTTP approval endpoint executing a comment reply + an hours update whose
+  notice reports pending Google review.
 - Frontend: consent page `apps/web/app/mcp/authorize/page.tsx` +
   `components/integrations/McpAuthorize.tsx`; connection management in
   `McpConnections.tsx` (opt-in draft/write/publish scopes); approvals page

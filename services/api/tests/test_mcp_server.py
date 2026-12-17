@@ -98,6 +98,8 @@ async def test_the_catalog_keeps_scope_classes_and_risk_annotations():
     # approval-gated request tools; no direct external-publish tool exists.
     assert "sayvors_open_ticket" in names
     assert "sayvors_request_review_reply_publish" in names
+    assert "sayvors_request_hours_update" in names
+    assert "sayvors_request_location_details_update" in names
     assert not any(
         name.startswith("sayvors_publish_") or name.startswith("sayvors_send_")
         for name in names

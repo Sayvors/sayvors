@@ -212,6 +212,23 @@ async def seeded(db, user_id, other_user_id):
                 sentiment="positive",
                 created_at=now - timedelta(hours=1),
             ),
+            ChannelComment(
+                id="cm-link",
+                channel_id="ig-ch-1",
+                platform_comment_id="c-link",
+                media_id="m-1",
+                direction="inbound",
+                content=encrypt_message_content("nice service, please give me link") or "",
+                author_id="ig-user-2",
+                author_name="syedsyab",
+                like_count=0,
+                hidden=False,
+                status="received",
+                decision="reply",
+                action_status="done",
+                sentiment="positive",
+                created_at=now - timedelta(hours=2),
+            ),
             XMention(
                 id="xm-1",
                 channel_id="x-ch-1",
@@ -437,6 +454,11 @@ async def test_dm_comment_and_mention_drafts_with_idempotency(
         assert "Do you deliver to Jeddah?" in comment
         assert "public speech" in comment
 
+        link_draft = await sayvors_draft_comment_reply("cm-link")
+        assert "Here's the link: https://search.google.com/local/writereview?placeid=ChIJ-place-1" in link_draft
+        assert "Google review link" in link_draft
+        assert "Verify it is the right link" in link_draft
+
         mention = await sayvors_draft_mention_reply("xm-1")
         assert "Draft — X mention reply" in mention
         assert "Thanks for the shout-out, @someone!" in mention
@@ -453,10 +475,16 @@ async def test_dm_comment_and_mention_drafts_with_idempotency(
             (await session.execute(select(ChannelComment))).scalars().all()
         )
         mentions = list((await session.execute(select(XMention))).scalars().all())
-    assert len(requests) == 3  # dm + comment + mention; replay did not add one
-    by_kind = {row.kind: row for row in requests}
+    assert len(requests) == 4  # dm + 2 comments + mention; replay did not add one
+    by_kind = {}
+    for row in requests:
+        by_kind.setdefault(row.kind, []).append(row)
     assert set(by_kind) == {"dm_reply", "comment_reply", "mention_reply"}
-    dm_row = by_kind["dm_reply"]
+    assert len(by_kind["comment_reply"]) == 2
+    assert {
+        row.target["comment_id"] for row in by_kind["comment_reply"]
+    } == {"c-1", "c-link"}
+    dm_row = by_kind["dm_reply"][0]
     assert dm_row.status == "pending"
     assert dm_row.idempotency_key == "dm-key-1"
     assert dm_row.created_by_kind == "pat"
@@ -469,11 +497,10 @@ async def test_dm_comment_and_mention_drafts_with_idempotency(
     assert dm_payload["reviewer_note"] == "Keep it warm"
     assert dm_payload["warnings"]
     assert dm_payload["citations"]
-    assert by_kind["comment_reply"].target["comment_id"] == "c-1"
-    mention_payload = decode_payload(by_kind["mention_reply"].payload_encrypted)
+    mention_payload = decode_payload(by_kind["mention_reply"][0].payload_encrypted)
     assert len(mention_payload["text"]) <= 280
-    assert len(events) == 3 and all(e.action == "created" for e in events)
-    assert len(comments) == 1  # no outbound comment created
+    assert len(events) == 4 and all(e.action == "created" for e in events)
+    assert len(comments) == 2  # no outbound comment created
     assert len(mentions) == 1 and mentions[0].status == "new"  # unchanged
 
 

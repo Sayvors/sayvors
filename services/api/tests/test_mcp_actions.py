@@ -408,6 +408,8 @@ async def test_publish_request_tools_validate_and_create_pending_requests(
         sayvors_request_comment_moderation,
         sayvors_request_comment_reply_publish,
         sayvors_request_dm_reply_publish,
+        sayvors_request_hours_update,
+        sayvors_request_location_details_update,
         sayvors_request_mention_reply_publish,
         sayvors_request_post_publish,
         sayvors_request_review_reply_publish,
@@ -560,6 +562,77 @@ async def test_publish_request_tools_validate_and_create_pending_requests(
         assert "month must be" in await sayvors_trigger_report("loc-1", month="bad")
         assert "No location" in await sayvors_trigger_report("nope")
 
+        hours_req = await sayvors_request_hours_update(
+            location_id="loc-1",
+            regular={
+                "Friday": "14:00-23:00",
+                "Monday": "09:00-17:00",
+                "Tuesday": "closed",
+            },
+            special=[{"date": "2026-12-25", "hours": "closed", "reason": "Holiday"}],
+            more=[{"type": "Delivery", "open": "10:00", "close": "22:00"}],
+            idempotency_key="hours-update-1",
+        )
+        assert "Update working hours" in hours_req
+        assert "Friday: 14:00-23:00" in hours_req
+        assert "Monday: 09:00-17:00" in hours_req
+        assert "Tuesday: closed" in hours_req
+        assert "2026-12-25: closed (Holiday)" in hours_req
+        assert "Delivery: 10:00-22:00" in hours_req
+        assert "pending on Google" in hours_req
+        assert "Provide regular, special or more" in await sayvors_request_hours_update(
+            location_id="loc-1"
+        )
+        assert "Unknown day" in await sayvors_request_hours_update(
+            location_id="loc-1", regular={"Funday": "09:00-17:00"}
+        )
+        assert "HH:MM-HH:MM" in await sayvors_request_hours_update(
+            location_id="loc-1", regular={"Friday": "late"}
+        )
+        assert "valid 24-hour" in await sayvors_request_hours_update(
+            location_id="loc-1", regular={"Friday": "25:00-23:00"}
+        )
+        assert "No location" in await sayvors_request_hours_update(
+            location_id="nope", regular={"Friday": "09:00-17:00"}
+        )
+        assert "date must be YYYY-MM-DD" in await sayvors_request_hours_update(
+            location_id="loc-1", special=[{"date": "bad", "hours": "closed"}]
+        )
+        assert "not supported" in await sayvors_request_hours_update(
+            location_id="loc-1",
+            more=[{"type": "Teleport", "open": "10:00", "close": "11:00"}],
+        )
+
+        details_req = await sayvors_request_location_details_update(
+            location_id="loc-1",
+            description="Family burger spot in Riyadh.",
+            website="https://test-burgers.example",
+            attributes={"free wifi": True, "outdoor seating": True},
+            opening_date="2020-01-15",
+            idempotency_key="details-update-1",
+        )
+        assert "Update location details" in details_req
+        assert "Description: Family burger spot in Riyadh." in details_req
+        assert "Website: https://test-burgers.example" in details_req
+        assert "free wifi=true" in details_req
+        assert "Opening date: 2020-01-15" in details_req
+        assert "pending on Google" in details_req
+        assert "Provide at least one field" in await sayvors_request_location_details_update(
+            location_id="loc-1"
+        )
+        assert "http:// or https://" in await sayvors_request_location_details_update(
+            location_id="loc-1", website="ftp://bad.example"
+        )
+        assert "not supported" in await sayvors_request_location_details_update(
+            location_id="loc-1", attributes={"teleport": True}
+        )
+        assert "opening_date must be" in await sayvors_request_location_details_update(
+            location_id="loc-1", opening_date="15-01-2020"
+        )
+        assert "No location" in await sayvors_request_location_details_update(
+            location_id="nope", name="X"
+        )
+
     # Publish tools cannot run with draft/write-only credentials.
     with _action_context(user_id, scopes={"sayvors:draft", "sayvors:write"}):
         with pytest.raises(ToolError):
@@ -583,6 +656,8 @@ async def test_publish_request_tools_validate_and_create_pending_requests(
         "post_publish",
         "review_request_send",
         "report_generate",
+        "hours_update",
+        "location_details_update",
     } <= kinds
     dm_row = next(r for r in rows if r.kind == "dm_reply_publish")
     dm_payload = decode_payload(dm_row.payload_encrypted)
@@ -608,6 +683,8 @@ async def test_executor_runs_all_action_kinds_and_rechecks_policy(
         sayvors_request_comment_moderation,
         sayvors_request_comment_reply_publish,
         sayvors_request_dm_reply_publish,
+        sayvors_request_hours_update,
+        sayvors_request_location_details_update,
         sayvors_request_mention_reply_publish,
         sayvors_request_post_publish,
         sayvors_request_review_reply_publish,
@@ -850,20 +927,156 @@ async def test_executor_runs_all_action_kinds_and_rechecks_policy(
         "status": "ready",
     }
 
+    # Google working-hours + location-details updates report Google status.
+    fake_push_calls: list[tuple[str, dict]] = []
+    skip_mode = {"enabled": False}
+
+    async def _fake_push_profile(self, location_id, **kwargs):
+        fake_push_calls.append((location_id, dict(kwargs)))
+        if skip_mode["enabled"]:
+            return {
+                "pushed": [],
+                "skipped": {"hours.regular": "Google rejected hours"},
+            }
+        pushed: list[str] = []
+        hours_arg = kwargs.get("hours") or {}
+        for section in ("regular", "special", "more"):
+            if hours_arg.get(section) is not None:
+                pushed.append(f"hours.{section}")
+        for key in (
+            "name",
+            "phone",
+            "website",
+            "description",
+            "categories",
+            "service_area",
+            "attributes",
+            "opening_date",
+        ):
+            if kwargs.get(key) is not None:
+                pushed.append(key)
+        return {"pushed": pushed, "skipped": {}}
+
+    async def _fake_close(self):
+        return None
+
+    async def _fake_invalidate(channel, listing_id):
+        return None
+
+    async def _fake_status_snapshot(channel, listing_id, *, force=False):
+        return {
+            "sections": {
+                "hours.regular": {"stage": "pending", "rejection_reason": None},
+                "hours.special": {"stage": "accepted", "rejection_reason": None},
+                "hours.more": {"stage": "accepted", "rejection_reason": None},
+                "name": {"stage": "accepted", "rejection_reason": None},
+                "description": {"stage": "pending", "rejection_reason": None},
+                "website": {"stage": "accepted", "rejection_reason": None},
+                "attributes": {"stage": "pending", "rejection_reason": None},
+                "opening_date": {"stage": "accepted", "rejection_reason": None},
+            },
+            "current": {},
+            "checked_at": "2026-12-17T10:00:05Z",
+        }
+
+    monkeypatch.setattr(
+        "app.modules.channels.google_business.GoogleBusinessClient.push_profile",
+        _fake_push_profile,
+    )
+    monkeypatch.setattr(
+        "app.modules.channels.google_business.GoogleBusinessClient.close",
+        _fake_close,
+    )
+    monkeypatch.setattr(
+        "app.modules.locations.service.invalidate_google_status",
+        _fake_invalidate,
+    )
+    monkeypatch.setattr(
+        "app.modules.locations.service.google_status_snapshot",
+        _fake_status_snapshot,
+    )
+
+    with _action_context(user_id):
+        hours_out = await sayvors_request_hours_update(
+            location_id="loc-1",
+            regular={"Friday": "14:00-23:00"},
+            special=[{"date": "2026-12-25", "hours": "closed", "reason": "Holiday"}],
+            more=[{"type": "Delivery", "open": "10:00", "close": "22:00"}],
+        )
+        hours_id = hours_out.split("Request id: ")[1].split(" ")[0]
+        details_out = await sayvors_request_location_details_update(
+            location_id="loc-1",
+            name="Test Burgers",
+            description="Family burger spot.",
+            website="https://test-burgers.example",
+            attributes={"free wifi": True},
+            opening_date="2020-01-15",
+        )
+        details_id = details_out.split("Request id: ")[1].split(" ")[0]
+
+    row = await _decide_and_execute(hours_id)
+    assert row.status == "executed", row.error
+    hours_ref = row.result_ref
+    assert set(hours_ref["google_pushed"]) == {
+        "hours.regular",
+        "hours.special",
+        "hours.more",
+    }
+    assert hours_ref["pending_google_review"] == ["hours.regular"]
+    assert hours_ref["accepted_by_google"] == ["hours.more", "hours.special"]
+    assert "pending on Google review" in hours_ref["summary"]
+    pushed_hours = fake_push_calls[0][1]["hours"]
+    assert pushed_hours["regular"]["Friday"] == {
+        "open": "14:00",
+        "close": "23:00",
+        "closed": False,
+    }
+    assert pushed_hours["regular"]["Monday"]["closed"] is True
+    assert pushed_hours["special"][0]["date"] == "2026-12-25"
+    assert pushed_hours["more"][0]["type"] == "Delivery"
+
+    row = await _decide_and_execute(details_id)
+    assert row.status == "executed", row.error
+    details_ref = row.result_ref
+    assert set(details_ref["google_pushed"]) == {
+        "name",
+        "description",
+        "website",
+        "attributes",
+        "opening_date",
+    }
+    assert details_ref["pending_google_review"] == ["attributes", "description"]
+    assert details_ref["accepted_by_google"] == ["name", "opening_date", "website"]
+    assert "pending on Google review" in details_ref["summary"]
+    async with factory() as session:
+        from app.modules.locations.models import LocationProfile
+
+        stored = (
+            await session.execute(
+                select(LocationProfile).where(
+                    LocationProfile.user_id == user_id,
+                    LocationProfile.listing_id == "loc-1",
+                )
+            )
+        ).scalar_one()
+        assert stored.hours["regular"]["Friday"]["open"] == "14:00"
+        assert stored.description == "Family burger spot."
+        assert stored.opening_date.isoformat() == "2020-01-15"
+
     # Every executed request has executing + executed events and cannot run twice.
     async with factory() as session:
         events = list(
             (await session.execute(select(McpApprovalEvent))).scalars().all()
         )
         event_actions = [event.action for event in events]
-        assert event_actions.count("executed") == 8
-        assert event_actions.count("executing") == 8
+        assert event_actions.count("executed") == 10
+        assert event_actions.count("executing") == 10
         again = await executor.execute_approved_request(
             session, request_id=requests["report_generate"], actor_user_id=user_id
         )
         assert again.status == "executed"
         assert again.execution_attempts == 1
-    assert event_actions.count("executed") == 8
+    assert event_actions.count("executed") == 10
 
     # A legacy Phase 2 draft (execution_kind NULL) is never executed.
     async with factory() as session:
@@ -913,6 +1126,19 @@ async def test_executor_runs_all_action_kinds_and_rechecks_policy(
         )
         assert len(failed_events) == 1
         assert "X monthly limit reached" in (failed_events[0].note or "")
+
+    # A Google section rejection is recorded as a visible execution failure.
+    skip_mode["enabled"] = True
+    with _action_context(user_id):
+        out = await sayvors_request_hours_update(
+            location_id="loc-1", regular={"Saturday": "10:00-16:00"}
+        )
+        skip_id = out.split("Request id: ")[1].split(" ")[0]
+    row = await _decide_and_execute(skip_id)
+    assert row.status == "failed"
+    assert "Google did not accept" in (row.error or "")
+    assert "Google rejected hours" in (row.error or "")
+    skip_mode["enabled"] = False
 
 
 async def test_approval_endpoint_executes_action_and_reports_result(
@@ -990,3 +1216,74 @@ async def test_approval_endpoint_executes_action_and_reports_result(
     assert failed_body["request"]["status"] == "failed"
     assert "execution failed" in failed_body["message"].lower()
     assert failed_body["request"]["error"]
+
+
+async def test_approval_endpoint_reports_google_pending_status(
+    seeded, user_id, monkeypatch, client
+):
+    from app.modules.mcp_server.tools.actions import sayvors_request_hours_update
+
+    factory = _factory(seeded, monkeypatch)
+    _allow_rate_limit(monkeypatch)
+
+    async def _fake_push_profile(self, location_id, **kwargs):
+        return {"pushed": ["hours.regular"], "skipped": {}}
+
+    async def _fake_close(self):
+        return None
+
+    async def _fake_invalidate(channel, listing_id):
+        return None
+
+    async def _fake_status_snapshot(channel, listing_id, *, force=False):
+        return {
+            "sections": {
+                "hours.regular": {
+                    "stage": "pending",
+                    "rejection_reason": None,
+                    "update_time": "2026-12-17T10:00:00Z",
+                }
+            },
+            "current": {},
+            "checked_at": "2026-12-17T10:00:05Z",
+        }
+
+    monkeypatch.setattr(
+        "app.modules.channels.google_business.GoogleBusinessClient.push_profile",
+        _fake_push_profile,
+    )
+    monkeypatch.setattr(
+        "app.modules.channels.google_business.GoogleBusinessClient.close",
+        _fake_close,
+    )
+    monkeypatch.setattr(
+        "app.modules.locations.service.invalidate_google_status",
+        _fake_invalidate,
+    )
+    monkeypatch.setattr(
+        "app.modules.locations.service.google_status_snapshot",
+        _fake_status_snapshot,
+    )
+
+    with _action_context(user_id):
+        out = await sayvors_request_hours_update(
+            location_id="loc-1",
+            regular={"Friday": "09:00-18:00"},
+            idempotency_key="e2e-hours-1",
+        )
+        request_id = out.split("Request id: ")[1].split(" ")[0]
+
+    decided = client.post(
+        f"/api/v1/mcp/approvals/{request_id}/decision",
+        json={"decision": "approve"},
+    )
+    assert decided.status_code == 200, decided.text
+    body = decided.json()
+    assert body["executed"] is True
+    assert body["request"]["status"] == "executed"
+    assert body["request"]["execution_kind"] == "hours_update"
+    assert body["request"]["result_ref"]["pending_google_review"] == [
+        "hours.regular"
+    ]
+    assert "pending on Google review" in body["message"]
+    assert "hours.regular" in body["message"]

@@ -701,6 +701,169 @@ async def _handler_report_generate(db, *, row, target, payload, actor_user_id):
     }
 
 
+async def _google_location_for_update(db, row, target):
+    """Resolve the approved request's Google channel and listing id.
+
+    Fails closed rather than letting update_profile save locally without a
+    Google push when the connection is expired/disconnected or token-less.
+    """
+    from ..channels.models import Channel
+    from ..locations.service import listing_id_of
+
+    channel = await db.get(Channel, str(target.get("channel_id") or ""))
+    if (
+        channel is None
+        or channel.user_id != row.tenant_id
+        or channel.platform != "google_reviews"
+    ):
+        raise ExecutionError("Google location not found for this workspace.")
+    if channel.status != "active":
+        raise ExecutionError(
+            "Google location is not active; reconnect Google before updating it."
+        )
+    if not channel.access_token and not channel.refresh_token:
+        raise ExecutionError("Google account is not connected; reconnect Google first.")
+    return listing_id_of(channel)
+
+
+def _google_update_result(out: dict, *, listing_id: str) -> dict:
+    """Normalize update_profile output into visible Google publication status."""
+    pushed = list(out.get("google_pushed") or [])
+    skipped = dict(out.get("google_skipped") or {})
+    raw_status = out.get("google_status")
+    raw_status = raw_status if isinstance(raw_status, dict) else {}
+
+    statuses: dict[str, dict] = {}
+    for section in sorted(set(pushed) | set(skipped)):
+        entry = raw_status.get(section)
+        if not isinstance(entry, dict):
+            base = section.split(".")[0]
+            if base != section and isinstance(raw_status.get(base), dict):
+                entry = raw_status.get(base)
+        if isinstance(entry, dict):
+            statuses[section] = {
+                "stage": entry.get("stage"),
+                "rejection_reason": entry.get("rejection_reason"),
+                "update_time": entry.get("update_time"),
+            }
+
+    pending = sorted(
+        key
+        for key, entry in statuses.items()
+        if entry.get("stage") in ("pending", "draft")
+    )
+    accepted = sorted(
+        key for key, entry in statuses.items() if entry.get("stage") == "accepted"
+    )
+    rejected = sorted(
+        key for key, entry in statuses.items() if entry.get("stage") == "rejected"
+    )
+
+    if skipped and not pushed:
+        reasons = "; ".join(f"{key}: {value}" for key, value in skipped.items())
+        raise ExecutionError(
+            "Saved in Sayvors, but Google did not accept the update "
+            f"({reasons[:700]})."
+        )
+
+    parts: list[str] = []
+    if pushed:
+        parts.append("submitted to Google (" + ", ".join(pushed) + ")")
+    if pending:
+        parts.append("pending on Google review (" + ", ".join(pending) + ")")
+    if accepted:
+        parts.append("accepted by Google (" + ", ".join(accepted) + ")")
+    if rejected:
+        parts.append("rejected by Google (" + ", ".join(rejected) + ")")
+    if skipped:
+        reasons = "; ".join(f"{key}: {value}" for key, value in skipped.items())
+        parts.append("skipped by Google (" + reasons[:500] + ")")
+    if not pushed and not skipped:
+        parts.append("no changes were needed (values already matched)")
+
+    partial = bool((skipped or rejected) and (pushed or pending or accepted))
+    summary = "; ".join(parts)
+    if partial:
+        summary = "Partially applied: " + summary
+    return {
+        "location_id": listing_id,
+        "google_pushed": pushed,
+        "google_skipped": skipped,
+        "google_status": statuses,
+        "pending_google_review": pending,
+        "accepted_by_google": accepted,
+        "rejected_by_google": rejected,
+        "partial": partial,
+        "summary": summary,
+    }
+
+
+async def _handler_hours_update(db, *, row, target, payload, actor_user_id):
+    from ..locations import service as locations_service
+
+    listing_id = await _google_location_for_update(db, row, target)
+    hours = payload.get("hours")
+    if not isinstance(hours, dict) or not hours:
+        raise ExecutionError("No working-hours changes are stored on this request.")
+    if not set(hours) <= {"regular", "special", "more"}:
+        raise ExecutionError("Unsupported working-hours field in this request.")
+    try:
+        out = await locations_service.update_profile(
+            db,
+            row.tenant_id,
+            listing_id,
+            description=None,
+            categories=None,
+            hours=hours,
+            service_area=None,
+            attributes=None,
+        )
+    except ValueError as exc:
+        raise ExecutionError(str(exc)) from exc
+    return _google_update_result(out, listing_id=listing_id)
+
+
+async def _handler_location_details_update(
+    db, *, row, target, payload, actor_user_id
+):
+    from ..locations import service as locations_service
+
+    listing_id = await _google_location_for_update(db, row, target)
+    updates = payload.get("updates")
+    if not isinstance(updates, dict) or not updates:
+        raise ExecutionError("No location-detail changes are stored on this request.")
+    allowed = {
+        "name",
+        "phone",
+        "website",
+        "description",
+        "categories",
+        "service_area",
+        "attributes",
+        "opening_date",
+    }
+    if not set(updates) <= allowed:
+        raise ExecutionError("Unsupported location-detail field in this request.")
+    try:
+        out = await locations_service.update_profile(
+            db,
+            row.tenant_id,
+            listing_id,
+            description=updates.get("description"),
+            categories=updates.get("categories"),
+            hours=None,
+            service_area=updates.get("service_area"),
+            attributes=updates.get("attributes"),
+            opening_date=updates.get("opening_date"),
+            name=updates.get("name"),
+            phone=updates.get("phone"),
+            website=updates.get("website"),
+        )
+    except ValueError as exc:
+        raise ExecutionError(str(exc)) from exc
+    return _google_update_result(out, listing_id=listing_id)
+
+
 _HANDLERS = {
     "review_reply_publish": _handler_review_reply_publish,
     "comment_reply_publish": _handler_comment_reply_publish,
@@ -710,4 +873,6 @@ _HANDLERS = {
     "post_publish": _handler_post_publish,
     "review_request_send": _handler_review_request_send,
     "report_generate": _handler_report_generate,
+    "hours_update": _handler_hours_update,
+    "location_details_update": _handler_location_details_update,
 }

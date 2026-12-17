@@ -944,7 +944,7 @@ _DOCS_HTML = """<!doctype html>
   <p><strong>Personal access token (custom connectors / CLI):</strong> create one in Sayvors under
   Settings → Connections and send <code>Authorization: Bearer svm_...</code>.</p>
 
-  <h2>Tools (read-only + draft)</h2>
+  <h2>Tools (read, draft, write and publish requests)</h2>
   <table>
     <tr><th>Tool</th><th>Purpose</th><th>Class</th></tr>
     <tr><td><code>sayvors_business_facts</code></td><td>Business profile, hours, contact, services, locations, team/owner</td><td>Read</td></tr>
@@ -1005,9 +1005,13 @@ _DOCS_HTML = """<!doctype html>
     <tr><td><code>sayvors_request_post_publish</code></td><td>Request approval to publish a Google/Instagram/Facebook post</td><td>Publish request</td></tr>
     <tr><td><code>sayvors_request_review_request_send</code></td><td>Request approval to send one compliant review request</td><td>Publish request</td></tr>
     <tr><td><code>sayvors_trigger_report</code></td><td>Request approval to generate one archived monthly report</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_hours_update</code></td><td>Request approval to change a Google location's working hours (pending on Google reported)</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_location_details_update</code></td><td>Request approval to update Google location details, categories, attributes or opening date</td><td>Publish request</td></tr>
   </table>
-  <p>There is no external write tool: <code>sayvors:draft</code> tools only create drafts/approval requests inside
-  Sayvors; nothing is sent, published or spent. Responses are compact Markdown for model consumption. Data is strictly
+  <p>No publish/send tool sends directly from an MCP call: <code>sayvors:draft</code> tools prepare drafts only,
+  <code>sayvors:write</code> tools make routine internal ticket changes, and <code>sayvors:publish</code> tools create
+  approval requests that execute only after a logged-in Sayvors user with the matching permission approves in the web UI.
+  Responses are compact Markdown for model consumption. Data is strictly
   tenant-scoped by the authenticated credential, never by a tool argument. Every tool call is audit-logged and
   rate-limited per credential.</p>
 

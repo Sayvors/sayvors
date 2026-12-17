@@ -156,7 +156,13 @@ async def decide_approval(
         )
         executed = row.status == "executed"
         if executed:
-            message = "Approved and executed through the existing Sayvors pipeline."
+            result = row.result_ref if isinstance(row.result_ref, dict) else {}
+            summary = str(result.get("summary") or "").strip()
+            message = (
+                "Approved and executed through the existing Sayvors pipeline."
+                if not summary
+                else f"Approved and executed through the existing Sayvors pipeline: {summary}."
+            )
         else:
             message = f"Approved, but execution failed: {row.error or 'unknown error'}"
     else:

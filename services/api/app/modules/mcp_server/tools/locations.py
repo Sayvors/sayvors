@@ -556,6 +556,45 @@ async def sayvors_location_health(location_id: str | None = None) -> str:
                 notes.append(
                     f"- {location_label(channel)}: latest failed post: {short(last_post_error, 120)}"
                 )
+            try:
+                from ...locations.google_status import cached_sections
+
+                cached_edits = await cached_sections(
+                    channel,
+                    metadata(channel).get("location_id")
+                    or channel.listing_key
+                    or channel.id,
+                )
+            except Exception as exc:  # noqa: BLE001 - cached status is optional
+                import logging
+
+                logging.getLogger(__name__).debug(
+                    "Cached Google edit status unavailable for %s: %s",
+                    channel.id,
+                    exc,
+                )
+                cached_edits = {}
+            pending_sections = sorted(
+                name
+                for name, entry in cached_edits.items()
+                if isinstance(entry, dict)
+                and entry.get("stage") in ("pending", "draft")
+            )
+            rejected_sections = sorted(
+                name
+                for name, entry in cached_edits.items()
+                if isinstance(entry, dict) and entry.get("stage") == "rejected"
+            )
+            if pending_sections:
+                notes.append(
+                    f"- {location_label(channel)}: pending on Google review: "
+                    + ", ".join(pending_sections[:10])
+                )
+            if rejected_sections:
+                notes.append(
+                    f"- {location_label(channel)}: rejected by Google: "
+                    + ", ".join(rejected_sections[:10])
+                )
     lines = [
         "# Location health",
         as_of_line(),
@@ -638,7 +677,8 @@ async def sayvors_list_team(limit: int = 25) -> str:
         limit: maximum member rows (1-100).
 
     Returns:
-        Markdown table: name/email, role, status, branch overrides, joined date.
+        Markdown table: masked name/email, role, status, assignee user id
+        (for sayvors_assign_ticket), branch overrides, joined date.
     """
     from ...team.models import TeamMember, TeamMemberChannel, TeamRole
     from ...users.models import User
@@ -692,19 +732,20 @@ async def sayvors_list_team(limit: int = 25) -> str:
     lines = [
         "# Team",
         as_of_line(),
-        f"- Owner: {short(owner_name, 80)} ({mask_contact(getattr(owner, 'email', None))})",
+        f"- Owner: {short(owner_name, 80)} ({mask_contact(getattr(owner, 'email', None))}) · assignee_id: {tenant}",
         "",
     ]
     if not members:
         return "\n".join(lines + ["- no additional team members"])
     lines.extend(
         table(
-            ["Name/email", "Role", "Status", "Branch overrides", "Joined"],
+            ["Name/email", "Role", "Status", "Assignee id", "Branch overrides", "Joined"],
             [
                 [
                     mask_contact(m.email),
                     (roles.get(m.role_id).name if roles.get(m.role_id) else "-"),
                     m.status,
+                    m.user_id or "-",
                     overrides.get(m.id, 0),
                     when(m.accepted_at or m.invited_at),
                 ]

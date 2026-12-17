@@ -869,6 +869,17 @@ async def test_locations_integrations_team_alerts_and_brief(
 
     _factory(seeded, monkeypatch)
     _allow_rate_limit(monkeypatch)
+
+    async def _fake_cached_sections(channel, listing_id):
+        return {
+            "hours.regular": {"stage": "pending"},
+            "name": {"stage": "rejected"},
+        }
+
+    monkeypatch.setattr(
+        "app.modules.locations.google_status.cached_sections",
+        _fake_cached_sections,
+    )
     with _mcp_context(user_id):
         integrations = await sayvors_list_integrations()
         assert "Main Branch" in integrations
@@ -898,6 +909,8 @@ async def test_locations_integrations_team_alerts_and_brief(
         health = await sayvors_location_health()
         assert "Main Branch" in health and "verified" in health.lower()
         assert "Google rejected image" in health
+        assert "pending on Google review: hours.regular" in health
+        assert "rejected by Google: name" in health
         assert "No location" in await sayvors_location_health("other-loc")
 
         alerts = await sayvors_list_alerts()
@@ -910,6 +923,8 @@ async def test_locations_integrations_team_alerts_and_brief(
         assert "st***@example.com" in team
         assert "staff@example.com" not in team
         assert "Owner" in team
+        assert f"assignee_id: {user_id}" in team
+        assert "Assignee id" in team
 
         automations = await sayvors_list_automations()
         assert "approval=approval" in automations

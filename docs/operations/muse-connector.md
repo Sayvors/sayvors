@@ -85,7 +85,9 @@ revocation, privacy/security answers consistent with the policy.
   Phase 1 added 32 read-only tools (39 read tools). Phase 2 added
   `sayvors:draft` + 7 draft tools + encrypted approval requests +
   `/dashboard/approvals`. Phase 3 adds `sayvors:write` (4 ticket/cancel write
-  tools) and `sayvors:publish` (8 request-only action tools) + executor that
+  tools) and `sayvors:publish` (10 request-only action tools, including Google
+  hours and location-details updates that report pending/accepted status) +
+  executor that
   runs approved requests through existing domain pipelines after re-checking
   permissions/policies; discovery now advertises all four scopes
   (`docs/integrations/mcp.md`). Phases 4 packaging/hardening remain

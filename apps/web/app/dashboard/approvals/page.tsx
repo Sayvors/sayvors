@@ -55,7 +55,7 @@ const COPY = {
   en: {
     title: "Approvals",
     subtitle:
-      "Drafts prepared by connected AI assistants. Nothing is sent or published here: approving records your decision; external sending and publishing arrive in a later phase.",
+      "Drafts and action requests prepared by connected AI assistants. Draft-only requests record your decision; executable requests run after you approve and still re-check permissions and policy gates. Nothing is sent or published without your approval.",
     tabs: {
       pending: "Pending",
       approved: "Approved",
@@ -74,6 +74,7 @@ const COPY = {
     citations: "Grounding / citations",
     warnings: "Warnings",
     draftText: "Draft text",
+    proposedChanges: "Proposed change",
     editHint: "You can edit single-text drafts before approving.",
     sections: "Draft sections",
     decisionNote: "Note for the audit trail (optional)",
@@ -83,6 +84,7 @@ const COPY = {
     willExecute:
       "Approving executes this action through the existing Sayvors pipeline after re-checking permission and policy gates.",
     executedLabel: "Execution result",
+    executionDetails: "Execution details",
     executionFailed: "Execution failed",
     reject: "Reject",
     approving: "Approving…",
@@ -90,7 +92,7 @@ const COPY = {
     decided: "Decision recorded",
     decidedBy: "Decided",
     approvedNotice:
-      "Approved. No message was sent or published; external actions are not enabled in this phase.",
+      "Approved. No message was sent or published; this draft records your decision only.",
     rejectedNotice: "Rejected. Nothing was sent or published.",
     noPermission: "You do not have permission to decide this draft or its branch.",
     notEditable: "Multi-section drafts cannot be edited here; reject and regenerate instead.",
@@ -107,7 +109,7 @@ const COPY = {
   ar: {
     title: "الموافقات",
     subtitle:
-      "مسودات أعدّها مساعدو الذكاء الاصطناعي المرتبطون. لا يُرسل أو يُنشر شيء هنا: الموافقة تسجّل قرارك فقط، أما الإرسال والنشر الخارجي ففي مرحلة لاحقة.",
+      "مسودات وطلبات إجراء أعدّها مساعدو الذكاء الاصطناعي المرتبطون. الطلبات التي تسجّل القرار فقط تكتفي بالموافقة، أما الطلبات القابلة للتنفيذ فتعمل بعد موافقتك مع إعادة التحقق من الصلاحيات والسياسات. لا يُرسل أو يُنشر شيء دون موافقتك.",
     tabs: {
       pending: "قيد الانتظار",
       approved: "موافق عليها",
@@ -126,6 +128,7 @@ const COPY = {
     citations: "المصادر / الأساس",
     warnings: "تنبيهات",
     draftText: "نص المسودة",
+    proposedChanges: "التغيير المقترح",
     editHint: "يمكنك تعديل المسودات النصية قبل الموافقة.",
     sections: "أقسام المسودة",
     decisionNote: "ملاحظة لسجل التدقيق (اختياري)",
@@ -135,6 +138,7 @@ const COPY = {
     willExecute:
       "الموافقة تنفّذ هذا الإجراء عبر مسار Sayvors الحالي بعد إعادة التحقق من الصلاحيات والسياسات.",
     executedLabel: "نتيجة التنفيذ",
+    executionDetails: "تفاصيل التنفيذ",
     executionFailed: "فشل التنفيذ",
     reject: "رفض",
     approving: "جارٍ الموافقة…",
@@ -142,7 +146,7 @@ const COPY = {
     decided: "سُجّل القرار",
     decidedBy: "القرار",
     approvedNotice:
-      "تمت الموافقة. لم تُرسل أي رسالة ولم يُنشر شيء؛ الإجراءات الخارجية غير مفعّلة في هذه المرحلة.",
+      "تمت الموافقة. لم تُرسل أي رسالة ولم يُنشر شيء؛ هذه المسودة تسجّل قرارك فقط.",
     rejectedNotice: "تم الرفض. لم يُرسل أو يُنشر شيء.",
     noPermission: "ليست لديك صلاحية لاتخاذ قرار بشأن هذه المسودة أو فرعها.",
     notEditable: "المسودات متعددة الأقسام لا يمكن تعديلها هنا؛ ارفضها وأعد إنشاءها.",
@@ -442,7 +446,7 @@ export default function ApprovalsPage() {
                       htmlFor={`draft-${item.id}`}
                       className="block text-[10.5px] font-bold uppercase tracking-wide text-ink/50 dark:text-fog/50"
                     >
-                      {copy.draftText}
+                      {item.executable ? copy.proposedChanges : copy.draftText}
                     </label>
                     {editing ? (
                       <>
@@ -521,10 +525,24 @@ export default function ApprovalsPage() {
                   </div>
                 )}
                 {item.status === "executed" && item.result_ref && (
-                  <p className="mt-3 break-words rounded-[8px] bg-[var(--ui-sunken)] px-3 py-2 text-[11px] text-ink/60 dark:bg-fog/[0.05] dark:text-fog/60">
-                    <strong>{copy.executedLabel}:</strong>{" "}
-                    {JSON.stringify(item.result_ref)}
-                  </p>
+                  <div className="mt-3 rounded-[8px] bg-[var(--ui-sunken)] px-3 py-2 text-[11px] text-ink/60 dark:bg-fog/[0.05] dark:text-fog/60">
+                    {typeof item.result_ref.summary === "string" &&
+                      item.result_ref.summary.trim() && (
+                        <p className="text-[11.5px] font-medium text-ink/80 dark:text-fog/80">
+                          {copy.executedLabel}: {item.result_ref.summary}
+                        </p>
+                      )}
+                    <p className="mt-1 break-words">
+                      <strong>
+                        {typeof item.result_ref.summary === "string" &&
+                        item.result_ref.summary.trim()
+                          ? copy.executionDetails
+                          : copy.executedLabel}
+                        :
+                      </strong>{" "}
+                      {JSON.stringify(item.result_ref)}
+                    </p>
+                  </div>
                 )}
 
                 {item.status === "pending" && item.will_execute && (

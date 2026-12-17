@@ -111,6 +111,26 @@ def _business_name(facts: dict) -> str:
     return "our business"
 
 
+def _business_or_branch(facts: dict, channel) -> str:
+    """Prefer business name; fall back to the branch name, never 'our business'."""
+    name = _business_name(facts)
+    if name != "our business":
+        return name
+    return location_label(channel)
+
+
+def _website_from_facts(facts: dict) -> str | None:
+    if not isinstance(facts, dict):
+        return None
+    contact = facts.get("contact")
+    if isinstance(contact, dict):
+        value = str(contact.get("website") or contact.get("url") or "").strip()
+        if value:
+            return value[:1000]
+    value = str(facts.get("website") or "").strip()
+    return value[:1000] or None
+
+
 def _offered_services(facts: dict) -> list[str]:
     services = facts.get("services") if isinstance(facts, dict) else None
     raw = services.get("offered") if isinstance(services, dict) else services
@@ -459,7 +479,7 @@ async def sayvors_draft_dm_reply(
                     last_inbound = ""
                 break
         lang = _resolve_language(language, last_inbound)
-        business = _business_name(facts)
+        business = _business_or_branch(facts, channel)
         name = (thread.contact_name or "").strip()[:60] or ("there" if lang == "en" else "بك")
         complaint = (thread.category or "").lower() == "complaint" or (
             thread.priority or ""
@@ -591,13 +611,60 @@ async def sayvors_draft_comment_reply(
         except Exception:  # noqa: BLE001
             content = ""
         facts = await _business_facts(db, tenant)
-        business = _business_name(facts)
+        business = _business_or_branch(facts, channel)
         lang = _resolve_language(language, content)
         author = (comment.author_name or comment.author_id or "").strip()[:40]
         greeting_name = author or ("there" if lang == "en" else "بك")
         is_question = "?" in content or "؟" in content
+        lowered_content = content.lower()
+        wants_link = any(
+            token in lowered_content
+            for token in ("link", "url", "رابط", "الرابط", "لينك")
+        )
+        link_url = None
+        link_source = None
+        if wants_link:
+            link_url = _website_from_facts(facts)
+            if link_url:
+                link_source = "stored business website"
+            else:
+                try:
+                    from ...analytics.review_requests import resolve_review_url
+
+                    link_url = await resolve_review_url(db, tenant, None)
+                except Exception:  # noqa: BLE001
+                    link_url = None
+                if link_url:
+                    link_source = "Google review link (no website stored in facts)"
+        warnings = [
+            "Nothing was posted. Public comment replies are public speech; a human must edit/approve.",
+            "Sending is not enabled in this phase; approval records the decision only.",
+        ]
+        if (comment.sentiment or "").lower() == "negative":
+            warnings.append(
+                "Comment is classified negative: keep the public reply brief and move the resolution to a private channel."
+            )
+        citations = [
+            f"Comment excerpt: {short(content, 140) or '(no text)'}",
+            f"Channel: {channel.platform} · {location_label(channel)}",
+            f"Business: {business}",
+        ]
         if lang == "ar":
-            if is_question:
+            if wants_link and link_url:
+                text = f"أهلاً {greeting_name}، شكراً لتعليقك! هذا هو الرابط: {link_url}"
+                citations.append(f"Link source: {link_source}")
+                warnings.append(
+                    f"Comment asks for a link; used {link_source}. Verify it is the right link before approving."
+                )
+            elif wants_link:
+                text = (
+                    f"أهلاً {greeting_name}، شكراً لتعليقك! راسلنا في الرسائل الخاصة "
+                    "وسنرسل لك الرابط."
+                )
+                warnings.append(
+                    "Comment asks for a link but no website/review link is stored; add the correct link before approving."
+                )
+            elif is_question:
                 text = (
                     f"أهلاً {greeting_name}، شكراً لسؤالك! يسعدنا مساعدتك — "
                     "راسلنا في الرسائل الخاصة وسيتابع معك فريقنا."
@@ -605,7 +672,21 @@ async def sayvors_draft_comment_reply(
             else:
                 text = f"أهلاً {greeting_name}، شكراً لتعليقك ومشاركتك مع {business}!"
         else:
-            if is_question:
+            if wants_link and link_url:
+                text = f"Hi {greeting_name}, thanks for commenting! Here's the link: {link_url}"
+                citations.append(f"Link source: {link_source}")
+                warnings.append(
+                    f"Comment asks for a link; used {link_source}. Verify it is the right link before approving."
+                )
+            elif wants_link:
+                text = (
+                    f"Hi {greeting_name}, thanks for commenting! Please check your DMs "
+                    "and we'll send you the link."
+                )
+                warnings.append(
+                    "Comment asks for a link but no website/review link is stored; add the correct link before approving."
+                )
+            elif is_question:
                 text = (
                     f"Hi {greeting_name}, thanks for your question! We'd be glad to help "
                     "— please send us a DM and our team will follow up with you."
@@ -615,21 +696,9 @@ async def sayvors_draft_comment_reply(
                     f"Hi {greeting_name}, thanks for commenting and sharing your thoughts "
                     f"about {business}!"
                 )
-        warnings = [
-            "Nothing was posted. Public comment replies are public speech; a human must edit/approve.",
-            "Sending is not enabled in this phase; approval records the decision only.",
-        ]
-        if (comment.sentiment or "").lower() == "negative":
-            warnings.append(
-                "Comment is classified negative: keep the public reply brief and move the resolution to a private channel."
-            )
         payload = {
             "text": text,
-            "citations": [
-                f"Comment excerpt: {short(content, 140) or '(no text)'}",
-                f"Channel: {channel.platform} · {location_label(channel)}",
-                f"Business name from stored facts: {business}",
-            ],
+            "citations": citations,
             "warnings": warnings,
             "reviewer_note": note,
             "language": lang,
@@ -690,7 +759,7 @@ async def sayvors_draft_mention_reply(
         if mention.status in ("sent", "sending") or mention.reply_post_id:
             return "This mention already has a sent/in-flight reply; no new draft was created."
         facts = await _business_facts(db, tenant)
-        business = _business_name(facts)
+        business = _business_or_branch(facts, channel)
         username = (mention.author_username or "").strip()
         handle = f"@{username}" if username else "there"
         lang = "ar" if _has_arabic(mention.text) else "en"
@@ -781,7 +850,7 @@ async def sayvors_draft_review_request(
                 "Google profile (or set its Place ID) before drafting a review request."
             )
         facts = await _business_facts(db, tenant)
-        business = _business_name(facts)
+        business = _business_or_branch(facts, google_channel)
         template = None
         if template_id:
             template = (
@@ -923,7 +992,7 @@ async def sayvors_draft_content_calendar(
         if channel is None:
             return no_location_message(location_id)
         facts = await _business_facts(db, tenant)
-        business = _business_name(facts)
+        business = _business_or_branch(facts, channel)
         services = _offered_services(facts)
         if not services:
             rows = list(
@@ -1094,7 +1163,7 @@ async def sayvors_draft_campaign_pack(
         if channel is None:
             return no_location_message(location_id)
         facts = await _business_facts(db, tenant)
-        business = _business_name(facts)
+        business = _business_or_branch(facts, channel)
         services = _offered_services(facts)
     branch = location_label(channel)
     service_text = f"Featuring: {', '.join(services[:3])}. " if services else ""

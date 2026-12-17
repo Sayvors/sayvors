@@ -36,6 +36,9 @@ KINDS: tuple[str, ...] = (
     "post_publish",
     "review_request_send",
     "report_generate",
+    # Phase 3 follow-up: approval-gated Google Business Profile updates
+    "hours_update",
+    "location_details_update",
 )
 
 EXECUTABLE_KINDS: frozenset[str] = frozenset(
@@ -48,6 +51,8 @@ EXECUTABLE_KINDS: frozenset[str] = frozenset(
         "post_publish",
         "review_request_send",
         "report_generate",
+        "hours_update",
+        "location_details_update",
     }
 )
 
@@ -66,6 +71,8 @@ KIND_LABELS = {
     "post_publish": "Publish post",
     "review_request_send": "Send review request",
     "report_generate": "Generate monthly report",
+    "hours_update": "Update working hours",
+    "location_details_update": "Update location details",
 }
 
 PERMISSION_BY_KIND = {
@@ -83,6 +90,8 @@ PERMISSION_BY_KIND = {
     "post_publish": "posts.publish",
     "review_request_send": "reviews.reply",
     "report_generate": "analytics.view",
+    "hours_update": "locations.manage",
+    "location_details_update": "locations.manage",
 }
 
 # Only single-text drafts can be edited in the approvals UI before approval.
