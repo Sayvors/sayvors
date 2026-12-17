@@ -9,13 +9,17 @@ from mcp.server import MCPServer
 
 INSTRUCTIONS = (
     "Sayvors gives you read-only access to one business's customer data: "
-    "locations, Google reviews, review summaries, support tickets and monthly "
-    "reports. For 'how many reviews do I have' or general business health, "
-    "call sayvors_business_overview first (all-time totals plus the recent "
-    "window). Use sayvors_business_facts for what the business is, then "
-    "sayvors_list_locations for their ids. Never claim you changed anything "
-    "- this server cannot write. Every call is tenant-scoped by the "
-    "connection's credential and audit-logged."
+    "locations, Google reviews, review growth, inbox/conversations, leads, "
+    "social comments/mentions, performance and benchmark snapshots, "
+    "AI-visibility research, monthly reports and Foodics/POS context. For "
+    "'how many reviews do I have' or general business health, call "
+    "sayvors_business_overview first, then sayvors_business_facts and "
+    "sayvors_list_locations for ids; use sayvors_today_brief for what needs "
+    "attention. Use channel ids from sayvors_list_integrations for inbox, "
+    "social and Foodics tools. Never claim you changed anything - this "
+    "server cannot write. Every call is tenant-scoped by the connection's "
+    "credential and audit-logged; some tools read only stored snapshots or "
+    "rollups and state that boundary in their output."
 )
 
 mcp = MCPServer("sayvors_mcp", instructions=INSTRUCTIONS)

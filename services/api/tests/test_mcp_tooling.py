@@ -108,7 +108,7 @@ async def test_read_tool_call_audits_arguments_status_and_credential(
     assert row.status == "ok"
     assert row.credential_kind == "pat"
     assert row.credential_id == "tok-audit"
-    assert row.args == {"limit": 10}
+    assert row.args == {"limit": 10, "include_channels": True}
     assert row.result_chars == len(output)
     assert row.duration_ms >= 0
     assert row.error_code is None

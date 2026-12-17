@@ -1,21 +1,35 @@
-"""Overview tools: business facts, health snapshot, locations, reports.
+"""Overview tools: business facts/health, locations, reviews, tickets, reports.
 
-Read-only and tenant-scoped by the credential context. Outputs are unchanged
-from the original single-file server; the guard wrapper adds scopes, audit,
-rate limits and the output cap around each one.
+Read-only and tenant-scoped by the credential context. The guard wrapper adds
+scopes, audit, rate limits and the output cap around each one; core output
+lines stay compatible with the original pre-Phase-1 tool responses.
 """
 from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
 
+from sqlalchemy import String, and_, case, cast, func, or_, select
+
+from ..auth import current_tenant
 from ..tooling import register_read_tool
-
-
-def _session():
-    from ....database import async_session
-
-    return async_session()
+from .common import (
+    as_of_line,
+    clamp_days,
+    clamp_int,
+    cursor_for,
+    escape_cell,
+    location_label,
+    metadata,
+    no_location_message,
+    now_utc,
+    parse_cursor,
+    resolve_google_channel,
+    session,
+    short,
+    table,
+    when,
+)
 
 
 def _num(value) -> str:
@@ -44,12 +58,11 @@ async def sayvors_business_facts(topic: str | None = None) -> str:
     Returns:
         Markdown facts, or a clear note when nothing is stored yet.
     """
-    from ..auth import current_tenant
     from ...profile.facts_store import get_facts, render_core
     from ...profile.facts_tool import render_topic
 
     tenant = current_tenant()
-    async with _session() as db:
+    async with session() as db:
         facts = await get_facts(db, tenant)
         if not facts:
             return "No business facts are stored yet for this workspace."
@@ -76,20 +89,16 @@ async def sayvors_business_overview(period_days: int = 30) -> str:
         review count and average, open/overdue ticket counts, and a per-location
         review table.
     """
-    from ..auth import current_tenant
+    from ...analytics.models import ReviewInsight
+    from ...channels.models import Channel
+    from ...profile.facts_store import get_facts
+    from ...tickets.models import Ticket
 
     tenant = current_tenant()
-    period_days = max(1, min(int(period_days), 365))
-    now = datetime.now(timezone.utc)
+    period_days = clamp_days(period_days, 30)
+    now = now_utc()
     since = now - timedelta(days=period_days)
-    async with _session() as db:
-        from sqlalchemy import case, func, select
-
-        from ...analytics.models import ReviewInsight
-        from ...channels.models import Channel
-        from ...profile.facts_store import get_facts
-        from ...tickets.models import Ticket
-
+    async with session() as db:
         facts = await get_facts(db, tenant)
         business_name = (
             ((facts.get("business") or {}).get("name") or "Your business")
@@ -122,13 +131,15 @@ async def sayvors_business_overview(period_days: int = 30) -> str:
                 ).where(*base_filters, ReviewInsight.created_at >= since)
             )
         ).one()
-        channels = (
-            await db.execute(
-                select(Channel)
-                .where(Channel.user_id == tenant, Channel.platform == "google_reviews")
-                .order_by(Channel.created_at)
-            )
-        ).scalars().all()
+        channels = list(
+            (
+                await db.execute(
+                    select(Channel)
+                    .where(Channel.user_id == tenant, Channel.platform == "google_reviews")
+                    .order_by(Channel.created_at)
+                )
+            ).scalars().all()
+        )
         open_tickets, overdue = (
             await db.execute(
                 select(
@@ -159,9 +170,7 @@ async def sayvors_business_overview(period_days: int = 30) -> str:
                 .group_by(ReviewInsight.channel_id)
             )
         ).all()
-        names = {
-            c.id: c.display_name or c.listing_key or c.id for c in channels
-        }
+        names = {c.id: c.display_name or c.listing_key or c.id for c in channels}
 
     lines = [
         f"# Business overview — {business_name}",
@@ -185,9 +194,7 @@ async def sayvors_business_overview(period_days: int = 30) -> str:
         f"- Open tickets: {int(open_tickets or 0)} ({int(overdue or 0)} overdue)"
     )
     if per_location:
-        ordered = sorted(
-            per_location, key=lambda row: (-int(row[1]), str(row[0]))
-        )
+        ordered = sorted(per_location, key=lambda row: (-int(row[1]), str(row[0])))
         lines.extend(
             [
                 "",
@@ -208,43 +215,97 @@ async def sayvors_business_overview(period_days: int = 30) -> str:
 
 
 @register_read_tool
-async def sayvors_list_locations(limit: int = 25) -> str:
-    """The business's connected Google locations, with the ids other tools use.
+async def sayvors_list_locations(
+    limit: int = 25, include_channels: bool = True
+) -> str:
+    """Connected Google locations with ids, Foodics links and channel summary.
 
     Args:
-        limit: maximum rows (1-100).
+        limit: maximum location rows (1-100).
+        include_channels: include a compact summary of connected non-Google
+            social/messaging channels.
 
     Returns:
-        A markdown table: location name, channel id, Google location id, status.
+        A markdown table: location name, channel id, Google location id,
+        status, Foodics branch; plus an optional connected-channels summary.
     """
-    from ..auth import current_tenant
+    from ...channels.models import Channel
+    from ...integrations.foodics.models import PosBranchLink, PosConnection
 
     tenant = current_tenant()
-    limit = max(1, min(int(limit), 100))
-    async with _session() as db:
-        from sqlalchemy import select
-
-        from ...channels.models import Channel
-
-        rows = (
-            await db.execute(
-                select(Channel)
-                .where(Channel.user_id == tenant, Channel.platform == "google_reviews")
-                .order_by(Channel.created_at)
-                .limit(limit)
-            )
-        ).scalars().all()
-    if not rows:
-        return "No Google locations are connected in this workspace."
-    lines = ["| Location | Channel id | Google location id | Status |", "|---|---|---|---|"]
-    for row in rows:
-        try:
-            meta = json.loads(row.metadata_json or "{}")
-        except ValueError:
-            meta = {}
-        lines.append(
-            f"| {row.display_name or '-'} | {row.id} | {meta.get('location_id') or row.listing_key or '-'} | {row.status} |"
+    limit = clamp_int(limit, 25, 1, 100)
+    async with session() as db:
+        rows = list(
+            (
+                await db.execute(
+                    select(Channel)
+                    .where(Channel.user_id == tenant, Channel.platform == "google_reviews")
+                    .order_by(Channel.created_at)
+                    .limit(limit)
+                )
+            ).scalars().all()
         )
+        if not rows:
+            return "No Google locations are connected in this workspace."
+        pos_conn = (
+            await db.execute(
+                select(PosConnection).where(
+                    PosConnection.tenant_id == tenant,
+                    PosConnection.provider == "foodics",
+                )
+            )
+        ).scalar_one_or_none()
+        links_by_channel: dict[str, list] = {}
+        if pos_conn is not None:
+            for link in (
+                await db.execute(
+                    select(PosBranchLink).where(
+                        PosBranchLink.connection_id == pos_conn.id,
+                        PosBranchLink.channel_id.isnot(None),
+                    )
+                )
+            ).scalars().all():
+                links_by_channel.setdefault(link.channel_id, []).append(link)
+        other_channels = []
+        if include_channels:
+            other_channels = list(
+                (
+                    await db.execute(
+                        select(Channel).where(
+                            Channel.user_id == tenant,
+                            Channel.platform != "google_reviews",
+                        )
+                    )
+                ).scalars().all()
+            )
+
+    lines = [
+        "| Location | Channel id | Google location id | Status | Foodics branch |",
+        "|---|---|---|---|---|",
+    ]
+    for row in rows:
+        links = links_by_channel.get(row.id, [])
+        branch_text = ", ".join(
+            f"{link.foodics_branch_name or link.foodics_branch_id} ({link.foodics_branch_id})"
+            for link in links
+        ) or "-"
+        lines.append(
+            f"| {escape_cell(row.display_name or '-')} | {row.id} | "
+            f"{escape_cell(metadata(row).get('location_id') or row.listing_key or '-')} | "
+            f"{row.status} | {escape_cell(branch_text)} |"
+        )
+    if include_channels:
+        lines.extend(["", "## Connected channels"])
+        if other_channels:
+            grouped: dict[str, list[str]] = {}
+            for row in other_channels:
+                grouped.setdefault(row.platform, []).append(row.status)
+            for platform, statuses in sorted(grouped.items()):
+                lines.append(
+                    f"- {platform}: {len(statuses)} ({sum(1 for s in statuses if s == 'active')} active)"
+                )
+        else:
+            lines.append("- none")
     return "\n".join(lines)
 
 
@@ -253,210 +314,391 @@ async def sayvors_list_reviews(
     location_id: str | None = None,
     limit: int = 20,
     max_rating: int | None = None,
+    days: int | None = None,
+    min_rating: int | None = None,
+    replied: bool | None = None,
+    sentiment: str | None = None,
+    topic: str | None = None,
+    query: str | None = None,
+    cursor: str | None = None,
 ) -> str:
-    """Recent Google reviews, newest first, with their sentiment.
+    """Recent Google reviews with filters, newest first, with their sentiment.
 
     Args:
         location_id: optional Google location id (from sayvors_list_locations)
             to narrow to one branch.
         limit: maximum reviews (1-100).
-        max_rating: only reviews at or below this star rating (1-5) - use 2 for
-            complaints worth acting on.
+        max_rating: only reviews at or below this star rating (1-5).
+        days: optional lookback window in days (1-365).
+        min_rating: only reviews at or above this star rating (1-5).
+        replied: optional reply-state filter.
+        sentiment: optional positive, neutral or negative.
+        topic: optional topic name substring filter.
+        query: optional text search in review text.
+        cursor: next_cursor from a previous call.
 
     Returns:
-        Markdown rows: date, stars, sentiment, replied, a short quote.
+        Markdown rows: date, stars, sentiment, replied, reviewer, quote,
+        review id and deep link.
     """
-    from ..auth import current_tenant
+    from ...analytics.models import ReviewInsight
 
     tenant = current_tenant()
-    limit = max(1, min(int(limit), 100))
-    async with _session() as db:
-        from sqlalchemy import select
-
-        from ...analytics.models import ReviewInsight
-        from ...channels.models import Channel
-
-        stmt = select(ReviewInsight).where(ReviewInsight.user_id == tenant)
+    limit = clamp_int(limit, 20, 1, 100)
+    try:
+        cursor_parts = parse_cursor(cursor)
+    except ValueError as exc:
+        return str(exc)
+    async with session() as db:
+        channel_id = None
         if location_id:
-            channel = (
-                await db.execute(
-                    select(Channel.id).where(
-                        Channel.user_id == tenant,
-                        Channel.platform == "google_reviews",
-                        Channel.listing_key == location_id,
-                    )
-                )
-            ).scalar_one_or_none()
+            channel = await resolve_google_channel(db, tenant, location_id)
             if channel is None:
-                # Try matching the metadata location id of each branch.
-                channels = (
-                    await db.execute(
-                        select(Channel).where(
-                            Channel.user_id == tenant,
-                            Channel.platform == "google_reviews",
-                        )
-                    )
-                ).scalars().all()
-                for ch in channels:
-                    try:
-                        if str(json.loads(ch.metadata_json or "{}").get("location_id")) == location_id:
-                            channel = ch.id
-                            break
-                    except ValueError:
-                        continue
-            if channel is None:
-                return f"No location '{location_id}' in this workspace. Use sayvors_list_locations."
-            stmt = stmt.where(ReviewInsight.channel_id == channel)
+                return no_location_message(location_id)
+            channel_id = channel.id
+        stmt = select(ReviewInsight).where(
+            ReviewInsight.user_id == tenant,
+            ReviewInsight.removed_at.is_(None),
+        )
+        if channel_id:
+            stmt = stmt.where(ReviewInsight.channel_id == channel_id)
         if max_rating is not None:
             stmt = stmt.where(ReviewInsight.rating <= max(1, min(int(max_rating), 5)))
-        rows = (
-            await db.execute(stmt.order_by(ReviewInsight.created_at.desc()).limit(limit))
-        ).scalars().all()
+        if min_rating is not None:
+            stmt = stmt.where(ReviewInsight.rating >= max(1, min(int(min_rating), 5)))
+        if days is not None:
+            stmt = stmt.where(
+                ReviewInsight.created_at >= now_utc() - timedelta(days=clamp_days(days, 30))
+            )
+        if replied is not None:
+            stmt = stmt.where(ReviewInsight.replied.is_(replied))
+        if sentiment:
+            stmt = stmt.where(
+                ReviewInsight.sentiment == sentiment.strip().lower()
+            )
+        if topic:
+            needle = topic.strip().replace("%", "").replace("_", "")[:60]
+            if needle:
+                stmt = stmt.where(
+                    cast(ReviewInsight.topics, String).ilike(f'%"{needle}%')
+                )
+        if query and query.strip():
+            escaped = (
+                query.strip()[:100]
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+            )
+            stmt = stmt.where(ReviewInsight.review_text.ilike(f"%{escaped}%", escape="\\"))
+        if cursor_parts:
+            t, cid = cursor_parts
+            stmt = stmt.where(
+                or_(
+                    ReviewInsight.created_at < t,
+                    and_(ReviewInsight.created_at == t, ReviewInsight.id < cid),
+                )
+            )
+        rows = list(
+            (
+                await db.execute(
+                    stmt.order_by(
+                        ReviewInsight.created_at.desc(), ReviewInsight.id.desc()
+                    ).limit(limit + 1)
+                )
+            ).scalars().all()
+        )
+    has_more = len(rows) > limit
+    rows = rows[:limit]
     if not rows:
         return "No reviews match that filter."
-    lines = ["| When | Stars | Sentiment | Replied | Reviewer | Quote |", "|---|---|---|---|---|---|"]
+    lines = [
+        "| When | Stars | Sentiment | Replied | Reviewer | Quote | Review id |",
+        "|---|---|---|---|---|---|---|",
+    ]
     for row in rows:
-        quote = (row.review_text or "").replace("|", "/").replace("\n", " ")[:140]
+        quote = short(row.review_text or "(no text)", 140)
         lines.append(
             f"| {_when(row.created_at)} | {row.rating} | {row.sentiment} | "
-            f"{'yes' if row.replied else 'no'} | {row.reviewer_name or '-'} | {quote} |"
+            f"{'yes' if row.replied else 'no'} | {escape_cell(row.reviewer_name or '-')} | "
+            f"{quote} | {row.id} |"
         )
+    lines.append("")
+    lines.append("- Dashboard: /dashboard/reviews")
+    if has_more and rows:
+        lines.append(f"- next_cursor: {cursor_for(rows[-1].created_at, rows[-1].id)}")
     return "\n".join(lines)
 
 
 @register_read_tool
-async def sayvors_reviews_summary(days: int = 30) -> str:
+async def sayvors_reviews_summary(
+    days: int = 30, location_id: str | None = None
+) -> str:
     """Review health for a window: volume, rating, sentiment, recurring topics.
 
     Args:
         days: window length (1-365), ending today.
+        location_id: optional Google location id to narrow to one branch.
 
     Returns:
-        Markdown: totals, the sentiment split, and the top topics with their
-        sentiment - the one-glance answer to "how are we doing".
+        Markdown: totals, average rating and deltas vs the prior equal window,
+        sentiment split, recurring topics and top problems.
     """
-    from ..auth import current_tenant
+    from collections import Counter
+
+    from ...analytics.models import ReviewInsight
 
     tenant = current_tenant()
-    days = max(1, min(int(days), 365))
-    since = datetime.now(timezone.utc) - timedelta(days=days)
-    async with _session() as db:
-        from collections import Counter
-
-        from sqlalchemy import select
-
-        from ...analytics.models import ReviewInsight
-
-        rows = (
-            await db.execute(
-                select(ReviewInsight).where(
-                    ReviewInsight.user_id == tenant,
-                    ReviewInsight.created_at >= since,
+    days = clamp_days(days, 30)
+    now = now_utc()
+    since = now - timedelta(days=days)
+    prior_since = since - timedelta(days=days)
+    async with session() as db:
+        channel_id = None
+        if location_id:
+            channel = await resolve_google_channel(db, tenant, location_id)
+            if channel is None:
+                return no_location_message(location_id)
+            channel_id = channel.id
+        base = [ReviewInsight.user_id == tenant, ReviewInsight.removed_at.is_(None)]
+        if channel_id:
+            base.append(ReviewInsight.channel_id == channel_id)
+        rows = list(
+            (
+                await db.execute(
+                    select(ReviewInsight).where(*base, ReviewInsight.created_at >= since)
                 )
-            )
-        ).scalars().all()
+            ).scalars().all()
+        )
+        prior = list(
+            (
+                await db.execute(
+                    select(ReviewInsight).where(
+                        *base,
+                        ReviewInsight.created_at >= prior_since,
+                        ReviewInsight.created_at < since,
+                    )
+                )
+            ).scalars().all()
+        )
     if not rows:
         return f"No reviews in the last {days} days."
     ratings = [r.rating for r in rows]
     replied = sum(1 for r in rows if r.replied)
     sentiment = Counter(r.sentiment or "neutral" for r in rows)
     topics: Counter = Counter()
+    problems: Counter = Counter()
     for row in rows:
         for item in row.topics or []:
             name = str((item or {}).get("name") or "").strip()
             if name:
                 topics[name] += 1
+        for item in row.problems or []:
+            name = str((item or {}).get("name") or "").strip()
+            if name:
+                problems[name] += 1
     top = "\n".join(f"- {name}: {count}" for name, count in topics.most_common(8)) or "- none tagged"
-    return "\n".join([
+    lines = [
         f"# Reviews - last {days} days",
         f"- Reviews: {len(rows)}",
         f"- Average rating: {sum(ratings) / len(ratings):.2f} / 5",
         f"- Replied: {replied} ({round(replied * 100 / len(rows))}%)",
         f"- Sentiment: {sentiment.get('positive', 0)} positive, "
         f"{sentiment.get('neutral', 0)} neutral, {sentiment.get('negative', 0)} negative",
-        "",
-        "## Recurring topics",
-        top,
-    ])
-
-
-@register_read_tool
-async def sayvors_list_tickets(status: str = "open", limit: int = 20) -> str:
-    """Support tickets (complaints with a branch and an SLA).
-
-    Args:
-        status: open (open + acknowledged), all, resolved or dismissed.
-        limit: maximum rows (1-100).
-
-    Returns:
-        Markdown rows: severity, status, subject, SLA due, overdue flag.
-    """
-    from ..auth import current_tenant
-
-    tenant = current_tenant()
-    limit = max(1, min(int(limit), 100))
-    async with _session() as db:
-        from sqlalchemy import select
-
-        from ...tickets.models import Ticket
-
-        stmt = select(Ticket).where(Ticket.tenant_id == tenant)
-        if status == "open":
-            stmt = stmt.where(Ticket.status.in_(("open", "acknowledged")))
-        elif status in ("resolved", "dismissed"):
-            stmt = stmt.where(Ticket.status == status)
-        rows = (
-            await db.execute(stmt.order_by(Ticket.sla_due_at).limit(limit))
-        ).scalars().all()
-    if not rows:
-        return f"No tickets ({status})."
-    now = datetime.now(timezone.utc)
-    lines = ["| Severity | Status | Subject | SLA due | Overdue |", "|---|---|---|---|---|"]
-    for row in rows:
-        due = row.sla_due_at
-        if due is not None and due.tzinfo is None:
-            due = due.replace(tzinfo=timezone.utc)
-        overdue = "yes" if due is not None and row.status in ("open", "acknowledged") and due < now else "no"
+    ]
+    if prior:
+        prior_avg = sum(r.rating for r in prior) / len(prior)
+        prior_reply = round(sum(1 for r in prior if r.replied) * 100 / len(prior))
         lines.append(
-            f"| {row.severity} | {row.status} | {(row.subject or '-')[:80]} | {_when(due)} | {overdue} |"
+            f"- Vs prior {days} days: {len(rows) - len(prior):+d} reviews · "
+            f"rating {prior_avg:.2f} → {sum(ratings) / len(ratings):.2f} · "
+            f"reply rate {prior_reply}% → {round(replied * 100 / len(rows))}%"
+        )
+    else:
+        lines.append(f"- Vs prior {days} days: no reviews in the comparison window")
+    lines.extend(["", "## Recurring topics", top])
+    if problems:
+        lines.extend(["", "## Top problems"])
+        lines.extend(
+            f"- {name}: {count}" for name, count in problems.most_common(8)
         )
     return "\n".join(lines)
 
 
 @register_read_tool
-async def sayvors_list_reports(limit: int = 10) -> str:
+async def sayvors_list_tickets(
+    status: str = "open",
+    limit: int = 20,
+    channel_id: str | None = None,
+    severity: str | None = None,
+    overdue_only: bool = False,
+    cursor: str | None = None,
+) -> str:
+    """Support tickets (complaints with a branch and an SLA).
+
+    Args:
+        status: open (open + acknowledged), all, resolved or dismissed.
+        limit: maximum rows (1-100).
+        channel_id: optional channel/location filter.
+        severity: optional critical, high, medium or low.
+        overdue_only: only open/acknowledged tickets past their SLA.
+        cursor: next_cursor from a previous call.
+
+    Returns:
+        Markdown rows: severity, status, subject, SLA due, overdue flag,
+        ticket id and channel.
+    """
+    from ...channels.models import Channel
+    from ...tickets.models import Ticket
+
+    tenant = current_tenant()
+    limit = clamp_int(limit, 20, 1, 100)
+    try:
+        cursor_parts = parse_cursor(cursor)
+    except ValueError as exc:
+        return str(exc)
+    async with session() as db:
+        stmt = select(Ticket).where(Ticket.tenant_id == tenant)
+        if status == "open":
+            stmt = stmt.where(Ticket.status.in_(("open", "acknowledged")))
+        elif status in ("resolved", "dismissed"):
+            stmt = stmt.where(Ticket.status == status)
+        if channel_id:
+            stmt = stmt.where(Ticket.channel_id == channel_id)
+        if severity:
+            stmt = stmt.where(Ticket.severity == severity.strip().lower())
+        if overdue_only:
+            stmt = stmt.where(
+                Ticket.status.in_(("open", "acknowledged")),
+                Ticket.sla_due_at < now_utc(),
+            )
+        if cursor_parts:
+            t, cid = cursor_parts
+            stmt = stmt.where(
+                or_(
+                    Ticket.sla_due_at > t,
+                    and_(Ticket.sla_due_at == t, Ticket.id < cid),
+                )
+            )
+        rows = list(
+            (
+                await db.execute(
+                    stmt.order_by(Ticket.sla_due_at.asc(), Ticket.id.desc()).limit(limit + 1)
+                )
+            ).scalars().all()
+        )
+        channel_rows = list(
+            (
+                await db.execute(select(Channel).where(Channel.user_id == tenant))
+            ).scalars().all()
+        )
+    has_more = len(rows) > limit
+    rows = rows[:limit]
+    if not rows:
+        return f"No tickets ({status})."
+    channel_names = {c.id: location_label(c) for c in channel_rows}
+    now = now_utc()
+    lines = [
+        "| Severity | Status | Subject | SLA due | Overdue | Ticket id | Channel |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for row in rows:
+        due = row.sla_due_at
+        if due is not None and due.tzinfo is None:
+            due = due.replace(tzinfo=timezone.utc)
+        overdue = (
+            "yes"
+            if due is not None
+            and row.status in ("open", "acknowledged")
+            and due < now
+            else "no"
+        )
+        lines.append(
+            f"| {row.severity} | {row.status} | {escape_cell((row.subject or '-')[:80])} | "
+            f"{_when(due)} | {overdue} | {row.id} | "
+            f"{escape_cell(channel_names.get(row.channel_id, '-'))} |"
+        )
+    if has_more and rows:
+        lines.append("")
+        lines.append(f"- next_cursor: {cursor_for(rows[-1].sla_due_at, rows[-1].id)}")
+    return "\n".join(lines)
+
+
+@register_read_tool
+async def sayvors_list_reports(
+    limit: int = 10,
+    location_id: str | None = None,
+    month: str | None = None,
+) -> str:
     """Archived monthly reports (per location and the all-locations portfolio).
 
     Args:
         limit: maximum rows (1-50), newest first.
+        location_id: optional Google location id to narrow to one branch.
+        month: optional YYYY-MM month filter.
 
     Returns:
-        Markdown rows: month, version, what it covers, status, size.
+        Markdown rows: month, version, what it covers, status, size, report id.
     """
-    from ..auth import current_tenant
+    import re
+
+    from ...channels.models import Channel
+    from ...reports.models import LocationReport
 
     tenant = current_tenant()
-    limit = max(1, min(int(limit), 50))
-    async with _session() as db:
-        from sqlalchemy import select
-
-        from ...reports.models import LocationReport
-
-        rows = (
-            await db.execute(
-                select(LocationReport)
-                .where(LocationReport.tenant_id == tenant)
-                .order_by(LocationReport.month.desc(), LocationReport.version.desc())
-                .limit(limit)
-            )
-        ).scalars().all()
+    limit = clamp_int(limit, 10, 1, 50)
+    month_start = None
+    if month:
+        if not re.fullmatch(r"\d{4}-\d{2}", month.strip()):
+            return "month must be in YYYY-MM format."
+        try:
+            month_start = datetime.strptime(month.strip(), "%Y-%m").date().replace(day=1)
+        except ValueError:
+            return "month must be in YYYY-MM format."
+    async with session() as db:
+        channel_id = None
+        if location_id:
+            channel = await resolve_google_channel(db, tenant, location_id)
+            if channel is None:
+                return no_location_message(location_id)
+            channel_id = channel.id
+        stmt = select(LocationReport).where(LocationReport.tenant_id == tenant)
+        if channel_id:
+            stmt = stmt.where(LocationReport.channel_id == channel_id)
+        if month_start is not None:
+            stmt = stmt.where(LocationReport.month == month_start)
+        rows = list(
+            (
+                await db.execute(
+                    stmt.order_by(
+                        LocationReport.month.desc(),
+                        LocationReport.version.desc(),
+                        LocationReport.created_at.desc(),
+                    ).limit(limit)
+                )
+            ).scalars().all()
+        )
+        channel_ids = {r.channel_id for r in rows if r.channel_id != "all-locations"}
+        names = {}
+        if channel_ids:
+            names = {
+                c.id: location_label(c)
+                for c in (
+                    await db.execute(select(Channel).where(Channel.id.in_(channel_ids)))
+                ).scalars().all()
+            }
     if not rows:
         return "No monthly reports yet."
-    lines = ["| Month | Version | Covers | Status | Size |", "|---|---|---|---|---|"]
+    lines = [
+        "| Month | Version | Covers | Status | Size | Report id |",
+        "|---|---|---|---|---|---|",
+    ]
     for row in rows:
-        covers = "All locations" if row.channel_id == "all-locations" else row.channel_id[:8]
+        if row.channel_id == "all-locations":
+            covers = "All locations"
+        else:
+            covers = names.get(row.channel_id) or row.channel_id[:8]
         lines.append(
             f"| {row.month.isoformat()[:7] if row.month else '-'} | v{row.version} | "
-            f"{covers} | {row.status} | {_num(row.size_bytes)} B |"
+            f"{escape_cell(covers)} | {row.status} | {_num(row.size_bytes)} B | {row.id} |"
         )
     return "\n".join(lines)

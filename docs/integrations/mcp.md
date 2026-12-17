@@ -114,27 +114,74 @@ Migrations `20261229120000_mcp_oauth.py` and
 ## What it can do (read-only by design)
 
 There is **no write tool**, so a connected assistant can analyse a business
-but cannot change it:
+but cannot change it. Phase 1 exposes **39 read-only tools** across seven
+modules under `mcp_server/tools/` (`overview.py`, `locations.py`,
+`reviews.py`, `inbox.py`, `social.py`, `insights.py`, `foodics.py`):
 
-| Tool | Returns |
-|---|---|
-| `sayvors_business_overview` | all-time and recent review counts, average rating, reply rate, locations, open/overdue tickets, per-location review table |
-| `sayvors_business_facts` | profile, hours, contact, services, locations, team/owner (or one topic) |
-| `sayvors_list_locations` | connected Google locations with channel and location ids |
-| `sayvors_list_reviews` | recent Google reviews (location, rating ceiling, limit) |
-| `sayvors_reviews_summary` | volume, average rating, reply rate, sentiment, top topics for a window |
-| `sayvors_list_tickets` | tickets by status with severity and SLA state |
-| `sayvors_list_reports` | archived monthly reports and versions |
+**Overview**
+- `sayvors_business_facts` - profile, hours, contact, services, locations, team/owner (or one topic)
+- `sayvors_business_overview` - all-time/recent review totals, rating, replies, open/overdue tickets, per-location table
+- `sayvors_list_locations` - Google locations with ids, status, Foodics branch mapping, connected-channel summary
+- `sayvors_list_reviews` - reviews with location/rating/reply/sentiment/topic/text filters, cursor pagination
+- `sayvors_reviews_summary` - volume, rating, reply rate, sentiment, topics/problems vs prior period
+- `sayvors_list_tickets` - tickets with status, severity, SLA, channel, overdue filter, cursor
+- `sayvors_list_reports` - archived monthly reports with month/location filter and report ids
 
-Tools return compact markdown, open their own short DB session, and bound
-arguments (row limits 1-100, date windows 1-365 days, per-location table 25
-rows).
+**Locations, integrations, daily operations**
+- `sayvors_list_integrations` - channels across platforms, Meta connections/assets, Foodics status
+- `sayvors_get_location_context` - one branch: facts, verification, channels, Foodics, services, automation, review themes
+- `sayvors_location_health` - verification state, poll/review freshness, metrics date, failed posts
+- `sayvors_today_brief` - new reviews, unanswered <=3★, pending/failed replies, tickets, review complaints, waiting chats, failed sends, alerts
+- `sayvors_list_alerts` - recent notifications (unread filter)
+- `sayvors_list_team` - owner + team members, roles, status, branch override counts (emails masked)
+- `sayvors_list_automations` - read-only Google auto-reply / IG / FB / X autopilot settings
+
+**Reviews, growth and recovery**
+- `sayvors_get_review` - full text, meaning, stored reply, linked review issue, handoff state
+- `sayvors_review_topics` - recurring topics/problems, sentiment split, prior-period delta, example snippets
+- `sayvors_list_review_replies` - approval queue/history with draft snippet, errors, cursor
+- `sayvors_review_growth` - request funnel (sent/delivered/clicked/reviewed/failed/opted-out) by channel, trigger, location; campaigns
+- `sayvors_list_review_requests` - recent sends, status, masked contact, campaign, attribution, errors
+- `sayvors_list_review_issues` - classified review complaints/tickets, priority, handoff state
+
+**Inbox, leads, templates**
+- `sayvors_inbox_summary` - daily-rollup volume, pooled FRT, unresolved snapshot, comments, mentions, leads pipeline
+- `sayvors_list_conversations` - threads with unread/mode/assignee/priority, masked contact, preview, cursor
+- `sayvors_get_conversation` - recent decrypted messages (bounded), stored summary, linked lead/ticket, 24h reply-window state
+- `sayvors_list_leads` - ticket identity, stage, category, priority, next action, masked contact, cursor
+- `sayvors_list_message_templates` - WhatsApp template status/category/variables/preview
+- `sayvors_get_ticket` - full ticket: decrypted body (bounded), SLA, assignment, resolution note
+
+**Social, performance, insights, reports**
+- `sayvors_social_overview` - accounts, followers, message/comment/mention volume, waiting threads, leads (stored data only)
+- `sayvors_list_posts` - Google posts from DB; Instagram/Facebook cached live Graph read; X excluded (paid API)
+- `sayvors_list_comments` - stored IG/FB comments with sentiment, decision/action, hidden state
+- `sayvors_list_mentions` - stored X mentions with decision, action, draft, mention id
+- `sayvors_google_performance` - impressions/clicks/calls/directions vs prior window + top search keywords
+- `sayvors_compare_benchmark` - own locations vs saved bench peers from stored snapshots/monthly rollups (no live Places fetch)
+- `sayvors_ai_visibility` - Sayvors grounded public-web research overview; explicitly **not** direct ChatGPT/Gemini/Perplexity measurement
+- `sayvors_get_report` - stored report snapshot summary, health/reviews/messaging/tickets/POS blocks, next steps
+
+**Foodics / POS**
+- `sayvors_foodics_summary` - today/yesterday orders/revenue, live queue, window totals, new customers, out-of-stock items, top items, peak hours
+- `sayvors_foodics_menu` - synced products with price/currency/stock/category, name search
+- `sayvors_foodics_branches` - synced branch links and Sayvors location mappings
+- `sayvors_order_lookup` - one cached order by id/reference/number (no customer phone/id)
+- `sayvors_order_context` - bounded candidate orders around a review/ticket (branch+time caveat), contact hash, or branch window
+
+Tools return compact markdown with `as_of`, open their own short DB session,
+bound arguments (row limits 1-100, date windows 1-365 days, per-location
+tables <=25 rows), and mask customer contact identifiers in list output
+(`sayvors_get_conversation` is the one bounded exception for reading the
+thread selected by id). No tool makes external provider calls except
+`sayvors_list_posts` for Instagram/Facebook, which reuses the existing
+cached Graph provider read (`igcache`, short TTL, visible provider error).
 
 ### Tool wrapper (`tooling.py` + `tools/`)
 
-All tools are declared in `mcp_server/tools/overview.py` and registered via
+All tools are declared in `mcp_server/tools/*.py` and registered via
 `register_read_tool`; `server.py` is the composition root and re-exports the
-seven functions. Every registration passes through one guard:
+original seven functions. Every registration passes through one guard:
 
 - **Scope check** - required scope must be in the request's scopes
   (`sayvors:read` for these tools); missing scope returns an MCP tool error
@@ -160,7 +207,9 @@ seven functions. Every registration passes through one guard:
   keyset cursors, tamper-rejecting), `escape_cell` (strips control chars and
   table separators) and `guarded` (unit-testable wrapper used by
   `register_draft_tool`, `register_write_tool` and
-  `register_publish_request_tool`).
+  `register_publish_request_tool`). Phase 1 list tools use the cursor helpers
+  on reviews, replies, requests, issues, conversations, leads, tickets,
+  comments, mentions, and Google posts.
 
 ## Connecting a client
 
@@ -208,6 +257,14 @@ seven functions. Every registration passes through one guard:
   no-tenant RuntimeError, `escape_cell`, cursor round-trip/tamper rejection,
   PAT scopes default/validate/canonical order and stored-unknown-scope
   non-escalation, retention pruning of old audit rows.
+- `tests/test_mcp_read_tools.py`: Phase 1 seeded coverage for every new tool
+  and upgraded list tool: locations/integrations/health/brief/alerts/team/
+  automations, review filters/cursor/detail/topics/replies/growth words,
+  request/issues, inbox summary/conversations/get_conversation/leads/
+  templates/ticket, social overview/Google+IG posts/comments/mentions,
+  Google performance, benchmark compare, AI visibility scope note, reports,
+  Foodics summary/menu/branches/order lookup/order context, plus tenant
+  isolation, masked contacts, invalid cursors/ids and no-Foodics states.
 - Frontend: consent page `apps/web/app/mcp/authorize/page.tsx` +
   `components/integrations/McpAuthorize.tsx`; connection management in
   `McpConnections.tsx`; scope copy helper `apps/web/lib/mcp-scopes.ts` with

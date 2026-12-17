@@ -944,13 +944,45 @@ _DOCS_HTML = """<!doctype html>
   <h2>Tools (all read-only)</h2>
   <table>
     <tr><th>Tool</th><th>Purpose</th><th>Class</th></tr>
-    <tr><td><code>sayvors_business_overview</code></td><td>All-time + recent review totals, average rating, replies, locations, open/overdue tickets</td><td>Read</td></tr>
     <tr><td><code>sayvors_business_facts</code></td><td>Business profile, hours, contact, services, locations, team/owner</td><td>Read</td></tr>
-    <tr><td><code>sayvors_list_locations</code></td><td>Connected Google locations and channel/location ids</td><td>Read</td></tr>
-    <tr><td><code>sayvors_list_reviews</code></td><td>Recent Google reviews with rating, sentiment and reply state</td><td>Read</td></tr>
-    <tr><td><code>sayvors_reviews_summary</code></td><td>Review volume, average rating, reply rate, sentiment and top topics for a window</td><td>Read</td></tr>
-    <tr><td><code>sayvors_list_tickets</code></td><td>Support tickets by status with severity and SLA state</td><td>Read</td></tr>
-    <tr><td><code>sayvors_list_reports</code></td><td>Archived monthly location/portfolio reports</td><td>Read</td></tr>
+    <tr><td><code>sayvors_business_overview</code></td><td>All-time + recent review totals, rating, replies, locations, open/overdue tickets</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_integrations</code></td><td>Connected channels, Meta connections/assets, Foodics status</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_locations</code></td><td>Google locations with ids, status, Foodics branch mapping and connected channels</td><td>Read</td></tr>
+    <tr><td><code>sayvors_get_location_context</code></td><td>One branch: facts, verification, channels, Foodics, services, automation, themes</td><td>Read</td></tr>
+    <tr><td><code>sayvors_location_health</code></td><td>Per-branch verification, sync/poll freshness, metrics date and failed posts</td><td>Read</td></tr>
+    <tr><td><code>sayvors_today_brief</code></td><td>Daily attention brief: reviews, approvals, tickets, inbox, failed sends, alerts</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_alerts</code></td><td>Recent workspace notifications/alerts</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_team</code></td><td>Team members, roles, status and branch overrides</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_automations</code></td><td>Per-channel auto-reply/autopilot settings (read-only)</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_reviews</code></td><td>Google reviews with location/rating/reply/sentiment/topic/text filters and cursor</td><td>Read</td></tr>
+    <tr><td><code>sayvors_get_review</code></td><td>One review in full: text, meaning, reply status, linked review ticket</td><td>Read</td></tr>
+    <tr><td><code>sayvors_reviews_summary</code></td><td>Review volume, rating, reply rate, sentiment, topics vs prior period</td><td>Read</td></tr>
+    <tr><td><code>sayvors_review_topics</code></td><td>Recurring topics/problems with sentiment, trend and examples</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_review_replies</code></td><td>Review reply approval/history queue with draft and errors</td><td>Read</td></tr>
+    <tr><td><code>sayvors_review_growth</code></td><td>Review-request funnel by channel, trigger and location plus campaigns</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_review_requests</code></td><td>Recent review-request sends, status, attribution and errors</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_review_issues</code></td><td>Classified review complaints/tickets, priority, handoff state</td><td>Read</td></tr>
+    <tr><td><code>sayvors_inbox_summary</code></td><td>Messaging volume, response health, unanswered, comments, mentions, leads</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_conversations</code></td><td>Inbox threads with unread, mode, assignment and preview</td><td>Read</td></tr>
+    <tr><td><code>sayvors_get_conversation</code></td><td>One thread: recent messages, summary, lead/ticket, reply-window state</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_leads</code></td><td>Leads pipeline with ticket identity, stage, priority and next action</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_message_templates</code></td><td>WhatsApp templates with status, variables and preview</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_tickets</code></td><td>Support tickets with severity, SLA, channel, overdue and cursor filters</td><td>Read</td></tr>
+    <tr><td><code>sayvors_get_ticket</code></td><td>One support ticket in full: body, SLA, timeline, resolution note</td><td>Read</td></tr>
+    <tr><td><code>sayvors_social_overview</code></td><td>Social/messaging accounts: followers, volume, comments, mentions, leads</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_posts</code></td><td>Google posts (stored) or Instagram/Facebook posts (cached read); X excluded</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_comments</code></td><td>Stored IG/FB comments: sentiment, decision, moderation state</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_mentions</code></td><td>Stored X mentions with decision, action status and draft</td><td>Read</td></tr>
+    <tr><td><code>sayvors_google_performance</code></td><td>Google performance impressions/clicks/calls/directions + search keywords</td><td>Read</td></tr>
+    <tr><td><code>sayvors_compare_benchmark</code></td><td>Own locations vs saved competitor bench from stored snapshots</td><td>Read</td></tr>
+    <tr><td><code>sayvors_ai_visibility</code></td><td>Grounded public-web AI-visibility research overview (not direct chatbot measurement)</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_reports</code></td><td>Archived monthly location/portfolio reports with month/location filters</td><td>Read</td></tr>
+    <tr><td><code>sayvors_get_report</code></td><td>One stored monthly report snapshot summary and next steps</td><td>Read</td></tr>
+    <tr><td><code>sayvors_foodics_summary</code></td><td>Foodics orders/revenue, live queue, top items, peak hours</td><td>Read</td></tr>
+    <tr><td><code>sayvors_foodics_menu</code></td><td>Synced Foodics menu/products with price and availability</td><td>Read</td></tr>
+    <tr><td><code>sayvors_foodics_branches</code></td><td>Foodics branches and their Sayvors location mappings</td><td>Read</td></tr>
+    <tr><td><code>sayvors_order_lookup</code></td><td>One cached Foodics order by id/reference/number (no customer identity)</td><td>Read</td></tr>
+    <tr><td><code>sayvors_order_context</code></td><td>Bounded candidate orders around a review, ticket, contact or branch</td><td>Read</td></tr>
   </table>
   <p>There is no write tool. Responses are compact Markdown for model consumption. Data is strictly tenant-scoped by
   the authenticated credential, never by a tool argument. Every tool call is audit-logged and rate-limited per credential.</p>
