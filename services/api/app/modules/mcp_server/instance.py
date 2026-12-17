@@ -17,9 +17,12 @@ INSTRUCTIONS = (
     "sayvors_list_locations for ids; use sayvors_today_brief for what needs "
     "attention. Use channel ids from sayvors_list_integrations for inbox, "
     "social and Foodics tools. Never claim you changed anything - this "
-    "server cannot write. Every call is tenant-scoped by the connection's "
-    "credential and audit-logged; some tools read only stored snapshots or "
-    "rollups and state that boundary in their output."
+    "server cannot send, publish or spend. If the connection has the "
+    "sayvors:draft scope, sayvors_draft_* tools can prepare drafts and "
+    "approval requests inside Sayvors; nothing is sent or published, and a "
+    "human must approve in the web app. Every call is tenant-scoped by the "
+    "connection's credential and audit-logged; some tools read only stored "
+    "snapshots or rollups and state that boundary in their output."
 )
 
 mcp = MCPServer("sayvors_mcp", instructions=INSTRUCTIONS)

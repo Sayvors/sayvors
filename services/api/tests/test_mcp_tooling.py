@@ -56,11 +56,26 @@ async def test_read_tools_are_annotated_read_only():
         "sayvors_list_tickets",
         "sayvors_list_reports",
     } <= names
+    draft_names = {
+        "sayvors_draft_review_reply",
+        "sayvors_draft_dm_reply",
+        "sayvors_draft_comment_reply",
+        "sayvors_draft_mention_reply",
+        "sayvors_draft_review_request",
+        "sayvors_draft_content_calendar",
+        "sayvors_draft_campaign_pack",
+    }
+    assert draft_names <= names
     for tool in tools:
         annotations = getattr(tool, "annotations", None)
         assert annotations is not None, tool.name
-        assert annotations.read_only_hint is True, tool.name
-        assert annotations.destructive_hint is not True, tool.name
+        if tool.name in draft_names:
+            assert annotations.read_only_hint is False, tool.name
+            assert annotations.destructive_hint is False, tool.name
+            assert annotations.idempotent_hint is True, tool.name
+        else:
+            assert annotations.read_only_hint is True, tool.name
+            assert annotations.destructive_hint is not True, tool.name
 
 
 async def test_read_tool_call_audits_arguments_status_and_credential(

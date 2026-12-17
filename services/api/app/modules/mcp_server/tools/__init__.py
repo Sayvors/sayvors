@@ -7,3 +7,4 @@ from . import inbox as _inbox  # noqa: F401
 from . import social as _social  # noqa: F401
 from . import insights as _insights  # noqa: F401
 from . import foodics as _foodics  # noqa: F401
+from . import drafts as _drafts  # noqa: F401 - registers sayvors:draft tools

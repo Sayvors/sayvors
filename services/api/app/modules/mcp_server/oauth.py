@@ -42,6 +42,7 @@ from ...core.deps import get_db
 from ..team.context import TenantContext, require_perm
 from .constants import (
     ACCESS_TOKEN_PREFIX,
+    ADVERTISED_SCOPES,
     CODE_PREFIX,
     READ_SCOPE,
     REFRESH_TOKEN_PREFIX,
@@ -267,7 +268,7 @@ def _resource_metadata(request: Request) -> dict:
         "resource": resource_url(base),
         "authorization_servers": [base],
         "bearer_methods_supported": ["header"],
-        "scopes_supported": [READ_SCOPE],
+        "scopes_supported": list(ADVERTISED_SCOPES),
         "resource_documentation": f"{resource_url(base)}/docs",
     }
 
@@ -287,7 +288,7 @@ def _authorization_server_metadata(request: Request) -> dict:
         "token_endpoint_auth_methods_supported": list(_AUTH_METHODS),
         "revocation_endpoint_auth_methods_supported": list(_AUTH_METHODS),
         "code_challenge_methods_supported": ["S256"],
-        "scopes_supported": [READ_SCOPE],
+        "scopes_supported": list(ADVERTISED_SCOPES),
         "authorization_response_iss_parameter_supported": True,
         "service_documentation": f"{resource_url(base)}/docs",
     }
@@ -936,12 +937,13 @@ _DOCS_HTML = """<!doctype html>
   Protected resource metadata lives at <code>/.well-known/oauth-protected-resource</code> and
   <code>/.well-known/oauth-protected-resource/api/v1/mcp</code>; authorization server metadata at
   <code>/.well-known/oauth-authorization-server</code>. Dynamic client registration, Authorization Code + PKCE
-  (S256), rotating refresh tokens and RFC 7009 revocation are supported. The advertised scope is
-  <code>sayvors:read</code> (read-only).</p>
+  (S256), rotating refresh tokens and RFC 7009 revocation are supported. Advertised scopes are
+  <code>sayvors:read</code> (read-only) and <code>sayvors:draft</code> (prepare drafts and approval
+  requests inside Sayvors; nothing is sent or published).</p>
   <p><strong>Personal access token (custom connectors / CLI):</strong> create one in Sayvors under
   Settings → Connections and send <code>Authorization: Bearer svm_...</code>.</p>
 
-  <h2>Tools (all read-only)</h2>
+  <h2>Tools (read-only + draft)</h2>
   <table>
     <tr><th>Tool</th><th>Purpose</th><th>Class</th></tr>
     <tr><td><code>sayvors_business_facts</code></td><td>Business profile, hours, contact, services, locations, team/owner</td><td>Read</td></tr>
@@ -983,9 +985,18 @@ _DOCS_HTML = """<!doctype html>
     <tr><td><code>sayvors_foodics_branches</code></td><td>Foodics branches and their Sayvors location mappings</td><td>Read</td></tr>
     <tr><td><code>sayvors_order_lookup</code></td><td>One cached Foodics order by id/reference/number (no customer identity)</td><td>Read</td></tr>
     <tr><td><code>sayvors_order_context</code></td><td>Bounded candidate orders around a review, ticket, contact or branch</td><td>Read</td></tr>
+    <tr><td><code>sayvors_draft_review_reply</code></td><td>Draft an AI review reply into the existing Outbox (no posting)</td><td>Draft</td></tr>
+    <tr><td><code>sayvors_draft_dm_reply</code></td><td>Draft an inbox conversation reply into the approval queue</td><td>Draft</td></tr>
+    <tr><td><code>sayvors_draft_comment_reply</code></td><td>Draft a stored IG/FB comment reply for approval</td><td>Draft</td></tr>
+    <tr><td><code>sayvors_draft_mention_reply</code></td><td>Draft a &lt;=280 char X mention reply for approval</td><td>Draft</td></tr>
+    <tr><td><code>sayvors_draft_review_request</code></td><td>Draft a compliant review request with the public review link</td><td>Draft</td></tr>
+    <tr><td><code>sayvors_draft_content_calendar</code></td><td>Draft a dated multi-channel content calendar for approval</td><td>Draft</td></tr>
+    <tr><td><code>sayvors_draft_campaign_pack</code></td><td>Draft GBP/IG/FB/reel/WhatsApp/email campaign copy for approval</td><td>Draft</td></tr>
   </table>
-  <p>There is no write tool. Responses are compact Markdown for model consumption. Data is strictly tenant-scoped by
-  the authenticated credential, never by a tool argument. Every tool call is audit-logged and rate-limited per credential.</p>
+  <p>There is no external write tool: <code>sayvors:draft</code> tools only create drafts/approval requests inside
+  Sayvors; nothing is sent, published or spent. Responses are compact Markdown for model consumption. Data is strictly
+  tenant-scoped by the authenticated credential, never by a tool argument. Every tool call is audit-logged and
+  rate-limited per credential.</p>
 
   <h2>Transport &amp; errors</h2>
   <p>Standard MCP JSON-RPC 2.0 messages (initialize, tools/list, tools/call). Tool validation errors return MCP tool

@@ -70,16 +70,17 @@ The credential layer supports four scopes (`constants.py`):
 
 | Scope | Grants | Current use |
 |---|---|---|
-| `sayvors:read` | Read-only tools | Default and the only scope advertised in OAuth discovery; all 7 existing tools are read-only |
-| `sayvors:draft` | Create drafts / approval requests inside Sayvors (no external effect) | Validated by OAuth/PAT storage; no draft tool exists until Phase 2 |
+| `sayvors:read` | Read-only tools | Default; advertised in OAuth discovery; 39 read-only tools |
+| `sayvors:draft` | Create drafts / approval requests inside Sayvors (no external effect) | Advertised in OAuth discovery; 7 draft tools (Phase 2) |
 | `sayvors:write` | Routine internal writes | Validated; no write tool until Phase 3 |
 | `sayvors:publish` | Request publish/send/moderation actions (human approval required in Sayvors) | Validated; no publish tool until Phase 3 |
 
-- OAuth discovery (`scopes_supported`) advertises only `sayvors:read` until
-  tools using broader scopes ship. The authorize/token endpoints already
-  accept any subset of the four supported scopes, deduped in canonical order
-  and validated strictly (unknown scopes return `invalid_scope` /
-  `invalid_client_metadata`). Existing grants remain `sayvors:read`.
+- OAuth discovery (`scopes_supported`) advertises `sayvors:read` and
+  `sayvors:draft`; write/publish stay validated-but-unadvertised until Phase 3
+  ships their request tools. The authorize/token endpoints accept any subset
+  of the four supported scopes, deduped in canonical order and validated
+  strictly (unknown scopes return `invalid_scope` / `invalid_client_metadata`).
+  Existing grants remain `sayvors:read`; DCR default stays read-only.
 - PATs (`POST /api/v1/mcp/tokens`) accept an optional `scopes` list, default
   and fallback `sayvors:read`; responses echo `scopes`. Stored values with
   unknown tokens never widen access (unknown tokens are ignored).
@@ -90,8 +91,9 @@ The credential layer supports four scopes (`constants.py`):
   `docs/plans/2026-12-17-mcp-tool-catalog-expansion.md`.
 
 Every access code and token is stored as a SHA-256 hash, never plaintext.
-Migrations `20261229120000_mcp_oauth.py` and
-`20261231120000_mcp_scopes_and_audit.py`.
+Migrations `20261229120000_mcp_oauth.py`,
+`20261231120000_mcp_scopes_and_audit.py` and
+`20261231180000_mcp_approvals.py`.
 
 ### Personal access tokens (custom connectors / CLI / Siri shortcuts)
 
@@ -176,6 +178,58 @@ tables <=25 rows), and mask customer contact identifiers in list output
 thread selected by id). No tool makes external provider calls except
 `sayvors_list_posts` for Instagram/Facebook, which reuses the existing
 cached Graph provider read (`igcache`, short TTL, visible provider error).
+
+## Draft tools and approval queue (`sayvors:draft`, Phase 2)
+
+Seven `register_draft_tool` tools create drafts/approval requests but can
+never send, publish, spend or approve themselves:
+
+| Tool | Behavior |
+|---|---|
+| `sayvors_draft_review_reply` | Runs the existing review-reply generator and saves a `ReviewReply(status="pending_approval")` in the existing Outbox; returns the pending draft (existing pending draft returned idempotently). No duplicate `McpApprovalRequest`. |
+| `sayvors_draft_dm_reply` | Grounded template from thread context/business facts in EN/AR; creates `dm_reply` approval request; warns when the WhatsApp/IG/FB 24h window is closed. |
+| `sayvors_draft_comment_reply` | Draft reply to a stored inbound IG/FB comment; `comment_reply` approval request. |
+| `sayvors_draft_mention_reply` | Draft <=280 char X reply to a stored mention; `mention_reply` approval request; does not mutate `XMention`. |
+| `sayvors_draft_review_request` | Compliant WhatsApp/email/SMS ask containing the public Google review URL (or approved template with URL appended); compliance gate blocks incentive/rating-gating/quota wording; `review_request` approval request. |
+| `sayvors_draft_content_calendar` | Dated 1-30 day multi-channel planning calendar grounded in services, branch and recent positive review themes; `content_calendar` approval request. |
+| `sayvors_draft_campaign_pack` | One brief -> GBP offer copy, IG/FB caption, 15s reel script, WhatsApp template suggestion, email copy; `campaign_pack` approval request. |
+
+Storage and security:
+- `mcp_approval_requests` stores the draft payload (text, sections,
+  citations, warnings, reviewer note) encrypted via the existing content
+  encryption helper; `target` holds only non-sensitive ids/keys. Append-only
+  `mcp_approval_events` records `created`, `edited`, `approved`, `rejected`
+  transitions with actor kind/id.
+- All draft tools require `sayvors:draft` (audited like read tools; rate
+  limit 20/min per credential, fail closed). Every approval request accepts an
+  optional `idempotency_key` (max 80 chars, unique per tenant; replays return
+  the existing draft; reuse for a different kind/target is rejected). Review
+  replies are inherently idempotent: one pending reply per review.
+- Browser API (`/api/v1/mcp/approvals`, cookie + CSRF; MCP credentials cannot
+  call it):
+  - `GET /api/v1/mcp/approvals?status=&kind=&limit=&cursor=` - tenant-scoped
+    decrypted drafts visible to the member's branches (`inbox.view`).
+  - `POST /api/v1/mcp/approvals/{id}/decision` - body
+    `{decision: "approve"|"reject", note?, text?}`. Per-kind permission and
+    branch edit access are enforced: DM reply `inbox.reply`; comment/mention
+    reply `channels.edit`; review request `reviews.reply`; content calendar /
+    campaign pack `posts.publish`. Single-text drafts may be edited on
+    approval; packs cannot. Repeated identical decisions are idempotent;
+    conflicting ones return 409. Approved/rejected rows are never executed in
+    Phase 2 (`executed: false` in the response) - external send/publish
+    execution ships in Phase 3 behind fresh approval.
+  - `GET /api/v1/mcp/approvals/{id}/events` - bounded transition trail.
+- UI: `/dashboard/approvals` (sidebar -> Advanced -> Approvals) lists
+  pending/approved/rejected/all drafts, edits single-text drafts, records
+  decisions with an optional note, and states clearly that nothing was sent
+  or published. Review reply drafts stay in `/dashboard/outbox`.
+- Retention: terminal approval requests (approved/rejected/cancelled/failed)
+  older than 365 days are pruned with their events
+  (`retention.cleanup_mcp_approval_requests`); pending drafts are never
+  pruned by retention.
+- Settings -> Connections token creation has an opt-in "Allow preparing
+  drafts" checkbox (`sayvors:draft`); default tokens stay read-only. The
+  consent page renders requested scopes dynamically in EN/AR.
 
 ### Tool wrapper (`tooling.py` + `tools/`)
 
@@ -265,7 +319,13 @@ original seven functions. Every registration passes through one guard:
   Google performance, benchmark compare, AI visibility scope note, reports,
   Foodics summary/menu/branches/order lookup/order context, plus tenant
   isolation, masked contacts, invalid cursors/ids and no-Foodics states.
+- `tests/test_mcp_drafts.py` (7): draft scope denial, review reply draft
+  Outbox/idempotency/failure, DM/comment/mention drafts + payload encryption
+  + idempotency conflicts, review-request compliance gate/templates/AR copy,
+  content calendar/campaign pack, approvals API list/edit/approve/reject
+  events + tenant/permission/branch isolation, and 365-day retention pruning.
 - Frontend: consent page `apps/web/app/mcp/authorize/page.tsx` +
   `components/integrations/McpAuthorize.tsx`; connection management in
-  `McpConnections.tsx`; scope copy helper `apps/web/lib/mcp-scopes.ts` with
-  `apps/web/lib/mcp-scopes.test.ts` (3 tests).
+  `McpConnections.tsx` (opt-in draft scope); approvals page
+  `apps/web/app/dashboard/approvals/page.tsx`; scope copy helper
+  `apps/web/lib/mcp-scopes.ts` with `apps/web/lib/mcp-scopes.test.ts`.

@@ -47,6 +47,9 @@ const COPY = {
     sub: "Connect ChatGPT, Claude, Gemini, Siri or any MCP client to your business data. Read-only by default: tools can analyse, never change anything without your approval in Sayvors.",
     nameLabel: "Connection name",
     namePh: "e.g. ChatGPT",
+    allowDrafts: "Allow preparing drafts",
+    allowDraftsHint:
+      "Adds the sayvors:draft scope: the assistant can prepare drafts and approval requests in Sayvors. Nothing is sent or published without your approval.",
     create: "Create connection",
     creating: "Creating…",
     tokenOnce: "Copy this now - it is shown once and never again.",
@@ -86,6 +89,9 @@ const COPY = {
     sub: "اربط ChatGPT أو Claude أو Gemini أو Siri أو أي عميل MCP ببيانات نشاطك. للقراءة فقط افتراضياً: تحلّل الأدوات البيانات ولا تغيّر شيئاً دون موافقتك في Sayvors.",
     nameLabel: "اسم الاتصال",
     namePh: "مثال: ChatGPT",
+    allowDrafts: "السماح بإعداد المسودات",
+    allowDraftsHint:
+      "يضيف صلاحية sayvors:draft: يمكن للمساعد إعداد مسودات وطلبات موافقة داخل Sayvors. لا يُرسل أو يُنشر شيء دون موافقتك.",
     create: "إنشاء اتصال",
     creating: "جارٍ الإنشاء…",
     tokenOnce: "انسخه الآن — يُعرض مرة واحدة ولا يعود.",
@@ -143,6 +149,7 @@ export default function McpConnections() {
   const copy = COPY[locale === "ar" ? "ar" : "en"];
   const [rows, setRows] = useState<McpToken[] | null>(null);
   const [name, setName] = useState("");
+  const [allowDrafts, setAllowDrafts] = useState(false);
   const [created, setCreated] = useState<CreatedToken | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -216,12 +223,15 @@ export default function McpConnections() {
     setBusy(true);
     setError(null);
     try {
+      const payload: { name: string; scopes?: string[] } = { name: name.trim() };
+      if (allowDrafts) payload.scopes = ["sayvors:read", "sayvors:draft"];
       const out = (await apiFetch("/api/v1/mcp/tokens", {
         method: "POST",
-        body: JSON.stringify({ name: name.trim() }),
+        body: JSON.stringify(payload),
       })) as CreatedToken;
       setCreated(out);
       setName("");
+      setAllowDrafts(false);
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : copy.createFail);
@@ -292,6 +302,23 @@ export default function McpConnections() {
           {busy ? copy.creating : copy.create}
         </button>
       </div>
+
+      <label className="mt-2 flex max-w-2xl cursor-pointer items-start gap-2 rounded-[8px] border border-ink/[0.08] bg-[var(--ui-sunken)] p-2.5 dark:border-fog/[0.1] dark:bg-fog/[0.04]">
+        <input
+          type="checkbox"
+          checked={allowDrafts}
+          onChange={(event) => setAllowDrafts(event.target.checked)}
+          className="mt-0.5 h-4 w-4 shrink-0 accent-[#3D1D6E] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet/40"
+        />
+        <span className="min-w-0">
+          <span className="block text-[12px] font-semibold text-ink dark:text-fog">
+            {copy.allowDrafts}
+          </span>
+          <span className="mt-0.5 block text-[10.5px] leading-relaxed text-ink/50 dark:text-fog/50">
+            {copy.allowDraftsHint}
+          </span>
+        </span>
+      </label>
 
       {created && (
         <div className="mt-3 rounded-[8px] border border-deep-violet/25 bg-deep-violet/[0.05] p-3">
@@ -366,7 +393,10 @@ export default function McpConnections() {
                 </span>
                 <span className="block text-[10.5px] text-ink/40 dark:text-fog/40">
                   {copy.created.replace("{when}", when(row.created_at, copy.never))} ·{" "}
-                  {copy.lastUsed.replace("{when}", when(row.last_used_at, copy.never))}
+                  {copy.lastUsed.replace("{when}", when(row.last_used_at, copy.never))} ·{" "}
+                  {(row.scopes?.length ? row.scopes : ["sayvors:read"])
+                    .map((scope) => scopeShortLabel(scope, locale === "ar" ? "ar" : "en"))
+                    .join(", ")}
                 </span>
               </span>
               <span

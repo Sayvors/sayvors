@@ -5,8 +5,8 @@
 > (`- [ ]`) syntax for tracking. Do not push; the user merges via PR.
 
 **Status (2026-12-17):** Phase 0 shipped locally in `6ed68f3e`; Phase 1
-shipped locally in `273c6396` (39 read-only tools). Phases 2–4 remain
-pending.
+shipped locally in `273c6396` (39 read-only tools); Phase 2 draft tools +
+approval queue shipped locally. Phases 3–4 remain pending.
 
 **Goal:** Make the Sayvors MCP connector the operational read/draft/request
 surface for reviews, inbox/social channels, Foodics/POS context, Google

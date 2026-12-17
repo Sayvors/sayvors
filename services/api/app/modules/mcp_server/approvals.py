@@ -1,0 +1,324 @@
+"""Approval request storage and decisions for MCP draft tools (Phase 2).
+
+Draft tools create encrypted, tenant-scoped ``mcp_approval_requests`` rows and
+append-only ``mcp_approval_events``. Only a logged-in Sayvors user with the
+matching domain permission can decide a request; MCP credentials can never
+approve their own drafts. Phase 2 records decisions only - executing a send
+or publish happens in Phase 3 after a fresh approval.
+"""
+from __future__ import annotations
+
+import json
+import logging
+from datetime import datetime, timezone
+
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+
+from .constants import DRAFT_SCOPE
+
+logger = logging.getLogger(__name__)
+
+KINDS: tuple[str, ...] = (
+    "dm_reply",
+    "comment_reply",
+    "mention_reply",
+    "review_request",
+    "content_calendar",
+    "campaign_pack",
+)
+
+KIND_LABELS = {
+    "dm_reply": "Direct message reply",
+    "comment_reply": "Comment reply",
+    "mention_reply": "X mention reply",
+    "review_request": "Review request",
+    "content_calendar": "Content calendar",
+    "campaign_pack": "Campaign pack",
+}
+
+PERMISSION_BY_KIND = {
+    "dm_reply": "inbox.reply",
+    "comment_reply": "channels.edit",
+    "mention_reply": "channels.edit",
+    "review_request": "reviews.reply",
+    "content_calendar": "posts.publish",
+    "campaign_pack": "posts.publish",
+}
+
+# Only single-text drafts can be edited in the approvals UI before approval.
+# Multi-section packs must be regenerated if the user wants different copy.
+EDITABLE_KINDS = frozenset(
+    {"dm_reply", "comment_reply", "mention_reply", "review_request"}
+)
+
+
+def encode_payload(payload: dict) -> str:
+    from ..channels.service import encrypt_message_content
+
+    raw = json.dumps(payload or {}, ensure_ascii=False, separators=(",", ":"))
+    encrypted = encrypt_message_content(raw)
+    if not encrypted:
+        raise RuntimeError("Could not encrypt approval draft payload")
+    return encrypted
+
+
+def decode_payload(encrypted: str | None) -> dict:
+    from ..channels.service import decrypt_message_content
+
+    raw = decrypt_message_content(encrypted)
+    if not raw:
+        return {}
+    try:
+        data = json.loads(raw)
+    except (TypeError, ValueError):
+        logger.warning("MCP approval payload could not be decoded as JSON")
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _target_channel_ids(target: dict | None) -> list[str]:
+    target = target or {}
+    out: list[str] = []
+    for key in ("channel_id", "location_id"):
+        value = target.get(key)
+        if isinstance(value, str) and value and value not in out:
+            out.append(value)
+    return out
+
+
+def can_view(ctx, target: dict | None) -> bool:
+    """A member may view a draft only when its branch is visible to them."""
+    for channel_id in _target_channel_ids(target):
+        level = ctx.channel_level(channel_id)
+        if level == "none":
+            return False
+    return True
+
+
+def can_decide(ctx, kind: str, target: dict | None) -> bool:
+    perm = PERMISSION_BY_KIND.get(kind)
+    if not perm or not ctx.has(perm):
+        return False
+    for channel_id in _target_channel_ids(target):
+        if ctx.channel_level(channel_id) != "edit":
+            return False
+    return True
+
+
+def serialize_request(ctx, row) -> dict:
+    payload = decode_payload(row.payload_encrypted)
+    return {
+        "id": row.id,
+        "kind": row.kind,
+        "kind_label": KIND_LABELS.get(row.kind, row.kind),
+        "status": row.status,
+        "target": row.target or {},
+        "title": payload.get("title") or KIND_LABELS.get(row.kind, row.kind),
+        "text": payload.get("text"),
+        "sections": payload.get("sections") or [],
+        "citations": payload.get("citations") or [],
+        "warnings": payload.get("warnings") or [],
+        "reviewer_note": payload.get("reviewer_note"),
+        "editable": row.kind in EDITABLE_KINDS and row.status == "pending",
+        "can_decide": row.status == "pending" and can_decide(ctx, row.kind, row.target),
+        "created_at": row.created_at.isoformat() if row.created_at else None,
+        "updated_at": row.updated_at.isoformat() if row.updated_at else None,
+        "decided_at": row.decided_at.isoformat() if row.decided_at else None,
+        "decided_by": row.decided_by,
+        "decision_note": row.decision_note,
+        "executed_at": row.executed_at.isoformat() if row.executed_at else None,
+        "error": row.error,
+        "idempotency_key": row.idempotency_key,
+    }
+
+
+async def create_request(
+    db,
+    *,
+    tenant_id: str,
+    kind: str,
+    target: dict,
+    payload: dict,
+    idempotency_key: str | None = None,
+    actor_kind: str = "mcp",
+    actor_id: str | None = None,
+    actor_client_id: str | None = None,
+):
+    """Persist one draft approval request. Returns ``(row, created)``.
+
+    An ``idempotency_key`` replays the same tenant-scoped draft (same kind and
+    target) instead of creating a duplicate; reusing a key for a different
+    kind/target raises ``ValueError``. The unique partial index is the race
+    arbiter for concurrent retries.
+    """
+    from .models import McpApprovalEvent, McpApprovalRequest
+
+    if kind not in KINDS:
+        raise ValueError("Unsupported approval kind.")
+    key = (idempotency_key or "").strip() or None
+    if key is not None and len(key) > 80:
+        raise ValueError("idempotency_key must be at most 80 characters.")
+    if key is not None:
+        existing = (
+            await db.execute(
+                select(McpApprovalRequest).where(
+                    McpApprovalRequest.tenant_id == tenant_id,
+                    McpApprovalRequest.idempotency_key == key,
+                )
+            )
+        ).scalar_one_or_none()
+        if existing is not None:
+            if existing.kind != kind or (existing.target or {}) != (target or {}):
+                raise ValueError(
+                    "idempotency_key was already used for a different draft."
+                )
+            return existing, False
+
+    row = McpApprovalRequest(
+        tenant_id=tenant_id,
+        kind=kind,
+        target=target or {},
+        payload_encrypted=encode_payload(payload),
+        status="pending",
+        scope_required=DRAFT_SCOPE,
+        idempotency_key=key,
+        created_by_kind=(actor_kind or "mcp")[:16],
+        created_by_id=actor_id,
+        created_by_client_id=actor_client_id,
+    )
+    db.add(row)
+    try:
+        await db.flush()
+        db.add(
+            McpApprovalEvent(
+                request_id=row.id,
+                tenant_id=tenant_id,
+                action="created",
+                actor_kind=(actor_kind or "mcp")[:16],
+                actor_id=actor_id,
+                note=None,
+            )
+        )
+        await db.commit()
+        await db.refresh(row)
+        return row, True
+    except IntegrityError:
+        await db.rollback()
+        if key is None:
+            raise
+        existing = (
+            await db.execute(
+                select(McpApprovalRequest).where(
+                    McpApprovalRequest.tenant_id == tenant_id,
+                    McpApprovalRequest.idempotency_key == key,
+                )
+            )
+        ).scalar_one_or_none()
+        if existing is None:
+            raise
+        if existing.kind != kind or (existing.target or {}) != (target or {}):
+            raise ValueError(
+                "idempotency_key was already used for a different draft."
+            )
+        return existing, False
+
+
+async def decide_request(
+    db,
+    *,
+    ctx,
+    request_id: str,
+    decision: str,
+    note: str | None = None,
+    text_override: str | None = None,
+):
+    """Record a human approve/reject decision. Returns the updated row.
+
+    Raises ``LookupError`` when not found in the caller's tenant, and
+    ``PermissionError`` when the caller lacks the kind permission or branch
+    access. Repeating the same decision is idempotent; a conflicting decision
+    raises ``ValueError``.
+    """
+    from .models import McpApprovalEvent, McpApprovalRequest
+
+    if decision not in ("approve", "reject"):
+        raise ValueError("decision must be approve or reject.")
+    row = (
+        await db.execute(
+            select(McpApprovalRequest).where(
+                McpApprovalRequest.id == str(request_id or ""),
+                McpApprovalRequest.tenant_id == ctx.tenant_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        raise LookupError("Draft not found")
+    if not can_decide(ctx, row.kind, row.target):
+        raise PermissionError("Missing permission or branch access for this draft.")
+    desired = "approved" if decision == "approve" else "rejected"
+    if row.status != "pending":
+        if row.status == desired:
+            return row
+        raise ValueError("This draft has already been decided.")
+
+    now = datetime.now(timezone.utc)
+    payload = decode_payload(row.payload_encrypted)
+    note_text = (note or "").strip()[:1000] or None
+    edited = False
+    if decision == "approve" and text_override is not None:
+        if row.kind not in EDITABLE_KINDS:
+            raise ValueError("This draft kind cannot be edited before approval.")
+        new_text = str(text_override).strip()[:8000]
+        if not new_text:
+            raise ValueError("Draft text cannot be empty.")
+        if new_text != (payload.get("text") or ""):
+            payload["text"] = new_text
+            row.payload_encrypted = encode_payload(payload)
+            edited = True
+    row.status = desired
+    row.decided_by = getattr(ctx.user, "id", None)
+    row.decided_at = now
+    row.decision_note = note_text
+    if edited:
+        db.add(
+            McpApprovalEvent(
+                request_id=row.id,
+                tenant_id=row.tenant_id,
+                action="edited",
+                actor_kind="user",
+                actor_id=getattr(ctx.user, "id", None),
+                note="Draft text edited before approval",
+            )
+        )
+    db.add(
+        McpApprovalEvent(
+            request_id=row.id,
+            tenant_id=row.tenant_id,
+            action=desired,
+            actor_kind="user",
+            actor_id=getattr(ctx.user, "id", None),
+            note=note_text,
+        )
+    )
+    await db.commit()
+    await db.refresh(row)
+    return row
+
+
+async def list_events_for(db, tenant_id: str, request_id: str, limit: int = 25):
+    from .models import McpApprovalEvent
+
+    return list(
+        (
+            await db.execute(
+                select(McpApprovalEvent)
+                .where(
+                    McpApprovalEvent.tenant_id == tenant_id,
+                    McpApprovalEvent.request_id == request_id,
+                )
+                .order_by(McpApprovalEvent.created_at.asc())
+                .limit(limit)
+            )
+        ).scalars().all()
+    )

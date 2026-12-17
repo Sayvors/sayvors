@@ -26,6 +26,7 @@ const ar: Dict = {
     connectMore: "اربط المزيد",
     autoReply: "الرد التلقائي",
     outbox: "صندوق الصادر",
+    approvals: "الموافقات",
     inbox: "الرسائل",
     usage: "الاستخدام",
     billing: "الفوترة",

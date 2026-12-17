@@ -159,6 +159,86 @@ class McpToolCall(Base):
     )
 
 
+class McpApprovalRequest(Base):
+    """One agent-prepared draft/approval request created by a draft tool.
+
+    Customer-visible draft text lives encrypted in ``payload_encrypted`` as a
+    JSON document; ``target`` holds only non-sensitive ids/keys for rendering
+    links and permission checks. Draft tools may create rows but can never
+    approve or execute them - only a logged-in Sayvors user with the matching
+    domain permission can decide. Phase 2 records the decision only; external
+    send/publish execution ships in Phase 3.
+    """
+
+    __tablename__ = "mcp_approval_requests"
+    __table_args__ = (
+        Index("ix_mcp_approval_requests_tenant_status", "tenant_id", "status", "created_at"),
+        Index("ix_mcp_approval_requests_tenant_kind", "tenant_id", "kind", "created_at"),
+        Index(
+            "uq_mcp_approval_requests_idempotency",
+            "tenant_id",
+            "idempotency_key",
+            unique=True,
+            postgresql_where=text("idempotency_key IS NOT NULL"),
+            sqlite_where=text("idempotency_key IS NOT NULL"),
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    tenant_id: Mapped[str] = mapped_column(String(36), index=True)
+    # dm_reply | comment_reply | mention_reply | review_request |
+    # content_calendar | campaign_pack (review replies use ReviewReply/Outbox)
+    kind: Mapped[str] = mapped_column(String(32))
+    target: Mapped[dict] = mapped_column(JSON, default=dict)
+    payload_encrypted: Mapped[str] = mapped_column(Text)
+    # pending | approved | rejected | executing | executed | failed | cancelled
+    status: Mapped[str] = mapped_column(String(16), default="pending")
+    scope_required: Mapped[str] = mapped_column(String(40), default="sayvors:draft")
+    idempotency_key: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    created_by_kind: Mapped[str] = mapped_column(String(16), default="direct")
+    created_by_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_by_client_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    decided_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    decision_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    executed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    result_ref: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+
+class McpApprovalEvent(Base):
+    """Append-only audit trail for one approval request's transitions."""
+
+    __tablename__ = "mcp_approval_events"
+    __table_args__ = (
+        Index("ix_mcp_approval_events_request_created", "request_id", "created_at"),
+        Index("ix_mcp_approval_events_tenant_created", "tenant_id", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    request_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("mcp_approval_requests.id", ondelete="CASCADE"), index=True
+    )
+    tenant_id: Mapped[str] = mapped_column(String(36), index=True)
+    # created | edited | approved | rejected | cancelled | executed | failed
+    action: Mapped[str] = mapped_column(String(24))
+    # mcp | user | system
+    actor_kind: Mapped[str] = mapped_column(String(16), default="system")
+    actor_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+
+
 class McpOAuthAccessToken(Base):
     """Opaque MCP bearer access token issued from an OAuth connection."""
 

@@ -76,7 +76,7 @@ async def test_oauth_discovery_and_docs_are_public(client):
         "resource": f"{base}/api/v1/mcp",
         "authorization_servers": [base],
         "bearer_methods_supported": ["header"],
-        "scopes_supported": ["sayvors:read"],
+        "scopes_supported": ["sayvors:read", "sayvors:draft"],
         "resource_documentation": f"{base}/api/v1/mcp/docs",
     }
     r = client.get("/.well-known/oauth-protected-resource/api/v1/mcp")
@@ -93,7 +93,7 @@ async def test_oauth_discovery_and_docs_are_public(client):
     assert meta["revocation_endpoint"] == f"{base}/api/v1/mcp/oauth/revoke"
     assert meta["code_challenge_methods_supported"] == ["S256"]
     assert meta["grant_types_supported"] == ["authorization_code", "refresh_token"]
-    assert meta["scopes_supported"] == ["sayvors:read"]
+    assert meta["scopes_supported"] == ["sayvors:read", "sayvors:draft"]
     assert meta["authorization_response_iss_parameter_supported"] is True
 
     r = client.get("/api/v1/mcp/docs")

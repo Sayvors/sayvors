@@ -9,11 +9,12 @@ DRAFT_SCOPE = "sayvors:draft"
 WRITE_SCOPE = "sayvors:write"
 PUBLISH_SCOPE = "sayvors:publish"
 
-# Canonical order, least -> most privilege. Read is the default and the only
-# scope advertised in OAuth discovery until tools using broader scopes ship;
-# the backend still validates explicit requests for the supported scopes.
+# Canonical order, least -> most privilege. Read is the default; discovery
+# advertises read + draft now that draft tools exist. Write/publish stay
+# validated-but-unadvertised until Phase 3 ships their request tools.
 READ_SCOPES = (READ_SCOPE,)
 SUPPORTED_SCOPES = (READ_SCOPE, DRAFT_SCOPE, WRITE_SCOPE, PUBLISH_SCOPE)
+ADVERTISED_SCOPES = (READ_SCOPE, DRAFT_SCOPE)
 DEFAULT_SCOPES = READ_SCOPES
 
 PAT_PREFIX = "svm_"

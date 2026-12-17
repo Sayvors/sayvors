@@ -46,6 +46,10 @@ COMPETITOR_HISTORY_RETENTION_DAYS = 730
 # MCP tool-call audit rows are troubleshooting/usage evidence, not workflow
 # state. Ninety days keeps a quarter of history while bounding the table.
 MCP_TOOL_CALL_RETENTION_DAYS = 90
+# Terminal MCP approval drafts (approved/rejected/cancelled/failed) are kept a
+# full year as decision evidence before pruning with their events; pending
+# drafts are never deleted by retention.
+MCP_APPROVAL_RETENTION_DAYS = 365
 # The jobs table is the execution record and grows with every AI reply,
 # publish, transcription and media job. It needs a retention window like
 # every other unbounded table - without one it is the table that eventually
@@ -180,6 +184,41 @@ async def cleanup_mcp_tool_calls() -> int:
     cutoff = datetime.now(timezone.utc) - timedelta(days=MCP_TOOL_CALL_RETENTION_DAYS)
     async with async_session() as db:
         return await _batched_delete(db, McpToolCall, McpToolCall.created_at < cutoff)
+
+
+async def cleanup_mcp_approval_requests() -> int:
+    """Delete terminal MCP approval drafts older than a year plus their events.
+
+    Pending/executing requests are live work and are never touched. Events are
+    removed explicitly before their parent rows so SQLite (foreign keys off in
+    tests) and PostgreSQL behave identically.
+    """
+    from .mcp_server.models import McpApprovalEvent, McpApprovalRequest
+
+    cutoff = datetime.now(timezone.utc) - timedelta(days=MCP_APPROVAL_RETENTION_DAYS)
+    terminal = ("approved", "rejected", "cancelled", "failed")
+    deleted = 0
+    async with async_session() as db:
+        for _ in range(MAX_BATCHES_PER_RUN):
+            batch_ids = select(McpApprovalRequest.id).where(
+                McpApprovalRequest.status.in_(terminal),
+                McpApprovalRequest.created_at < cutoff,
+            ).limit(DELETE_BATCH_SIZE)
+            await db.execute(
+                delete(McpApprovalEvent).where(
+                    McpApprovalEvent.request_id.in_(batch_ids)
+                )
+            )
+            result = await db.execute(
+                delete(McpApprovalRequest).where(McpApprovalRequest.id.in_(batch_ids))
+            )
+            await db.commit()
+            if not result.rowcount:
+                break
+            deleted += result.rowcount
+            if result.rowcount < DELETE_BATCH_SIZE:
+                break
+    return deleted
 
 
 async def get_policy(db=None):
@@ -364,6 +403,7 @@ async def cleanup_all() -> dict[str, int]:
         ("jobs", cleanup_jobs),
         ("competitor_history", cleanup_competitor_history),
         ("mcp_tool_calls", cleanup_mcp_tool_calls),
+        ("mcp_approval_requests", cleanup_mcp_approval_requests),
         ("review_response_logs", cleanup_review_response_logs),
         ("connect_import_events", cleanup_connect_import_events),
     ]:

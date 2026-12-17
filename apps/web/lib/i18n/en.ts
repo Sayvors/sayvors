@@ -24,6 +24,7 @@ const en = {
     connectMore: "Connect more",
     autoReply: "Auto-Reply",
     outbox: "Outbox",
+    approvals: "Approvals",
     inbox: "Inbox",
     usage: "Usage",
     billing: "Billing",
