@@ -10,11 +10,11 @@ WRITE_SCOPE = "sayvors:write"
 PUBLISH_SCOPE = "sayvors:publish"
 
 # Canonical order, least -> most privilege. Read is the default; discovery
-# advertises read + draft now that draft tools exist. Write/publish stay
-# validated-but-unadvertised until Phase 3 ships their request tools.
+# now advertises all four scopes because each has registered tools/request
+# surfaces (DCR default still read-only so clients opt in explicitly).
 READ_SCOPES = (READ_SCOPE,)
 SUPPORTED_SCOPES = (READ_SCOPE, DRAFT_SCOPE, WRITE_SCOPE, PUBLISH_SCOPE)
-ADVERTISED_SCOPES = (READ_SCOPE, DRAFT_SCOPE)
+ADVERTISED_SCOPES = (READ_SCOPE, DRAFT_SCOPE, WRITE_SCOPE, PUBLISH_SCOPE)
 DEFAULT_SCOPES = READ_SCOPES
 
 PAT_PREFIX = "svm_"

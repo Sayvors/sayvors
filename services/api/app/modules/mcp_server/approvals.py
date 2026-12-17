@@ -15,26 +15,57 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from .constants import DRAFT_SCOPE
+from .constants import DRAFT_SCOPE, PUBLISH_SCOPE
 
 logger = logging.getLogger(__name__)
 
 KINDS: tuple[str, ...] = (
+    # Phase 2 drafts (decision-only)
     "dm_reply",
     "comment_reply",
     "mention_reply",
     "review_request",
     "content_calendar",
     "campaign_pack",
+    # Phase 3 executable action requests
+    "review_reply_publish",
+    "comment_reply_publish",
+    "comment_moderation",
+    "mention_reply_publish",
+    "dm_reply_publish",
+    "post_publish",
+    "review_request_send",
+    "report_generate",
+)
+
+EXECUTABLE_KINDS: frozenset[str] = frozenset(
+    {
+        "review_reply_publish",
+        "comment_reply_publish",
+        "comment_moderation",
+        "mention_reply_publish",
+        "dm_reply_publish",
+        "post_publish",
+        "review_request_send",
+        "report_generate",
+    }
 )
 
 KIND_LABELS = {
-    "dm_reply": "Direct message reply",
-    "comment_reply": "Comment reply",
-    "mention_reply": "X mention reply",
-    "review_request": "Review request",
+    "dm_reply": "Direct message reply draft",
+    "comment_reply": "Comment reply draft",
+    "mention_reply": "X mention reply draft",
+    "review_request": "Review request draft",
     "content_calendar": "Content calendar",
     "campaign_pack": "Campaign pack",
+    "review_reply_publish": "Publish review reply",
+    "comment_reply_publish": "Publish comment reply",
+    "comment_moderation": "Moderate comment",
+    "mention_reply_publish": "Publish X mention reply",
+    "dm_reply_publish": "Send DM reply",
+    "post_publish": "Publish post",
+    "review_request_send": "Send review request",
+    "report_generate": "Generate monthly report",
 }
 
 PERMISSION_BY_KIND = {
@@ -44,12 +75,52 @@ PERMISSION_BY_KIND = {
     "review_request": "reviews.reply",
     "content_calendar": "posts.publish",
     "campaign_pack": "posts.publish",
+    "review_reply_publish": "reviews.publish",
+    "comment_reply_publish": "channels.edit",
+    "comment_moderation": "channels.edit",
+    "mention_reply_publish": "channels.edit",
+    "dm_reply_publish": "inbox.reply",
+    "post_publish": "posts.publish",
+    "review_request_send": "reviews.reply",
+    "report_generate": "analytics.view",
 }
 
 # Only single-text drafts can be edited in the approvals UI before approval.
 # Multi-section packs must be regenerated if the user wants different copy.
 EDITABLE_KINDS = frozenset(
     {"dm_reply", "comment_reply", "mention_reply", "review_request"}
+)
+
+# Compliance patterns re-checked at request creation and execution time.
+REVIEW_REQUEST_FORBIDDEN_PATTERNS = (
+    "discount",
+    "coupon",
+    "voucher",
+    "free ",
+    "freebie",
+    "gift",
+    "reward",
+    "cashback",
+    "only if",
+    "if you enjoyed",
+    "if you're happy",
+    "if you are happy",
+    "5-star",
+    "5 star",
+    "five star",
+    "positive review",
+    "quota",
+    "خصم",
+    "قسيمة",
+    "كوبون",
+    "مجاني",
+    "هدية",
+    "مكافأة",
+    "إذا أعجبتك",
+    "اذا اعجبتك",
+    "إذا كنت راضي",
+    "إذا كنت راضياً",
+    "فلترة",
 )
 
 
@@ -100,8 +171,10 @@ def can_decide(ctx, kind: str, target: dict | None) -> bool:
     perm = PERMISSION_BY_KIND.get(kind)
     if not perm or not ctx.has(perm):
         return False
+    needed = "view" if kind == "report_generate" else "edit"
     for channel_id in _target_channel_ids(target):
-        if ctx.channel_level(channel_id) != "edit":
+        level = ctx.channel_level(channel_id)
+        if level == "none" or (needed == "edit" and level != "edit"):
             return False
     return True
 
@@ -122,6 +195,12 @@ def serialize_request(ctx, row) -> dict:
         "reviewer_note": payload.get("reviewer_note"),
         "editable": row.kind in EDITABLE_KINDS and row.status == "pending",
         "can_decide": row.status == "pending" and can_decide(ctx, row.kind, row.target),
+        "execution_kind": row.execution_kind,
+        "executable": row.execution_kind is not None,
+        "will_execute": row.execution_kind is not None and row.status == "pending",
+        "execution_attempts": int(row.execution_attempts or 0),
+        "executed_at": row.executed_at.isoformat() if row.executed_at else None,
+        "result_ref": row.result_ref,
         "created_at": row.created_at.isoformat() if row.created_at else None,
         "updated_at": row.updated_at.isoformat() if row.updated_at else None,
         "decided_at": row.decided_at.isoformat() if row.decided_at else None,
@@ -141,6 +220,7 @@ async def create_request(
     target: dict,
     payload: dict,
     idempotency_key: str | None = None,
+    execution_kind: str | None = None,
     actor_kind: str = "mcp",
     actor_id: str | None = None,
     actor_client_id: str | None = None,
@@ -156,6 +236,8 @@ async def create_request(
 
     if kind not in KINDS:
         raise ValueError("Unsupported approval kind.")
+    if execution_kind is not None and execution_kind not in EXECUTABLE_KINDS:
+        raise ValueError("Unsupported execution kind.")
     key = (idempotency_key or "").strip() or None
     if key is not None and len(key) > 80:
         raise ValueError("idempotency_key must be at most 80 characters.")
@@ -169,7 +251,11 @@ async def create_request(
             )
         ).scalar_one_or_none()
         if existing is not None:
-            if existing.kind != kind or (existing.target or {}) != (target or {}):
+            if (
+                existing.kind != kind
+                or (existing.target or {}) != (target or {})
+                or (existing.execution_kind or None) != (execution_kind or None)
+            ):
                 raise ValueError(
                     "idempotency_key was already used for a different draft."
                 )
@@ -181,8 +267,9 @@ async def create_request(
         target=target or {},
         payload_encrypted=encode_payload(payload),
         status="pending",
-        scope_required=DRAFT_SCOPE,
+        scope_required=PUBLISH_SCOPE if execution_kind else DRAFT_SCOPE,
         idempotency_key=key,
+        execution_kind=execution_kind,
         created_by_kind=(actor_kind or "mcp")[:16],
         created_by_id=actor_id,
         created_by_client_id=actor_client_id,
@@ -217,7 +304,11 @@ async def create_request(
         ).scalar_one_or_none()
         if existing is None:
             raise
-        if existing.kind != kind or (existing.target or {}) != (target or {}):
+        if (
+            existing.kind != kind
+            or (existing.target or {}) != (target or {})
+            or (existing.execution_kind or None) != (execution_kind or None)
+        ):
             raise ValueError(
                 "idempotency_key was already used for a different draft."
             )
@@ -259,6 +350,8 @@ async def decide_request(
     desired = "approved" if decision == "approve" else "rejected"
     if row.status != "pending":
         if row.status == desired:
+            return row
+        if decision == "approve" and row.status == "executed":
             return row
         raise ValueError("This draft has already been decided.")
 

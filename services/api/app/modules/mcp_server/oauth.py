@@ -938,8 +938,9 @@ _DOCS_HTML = """<!doctype html>
   <code>/.well-known/oauth-protected-resource/api/v1/mcp</code>; authorization server metadata at
   <code>/.well-known/oauth-authorization-server</code>. Dynamic client registration, Authorization Code + PKCE
   (S256), rotating refresh tokens and RFC 7009 revocation are supported. Advertised scopes are
-  <code>sayvors:read</code> (read-only) and <code>sayvors:draft</code> (prepare drafts and approval
-  requests inside Sayvors; nothing is sent or published).</p>
+  <code>sayvors:read</code> (read-only), <code>sayvors:draft</code> (prepare drafts/approval
+  requests), <code>sayvors:write</code> (routine ticket writes) and <code>sayvors:publish</code>
+  (create publish/send/moderation requests that execute only after a human approves in Sayvors).</p>
   <p><strong>Personal access token (custom connectors / CLI):</strong> create one in Sayvors under
   Settings → Connections and send <code>Authorization: Bearer svm_...</code>.</p>
 
@@ -992,6 +993,18 @@ _DOCS_HTML = """<!doctype html>
     <tr><td><code>sayvors_draft_review_request</code></td><td>Draft a compliant review request with the public review link</td><td>Draft</td></tr>
     <tr><td><code>sayvors_draft_content_calendar</code></td><td>Draft a dated multi-channel content calendar for approval</td><td>Draft</td></tr>
     <tr><td><code>sayvors_draft_campaign_pack</code></td><td>Draft GBP/IG/FB/reel/WhatsApp/email campaign copy for approval</td><td>Draft</td></tr>
+    <tr><td><code>sayvors_open_ticket</code></td><td>Open a support ticket (idempotent by source ref)</td><td>Write</td></tr>
+    <tr><td><code>sayvors_assign_ticket</code></td><td>Assign/acknowledge a ticket to a workspace member</td><td>Write</td></tr>
+    <tr><td><code>sayvors_resolve_ticket</code></td><td>Resolve a ticket with a bounded note</td><td>Write</td></tr>
+    <tr><td><code>sayvors_cancel_draft</code></td><td>Cancel one pending draft/action request</td><td>Write</td></tr>
+    <tr><td><code>sayvors_request_review_reply_publish</code></td><td>Request approval to publish a pending Google review reply</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_comment_reply_publish</code></td><td>Request approval to post an IG/FB comment reply</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_comment_moderation</code></td><td>Request approval to hide/delete an IG/FB comment for spam/abuse</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_mention_reply_publish</code></td><td>Request approval to post an X mention reply</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_dm_reply_publish</code></td><td>Request approval to send a DM reply</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_post_publish</code></td><td>Request approval to publish a Google/Instagram/Facebook post</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_review_request_send</code></td><td>Request approval to send one compliant review request</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_trigger_report</code></td><td>Request approval to generate one archived monthly report</td><td>Publish request</td></tr>
   </table>
   <p>There is no external write tool: <code>sayvors:draft</code> tools only create drafts/approval requests inside
   Sayvors; nothing is sent, published or spent. Responses are compact Markdown for model consumption. Data is strictly

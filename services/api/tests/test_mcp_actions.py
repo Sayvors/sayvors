@@ -1,0 +1,992 @@
+"""MCP Phase 3 action tools + executor: writes, requests, approvals, execution."""
+from contextlib import contextmanager
+from datetime import date, datetime, timedelta, timezone
+from types import SimpleNamespace
+
+import pytest
+import pytest_asyncio
+
+pytestmark = pytest.mark.asyncio
+
+
+def _factory(db, monkeypatch):
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+    factory = async_sessionmaker(db.bind, class_=AsyncSession, expire_on_commit=False)
+    monkeypatch.setattr("app.database.async_session", factory)
+    return factory
+
+
+def _allow_rate_limit(monkeypatch):
+    async def _allow(*args, **kwargs):
+        return True
+
+    monkeypatch.setattr("app.modules.mcp_server.tooling.rate_limit", _allow)
+
+
+@contextmanager
+def _action_context(tenant: str, *, scopes=None, credential=None):
+    from app.modules.mcp_server import auth
+
+    tenant_token = auth._current_tenant.set(tenant)
+    scopes_token = auth._current_scopes.set(
+        frozenset(
+            scopes
+            if scopes is not None
+            else {
+                "sayvors:read",
+                "sayvors:draft",
+                "sayvors:write",
+                "sayvors:publish",
+            }
+        )
+    )
+    credential_token = auth._current_credential.set(
+        credential or auth.McpCredential(kind="pat", credential_id="tok-action-1")
+    )
+    try:
+        yield
+    finally:
+        auth._current_credential.reset(credential_token)
+        auth._current_scopes.reset(scopes_token)
+        auth._current_tenant.reset(tenant_token)
+
+
+class _Ctx:
+    def __init__(self, tenant, user_id):
+        self.tenant_id = tenant
+        self.user = SimpleNamespace(id=user_id)
+
+    def has(self, perm):
+        return True
+
+    def channel_level(self, channel_id):
+        return "edit"
+
+
+@pytest_asyncio.fixture
+async def seeded(db, user_id, other_user_id):
+    from app.modules.channels.meta.credentials import encrypt_credential
+    from app.modules.channels.meta.models import MetaAsset, MetaConnection
+    from app.modules.channels.models import (
+        Channel,
+        ChannelComment,
+        ChannelThread,
+        ReviewReply,
+        XMention,
+    )
+    from app.modules.channels.service import (
+        encrypt_message_content,
+        encrypt_token,
+        hash_contact_phone,
+    )
+    from app.modules.profile.models import TenantFacts
+    from app.modules.users.models import User
+
+    now = datetime.now(timezone.utc)
+    db.add(
+        User(
+            id=user_id,
+            email="owner@example.com",
+            first_name="Owner",
+            last_name="User",
+            password_hash="x",
+            tenant_id=user_id,
+        )
+    )
+    db.add(
+        TenantFacts(
+            tenant_id=user_id,
+            facts={
+                "business": {"name": "Test Burgers", "type": "restaurant"},
+                "services": {"offered": ["delivery", "dinner"], "not_offered": []},
+            },
+            updated_at=now,
+        )
+    )
+    db.add_all(
+        [
+            Channel(
+                id="loc-ch-1",
+                user_id=user_id,
+                platform="google_reviews",
+                platform_user_id="google-acct-1",
+                listing_key="loc-1",
+                display_name="Main Branch",
+                status="active",
+                access_token=encrypt_token("google-access-token"),
+                metadata_json='{"location_id": "loc-1", "place_id": "ChIJ-place-1"}',
+            ),
+            Channel(
+                id="ig-ch-1",
+                user_id=user_id,
+                platform="instagram",
+                platform_user_id="ig-1",
+                display_name="Test Insta",
+                status="active",
+            ),
+            Channel(
+                id="fb-ch-1",
+                user_id=user_id,
+                platform="facebook",
+                platform_user_id="page-1",
+                display_name="Test Page",
+                status="active",
+            ),
+            Channel(
+                id="x-ch-1",
+                user_id=user_id,
+                platform="x",
+                platform_user_id="x-1",
+                display_name="Test X",
+                status="active",
+            ),
+            Channel(
+                id="wa-ch-1",
+                user_id=user_id,
+                platform="whatsapp",
+                platform_user_id="wa-1",
+                display_name="Test WhatsApp",
+                status="active",
+            ),
+            Channel(
+                id="other-ch",
+                user_id=other_user_id,
+                platform="google_reviews",
+                platform_user_id="other-acct",
+                listing_key="other-loc",
+                display_name="Other Branch",
+                status="active",
+                metadata_json='{"location_id": "other-loc", "place_id": "ChIJ-other"}',
+            ),
+        ]
+    )
+    contact = "966500000002"
+    contact_hash = hash_contact_phone(contact)
+    db.add_all(
+        [
+            ChannelThread(
+                id="th-1",
+                channel_id="ig-ch-1",
+                contact_phone=contact,
+                contact_phone_hash=contact_hash,
+                contact_name="Nora",
+                last_message_at=now - timedelta(minutes=10),
+                last_direction="inbound",
+                last_message_preview="Where is my order?",
+                total_count=1,
+                unread_count=1,
+                conversation_mode="ai",
+            ),
+            ChannelComment(
+                id="cm-1",
+                channel_id="ig-ch-1",
+                platform_comment_id="c-1",
+                media_id="m-1",
+                direction="inbound",
+                content=encrypt_message_content("Spam comment with a link") or "",
+                author_id="ig-user-1",
+                author_name="spammer",
+                hidden=False,
+                status="received",
+                decision="hide",
+                sentiment="negative",
+                created_at=now - timedelta(hours=1),
+            ),
+            XMention(
+                id="xm-1",
+                channel_id="x-ch-1",
+                post_id="x-post-1",
+                author_id="u1",
+                author_username="someone",
+                text="Loved the burger @sayvors",
+                kind="mention",
+                created_at=now - timedelta(hours=2),
+                status="new",
+                decision="reply",
+            ),
+            ReviewReply(
+                id="rr-1",
+                channel_id="loc-ch-1",
+                review_id="accounts/g/locations/loc-1/reviews/r1",
+                rating=2,
+                reviewer_name="Sara",
+                review_text="Cold food",
+                reply_text="Sorry about the cold food, Sara.",
+                status="pending_approval",
+                generation_attempt=1,
+            ),
+            ReviewReply(
+                id="rr-posted",
+                channel_id="loc-ch-1",
+                review_id="accounts/g/locations/loc-1/reviews/r0",
+                rating=5,
+                reviewer_name="Omar",
+                review_text="Great",
+                reply_text="Thanks!",
+                status="posted",
+                generation_attempt=1,
+            ),
+            MetaConnection(
+                id="mc-ig",
+                tenant_id=user_id,
+                provider="instagram",
+                status="active",
+                access_token_encrypted=encrypt_credential("ig-token"),
+            ),
+            MetaAsset(
+                id="ma-ig",
+                tenant_id=user_id,
+                connection_id="mc-ig",
+                provider="instagram",
+                asset_type="ig_account",
+                external_asset_id="ig-1",
+                name="Test Insta",
+                active=True,
+            ),
+            MetaConnection(
+                id="mc-fb",
+                tenant_id=user_id,
+                provider="facebook",
+                status="active",
+                access_token_encrypted=encrypt_credential("fb-token"),
+            ),
+            MetaAsset(
+                id="ma-fb",
+                tenant_id=user_id,
+                connection_id="mc-fb",
+                provider="facebook",
+                asset_type="page",
+                external_asset_id="page-1",
+                name="Test Page",
+                active=True,
+                asset_metadata={"page_access_token": "page-token"},
+            ),
+        ]
+    )
+    await db.commit()
+    return db
+
+
+async def _requests(factory):
+    from sqlalchemy import select
+
+    from app.modules.mcp_server.models import McpApprovalRequest
+
+    async with factory() as session:
+        return list(
+            (
+                await session.execute(
+                    select(McpApprovalRequest).order_by(McpApprovalRequest.created_at)
+                )
+            ).scalars().all()
+        )
+
+
+async def test_write_tools_tickets_and_cancel(seeded, user_id, monkeypatch):
+    from mcp.server.mcpserver.exceptions import ToolError
+    from sqlalchemy import select
+
+    from app.modules.mcp_server.approvals import create_request
+    from app.modules.mcp_server.models import McpApprovalRequest
+    from app.modules.mcp_server.tools.actions import (
+        sayvors_assign_ticket,
+        sayvors_cancel_draft,
+        sayvors_open_ticket,
+        sayvors_resolve_ticket,
+    )
+    from app.modules.tickets.models import Ticket
+
+    factory = _factory(seeded, monkeypatch)
+    _allow_rate_limit(monkeypatch)
+    with _action_context(user_id, scopes={"sayvors:write"}):
+        opened = await sayvors_open_ticket(
+            source="manual",
+            subject="Need follow-up",
+            body="Customer asked for the manager.",
+            severity="high",
+            idempotency_key="manual-ref-1",
+        )
+        assert "Ticket opened" in opened
+        assert "Ticket id:" in opened
+        ticket_id = opened.split("Ticket id: ")[1].split(" ")[0]
+        replay = await sayvors_open_ticket(
+            source="manual",
+            subject="Need follow-up",
+            idempotency_key="manual-ref-1",
+        )
+        assert "already exists (idempotent)" in replay
+        assert "Provide source_ref or idempotency_key" in await sayvors_open_ticket()
+        assert "source must be one of" in await sayvors_open_ticket(
+            source="weird", source_ref="x"
+        )
+        assert "No channel" in await sayvors_open_ticket(
+            source="manual", source_ref="x2", subject="s", channel_id="nope"
+        )
+
+        assigned = await sayvors_assign_ticket(
+            ticket_id=ticket_id, assignee_id=user_id, acknowledge=True
+        )
+        assert "Ticket updated" in assigned
+        assert "Status: acknowledged" in assigned
+        assert f"Assigned to: {user_id}" in assigned
+        assert "Assignee not found" in await sayvors_assign_ticket(
+            ticket_id=ticket_id, assignee_id="nobody"
+        )
+        # Email lookup for the owner also works.
+        assigned_by_email = await sayvors_assign_ticket(
+            ticket_id=ticket_id,
+            assignee_email="owner@example.com",
+            acknowledge=True,
+        )
+        assert f"Assigned to: {user_id}" in assigned_by_email
+
+        resolved = await sayvors_resolve_ticket(
+            ticket_id=ticket_id, resolution_note="Called customer and fixed it."
+        )
+        assert "Ticket resolved" in resolved
+        assert "Status: resolved" in resolved
+        again = await sayvors_resolve_ticket(
+            ticket_id=ticket_id, resolution_note="anything"
+        )
+        assert "already resolved (idempotent)" in again
+        assert "A resolution_note is required" in await sayvors_resolve_ticket(
+            ticket_id=ticket_id, resolution_note=" "
+        )
+        assert "not found" in await sayvors_resolve_ticket(
+            ticket_id="missing", resolution_note="x"
+        )
+        assert "Only open or acknowledged" in await sayvors_assign_ticket(
+            ticket_id=ticket_id, assignee_id=user_id
+        )
+
+        async with factory() as session:
+            pending, _ = await create_request(
+                session,
+                tenant_id=user_id,
+                kind="dm_reply",
+                target={"channel_id": "ig-ch-1"},
+                payload={"text": "Draft"},
+            )
+            approved, _ = await create_request(
+                session,
+                tenant_id=user_id,
+                kind="dm_reply",
+                target={"channel_id": "ig-ch-1"},
+                payload={"text": "Approved"},
+            )
+            approved.status = "approved"
+            await session.commit()
+            pending_id, approved_id = pending.id, approved.id
+        cancelled = await sayvors_cancel_draft(pending_id)
+        assert "Draft cancelled" in cancelled and "Status: cancelled" in cancelled
+        assert "already cancelled (idempotent)" in await sayvors_cancel_draft(pending_id)
+        assert "Only pending" in await sayvors_cancel_draft(approved_id)
+        assert "not found" in await sayvors_cancel_draft("missing")
+
+    # Draft/write tools cannot be called with a read-only credential.
+    with _action_context(user_id, scopes={"sayvors:read"}):
+        with pytest.raises(ToolError):
+            await sayvors_open_ticket(source="manual", source_ref="denied")
+    with _action_context(user_id, scopes={"sayvors:draft"}):
+        with pytest.raises(ToolError):
+            await sayvors_cancel_draft("x")
+
+    async with factory() as session:
+        tickets = list((await session.execute(select(Ticket))).scalars().all())
+    assert len(tickets) == 1 and tickets[0].status == "resolved"
+    assert tickets[0].assigned_to == user_id
+
+
+async def test_publish_request_tools_validate_and_create_pending_requests(
+    seeded, user_id, monkeypatch
+):
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    from app.modules.mcp_server.approvals import decode_payload
+    from app.modules.mcp_server.tools.actions import (
+        sayvors_request_comment_moderation,
+        sayvors_request_comment_reply_publish,
+        sayvors_request_dm_reply_publish,
+        sayvors_request_mention_reply_publish,
+        sayvors_request_post_publish,
+        sayvors_request_review_reply_publish,
+        sayvors_request_review_request_send,
+        sayvors_trigger_report,
+    )
+    from app.modules.mcp_server.tools.drafts import (
+        sayvors_draft_comment_reply,
+        sayvors_draft_review_request,
+    )
+
+    factory = _factory(seeded, monkeypatch)
+    _allow_rate_limit(monkeypatch)
+    with _action_context(user_id):
+        reply_req = await sayvors_request_review_reply_publish(
+            "rr-1", idempotency_key="rr-pub-1"
+        )
+        assert "Action request — Publish review reply" in reply_req
+        assert "/dashboard/approvals/" in reply_req
+        assert "Nothing has run yet" in reply_req
+        replay = await sayvors_request_review_reply_publish(
+            "rr-1", idempotency_key="rr-pub-1"
+        )
+        assert "idempotent replay" in replay
+        assert "not found" in await sayvors_request_review_reply_publish("missing")
+        assert "not pending approval" in await sayvors_request_review_reply_publish(
+            "rr-posted"
+        )
+
+        comment_req = await sayvors_request_comment_reply_publish(
+            comment_id="cm-1", text="Thanks for reaching out!"
+        )
+        assert "Publish comment reply" in comment_req
+        assert "Reply text is required" in await sayvors_request_comment_reply_publish(
+            comment_id="cm-1"
+        )
+        assert "Comment not found" in await sayvors_request_comment_reply_publish(
+            comment_id="nope", text="hi"
+        )
+        # Reuse a Phase 2 draft as the action request's text.
+        draft = await sayvors_draft_comment_reply("cm-1")
+        draft_id = draft.split("Draft id: ")[1].split(" ")[0]
+        from_draft = await sayvors_request_comment_reply_publish(
+            draft_request_id=draft_id
+        )
+        assert "Publish comment reply" in from_draft
+        assert "not a comment_reply draft" in await sayvors_request_comment_reply_publish(
+            draft_request_id="nope"
+        )
+
+        mod = await sayvors_request_comment_moderation(
+            comment_id="cm-1", action="hide", reason_code="spam", note="link spam"
+        )
+        assert "Moderate comment" in mod and "spam" in mod
+        assert "reason_code must be one of" in await sayvors_request_comment_moderation(
+            comment_id="cm-1", action="hide", reason_code="dislike"
+        )
+        assert "action must be hide or delete" in await sayvors_request_comment_moderation(
+            comment_id="cm-1", action="ban", reason_code="spam"
+        )
+        assert "Comment not found" in await sayvors_request_comment_moderation(
+            comment_id="nope", action="delete", reason_code="spam"
+        )
+
+        mention = await sayvors_request_mention_reply_publish(
+            mention_id="xm-1", text="Thanks for the shout-out!"
+        )
+        assert "Publish X mention reply" in mention
+        assert "at most 280" in await sayvors_request_mention_reply_publish(
+            mention_id="xm-1", text="x" * 281
+        )
+        assert "Mention not found" in await sayvors_request_mention_reply_publish(
+            mention_id="nope", text="hi"
+        )
+
+        dm = await sayvors_request_dm_reply_publish(
+            thread_id="th-1", text="Your order is on the way."
+        )
+        assert "Send DM reply" in dm
+        assert "Conversation not found" in await sayvors_request_dm_reply_publish(
+            thread_id="nope", text="hi"
+        )
+        assert "Reply text is required" in await sayvors_request_dm_reply_publish(
+            thread_id="th-1"
+        )
+
+        google_post = await sayvors_request_post_publish(
+            platform="google",
+            location_id="loc-1",
+            text="Weekend special",
+            title="Weekend special",
+        )
+        assert "Publish google post" in google_post
+        ig_post = await sayvors_request_post_publish(
+            platform="instagram",
+            channel_id="ig-ch-1",
+            text="Fresh burger",
+            image_urls=["https://example.com/burger.jpg"],
+        )
+        assert "Publish instagram post" in ig_post
+        assert "require at least one" in await sayvors_request_post_publish(
+            platform="instagram", channel_id="ig-ch-1", text="No image"
+        )
+        assert "public http(s)" in await sayvors_request_post_publish(
+            platform="facebook",
+            channel_id="fb-ch-1",
+            text="Bad url",
+            image_urls=["ftp://example.com/x.jpg"],
+        )
+        assert "Scheduling is supported for Google" in await sayvors_request_post_publish(
+            platform="facebook",
+            channel_id="fb-ch-1",
+            text="hi",
+            schedule_at="2027-01-01T10:00:00Z",
+        )
+        assert "Google offers require" in await sayvors_request_post_publish(
+            platform="google", location_id="loc-1", text="offer", post_type="offer"
+        )
+        assert "No facebook channel" in await sayvors_request_post_publish(
+            platform="facebook", channel_id="ig-ch-1", text="hi"
+        )
+        assert "text is required" in await sayvors_request_post_publish(
+            platform="google", location_id="loc-1", text=" "
+        )
+
+        review_send = await sayvors_request_review_request_send(
+            location_id="loc-1", contact="+966500000001", contact_name="Nora"
+        )
+        assert "Send review request" in review_send
+        assert "ChIJ-place-1" in review_send
+        assert "A recipient contact" in await sayvors_request_review_request_send(
+            location_id="loc-1", contact=""
+        )
+        blocked = await sayvors_request_review_request_send(
+            location_id="loc-1",
+            contact="a@example.com",
+            channel="email",
+            text="Leave a 5-star review and get a free dessert!",
+        )
+        assert "compliance gate" in blocked
+        draft_req = await sayvors_draft_review_request(location_id="loc-1")
+        draft_req_id = draft_req.split("Draft id: ")[1].split(" ")[0]
+        from_draft = await sayvors_request_review_request_send(
+            draft_request_id=draft_req_id, contact="+966500000001"
+        )
+        assert "Send review request" in from_draft
+
+        report_req = await sayvors_trigger_report("loc-1", month="2026-12")
+        assert "Generate monthly report" in report_req and "2026-12" in report_req
+        assert "month must be" in await sayvors_trigger_report("loc-1", month="bad")
+        assert "No location" in await sayvors_trigger_report("nope")
+
+    # Publish tools cannot run with draft/write-only credentials.
+    with _action_context(user_id, scopes={"sayvors:draft", "sayvors:write"}):
+        with pytest.raises(ToolError):
+            await sayvors_request_review_reply_publish("rr-1")
+
+    rows = await _requests(factory)
+    assert len(rows) >= 12
+    assert all(row.execution_kind == row.kind for row in rows if row.execution_kind)
+    assert all(row.status == "pending" for row in rows)
+    assert all(
+        row.scope_required == ("sayvors:publish" if row.execution_kind else "sayvors:draft")
+        for row in rows
+    )
+    kinds = {row.kind for row in rows}
+    assert {
+        "review_reply_publish",
+        "comment_reply_publish",
+        "comment_moderation",
+        "mention_reply_publish",
+        "dm_reply_publish",
+        "post_publish",
+        "review_request_send",
+        "report_generate",
+    } <= kinds
+    dm_row = next(r for r in rows if r.kind == "dm_reply_publish")
+    dm_payload = decode_payload(dm_row.payload_encrypted)
+    assert dm_payload["text"] == "Your order is on the way."
+    assert "reply is on the way" not in dm_row.payload_encrypted
+    rr_row = next(r for r in rows if r.kind == "review_reply_publish")
+    assert rr_row.target == {"channel_id": "loc-ch-1", "reply_id": "rr-1"}
+    report_row = next(r for r in rows if r.kind == "report_generate")
+    assert decode_payload(report_row.payload_encrypted)["month"] == "2026-12"
+
+
+async def test_executor_runs_all_action_kinds_and_rechecks_policy(
+    seeded, user_id, monkeypatch
+):
+    from sqlalchemy import select
+
+    from app.modules.channels.models import ChannelComment, ReviewReply
+    from app.modules.channels.x import mentions as x_mentions
+    from app.config import settings
+    from app.modules.mcp_server import approvals, executor
+    from app.modules.mcp_server.models import McpApprovalEvent, McpApprovalRequest
+    from app.modules.mcp_server.tools.actions import (
+        sayvors_request_comment_moderation,
+        sayvors_request_comment_reply_publish,
+        sayvors_request_dm_reply_publish,
+        sayvors_request_mention_reply_publish,
+        sayvors_request_post_publish,
+        sayvors_request_review_reply_publish,
+        sayvors_request_review_request_send,
+        sayvors_trigger_report,
+    )
+
+    factory = _factory(seeded, monkeypatch)
+    _allow_rate_limit(monkeypatch)
+    ctx = _Ctx(user_id, user_id)
+
+    async def _decide_and_execute(request_id: str):
+        async with factory() as session:
+            decided = await approvals.decide_request(
+                session, ctx=ctx, request_id=request_id, decision="approve"
+            )
+            assert decided.status == "approved"
+        async with factory() as session:
+            return await executor.execute_approved_request(
+                session, request_id=request_id, actor_user_id=user_id
+            )
+
+    # 1. review_reply_publish -> Google client mocked
+    requests = {}
+    with _action_context(user_id):
+        out = await sayvors_request_review_reply_publish("rr-1")
+        requests["review_reply_publish"] = out.split("Request id: ")[1].split(" ")[0]
+        out = await sayvors_request_comment_reply_publish(
+            comment_id="cm-1", text="Thanks for your comment!"
+        )
+        requests["comment_reply_publish"] = out.split("Request id: ")[1].split(" ")[0]
+        out = await sayvors_request_comment_moderation(
+            comment_id="cm-1", action="hide", reason_code="spam"
+        )
+        requests["comment_moderation"] = out.split("Request id: ")[1].split(" ")[0]
+        out = await sayvors_request_mention_reply_publish(
+            mention_id="xm-1", text="Thanks for the shout-out!"
+        )
+        requests["mention_reply_publish"] = out.split("Request id: ")[1].split(" ")[0]
+        out = await sayvors_request_dm_reply_publish(
+            thread_id="th-1", text="Your order is on the way."
+        )
+        requests["dm_reply_publish"] = out.split("Request id: ")[1].split(" ")[0]
+        out = await sayvors_request_post_publish(
+            platform="google", location_id="loc-1", text="Weekend special"
+        )
+        requests["post_publish"] = out.split("Request id: ")[1].split(" ")[0]
+        out = await sayvors_request_review_request_send(
+            location_id="loc-1", contact="+966500000001", contact_name="Nora"
+        )
+        requests["review_request_send"] = out.split("Request id: ")[1].split(" ")[0]
+        out = await sayvors_trigger_report("loc-1", month="2026-12")
+        requests["report_generate"] = out.split("Request id: ")[1].split(" ")[0]
+
+    # Google review reply
+    class _FakeGoogleClient:
+        def __init__(self, access, refresh=None):
+            self.access, self.refresh = access, refresh
+            self.closed = False
+
+        async def refresh_access_token(self):
+            return None
+
+        async def reply_to_review(self, review_id, text):
+            assert review_id.endswith("/r1")
+
+        async def read_reply_state(self, review_id):
+            return {
+                "state": "approved",
+                "policy_violation": None,
+                "updated_at": datetime.now(timezone.utc),
+            }
+
+        async def close(self):
+            self.closed = True
+
+    monkeypatch.setattr(settings, "GOOGLE_REVIEWS_MOCK", False)
+    monkeypatch.setattr(settings, "TESTING", True)
+    monkeypatch.setattr(
+        "app.modules.channels.google_reviews.GoogleReviewsClient",
+        _FakeGoogleClient,
+    )
+
+    async def _noop_store(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr(
+        "app.modules.channels.reviews_worker._store_reply_message", _noop_store
+    )
+    row = await _decide_and_execute(requests["review_reply_publish"])
+    assert row.status == "executed", row.error
+    assert row.result_ref["review_reply_id"] == "rr-1"
+    async with factory() as session:
+        reply = await session.get(ReviewReply, "rr-1")
+        assert reply.status == "posted"
+        assert reply.error is None
+
+    # Meta comment reply + moderation
+    class _FakeMetaAdapter:
+        def __init__(self):
+            self.replies = []
+            self.hidden = []
+            self.deleted = []
+            self.posts = []
+            self.media = []
+
+        async def reply_to_comment(self, comment_id, token, message):
+            self.replies.append((comment_id, token, message))
+            return "ig-reply-1"
+
+        async def set_comment_hidden(self, comment_id, token, hidden):
+            self.hidden.append((comment_id, token, hidden))
+
+        async def delete_comment(self, comment_id, token):
+            self.deleted.append((comment_id, token))
+
+        async def create_media_container(
+            self, ig_id, token, image_url=None, caption=None, **kwargs
+        ):
+            return "container-1"
+
+        async def publish_media_container(self, ig_id, token, container):
+            return "media-1"
+
+    fake_meta = _FakeMetaAdapter()
+    monkeypatch.setattr(
+        "app.modules.channels.meta.service.get_adapter",
+        lambda provider: fake_meta,
+    )
+    row = await _decide_and_execute(requests["comment_reply_publish"])
+    assert row.status == "executed", row.error
+    assert row.result_ref["platform_comment_id"] == "ig-reply-1"
+    async with factory() as session:
+        outbound = list(
+            (
+                await session.execute(
+                    select(ChannelComment).where(ChannelComment.direction == "outbound")
+                )
+            ).scalars().all()
+        )
+        assert len(outbound) == 1
+        assert outbound[0].status == "sent"
+        assert outbound[0].parent_platform_comment_id == "c-1"
+        assert outbound[0].channel_id == "ig-ch-1"
+
+    row = await _decide_and_execute(requests["comment_moderation"])
+    assert row.status == "executed", row.error
+    assert fake_meta.hidden and fake_meta.hidden[0][0] == "c-1"
+    async with factory() as session:
+        comment = await session.get(ChannelComment, "cm-1")
+        assert comment.hidden is True
+
+    # X mention reply
+    async def _fake_send_reply(db, *, tenant_id, mention_id, text=None):
+        assert tenant_id == user_id and mention_id == "xm-1"
+        assert text == "Thanks for the shout-out!"
+        return SimpleNamespace(
+            id="xm-1", status="sent", reply_post_id="x-reply-1", last_error=None
+        )
+
+    monkeypatch.setattr(x_mentions, "send_reply", _fake_send_reply)
+    row = await _decide_and_execute(requests["mention_reply_publish"])
+    assert row.status == "executed", row.error
+    assert row.result_ref["reply_post_id"] == "x-reply-1"
+
+    # DM reply (mock channel send service)
+    calls = []
+
+    async def _fake_send_message(channel_id, body, user, db):
+        calls.append((channel_id, body.content, body.contact_phone, user.id))
+        return SimpleNamespace(
+            id="msg-out", status="sent", platform_message_id="wamid-out", error=None
+        )
+
+    monkeypatch.setattr(
+        "app.modules.channels.service.send_message", _fake_send_message
+    )
+    row = await _decide_and_execute(requests["dm_reply_publish"])
+    assert row.status == "executed", row.error
+    assert row.result_ref == {
+        "message_id": "msg-out",
+        "platform_message_id": "wamid-out",
+        "status": "sent",
+    }
+    assert calls == [("ig-ch-1", "Your order is on the way.", "966500000002", user_id)]
+
+    # Post publish (Google)
+    async def _fake_create_post(db, tenant_id, data):
+        assert tenant_id == user_id
+        assert data["listing_id"] == "loc-1"
+        assert data["description"] == "Weekend special"
+        return {"post": {"id": "post-1", "status": "published"}}
+
+    monkeypatch.setattr("app.modules.posts.service.create_post", _fake_create_post)
+    row = await _decide_and_execute(requests["post_publish"])
+    assert row.status == "executed", row.error
+    assert row.result_ref["post_id"] == "post-1"
+
+    # Review request send
+    sent_payloads = []
+
+    async def _fake_create_and_deliver(db, user_id_arg, **kwargs):
+        sent_payloads.append((user_id_arg, kwargs))
+        return SimpleNamespace(
+            id="rq-1", status="sent", channel=kwargs["channel"], token="tok", error=None
+        )
+
+    monkeypatch.setattr(
+        "app.modules.analytics.review_requests.create_and_deliver",
+        _fake_create_and_deliver,
+    )
+    row = await _decide_and_execute(requests["review_request_send"])
+    assert row.status == "executed", row.error
+    assert row.result_ref == {
+        "review_request_id": "rq-1",
+        "status": "sent",
+        "channel": "whatsapp",
+        "tracked": True,
+    }
+    assert sent_payloads[0][1]["contact"] == "+966500000001"
+    assert "{link}" in sent_payloads[0][1]["body"]
+
+    # Report generate
+    async def _fake_generate_report(db, tenant_id, channel_id, month, with_pdf=True):
+        assert tenant_id == user_id and channel_id == "loc-ch-1"
+        assert month.isoformat() == "2026-12-01"
+        return SimpleNamespace(
+            id="rep-1", month=date(2026, 12, 1), version=1, status="ready"
+        )
+
+    monkeypatch.setattr(
+        "app.modules.reports.service.generate_report", _fake_generate_report
+    )
+    row = await _decide_and_execute(requests["report_generate"])
+    assert row.status == "executed", row.error
+    assert row.result_ref == {
+        "report_id": "rep-1",
+        "month": "2026-12",
+        "version": 1,
+        "status": "ready",
+    }
+
+    # Every executed request has executing + executed events and cannot run twice.
+    async with factory() as session:
+        events = list(
+            (await session.execute(select(McpApprovalEvent))).scalars().all()
+        )
+        event_actions = [event.action for event in events]
+        assert event_actions.count("executed") == 8
+        assert event_actions.count("executing") == 8
+        again = await executor.execute_approved_request(
+            session, request_id=requests["report_generate"], actor_user_id=user_id
+        )
+        assert again.status == "executed"
+        assert again.execution_attempts == 1
+    assert event_actions.count("executed") == 8
+
+    # A legacy Phase 2 draft (execution_kind NULL) is never executed.
+    async with factory() as session:
+        legacy, _ = await approvals.create_request(
+            session,
+            tenant_id=user_id,
+            kind="dm_reply",
+            target={"channel_id": "ig-ch-1", "thread_id": "th-1"},
+            payload={"text": "Legacy draft text"},
+        )
+        await approvals.decide_request(
+            session, ctx=ctx, request_id=legacy.id, decision="approve"
+        )
+        legacy_id = legacy.id
+    async with factory() as session:
+        result = await executor.execute_approved_request(
+            session, request_id=legacy_id, actor_user_id=user_id
+        )
+        assert result.status == "approved"
+        assert result.execution_kind is None
+        assert result.executed_at is None
+
+    # Failure stays visible on the request and in events.
+    with _action_context(user_id):
+        out = await sayvors_request_mention_reply_publish(
+            mention_id="xm-1", text="Will fail"
+        )
+        fail_id = out.split("Request id: ")[1].split(" ")[0]
+
+    async def _boom(*args, **kwargs):
+        raise ValueError("X monthly limit reached")
+
+    monkeypatch.setattr(x_mentions, "send_reply", _boom)
+    row = await _decide_and_execute(fail_id)
+    assert row.status == "failed"
+    assert "X monthly limit reached" in (row.error or "")
+    async with factory() as session:
+        failed_events = list(
+            (
+                await session.execute(
+                    select(McpApprovalEvent).where(
+                        McpApprovalEvent.request_id == fail_id,
+                        McpApprovalEvent.action == "failed",
+                    )
+                )
+            ).scalars().all()
+        )
+        assert len(failed_events) == 1
+        assert "X monthly limit reached" in (failed_events[0].note or "")
+
+
+async def test_approval_endpoint_executes_action_and_reports_result(
+    seeded, user_id, monkeypatch, client
+):
+    from app.modules.channels.meta.providers.base import MetaAPIError
+    from app.modules.mcp_server.tools.actions import (
+        sayvors_request_comment_reply_publish,
+    )
+
+    factory = _factory(seeded, monkeypatch)
+    _allow_rate_limit(monkeypatch)
+
+    class _Adapter:
+        async def reply_to_comment(self, comment_id, token, message):
+            return "provider-c-9"
+
+    monkeypatch.setattr(
+        "app.modules.channels.meta.service.get_adapter",
+        lambda provider: _Adapter(),
+    )
+    with _action_context(user_id):
+        out = await sayvors_request_comment_reply_publish(
+            comment_id="cm-1", text="Approved reply", idempotency_key="e2e-1"
+        )
+        request_id = out.split("Request id: ")[1].split(" ")[0]
+
+    # The request is pending; listing shows it as executable.
+    listed = client.get("/api/v1/mcp/approvals", params={"status": "pending"})
+    assert listed.status_code == 200, listed.text
+    item = next(i for i in listed.json()["items"] if i["id"] == request_id)
+    assert item["will_execute"] is True
+    assert item["execution_kind"] == "comment_reply_publish"
+
+    decided = client.post(
+        f"/api/v1/mcp/approvals/{request_id}/decision",
+        json={"decision": "approve", "note": "Go ahead"},
+    )
+    assert decided.status_code == 200, decided.text
+    body = decided.json()
+    assert body["executed"] is True
+    assert body["request"]["status"] == "executed"
+    assert body["request"]["result_ref"]["platform_comment_id"] == "provider-c-9"
+    assert "executed" in body["message"].lower()
+
+    # Repeated approve is idempotent and does not execute twice.
+    again = client.post(
+        f"/api/v1/mcp/approvals/{request_id}/decision",
+        json={"decision": "approve"},
+    )
+    assert again.status_code == 200
+    assert again.json()["request"]["execution_attempts"] == 1
+
+    # A failing executor reports status failed with visible error, not a 500.
+    class _FailAdapter:
+        async def reply_to_comment(self, comment_id, token, message):
+            raise MetaAPIError("provider down", 500, public="Provider unavailable")
+
+    monkeypatch.setattr(
+        "app.modules.channels.meta.service.get_adapter",
+        lambda provider: _FailAdapter(),
+    )
+    with _action_context(user_id):
+        out = await sayvors_request_comment_reply_publish(
+            comment_id="cm-1", text="Will fail", idempotency_key="e2e-2"
+        )
+        fail_id = out.split("Request id: ")[1].split(" ")[0]
+    failed = client.post(
+        f"/api/v1/mcp/approvals/{fail_id}/decision",
+        json={"decision": "approve"},
+    )
+    assert failed.status_code == 200, failed.text
+    failed_body = failed.json()
+    assert failed_body["executed"] is False
+    assert failed_body["request"]["status"] == "failed"
+    assert "execution failed" in failed_body["message"].lower()
+    assert failed_body["request"]["error"]

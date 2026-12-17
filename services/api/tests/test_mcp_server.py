@@ -78,8 +78,8 @@ async def test_a_revoked_token_is_refused(client, db, user_id, monkeypatch):
     assert res.status_code == 401
 
 
-async def test_the_catalog_is_read_only():
-    """No write tool may ever exist on the Sayvors connector."""
+async def test_the_catalog_keeps_scope_classes_and_risk_annotations():
+    """Read tools cannot mutate; draft/write/publish tools are annotated."""
     from app.modules.mcp_server.server import mcp
 
     tools = await mcp.list_tools()
@@ -94,14 +94,37 @@ async def test_the_catalog_is_read_only():
         "sayvors_list_tickets",
         "sayvors_list_reports",
     } <= names
+    # Action tools exist only as drafts, low-risk ticket writes and
+    # approval-gated request tools; no direct external-publish tool exists.
+    assert "sayvors_open_ticket" in names
+    assert "sayvors_request_review_reply_publish" in names
     assert not any(
-        word in name
+        name.startswith("sayvors_publish_") or name.startswith("sayvors_send_")
         for name in names
-        for word in ("create", "update", "delete", "send", "publish")
     )
     for tool in tools:
         description = getattr(tool, "description", "") or ""
         assert description.strip(), f"{getattr(tool, 'name', tool)} has no description"
+        annotations = getattr(tool, "annotations", None)
+        assert annotations is not None, tool.name
+        if "sayvors_draft_" in tool.name:
+            assert annotations.read_only_hint is False
+            assert annotations.destructive_hint is False
+        elif "sayvors_request_" in tool.name or tool.name == "sayvors_trigger_report":
+            assert annotations.read_only_hint is False
+            assert annotations.destructive_hint is True
+            assert annotations.open_world_hint is True
+        elif tool.name in {
+            "sayvors_open_ticket",
+            "sayvors_assign_ticket",
+            "sayvors_resolve_ticket",
+            "sayvors_cancel_draft",
+        }:
+            assert annotations.read_only_hint is False
+            assert annotations.destructive_hint is True
+        else:
+            assert annotations.read_only_hint is True, tool.name
+            assert annotations.destructive_hint is not True, tool.name
 
 
 async def test_a_tool_reads_only_its_tenant(db, user_id, other_user_id, monkeypatch):

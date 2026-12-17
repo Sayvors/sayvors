@@ -147,15 +147,29 @@ async def decide_approval(
         raise HTTPException(403, str(exc)) from None
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from None
-    return {
-        "request": approvals.serialize_request(ctx, row),
-        "executed": False,
-        "message": (
-            "Decision recorded. No message was sent or published; external "
-            "actions are not enabled in this phase."
+    executed = False
+    if body.decision == "approve" and row.execution_kind:
+        from . import executor
+
+        row = await executor.execute_approved_request(
+            db, request_id=row.id, actor_user_id=getattr(ctx.user, "id", None)
+        )
+        executed = row.status == "executed"
+        if executed:
+            message = "Approved and executed through the existing Sayvors pipeline."
+        else:
+            message = f"Approved, but execution failed: {row.error or 'unknown error'}"
+    else:
+        message = (
+            "Decision recorded. No message was sent or published; this draft has no "
+            "external execution."
             if body.decision == "approve"
             else "Draft rejected. Nothing was sent or published."
-        ),
+        )
+    return {
+        "request": approvals.serialize_request(ctx, row),
+        "executed": executed,
+        "message": message,
     }
 
 

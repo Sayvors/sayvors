@@ -49,7 +49,13 @@ const COPY = {
     namePh: "e.g. ChatGPT",
     allowDrafts: "Allow preparing drafts",
     allowDraftsHint:
-      "Adds the sayvors:draft scope: the assistant can prepare drafts and approval requests in Sayvors. Nothing is sent or published without your approval.",
+      "Adds the sayvors:draft scope: the assistant can prepare drafts and approval requests in Sayvors.",
+    allowWrite: "Allow ticket actions",
+    allowWriteHint:
+      "Adds the sayvors:write scope: open, assign and resolve support tickets, and cancel pending drafts.",
+    allowPublish: "Allow publish requests",
+    allowPublishHint:
+      "Adds the sayvors:publish scope: the assistant can REQUEST sends/publishes. Each one still requires your approval in Sayvors before anything runs.",
     create: "Create connection",
     creating: "Creating…",
     tokenOnce: "Copy this now - it is shown once and never again.",
@@ -91,7 +97,13 @@ const COPY = {
     namePh: "مثال: ChatGPT",
     allowDrafts: "السماح بإعداد المسودات",
     allowDraftsHint:
-      "يضيف صلاحية sayvors:draft: يمكن للمساعد إعداد مسودات وطلبات موافقة داخل Sayvors. لا يُرسل أو يُنشر شيء دون موافقتك.",
+      "يضيف صلاحية sayvors:draft: يمكن للمساعد إعداد مسودات وطلبات موافقة داخل Sayvors.",
+    allowWrite: "السماح بإجراءات التذاكر",
+    allowWriteHint:
+      "يضيف صلاحية sayvors:write: فتح التذاكر وتعيينها وحلها، وإلغاء المسودات المعلّقة.",
+    allowPublish: "السماح بطلبات النشر",
+    allowPublishHint:
+      "يضيف صلاحية sayvors:publish: يمكن للمساعد طلب الإرسال/النشر فقط. كل طلب يحتاج موافقتك في Sayvors قبل التنفيذ.",
     create: "إنشاء اتصال",
     creating: "جارٍ الإنشاء…",
     tokenOnce: "انسخه الآن — يُعرض مرة واحدة ولا يعود.",
@@ -150,6 +162,8 @@ export default function McpConnections() {
   const [rows, setRows] = useState<McpToken[] | null>(null);
   const [name, setName] = useState("");
   const [allowDrafts, setAllowDrafts] = useState(false);
+  const [allowWrite, setAllowWrite] = useState(false);
+  const [allowPublish, setAllowPublish] = useState(false);
   const [created, setCreated] = useState<CreatedToken | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -223,8 +237,12 @@ export default function McpConnections() {
     setBusy(true);
     setError(null);
     try {
+      const scopes = ["sayvors:read"];
+      if (allowDrafts) scopes.push("sayvors:draft");
+      if (allowWrite) scopes.push("sayvors:write");
+      if (allowPublish) scopes.push("sayvors:publish");
       const payload: { name: string; scopes?: string[] } = { name: name.trim() };
-      if (allowDrafts) payload.scopes = ["sayvors:read", "sayvors:draft"];
+      if (scopes.length > 1) payload.scopes = scopes;
       const out = (await apiFetch("/api/v1/mcp/tokens", {
         method: "POST",
         body: JSON.stringify(payload),
@@ -232,6 +250,8 @@ export default function McpConnections() {
       setCreated(out);
       setName("");
       setAllowDrafts(false);
+      setAllowWrite(false);
+      setAllowPublish(false);
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : copy.createFail);
@@ -303,22 +323,48 @@ export default function McpConnections() {
         </button>
       </div>
 
-      <label className="mt-2 flex max-w-2xl cursor-pointer items-start gap-2 rounded-[8px] border border-ink/[0.08] bg-[var(--ui-sunken)] p-2.5 dark:border-fog/[0.1] dark:bg-fog/[0.04]">
-        <input
-          type="checkbox"
-          checked={allowDrafts}
-          onChange={(event) => setAllowDrafts(event.target.checked)}
-          className="mt-0.5 h-4 w-4 shrink-0 accent-[#3D1D6E] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet/40"
-        />
-        <span className="min-w-0">
-          <span className="block text-[12px] font-semibold text-ink dark:text-fog">
-            {copy.allowDrafts}
-          </span>
-          <span className="mt-0.5 block text-[10.5px] leading-relaxed text-ink/50 dark:text-fog/50">
-            {copy.allowDraftsHint}
-          </span>
-        </span>
-      </label>
+      <div className="mt-2 max-w-2xl space-y-1.5">
+        {[
+          {
+            checked: allowDrafts,
+            set: setAllowDrafts,
+            label: copy.allowDrafts,
+            hint: copy.allowDraftsHint,
+          },
+          {
+            checked: allowWrite,
+            set: setAllowWrite,
+            label: copy.allowWrite,
+            hint: copy.allowWriteHint,
+          },
+          {
+            checked: allowPublish,
+            set: setAllowPublish,
+            label: copy.allowPublish,
+            hint: copy.allowPublishHint,
+          },
+        ].map((item) => (
+          <label
+            key={item.label}
+            className="flex cursor-pointer items-start gap-2 rounded-[8px] border border-ink/[0.08] bg-[var(--ui-sunken)] p-2.5 dark:border-fog/[0.1] dark:bg-fog/[0.04]"
+          >
+            <input
+              type="checkbox"
+              checked={item.checked}
+              onChange={(event) => item.set(event.target.checked)}
+              className="mt-0.5 h-4 w-4 shrink-0 accent-[#3D1D6E] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet/40"
+            />
+            <span className="min-w-0">
+              <span className="block text-[12px] font-semibold text-ink dark:text-fog">
+                {item.label}
+              </span>
+              <span className="mt-0.5 block text-[10.5px] leading-relaxed text-ink/50 dark:text-fog/50">
+                {item.hint}
+              </span>
+            </span>
+          </label>
+        ))}
+      </div>
 
       {created && (
         <div className="mt-3 rounded-[8px] border border-deep-violet/25 bg-deep-violet/[0.05] p-3">

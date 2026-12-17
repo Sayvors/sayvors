@@ -32,6 +32,11 @@ interface ApprovalItem {
   decided_by: string | null;
   decision_note: string | null;
   executed_at: string | null;
+  execution_kind: string | null;
+  executable: boolean;
+  will_execute: boolean;
+  execution_attempts: number;
+  result_ref: Record<string, unknown> | null;
   error: string | null;
 }
 
@@ -74,6 +79,11 @@ const COPY = {
     decisionNote: "Note for the audit trail (optional)",
     decisionNotePh: "e.g. tweaked wording, approved for follow-up",
     approve: "Approve",
+    approveExecute: "Approve & execute",
+    willExecute:
+      "Approving executes this action through the existing Sayvors pipeline after re-checking permission and policy gates.",
+    executedLabel: "Execution result",
+    executionFailed: "Execution failed",
     reject: "Reject",
     approving: "Approving…",
     rejecting: "Rejecting…",
@@ -121,6 +131,11 @@ const COPY = {
     decisionNote: "ملاحظة لسجل التدقيق (اختياري)",
     decisionNotePh: "مثال: تم تعديل الصياغة، موافقة للمتابعة",
     approve: "موافقة",
+    approveExecute: "موافقة وتنفيذ",
+    willExecute:
+      "الموافقة تنفّذ هذا الإجراء عبر مسار Sayvors الحالي بعد إعادة التحقق من الصلاحيات والسياسات.",
+    executedLabel: "نتيجة التنفيذ",
+    executionFailed: "فشل التنفيذ",
     reject: "رفض",
     approving: "جارٍ الموافقة…",
     rejecting: "جارٍ الرفض…",
@@ -271,9 +286,13 @@ export default function ApprovalsPage() {
         delete next[item.id];
         return next;
       });
-      setNotice(
-        decision === "approve" ? copy.approvedNotice : copy.rejectedNotice,
-      );
+      if (item.executable) {
+        setNotice(result.message);
+      } else {
+        setNotice(
+          decision === "approve" ? copy.approvedNotice : copy.rejectedNotice,
+        );
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : copy.decideFail);
     } finally {
@@ -493,6 +512,27 @@ export default function ApprovalsPage() {
                   </details>
                 )}
 
+                {item.status === "failed" && item.error && (
+                  <div
+                    role="alert"
+                    className="mt-3 rounded-[8px] border border-red-200 bg-red-50 px-3 py-2 text-[11.5px] text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300"
+                  >
+                    <strong>{copy.executionFailed}:</strong> {item.error}
+                  </div>
+                )}
+                {item.status === "executed" && item.result_ref && (
+                  <p className="mt-3 break-words rounded-[8px] bg-[var(--ui-sunken)] px-3 py-2 text-[11px] text-ink/60 dark:bg-fog/[0.05] dark:text-fog/60">
+                    <strong>{copy.executedLabel}:</strong>{" "}
+                    {JSON.stringify(item.result_ref)}
+                  </p>
+                )}
+
+                {item.status === "pending" && item.will_execute && (
+                  <p className="mt-3 rounded-[8px] border border-amber-200 bg-amber-50 px-3 py-2 text-[11.5px] leading-relaxed text-amber-900/80 dark:border-amber-900/50 dark:bg-amber-950/25 dark:text-amber-200/80">
+                    {copy.willExecute}
+                  </p>
+                )}
+
                 {item.status === "pending" && item.can_decide && (
                   <div className="mt-4 border-t border-ink/[0.07] pt-3 dark:border-fog/[0.08]">
                     <label
@@ -521,7 +561,11 @@ export default function ApprovalsPage() {
                         onClick={() => void decide(item, "approve")}
                         className="rounded-[8px] bg-deep-violet px-4 py-2 text-[12px] font-bold text-white transition hover:bg-deep-violet/90 disabled:opacity-50 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet/40"
                       >
-                        {busy ? copy.approving : copy.approve}
+                        {busy
+                          ? copy.approving
+                          : item.will_execute
+                            ? copy.approveExecute
+                            : copy.approve}
                       </button>
                       <button
                         type="button"

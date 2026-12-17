@@ -65,7 +65,24 @@ async def test_read_tools_are_annotated_read_only():
         "sayvors_draft_content_calendar",
         "sayvors_draft_campaign_pack",
     }
-    assert draft_names <= names
+    write_names = {
+        "sayvors_open_ticket",
+        "sayvors_assign_ticket",
+        "sayvors_resolve_ticket",
+        "sayvors_cancel_draft",
+    }
+    publish_names = {
+        "sayvors_request_review_reply_publish",
+        "sayvors_request_comment_reply_publish",
+        "sayvors_request_comment_moderation",
+        "sayvors_request_mention_reply_publish",
+        "sayvors_request_dm_reply_publish",
+        "sayvors_request_post_publish",
+        "sayvors_request_review_request_send",
+        "sayvors_trigger_report",
+    }
+    assert draft_names <= names and write_names <= names and publish_names <= names
+    assert len(names) == 58
     for tool in tools:
         annotations = getattr(tool, "annotations", None)
         assert annotations is not None, tool.name
@@ -73,6 +90,15 @@ async def test_read_tools_are_annotated_read_only():
             assert annotations.read_only_hint is False, tool.name
             assert annotations.destructive_hint is False, tool.name
             assert annotations.idempotent_hint is True, tool.name
+        elif tool.name in write_names:
+            assert annotations.read_only_hint is False, tool.name
+            assert annotations.destructive_hint is True, tool.name
+            assert annotations.idempotent_hint is True, tool.name
+        elif tool.name in publish_names:
+            assert annotations.read_only_hint is False, tool.name
+            assert annotations.destructive_hint is True, tool.name
+            assert annotations.idempotent_hint is True, tool.name
+            assert annotations.open_world_hint is True, tool.name
         else:
             assert annotations.read_only_hint is True, tool.name
             assert annotations.destructive_hint is not True, tool.name

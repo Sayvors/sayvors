@@ -72,15 +72,14 @@ The credential layer supports four scopes (`constants.py`):
 |---|---|---|
 | `sayvors:read` | Read-only tools | Default; advertised in OAuth discovery; 39 read-only tools |
 | `sayvors:draft` | Create drafts / approval requests inside Sayvors (no external effect) | Advertised in OAuth discovery; 7 draft tools (Phase 2) |
-| `sayvors:write` | Routine internal writes | Validated; no write tool until Phase 3 |
-| `sayvors:publish` | Request publish/send/moderation actions (human approval required in Sayvors) | Validated; no publish tool until Phase 3 |
+| `sayvors:write` | Routine internal ticket writes + cancel own pending draft | Advertised in OAuth discovery; 4 write tools (Phase 3) |
+| `sayvors:publish` | Request publish/send/moderation/report actions (human approval required in Sayvors; approval executes through existing pipelines) | Advertised in OAuth discovery; 8 request-only tools (Phase 3) |
 
-- OAuth discovery (`scopes_supported`) advertises `sayvors:read` and
-  `sayvors:draft`; write/publish stay validated-but-unadvertised until Phase 3
-  ships their request tools. The authorize/token endpoints accept any subset
-  of the four supported scopes, deduped in canonical order and validated
-  strictly (unknown scopes return `invalid_scope` / `invalid_client_metadata`).
-  Existing grants remain `sayvors:read`; DCR default stays read-only.
+- OAuth discovery (`scopes_supported`) advertises all four scopes. The
+  authorize/token endpoints accept any subset of the four supported scopes,
+  deduped in canonical order and validated strictly (unknown scopes return
+  `invalid_scope` / `invalid_client_metadata`). Existing grants remain
+  `sayvors:read`; DCR default stays read-only so clients opt in explicitly.
 - PATs (`POST /api/v1/mcp/tokens`) accept an optional `scopes` list, default
   and fallback `sayvors:read`; responses echo `scopes`. Stored values with
   unknown tokens never widen access (unknown tokens are ignored).
@@ -92,8 +91,9 @@ The credential layer supports four scopes (`constants.py`):
 
 Every access code and token is stored as a SHA-256 hash, never plaintext.
 Migrations `20261229120000_mcp_oauth.py`,
-`20261231120000_mcp_scopes_and_audit.py` and
-`20261231180000_mcp_approvals.py`.
+`20261231120000_mcp_scopes_and_audit.py`,
+`20261231180000_mcp_approvals.py` and
+`20261231200000_mcp_action_execution.py`.
 
 ### Personal access tokens (custom connectors / CLI / Siri shortcuts)
 
@@ -265,6 +265,54 @@ original seven functions. Every registration passes through one guard:
   on reviews, replies, requests, issues, conversations, leads, tickets,
   comments, mentions, and Google posts.
 
+## Action tools and approved execution (`sayvors:write` / `sayvors:publish`, Phase 3)
+
+**Routine writes (`sayvors:write`, direct internal effects only):**
+
+| Tool | Behavior |
+|---|---|
+| `sayvors_open_ticket` | Opens a `Ticket` via `tickets.service.open_ticket`; idempotent by `source_ref`/`idempotency_key`; returns existing ticket on replay. |
+| `sayvors_assign_ticket` | Assigns an open/acknowledged ticket to a workspace member (id or email) and optionally acknowledges it; validates assignee membership. |
+| `sayvors_resolve_ticket` | Marks a ticket resolved with a bounded resolution note; idempotent when already resolved; rejects dismissed tickets. |
+| `sayvors_cancel_draft` | Cancels one pending `mcp_approval_requests` row for this tenant and appends a `cancelled` event; non-pending rows are immutable. |
+
+**Approval-gated action requests (`sayvors:publish`, request-only):**
+
+| Tool | After human approval, executor runs |
+|---|---|
+| `sayvors_request_review_reply_publish` | Google reply publish (`GoogleReviewsClient` + `ReviewReply` update + review storage/replied analytics) for a still-pending reply. |
+| `sayvors_request_comment_reply_publish` | IG/Facebook comment reply via the existing Meta adapter and stores an outbound `ChannelComment`. |
+| `sayvors_request_comment_moderation` | Hide/delete an IG/Facebook inbound comment; requires reason code `spam`/`abuse`/`harassment`/`policy_violation` (criticism alone is never hidden). |
+| `sayvors_request_mention_reply_publish` | X reply via existing `x.mentions.send_reply` (X budget metering); `text` <=280 chars. |
+| `sayvors_request_dm_reply_publish` | DM send via existing `channels.service.send_message`; re-checks 24h window/consent/templates at execution; provider failures become visible failed inbox rows. |
+| `sayvors_request_post_publish` | Google local post via `posts.service.create_post` (publish or future-dated schedule); Instagram via Meta adapter containers; Facebook Page via adapter post/photo helpers. |
+| `sayvors_request_review_request_send` | One compliant review request via `analytics.review_requests.create_and_deliver`; requires active campaign, re-runs compliance gate, uses `{link}` tracked redirect. |
+| `sayvors_trigger_report` | Generates one archived monthly `LocationReport` snapshot (`reports.service.generate_report`, HTML archive; no email sent). |
+
+**Execution model (`executor.py`):**
+- Requests store `execution_kind` (NULL for legacy Phase 2 drafts). The
+  approval endpoint only calls the executor when `execution_kind` is set, so
+  **Phase 2 drafts approved before Phase 3 can never auto-execute**.
+- Claim is an atomic conditional `UPDATE ... WHERE status='approved' AND
+  execution_kind IS NOT NULL` to `executing` (+ `execution_attempts`,
+  `execution_started_at`); a second approval/retry cannot send twice.
+- Successful runs append `executing` + `executed` events, set `executed_at`
+  and `result_ref`; failures record `failed` + sanitized `error` on the request
+  and an event, and the approvals UI shows it. Approving a failed request again
+  is rejected (conflict); a new request is required.
+- Per-kind approval permission and branch edit access (view for
+  `report_generate`) are checked before the decision; the executor re-validates
+  targets (tenant ownership, pending status, still-open mention/comment,
+  compliance gate, provider credentials). One text-edit allowance applies only
+  to single-text Phase 2 drafts; action requests execute their stored payload.
+- Rate limits: write 30/min, publish 10/min per credential, fail closed.
+- UI: executable requests are marked "Approve & execute", show the execution
+  warning/result/error; status labels include executing/executed/failed.
+  Settings token creation offers opt-in draft/write/publish scope checkboxes;
+  default stays read-only.
+- Migration `20261231200000_mcp_action_execution.py` adds nullable
+  `execution_kind`, `execution_attempts`, `execution_started_at`.
+
 ## Connecting a client
 
 ### Meta Muse (Custom Connector)
@@ -324,8 +372,15 @@ original seven functions. Every registration passes through one guard:
   + idempotency conflicts, review-request compliance gate/templates/AR copy,
   content calendar/campaign pack, approvals API list/edit/approve/reject
   events + tenant/permission/branch isolation, and 365-day retention pruning.
+- `tests/test_mcp_actions.py` (4): write tools (ticket open/assign/resolve,
+  cancel draft, permission denial), publish-request validation + idempotency +
+  draft reuse + compliance block + pending request rows, executor happy paths
+  for all 8 action kinds with policy re-checks, legacy Phase 2 never executed,
+  duplicate execution blocked, failure visible on row/event, and HTTP approval
+  endpoint executing a comment reply end-to-end.
 - Frontend: consent page `apps/web/app/mcp/authorize/page.tsx` +
   `components/integrations/McpAuthorize.tsx`; connection management in
-  `McpConnections.tsx` (opt-in draft scope); approvals page
-  `apps/web/app/dashboard/approvals/page.tsx`; scope copy helper
-  `apps/web/lib/mcp-scopes.ts` with `apps/web/lib/mcp-scopes.test.ts`.
+  `McpConnections.tsx` (opt-in draft/write/publish scopes); approvals page
+  `apps/web/app/dashboard/approvals/page.tsx` (execution states/errors/result);
+  scope copy helper `apps/web/lib/mcp-scopes.ts` with
+  `apps/web/lib/mcp-scopes.test.ts`.

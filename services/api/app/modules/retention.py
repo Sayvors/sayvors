@@ -196,7 +196,7 @@ async def cleanup_mcp_approval_requests() -> int:
     from .mcp_server.models import McpApprovalEvent, McpApprovalRequest
 
     cutoff = datetime.now(timezone.utc) - timedelta(days=MCP_APPROVAL_RETENTION_DAYS)
-    terminal = ("approved", "rejected", "cancelled", "failed")
+    terminal = ("approved", "executed", "rejected", "cancelled", "failed")
     deleted = 0
     async with async_session() as db:
         for _ in range(MAX_BATCHES_PER_RUN):

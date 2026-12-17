@@ -82,12 +82,13 @@ revocation, privacy/security answers consistent with the policy.
 ## Known follow-ups after this phase
 
 - Per-credential rate limiting + `mcp_tool_calls` audit shipped in Phase 0.
-  Phase 1 adds 32 read-only tools (39 total access tools) across reviews,
-  inbox/leads, social, performance/benchmark, AI visibility, reports and
-  Foodics. Phase 2 adds `sayvors:draft` + 7 draft tools + encrypted approval
-  requests + `/dashboard/approvals` (`docs/integrations/mcp.md`). Discovery
-  now advertises `sayvors:read` and `sayvors:draft`; write/publish tools and
-  external execution remain future phases
+  Phase 1 added 32 read-only tools (39 read tools). Phase 2 added
+  `sayvors:draft` + 7 draft tools + encrypted approval requests +
+  `/dashboard/approvals`. Phase 3 adds `sayvors:write` (4 ticket/cancel write
+  tools) and `sayvors:publish` (8 request-only action tools) + executor that
+  runs approved requests through existing domain pipelines after re-checking
+  permissions/policies; discovery now advertises all four scopes
+  (`docs/integrations/mcp.md`). Phases 4 packaging/hardening remain
   (`docs/plans/2026-12-17-mcp-tool-catalog-expansion.md`).
 - ChatGPT Apps directory, Gemini Enterprise/CLI docs, Alexa+ MCP add-on, Siri
   App Intents/Shortcut packaging (reuse the same OAuth MCP server).

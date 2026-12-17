@@ -198,6 +198,11 @@ class McpApprovalRequest(Base):
     created_by_kind: Mapped[str] = mapped_column(String(16), default="direct")
     created_by_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     created_by_client_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    # Non-null only for Phase 3 action requests (request-only tools). Legacy
+    # Phase 2 drafts keep this NULL so approval can never auto-execute them.
+    execution_kind: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    execution_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    execution_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     decided_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     decision_note: Mapped[str | None] = mapped_column(Text, nullable=True)
