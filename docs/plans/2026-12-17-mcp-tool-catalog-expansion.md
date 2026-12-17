@@ -4,6 +4,10 @@
 > `executing-plans` to implement this plan task-by-task. Steps use checkbox
 > (`- [ ]`) syntax for tracking. Do not push; the user merges via PR.
 
+**Status (2026-12-17):** Phase 0 shipped locally in `6ed68f3e`; Phase 1
+shipped locally in `273c6396` (39 read-only tools). Phases 2–4 remain
+pending.
+
 **Goal:** Make the Sayvors MCP connector the operational read/draft/request
 surface for reviews, inbox/social channels, Foodics/POS context, Google
 performance, benchmarks, AI visibility and reports — while Sayvors stays the
