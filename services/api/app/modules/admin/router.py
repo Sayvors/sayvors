@@ -45,6 +45,7 @@ from .schemas import (
     LlmProviderStatus,
     LlmProviderUpdate,
     LlmTestResult,
+    MetaReplayRequest,
     OverviewLast24h,
     OverviewTotals,
     OverviewWindowDelta,
@@ -1097,6 +1098,45 @@ async def admin_email_requeue(
 
     requeued = await requeue_emails(db, body.ids, limit=body.limit)
     return {"requeued": requeued}
+
+
+@router.get("/meta/events")
+async def admin_meta_events(
+    status: str | None = Query(None, pattern="^(dead|ambiguous)$"),
+    limit: int = Query(50, ge=1, le=100),
+    _admin: dict = Depends(require_admin),
+    _rate_limit: None = Depends(admin_rate_limit),
+    db: AsyncSession = Depends(get_db),
+):
+    """Dead/ambiguous Meta message.received events, newest first (bounded)."""
+    from ..channels.meta.admin_replay import list_failed_message_events
+
+    try:
+        events = await list_failed_message_events(
+            db, status=status, limit=limit
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return {"events": events}
+
+
+@router.post("/meta/events/replay")
+async def admin_meta_events_replay(
+    body: MetaReplayRequest,
+    _admin: dict = Depends(require_admin),
+    _rate_limit: None = Depends(admin_rate_limit),
+    db: AsyncSession = Depends(get_db),
+):
+    """Replay dead/ambiguous message.received events from stored payloads.
+
+    Bounded (max 100 per call) and idempotent: a retired event never yields a
+    second pending row, and the consumer path itself dedupes by message id.
+    """
+    from ..channels.meta.admin_replay import replay_failed_message_events
+
+    return await replay_failed_message_events(
+        db, ids=body.ids, limit=body.limit
+    )
 
 
 @router.get("/email/campaigns/audience")

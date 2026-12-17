@@ -1009,3 +1009,42 @@ export async function saveBenchmarkConfig(
     body: JSON.stringify(input),
   });
 }
+
+export interface MetaFailedEvent {
+  id: string;
+  status: "dead" | "ambiguous";
+  event_type: string;
+  provider: string | null;
+  tenant_id: string | null;
+  external_asset_id: string | null;
+  external_event_id: string | null;
+  occurred_at: string | null;
+  attempts: number;
+  last_error: string | null;
+  created_at: string | null;
+}
+
+export async function fetchMetaFailedEvents(
+  status?: "dead" | "ambiguous",
+  limit = 50,
+): Promise<MetaFailedEvent[]> {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (status) params.set("status", status);
+  const data = await adminFetch<{ events: MetaFailedEvent[] }>(
+    `/api/v1/admin/meta/events?${params.toString()}`,
+  );
+  return data.events;
+}
+
+export async function replayMetaEvents(
+  ids?: string[],
+  limit = 20,
+): Promise<{ replayed: number; event_ids: string[]; skipped: number }> {
+  return adminFetch<{ replayed: number; event_ids: string[]; skipped: number }>(
+    "/api/v1/admin/meta/events/replay",
+    {
+      method: "POST",
+      body: JSON.stringify({ ids: ids ?? null, limit }),
+    },
+  );
+}

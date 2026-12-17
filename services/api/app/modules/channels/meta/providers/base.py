@@ -3,6 +3,8 @@ import asyncio
 import random
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 
 import httpx
 
@@ -19,10 +21,12 @@ class MetaAPIError(Exception):
     """
 
     def __init__(self, message: str, status_code: int = 502, payload: dict | None = None,
-                 *, public: str | None = None):
+                 *, public: str | None = None, retry_after: float | None = None):
         self.status_code = status_code
         self.payload = payload or {}
         self.public = public or message
+        # Seconds from Meta's Retry-After header, when present on a 429/503.
+        self.retry_after = retry_after
         super().__init__(message)
 
 
@@ -70,6 +74,70 @@ class MetaPermanentError(Exception):
 TRANSIENT_CONNECT_ERRORS = (httpx.ConnectError, httpx.ConnectTimeout)
 GRAPH_CONNECT_ATTEMPTS = 3
 GRAPH_CONNECT_BACKOFF_SECONDS = (0.5, 1.5)
+
+# Caller-level retry for failures that provably never became a Meta message:
+# connect failures carrying MetaTransportError and HTTP 429. Bounded so one
+# noisy event cannot pin a consumer, and Retry-After is honored up to a cap
+# (a larger provider backoff surfaces as a visible failed row instead of
+# sleeping the whole consumer partition for minutes).
+META_PROVABLY_UNSENT_ATTEMPTS = 3
+META_RETRY_AFTER_DEFAULT_SECONDS = 0.5
+META_RETRY_AFTER_MAX_SECONDS = 5.0
+
+
+def parse_retry_after(value: str | None) -> float | None:
+    """Retry-After header -> non-negative seconds (delta or HTTP-date)."""
+    if not value:
+        return None
+    raw = str(value).strip()
+    if not raw:
+        return None
+    try:
+        return max(0.0, float(raw))
+    except ValueError:
+        pass
+    try:
+        when = parsedate_to_datetime(raw)
+    except (TypeError, ValueError, IndexError):
+        return None
+    if when is None:
+        return None
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    return max(0.0, (when - datetime.now(timezone.utc)).total_seconds())
+
+
+async def call_with_provably_unsent_retry(send_call):
+    """Invoke one provider send, retrying only provably-unsent failures.
+
+    Meta's send API has no idempotency key, so a mid-flight error
+    (MetaAmbiguousError) is never retried here. Connect failures and 429s
+    were answered before any message existed. Everything else raises to the
+    caller's normal failed-row path.
+    """
+    for attempt in range(META_PROVABLY_UNSENT_ATTEMPTS):
+        try:
+            return await send_call()
+        except MetaAmbiguousError:
+            raise
+        except MetaTransportError:
+            if attempt == META_PROVABLY_UNSENT_ATTEMPTS - 1:
+                raise
+            await asyncio.sleep(
+                META_RETRY_AFTER_DEFAULT_SECONDS * (2 ** attempt)
+            )
+        except MetaAPIError as exc:
+            if exc.status_code != 429 or attempt == META_PROVABLY_UNSENT_ATTEMPTS - 1:
+                raise
+            wait = (
+                exc.retry_after
+                if exc.retry_after is not None
+                else META_RETRY_AFTER_DEFAULT_SECONDS * (2 ** attempt)
+            )
+            await asyncio.sleep(
+                min(max(wait, 0.0), META_RETRY_AFTER_MAX_SECONDS)
+            )
+    raise AssertionError("unreachable")
 
 
 def graph_base() -> str:
@@ -142,11 +210,18 @@ class MetaProviderAdapter(ABC):
                     f"{type(exc).__name__}: {exc}"
                 ) from exc
         if resp.status_code >= 400:
+            resp_headers = getattr(resp, "headers", None)
+            retry_after = (
+                parse_retry_after(resp_headers.get("retry-after"))
+                if hasattr(resp_headers, "get")
+                else None
+            )
             raise MetaAPIError(
                 f"Meta Graph {method} {path} failed ({resp.status_code}): "
                 f"{resp.text[:300]}",
                 resp.status_code,
                 public="The provider rejected the request. Check the connection and try again.",
+                retry_after=retry_after,
             )
         return resp
 

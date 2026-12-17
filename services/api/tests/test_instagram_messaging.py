@@ -25,7 +25,12 @@ from app.modules.channels.meta import consumer as _consumer
 from app.modules.channels.meta import service as _meta_service
 from app.modules.channels.meta.models import MetaAsset, MetaConnection
 from app.modules.channels.meta.providers import instagram as _ig
-from app.modules.channels.meta.providers.base import MetaAPIError
+from app.modules.channels.meta.providers.base import (
+    META_PROVABLY_UNSENT_ATTEMPTS,
+    MetaAPIError,
+    MetaAmbiguousError,
+    MetaTransportError,
+)
 from app.modules.channels.meta.providers.facebook import FacebookAdapter
 from app.modules.channels.meta.webhooks.parser import parse
 from app.modules.channels.models import Channel, ChannelMessage
@@ -534,6 +539,98 @@ async def test_instagram_send_failure_records_failed_row(db, ig_mocks):
     assert len(inbound) == 1 and len(outbound) == 1
     assert outbound[0].status == "failed"
     assert "Recipient not found" in (outbound[0].error or "")
+
+
+def _capture_sleeps(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.modules.channels.meta.providers import base as meta_base
+
+    sleeps: list[float] = []
+
+    async def _record(delay):
+        sleeps.append(delay)
+
+    monkeypatch.setattr(meta_base, "asyncio", SimpleNamespace(sleep=_record))
+    return sleeps
+
+
+@pytest.mark.asyncio
+async def test_instagram_429_honors_retry_after_and_retries(db, ig_mocks, monkeypatch):
+    await _seed_ig_stack(db)
+    await _seed_channel(db)
+    sleeps = _capture_sleeps(monkeypatch)
+    ig_mocks.send.side_effect = [
+        MetaAPIError("rate limited", 429, retry_after=2.5),
+        "IgMsgAfterRetry",
+    ]
+
+    await _consumer._process_message(_dm_bytes())
+
+    assert ig_mocks.send.await_count == 2
+    assert sleeps == [2.5]
+    rows = await _messages(db)
+    outbound = [r for r in rows if r.direction == "outbound"]
+    assert len(outbound) == 1 and outbound[0].status == "sent"
+    assert outbound[0].platform_message_id == "IgMsgAfterRetry"
+
+
+@pytest.mark.asyncio
+async def test_instagram_connect_failure_retries(db, ig_mocks, monkeypatch):
+    await _seed_ig_stack(db)
+    await _seed_channel(db)
+    sleeps = _capture_sleeps(monkeypatch)
+    ig_mocks.send.side_effect = [
+        MetaTransportError("unreachable"),
+        "IgMsgReconnected",
+    ]
+
+    await _consumer._process_message(_dm_bytes())
+
+    assert ig_mocks.send.await_count == 2
+    assert len(sleeps) == 1
+    rows = await _messages(db)
+    outbound = [r for r in rows if r.direction == "outbound"]
+    assert len(outbound) == 1 and outbound[0].status == "sent"
+
+
+@pytest.mark.asyncio
+async def test_instagram_ambiguous_failure_is_visible_failed_and_not_retried(
+    db, ig_mocks, monkeypatch
+):
+    await _seed_ig_stack(db)
+    await _seed_channel(db)
+    _capture_sleeps(monkeypatch)
+    ig_mocks.send.side_effect = MetaAmbiguousError("ReadTimeout mid-flight")
+
+    event = json.loads(_dm_bytes())
+    with pytest.raises(MetaAmbiguousError):
+        await _consumer._handle_instagram_message(event, event["payload"])
+
+    assert ig_mocks.send.await_count == 1
+    rows = await _messages(db)
+    outbound = [r for r in rows if r.direction == "outbound"]
+    assert len(outbound) == 1
+    assert outbound[0].status == "failed"
+    assert "Delivery outcome unknown" in (outbound[0].error or "")
+    assert decrypt_message_content(outbound[0].content) == REPLY
+
+
+@pytest.mark.asyncio
+async def test_instagram_exhausted_429_records_failed_row(db, ig_mocks, monkeypatch):
+    await _seed_ig_stack(db)
+    await _seed_channel(db)
+    sleeps = _capture_sleeps(monkeypatch)
+    ig_mocks.send.side_effect = MetaAPIError("still limited", 429, retry_after=60)
+
+    await _consumer._process_message(_dm_bytes())
+
+    assert ig_mocks.send.await_count == META_PROVABLY_UNSENT_ATTEMPTS
+    assert len(sleeps) == META_PROVABLY_UNSENT_ATTEMPTS - 1
+    rows = await _messages(db)
+    outbound = [r for r in rows if r.direction == "outbound"]
+    assert len(outbound) == 1 and outbound[0].status == "failed"
+    assert "still limited" in (outbound[0].error or "")
 
 
 @pytest.mark.asyncio

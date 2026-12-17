@@ -621,6 +621,122 @@ async def react_to_message(
     return outbound
 
 
+async def resend_failed_message(
+    message_id: str,
+    user: User,
+    db: AsyncSession,
+) -> tuple[ChannelMessage, ChannelMessage | None, str | None, bool]:
+    """Resend one failed outbound text DM exactly once.
+
+    Returns ``(original, replacement, error, sent_now)``. The old row stays
+    ``failed`` as audit history and is stamped with ``superseded_by_message_id``
+    pointing at the delivered replacement. A repeated request returns the
+    existing replacement with ``sent_now=False`` and never calls the provider
+    again. A failed resend updates the original row's error in place.
+    """
+    target = (
+        await db.execute(
+            select(ChannelMessage)
+            .where(ChannelMessage.id == message_id)
+            .with_for_update()
+        )
+    ).scalar_one_or_none()
+    if target is None:
+        raise ValueError("Message not found")
+    channel = await get_channel(target.channel_id, user, db)
+    if channel is None:
+        raise ValueError("Channel not found")
+    if target.direction != "outbound":
+        raise ValueError("Only outbound messages can be resent")
+    if target.deleted_at is not None:
+        raise ValueError("That message was removed from the inbox")
+    if target.status != "failed":
+        raise ValueError("Only failed messages can be resent")
+    if target.superseded_by_message_id:
+        replacement = await db.get(ChannelMessage, target.superseded_by_message_id)
+        if replacement is None:
+            raise ValueError("The resent message record is missing")
+        return target, replacement, None, False
+    if target.content_type != "text":
+        raise ValueError("Only text messages can be resent")
+    if channel.platform not in ("whatsapp", "instagram", "facebook", "x"):
+        raise ValueError("Resending is only available on DM channels")
+
+    contact = (decrypt_contact_phone(target.contact_phone) or "").strip()
+    content = decrypt_message_content(target.content) or ""
+    if not contact or not content:
+        raise ValueError("The failed message has no recipient or content to resend")
+
+    provider_msg_id = ""
+    error: str | None = None
+    try:
+        if channel.platform == "instagram":
+            provider_msg_id, error = await _dispatch_instagram(
+                db, user, channel, contact, content
+            )
+        elif channel.platform == "facebook":
+            provider_msg_id, error = await _dispatch_facebook(
+                db, user, channel, contact, content
+            )
+        elif channel.platform == "x":
+            from .x.send import dispatch_x
+
+            provider_msg_id, error = await dispatch_x(
+                db, channel, contact, content
+            )
+        else:
+            provider_msg_id, error = await _dispatch_whatsapp(
+                db, user, channel, contact, content,
+                context_message_id=target.reply_to_message_id,
+                idempotency_key=str(uuid.uuid4()),
+            )
+    except Exception as exc:  # noqa: BLE001 - recorded on the failed row
+        logger.warning(
+            "Resend of message %s failed before provider acceptance: %s: %s",
+            message_id, type(exc).__name__, str(exc)[:200],
+        )
+        error = str(exc)[:500]
+    if not error and not provider_msg_id:
+        error = "The provider accepted the request but returned no message id."
+
+    if error:
+        target.error = error[:500]
+        target.failed_at = target.failed_at or datetime.now(timezone.utc)
+        db.add(target)
+        await db.commit()
+        await db.refresh(target)
+        return target, None, target.error, False
+
+    replacement_id = str(uuid.uuid4())
+    replacement = ChannelMessage(
+        id=replacement_id,
+        channel_id=target.channel_id,
+        platform_message_id=provider_msg_id[:200] or None,
+        direction="outbound",
+        content=target.content,
+        content_type="text",
+        status="sent",
+        contact_phone=target.contact_phone,
+        contact_phone_hash=target.contact_phone_hash,
+        contact_name=target.contact_name,
+        reply_to_message_id=target.reply_to_message_id,
+        is_ai=bool(target.is_ai),
+        handled_by=target.handled_by or "human",
+    )
+    replacement.quota_idempotency_key = replacement_id
+    target.superseded_by_message_id = replacement_id
+    db.add(replacement)
+    db.add(target)
+    await db.commit()
+    if replacement.handled_by == "human":
+        # Resending a human-authored reply restores human ownership just like
+        # the original successful send would have.
+        await _mark_human_owned(db, user, target.channel_id, contact)
+    await db.refresh(replacement)
+    await db.refresh(target)
+    return target, replacement, None, True
+
+
 async def soft_delete_message(
     channel_id: str,
     message_id: str,

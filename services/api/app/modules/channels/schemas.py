@@ -242,6 +242,9 @@ class ChannelMessageResponse(BaseModel):
     # Local removal marker. The content is intentionally blank in the API.
     deleted_at: str | None = None
     deleted: bool = False
+    # Set on an old failed row after a successful Resend; points at the sent
+    # replacement. Non-null means history — the bubble offers no Resend action.
+    superseded_by_message_id: str | None = None
     # Authenticated attachment route; never a public storage URL.
     media_url: str | None = None
     media_mime_type: str | None = None
@@ -412,6 +415,14 @@ class InboxSendResponse(BaseModel):
     # shows that rather than pretending the message went out.
     sent: bool
     error: str | None = None
+
+
+class InboxResendResponse(InboxSendResponse):
+    """Resend outcome: the new sent bubble plus the old failed row history."""
+
+    # Always the original failed row; on success it carries
+    # superseded_by_message_id pointing at `message`.
+    previous_message: ChannelMessageResponse
 
 
 class AutoReplyConfigUpdate(BaseModel):

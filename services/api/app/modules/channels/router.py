@@ -44,6 +44,7 @@ from .schemas import (
     ConnectImportSessionOut,
     ConnectImportStart,
     InboxSendRequest,
+    InboxResendResponse,
     InboxLocationSendRequest,
     InboxContactSendRequest,
     InboxReactionRequest,
@@ -78,6 +79,7 @@ from .service import (
     list_channels,
     list_inbox_threads_page,
     list_messages,
+    resend_failed_message,
     list_thread_messages,
     react_to_message,
     send_message,
@@ -2507,6 +2509,7 @@ def _message_out(m: ChannelMessage) -> ChannelMessageResponse:
         reply_to_message_id=m.reply_to_message_id,
         deleted_at=m.deleted_at.isoformat() if m.deleted_at else None,
         deleted=deleted,
+        superseded_by_message_id=m.superseded_by_message_id,
         media_url=(
             f"/api/v1/inbox/media/{m.id}" if m.media_key and not deleted else None
         ),
@@ -2674,6 +2677,46 @@ async def inbox_send(
         message=_message_out(msg),
         sent=not failed,
         error=msg.error,
+    )
+
+
+@_inbox_router.post(
+    "/messages/{message_id}/resend", response_model=InboxResendResponse
+)
+async def inbox_resend_message(
+    message_id: str,
+    ctx: TenantContext = Depends(require_perm("inbox.reply")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Resend one failed outbound text DM once, keeping the old row as history."""
+    target = (
+        await db.execute(
+            select(ChannelMessage).where(ChannelMessage.id == message_id)
+        )
+    ).scalar_one_or_none()
+    if target is None:
+        raise HTTPException(status_code=404, detail="Message not found")
+    if not ctx.can_edit_channel(target.channel_id):
+        raise HTTPException(status_code=403, detail="No edit access to this channel")
+    if target.status == "failed" and not target.superseded_by_message_id:
+        await ensure_messaging_quota(ctx, db, target.channel_id)
+    try:
+        previous, replacement, error, sent_now = await resend_failed_message(
+            message_id, ctx.user, db
+        )
+    except ValueError as exc:
+        detail = str(exc)
+        raise HTTPException(
+            status_code=404 if detail in ("Message not found", "Channel not found") else 422,
+            detail=detail,
+        ) from None
+    if sent_now and replacement is not None:
+        await _publish_outbound_message(ctx.tenant_id, replacement)
+    return InboxResendResponse(
+        message=_message_out(replacement or previous),
+        sent=error is None and replacement is not None,
+        error=error,
+        previous_message=_message_out(previous),
     )
 
 

@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchInboxThreads, fetchThreadMessages, INBOX_THREAD_PAGE_SIZE } from "./api-inbox";
+import {
+  fetchInboxThreads,
+  fetchThreadMessages,
+  INBOX_THREAD_PAGE_SIZE,
+  resendInboxMessage,
+} from "./api-inbox";
 
 function mockFetch(payload: unknown) {
   const urls: string[] = [];
@@ -63,6 +68,45 @@ describe("fetchThreadMessages", () => {
     const data = await fetchThreadMessages("chan-1", "+966500000001");
 
     expect(data.next_cursor).toBe("m-3");
+  });
+});
+
+describe("resendInboxMessage", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("posts to the resend endpoint and returns previous + sent rows", async () => {
+    document.cookie = "csrf_token=test-csrf";
+    const fetchMock = vi.fn(async () => {
+      return new Response(
+        JSON.stringify({
+          message: { id: "m-new", status: "sent", content: "hi" },
+          sent: true,
+          error: null,
+          previous_message: {
+            id: "m-old",
+            status: "failed",
+            superseded_by_message_id: "m-new",
+            content: "hi",
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await resendInboxMessage("m-old");
+
+    expect(result.sent).toBe(true);
+    expect(result.message.id).toBe("m-new");
+    expect(result.previous_message.superseded_by_message_id).toBe("m-new");
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(String(url)).toContain("/api/v1/inbox/messages/m-old/resend");
+    expect(init.method).toBe("POST");
+    expect((init.headers as Record<string, string>)["X-CSRF-Token"]).toBe(
+      "test-csrf",
+    );
   });
 });
 

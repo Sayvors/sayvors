@@ -111,6 +111,8 @@ export interface InboxMessage {
   /** Locally removed from this inbox; the customer still has it. */
   deleted_at?: string | null;
   deleted?: boolean;
+  /** Set on an old failed row after a successful Resend (history only). */
+  superseded_by_message_id?: string | null;
   /** Authenticated inbox route for a stored attachment. */
   media_url?: string | null;
   media_mime_type?: string | null;
@@ -123,6 +125,11 @@ export interface InboxSendResult {
   /** False when WhatsApp rejected it; `error` says why. */
   sent: boolean;
   error: string | null;
+}
+
+export interface InboxResendResult extends InboxSendResult {
+  /** The original failed row after the attempt (carries superseded marker). */
+  previous_message: InboxMessage;
 }
 
 export interface InboxThreadPage {
@@ -421,6 +428,16 @@ export async function reactToInboxMessage(
       body: JSON.stringify({ emoji }),
     },
   )) as InboxSendResult;
+}
+
+/** Resend one failed outbound text DM exactly once. */
+export async function resendInboxMessage(
+  messageId: string,
+): Promise<InboxResendResult> {
+  return (await apiFetch(
+    `/api/v1/inbox/messages/${encodeURIComponent(messageId)}/resend`,
+    { method: "POST" },
+  )) as InboxResendResult;
 }
 
 /** Remove one message from this inbox. Not a WhatsApp retraction. */

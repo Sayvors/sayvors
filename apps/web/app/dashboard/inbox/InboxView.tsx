@@ -26,6 +26,7 @@ import {
   setInboxThreadBlocked,
   reactToInboxMessage,
   removeInboxMessage,
+  resendInboxMessage,
   UNKNOWN_THREAD_KEY,
   type InboxMessage,
   type InboxThread,
@@ -362,6 +363,8 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
+  const [resendBusy, setResendBusy] = useState<string | null>(null);
+  const [resendErrors, setResendErrors] = useState<Record<string, string>>({});
   const [threadQuery, setThreadQuery] = useState("");
   const [showInfo, setShowInfo] = useState(false);
   const [photoOpen, setPhotoOpen] = useState(false);
@@ -551,6 +554,48 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
       );
     } catch (e) {
       setSendError(e instanceof Error ? e.message : u.errors.removeFailed);
+    }
+  };
+
+  const resendMessage = async (message: InboxMessage) => {
+    if (resendBusy !== null) return;
+    setResendBusy(message.id);
+    setResendErrors((prev) => {
+      if (!(message.id in prev)) return prev;
+      const next = { ...prev };
+      delete next[message.id];
+      return next;
+    });
+    try {
+      const result = await resendInboxMessage(message.id);
+      setMessages((prev) => {
+        let next = prev.map((m) =>
+          m.id === result.previous_message.id ? result.previous_message : m,
+        );
+        if (next.some((m) => m.id === result.message.id)) {
+          next = next.map((m) =>
+            m.id === result.message.id ? result.message : m,
+          );
+        } else {
+          next = [...next, result.message];
+        }
+        return next;
+      });
+      if (result.sent) {
+        void queryClient.invalidateQueries({ queryKey: ["inbox", "threads"] });
+      } else {
+        setResendErrors((prev) => ({
+          ...prev,
+          [message.id]: result.error || u.errors.resendFailed,
+        }));
+      }
+    } catch (e) {
+      setResendErrors((prev) => ({
+        ...prev,
+        [message.id]: e instanceof Error ? e.message : u.errors.resendFailed,
+      }));
+    } finally {
+      setResendBusy(null);
     }
   };
 
@@ -2528,11 +2573,20 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                             >
                               {clockTime(m.created_at, localeTag)}
                               {mine && <StatusTick message={m} />}
-                              {mine && m.status === "failed" ? u.notSent : ""}
+                              {mine && m.status === "failed"
+                                ? m.superseded_by_message_id
+                                  ? u.resent
+                                  : u.notSent
+                                : ""}
                             </p>
                             {mine && m.status === "failed" && m.error && (
                               <p className="mt-1 border-t border-red-200 pt-1 text-[11px] text-red-600 dark:border-red-900 dark:text-red-300">
                                 {m.error}
+                              </p>
+                            )}
+                            {mine && resendErrors[m.id] && (
+                              <p className="mt-1 text-[11px] text-red-600 dark:text-red-300">
+                                {resendErrors[m.id]}
                               </p>
                             )}
                           </div>
@@ -2543,6 +2597,16 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                               mine ? "justify-end" : "justify-start"
                             }`}
                           >
+                            {mine && m.status === "failed" && !m.superseded_by_message_id && m.content_type === "text" && (
+                              <button
+                                type="button"
+                                onClick={() => void resendMessage(m)}
+                                disabled={resendBusy !== null}
+                                className="rounded-full px-2 py-0.5 text-[10px] font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-50 dark:text-red-300 dark:hover:bg-red-950/30"
+                              >
+                                {resendBusy === m.id ? u.resending : u.resend}
+                              </button>
+                            )}
                             {target?.platform === "whatsapp" && (
                               <button
                                 type="button"
