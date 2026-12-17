@@ -43,6 +43,9 @@ USAGE_EVENT_RETENTION_DAYS = 90
 # Competitor history powers month-over-month deltas; keep two years so the
 # benchmark can still show a year-over-year comparison without unbounded growth.
 COMPETITOR_HISTORY_RETENTION_DAYS = 730
+# MCP tool-call audit rows are troubleshooting/usage evidence, not workflow
+# state. Ninety days keeps a quarter of history while bounding the table.
+MCP_TOOL_CALL_RETENTION_DAYS = 90
 # The jobs table is the execution record and grows with every AI reply,
 # publish, transcription and media job. It needs a retention window like
 # every other unbounded table - without one it is the table that eventually
@@ -168,6 +171,15 @@ async def cleanup_competitor_history() -> int:
             CompetitorSnapshotHistory,
             CompetitorSnapshotHistory.fetched_at < cutoff,
         )
+
+
+async def cleanup_mcp_tool_calls() -> int:
+    """Delete MCP tool-call audit rows older than the retention window."""
+    from .mcp_server.models import McpToolCall
+
+    cutoff = datetime.now(timezone.utc) - timedelta(days=MCP_TOOL_CALL_RETENTION_DAYS)
+    async with async_session() as db:
+        return await _batched_delete(db, McpToolCall, McpToolCall.created_at < cutoff)
 
 
 async def get_policy(db=None):
@@ -351,6 +363,7 @@ async def cleanup_all() -> dict[str, int]:
         ("usage_events", cleanup_usage_events),
         ("jobs", cleanup_jobs),
         ("competitor_history", cleanup_competitor_history),
+        ("mcp_tool_calls", cleanup_mcp_tool_calls),
         ("review_response_logs", cleanup_review_response_logs),
         ("connect_import_events", cleanup_connect_import_events),
     ]:

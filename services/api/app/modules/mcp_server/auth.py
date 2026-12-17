@@ -21,8 +21,8 @@ from ...config import settings
 from .constants import (
     ACCESS_TOKEN_PREFIX,
     PAT_PREFIX,
-    READ_SCOPE,
     READ_SCOPES,
+    parse_scope_string,
 )
 
 logger = logging.getLogger(__name__)
@@ -42,17 +42,31 @@ def new_token() -> tuple[str, str, str]:
     return raw, raw[:12], hash_token(raw)
 
 
-# The tenant of the request being served. Set by the middleware, read by tools.
-_current_tenant: ContextVar[str | None] = ContextVar("mcp_tenant", default=None)
-_current_scopes: ContextVar[frozenset[str] | None] = ContextVar("mcp_scopes", default=None)
-
-
 @dataclass(frozen=True)
 class McpAuthIdentity:
     tenant_id: str
     scopes: frozenset[str]
     kind: str  # "pat" | "oauth"
     client_id: str | None = None
+    # Stable id of the credential for audit/rate limits: the PAT row id or
+    # the OAuth connection id (stable across access-token refreshes).
+    credential_id: str | None = None
+
+
+@dataclass(frozen=True)
+class McpCredential:
+    kind: str
+    credential_id: str | None = None
+    client_id: str | None = None
+
+
+# The tenant, scopes and credential of the request being served. Set by the
+# middleware, read by tools and the tool wrapper.
+_current_tenant: ContextVar[str | None] = ContextVar("mcp_tenant", default=None)
+_current_scopes: ContextVar[frozenset[str] | None] = ContextVar("mcp_scopes", default=None)
+_current_credential: ContextVar[McpCredential | None] = ContextVar(
+    "mcp_credential", default=None
+)
 
 
 def current_tenant() -> str:
@@ -66,9 +80,15 @@ def current_scopes() -> frozenset[str]:
     scopes = _current_scopes.get()
     if scopes is not None:
         return scopes
-    # Direct tool callers/tests set only the tenant context. Every tool is
-    # read-only, so the implicit scope is the read scope.
+    # Direct tool callers/tests set only the tenant context. Read tools still
+    # work (the implicit scope is the read scope); any broader-scope tool is
+    # denied because that scope is never implicit.
     return frozenset(READ_SCOPES) if _current_tenant.get() else frozenset()
+
+
+def current_credential() -> McpCredential | None:
+    """The credential serving this request, or None for direct test callers."""
+    return _current_credential.get()
 
 
 def _should_touch(key: str, now: datetime) -> bool:
@@ -87,7 +107,7 @@ def _should_touch(key: str, now: datetime) -> bool:
     return True
 
 
-async def _resolve_pat(raw: str) -> str | None:
+async def _resolve_pat(raw: str) -> McpAuthIdentity | None:
     from ...database import async_session
     from .models import McpToken
 
@@ -109,7 +129,13 @@ async def _resolve_pat(raw: str) -> str | None:
             if _should_touch(f"pat:{row.id}", now):
                 row.last_used_at = now
                 await db.commit()
-            return row.tenant_id
+            scopes = frozenset(parse_scope_string(row.scopes))
+            return McpAuthIdentity(
+                tenant_id=row.tenant_id,
+                scopes=scopes,
+                kind="pat",
+                credential_id=row.id,
+            )
     except Exception as e:  # noqa: BLE001 - an auth store failure is a 401, not a 500
         logger.warning("MCP token lookup failed: %s", e)
         return None
@@ -145,14 +171,15 @@ async def _resolve_oauth_access(raw: str) -> McpAuthIdentity | None:
                 row.last_used_at = now
                 connection.last_used_at = now
                 await db.commit()
-            scopes = frozenset((row.scopes or READ_SCOPE).split()) or frozenset(
-                READ_SCOPES
-            )
+            # The access token row carries the granted scopes at issue time;
+            # refresh rotation carries them forward onto new access tokens.
+            scopes = frozenset(parse_scope_string(row.scopes))
             return McpAuthIdentity(
                 tenant_id=row.tenant_id,
                 scopes=scopes,
                 kind="oauth",
                 client_id=row.client_id,
+                credential_id=connection.id,
             )
     except Exception as e:  # noqa: BLE001 - auth store failure is a 401
         logger.warning("MCP OAuth token lookup failed: %s", e)
@@ -164,12 +191,7 @@ async def resolve_auth(raw: str) -> McpAuthIdentity | None:
     if not raw:
         return None
     if raw.startswith(TOKEN_PREFIX):
-        tenant = await _resolve_pat(raw)
-        if tenant is None:
-            return None
-        return McpAuthIdentity(
-            tenant_id=tenant, scopes=frozenset(READ_SCOPES), kind="pat"
-        )
+        return await _resolve_pat(raw)
     if raw.startswith(ACCESS_TOKEN_PREFIX):
         return await _resolve_oauth_access(raw)
     return None
@@ -233,8 +255,16 @@ class McpAuthMiddleware:
             return
         tenant_token = _current_tenant.set(identity.tenant_id)
         scopes_token = _current_scopes.set(identity.scopes)
+        credential_token = _current_credential.set(
+            McpCredential(
+                kind=identity.kind,
+                credential_id=identity.credential_id,
+                client_id=identity.client_id,
+            )
+        )
         try:
             await self.app(scope, receive, send)
         finally:
+            _current_credential.reset(credential_token)
             _current_scopes.reset(scopes_token)
             _current_tenant.reset(tenant_token)

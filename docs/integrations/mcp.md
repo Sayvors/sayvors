@@ -48,12 +48,13 @@ Flow (`/api/v1/mcp/oauth/*`):
    direct 400; later errors redirect back to the registered URI with `error`
    and `iss`.
 3. Consent page (`apps/web/app/mcp/authorize`) - requires a logged-in Sayvors
-   user with `settings.edit`; shows the client name and the read-only data
-   list. `GET /oauth/authorize/info` returns the validated consent details;
+   user with `settings.edit`; shows the client name and the requested scope
+   list (EN/AR copy from `lib/mcp-scopes.ts`). `GET /oauth/authorize/info`
+   returns the validated consent details including `scopes`;
    `POST /oauth/authorize/decision` records allow/deny (cookie + CSRF). Allow
    creates a 5-minute single-use code bound to `client_id`, exact
-   `redirect_uri`, PKCE challenge, tenant/user and resource; redirect carries
-   `code`, `state`, `iss`.
+   `redirect_uri`, PKCE challenge, tenant/user, resource and granted scopes;
+   redirect carries `code`, `state`, `iss`.
 4. `POST /oauth/token` (CSRF-exempt; client auth + PKCE) - exchanges a code for
    an opaque `svo_at_...` access token (1 hour) and rotating `svo_rt_...`
    refresh token (30 days). Refresh rotates the hash; old refresh tokens fail.
@@ -63,14 +64,40 @@ Flow (`/api/v1/mcp/oauth/*`):
    OAuth grants; `DELETE /oauth/connections/{id}` revokes the connection and
    its access tokens immediately. Shown in Settings -> Connections.
 
-Only `sayvors:read` is supported; no write scope exists. Every access code and
-token is stored as a SHA-256 hash, never plaintext. Migration
-`20261229120000_mcp_oauth.py`.
+### Scopes
+
+The credential layer supports four scopes (`constants.py`):
+
+| Scope | Grants | Current use |
+|---|---|---|
+| `sayvors:read` | Read-only tools | Default and the only scope advertised in OAuth discovery; all 7 existing tools are read-only |
+| `sayvors:draft` | Create drafts / approval requests inside Sayvors (no external effect) | Validated by OAuth/PAT storage; no draft tool exists until Phase 2 |
+| `sayvors:write` | Routine internal writes | Validated; no write tool until Phase 3 |
+| `sayvors:publish` | Request publish/send/moderation actions (human approval required in Sayvors) | Validated; no publish tool until Phase 3 |
+
+- OAuth discovery (`scopes_supported`) advertises only `sayvors:read` until
+  tools using broader scopes ship. The authorize/token endpoints already
+  accept any subset of the four supported scopes, deduped in canonical order
+  and validated strictly (unknown scopes return `invalid_scope` /
+  `invalid_client_metadata`). Existing grants remain `sayvors:read`.
+- PATs (`POST /api/v1/mcp/tokens`) accept an optional `scopes` list, default
+  and fallback `sayvors:read`; responses echo `scopes`. Stored values with
+  unknown tokens never widen access (unknown tokens are ignored).
+- Missing scope is refused at the tool wrapper with an MCP tool error before
+  any data is read. `sayvors:read` is the only implicitly available scope for
+  direct in-process tool callers; broader scopes must be explicitly granted.
+- Planned draft/write/publish tools and approval queue:
+  `docs/plans/2026-12-17-mcp-tool-catalog-expansion.md`.
+
+Every access code and token is stored as a SHA-256 hash, never plaintext.
+Migrations `20261229120000_mcp_oauth.py` and
+`20261231120000_mcp_scopes_and_audit.py`.
 
 ### Personal access tokens (custom connectors / CLI / Siri shortcuts)
 
 - Per-tenant tokens created in Settings -> Connections
-  (`/api/v1/mcp/tokens`): one per connector, named by the tenant.
+  (`/api/v1/mcp/tokens`): one per connector, named by the tenant. Tokens
+  default to `sayvors:read`; `scopes` is optional and additive.
 - Raw `svm_...` value shown once; only SHA-256 hash + prefix stored. Revoking
   takes effect on the next request. Max 20 active tokens per tenant.
 - `Authorization: Bearer svm_...` works with every MCP client that lets you
@@ -102,6 +129,38 @@ but cannot change it:
 Tools return compact markdown, open their own short DB session, and bound
 arguments (row limits 1-100, date windows 1-365 days, per-location table 25
 rows).
+
+### Tool wrapper (`tooling.py` + `tools/`)
+
+All tools are declared in `mcp_server/tools/overview.py` and registered via
+`register_read_tool`; `server.py` is the composition root and re-exports the
+seven functions. Every registration passes through one guard:
+
+- **Scope check** - required scope must be in the request's scopes
+  (`sayvors:read` for these tools); missing scope returns an MCP tool error
+  (no data).
+- **Per-credential rate limits** - Redis sliding windows keyed by credential
+  (PAT id / OAuth connection id, or `direct:<tenant>` for in-process calls):
+  reads 60/min + 600/hour and fail open with a warning if Redis is
+  unavailable (bounded, read-only); draft/write/publish scopes will use
+  20/30/10 per minute and fail closed.
+- **Audit** - every call writes one `mcp_tool_calls` row: tenant, credential
+  kind/id/client, tool, scope, redacted argument summary (ids/filters/limits
+  only; strings capped at 120 chars), status (`ok|denied|error`), duration,
+  result size, error code. Read-call audit is best-effort: an audit store
+  failure logs a warning and never fails the read. Rows are tenant-scoped so
+  workspace export/purge includes them, and retention prunes rows older than
+  90 days (`retention.cleanup_mcp_tool_calls`).
+- **Output cap** - responses over 20,000 chars are truncated with an explicit
+  note telling the client to narrow filters. Existing tool outputs are far
+  below the cap and unchanged.
+- **Annotations** - every read tool carries `readOnlyHint: true`,
+  `destructiveHint: false` in MCP `tools/list`.
+- **Helpers for later phases** - `encode_cursor` / `decode_cursor` (opaque
+  keyset cursors, tamper-rejecting), `escape_cell` (strips control chars and
+  table separators) and `guarded` (unit-testable wrapper used by
+  `register_draft_tool`, `register_write_tool` and
+  `register_publish_request_tool`).
 
 ## Connecting a client
 
@@ -139,7 +198,17 @@ rows).
   + error redirects, full PKCE flow (wrong verifier does not consume code,
   single-use code, middleware context), refresh rotation + reuse rejection,
   connections list + disconnect revoke, deny redirect, revoke endpoint,
-  confidential client auth.
+  confidential client auth; multi-scope subset validation in DCR, authorize
+  info/consent/decision/token/refresh/connections and unknown-scope rejection
+  while discovery still advertises only `sayvors:read`.
+- `tests/test_mcp_tooling.py`: read-only annotations on the catalog, audit
+  row content/credential/args, scope denial (tool never runs, denied audit),
+  granted draft scope runs, rate-limit refusal + fail-closed policy differs
+  by scope class, output truncation note, audit failure never breaks reads,
+  no-tenant RuntimeError, `escape_cell`, cursor round-trip/tamper rejection,
+  PAT scopes default/validate/canonical order and stored-unknown-scope
+  non-escalation, retention pruning of old audit rows.
 - Frontend: consent page `apps/web/app/mcp/authorize/page.tsx` +
   `components/integrations/McpAuthorize.tsx`; connection management in
-  `McpConnections.tsx`.
+  `McpConnections.tsx`; scope copy helper `apps/web/lib/mcp-scopes.ts` with
+  `apps/web/lib/mcp-scopes.test.ts` (3 tests).

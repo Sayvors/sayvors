@@ -4,20 +4,23 @@ import { useCallback, useEffect, useState } from "react";
 
 import { apiFetch } from "@/lib/api-rag";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import { scopeShortLabel } from "@/lib/mcp-scopes";
 
 /**
  * Settings -> Connections: personal MCP tokens.
  *
  * One token per connector (ChatGPT, Claude, Gemini, Siri shortcut...). The
  * value is shown exactly once, right after creation, because only its hash is
- * stored; revoking takes effect immediately. Read-only by design - the
- * connector cannot change anything in the workspace.
+ * stored; revoking takes effect immediately. Connections default to read-only
+ * and sensitive scopes (drafts/writes/publish requests) always require
+ * approval in Sayvors.
  */
 
 interface McpToken {
   id: string;
   name: string;
   prefix: string;
+  scopes: string[];
   created_at: string | null;
   last_used_at: string | null;
   revoked_at: string | null;
@@ -41,7 +44,7 @@ interface OAuthConnection {
 const COPY = {
   en: {
     title: "AI connections (MCP)",
-    sub: "Connect ChatGPT, Claude, Gemini, Siri or any MCP client to your business data. Read-only: they can analyse, never change anything.",
+    sub: "Connect ChatGPT, Claude, Gemini, Siri or any MCP client to your business data. Read-only by default: tools can analyse, never change anything without your approval in Sayvors.",
     nameLabel: "Connection name",
     namePh: "e.g. ChatGPT",
     create: "Create connection",
@@ -72,7 +75,6 @@ const COPY = {
     connectedTitle: "Connected AI apps (OAuth)",
     connectedSub: "Apps you authorized with Sayvors sign-in. Disconnecting stops their access immediately.",
     connectedEmpty: "No apps connected with OAuth yet.",
-    readOnlyScope: "Read-only",
     disconnect: "Disconnect",
     reallyDisconnect: "Really disconnect?",
     connectedOn: "connected {when}",
@@ -81,7 +83,7 @@ const COPY = {
   },
   ar: {
     title: "اتصالات الذكاء الاصطناعي (MCP)",
-    sub: "اربط ChatGPT أو Claude أو Gemini أو Siri أو أي عميل MCP ببيانات نشاطك. للقراءة فقط: يحلّلون ولا يغيّرون شيئاً.",
+    sub: "اربط ChatGPT أو Claude أو Gemini أو Siri أو أي عميل MCP ببيانات نشاطك. للقراءة فقط افتراضياً: تحلّل الأدوات البيانات ولا تغيّر شيئاً دون موافقتك في Sayvors.",
     nameLabel: "اسم الاتصال",
     namePh: "مثال: ChatGPT",
     create: "إنشاء اتصال",
@@ -112,7 +114,6 @@ const COPY = {
     connectedTitle: "تطبيقات الذكاء الاصطناعي المرتبطة (OAuth)",
     connectedSub: "التطبيقات التي فوضتها عبر تسجيل الدخول إلى Sayvors. الفصل يوقف وصولها فوراً.",
     connectedEmpty: "لا توجد تطبيقات مرتبطة عبر OAuth بعد.",
-    readOnlyScope: "قراءة فقط",
     disconnect: "فصل",
     reallyDisconnect: "فصل فعلاً؟",
     connectedOn: "ارتبط {when}",
@@ -456,7 +457,7 @@ export default function McpConnections() {
                     key={scope}
                     className="shrink-0 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-emerald-600"
                   >
-                    {copy.readOnlyScope}
+                    {scopeShortLabel(scope, locale === "ar" ? "ar" : "en")}
                   </span>
                 ))}
                 <button

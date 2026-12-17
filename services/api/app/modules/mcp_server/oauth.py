@@ -45,6 +45,8 @@ from .constants import (
     CODE_PREFIX,
     READ_SCOPE,
     REFRESH_TOKEN_PREFIX,
+    join_scopes,
+    validate_scope_string,
 )
 from .models import (
     McpOAuthAccessToken,
@@ -148,6 +150,7 @@ class _AuthorizeParams:
     state: str | None
     code_challenge: str
     resource: str
+    scopes: tuple[str, ...]
 
 
 class AuthorizeError(Exception):
@@ -223,9 +226,10 @@ async def _validate_authorize(
     if not _PKCE_CHALLENGE_RE.fullmatch(challenge):
         fail("invalid_request", "Invalid code_challenge.")
     raw_scope = str(params.get("scope") or "").strip()
-    scopes = raw_scope.split() if raw_scope else [READ_SCOPE]
-    if not scopes or any(scope != READ_SCOPE for scope in scopes):
-        fail("invalid_scope", "Only the sayvors:read scope is supported.")
+    try:
+        scopes = validate_scope_string(raw_scope)
+    except ValueError as exc:
+        fail("invalid_scope", str(exc))
     resource = str(params.get("resource") or "").strip() or resource_url(base)
     if resource.rstrip("/") != resource_url(base).rstrip("/"):
         fail("invalid_target", "resource does not match this MCP server.")
@@ -236,6 +240,7 @@ async def _validate_authorize(
         state=state,
         code_challenge=challenge,
         resource=resource_url(base),
+        scopes=scopes,
     )
 
 
@@ -362,9 +367,10 @@ async def register_client(request: Request, db: AsyncSession = Depends(get_db)):
             "invalid_client_metadata", "Only response_types=['code'] is supported.", 400
         )
     raw_scope = str(body.get("scope") or READ_SCOPE)
-    scopes = raw_scope.split()
-    if not scopes or any(scope != READ_SCOPE for scope in scopes):
-        return _oauth_error("invalid_client_metadata", "Unsupported scope.", 400)
+    try:
+        scopes = validate_scope_string(raw_scope)
+    except ValueError as exc:
+        return _oauth_error("invalid_client_metadata", str(exc), 400)
     client_name = str(body.get("client_name") or "MCP client").strip()[:120]
     if not client_name:
         client_name = "MCP client"
@@ -391,7 +397,7 @@ async def register_client(request: Request, db: AsyncSession = Depends(get_db)):
         "grant_types": grant_types,
         "response_types": ["code"],
         "token_endpoint_auth_method": method,
-        "scope": READ_SCOPE,
+        "scope": join_scopes(scopes),
     }
     if secret is not None:
         payload["client_secret"] = secret
@@ -428,7 +434,7 @@ async def authorize_redirect(
         "response_type": "code",
         "code_challenge": auth.code_challenge,
         "code_challenge_method": "S256",
-        "scope": READ_SCOPE,
+        "scope": join_scopes(auth.scopes),
         "resource": auth.resource,
     }
     if auth.state is not None:
@@ -471,7 +477,7 @@ async def authorize_info(
         "client_id": auth.client_id,
         "client_name": auth.client.client_name,
         "redirect_uri": auth.redirect_uri,
-        "scopes": [READ_SCOPE],
+        "scopes": list(auth.scopes),
         "resource": auth.resource,
         "issuer": base,
         "workspace_name": workspace_name,
@@ -513,7 +519,7 @@ async def authorize_decision(
             user_id=user.id,
             redirect_uri=auth.redirect_uri,
             code_challenge=auth.code_challenge,
-            scopes=READ_SCOPE,
+            scopes=join_scopes(auth.scopes),
             resource=auth.resource,
             expires_at=now + timedelta(seconds=CODE_TTL_SECONDS),
         )
@@ -930,7 +936,8 @@ _DOCS_HTML = """<!doctype html>
   Protected resource metadata lives at <code>/.well-known/oauth-protected-resource</code> and
   <code>/.well-known/oauth-protected-resource/api/v1/mcp</code>; authorization server metadata at
   <code>/.well-known/oauth-authorization-server</code>. Dynamic client registration, Authorization Code + PKCE
-  (S256), rotating refresh tokens and RFC 7009 revocation are supported. The only scope is <code>sayvors:read</code>.</p>
+  (S256), rotating refresh tokens and RFC 7009 revocation are supported. The advertised scope is
+  <code>sayvors:read</code> (read-only).</p>
   <p><strong>Personal access token (custom connectors / CLI):</strong> create one in Sayvors under
   Settings → Connections and send <code>Authorization: Bearer svm_...</code>.</p>
 
@@ -946,7 +953,7 @@ _DOCS_HTML = """<!doctype html>
     <tr><td><code>sayvors_list_reports</code></td><td>Archived monthly location/portfolio reports</td><td>Read</td></tr>
   </table>
   <p>There is no write tool. Responses are compact Markdown for model consumption. Data is strictly tenant-scoped by
-  the authenticated credential, never by a tool argument.</p>
+  the authenticated credential, never by a tool argument. Every tool call is audit-logged and rate-limited per credential.</p>
 
   <h2>Transport &amp; errors</h2>
   <p>Standard MCP JSON-RPC 2.0 messages (initialize, tools/list, tools/call). Tool validation errors return MCP tool

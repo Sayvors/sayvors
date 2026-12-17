@@ -81,7 +81,10 @@ revocation, privacy/security answers consistent with the policy.
 
 ## Known follow-ups after this phase
 
-- Per-credential rate limiting + audit metrics for MCP tool calls.
+- Per-credential rate limiting + `mcp_tool_calls` audit are now shipped for
+  the read-only tool surface (Phase 0, `docs/plans/2026-12-17-mcp-tool-catalog-expansion.md`).
+  Discovery still advertises only `sayvors:read`; draft/write/publish tools
+  and the approval queue remain future phases.
 - ChatGPT Apps directory, Gemini Enterprise/CLI docs, Alexa+ MCP add-on, Siri
   App Intents/Shortcut packaging (reuse the same OAuth MCP server).
 - Optional test reviewers' own isolated tenant provisioning.

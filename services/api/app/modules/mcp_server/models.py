@@ -9,7 +9,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, ForeignKey, Index, JSON, String, Text, text
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, JSON, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ...database import Base
@@ -29,6 +29,11 @@ class McpToken(Base):
     # First characters of the raw token, so a tenant can tell two apart.
     prefix: Mapped[str] = mapped_column(String(16))
     token_hash: Mapped[str] = mapped_column(String(64))
+    # Space-separated scopes granted to this connector token. Defaults to
+    # read-only so every pre-scope token keeps its existing capability.
+    scopes: Mapped[str] = mapped_column(
+        String(200), default="sayvors:read", server_default="sayvors:read"
+    )
     created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -109,6 +114,49 @@ class McpOAuthConnection(Base):
     )
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class McpToolCall(Base):
+    """One audit row per MCP tool invocation.
+
+    Tenant-scoped (``tenant_id``) so workspace export/purge includes it. Only
+    bounded, redacted argument summaries are kept: ids, filters, limits and
+    numeric windows - never review/message bodies or credentials. Read tools
+    audit best-effort; draft/write/publish tools persist in the action
+    transaction so an unaudited action can never succeed.
+    """
+
+    __tablename__ = "mcp_tool_calls"
+    __table_args__ = (
+        Index("ix_mcp_tool_calls_tenant_created", "tenant_id", "created_at"),
+        Index("ix_mcp_tool_calls_tool_created", "tool_name", "created_at"),
+        Index("ix_mcp_tool_calls_credential_created", "credential_id", "created_at"),
+        # Retention sweeps delete by age across tenants; a single-column index
+        # keeps the batched cutoff lookup off a full table scan.
+        Index("ix_mcp_tool_calls_created", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    tenant_id: Mapped[str] = mapped_column(String(36))
+    # pat | oauth | direct (direct = in-process call without a credential,
+    # e.g. tests invoking the tool function with only tenant context).
+    credential_kind: Mapped[str] = mapped_column(String(16), default="direct")
+    credential_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    client_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    tool_name: Mapped[str] = mapped_column(String(80))
+    scope_used: Mapped[str] = mapped_column(String(40))
+    args: Mapped[dict] = mapped_column(JSON, default=dict)
+    # ok | denied | error
+    status: Mapped[str] = mapped_column(String(12), default="ok")
+    duration_ms: Mapped[int] = mapped_column(Integer, default=0)
+    result_chars: Mapped[int] = mapped_column(Integer, default=0)
+    error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Reserved for Phase 2/3 approval-request tools: links the audit row to
+    # the draft/approval record it created.
+    approval_request_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
 
 
 class McpOAuthAccessToken(Base):
