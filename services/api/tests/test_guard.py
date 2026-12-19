@@ -937,6 +937,94 @@ async def test_mcp_guard_tools_status_changes_monitor_and_restore(
     assert len(req) == 1
 
 
+async def test_mcp_guard_check_and_acknowledge_tools(db, user_id, monkeypatch):
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+    factory = async_sessionmaker(db.bind, class_=AsyncSession, expire_on_commit=False)
+    monkeypatch.setattr("app.database.async_session", factory)
+
+    async def _allow(*args, **kwargs):
+        return True
+
+    monkeypatch.setattr("app.modules.mcp_server.tooling.rate_limit", _allow)
+    allow_guard_check = [True]
+    rate_calls: list[tuple] = []
+
+    async def _guard_rate_limit(key, limit, window, **kwargs):
+        rate_calls.append((key, limit, window, kwargs))
+        return allow_guard_check[0]
+
+    monkeypatch.setattr(
+        "app.modules.auth.rate_limit.rate_limit", _guard_rate_limit
+    )
+    channel, change = await _seed_change(db, user_id)
+    from app.modules.guard import service as guard_service
+
+    captured: list[tuple[str, str]] = []
+
+    async def _fake_capture(db_, channel_, *, source="scheduled", client=None):
+        captured.append((channel_.id, source))
+        return {
+            "channel_id": channel_.id,
+            "location_id": "loc-1",
+            "changed": 1,
+            "fields": ["title"],
+            "labels": ["Business name"],
+            "baseline": False,
+            "concurrent": False,
+            "last_checked_at": NOW,
+            "performance": {
+                "available": True,
+                "totals": {
+                    "impressions_maps": 30,
+                    "calls": 2,
+                    "website_clicks": 3,
+                    "directions": 10,
+                },
+            },
+        }
+
+    monkeypatch.setattr(guard_service, "capture_channel", _fake_capture)
+    from app.modules.mcp_server.tools.guard import (
+        sayvors_acknowledge_guard_changes,
+        sayvors_check_guard_now,
+    )
+
+    with _mcp_context(user_id):
+        out = await sayvors_check_guard_now(channel.id)
+        assert "Sayvors Guard check" in out
+        assert "Changed fields: 1" in out
+        assert "Business name" in out
+        assert "30 map views" in out
+        assert captured == [(channel.id, "mcp")]
+        assert rate_calls[-1] == (
+            f"guard:check:{user_id}",
+            30,
+            3600,
+            {"fail_closed": True},
+        )
+
+        missing = await sayvors_check_guard_now("loc-missing")
+        assert "No location 'loc-missing' in this workspace" in missing
+
+        allow_guard_check[0] = False
+        denied = await sayvors_check_guard_now(channel.id)
+        assert "limit reached" in denied
+        assert captured == [(channel.id, "mcp")]
+
+        acked = await sayvors_acknowledge_guard_changes(
+            [change.id, change.id]
+        )
+        assert "Acknowledged 1 Guard change" in acked
+        again = await sayvors_acknowledge_guard_changes([change.id])
+        assert "No unacknowledged Guard changes" in again
+        empty = await sayvors_acknowledge_guard_changes([])
+        assert "Provide at least one Guard change id" in empty
+
+    await db.refresh(change)
+    assert change.acknowledged_at is not None
+
+
 async def test_guard_change_retention_prunes_only_old_history(
     db, user_id, monkeypatch
 ):

@@ -89,8 +89,12 @@ revocation, privacy/security answers consistent with the policy.
   hours, location-details and services updates that report pending/accepted status) +
   executor that
   runs approved requests through existing domain pipelines after re-checking
-  permissions/policies; discovery now advertises all four scopes
-  (`docs/integrations/mcp.md`). Phases 4 packaging/hardening remain
+  permissions/policies. Sayvors Guard v1 adds 6 tools: read `sayvors_guard_status`
+  and `sayvors_list_guard_changes`; write `sayvors_monitor_location`,
+  `sayvors_check_guard_now`, `sayvors_acknowledge_guard_changes`; publish
+  request `sayvors_request_guard_restore`. Current catalog: 68 tools (42 read +
+  7 draft + 7 write + 12 publish requests); discovery advertises all four
+  scopes (`docs/integrations/mcp.md`). Phases 4 packaging/hardening remain
   (`docs/plans/2026-12-17-mcp-tool-catalog-expansion.md`).
 - ChatGPT Apps directory, Gemini Enterprise/CLI docs, Alexa+ MCP add-on, Siri
   App Intents/Shortcut packaging (reuse the same OAuth MCP server).

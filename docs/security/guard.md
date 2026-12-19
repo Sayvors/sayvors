@@ -101,6 +101,11 @@ pruned.
 - `sayvors_guard_status` and `sayvors_list_guard_changes` (`sayvors:read`):
   tenant-scoped status and change history.
 - `sayvors_monitor_location` (`sayvors:write`): toggle monitoring.
+- `sayvors_check_guard_now` (`sayvors:write`): capture one live snapshot now
+  (`source="mcp"`); shares the workspace `guard:check:<tenant>` limit of 30
+  manual checks per hour, fail-closed.
+- `sayvors_acknowledge_guard_changes` (`sayvors:write`): acknowledge 1-100
+  tenant-scoped changes while keeping history and restore eligibility.
 - `sayvors_request_guard_restore` (`sayvors:publish`): create restore approval
   request only.
 - Personal token creation (`POST /api/v1/mcp/tokens`, permission

@@ -124,6 +124,8 @@ async def test_the_catalog_keeps_scope_classes_and_risk_annotations():
             "sayvors_resolve_ticket",
             "sayvors_cancel_draft",
             "sayvors_monitor_location",
+            "sayvors_check_guard_now",
+            "sayvors_acknowledge_guard_changes",
         }:
             assert annotations.read_only_hint is False
             assert annotations.destructive_hint is True

@@ -926,7 +926,7 @@ _DOCS_HTML = """<!doctype html>
 <body>
 <main>
   <h1>Sayvors MCP Connector</h1>
-  <p class="muted">Read-only access for AI assistants (Meta Muse, ChatGPT, Claude, Gemini, Alexa+) to one Sayvors workspace.</p>
+  <p class="muted">Scoped access for AI assistants (Meta Muse, ChatGPT, Claude, Gemini, Alexa+) to one Sayvors workspace.</p>
 
   <h2>Endpoint</h2>
   <p><code>POST __RESOURCE__</code> — remote MCP over Streamable HTTP (JSON responses, stateless).</p>
@@ -987,6 +987,8 @@ _DOCS_HTML = """<!doctype html>
     <tr><td><code>sayvors_foodics_branches</code></td><td>Foodics branches and their Sayvors location mappings</td><td>Read</td></tr>
     <tr><td><code>sayvors_order_lookup</code></td><td>One cached Foodics order by id/reference/number (no customer identity)</td><td>Read</td></tr>
     <tr><td><code>sayvors_order_context</code></td><td>Bounded candidate orders around a review, ticket, contact or branch</td><td>Read</td></tr>
+    <tr><td><code>sayvors_guard_status</code></td><td>Sayvors Guard monitoring status, open changes, last error and 7-day performance</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_guard_changes</code></td><td>Field-level Google Business Profile change history with restore eligibility</td><td>Read</td></tr>
     <tr><td><code>sayvors_draft_review_reply</code></td><td>Draft an AI review reply into the existing Outbox (no posting)</td><td>Draft</td></tr>
     <tr><td><code>sayvors_draft_dm_reply</code></td><td>Draft an inbox conversation reply into the approval queue</td><td>Draft</td></tr>
     <tr><td><code>sayvors_draft_comment_reply</code></td><td>Draft a stored IG/FB comment reply for approval</td><td>Draft</td></tr>
@@ -998,6 +1000,9 @@ _DOCS_HTML = """<!doctype html>
     <tr><td><code>sayvors_assign_ticket</code></td><td>Assign/acknowledge a ticket to a workspace member</td><td>Write</td></tr>
     <tr><td><code>sayvors_resolve_ticket</code></td><td>Resolve a ticket with a bounded note</td><td>Write</td></tr>
     <tr><td><code>sayvors_cancel_draft</code></td><td>Cancel one pending draft/action request</td><td>Write</td></tr>
+    <tr><td><code>sayvors_monitor_location</code></td><td>Enable or pause Sayvors Guard monitoring for a Google location</td><td>Write</td></tr>
+    <tr><td><code>sayvors_check_guard_now</code></td><td>Run one live Guard check now (30 per workspace/hour)</td><td>Write</td></tr>
+    <tr><td><code>sayvors_acknowledge_guard_changes</code></td><td>Acknowledge Guard changes while keeping history and restore eligibility</td><td>Write</td></tr>
     <tr><td><code>sayvors_request_review_reply_publish</code></td><td>Request approval to publish a pending Google review reply</td><td>Publish request</td></tr>
     <tr><td><code>sayvors_request_comment_reply_publish</code></td><td>Request approval to post an IG/FB comment reply</td><td>Publish request</td></tr>
     <tr><td><code>sayvors_request_comment_moderation</code></td><td>Request approval to hide/delete an IG/FB comment for spam/abuse</td><td>Publish request</td></tr>
@@ -1009,6 +1014,7 @@ _DOCS_HTML = """<!doctype html>
     <tr><td><code>sayvors_request_hours_update</code></td><td>Request approval to change a Google location's working hours (pending on Google reported)</td><td>Publish request</td></tr>
     <tr><td><code>sayvors_request_location_details_update</code></td><td>Request approval to update Google location details, categories, attributes or opening date</td><td>Publish request</td></tr>
     <tr><td><code>sayvors_request_services_update</code></td><td>Request approval to replace declared services and push Google serviceItems (pending on Google reported)</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_guard_restore</code></td><td>Request approval to restore previous Google Business Profile values for selected Guard changes</td><td>Publish request</td></tr>
   </table>
   <p>No publish/send tool sends directly from an MCP call: <code>sayvors:draft</code> tools prepare drafts only,
   <code>sayvors:write</code> tools make routine internal ticket changes, and <code>sayvors:publish</code> tools create

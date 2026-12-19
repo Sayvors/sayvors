@@ -70,10 +70,10 @@ The credential layer supports four scopes (`constants.py`):
 
 | Scope | Grants | Current use |
 |---|---|---|
-| `sayvors:read` | Read-only tools | Default; advertised in OAuth discovery; 40 read-only tools |
+| `sayvors:read` | Read-only tools | Default; advertised in OAuth discovery; 42 read-only tools |
 | `sayvors:draft` | Create drafts / approval requests inside Sayvors (no external effect) | Advertised in OAuth discovery; 7 draft tools (Phase 2) |
-| `sayvors:write` | Routine internal ticket writes + cancel own pending draft | Advertised in OAuth discovery; 4 write tools (Phase 3) |
-| `sayvors:publish` | Request publish/send/moderation/report/profile-update actions (human approval required in Sayvors; approval executes through existing pipelines) | Advertised in OAuth discovery; 11 request-only tools (Phase 3) |
+| `sayvors:write` | Routine internal ticket writes + cancel own pending draft + Guard monitoring actions | Advertised in OAuth discovery; 7 write tools |
+| `sayvors:publish` | Request publish/send/moderation/report/profile-update actions (human approval required in Sayvors; approval executes through existing pipelines) | Advertised in OAuth discovery; 12 request-only tools |
 
 - OAuth discovery (`scopes_supported`) advertises all four scopes. The
   authorize/token endpoints accept any subset of the four supported scopes,
@@ -82,7 +82,10 @@ The credential layer supports four scopes (`constants.py`):
   `sayvors:read`; DCR default stays read-only so clients opt in explicitly.
 - PATs (`POST /api/v1/mcp/tokens`) accept an optional `scopes` list, default
   and fallback `sayvors:read`; responses echo `scopes`. Stored values with
-  unknown tokens never widen access (unknown tokens are ignored).
+  unknown tokens never widen access (unknown tokens are ignored). PAT creation
+  also accepts `auto_pilot: true` (the Settings → Connections "Autopilot —
+  allow everything" checkbox): it grants all four scopes and enables the
+  workspace Auto Pilot setting in the same commit.
 - Missing scope is refused at the tool wrapper with an MCP tool error before
   any data is read. `sayvors:read` is the only implicitly available scope for
   direct in-process tool callers; broader scopes must be explicitly granted.
@@ -113,13 +116,14 @@ Migrations `20261229120000_mcp_oauth.py`,
   cookies. `/api/v1/mcp/tokens`, `/oauth/connections` and `/oauth/authorize/decision`
   remain cookie APIs with CSRF protection.
 
-## Read tools (`sayvors:read`, 39 tools)
+## Read tools (`sayvors:read`, 42 tools)
 
 Read tools cannot mutate data. Draft, write and approval-gated publish tools
 are separate scopes described below; no external publish/send runs from an MCP
-call without a human approval in Sayvors. There are **40 read-only tools** across seven
+call without a human approval in Sayvors. There are **42 read-only tools** across eight
 modules under `mcp_server/tools/` (`overview.py`, `locations.py`,
-`reviews.py`, `inbox.py`, `social.py`, `insights.py`, `foodics.py`):
+`reviews.py`, `inbox.py`, `social.py`, `insights.py`, `foodics.py`,
+`guard.py`):
 
 **Overview**
 - `sayvors_business_facts` - profile, hours, contact, services, locations, team/owner (or one topic)
@@ -173,13 +177,20 @@ modules under `mcp_server/tools/` (`overview.py`, `locations.py`,
 - `sayvors_order_lookup` - one cached order by id/reference/number (no customer phone/id)
 - `sayvors_order_context` - bounded candidate orders around a review/ticket (branch+time caveat), contact hash, or branch window
 
+**Sayvors Guard (stored snapshots only; no live Google call)**
+- `sayvors_guard_status` - per-location monitoring status, last/next check, open changes, last error and latest 7-day performance summary
+- `sayvors_list_guard_changes` - bounded field-level GBP change history (window/field/location filters) with previous/current values and restore eligibility
+
 Tools return compact markdown with `as_of`, open their own short DB session,
 bound arguments (row limits 1-100, date windows 1-365 days, per-location
 tables <=25 rows), and mask customer contact identifiers in list output
 (`sayvors_get_conversation` is the one bounded exception for reading the
-thread selected by id). No tool makes external provider calls except
+thread selected by id). Read tools make no external provider calls except
 `sayvors_list_posts` for Instagram/Facebook, which reuses the existing
 cached Graph provider read (`igcache`, short TTL, visible provider error).
+Guard read tools only read stored snapshots/changes; the write tool
+`sayvors_check_guard_now` performs live Google Business Profile reads (no
+Google writes) under the shared 30/hour manual-check limit.
 
 ## Draft tools and approval queue (`sayvors:draft`, Phase 2)
 
@@ -278,6 +289,9 @@ original seven functions. Every registration passes through one guard:
 | `sayvors_assign_ticket` | Assigns an open/acknowledged ticket to a workspace member (id or email) and optionally acknowledges it; validates assignee membership. |
 | `sayvors_resolve_ticket` | Marks a ticket resolved with a bounded resolution note; idempotent when already resolved; rejects dismissed tickets. |
 | `sayvors_cancel_draft` | Cancels one pending `mcp_approval_requests` row for this tenant and appends a `cancelled` event; non-pending rows are immutable. |
+| `sayvors_monitor_location` | Enables or pauses Sayvors Guard twice-daily monitoring for one Google location. |
+| `sayvors_check_guard_now` | Captures one live Guard snapshot now (`source="mcp"`), records field-level changes/notifications and shares the workspace limit of 30 manual checks/hour (fail-closed). |
+| `sayvors_acknowledge_guard_changes` | Marks 1-100 tenant-scoped Guard changes as acknowledged; history and restore eligibility are preserved. |
 
 **Approval-gated action requests (`sayvors:publish`, request-only):**
 
@@ -294,6 +308,7 @@ original seven functions. Every registration passes through one guard:
 | `sayvors_request_hours_update` | Updates a Google location's regular/special/more hours via `locations.service.update_profile` (partial regular days merge with current hours; `special`/`more` replace lists). Result records Google per-section status (`pending`/`accepted`/`rejected`/`skipped`) so the assistant/user knows what is pending on Google review before it appears publicly. |
 | `sayvors_request_location_details_update` | Updates Google location fields via `locations.service.update_profile`: name, phone, website, description, categories, service_area, attributes or opening_date. Attributes may use Google IDs (`has_wheelchair_accessible_entrance`, `wi_fi`, `url_facebook`) or legacy aliases, with typed BOOL / ENUM / URL / REPEATED_ENUM values; `null` removes a stored attribute. Address is read-only. Result records Google per-section status and pending review sections. |
 | `sayvors_request_services_update` | Replaces the location's declared services via `BusinessService` rows + `google_services.push_services` (complete `serviceItems` replacement), rebuilds AI facts and records Google per-section status pending/accepted/rejected plus skipped service names; failures visible. Requires `channels.edit` + branch edit. |
+| `sayvors_request_guard_restore` | Creates a `guard_restore` approval request for 1-20 allowlisted Guard changes from one location; after approval the executor force-pushes the previous values through `locations.service.update_profile(force_push=True, attributes_previous_override=...)`, marks only fields Google accepted as restored and reports rejected fields visibly. Nothing writes to Google from the request itself. |
 
 **Execution model (`executor.py`):**
 - Requests store `execution_kind` (NULL for legacy Phase 2 drafts). The
@@ -333,6 +348,15 @@ original seven functions. Every registration passes through one guard:
   `partial` and `summary`. A Google push error marks the request failed visibly
   after the local save; skipped names are shown. `sayvors_list_services` and
   `sayvors_get_location_context` only treat `declared` rows as offered.
+- Guard restores (`guard_restore`) require `locations.manage` + branch edit
+  and an active tokenized Google channel. Payload fields are re-validated
+  against the restore allowlist by `guard.fields.restore_update_kwargs`;
+  execution calls `locations.service.update_profile(force_push=True,
+  attributes_previous_override=<live attributes>)`, marks only fields present
+  in Google's accepted `google_pushed` as restored, refreshes the local Guard
+  snapshot for accepted fields, updates `next_check_at`, and raises a visible
+  failure when Google rejects every field (partial successes report skipped
+  fields).
 - Rate limits: write 30/min, publish 10/min per credential, fail closed.
 - **MCP Auto Pilot (optional workspace setting):** Settings -> Connections has
   an off-by-default "Auto-approve action requests" checkbox backed by
@@ -383,10 +407,10 @@ original seven functions. Every registration passes through one guard:
 ## Tests
 
 - `tests/test_mcp_server.py`: bearer gate, 401 metadata challenge, CSRF
-  exemption for `/api/v1/mcp` with token API still protected, read-only
-  catalog (including overview; no write-looking tool names), all seven tools
-  called against seeded tables (caught the `render_topic` import regression),
-  tenant scoping, refusal without tenant context, token API.
+  exemption for `/api/v1/mcp` with token API still protected, catalog
+  annotations (no direct publish/send tool names), read tools against seeded
+  tables (caught the `render_topic` import regression), tenant scoping, refusal
+  without tenant context, token API.
 - `tests/test_mcp_oauth.py`: discovery metadata + docs page, 401 metadata,
   DCR validation/public/confidential, authorize validation + consent redirect
   + error redirects, full PKCE flow (wrong verifier does not consume code,
@@ -395,14 +419,22 @@ original seven functions. Every registration passes through one guard:
   confidential client auth; multi-scope subset validation in DCR, authorize
   info/consent/decision/token/refresh/connections and unknown-scope rejection
   while discovery advertises all four supported scopes.
-- `tests/test_mcp_tooling.py`: read-only annotations on the 62-tool catalog
-  (40 read + 7 draft + 4 write + 11 publish request), audit
-  row content/credential/args, scope denial (tool never runs, denied audit),
-  granted draft scope runs, rate-limit refusal + fail-closed policy differs
-  by scope class, output truncation note, audit failure never breaks reads,
-  no-tenant RuntimeError, `escape_cell`, cursor round-trip/tamper rejection,
-  PAT scopes default/validate/canonical order and stored-unknown-scope
-  non-escalation, retention pruning of old audit rows.
+- `tests/test_mcp_tooling.py`: annotations on the 68-tool catalog (42 read +
+  7 draft + 7 write + 12 publish request), audit row content/credential/args,
+  scope denial (tool never runs, denied audit), granted draft scope runs,
+  rate-limit refusal + fail-closed policy differs by scope class, output
+  truncation note, audit failure never breaks reads, no-tenant RuntimeError,
+  `escape_cell`, cursor round-trip/tamper rejection, PAT scopes
+  default/validate/canonical order, `auto_pilot` create grants all scopes +
+  enables workspace Auto Pilot, stored-unknown-scope non-escalation, retention
+  pruning of old audit rows.
+- `tests/test_guard.py`: snapshot field extraction/diff/restore allowlist,
+  baseline/change/notification flow, transient read failures, backoff,
+  concurrent captures, approval-gated restore execution (partial/rejected/
+  force-push/attribute-previous override), snapshot refresh after restore,
+  worker due sweep, Guard API, retention cleanup and Guard MCP tools
+  (`status`, `list_changes`, `monitor_location`, `check_guard_now`,
+  `acknowledge_guard_changes`, `request_guard_restore`).
 - `tests/test_mcp_read_tools.py`: Phase 1 seeded coverage for every new tool
   and upgraded list tool: locations/integrations/health/brief/alerts/team/
   automations, review filters/cursor/detail/topics/replies/growth words,
@@ -432,7 +464,8 @@ original seven functions. Every registration passes through one guard:
   notice reports pending Google review.
 - Frontend: consent page `apps/web/app/mcp/authorize/page.tsx` +
   `components/integrations/McpAuthorize.tsx`; connection management in
-  `McpConnections.tsx` (opt-in draft/write/publish scopes); approvals page
+  `McpConnections.tsx` (opt-in draft/write/publish scopes plus the create-time
+  "Autopilot — allow everything" checkbox); approvals page
   `apps/web/app/dashboard/approvals/page.tsx` (execution states/errors/result);
   scope copy helper `apps/web/lib/mcp-scopes.ts` with
   `apps/web/lib/mcp-scopes.test.ts`.

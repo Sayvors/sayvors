@@ -271,6 +271,130 @@ async def sayvors_monitor_location(
     )
 
 
+@register_write_tool
+async def sayvors_check_guard_now(
+    location_id: str,
+) -> str:
+    """Run one live Sayvors Guard check for a Google location now.
+
+    Captures the live Google Business Profile snapshot, compares it with the
+    stored baseline, records field-level changes and sends the normal change
+    notifications. Use sayvors_guard_status or sayvors_list_guard_changes to
+    review the result. Shares the workspace limit of 30 manual checks per hour.
+
+    Args:
+        location_id: Google location id, channel id or listing key from
+            sayvors_list_locations or sayvors_guard_status.
+
+    Returns:
+        Markdown with the check result (baseline saved, changed fields or
+        concurrent check), last checked time and latest 7-day performance.
+    """
+    from ...auth.rate_limit import rate_limit
+    from ...guard import service as guard_service
+    from .common import session
+
+    tenant = current_tenant()
+    if not await rate_limit(
+        f"guard:check:{tenant}", 30, 3600, fail_closed=True
+    ):
+        return (
+            "Guard manual check limit reached (30 checks per hour for this "
+            "workspace). Try again later."
+        )
+    async with session() as db:
+        channel = await guard_service.resolve_owned_channel(
+            db, tenant, location_id
+        )
+        if channel is None:
+            return no_location_message(location_id)
+        name = channel.display_name or channel.listing_key or channel.id
+        if channel.status != "active":
+            return (
+                f"Google connection for {escape_cell(name)} is not active "
+                f"(status: {channel.status}); reconnect Google first."
+            )
+        try:
+            out = await guard_service.capture_channel(
+                db, channel, source="mcp"
+            )
+        except Exception as exc:  # noqa: BLE001 - provider failure shown to caller
+            return (
+                f"Guard check failed for {escape_cell(name)}: "
+                f"{short(str(exc), 300)}"
+            )
+        lines = [
+            f"# Sayvors Guard check — {escape_cell(name)}",
+            as_of_line(),
+            (
+                f"- Channel id: {channel.id} · Location id: "
+                f"{out.get('location_id') or guard_service.location_id_of(channel)}"
+            ),
+        ]
+        if out.get("concurrent"):
+            lines.append(
+                "- Another check finished while this one was running; no "
+                "duplicate alert was recorded."
+            )
+        elif out.get("baseline"):
+            lines.append(
+                "- Baseline saved. Future checks alert on field changes."
+            )
+        else:
+            changed = int(out.get("changed") or 0)
+            lines.append(f"- Changed fields: {changed}")
+            labels = out.get("labels") or out.get("fields") or []
+            if labels:
+                lines.append(
+                    "- " + ", ".join(short(str(label), 60) for label in labels[:30])
+                )
+        lines.append(f"- Last checked: {_when(out.get('last_checked_at'))}")
+        perf = out.get("performance")
+        if isinstance(perf, dict) and perf.get("available"):
+            lines.append(f"- Performance (last 7d): {_perf_line(perf)}")
+        return "\n".join(lines)
+
+
+@register_write_tool
+async def sayvors_acknowledge_guard_changes(
+    change_ids: list[str],
+) -> str:
+    """Mark Sayvors Guard changes as seen while keeping them in history.
+
+    Acknowledging clears them from the open-change count. History is kept and
+    restorable changes can still be selected for an approval-gated restore.
+
+    Args:
+        change_ids: Guard change ids from sayvors_list_guard_changes
+            (1-100 ids, all from this workspace).
+
+    Returns:
+        Confirmation with how many changes were newly acknowledged.
+    """
+    from ...guard import service as guard_service
+    from .common import session
+
+    tenant = current_tenant()
+    ids = [str(cid).strip() for cid in (change_ids or []) if str(cid).strip()]
+    if not ids:
+        return "Provide at least one Guard change id."
+    if len(ids) > 100:
+        return "At most 100 Guard changes can be acknowledged at once."
+    async with session() as db:
+        try:
+            count = await guard_service.acknowledge_changes(
+                db, tenant, ids, None
+            )
+        except ValueError as exc:
+            return f"Guard changes not acknowledged: {exc}"
+    if count:
+        return (
+            f"Acknowledged {count} Guard change(s). They stay in history and "
+            "restorable changes can still be requested for restore."
+        )
+    return "No unacknowledged Guard changes matched the provided ids."
+
+
 @register_publish_request_tool
 async def sayvors_request_guard_restore(
     change_ids: list[str],
