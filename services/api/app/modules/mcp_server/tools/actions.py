@@ -1704,7 +1704,7 @@ async def sayvors_request_location_details_update(
     description: str | None = None,
     categories: dict | None = None,
     service_area: list[str] | None = None,
-    attributes: dict[str, bool | str] | None = None,
+    attributes: dict[str, bool | str | None] | None = None,
     opening_date: str | None = None,
     idempotency_key: str | None = None,
 ) -> str:
@@ -1720,13 +1720,14 @@ async def sayvors_request_location_details_update(
         categories: optional {"primary": "Category", "additional":
             ["Category", ...]} to change categories (max 50 additional).
         service_area: optional non-empty list of place names (max 100).
-        attributes: optional {attribute: bool} map. Supported keys include
-            free wifi, outdoor seating, dine in, takeout, delivery,
-            wheelchair accessible entrance/parking/restroom/seating,
-            accepts credit/debit cards, accepts cash, free parking,
-            paid parking, street parking, pet friendly, air conditioning,
-            live music, family friendly, good for children, gender neutral
-            restroom, drive through, online appointments, on site services.
+        attributes: optional {attribute: value} map. Keys may be Google
+            attribute IDs (e.g. has_wheelchair_accessible_entrance, wi_fi,
+            url_facebook) or supported friendly aliases (free wifi, outdoor
+            seating, wheelchair accessible entrance, ...). BOOL attributes
+            take true/false; ENUM attributes take an allowed enum value
+            (wi_fi: free_wi_fi / paid_wi_fi); URL attributes take an http(s)
+            URL; REPEATED_ENUM takes comma-separated values. Use null to
+            remove a stored attribute.
         opening_date: optional YYYY-MM-DD opening date.
         idempotency_key: optional request idempotency key.
 
@@ -1741,6 +1742,7 @@ async def sayvors_request_location_details_update(
     updates: dict = {}
     summary_lines: list[str] = []
     provided_attributes: dict[str, str] | None = None
+    provided_remove_keys: list[str] = []
 
     if name is not None:
         clean_name = str(name).strip()
@@ -1834,34 +1836,79 @@ async def sayvors_request_location_details_update(
         summary_lines.append("- Service area: " + ", ".join(areas))
     if attributes is not None:
         if not isinstance(attributes, dict):
-            return "attributes must be an object mapping attribute names to booleans."
+            return "attributes must be an object mapping attribute names to values."
         if not attributes:
             return "attributes must include at least one attribute."
         if len(attributes) > 100:
             return "attributes supports at most 100 entries."
+        from ...channels.google_business import (
+            build_attributes,
+            resolve_attribute_id,
+        )
+
         cleaned_attrs: dict[str, str] = {}
+        remove_keys: list[str] = []
         for raw_key, raw_value in attributes.items():
             key = str(raw_key).strip()[:120]
             if not key:
                 return "Attribute names cannot be empty."
+            if raw_value is None:
+                if resolve_attribute_id(key) is None:
+                    return f"attributes not supported: {key}."
+                remove_keys.append(key)
+                continue
             if isinstance(raw_value, bool):
                 value = "true" if raw_value else "false"
             else:
-                value = str(raw_value or "").strip().lower()
+                value = str(raw_value).strip()
             if not value:
-                return f"Attribute '{key}' needs a true/false value."
+                return f"Attribute '{key}' needs a value or null to remove."
             cleaned_attrs[key] = value[:500]
-        from ...channels.google_business import build_attributes
+        if cleaned_attrs:
+            entries, _mask, skipped, unsupported = build_attributes(cleaned_attrs)
+            bad = skipped + unsupported
+            if bad:
+                return f"attributes not supported or invalid: {', '.join(bad[:10])}."
+            if not entries:
+                return "attributes must include at least one supported attribute."
+        if remove_keys:
+            remove_ids = {
+                resolved
+                for key in remove_keys
+                if (resolved := resolve_attribute_id(key)) is not None
+            }
+            # Nothing to remove still creates a no-op request; require that
+            # the key exists on the location before accepting the request.
+            async with session() as check_db:
+                channel = await resolve_google_channel(check_db, tenant, location_id)
+                if channel is None:
+                    return no_location_message(location_id)
+                from ...locations.models import LocationProfile
+                from ...locations.service import listing_id_of
 
-        entries, skipped = build_attributes(cleaned_attrs)
-        if skipped:
-            return (
-                "attributes not supported (use boolean true/false): "
-                f"{', '.join(skipped[:10])}."
-            )
-        if not entries:
-            return "attributes must include at least one supported attribute."
+                profile_row = (
+                    await check_db.execute(
+                        select(LocationProfile).where(
+                            LocationProfile.user_id == tenant,
+                            LocationProfile.listing_id == listing_id_of(channel),
+                        )
+                    )
+                ).scalar_one_or_none()
+                existing_now = (
+                    dict(profile_row.attributes or {})
+                    if profile_row is not None
+                    and isinstance(profile_row.attributes, dict)
+                    else {}
+                )
+                existing_ids = {
+                    resolved
+                    for existing_key in existing_now
+                    if (resolved := resolve_attribute_id(existing_key)) is not None
+                }
+            if not (remove_ids & existing_ids):
+                return "attributes to remove are not currently set on this location."
         provided_attributes = cleaned_attrs
+        provided_remove_keys = remove_keys
     if opening_date is not None:
         date_raw = str(opening_date).strip()
         try:
@@ -1892,6 +1939,8 @@ async def sayvors_request_location_details_update(
 
         listing_id = listing_id_of(channel)
         if provided_attributes is not None:
+            from ...channels.google_business import resolve_attribute_id
+
             profile_row = (
                 await db.execute(
                     select(LocationProfile).where(
@@ -1906,12 +1955,31 @@ async def sayvors_request_location_details_update(
                 and isinstance(profile_row.attributes, dict)
                 else {}
             )
-            merged_attrs = {**existing_attrs, **provided_attributes}
+            remove_ids = {
+                resolved
+                for key in provided_remove_keys
+                if (resolved := resolve_attribute_id(key)) is not None
+            }
+            provided_ids = {
+                resolved
+                for key in provided_attributes
+                if (resolved := resolve_attribute_id(key)) is not None
+            }
+            merged_attrs = {
+                key: value
+                for key, value in existing_attrs.items()
+                if resolve_attribute_id(key) not in (remove_ids | provided_ids)
+            }
+            merged_attrs.update(provided_attributes)
             updates["attributes"] = merged_attrs
             summary_lines.append(
                 "- Attributes (resulting set): "
-                + ", ".join(f"{k}={v}" for k, v in merged_attrs.items())
+                + (", ".join(f"{k}={v}" for k, v in merged_attrs.items()) or "(none)")
             )
+            if provided_remove_keys:
+                summary_lines.append(
+                    "- Attributes removed: " + ", ".join(provided_remove_keys)
+                )
         payload = {
             "title": f"Update location details — {location_label(channel)}",
             "text": (

@@ -30,6 +30,7 @@ from .schemas import (
     GoogleAccountOut,
     GoogleLocationMatchOut,
     LocationCategoryOut,
+    LocationAttributeMetadataOut,
     LocationCreateIn,
     LocationCreateOut,
     LocationGoogleStatusOut,
@@ -421,6 +422,27 @@ async def get_location(
     db: AsyncSession = Depends(get_db),
 ):
     return await service.get_profile(db, tenant_id_of(user), listing_id)
+
+
+@router.get(
+    "/{listing_id}/attributes",
+    response_model=list[LocationAttributeMetadataOut],
+)
+async def get_location_attributes(
+    listing_id: str,
+    ctx: TenantContext = Depends(require_perm("locations.view")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Attribute metadata Google offers for this location's category/country."""
+    try:
+        return await service.get_attribute_metadata(
+            db, tenant_id_of(user), listing_id
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
+    except RuntimeError as e:
+        raise upstream_http_error(e, context="Google location attributes failed") from None
 
 
 @router.get("/{listing_id}/health")

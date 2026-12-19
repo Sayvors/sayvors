@@ -29,6 +29,7 @@ import logging
 import re
 
 from .google_reviews import GoogleReviewsClient, GoogleReviewsError
+from .google_attributes import build_attributes, resolve_attribute_id
 
 logger = logging.getLogger(__name__)
 
@@ -169,6 +170,13 @@ def parse_attribute_values(extended: dict) -> dict[str, str]:
             value = ", ".join(u for u in uris if u)
         elif seen.get("enumValue"):
             value = str(seen.get("enumValue"))
+        elif isinstance(seen.get("repeatedEnumValue"), dict):
+            repeated = seen.get("repeatedEnumValue") or {}
+            value = ", ".join(
+                str(v).strip()
+                for v in (repeated.get("setValues") or [])
+                if str(v).strip()
+            )
         if value:
             out[key] = value
     return out
@@ -334,48 +342,6 @@ MORE_HOURS_TYPES = {
     "TAKEOUT": "TAKEOUT",
 }
 
-# Free-form attribute keys (normalized) → Google merchant attribute IDs.
-# Only well-known boolean attributes: presence semantics the API documents.
-# Unknown keys are skipped with a warning — Google ignores nothing and
-# rejects unknown IDs, so guessing would fail the whole attributes call.
-ATTRIBUTE_IDS = {
-    "wheelchair accessible entrance": "wheelchair_accessible_entrance",
-    "wheelchair accessible parking": "wheelchair_accessible_parking",
-    "wheelchair accessible restroom": "wheelchair_accessible_restroom",
-    "wheelchair accessible seating": "wheelchair_accessible_seating",
-    "free wifi": "has_wifi",
-    "wifi": "has_wifi",
-    "outdoor seating": "has_outdoor_seating",
-    "dine in": "has_dine_in",
-    "dine-in": "has_dine_in",
-    "takeout": "has_takeout",
-    "takeaway": "has_takeout",
-    "delivery": "has_delivery",
-    "drive through": "has_drive_through",
-    "drive-through": "has_drive_through",
-    "accepts credit cards": "accepts_credit_cards",
-    "accepts debit cards": "accepts_debit_cards",
-    "accepts cash": "accepts_cash_only",
-    "gender neutral restroom": "has_gender_neutral_restrooms",
-    "family friendly": "is_family_friendly",
-    "good for children": "is_good_for_children",
-    "free parking": "has_free_parking_lot",
-    "paid parking": "has_paid_parking_lot",
-    "street parking": "has_free_street_parking",
-    "pet friendly": "allows_dogs",
-    "dogs allowed": "allows_dogs",
-    "air conditioning": "has_air_conditioning",
-    "live music": "has_live_music",
-    "sports bar": "is_sports_bar",
-    "online appointments": "has_online_appointments",
-    "on site services": "has_on_site_services",
-    "on-site services": "has_on_site_services",
-}
-
-_TRUE = {"true", "yes", "1", "y", "on", "available", "offered"}
-_FALSE = {"false", "no", "0", "n", "off", "unavailable", "not offered"}
-
-
 def _parse_hhmm(value: str) -> tuple[int, int] | None:
     m = re.fullmatch(r"\s*(\d{1,2}):(\d{2})\s*", value or "")
     if not m:
@@ -481,29 +447,6 @@ def build_more_hours(entries: list[dict]) -> tuple[list[dict], list[str]]:
             }],
         })
     return built, skipped
-
-
-def build_attributes(user_attrs: dict) -> tuple[list[dict], list[str]]:
-    """Free-form {key: value} → updateAttributes entries.
-
-    Only curated boolean attributes are sent (presence semantics Google
-    documents); everything else is skipped with a warning instead of
-    risking the whole call on a guessed attributeId or encoding.
-    Returns (entries, skipped_keys).
-    """
-    entries: list[dict] = []
-    skipped: list[str] = []
-    for key, value in (user_attrs or {}).items():
-        attr_id = ATTRIBUTE_IDS.get(str(key or "").strip().lower())
-        v = str(value or "").strip().lower()
-        if not attr_id or (v not in _TRUE and v not in _FALSE):
-            skipped.append(str(key))
-            continue
-        entries.append({
-            "attributeId": attr_id,
-            "values": [{"boolValue": v in _TRUE}],
-        })
-    return entries, skipped
 
 
 class GoogleBusinessClient(GoogleReviewsClient):
@@ -657,22 +600,76 @@ class GoogleBusinessClient(GoogleReviewsClient):
         data = resp.json()
         return data if isinstance(data, dict) else {}
 
-    async def update_attributes(self, location_id: str,
-                                entries: list[dict]) -> dict:
-        """Dedicated attributes endpoint (never inside locations.patch)."""
-        from urllib.parse import urlencode
+    async def get_attribute_metadata(self, location_id: str) -> list[dict]:
+        """Attributes Google supports for this location's category/country."""
+        url = f"{GBP_BIZINFO_API}/attributes"
+        params: dict = {
+            "parent": self._location_name(location_id),
+            "pageSize": 200,
+        }
+        out: list[dict] = []
+        page_token: str | None = None
+        for _ in range(5):
+            if page_token:
+                params = {**params, "pageToken": page_token}
+            resp = await self._authed_request("GET", url, params=params)
+            if resp.status_code != 200:
+                raise GoogleReviewsError(
+                    f"attributes.list failed ({resp.status_code}): "
+                    f"{resp.text[:300]}",
+                    resp.status_code,
+                )
+            data = resp.json() or {}
+            out.extend(
+                item for item in (data.get("attributeMetadata") or [])
+                if isinstance(item, dict)
+            )
+            page_token = data.get("nextPageToken")
+            if not page_token:
+                break
+        return out
 
-        mask = ",".join(f"attributes/{e['attributeId']}" for e in entries)
-        qs = urlencode({"attributeMask": mask})
+    async def update_attributes(
+        self,
+        location_id: str,
+        entries: list[dict],
+        *,
+        mask_ids: list[str] | None = None,
+    ) -> dict:
+        """Update/delete attributes on the dedicated v1 attributes endpoint.
+
+        Body shape is ``Attributes``: top-level ``name`` (locations/{id}/attributes),
+        ``attributes`` entries with resource names ``attributes/<id>`` and raw
+        typed values. ``attributeMask`` lists ``attributes/<id>`` paths; ids in
+        the mask with no matching entry are deleted.
+        """
+        ids = {
+            str(value).split("/")[-1]
+            for value in (mask_ids or [])
+            if str(value).strip()
+        }
+        for entry in entries:
+            attr_id = str(entry.get("name") or "").split("/")[-1]
+            if attr_id:
+                ids.add(attr_id)
+        if not ids:
+            return {}
+        mask = ",".join(f"attributes/{attr_id}" for attr_id in sorted(ids))
         resp = await self._authed_request(
             "PATCH",
-            f"{GBP_BIZINFO_API}/{self._location_name(location_id)}/attributes?{qs}",
-            json={"attributes": entries})
+            f"{GBP_BIZINFO_API}/{self._location_name(location_id)}/attributes",
+            params={"attributeMask": mask},
+            json={
+                "name": f"{self._location_name(location_id)}/attributes",
+                "attributes": entries,
+            },
+        )
         if resp.status_code not in (200,):
             raise GoogleReviewsError(
                 f"update_attributes failed ({resp.status_code}): "
                 f"{resp.text[:300]}",
-                resp.status_code)
+                resp.status_code,
+            )
         data = resp.json()
         return data if isinstance(data, dict) else {}
 
@@ -844,6 +841,7 @@ class GoogleBusinessClient(GoogleReviewsClient):
         hours: dict | None = None,
         opening_date: str | None = None,
         attributes: dict | None = None,
+        attributes_previous: dict | None = None,
         service_area: list | None = None,
     ) -> dict:
         """Push profile sections, one API call per section group.
@@ -1057,14 +1055,44 @@ class GoogleBusinessClient(GoogleReviewsClient):
                 skipped["hours.more"] = str(e)[:200]
 
         if attributes is not None:
-            entries, skipped_keys = build_attributes(attributes)
-            if skipped_keys:
-                skipped["attributes.keys"] = f"not mappable: {', '.join(skipped_keys[:10])}"
-            if entries:
-                try:
-                    await self.update_attributes(location_id, entries)
+            metadata: list[dict] | None = None
+            try:
+                metadata = await self.get_attribute_metadata(location_id)
+            except GoogleReviewsError as e:
+                logger.warning(
+                    "Attributes metadata unavailable for %s: %s",
+                    location_id,
+                    e,
+                )
+                skipped["attributes.metadata"] = (
+                    f"Google attribute list unavailable: {str(e)[:160]}"
+                )
+            if metadata is not None:
+                entries, mask_ids, skipped_keys, unsupported = build_attributes(
+                    attributes,
+                    metadata=metadata,
+                    previous=attributes_previous,
+                )
+                if skipped_keys:
+                    skipped["attributes.keys"] = (
+                        f"not mappable: {', '.join(skipped_keys[:10])}"
+                    )
+                if unsupported:
+                    skipped["attributes.unsupported"] = (
+                        "not supported for this location: "
+                        + ", ".join(unsupported[:10])
+                    )
+                if entries or mask_ids:
+                    try:
+                        await self.update_attributes(
+                            location_id, entries, mask_ids=mask_ids
+                        )
+                        pushed.append("attributes")
+                    except GoogleReviewsError as e:
+                        skipped["attributes"] = str(e)[:200]
+                elif not skipped_keys and not unsupported:
+                    # Local state matches Google (e.g. cleared legacy junk);
+                    # clear any stale failure without spending an API call.
                     pushed.append("attributes")
-                except GoogleReviewsError as e:
-                    skipped["attributes"] = str(e)[:200]
 
         return {"pushed": pushed, "skipped": skipped}

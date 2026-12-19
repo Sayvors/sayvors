@@ -925,9 +925,20 @@ const ar: Dict = {
       attributesSubtitle:
         "خصائص خاصة بالتصنيف (إمكانية الوصول، المرافق، الدفع، وغيرها).",
       attributesHint:
-        "تتزامن فقط خصائص Google المعروفة (إمكانية الوصول، المواقف، الواي فاي…). تُحفظ الأسماء غير المعروفة لكنها تُتجاهل عند المزامنة. اضغط على أحد الأمثلة لملء الصف:",
+        "الخصائص التي تدعمها Google لتصنيف هذا الفرع وبلده. اختر خاصية لإضافتها بقيمتها الصحيحة، أو احذف صفاً لإزالتها من Google.",
+      attributesLoading: "جارٍ تحميل خصائص Google…",
+      attributesMetaUnavailable:
+        "تعذر تحميل قائمة خصائص Google لهذا الموقع. لا يزال بإمكانك تعديل المفاتيح المحفوظة يدوياً.",
       attributesEmpty: "لا توجد خصائص محفوظة بعد.",
-      attributesKeyPlaceholder: "مثال: مدخل مناسب Wheelchair accessible entrance",
+      attributesKeyPlaceholder: "مثال: has_wheelchair_accessible_entrance",
+      attributeSelectLabel: "اختر خاصية",
+      attributeSelectPlaceholder: "اختر خاصية لإضافتها…",
+      attributesAllAdded: "جميع الخصائص المدعومة مضافة بالفعل.",
+      attributeChooseValue: "اختر قيمة…",
+      attributeValuePlaceholder: "نعم / لا، أو خيار، أو https://…",
+      attributeUrlPlaceholder: "https://…",
+      attributeGroupOther: "أخرى",
+      attributeNotOnGoogle: "غير متاحة من Google لهذا الموقع",
       attributeValueLabel: "قيمة الخاصية",
       saveAttributes: "حفظ الخصائص",
       attributesSaved: "تم حفظ الخصائص.",

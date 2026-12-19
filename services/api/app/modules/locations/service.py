@@ -38,22 +38,33 @@ GOOGLE_SYNCED_FIELDS = [
 ]
 
 
+def _section_family(section: str) -> str:
+    if section.startswith("categories"):
+        return "categories"
+    if section.startswith("attributes"):
+        return "attributes"
+    if section.startswith("hours"):
+        return "hours"
+    return section
+
+
 def _known_synced(meta: dict) -> set[str]:
     """Fields the channel's stored report considers present on Google.
 
     Older rows were written before hours/categories were tracked. Backfill the
-    defaults on read, minus any section the last push explicitly rejected, so
-    a refresh does not show a false "Stored in Sayvors" badge.
+    defaults on read, then remove every field whose section family has a
+    recorded failure so a partial section (attributes.keys, hours.more_types)
+    never claims Google has the whole section.
     """
     stored = meta.get("google_synced")
-    if not isinstance(stored, list):
-        return set(GOOGLE_SYNCED_FIELDS)
-    failed: set[str] = set()
+    fields = set(GOOGLE_SYNCED_FIELDS)
+    if isinstance(stored, list):
+        fields |= set(stored)
     skipped = meta.get("google_failed") or meta.get("google_skipped")
     if isinstance(skipped, dict):
-        for section in skipped:
-            failed.add("categories" if section.startswith("categories") else section)
-    return set(stored) | (set(GOOGLE_SYNCED_FIELDS) - failed)
+        failed = {_section_family(str(section)) for section in skipped}
+        fields = {field for field in fields if _section_family(field) not in failed}
+    return fields
 
 
 def _has_failed(meta: dict, section: str) -> bool:
@@ -332,8 +343,10 @@ async def get_profile(
         if local_categories
         else dict(meta.get("categories") or {})
     )
-    local_attributes = dict(profile.attributes or {})
-    attributes = local_attributes or dict(meta.get("attributes") or {})
+    if profile.attributes or meta.get("attributes_local"):
+        attributes = dict(profile.attributes or {})
+    else:
+        attributes = dict(meta.get("attributes") or {})
     service_area = list(profile.service_area or []) or list(meta.get("service_area") or [])
 
     merged = {
@@ -403,6 +416,7 @@ async def _push_profile_native(
     hours: dict | None = None,
     opening_date: str | None = None,
     attributes: dict | None = None,
+    attributes_previous: dict | None = None,
     service_area: list | None = None,
 ) -> tuple[list[str], dict[str, str]]:
     """Best-effort native push of the sections that changed in this save.
@@ -433,6 +447,7 @@ async def _push_profile_native(
             hours=hours,
             opening_date=opening_date,
             attributes=attributes,
+            attributes_previous=attributes_previous,
             service_area=service_area,
         )
     except Exception as e:
@@ -582,14 +597,29 @@ async def update_profile(
             profile.service_area = cleaned_areas
             push_service_area = cleaned_areas
     push_attributes = None
+    push_attributes_previous = None
     if attributes is not None:
-        old_attributes = dict(profile.attributes or {})
+        meta_for_old = channel_meta(channel) if channel is not None else {}
+        has_local_override = bool(profile.attributes) or bool(
+            meta_for_old.get("attributes_local")
+        )
+        if has_local_override:
+            old_attributes = dict(profile.attributes or {})
+        else:
+            # The page shows the connect-time Google snapshot until the first
+            # local save; clearing that list must diff against those values.
+            old_attributes = dict(meta_for_old.get("attributes") or {})
         merged_attributes = {
             str(k)[:120]: str(v)[:500] for k, v in list(attributes.items())[:100]
         }
         if merged_attributes != old_attributes or _has_failed(failed_meta, "attributes"):
             profile.attributes = merged_attributes
             push_attributes = merged_attributes
+            push_attributes_previous = old_attributes
+        elif not has_local_override:
+            # Materialize the imported snapshot before marking it local, or
+            # an unchanged first save would make get_profile fall back to {}.
+            profile.attributes = merged_attributes
     push_opening_date = None
     if opening_date is not None:
         try:
@@ -622,29 +652,32 @@ async def update_profile(
             hours=push_hours,
             opening_date=push_opening_date,
             attributes=push_attributes,
+            attributes_previous=push_attributes_previous,
             service_area=push_service_area,
         )
         meta = channel_meta(channel)
         failed_map = dict(meta.get("google_failed") or {})
-        for section, reason in skipped.items():
-            failed_map[section] = reason
         for section in pushed:
-            failed_map.pop(section, None)
             base = "categories" if section.startswith("categories") else section
             for key in list(failed_map):
                 if key == base or key.startswith(base + "."):
                     failed_map.pop(key, None)
+        for section, reason in skipped.items():
+            failed_map[section] = reason
         meta["google_failed"] = failed_map
+        if attributes is not None:
+            meta["attributes_local"] = True
         merged_synced = _known_synced(meta)
         merged_synced.update(pushed)
         for section in skipped:
-            merged_synced.discard(section)
-            if section.startswith("categories"):
-                merged_synced.discard("categories")
-            if section.startswith("hours"):
-                merged_synced.discard("hours.regular")
-                merged_synced.discard("hours.special")
-                merged_synced.discard("hours.more")
+            family = _section_family(section)
+            if family == "hours":
+                merged_synced = {
+                    field for field in merged_synced
+                    if not field.startswith("hours")
+                }
+            else:
+                merged_synced.discard(family)
         # A successful push makes the local value the new Google snapshot.
         # A failed or skipped section leaves the old snapshot untouched, so
         # get_profile's local-vs-snapshot comparison stays honest.
@@ -1153,6 +1186,44 @@ async def list_google_categories(
         )
     )
     return out
+
+
+async def get_attribute_metadata(
+    db: AsyncSession, user_id: str, listing_id: str
+) -> list[dict]:
+    """Attributes Google supports for this listing's category and country.
+
+    Fetches ``attributes.list(parent=locations/{id})`` live and returns
+    normalized descriptors the Locations UI uses for its attribute picker.
+    """
+    from ..channels.google_attributes import normalize_attribute_metadata
+    from ..channels.google_reviews import GoogleReviewsError
+
+    listing_id = str(listing_id or "").strip()
+    if not listing_id:
+        raise ValueError("Location id is required.")
+    channels = await native_channels(db, user_id, ("active", "expired"))
+    channel = next(
+        (
+            ch
+            for ch in channels
+            if listing_id_of(ch) == listing_id or ch.id == listing_id
+        ),
+        None,
+    )
+    if channel is None or not (channel.access_token or channel.refresh_token):
+        return []
+    google_id = channel_meta(channel).get("location_id") or listing_id
+    client = await _google_client(db, channel)
+    try:
+        metadata = await client.get_attribute_metadata(google_id)
+    except GoogleReviewsError as e:
+        raise RuntimeError(
+            f"Google could not load location attributes: {str(e)[:200]}"
+        ) from e
+    finally:
+        await client.close()
+    return normalize_attribute_metadata(metadata)
 
 
 async def create_google_location(

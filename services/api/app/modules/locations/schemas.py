@@ -195,6 +195,23 @@ class LocationProfileOut(BaseModel):
     updated_at: str | None = None
 
 
+class LocationAttributeValueOut(BaseModel):
+    value: str
+    label: str
+
+
+class LocationAttributeMetadataOut(BaseModel):
+    id: str
+    resource_name: str
+    display_name: str
+    group: str | None = None
+    value_type: str
+    repeatable: bool = False
+    deprecated: bool = False
+    values: list[LocationAttributeValueOut] = []
+    aliases: list[str] = []
+
+
 class LocationGoogleStatusOut(BaseModel):
     """Edit-status only: the response the Locations page polls every minute.
 

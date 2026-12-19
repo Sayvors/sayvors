@@ -924,9 +924,20 @@ const en = {
       attributesSubtitle:
         "Category-specific attributes (accessibility, amenities, payment, etc.).",
       attributesHint:
-        "Only well-known Google attributes sync (accessibility, parking, Wi-Fi…). Unknown names are stored but skipped on sync. Tap an example to fill the row:",
+        "Attributes Google supports for this location's category and country. Pick one to add its accurate value, or remove a row to clear it on Google.",
+      attributesLoading: "Loading Google attributes…",
+      attributesMetaUnavailable:
+        "Couldn't load Google's attribute list for this location. You can still edit stored keys manually.",
       attributesEmpty: "No attributes stored yet.",
-      attributesKeyPlaceholder: "e.g. Wheelchair accessible entrance",
+      attributesKeyPlaceholder: "e.g. has_wheelchair_accessible_entrance",
+      attributeSelectLabel: "Choose attribute",
+      attributeSelectPlaceholder: "Choose an attribute to add…",
+      attributesAllAdded: "All supported attributes are already listed.",
+      attributeChooseValue: "Choose a value…",
+      attributeValuePlaceholder: "yes / no, option, or https://…",
+      attributeUrlPlaceholder: "https://…",
+      attributeGroupOther: "Other",
+      attributeNotOnGoogle: "Not offered by Google for this location",
       attributeValueLabel: "Attribute value",
       saveAttributes: "Save Attributes",
       attributesSaved: "Attributes saved.",

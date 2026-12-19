@@ -243,6 +243,47 @@ async def test_service_area_and_attributes(db, user_id):
 
 
 @pytest.mark.asyncio
+async def test_clearing_attributes_diffs_against_google_snapshot_and_stays_cleared(
+    monkeypatch, db, user_id
+):
+    await _connection(db, user_id)
+    channel = await locations.channel_for_listing(db, user_id, "loc-1")
+    channel.access_token = encrypt_token("at")
+    channel.refresh_token = encrypt_token("rt")
+    meta = locations.channel_meta(channel)
+    meta["attributes"] = {"has_wheelchair_accessible_entrance": "yes"}
+    channel.metadata_json = json.dumps(meta)
+    await db.commit()
+
+    before = await locations.get_profile(db, user_id, "loc-1")
+    assert before["attributes"] == {"has_wheelchair_accessible_entrance": "yes"}
+
+    seen: dict = {}
+
+    async def _fake_push(self, location_id, **kw):
+        seen.update(kw)
+        return {"pushed": ["attributes"], "skipped": {}}
+
+    monkeypatch.setattr(
+        "app.modules.channels.google_business.GoogleBusinessClient.push_profile",
+        _fake_push,
+    )
+    out = await locations.update_profile(
+        db, user_id, "loc-1", description=None, categories=None, hours=None,
+        service_area=None, attributes={},
+    )
+    assert seen["attributes"] == {}
+    assert seen["attributes_previous"] == {
+        "has_wheelchair_accessible_entrance": "yes"
+    }
+    assert out["attributes"] == {}
+    again = await locations.get_profile(db, user_id, "loc-1")
+    assert again["attributes"] == {}
+    stored_channel = await locations.channel_for_listing(db, user_id, "loc-1")
+    assert locations.channel_meta(stored_channel).get("attributes_local") is True
+
+
+@pytest.mark.asyncio
 async def test_description_pushes_to_google(monkeypatch, db, user_id):
     await _connection(db, user_id)
     seen = {}

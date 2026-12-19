@@ -83,17 +83,127 @@ def test_more_hours_mapping_and_unknown_skip():
     assert skipped == ["Moonlight"]
 
 
-def test_attributes_curated_bools_only():
-    entries, skipped = build_attributes({
+def test_attributes_map_to_google_attributes_body():
+    entries, mask, skipped, unsupported = build_attributes({
         "wheelchair accessible entrance": "yes",
-        "free wifi": "no",
+        "free wifi": "yes",
         "mystery perk": "yes",
-        "open late": "sometimes",
+        "outdoor seating": "sometimes",
     })
-    by_id = {e["attributeId"]: e["values"] for e in entries}
-    assert by_id["wheelchair_accessible_entrance"] == [{"boolValue": True}]
-    assert by_id["has_wifi"] == [{"boolValue": False}]
-    assert sorted(skipped) == ["mystery perk", "open late"]
+    by_name = {e["name"]: e["values"] for e in entries}
+    assert by_name["attributes/has_wheelchair_accessible_entrance"] == [True]
+    assert by_name["attributes/wi_fi"] == ["free_wi_fi"]
+    assert mask == ["has_wheelchair_accessible_entrance", "wi_fi"]
+    assert sorted(skipped) == ["mystery perk", "outdoor seating"]
+    assert unsupported == []
+
+
+def test_attributes_support_typed_values_and_metadata_filtering():
+    metadata = [
+        {"parent": "attributes/wi_fi", "displayName": "Wi-Fi",
+         "valueType": "ENUM",
+         "valueMetadata": [{"value": "free_wi_fi", "displayName": "Free"},
+                           {"value": "paid_wi_fi", "displayName": "Paid"}]},
+        {"parent": "attributes/url_facebook", "displayName": "Facebook",
+         "valueType": "URL"},
+        {"parent": "attributes/pay_credit_card_types_accepted",
+         "displayName": "Credit cards", "valueType": "REPEATED_ENUM",
+         "repeatable": True,
+         "valueMetadata": [{"value": "visa", "displayName": "VISA"},
+                           {"value": "mastercard", "displayName": "MasterCard"},
+                           {"value": "jcb", "displayName": "JCB"}]},
+        {"parent": "attributes/has_delivery", "displayName": "Delivery",
+         "valueType": "BOOL"},
+    ]
+    entries, mask, skipped, unsupported = build_attributes({
+        "wi_fi": "paid_wi_fi",
+        "url_facebook": "https://facebook.com/sayvors",
+        "pay_credit_card_types_accepted": "visa, mastercard",
+        "has_wheelchair_accessible_entrance": "yes",
+    }, metadata=metadata)
+    by_name = {e["name"]: e for e in entries}
+    assert by_name["attributes/wi_fi"]["values"] == ["paid_wi_fi"]
+    assert by_name["attributes/url_facebook"]["uriValues"] == [
+        {"uri": "https://facebook.com/sayvors"}
+    ]
+    repeated = by_name["attributes/pay_credit_card_types_accepted"]
+    assert repeated["repeatedEnumValue"] == {
+        "setValues": ["visa", "mastercard"],
+        "unsetValues": ["jcb"],
+    }
+    assert mask == [
+        "pay_credit_card_types_accepted", "url_facebook", "wi_fi",
+    ]
+    assert skipped == []
+    assert unsupported == ["has_wheelchair_accessible_entrance"]
+
+
+def test_attributes_previous_removed_via_mask_and_legacy_enum_delete():
+    entries, mask, skipped, unsupported = build_attributes(
+        {"free wifi": "no"},
+        previous={
+            "free wifi": "yes",
+            "has_wheelchair_accessible_entrance": "yes",
+            "Research Company": "yes",
+        },
+    )
+    assert entries == []
+    assert mask == ["has_wheelchair_accessible_entrance", "wi_fi"]
+    assert skipped == []
+    assert unsupported == []
+
+
+def test_legacy_attribute_ids_are_in_static_catalog():
+    from app.modules.channels.google_attributes import (
+        LEGACY_ATTRIBUTE_SPECS,
+        resolve_attribute_id,
+        _STATIC_CATALOG,
+    )
+
+    assert {
+        spec["id"]
+        for spec in LEGACY_ATTRIBUTE_SPECS.values()
+        if spec["id"] not in _STATIC_CATALOG
+    } == set()
+    assert resolve_attribute_id("Free WiFi") == "wi_fi"
+    assert resolve_attribute_id("attributes/url_facebook") == "url_facebook"
+    assert resolve_attribute_id("Research Company") is None
+
+
+@pytest.mark.asyncio
+async def test_update_attributes_patch_contract(monkeypatch):
+    from types import SimpleNamespace
+    from app.modules.channels.google_business import GoogleBusinessClient
+
+    captured = {}
+
+    async def _request(self, method, url, params=None, json=None):
+        captured.update(method=method, url=url, params=params, json=json)
+        return SimpleNamespace(
+            status_code=200,
+            text="{}",
+            json=lambda: {"name": "locations/123/attributes"},
+        )
+
+    monkeypatch.setattr(GoogleBusinessClient, "_authed_request", _request)
+    client = GoogleBusinessClient("tok", None)
+    try:
+        await client.update_attributes(
+            "123",
+            [{"name": "attributes/wi_fi", "values": ["free_wi_fi"]}],
+            mask_ids=["has_delivery"],
+        )
+    finally:
+        await client.close()
+    assert captured["method"] == "PATCH"
+    assert captured["url"].endswith("/v1/locations/123/attributes")
+    assert captured["params"] == {
+        "attributeMask": "attributes/has_delivery,attributes/wi_fi"
+    }
+    assert captured["json"] == {
+        "name": "locations/123/attributes",
+        "attributes": [{"name": "attributes/wi_fi", "values": ["free_wi_fi"]}],
+    }
 
 
 @pytest.mark.asyncio
@@ -142,15 +252,24 @@ async def test_push_profile_per_section_containment(monkeypatch):
             raise GoogleReviewsError("regularHours rejected", 400)
         return {}
 
-    async def _attrs(self, location_id, entries):
-        calls.append("attributes")
+    async def _attrs(self, location_id, entries, *, mask_ids=None):
+        calls.append(("attributes", entries, mask_ids))
         return {}
+
+    async def _metadata(self, location_id):
+        return [
+            {"parent": "attributes/wi_fi", "displayName": "Wi-Fi",
+             "valueType": "ENUM",
+             "valueMetadata": [{"value": "free_wi_fi", "displayName": "Free"},
+                               {"value": "paid_wi_fi", "displayName": "Paid"}]},
+        ]
 
     async def _resolve(self, name, max_pages=10):
         return "categories/gcid:software_company"
 
     monkeypatch.setattr(GoogleBusinessClient, "patch_location", _patch)
     monkeypatch.setattr(GoogleBusinessClient, "update_attributes", _attrs)
+    monkeypatch.setattr(GoogleBusinessClient, "get_attribute_metadata", _metadata)
     monkeypatch.setattr(GoogleBusinessClient, "resolve_category_id", _resolve)
     client = GoogleBusinessClient("tok", None)
     try:

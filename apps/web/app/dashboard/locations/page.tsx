@@ -158,6 +158,20 @@ type GoogleCurrent = {
   services?: { name: string; offered?: boolean }[];
 };
 
+type AttributeMetadataValue = { value: string; label: string };
+
+type AttributeMetadataItem = {
+  id: string;
+  resource_name: string;
+  display_name: string;
+  group?: string | null;
+  value_type: "BOOL" | "ENUM" | "URL" | "REPEATED_ENUM" | string;
+  repeatable?: boolean;
+  deprecated?: boolean;
+  values?: AttributeMetadataValue[];
+  aliases?: string[];
+};
+
 type BadgeStatus =
   | "accepted"
   | "pending"
@@ -1509,6 +1523,21 @@ const bulk: BulkScope | null = isBulk
       enabled: !!selectedId && !isBulk,
       staleTime: 60_000,
     });
+    const attributeMetadataQuery = useQuery({
+      queryKey: [
+        "locations",
+        "attribute-metadata",
+        selectedId,
+        fullProfile?.categories?.primary ?? "",
+      ] as const,
+      queryFn: () =>
+        apiFetch(
+          `/api/v1/locations/${selectedId}/attributes`
+        ) as Promise<AttributeMetadataItem[]>,
+      enabled: !!selectedId && !isBulk && activeTab === "attributes",
+      staleTime: 5 * 60_000,
+      retry: 1,
+    });
     useEffect(() => {
       if (!selectedId || isBulk) {
         setFullProfile(null);
@@ -2212,6 +2241,9 @@ const bulk: BulkScope | null = isBulk
             {activeTab === "attributes" && (
               <AttributesTab
                 initial={isBulk ? undefined : fullProfile?.attributes}
+                metadata={!isBulk ? attributeMetadataQuery.data : undefined}
+                metadataLoading={!isBulk && attributeMetadataQuery.isLoading}
+                metadataFailed={!isBulk && attributeMetadataQuery.isError}
                 synced={!isBulk && !!fullProfile?.google_synced?.includes("attributes")}
                 status={!isBulk ? fullProfile?.google_status?.attributes?.stage ?? null : null}
                 reason={!isBulk ? fullProfile?.google_status?.attributes?.rejection_reason ?? null : null}
@@ -3202,17 +3234,154 @@ function ServiceAreaTab({ initial, onSave, bulk, copy, synced, status, reason, c
   );
 }
 
-// Attribute values are compared against the API's _TRUE/_FALSE sets, so the
-// stored value stays English; only the visible option label is localised.
-const ATTRIBUTE_VALUE_OPTIONS = ["yes", "no", "limited"] as const;
+// Attribute values are compared against the API's canonical IDs/types, so the
+// stored keys stay stable; only labels and bool choices are localized.
+const ATTRIBUTE_TRUE_VALUES = new Set(["yes", "true", "1", "y", "on", "available", "offered"]);
+const ATTRIBUTE_FALSE_VALUES = new Set(["no", "false", "0", "n", "off", "unavailable", "not offered"]);
 
-const ATTRIBUTE_VALUE_KEYS = {
-  yes: (c: LocationsCopy) => c.attrYes,
-  no: (c: LocationsCopy) => c.attrNo,
-  limited: (c: LocationsCopy) => c.attrLimited,
-} as const satisfies Record<string, (c: LocationsCopy) => string>;
+function normaliseAttributeKey(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/^attributes\//, "")
+    .replace(/[-_]+/g, " ")
+    .replace(/\s+/g, " ");
+}
 
-function AttributesTab({ initial, onSave, bulk, copy, synced, status, reason, current, bulkCurrent}: {
+function metadataForAttribute(
+  key: string,
+  metadata?: AttributeMetadataItem[],
+): AttributeMetadataItem | undefined {
+  if (!metadata?.length) return undefined;
+  const raw = key.trim();
+  const id = raw.replace(/^attributes\//, "");
+  const direct = metadata.find((item) => item.id === id);
+  if (direct) return direct;
+  const norm = normaliseAttributeKey(raw);
+  return metadata.find(
+    (item) =>
+      normaliseAttributeKey(item.display_name) === norm ||
+      normaliseAttributeKey(item.id) === norm ||
+      (item.aliases ?? []).some((alias) => normaliseAttributeKey(alias) === norm),
+  );
+}
+
+function normaliseBoolAttributeValue(value: string): string {
+  const lowered = value.trim().toLowerCase();
+  if (ATTRIBUTE_TRUE_VALUES.has(lowered)) return "yes";
+  if (ATTRIBUTE_FALSE_VALUES.has(lowered)) return "no";
+  return value;
+}
+
+function AttributeValueEditor({
+  item,
+  value,
+  onChange,
+  copy,
+  allowEmpty = false,
+}: {
+  item?: AttributeMetadataItem;
+  value: string;
+  onChange: (value: string) => void;
+  copy: LocationsCopy;
+  allowEmpty?: boolean;
+}) {
+  if (!item) {
+    return (
+      <input
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={copy.attributeValuePlaceholder}
+        className="input-field"
+      />
+    );
+  }
+  if (item.value_type === "BOOL") {
+    const boolValue = normaliseBoolAttributeValue(value);
+    return (
+      <select
+        value={boolValue}
+        onChange={(e) => onChange(e.target.value)}
+        aria-label={item.display_name}
+        className="input-field cursor-pointer text-center text-[12px] font-bold"
+      >
+        <option value="yes">{copy.attrYes}</option>
+        <option value="no">{copy.attrNo}</option>
+        {boolValue !== "yes" && boolValue !== "no" && (
+          <option value={boolValue}>{boolValue}</option>
+        )}
+      </select>
+    );
+  }
+  if (item.value_type === "ENUM") {
+    const options = item.values ?? [];
+    const hasValue = options.some((option) => option.value === value);
+    return (
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        aria-label={item.display_name}
+        className="input-field cursor-pointer text-[12px] font-semibold"
+      >
+        {(allowEmpty || !value) && (
+          <option value="">{copy.attributeChooseValue}</option>
+        )}
+        {!hasValue && value && <option value={value}>{value}</option>}
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    );
+  }
+  if (item.value_type === "REPEATED_ENUM") {
+    const selected = value
+      .split(",")
+      .map((part) => part.trim())
+      .filter(Boolean);
+    return (
+      <div className="flex flex-wrap gap-1">
+        {(item.values ?? []).map((option) => {
+          const active = selected.includes(option.value);
+          return (
+            <button
+              key={option.value}
+              type="button"
+              aria-pressed={active}
+              onClick={() =>
+                onChange(
+                  (active
+                    ? selected.filter((part) => part !== option.value)
+                    : [...selected, option.value]
+                  ).join(","),
+                )
+              }
+              className={`rounded-full px-2 py-1 text-[10.5px] font-semibold transition ${
+                active
+                  ? "bg-deep-violet text-white"
+                  : "bg-ink/[0.05] text-ink/55 hover:bg-deep-violet/10 dark:bg-fog/[0.07] dark:text-fog/55"
+              }`}
+            >
+              {option.label}
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
+  return (
+    <input
+      type="url"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      placeholder={copy.attributeUrlPlaceholder}
+      className="input-field"
+    />
+  );
+}
+
+function AttributesTab({ initial, onSave, bulk, copy, synced, status, reason, current, bulkCurrent, metadata, metadataLoading, metadataFailed }: {
   initial?: Record<string, string>;
   onSave: (attrs: Record<string, string>) => Promise<void>;
   bulk?: BulkScope | null;
@@ -3222,7 +3391,9 @@ function AttributesTab({ initial, onSave, bulk, copy, synced, status, reason, cu
   reason?: string | null;
   current?: GoogleCurrent;
   bulkCurrent?: Record<string, { id: string; name: string; lines: string[] }[]>;
-
+  metadata?: AttributeMetadataItem[];
+  metadataLoading?: boolean;
+  metadataFailed?: boolean;
 }) {
   const [attrs, setAttrs] = useState<Record<string, string>>(initial ?? {});
   const [newKey, setNewKey] = useState("");
@@ -3231,8 +3402,12 @@ function AttributesTab({ initial, onSave, bulk, copy, synced, status, reason, cu
 
   const pendingAttr = (key: string, value: string) => {
     const remote = current?.attributes;
-    if (!isPendingReview(status) || !remote || remote[key] === value) return null;
-    return { before: remote[key] ?? null, after: value };
+    const resolved = metadataForAttribute(key, metadata);
+    const remoteValue = remote
+      ? (remote[key] ?? (resolved ? remote[resolved.id] : undefined))
+      : undefined;
+    if (!isPendingReview(status) || !remote || remoteValue === value) return null;
+    return { before: remoteValue ?? null, after: value };
   };
 
   useEffect(() => {
@@ -3241,13 +3416,62 @@ function AttributesTab({ initial, onSave, bulk, copy, synced, status, reason, cu
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [JSON.stringify(initial)]);
 
-  const addAttr = () => {
-    const k = newKey.trim();
-    if (k && !(k in attrs)) {
-      setAttrs({ ...attrs, [k]: newValue.trim() || "yes" });
-      setNewKey("");
-      setNewValue("yes");
+  const usableMetadata = (metadata ?? []).filter((item) => !item.deprecated);
+  const metadataReady = Array.isArray(metadata) && metadata.length > 0;
+  const presentIds = new Set(
+    Object.keys(attrs)
+      .map((key) => metadataForAttribute(key, metadata)?.id)
+      .filter((id): id is string => Boolean(id)),
+  );
+  const availableMetadata = usableMetadata.filter((item) => !presentIds.has(item.id));
+  const selectedNewItem = metadataReady
+    ? usableMetadata.find((item) => item.id === newKey)
+    : undefined;
+
+  const groupedAvailable = (() => {
+    const groups = new Map<string, AttributeMetadataItem[]>();
+    for (const item of availableMetadata) {
+      const label = item.group?.trim() || copy.attributeGroupOther;
+      const rows = groups.get(label) ?? [];
+      rows.push(item);
+      groups.set(label, rows);
     }
+    return Array.from(groups.entries());
+  })();
+
+  const chooseNewKey = (value: string) => {
+    setNewKey(value);
+    const item = usableMetadata.find((entry) => entry.id === value);
+    if (!item) {
+      setNewValue(value ? "" : "yes");
+      return;
+    }
+    if (item.value_type === "BOOL") setNewValue("yes");
+    else if (item.value_type === "ENUM") setNewValue(item.values?.[0]?.value ?? "");
+    else setNewValue("");
+  };
+
+  const addValue = newValue.trim();
+  const canAdd = metadataReady
+    ? !!selectedNewItem &&
+      (selectedNewItem.value_type === "BOOL"
+        ? ["yes", "no"].includes(addValue || "yes")
+        : selectedNewItem.value_type === "URL"
+          ? /^https?:\/\//i.test(addValue)
+          : selectedNewItem.value_type === "ENUM"
+            ? (selectedNewItem.values ?? []).some((option) => option.value === addValue)
+            : addValue.split(",").some((part) => part.trim().length > 0))
+    : newKey.trim().length > 0 && newValue.trim().length > 0;
+
+  const addAttr = () => {
+    if (!canAdd) return;
+    const key = metadataReady && selectedNewItem ? selectedNewItem.id : newKey.trim();
+    if (!key || key in attrs) return;
+    let value = newValue.trim();
+    if (metadataReady && selectedNewItem?.value_type === "BOOL" && !value) value = "yes";
+    setAttrs({ ...attrs, [key]: value });
+    setNewKey("");
+    setNewValue(metadataReady ? "" : "yes");
   };
 
   const handleSave = async () => {
@@ -3258,6 +3482,34 @@ function AttributesTab({ initial, onSave, bulk, copy, synced, status, reason, cu
       setSaving(false);
     }
   };
+
+  const displayCurrent: GoogleCurrent | undefined =
+    current && metadataReady && current.attributes
+      ? {
+          ...current,
+          attributes: Object.fromEntries(
+            Object.entries(current.attributes).map(([key, value]) => {
+              const item = metadataForAttribute(key, metadata);
+              if (!item) return [key, value];
+              let shown = value;
+              if (item.value_type === "BOOL") {
+                shown = normaliseBoolAttributeValue(value) === "yes" ? copy.attrYes : copy.attrNo;
+              } else if (item.value_type === "ENUM" || item.value_type === "REPEATED_ENUM") {
+                shown = value
+                  .split(",")
+                  .map((part) => part.trim())
+                  .filter(Boolean)
+                  .map(
+                    (part) =>
+                      item.values?.find((option) => option.value === part)?.label ?? part,
+                  )
+                  .join(", ");
+              }
+              return [item.display_name, shown];
+            }),
+          ),
+        }
+      : current;
 
   return (
     <div className="space-y-5">
@@ -3272,51 +3524,141 @@ function AttributesTab({ initial, onSave, bulk, copy, synced, status, reason, cu
       </div>
       <p className="-mt-2 text-[11px] text-ink/40 dark:text-fog/40">{copy.attributesHint}</p>
       {(bulk || current) && (
-        <CurrentPanel section="attributes" current={current} bulkRows={bulkCurrent} copy={copy} />
+        <CurrentPanel section="attributes" current={displayCurrent} bulkRows={bulkCurrent} copy={copy} />
       )}
-      <div className="flex flex-wrap gap-1.5">
-        {[["Wheelchair accessible entrance", "yes"], ["Free WiFi", "yes"], ["Outdoor seating", "yes"], ["Accepts credit cards", "yes"]].filter(([k]) => !(k in attrs)).map(([k, v]) => (
-          <button key={k} onClick={() => { setNewKey(k); setNewValue(v); }} className="rounded-full bg-ink/[0.04] px-2.5 py-1 text-[11px] font-medium text-ink/60 transition hover:bg-deep-violet/10 hover:text-deep-violet dark:bg-fog/[0.06] dark:text-fog/60">
-            + {k}: {v}
-          </button>
-        ))}
-      </div>
       <div className="space-y-3">
-        {Object.entries(attrs).length === 0 && <p className="text-[12px] text-ink/35 dark:text-fog/35">{copy.attributesEmpty}</p>}
-        {Object.entries(attrs).map(([key, value]) => (
-          <div key={key} className={`grid grid-cols-[1fr_160px_auto] items-center gap-3 rounded-[10px] p-2 ${pendingAttr(key, value) ? PENDING_ROW_CLASS : ""}`}>
-            {/* key is Google's attribute vocabulary (matched against ATTRIBUTE_IDS) � stays English */}
-            <span className="truncate text-[13px] font-medium text-ink dark:text-fog" title={key}>{key}</span>
-            <input
-              value={value}
-              onChange={(e) => setAttrs({ ...attrs, [key]: e.target.value })}
-              className="input-field"
-            />
-            <button
-              onClick={() => setAttrs(Object.fromEntries(Object.entries(attrs).filter(([k]) => k !== key)))}
-              aria-label={copy.removeAttribute.replace("{name}", key)}
-              className="text-ink/30 transition hover:text-red-500 dark:text-fog/30"
+        {Object.entries(attrs).length === 0 && (
+          <p className="text-[12px] text-ink/35 dark:text-fog/35">
+            {copy.attributesEmpty}
+          </p>
+        )}
+        {Object.entries(attrs).map(([key, value]) => {
+          const item = metadataForAttribute(key, metadata);
+          const unsupported = metadataReady && !item;
+          return (
+            <div
+              key={key}
+              className={`grid grid-cols-[minmax(0,1fr)_minmax(150px,220px)_auto] items-center gap-3 rounded-[10px] p-2 ${
+                pendingAttr(key, value) ? PENDING_ROW_CLASS : ""
+              }`}
             >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4"><path d="M18 6L6 18M6 6l12 12" strokeLinecap="round" /></svg>
-            </button>
-            {pendingAttr(key, value) && (
-              <div className="col-span-3">
-                <PendingDiff {...pendingAttr(key, value)!} copy={copy} />
+              <div className="min-w-0">
+                <span
+                  className="block truncate text-[13px] font-medium text-ink dark:text-fog"
+                  title={item?.id ?? key}
+                >
+                  {item?.display_name ?? key}
+                </span>
+                {unsupported && (
+                  <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+                    {copy.attributeNotOnGoogle}
+                  </span>
+                )}
               </div>
-            )}
-          </div>
-        ))}
+              <AttributeValueEditor
+                item={item}
+                value={value}
+                onChange={(next) => setAttrs({ ...attrs, [key]: next })}
+                copy={copy}
+              />
+              <button
+                onClick={() =>
+                  setAttrs(
+                    Object.fromEntries(
+                      Object.entries(attrs).filter(([k]) => k !== key),
+                    ),
+                  )
+                }
+                aria-label={copy.removeAttribute.replace(
+                  "{name}",
+                  item?.display_name ?? key,
+                )}
+                className="text-ink/30 transition hover:text-red-500 dark:text-fog/30"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
+                  <path d="M18 6L6 18M6 6l12 12" strokeLinecap="round" />
+                </svg>
+              </button>
+              {pendingAttr(key, value) && (
+                <div className="col-span-3">
+                  <PendingDiff {...pendingAttr(key, value)!} copy={copy} />
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
-      <div className="grid grid-cols-1 items-center gap-3 sm:grid-cols-[1fr_140px_auto]">
-        <input value={newKey} onChange={(e) => setNewKey(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addAttr()} placeholder={copy.attributesKeyPlaceholder} className="input-field" />
-        {/* value is matched against the API's _TRUE/_FALSE sets � keep English on the wire, localise the label only */}
-        <select value={newValue} onChange={(e) => setNewValue(e.target.value)} aria-label={copy.attributeValueLabel} className="input-field cursor-pointer text-center text-[12px] font-bold">
-          {ATTRIBUTE_VALUE_OPTIONS.map((v) => (
-            <option key={v} value={v}>{ATTRIBUTE_VALUE_KEYS[v](copy)}</option>
-          ))}
-        </select>
-        <button onClick={addAttr} className="btn-secondary justify-self-start sm:justify-self-auto">{copy.add}</button>
-      </div>
+      {metadataLoading && (
+        <p className="text-[11px] text-ink/40 dark:text-fog/40">
+          {copy.attributesLoading}
+        </p>
+      )}
+      {metadataFailed && (
+        <p className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
+          {copy.attributesMetaUnavailable}
+        </p>
+      )}
+      {metadataReady ? (
+        <div className="grid grid-cols-1 items-center gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(160px,220px)_auto]">
+          <select
+            value={selectedNewItem?.id ?? ""}
+            onChange={(e) => chooseNewKey(e.target.value)}
+            aria-label={copy.attributeSelectLabel}
+            className="input-field cursor-pointer text-[12px] font-semibold"
+            disabled={availableMetadata.length === 0}
+          >
+            <option value="">
+              {availableMetadata.length === 0
+                ? copy.attributesAllAdded
+                : copy.attributeSelectPlaceholder}
+            </option>
+            {groupedAvailable.map(([group, items]) => (
+              <optgroup key={group} label={group}>
+                {items.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.display_name}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+          <AttributeValueEditor
+            item={selectedNewItem}
+            value={newValue}
+            onChange={setNewValue}
+            copy={copy}
+            allowEmpty
+          />
+          <button
+            onClick={addAttr}
+            disabled={!canAdd}
+            className="btn-secondary justify-self-start disabled:opacity-40 sm:justify-self-auto"
+          >
+            {copy.add}
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 items-center gap-3 sm:grid-cols-[1fr_140px_auto]">
+          <input
+            value={newKey}
+            onChange={(e) => setNewKey(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && addAttr()}
+            placeholder={copy.attributesKeyPlaceholder}
+            className="input-field"
+          />
+          <input
+            value={newValue}
+            onChange={(e) => setNewValue(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && addAttr()}
+            placeholder={copy.attributeValuePlaceholder}
+            aria-label={copy.attributeValueLabel}
+            className="input-field"
+          />
+          <button onClick={addAttr} disabled={!canAdd} className="btn-secondary justify-self-start disabled:opacity-40 sm:justify-self-auto">
+            {copy.add}
+          </button>
+        </div>
+      )}
       <div className="sticky bottom-0 z-10 -mx-4 -mb-4 mt-4 flex justify-end rounded-b-[11px] border-t border-ink/[0.06] bg-white px-4 py-3 dark:border-fog/[0.06] dark:bg-[#1d1636] sm:-mx-6 sm:-mb-6 sm:px-6">
         <button onClick={handleSave} disabled={saving} className="btn-primary disabled:opacity-50">
           {saving

@@ -329,71 +329,7 @@ def location_categories(loc: dict) -> dict:
     return {"primary": primary, "additional": additional}
 
 
-_ATTRIBUTE_LABEL = {
-    "wheelchair_accessible_entrance": "Wheelchair accessible entrance",
-    "wheelchair_accessible_parking": "Wheelchair accessible parking",
-    "wheelchair_accessible_restroom": "Wheelchair accessible restroom",
-    "wheelchair_accessible_seating": "Wheelchair accessible seating",
-    "has_wifi": "Free wifi",
-    "has_outdoor_seating": "Outdoor seating",
-    "has_dine_in": "Dine in",
-    "has_takeout": "Takeout",
-    "has_delivery": "Delivery",
-    "has_drive_through": "Drive through",
-    "accepts_credit_cards": "Accepts credit cards",
-    "accepts_debit_cards": "Accepts debit cards",
-    "accepts_cash_only": "Accepts cash",
-    "has_gender_neutral_restrooms": "Gender neutral restroom",
-    "is_family_friendly": "Family friendly",
-    "is_good_for_children": "Good for children",
-    "has_free_parking_lot": "Free parking",
-    "has_paid_parking_lot": "Paid parking",
-    "has_free_street_parking": "Street parking",
-    "allows_dogs": "Pet friendly",
-    "has_air_conditioning": "Air conditioning",
-    "has_live_music": "Live music",
-    "is_sports_bar": "Sports bar",
-    "has_online_appointments": "Online appointments",
-    "has_on_site_services": "On site services",
-}
-
-
-def location_attributes(attributes: list[dict] | None) -> dict[str, str]:
-    """Google merchant attributes → the profile's boolean key/value shape.
-
-    Google returns `name: "attributes/has_wifi"` with `boolValue`; URL-valued
-    attributes (text messaging links) are not boolean and are skipped.
-    """
-    out: dict[str, str] = {}
-    for attr in attributes or []:
-        raw = str((attr or {}).get("name") or "").split("/")[-1]
-        if not raw:
-            continue
-        values = (attr or {}).get("values")
-        # Google usually returns [{"boolValue": true}], but some accounts (and
-        # newer responses) hand back the bare boolean - `in` a bool raised
-        # TypeError and took the whole OAuth callback down. A bare False is
-        # also falsy, so it must be normalized before any `or []`.
-        if values is None:
-            values = []
-        elif isinstance(values, (bool, str)):
-            values = [values]
-        bool_value = None
-        for value in values:
-            if isinstance(value, dict) and "boolValue" in value:
-                bool_value = bool(value["boolValue"])
-                break
-            if isinstance(value, bool):
-                bool_value = value
-                break
-            if isinstance(value, str) and value.strip().lower() in ("true", "false"):
-                bool_value = value.strip().lower() == "true"
-                break
-        if bool_value is None:
-            continue
-        label = _ATTRIBUTE_LABEL.get(raw, raw.replace("_", " ").title())
-        out[label] = "yes" if bool_value else "no"
-    return out
+from .google_attributes import location_attributes
 
 
 def location_service_area(loc: dict) -> list[str]:
