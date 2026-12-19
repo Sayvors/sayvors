@@ -105,6 +105,7 @@ async def _amain() -> None:
     from ..modules.benchmark.topics import run_topic_label_worker
     from ..modules.analytics.follower_snapshot_worker import run_follower_snapshot_worker
     from ..modules.channels.meta.meta_events_worker import run_meta_events_worker
+    from ..modules.channels.meta.comment_sync_worker import run_meta_comment_sync_worker
     from ..modules.channels.meta.token_rotation import run_token_rotation_worker
     from ..modules.channels.meta.lead_action_worker import run_lead_action_worker
     from ..modules.channels.meta.digest_worker import run_lead_digest_sweeps
@@ -166,6 +167,7 @@ async def _amain() -> None:
         "benchmark-topic-labels": run_topic_label_worker,
         "follower-snapshot": run_follower_snapshot_worker,
         "meta-events-ai-replies": run_meta_events_worker,
+        "meta-comment-sync": run_meta_comment_sync_worker,
         "x-events": run_x_events_worker,
         "foodics-events": run_foodics_events_worker,
         "foodics-sync": run_foodics_sync_worker,

@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 
 from sqlalchemy import select
 
@@ -26,6 +27,10 @@ logger = logging.getLogger(__name__)
 
 POLL_INTERVAL_SECONDS = 15 * 60
 MAX_CHANNELS_PER_TICK = 50
+# Even with XAA webhooks configured, reconcile mentions every 6 hours so a
+# dropped webhook delivery cannot hide a mention forever. With no webhook this
+# runs every tick (the 15-minute poll cadence).
+MENTIONS_RECONCILE_SECONDS = 6 * 60 * 60
 
 
 def _meta(channel: Channel) -> dict:
@@ -130,6 +135,37 @@ async def poll_channel(db, channel: Channel) -> int:
     return stored
 
 
+def mentions_reconcile_due(channel: Channel, *, now: float | None = None) -> bool:
+    """Whether the bounded mention backfill should run for this channel.
+
+    Without XAA webhooks there is no real-time mention delivery, so every
+    poll tick backfills. With webhooks configured the backfill still runs
+    every 6h so a dropped delivery cannot lose an @mention forever.
+    """
+    if not settings.X_WEBHOOK_ID:
+        return True
+    meta = _meta(channel)
+    try:
+        last = float(meta.get("x_mentions_reconciled_at") or 0)
+    except (TypeError, ValueError):
+        last = 0.0
+    return (time.time() if now is None else now) - last >= MENTIONS_RECONCILE_SECONDS
+
+
+async def reconcile_mentions(db, channel: Channel) -> int:
+    """Run the bounded backfill and stamp the last reconciliation time."""
+    found = await backfill_mentions(db, channel)
+    meta = _meta(channel)
+    meta["x_mentions_reconciled_at"] = time.time()
+    channel.metadata_json = json.dumps(meta)
+    await db.commit()
+    if found:
+        logger.info(
+            "X mentions backfill stored=%d channel=%s", found, channel.id
+        )
+    return found
+
+
 async def run_x_dm_poll_worker() -> None:
     """Poll every active X channel on a 15-minute cadence."""
     while True:
@@ -152,15 +188,11 @@ async def run_x_dm_poll_worker() -> None:
                                 "X poll stored=%d channel=%s", count, channel.id
                             )
                         # Without a webhook there is no real-time mention
-                        # delivery, so the bounded backfill is the only path.
-                        # With one it would double-read (and double-pay).
-                        if not settings.X_WEBHOOK_ID:
-                            found = await backfill_mentions(db, channel)
-                            if found:
-                                logger.info(
-                                    "X mentions backfill stored=%d channel=%s",
-                                    found, channel.id,
-                                )
+                        # delivery, so the bounded backfill runs every tick.
+                        # With a webhook it still reconciles every 6h so a
+                        # dropped delivery cannot lose an @mention forever.
+                        if mentions_reconcile_due(channel):
+                            await reconcile_mentions(db, channel)
                     except Exception as e:  # noqa: BLE001 - one channel must not stop the rest
                         logger.warning(
                             "X poll failed channel=%s: %s", channel.id, e

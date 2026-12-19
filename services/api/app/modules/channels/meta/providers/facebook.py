@@ -148,6 +148,51 @@ class FacebookAdapter(MetaProviderAdapter):
         )
         return resp.json().get("data", [])
 
+    async def get_recent_comments(
+        self, page_id: str, token: str, *,
+        limit_posts: int = 10, comment_limit: int = 50,
+    ) -> list[dict]:
+        """Recent comments/replies on the Page's own posts (bounded).
+
+        Comments on other Pages' posts are not delivered to this app; this
+        read matches the comments webhook surface so missed deliveries can be
+        reconciled idempotently by ``channel_comments.platform_comment_id``.
+        """
+        resp = await self._graph(
+            "GET", f"/{page_id}/posts", token,
+            params={
+                "limit": max(1, min(int(limit_posts), 25)),
+                "fields": (
+                    "id,created_time,"
+                    f"comments.limit({max(1, min(int(comment_limit), 100))})"
+                    "{id,message,created_time,from{id,name},like_count,"
+                    "comments.limit(20){id,message,created_time,"
+                    "from{id,name},like_count}}"
+                ),
+            },
+        )
+        flattened: list[dict] = []
+        for post in resp.json().get("data", []) or []:
+            media_id = str(post.get("id") or "")
+            for comment in (post.get("comments") or {}).get("data", []) or []:
+                item = dict(comment)
+                item["media_id"] = media_id
+                fixed_parent = comment.get("parent")
+                item["parent_id"] = (
+                    fixed_parent.get("id")
+                    if isinstance(fixed_parent, dict)
+                    else None
+                )
+                flattened.append(item)
+                for reply in (
+                    (comment.get("comments") or {}).get("data", []) or []
+                ):
+                    reply_item = dict(reply)
+                    reply_item["media_id"] = media_id
+                    reply_item["parent_id"] = comment.get("id")
+                    flattened.append(reply_item)
+        return flattened
+
     async def get_media_context(self, post_id: str, token: str) -> dict:
         """Message/type of one Page post for comment triage - {} on failure.
 

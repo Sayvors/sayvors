@@ -338,13 +338,17 @@ export interface InstagramComments {
 /** The comment inbox — served from stored rows, never a live Graph read. */
 export const fetchInstagramComments = (
   igId: string,
-  opts?: { mediaId?: string },
-): Promise<InstagramComments> =>
-  apiFetch(
-    `/api/v1/meta/instagram/${encodeURIComponent(igId)}/comments${
-      opts?.mediaId ? `?media_id=${encodeURIComponent(opts.mediaId)}` : ""
-    }`,
+  opts?: { mediaId?: string; refresh?: boolean },
+): Promise<InstagramComments> => {
+  const params = new URLSearchParams();
+  if (opts?.mediaId) params.set("media_id", opts.mediaId);
+  // Graph reconciliation recovers comments Meta dropped from webhooks.
+  if (opts?.refresh) params.set("refresh", "1");
+  const qs = params.toString();
+  return apiFetch(
+    `/api/v1/meta/instagram/${encodeURIComponent(igId)}/comments${qs ? `?${qs}` : ""}`,
   );
+};
 
 export const replyToInstagramComment = (
   igId: string,
@@ -545,13 +549,17 @@ export type FacebookStoredComment = InstagramStoredComment;
 
 export const fetchFacebookComments = (
   pageId: string,
-  opts?: { mediaId?: string },
-): Promise<InstagramComments> =>
-  apiFetch(
-    `/api/v1/meta/facebook/${encodeURIComponent(pageId)}/comments${
-      opts?.mediaId ? `?media_id=${encodeURIComponent(opts.mediaId)}` : ""
-    }`,
+  opts?: { mediaId?: string; refresh?: boolean },
+): Promise<InstagramComments> => {
+  const params = new URLSearchParams();
+  if (opts?.mediaId) params.set("media_id", opts.mediaId);
+  // Graph reconciliation recovers comments Meta dropped from webhooks.
+  if (opts?.refresh) params.set("refresh", "1");
+  const qs = params.toString();
+  return apiFetch(
+    `/api/v1/meta/facebook/${encodeURIComponent(pageId)}/comments${qs ? `?${qs}` : ""}`,
   );
+};
 
 export const replyToFacebookComment = (
   pageId: string,

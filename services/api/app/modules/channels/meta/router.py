@@ -1640,21 +1640,22 @@ async def list_instagram_comments(
     ig_id: str,
     media_id: str | None = Query(None),
     limit: int = Query(100, le=200),
+    refresh: bool = Query(False),
     ctx: TenantContext = Depends(require_perm("channels.view")),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """The comment inbox: stored comments on this account's own media.
 
-    Served entirely from our DB — the webhook pipeline stores every comment
-    as it arrives, so this read never touches Graph and never burns rate
-    limit. Hidden and deleted state rides on the rows; empty means no
-    comments yet, not a failure."""
+    Webhooks write rows as they arrive; ``refresh=1`` reconciles recent media
+    comments from Graph so a dropped delivery is recovered without waiting for
+    a redelivery. The read is idempotent by platform comment id."""
     from sqlalchemy import select
 
     from ...channels.models import Channel, ChannelComment, ContactProfile
+    from .comment_sync import sync_instagram_comments
 
-    asset, _token = await _instagram_asset_or_404(db, user, ig_id)
+    asset, token = await _instagram_asset_or_404(db, user, ig_id)
     tenant_id = tenant_id_of(user)
 
     channel = (
@@ -1668,6 +1669,15 @@ async def list_instagram_comments(
     ).scalar_one_or_none()
     if channel is None:
         return InstagramCommentsOut()
+    if refresh:
+        try:
+            await sync_instagram_comments(
+                db, channel=channel, asset=asset, token=token
+            )
+        except Exception as e:  # noqa: BLE001 - webhook rows remain readable
+            logger.warning(
+                "Instagram comment sync failed channel=%s: %s", channel.id, e
+            )
 
     query = (
         select(ChannelComment)
@@ -3022,19 +3032,21 @@ async def list_facebook_comments(
     page_id: str,
     media_id: str | None = Query(None),
     limit: int = Query(100, le=200),
+    refresh: bool = Query(False),
     ctx: TenantContext = Depends(require_perm("channels.view")),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """The comment inbox for this Page: stored comments on the Page's own
-    posts (media_id holds the FB post id). Served entirely from our DB —
-    the webhook pipeline stores every comment as it arrives, so this read
-    never touches Graph; empty means no comments yet, not a failure."""
+    posts (media_id holds the FB post id). Webhooks write rows as they arrive;
+    ``refresh=1`` reconciles recent Page post comments from Graph so dropped
+    deliveries are recovered idempotently."""
     from sqlalchemy import select
 
     from ...channels.models import Channel, ChannelComment, ContactProfile
+    from .comment_sync import sync_facebook_comments
 
-    _asset, _token = await _facebook_asset_or_404(db, user, page_id)
+    asset, token = await _facebook_asset_or_404(db, user, page_id)
     tenant_id = tenant_id_of(user)
 
     channel = (
@@ -3048,6 +3060,15 @@ async def list_facebook_comments(
     ).scalar_one_or_none()
     if channel is None:
         return FacebookCommentsOut()
+    if refresh:
+        try:
+            await sync_facebook_comments(
+                db, channel=channel, asset=asset, token=token
+            )
+        except Exception as e:  # noqa: BLE001 - webhook rows remain readable
+            logger.warning(
+                "Facebook comment sync failed channel=%s: %s", channel.id, e
+            )
 
     query = (
         select(ChannelComment)

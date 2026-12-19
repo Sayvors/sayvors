@@ -86,6 +86,11 @@ async def upsert_mention(db, channel: Channel, post: InboundPost) -> XMention | 
     except IntegrityError:
         # Another worker stored it first.
         return None
+    logger.info(
+        "X %s stored channel=%s post=%s author=%s",
+        post.kind, channel.id, post.post_id,
+        post.author_username or post.author_id or "-",
+    )
     return row
 
 

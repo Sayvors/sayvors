@@ -3751,6 +3751,12 @@ async def _handle_instagram_comment(event: dict, data: dict) -> None:
                 comment_id[:32], ig_account_id,
             )
             return
+        logger.info(
+            "Instagram comment received asset=%s id=%s parent=%s",
+            ig_account_id,
+            comment_id[:32],
+            str(data.get("parent_id") or "-")[:32],
+        )
         tenant_id = asset.tenant_id
 
         existing = (
@@ -4266,13 +4272,22 @@ async def _handle_facebook_comment(event: dict, data: dict) -> None:
     author_name = from_.get("name") if isinstance(from_, dict) else None
 
     async with async_session() as db:
-        asset = await _resolve_asset(db, page_id, provider="facebook")
+        # Tenant lookup happens after the same asset resolution rule as IG.
+        asset = None
+        if page_id:
+            asset = await _resolve_asset(db, page_id, provider="facebook")
         if asset is None:
             logger.warning(
                 "Dropping facebook comment %s for unknown asset %s",
                 comment_id[:32], page_id,
             )
             return
+        logger.info(
+            "Facebook comment received asset=%s id=%s parent=%s",
+            page_id,
+            comment_id[:32],
+            str(data.get("parent_id") or "-")[:32],
+        )
         tenant_id = asset.tenant_id
 
         existing = (
