@@ -148,10 +148,12 @@ async def list_locations(
     verification = await service.verification_states(
         db, [channel.id for channel in channels]
     )
+    coords = await service.ensure_channel_coordinates(db, channels)
     for channel in channels:
         meta = service.channel_meta(channel)
         rating, reviews = stats.get(channel.id, (None, 0))
         listing_id = service.listing_id_of(channel)
+        lat, lng = coords.get(channel.id, (None, None))
         out.append(LocationSummary(
             listing_id=listing_id,
             name=channel.display_name or "Google location",
@@ -166,6 +168,8 @@ async def list_locations(
             ),
             rating=rating,
             reviews=reviews,
+            latitude=lat,
+            longitude=lng,
             logo_url=logo_by_listing.get(listing_id),
             source="google",
         ))

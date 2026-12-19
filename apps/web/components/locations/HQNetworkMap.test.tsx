@@ -6,6 +6,7 @@ import HQNetworkMap, { type NetworkLabels, type NetworkLocation } from "./HQNetw
 const fakeMap = {
   fitBounds: vi.fn(),
   flyTo: vi.fn(),
+  setView: vi.fn(),
   getZoom: vi.fn(() => 10),
 };
 
@@ -49,8 +50,6 @@ vi.mock("next/dynamic", () => ({
 const labels: NetworkLabels = {
   title: "Business network",
   subtitle: "{count} connected",
-  hq: "Sayvors HQ",
-  hqDetail: "Headquarters",
   approximate: "Approximate",
   empty: "Connect a Google location",
   verified: "Verified",
@@ -71,8 +70,6 @@ const labels: NetworkLabels = {
   allLocations: "All locations ({count})",
   connect: "Connect a location",
   noRating: "No rating",
-  nearHq: "Near HQ",
-  all: "All locations",
 };
 
 const locations: NetworkLocation[] = [
@@ -106,8 +103,10 @@ describe("HQNetworkMap", () => {
   it("opens an actionable detail panel when a branch marker is clicked", () => {
     render(<HQNetworkMap locations={locations} labels={labels} />);
     fireEvent.click(screen.getByRole("button", { name: "Map" }));
-    // Index 0 is HQ; branch markers follow.
-    fireEvent.click(screen.getAllByTestId("marker")[1]);
+    // Every marker is a real tenant location; there is no HQ marker.
+    const markers = screen.getAllByTestId("marker");
+    expect(markers).toHaveLength(locations.length);
+    fireEvent.click(markers[0]);
 
     expect(screen.getByRole("region", { name: "Al Malqa" })).toBeInTheDocument();
     const open = screen.getByRole("link", { name: "Open location" });

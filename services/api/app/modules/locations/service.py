@@ -189,6 +189,71 @@ async def channel_for_listing(
     return None
 
 
+def _valid_latlng(lat, lng) -> tuple[float, float] | None:
+    try:
+        lat_f, lng_f = float(lat), float(lng)
+    except (TypeError, ValueError):
+        return None
+    if not (-90.0 <= lat_f <= 90.0 and -180.0 <= lng_f <= 180.0):
+        return None
+    return lat_f, lng_f
+
+
+async def ensure_channel_coordinates(
+    db: AsyncSession, channels: list[Channel]
+) -> dict[str, tuple[float, float]]:
+    """Resolve missing map coordinates once and cache them on channel meta."""
+    import asyncio
+
+    coords: dict[str, tuple[float, float]] = {}
+    missing: list[tuple[Channel, dict]] = []
+    for channel in channels:
+        meta = channel_meta(channel)
+        valid = _valid_latlng(meta.get("latitude"), meta.get("longitude"))
+        if valid:
+            coords[channel.id] = valid
+        elif not meta.get("coordinates_checked"):
+            missing.append((channel, meta))
+    if not missing:
+        return coords
+    from ...config import settings
+
+    if settings.TESTING or not (settings.GOOGLE_PLACES_API_KEY or "").strip():
+        return coords
+    from .places import resolve_location_coordinates
+
+    sem = asyncio.Semaphore(5)
+
+    async def _resolve(channel: Channel, meta: dict):
+        async with sem:
+            query = ", ".join(
+                part for part in (channel.display_name, meta.get("address")) if part
+            )
+            try:
+                return await resolve_location_coordinates(
+                    place_id=meta.get("place_id"), query=query
+                )
+            except Exception as e:  # noqa: BLE001 - best-effort map placement
+                logger.debug("Location coordinates failed for %s: %s", channel.id, e)
+                return None
+
+    results = await asyncio.gather(
+        *(_resolve(channel, meta) for channel, meta in missing)
+    )
+    for (channel, meta), result in zip(missing, results):
+        meta["coordinates_checked"] = True
+        if result:
+            meta["latitude"], meta["longitude"] = result
+            coords[channel.id] = result
+        channel.metadata_json = json.dumps(meta)
+    try:
+        await db.commit()
+    except Exception as e:  # noqa: BLE001 - map coordinates are optional
+        logger.warning("Could not persist location coordinates: %s", e)
+        await db.rollback()
+    return coords
+
+
 async def disconnected_listing_ids(db: AsyncSession, user_id: str) -> set[str]:
     """Listing ids whose Google connection is explicitly disconnected."""
     return {
@@ -1239,6 +1304,7 @@ async def create_google_location(
         GoogleReviewsError,
         location_address,
         location_category,
+        location_coordinates,
         location_description,
         location_phone,
         location_website,
@@ -1433,6 +1499,11 @@ async def create_google_location(
     )
     timezone_name = None
     raw_timezone = str(body.get("timezone") or "").strip()
+    _coords = (
+        (float(body["latitude"]), float(body["longitude"]))
+        if body.get("latitude") is not None and body.get("longitude") is not None
+        else location_coordinates(created)
+    )
     if raw_timezone:
         try:
             from zoneinfo import ZoneInfo
@@ -1444,6 +1515,8 @@ async def create_google_location(
     metadata = {
         "location_id": location_id,
         "account_name": channel_meta(source).get("account_name"),
+        "latitude": _coords[0],
+        "longitude": _coords[1],
         "place_id": (created.get("metadata") or {}).get("placeId"),
         # Business Information API v1 spells it mapsUri. The older v4 API
         # used mapsUrl, which this code used to read and always got None.

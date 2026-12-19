@@ -3239,6 +3239,7 @@ async def google_callback(
         list_accounts,
         location_address,
         location_category,
+        location_coordinates,
         location_phone,
         location_website,
         location_description,
@@ -3422,8 +3423,11 @@ async def google_callback(
                 matching.display_name = title
                 matching.listing_key = key
                 existing_meta = _channel_meta_meta(matching)
+                oauth_lat, oauth_lng = location_coordinates(loc)
                 existing_meta.update({
                     "location_id": location_id,
+                    "latitude": oauth_lat,
+                    "longitude": oauth_lng,
                     "account_name": account_name,
                     "place_id": loc.get("metadata", {}).get("placeId"),
                     # v1 Location.Metadata uses mapsUri (v4 used mapsUrl).
@@ -3456,6 +3460,7 @@ async def google_callback(
                 continue
 
             loc_meta = loc.get("metadata") or {}
+            new_lat, new_lng = location_coordinates(loc)
             channel = Channel(
                 id=str(_uuid.uuid4()),
                 user_id=tenant_id,
@@ -3468,6 +3473,8 @@ async def google_callback(
                 status="active",
                 metadata_json=_json.dumps({
                     "location_id": location_id,
+                    "latitude": new_lat,
+                    "longitude": new_lng,
                     "account_name": account_name,
                     "place_id": loc_meta.get("placeId"),
                     "maps_url": loc_meta.get("mapsUrl"),

@@ -317,6 +317,25 @@ def location_hours(loc: dict) -> dict:
     return {"regular": regular, "special": special, "more": more}
 
 
+def location_coordinates(loc: dict) -> tuple[float | None, float | None]:
+    """Google Location.latlng -> (latitude, longitude), validated."""
+    raw = (loc or {}).get("latlng") or {}
+    if not isinstance(raw, dict):
+        return None, None
+    try:
+        lat = float(raw.get("latitude")) if raw.get("latitude") is not None else None
+        lng = float(raw.get("longitude")) if raw.get("longitude") is not None else None
+    except (TypeError, ValueError):
+        return None, None
+    if (
+        lat is None
+        or lng is None
+        or not (-90.0 <= lat <= 90.0 and -180.0 <= lng <= 180.0)
+    ):
+        return None, None
+    return lat, lng
+
+
 def location_categories(loc: dict) -> dict:
     """Google category display names → the profile's categories shape."""
     cats = (loc or {}).get("categories") or {}
@@ -599,7 +618,7 @@ class GoogleReviewsClient:
         resp = await self._authed_request(
             "GET",
             f"{GBP_API}/accounts/{account_id}/locations",
-            params={"readMask": "name,title,storefrontAddress,categories,phoneNumbers,websiteUri,profile,regularHours,specialHours,moreHours,serviceArea,metadata"},
+            params={"readMask": "name,title,storefrontAddress,categories,phoneNumbers,websiteUri,profile,regularHours,specialHours,moreHours,serviceArea,metadata,latlng"},
         )
         if resp.status_code != 200:
             raise GoogleReviewsError(f"list_locations failed: {resp.status_code}", resp.status_code)
@@ -610,7 +629,7 @@ class GoogleReviewsClient:
         resp = await self._authed_request(
             "GET",
             f"{GBP_API}/locations/{location_id}",
-            params={"readMask": "name,title,storefrontAddress,categories,phoneNumbers,websiteUri,profile,regularHours,specialHours,moreHours,serviceArea,metadata"},
+            params={"readMask": "name,title,storefrontAddress,categories,phoneNumbers,websiteUri,profile,regularHours,specialHours,moreHours,serviceArea,metadata,latlng"},
         )
         if resp.status_code != 200:
             raise GoogleReviewsError(

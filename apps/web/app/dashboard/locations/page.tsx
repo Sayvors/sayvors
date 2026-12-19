@@ -64,6 +64,8 @@ interface LocationSnapshot {
   phone?: string | null;
   website?: string | null;
   maps_url?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
   status: string;
   is_verified?: boolean | null;
   rating?: number | null;
@@ -109,6 +111,8 @@ interface FullProfile {
   phone?: string | null;
   website?: string | null;
   maps_url?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
   status: string;
   is_verified?: boolean | null;
   description?: string | null;
@@ -1800,6 +1804,8 @@ const bulk: BulkScope | null = isBulk
           rating: snap?.rating ?? null,
           reviews: snap?.reviews ?? null,
           is_verified: snap?.is_verified ?? false,
+          latitude: snap?.latitude ?? null,
+          longitude: snap?.longitude ?? null,
           logoUrl: snap?.logo_url ?? null,
           mapsUrl: snap?.maps_url ?? null,
           status: l.status,
@@ -2378,8 +2384,6 @@ const bulk: BulkScope | null = isBulk
               labels={{
                 title: copy.networkTitle,
                 subtitle: copy.networkSubtitle,
-                hq: copy.networkHq,
-                hqDetail: copy.networkHqDetail,
                 approximate: copy.networkApproximate,
                 empty: copy.networkEmpty,
                 verified: copy.verified,
@@ -2400,8 +2404,6 @@ const bulk: BulkScope | null = isBulk
                 allLocations: copy.networkAllLocations,
                 connect: copy.networkConnect,
                 noRating: copy.networkNoRating,
-                nearHq: copy.networkNearHq,
-                all: copy.networkAll,
               }}
             />
           </div>

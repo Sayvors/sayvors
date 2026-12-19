@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  HQ,
+  FALLBACK_POINT,
   arcPath,
   coordsFromLink,
   globeArcAltitude,
   globeFocus,
   initials,
   isHttpImageUrl,
+  networkLinks,
   positionFor,
   ratingRim,
 } from "./location-network";
@@ -25,7 +26,20 @@ describe("location network coordinates", () => {
     expect(coordsFromLink("https://maps.google.com/maps?cid=123")).toBeNull();
   });
 
-  it("uses exact link coordinates before city fallbacks", () => {
+  it("prefers stored location coordinates over link/city fallbacks", () => {
+    const result = positionFor(
+      {
+        address: "Malaz, Riyadh",
+        mapsUrl: "https://www.google.com/maps/@25,47,17z",
+        latitude: 24.67,
+        longitude: 46.74,
+      },
+      0,
+    );
+    expect(result).toEqual({ point: { lat: 24.67, lng: 46.74 }, approximate: false });
+  });
+
+  it("uses exact link coordinates when stored coordinates are missing", () => {
     const result = positionFor(
       { address: "Malaz, Riyadh", mapsUrl: "https://www.google.com/maps/@25,47,17z" },
       0
@@ -39,10 +53,10 @@ describe("location network coordinates", () => {
     expect(result.approximate).toBe(true);
   });
 
-  it("keeps unknown addresses near HQ instead of dropping them", () => {
+  it("keeps unknown addresses visible near the neutral fallback, not a fake HQ", () => {
     const result = positionFor({ address: "Somewhere, Saudi Arabia" }, 2);
     const angle = (2 * 137.5 * Math.PI) / 180;
-    expect(result.point.lat).toBeCloseTo(HQ.lat + Math.sin(angle) * 0.035, 3);
+    expect(result.point.lat).toBeCloseTo(FALLBACK_POINT.lat + Math.sin(angle) * 0.035, 3);
     expect(result.approximate).toBe(true);
   });
 
@@ -52,13 +66,28 @@ describe("location network coordinates", () => {
     expect(initials("Sayvors Company Damam Branch")).toBe("D");
   });
 
-  it("draws an arc that starts at HQ and ends at the branch", () => {
+  it("draws an arc between two locations", () => {
+    const start = { lat: 24.78, lng: 46.574 };
     const target = { lat: 21.4225, lng: 39.8262 };
-    const points = arcPath(HQ, target, 0);
+    const points = arcPath(start, target, 0);
     expect(points).toHaveLength(25);
-    expect(points[0]).toEqual(HQ);
+    expect(points[0]).toEqual(start);
     expect(points[24]).toEqual(target);
-    expect(points.some((p) => p.lat !== HQ.lat && p.lng !== HQ.lng)).toBe(true);
+    expect(points.some((p) => p.lat !== start.lat && p.lng !== start.lng)).toBe(true);
+  });
+
+  it("links locations to each other with a minimal spanning tree", () => {
+    const points = [
+      { lat: 24.78, lng: 46.574 },
+      { lat: 24.67, lng: 46.74 },
+      { lat: 21.4225, lng: 39.8262 },
+    ];
+    const links = networkLinks(points);
+    expect(links).toHaveLength(2);
+    expect(links[0]).toEqual({ from: 0, to: 1 });
+    expect(links.some((link) => link.to === 2 || link.from === 2)).toBe(true);
+    expect(networkLinks([points[0]])).toEqual([]);
+    expect(networkLinks([])).toEqual([]);
   });
 
   it("bands pin colours by rating, shared by map and globe", () => {
@@ -70,9 +99,10 @@ describe("location network coordinates", () => {
   });
 
   it("keeps globe arcs flat locally and rises them with distance", () => {
-    const nearby = globeArcAltitude(HQ, { lat: HQ.lat + 0.01, lng: HQ.lng + 0.01 });
-    const makkah = globeArcAltitude(HQ, { lat: 21.4225, lng: 39.8262 });
-    const newYork = globeArcAltitude(HQ, { lat: 40.7128, lng: -74.006 });
+    const riyadh = { lat: 24.78, lng: 46.574 };
+    const nearby = globeArcAltitude(riyadh, { lat: 24.79, lng: 46.584 });
+    const makkah = globeArcAltitude(riyadh, { lat: 21.4225, lng: 39.8262 });
+    const newYork = globeArcAltitude(riyadh, { lat: 40.7128, lng: -74.006 });
     expect(nearby).toBeLessThan(0.1);
     expect(makkah).toBeGreaterThan(nearby);
     expect(newYork).toBe(0.32); // capped, never balloons off the sphere
@@ -90,13 +120,15 @@ describe("location network coordinates", () => {
   });
 
   it("frames the globe on the network centroid, pulled back when spread", () => {
-    const local = globeFocus([HQ, { lat: 24.7136, lng: 46.6753 }]);
-    expect(local.lat).toBeCloseTo((HQ.lat + 24.7136) / 2, 3);
+    const riyadh = { lat: 24.78, lng: 46.574 };
+    const other = { lat: 24.7136, lng: 46.6753 };
+    const local = globeFocus([riyadh, other]);
+    expect(local.lat).toBeCloseTo((riyadh.lat + other.lat) / 2, 3);
     expect(local.altitude).toBe(0.85);
 
-    const spread = globeFocus([HQ, { lat: 40.7128, lng: -74.006 }]);
+    const spread = globeFocus([riyadh, { lat: 40.7128, lng: -74.006 }]);
     expect(spread.altitude).toBeGreaterThan(local.altitude);
     expect(spread.altitude).toBeLessThanOrEqual(2.2);
-    expect(globeFocus([])).toEqual({ lat: HQ.lat, lng: HQ.lng, altitude: 1.6 });
+    expect(globeFocus([])).toEqual({ lat: FALLBACK_POINT.lat, lng: FALLBACK_POINT.lng, altitude: 1.6 });
   });
 });
