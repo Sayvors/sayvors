@@ -141,6 +141,23 @@ afterEach(() => {
 });
 
 describe("Guard dashboard page", () => {
+  it("documents the best use case and what Guard can restore for owners", async () => {
+    render(<GuardPage />);
+
+    expect(
+      await screen.findByRole("heading", {
+        name: "When a Google profile edit isn't yours, Guard catches it and helps you undo it",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Unauthorized or accidental edit")).toBeInTheDocument();
+    expect(screen.getByText("Silent change from Google's side")).toBeInTheDocument();
+    expect(screen.getByText("Best use case in practice")).toBeInTheDocument();
+    expect(screen.getByText("Restore through approval")).toBeInTheDocument();
+    expect(
+      screen.getByText("Change history is kept for 365 days; the current snapshot is never pruned."),
+    ).toBeInTheDocument();
+  });
+
   it("checks a location on demand and reports the changed field count", async () => {
     render(<GuardPage />);
     expect(await screen.findByText("Riyadh Branch")).toBeInTheDocument();

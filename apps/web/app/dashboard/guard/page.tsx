@@ -56,6 +56,48 @@ const COPY = {
     eyebrow: "LOCAL PRESENCE PROTECTION",
     title: "Sayvors Guard",
     sub: "Watches your Google Business Profile twice a day. If a field changes unexpectedly, you get an alert and can request an approval-gated restore.",
+    guideEyebrow: "BEST USE CASE",
+    guideTitle: "When a Google profile edit isn't yours, Guard catches it and helps you undo it",
+    guideSub: "Built for multi-branch teams, agencies and shared Google Business Profile access: Guard compares your live Google profile with the last known snapshot and keeps a field-by-field history.",
+    useCases: [
+      {
+        title: "Unauthorized or accidental edit",
+        text: "A staff member, agency or shared login changes your hours, phone, description or website. Guard shows exactly what changed — previous value vs current value — on the next check.",
+      },
+      {
+        title: "Silent change from Google's side",
+        text: "Google, a customer suggested edit or a data partner updates categories, attributes or hours. You get an alert instead of discovering it from missed calls.",
+      },
+      {
+        title: "Undo before it costs customers",
+        text: "Wrong holiday hours or a broken link goes live. Select the change and request a restore; once approved, Sayvors puts the previous value back on Google.",
+      },
+    ],
+    stepsTitle: "Best use case in practice",
+    steps: [
+      "Guard snapshots every connected location twice a day. The first check saves a silent baseline.",
+      "A field changes on Google. On the next check Guard records the exact before → after difference and sends a notification.",
+      "Open Change history: acknowledge the alert to keep it on record, or select the restorable change and choose Request restore.",
+      "A human approves the request in Approvals. Sayvors then pushes the previous value to Google; anything Google rejects stays visible so you can fix it manually.",
+    ],
+    fieldsTitle: "What Guard watches",
+    fieldsRestorableLabel: "Restore through approval",
+    fieldsRestorable:
+      "Business name · primary phone · website · description · primary & additional categories · regular, special & more hours · service area · attributes · opening date",
+    fieldsHistoryLabel: "Alert & history only (edit on Google)",
+    fieldsHistory:
+      "Address & map pin · Place ID · Maps & review links · labels · services · open status",
+    fieldsPerfLabel: "Performance context",
+    fieldsPerf:
+      "Latest 7 days of map views, calls, website clicks and directions beside each location.",
+    safetyTitle: "Safe by design",
+    safety: [
+      "Nothing changes on Google from a restore request alone — it waits for a human approval.",
+      "A failed check keeps the last good snapshot, shows the error and retries automatically with backoff.",
+      "Change history is kept for 365 days; the current snapshot is never pruned.",
+    ],
+    guideNote:
+      "Checks run every 12 hours. Every watched field is alerted and logged; fields marked History only need manual editing on Google.",
     locations: "Monitored locations",
     changes: "Change history",
     noLocations: "No Google locations are connected yet.",
@@ -110,6 +152,48 @@ const COPY = {
     eyebrow: "حماية حضورك المحلي",
     title: "Sayvors Guard",
     sub: "يراقب ملفك التجاري على Google مرتين يومياً. إذا تغيّر حقل بشكل غير متوقع، يصلك تنبيه ويمكنك طلب استعادة تتطلب موافقة.",
+    guideEyebrow: "أفضل حالات الاستخدام",
+    guideTitle: "عندما لا يكون تعديل ملف Google منك، يكتشفه الحارس ويساعدك على التراجع عنه",
+    guideSub: "مصمّم للفرق متعددة الفروع والوكالات وحسابات Google Business Profile المشتركة: يقارن الحارس ملفك المباشر على Google بآخر نسخة محفوظة ويحفظ سجلاً لكل حقل.",
+    useCases: [
+      {
+        title: "تعديل غير مصرّح به أو بالخطأ",
+        text: "يغيّر موظف أو وكالة أو حساب مشترك ساعات العمل أو الهاتف أو الوصف أو الموقع الإلكتروني. يُظهر الحارس ما تغيّر بالضبط — القيمة السابقة مقابل الحالية — في الفحص التالي.",
+      },
+      {
+        title: "تغيير صامت من جهة Google",
+        text: "تحدّث Google أو اقتراح تعديل من عميل أو مزوّد بيانات الفئات أو السمات أو الساعات. يصلك تنبيه بدلاً من أن تكتشف ذلك من المكالمات الفائتة.",
+      },
+      {
+        title: "تراجع قبل أن يكلّفك عملاء",
+        text: "تُنشر ساعات عطلة خاطئة أو رابط معطّل. حدّد التغيير واطلب استعادته؛ وبعد الموافقة تعيد Sayvors القيمة السابقة إلى Google.",
+      },
+    ],
+    stepsTitle: "أفضل حالة استخدام خطوة بخطوة",
+    steps: [
+      "يحفظ الحارس نسخة من كل موقع مربوط مرتين يومياً. الفحص الأول خط أساس صامت بلا تنبيه.",
+      "يتغيّر حقل على Google. في الفحص التالي يسجّل الحارس الفرق بالضبط (قبل ← بعد) ويرسل إشعاراً.",
+      "افتح سجل التغييرات: اطلّع على التنبيه ليبقى في السجل، أو حدّد التغيير القابل للاستعادة واختر طلب استعادة.",
+      "يوافق شخص على الطلب في الموافقات. عندها تعيد Sayvors القيمة السابقة إلى Google؛ وأي حقل ترفضه Google يبقى ظاهراً لتعدّله يدوياً.",
+    ],
+    fieldsTitle: "ماذا يراقب الحارس",
+    fieldsRestorableLabel: "استعادة بموافقة",
+    fieldsRestorable:
+      "اسم النشاط · الهاتف الأساسي · الموقع الإلكتروني · الوصف · الفئة الأساسية والإضافية · ساعات العمل العادية والخاصة والإضافية · منطقة الخدمة · السمات · تاريخ الافتتاح",
+    fieldsHistoryLabel: "تنبيه وسجل فقط (التعديل من Google)",
+    fieldsHistory:
+      "العنوان وموقع الخريطة · Place ID · روابط الخرائط والتقييم · التصنيفات · الخدمات · حالة الفتح",
+    fieldsPerfLabel: "سياق الأداء",
+    fieldsPerf:
+      "آخر 7 أيام من مشاهدات الخريطة والمكالمات ونقرات الموقع وطلبات الاتجاه بجانب كل موقع.",
+    safetyTitle: "آمن بطبيعته",
+    safety: [
+      "لا يُعدّل Google بمجرد طلب الاستعادة — ينتظر موافقة بشرية.",
+      "الفحص الفاشل يحتفظ بآخر نسخة سليمة ويعرض الخطأ ويعيد المحاولة تلقائياً بفواصل متزايدة.",
+      "يبقى سجل التغييرات 365 يوماً، ولا تُحذف النسخة الحالية أبداً.",
+    ],
+    guideNote:
+      "تتم الفحوصات كل 12 ساعة. كل حقل مراقَب يُسجّل ويصلك تنبيه به؛ والحقول المعلّمة «للسجل فقط» تحتاج تعديلاً يدوياً من Google.",
     locations: "المواقع المراقبة",
     changes: "سجل التغييرات",
     noLocations: "لم يتم ربط أي موقع Google بعد.",
@@ -349,6 +433,119 @@ export default function GuardPage() {
             {copy.refresh}
           </button>
         </div>
+
+        <section
+          aria-labelledby="guard-guide-title"
+          className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5 sm:p-4"
+        >
+          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--ui-ink-2)]">
+            {copy.guideEyebrow}
+          </p>
+          <h2
+            id="guard-guide-title"
+            className="mt-1 text-[15px] font-bold tracking-tight text-[var(--ui-ink)] sm:text-[16px]"
+          >
+            {copy.guideTitle}
+          </h2>
+          <p className="mt-1 max-w-3xl text-[12px] leading-relaxed text-[var(--ui-ink-2)]">
+            {copy.guideSub}
+          </p>
+
+          <div className="mt-3 grid gap-2.5 md:grid-cols-3">
+            {copy.useCases.map((useCase, index) => (
+              <article
+                key={useCase.title}
+                className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)] p-3"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-deep-violet text-[10.5px] font-bold text-white">
+                    {index + 1}
+                  </span>
+                  <h3 className="text-[12.5px] font-bold text-[var(--ui-ink)]">
+                    {useCase.title}
+                  </h3>
+                </div>
+                <p className="mt-1.5 text-[11.5px] leading-relaxed text-[var(--ui-ink-2)]">
+                  {useCase.text}
+                </p>
+              </article>
+            ))}
+          </div>
+
+          <div className="mt-3 grid gap-2.5 lg:grid-cols-2">
+            <div className="rounded-[8px] border border-[var(--ui-line)] p-3">
+              <h3 className="text-[12.5px] font-bold text-[var(--ui-ink)]">
+                {copy.stepsTitle}
+              </h3>
+              <ol className="mt-2 space-y-2">
+                {copy.steps.map((step, index) => (
+                  <li key={step} className="flex gap-2 text-[11.5px] leading-relaxed">
+                    <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[var(--ui-line)] bg-[var(--ui-surface)] text-[10.5px] font-bold text-[var(--ui-ink)]">
+                      {index + 1}
+                    </span>
+                    <span className="text-[var(--ui-ink-2)]">{step}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+
+            <div className="space-y-2.5">
+              <div className="rounded-[8px] border border-[var(--ui-line)] p-3">
+                <h3 className="text-[12.5px] font-bold text-[var(--ui-ink)]">
+                  {copy.fieldsTitle}
+                </h3>
+                <dl className="mt-2 space-y-2 text-[11.5px] leading-relaxed">
+                  <div>
+                    <dt className="font-semibold text-[var(--ui-ink)]">
+                      {copy.fieldsRestorableLabel}
+                    </dt>
+                    <dd className="mt-0.5 text-[var(--ui-ink-2)]">
+                      {copy.fieldsRestorable}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="font-semibold text-[var(--ui-ink)]">
+                      {copy.fieldsHistoryLabel}
+                    </dt>
+                    <dd className="mt-0.5 text-[var(--ui-ink-2)]">
+                      {copy.fieldsHistory}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="font-semibold text-[var(--ui-ink)]">
+                      {copy.fieldsPerfLabel}
+                    </dt>
+                    <dd className="mt-0.5 text-[var(--ui-ink-2)]">
+                      {copy.fieldsPerf}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+
+              <div className="rounded-[8px] border border-[var(--ui-line)] p-3">
+                <h3 className="text-[12.5px] font-bold text-[var(--ui-ink)]">
+                  {copy.safetyTitle}
+                </h3>
+                <ul className="mt-2 space-y-1.5 text-[11.5px] leading-relaxed">
+                  {copy.safety.map((item) => (
+                    <li key={item} className="flex gap-2">
+                      <span
+                        aria-hidden="true"
+                        className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-500/10 text-[10px] font-bold text-emerald-700"
+                      >
+                        ✓
+                      </span>
+                      <span className="text-[var(--ui-ink-2)]">{item}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-2 border-t border-[var(--ui-line)] pt-2 text-[10.5px] leading-relaxed text-[var(--ui-ink-2)]">
+                  {copy.guideNote}
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
 
         {notice && (
           <div role="status" className="rounded-[8px] border border-emerald-200 bg-emerald-50 px-3 py-2 text-[12px] font-semibold text-emerald-700">
