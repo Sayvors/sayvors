@@ -42,6 +42,7 @@ const en = {
     reviews: "Reviews",
     tickets: "Tickets",
     localRank: "Rank grid",
+    guard: "Guard",
     reports: "Reports",
     qa: "Q&A",
     menu: "Menu",
@@ -4818,6 +4819,7 @@ const en = {
       syncs: "Syncs",
       reviews: "Reviews",
       replies: "Replies",
+      guard: "Guard",
       unread: "Unread",
     },
     types: {
@@ -4837,6 +4839,7 @@ const en = {
       media_scheduled: "Photo scheduled",
       media_published: "Photo published",
       media_failed: "Photo failed",
+      guard_change: "Google profile changed",
     },
     detailKeys: {
       listing: "Branch",

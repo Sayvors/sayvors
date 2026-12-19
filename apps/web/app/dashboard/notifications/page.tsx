@@ -43,6 +43,7 @@ const TYPE_META: Record<string, { icon: string; tint: string }> = {
   media_scheduled: { icon: "🕑", tint: "bg-sky-500/10 text-sky-600 dark:text-sky-300" },
   media_published: { icon: "📸", tint: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-300" },
   media_failed: { icon: "!", tint: "bg-red-500/10 text-red-600 dark:text-red-400" },
+  guard_change: { icon: "🛡", tint: "bg-amber-500/10 text-amber-600 dark:text-amber-300" },
 };
 
 function fullTime(iso: string, dateLocale: string): string {
@@ -162,10 +163,10 @@ export default function NotificationsPage() {
   const typeLabel = (type: string) =>
     (nt.types as Record<string, string>)[type] ?? type;
   const catLabel = (c: string) =>
-    c === "all" ? nt.cats.all : c === "syncs" ? nt.cats.syncs : c === "reviews" ? nt.cats.reviews : c === "replies" ? nt.cats.replies : c;
+    c === "all" ? nt.cats.all : c === "syncs" ? nt.cats.syncs : c === "reviews" ? nt.cats.reviews : c === "replies" ? nt.cats.replies : c === "guard" ? nt.cats.guard : c;
   const filterLabel = (f: string) => (f === "all" ? nt.cats.all : nt.cats.unread);
   const [filter, setFilter] = useState<"all" | "unread">("all");
-  const [category, setCategory] = useState<"all" | "syncs" | "reviews" | "replies">("all");
+  const [category, setCategory] = useState<"all" | "syncs" | "reviews" | "replies" | "guard">("all");
   const readOne = useMarkNotificationRead();
   const readAll = useMarkAllNotificationsRead();
 
@@ -236,7 +237,7 @@ export default function NotificationsPage() {
             </div>
             <div className="flex items-center gap-2">
               <div className="flex rounded-lg bg-ink/[0.04] p-0.5 dark:bg-fog/[0.06]">
-                {(["all", "syncs", "reviews", "replies"] as const).map((c) => {
+                {(["all", "syncs", "reviews", "replies", "guard"] as const).map((c) => {
                   const unreadN = catCounts[c]?.unread ?? 0;
                   return (
                     <button

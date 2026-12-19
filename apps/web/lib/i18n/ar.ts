@@ -43,6 +43,7 @@ const ar: Dict = {
     reviews: "التقييمات",
     tickets: "التذاكر",
     localRank: "شبكة الترتيب",
+    guard: "الحارس",
     reports: "التقارير",
     qa: "الأسئلة والأجوبة",
     menu: "القائمة",
@@ -4824,6 +4825,7 @@ const ar: Dict = {
         syncs: "المزامنات",
         reviews: "التقييمات",
         replies: "الردود",
+        guard: "الحارس",
         unread: "غير المقروء",
       },
       types: {
@@ -4843,6 +4845,7 @@ const ar: Dict = {
         media_scheduled: "مجدولة صورة",
         media_published: "نُشرت صورة",
         media_failed: "فشلت صورة",
+        guard_change: "تغيّر ملف Google",
       },
       detailKeys: {
         listing: "الفرع",

@@ -33,6 +33,7 @@ const MAIN_ITEMS: NavItem[] = [
   { key: "analytics", icon: <AnalyticsIcon />, href: "/dashboard/analytics" },
   { key: "benchmark", icon: <BenchmarkIcon />, href: "/dashboard/benchmark" },
   { key: "locations", icon: <PinIcon />, href: "/dashboard/locations" },
+  { key: "guard", icon: <ShieldCheckIcon />, href: "/dashboard/guard" },
   // Reviews sits right under Locations and above Channels: it is the daily
   // surface tying a location's reputation to its conversations.
   { key: "reviews", icon: <StarIcon />, href: "/dashboard/reviews" },

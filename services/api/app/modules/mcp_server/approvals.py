@@ -40,6 +40,7 @@ KINDS: tuple[str, ...] = (
     "hours_update",
     "location_details_update",
     "services_update",
+    "guard_restore",
 )
 
 EXECUTABLE_KINDS: frozenset[str] = frozenset(
@@ -55,6 +56,7 @@ EXECUTABLE_KINDS: frozenset[str] = frozenset(
         "hours_update",
         "location_details_update",
         "services_update",
+        "guard_restore",
     }
 )
 
@@ -76,6 +78,7 @@ KIND_LABELS = {
     "hours_update": "Update working hours",
     "location_details_update": "Update location details",
     "services_update": "Update services",
+    "guard_restore": "Restore Google Business Profile changes",
 }
 
 PERMISSION_BY_KIND = {
@@ -96,6 +99,7 @@ PERMISSION_BY_KIND = {
     "hours_update": "locations.manage",
     "location_details_update": "locations.manage",
     "services_update": "channels.edit",
+    "guard_restore": "locations.manage",
 }
 
 # Only single-text drafts can be edited in the approvals UI before approval.

@@ -398,6 +398,16 @@ class Settings(BaseSettings):
     MARKET_BENCHMARKS_INTERVAL_SECONDS: int = 86400  # daily
     FOLLOWER_SNAPSHOT_INTERVAL_SECONDS: int = 86400  # daily
 
+    # ── Sayvors Guard (GBP monitoring) ──────────────────────────────────
+    # Each monitored Google location is snapshotted twice daily. The worker
+    # sweeps a bounded batch every 5 minutes so 1M-location deployments can
+    # add replicas horizontally; next_check_at is persisted per channel.
+    GUARD_SNAPSHOT_INTERVAL_HOURS: int = 12
+    GUARD_WORKER_TICK_SECONDS: int = 300
+    GUARD_BATCH_SIZE: int = 50
+    GUARD_CONCURRENCY: int = 8
+    GUARD_CHANGE_RETENTION_DAYS: int = 365
+
     # ── LLM ────────────────────────────────────────────
     # Provider keys live exclusively in the database (Admin → LLMs).
     # No LLM keys are read from the environment.

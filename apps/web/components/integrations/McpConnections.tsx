@@ -29,6 +29,7 @@ interface McpToken {
 interface CreatedToken extends McpToken {
   token: string;
   mcp_url: string;
+  auto_pilot?: boolean;
 }
 
 interface OAuthConnection {
@@ -56,6 +57,9 @@ const COPY = {
     allowPublish: "Allow publish requests",
     allowPublishHint:
       "Adds the sayvors:publish scope: the assistant can REQUEST sends/publishes. Each one still requires your approval in Sayvors before anything runs.",
+    createAutoPilot: "Autopilot — allow everything",
+    createAutoPilotHint:
+      "Grants all four permissions (read, drafts, ticket actions, publish requests) and turns on workspace MCP Auto Pilot so new executable requests run without manual approval. You can turn it off anytime; every call is still policy-checked, audited and rate-limited.",
     autoPilotTitle: "MCP Auto Pilot",
     autoPilotLabel: "Auto-approve action requests",
     autoPilotHint:
@@ -114,6 +118,9 @@ const COPY = {
     allowPublish: "السماح بطلبات النشر",
     allowPublishHint:
       "يضيف صلاحية sayvors:publish: يمكن للمساعد طلب الإرسال/النشر فقط. كل طلب يحتاج موافقتك في Sayvors قبل التنفيذ.",
+    createAutoPilot: "الطيار الآلي — السماح بكل شيء",
+    createAutoPilotHint:
+      "يمنح الصلاحيات الأربع (القراءة والمسودات وإجراءات التذاكر وطلبات النشر) ويفعّل الطيار الآلي لـ MCP حتى تعمل الطلبات القابلة للتنفيذ دون موافقة يدوية. يمكنك إيقافه في أي وقت؛ وكل استدعاء يبقى خاضعاً للسياسات والتدقيق وحدود المعدل.",
     autoPilotTitle: "الطيار الآلي لـ MCP",
     autoPilotLabel: "موافقة تلقائية على طلبات الإجراءات",
     autoPilotHint:
@@ -184,6 +191,7 @@ export default function McpConnections() {
   const [allowDrafts, setAllowDrafts] = useState(false);
   const [allowWrite, setAllowWrite] = useState(false);
   const [allowPublish, setAllowPublish] = useState(false);
+  const [createAutoPilot, setCreateAutoPilot] = useState(false);
   const [created, setCreated] = useState<CreatedToken | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -302,20 +310,23 @@ export default function McpConnections() {
     setError(null);
     try {
       const scopes = ["sayvors:read"];
-      if (allowDrafts) scopes.push("sayvors:draft");
-      if (allowWrite) scopes.push("sayvors:write");
-      if (allowPublish) scopes.push("sayvors:publish");
-      const payload: { name: string; scopes?: string[] } = { name: name.trim() };
-      if (scopes.length > 1) payload.scopes = scopes;
+      if (allowDrafts || createAutoPilot) scopes.push("sayvors:draft");
+      if (allowWrite || createAutoPilot) scopes.push("sayvors:write");
+      if (allowPublish || createAutoPilot) scopes.push("sayvors:publish");
+      const payload: { name: string; scopes?: string[]; auto_pilot?: boolean } = { name: name.trim() };
+      if (scopes.length > 1 || createAutoPilot) payload.scopes = scopes;
+      if (createAutoPilot) payload.auto_pilot = true;
       const out = (await apiFetch("/api/v1/mcp/tokens", {
         method: "POST",
         body: JSON.stringify(payload),
       })) as CreatedToken;
       setCreated(out);
+      if (out.auto_pilot) setAutoApprove(true);
       setName("");
       setAllowDrafts(false);
       setAllowWrite(false);
       setAllowPublish(false);
+      setCreateAutoPilot(false);
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : copy.createFail);
@@ -433,6 +444,28 @@ export default function McpConnections() {
       </div>
 
       <div className="mt-2 max-w-2xl space-y-1.5">
+        <label
+          className={`flex cursor-pointer items-start gap-2 rounded-[8px] border p-2.5 ${
+            createAutoPilot
+              ? "border-amber-300 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/25"
+              : "border-ink/[0.08] bg-[var(--ui-sunken)] dark:border-fog/[0.1] dark:bg-fog/[0.04]"
+          }`}
+        >
+          <input
+            type="checkbox"
+            checked={createAutoPilot}
+            onChange={(event) => setCreateAutoPilot(event.target.checked)}
+            className="mt-0.5 h-4 w-4 shrink-0 accent-[#3D1D6E] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet/40"
+          />
+          <span className="min-w-0">
+            <span className="block text-[12px] font-semibold text-ink dark:text-fog">
+              {copy.createAutoPilot}
+            </span>
+            <span className="mt-0.5 block text-[10.5px] leading-relaxed text-ink/50 dark:text-fog/50">
+              {copy.createAutoPilotHint}
+            </span>
+          </span>
+        </label>
         {[
           {
             checked: allowDrafts,
@@ -459,9 +492,10 @@ export default function McpConnections() {
           >
             <input
               type="checkbox"
-              checked={item.checked}
+              checked={createAutoPilot || item.checked}
+              disabled={createAutoPilot}
               onChange={(event) => item.set(event.target.checked)}
-              className="mt-0.5 h-4 w-4 shrink-0 accent-[#3D1D6E] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet/40"
+              className="mt-0.5 h-4 w-4 shrink-0 accent-[#3D1D6E] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet/40 disabled:opacity-50"
             />
             <span className="min-w-0">
               <span className="block text-[12px] font-semibold text-ink dark:text-fog">

@@ -1044,6 +1044,37 @@ async def _handler_services_update(db, *, row, target, payload, actor_user_id):
     }
 
 
+async def _handler_guard_restore(db, *, row, target, payload, actor_user_id):
+    from ..guard import service as guard_service
+
+    channel, listing_id = await _google_location_for_update(db, row, target)
+    fields = payload.get("fields")
+    if not isinstance(fields, dict) or not fields:
+        raise ExecutionError("No restorable fields are stored on this request.")
+    change_ids = [
+        str(cid) for cid in (payload.get("change_ids") or []) if str(cid).strip()
+    ]
+    if not change_ids:
+        raise ExecutionError("No change ids are stored on this request.")
+    try:
+        result = await guard_service.restore_changes(
+            db,
+            tenant_id=row.tenant_id,
+            channel=channel,
+            fields=fields,
+            change_ids=change_ids,
+            actor_user_id=actor_user_id,
+            request_id=row.id,
+        )
+    except ValueError as exc:
+        raise ExecutionError(str(exc)) from exc
+    return {
+        "location_id": listing_id,
+        "channel_id": channel.id,
+        **result,
+    }
+
+
 _HANDLERS = {
     "review_reply_publish": _handler_review_reply_publish,
     "comment_reply_publish": _handler_comment_reply_publish,
@@ -1056,4 +1087,5 @@ _HANDLERS = {
     "hours_update": _handler_hours_update,
     "location_details_update": _handler_location_details_update,
     "services_update": _handler_services_update,
+    "guard_restore": _handler_guard_restore,
 }

@@ -18,7 +18,7 @@ from ...core.deps import get_current_user, get_db
 from ..team.context import TenantContext, require_perm, tenant_id_of
 from ..users.models import User
 from .auth import new_token
-from .constants import join_scopes, parse_scope_string, validate_scope_list
+from .constants import SUPPORTED_SCOPES, join_scopes, parse_scope_string, validate_scope_list
 from .models import McpToken
 
 router = APIRouter(prefix="/api/v1/mcp", tags=["mcp"])
@@ -31,6 +31,10 @@ class TokenIn(BaseModel):
     # Optional additive field: omitted/empty keeps the read-only default so
     # existing clients and pre-scope tokens are unchanged.
     scopes: list[str] | None = Field(default=None, max_length=4)
+    # Explicit create-time shortcut for the "Autopilot / everything" checkbox:
+    # grants all four scopes and enables workspace MCP Auto Pilot atomically
+    # with token creation. Off by default.
+    auto_pilot: bool = False
 
 
 class TokenOut(BaseModel):
@@ -47,6 +51,7 @@ class TokenCreated(TokenOut):
     # Shown once; the client stores it.
     token: str
     mcp_url: str
+    auto_pilot: bool = False
 
 
 class McpSettingsIn(BaseModel):
@@ -98,6 +103,12 @@ async def create_token(
         scopes = validate_scope_list(body.scopes)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from None
+    if body.auto_pilot:
+        # "Everything": all four scopes in canonical order.
+        scopes = tuple(SUPPORTED_SCOPES)
+    owner = await db.get(User, tenant) if body.auto_pilot else None
+    if body.auto_pilot and owner is None:
+        raise HTTPException(404, "Workspace owner not found")
     live = (
         await db.execute(
             select(McpToken.id).where(
@@ -117,12 +128,21 @@ async def create_token(
         scopes=join_scopes(scopes),
     )
     db.add(row)
+    if body.auto_pilot:
+        from .autopilot import normalize_settings
+
+        data = normalize_settings(owner.mcp_settings)
+        data["auto_approve_actions"] = True
+        owner.mcp_settings = data
+    # One commit covers token creation + the optional Auto Pilot enable, so a
+    # failed request cannot leave a full-scope token without the setting.
     await db.commit()
     await db.refresh(row)
     return TokenCreated(
         **_out(row).model_dump(),
         token=raw,
         mcp_url=f"{settings.PUBLIC_API_URL.rstrip('/')}/api/v1/mcp",
+        auto_pilot=bool(body.auto_pilot),
     )
 
 

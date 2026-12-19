@@ -1,0 +1,381 @@
+"""Sayvors Guard MCP tools: monitor status, change history, restore requests.
+
+Read tools are tenant-scoped and bounded. Restore is always approval-gated:
+``sayvors_request_guard_restore`` creates an executable request in the same
+approval queue as every other MCP action; nothing is written to Google until
+a human with ``locations.manage`` approves (or workspace MCP Auto Pilot is
+explicitly enabled and auto-approves it).
+"""
+from __future__ import annotations
+
+from ..auth import current_credential, current_tenant
+from ..tooling import (
+    register_publish_request_tool,
+    register_read_tool,
+    register_write_tool,
+)
+from .common import (
+    as_of_line,
+    clamp_int,
+    escape_cell,
+    no_location_message,
+    short,
+    table,
+    when,
+)
+
+
+def _when(value) -> str:
+    return when(value) if value else "-"
+
+
+def _perf_line(performance: dict | None) -> str:
+    if not isinstance(performance, dict) or not performance.get("available"):
+        return "-"
+    totals = performance.get("totals")
+    if not isinstance(totals, dict):
+        return "-"
+    return (
+        f"{int(totals.get('impressions_maps') or 0):,} map views · "
+        f"{int(totals.get('calls') or 0):,} calls · "
+        f"{int(totals.get('website_clicks') or 0):,} clicks · "
+        f"{int(totals.get('directions') or 0):,} directions"
+    )
+
+
+@register_read_tool
+async def sayvors_guard_status(
+    location_id: str | None = None,
+    limit: int = 50,
+) -> str:
+    """Sayvors Guard monitoring status: last check, open changes, metrics.
+
+    Args:
+        location_id: optional Google location id, channel id or listing key.
+        limit: maximum locations to list when location_id is omitted (1-100).
+
+    Returns:
+        Markdown: monitored Google Business Profiles with last check, next
+        check, open change count, last error and latest performance summary.
+    """
+    from ...guard import service as guard_service
+    from .common import session
+
+    tenant = current_tenant()
+    limit = clamp_int(limit, 50, 1, 100)
+    async with session() as db:
+        if location_id:
+            channel = await guard_service.resolve_owned_channel(
+                db, tenant, location_id
+            )
+            if channel is None:
+                return no_location_message(location_id)
+            summary = await guard_service.location_summary(db, tenant, channel)
+            changes, total = await guard_service.list_changes(
+                db,
+                tenant,
+                channel_id=channel.id,
+                days=365,
+                include_acknowledged=True,
+                include_restored=True,
+                limit=10,
+            )
+            lines = [
+                f"# Sayvors Guard — {escape_cell(summary['name'])}",
+                as_of_line(),
+                f"- Channel id: {summary['channel_id']} · Location id: {summary['location_id']}",
+                f"- Monitoring: {'ON' if summary['monitor_enabled'] else 'PAUSED'} · Status: {summary['status']}",
+                f"- Last checked: {_when(summary['last_checked_at'])} · Next check: {_when(summary['next_check_at'])}",
+                f"- Last changed: {_when(summary['last_changed_at'])} · Open changes: {summary['open_changes']} (total {summary['change_count']})",
+            ]
+            if summary.get("last_error"):
+                lines.append(
+                    f"- Last error ({summary['consecutive_failures']} consecutive): "
+                    f"{short(summary['last_error'], 240)}"
+                )
+            perf = (
+                _perf_line(summary.get("performance"))
+                if summary.get("performance")
+                else "no performance snapshot yet"
+            )
+            lines.append(f"- Performance (last 7d): {perf}")
+            if changes:
+                lines.extend(["", "## Recent changes"])
+                lines.extend(
+                    table(
+                        ["id", "when", "field", "previous", "current", "status"],
+                        [
+                            [
+                                row.id,
+                                _when(row.detected_at),
+                                row.label,
+                                short(str(row.old_value), 50),
+                                short(str(row.new_value), 50),
+                                "restored"
+                                if row.restored_at
+                                else ("acknowledged" if row.acknowledged_at else "open"),
+                            ]
+                            for row in changes
+                        ],
+                    )
+                )
+            else:
+                lines.extend(["", "No Guard changes recorded yet."])
+            return "\n".join(lines)
+
+        items, total = await guard_service.list_locations(
+            db, tenant, limit=limit, offset=0
+        )
+        if not items:
+            return "No Google locations are connected in this workspace yet."
+        rows = [
+            [
+                item["channel_id"],
+                item["name"],
+                "on" if item["monitor_enabled"] else "paused",
+                _when(item["last_checked_at"]),
+                item["open_changes"],
+                short(item["last_error"] or "-", 60),
+            ]
+            for item in items
+        ]
+        monitored = sum(1 for item in items if item["monitor_enabled"])
+        open_total = sum(item["open_changes"] for item in items)
+        lines = [
+            "# Sayvors Guard status",
+            as_of_line(),
+            f"- Locations shown: {len(items)} / {total} · monitoring enabled: {monitored} · open changes: {open_total}",
+            "",
+        ]
+        lines.extend(
+            table(
+                ["channel id", "location", "monitor", "last check", "open changes", "last error"],
+                rows,
+            )
+        )
+        return "\n".join(lines)
+
+
+@register_read_tool
+async def sayvors_list_guard_changes(
+    location_id: str | None = None,
+    field: str | None = None,
+    days: int = 30,
+    include_restored: bool = False,
+    limit: int = 30,
+) -> str:
+    """List detected Google Business Profile changes from Sayvors Guard.
+
+    Args:
+        location_id: optional Google location id, channel id or listing key.
+        field: optional canonical field key (hours, title, phone_primary, ...).
+        days: lookback window in days (1-365).
+        include_restored: include changes already restored (default false).
+        limit: maximum rows (1-100).
+
+    Returns:
+        Markdown table with change ids, timestamps, field, previous/current
+        values and whether a field can be restored via approval.
+    """
+    from ...guard import service as guard_service
+    from .common import session
+
+    tenant = current_tenant()
+    days = clamp_int(days, 30, 1, 365)
+    limit = clamp_int(limit, 30, 1, 100)
+    async with session() as db:
+        rows, total = await guard_service.list_changes(
+            db,
+            tenant,
+            location_id=location_id,
+            field=field,
+            days=days,
+            include_acknowledged=True,
+            include_restored=bool(include_restored),
+            limit=limit,
+            offset=0,
+        )
+        if not rows:
+            return (
+                f"No Guard changes found in the last {days} days"
+                + (f" for location {location_id}." if location_id else ".")
+            )
+        lines = [
+            "# Sayvors Guard changes",
+            as_of_line(),
+            f"- Showing {len(rows)} of {total} changes in the last {days} days",
+            "",
+        ]
+        lines.extend(
+            table(
+                ["change id", "when", "location", "field", "previous", "current", "status"],
+                [
+                    [
+                        row.id,
+                        _when(row.detected_at),
+                        row.location_id,
+                        row.label,
+                        short(str(row.old_value), 55),
+                        short(str(row.new_value), 55),
+                        "restored"
+                        if row.restored_at
+                        else (
+                            "restorable via approval"
+                            if guard_service.guard_fields.change_restorable(
+                                row.field, row.old_value
+                            )
+                            else "history only"
+                        ),
+                    ]
+                    for row in rows
+                ],
+            )
+        )
+        return "\n".join(lines)
+
+
+@register_write_tool
+async def sayvors_monitor_location(
+    location_id: str,
+    enabled: bool = True,
+) -> str:
+    """Enable or pause Sayvors Guard monitoring for one Google location.
+
+    Args:
+        location_id: Google location id, channel id or listing key.
+        enabled: True to monitor twice daily, False to pause.
+
+    Returns:
+        Confirmation with the location's updated monitoring state.
+    """
+    from ...guard import service as guard_service
+    from .common import session
+
+    tenant = current_tenant()
+    async with session() as db:
+        state = await guard_service.set_monitoring(
+            db, tenant, location_id, bool(enabled)
+        )
+        if state is None:
+            return no_location_message(location_id)
+        channel = await guard_service.resolve_owned_channel(db, tenant, location_id)
+        summary = (
+            await guard_service.location_summary(db, tenant, channel)
+            if channel is not None
+            else None
+        )
+    name = summary["name"] if summary else location_id
+    return (
+        f"Sayvors Guard monitoring is now {'ON' if enabled else 'PAUSED'} "
+        f"for {escape_cell(name)} ({escape_cell(location_id)})."
+    )
+
+
+@register_publish_request_tool
+async def sayvors_request_guard_restore(
+    change_ids: list[str],
+    idempotency_key: str | None = None,
+) -> str:
+    """Request approval to restore previous Google Business Profile values.
+
+    Args:
+        change_ids: Guard change ids from sayvors_list_guard_changes, for one
+            location (1-20 fields; one change per field).
+        idempotency_key: optional key; replaying it returns the same request.
+
+    Returns:
+        Markdown with request id, approval link and preview. Nothing is written
+        to Google until a human with locations.manage approves (unless the
+        workspace explicitly enabled MCP Auto Pilot, which executes it through
+        the same approval executor).
+    """
+    from ...guard import service as guard_service
+    from .. import autopilot
+    from ..approvals import KIND_LABELS, decode_payload
+    from .common import session
+
+    tenant = current_tenant()
+    ids = [str(cid).strip() for cid in (change_ids or []) if str(cid).strip()]
+    if not ids:
+        return "Provide at least one Guard change id."
+    if len(ids) > 20:
+        return "At most 20 Guard changes can be restored in one request."
+    cred = current_credential()
+    if cred is None:
+        actor_kind, actor_id, client_id = "mcp", None, None
+    else:
+        actor_kind, actor_id, client_id = (
+            cred.kind or "mcp",
+            cred.credential_id,
+            cred.client_id,
+        )
+    async with session() as db:
+        try:
+            row, created = await guard_service.create_restore_request(
+                db,
+                tenant_id=tenant,
+                change_ids=ids,
+                actor_kind=actor_kind,
+                actor_id=actor_id,
+                actor_client_id=client_id,
+                idempotency_key=idempotency_key,
+            )
+        except ValueError as exc:
+            return f"Guard restore request not created: {exc}"
+        if (
+            created
+            and row.execution_kind is not None
+            and await autopilot.auto_approve_enabled(db, tenant)
+        ):
+            executed = await autopilot.auto_approve_and_execute(
+                db, tenant_id=tenant, request_id=row.id
+            )
+            if executed is not None:
+                row = executed
+        payload = decode_payload(row.payload_encrypted)
+
+    lines = [
+        f"# Guard restore request — {KIND_LABELS.get(row.kind, row.kind)}",
+        as_of_line(),
+        f"- Request id: {row.id} · Status: {row.status} · Approval link: /dashboard/approvals/{row.id}",
+    ]
+    if not created:
+        lines.append("- Existing request returned (idempotent replay).")
+    if payload.get("title"):
+        lines.append(f"- Title: {short(payload['title'], 160)}")
+    sections = payload.get("sections") or []
+    if sections:
+        lines.extend(["", "## Fields to restore"])
+        for section in sections[:20]:
+            if isinstance(section, dict):
+                lines.append(
+                    f"- {section.get('title') or 'Field'}: {short(section.get('text') or '', 300)}"
+                )
+    warnings = payload.get("warnings") or []
+    if warnings:
+        lines.extend(["", "## Important"])
+        lines.extend(f"- {short(item, 240)}" for item in warnings)
+    if row.status == "executed":
+        result = row.result_ref if isinstance(row.result_ref, dict) else {}
+        lines.extend(["", "## Result", "- Executed via workspace MCP Auto Pilot."])
+        if result.get("summary"):
+            lines.append(f"- {short(result['summary'], 500)}")
+    elif row.status == "failed":
+        lines.extend(
+            [
+                "",
+                "## Result",
+                f"- Execution failed: {short(row.error or 'unknown error', 500)}",
+            ]
+        )
+    else:
+        lines.extend(
+            [
+                "",
+                (
+                    "- Nothing has been changed on Google yet. Approving this request "
+                    "in Sayvors restores the selected fields through the Locations pipeline."
+                ),
+            ]
+        )
+    return "\n".join(lines)

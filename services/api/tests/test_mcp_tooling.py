@@ -71,6 +71,7 @@ async def test_read_tools_are_annotated_read_only():
         "sayvors_assign_ticket",
         "sayvors_resolve_ticket",
         "sayvors_cancel_draft",
+        "sayvors_monitor_location",
     }
     publish_names = {
         "sayvors_request_review_reply_publish",
@@ -84,9 +85,10 @@ async def test_read_tools_are_annotated_read_only():
         "sayvors_request_hours_update",
         "sayvors_request_location_details_update",
         "sayvors_request_services_update",
+        "sayvors_request_guard_restore",
     }
     assert draft_names <= names and write_names <= names and publish_names <= names
-    assert len(names) == 62
+    assert len(names) == 66
     for tool in tools:
         annotations = getattr(tool, "annotations", None)
         assert annotations is not None, tool.name
@@ -462,6 +464,44 @@ async def test_pat_scopes_default_read_and_validate(client, db, user_id, monkeyp
         stored = {row.id: row.scopes for row in rows}
     assert stored[default_body["id"]] == "sayvors:read"
     assert stored[multi_body["id"]] == "sayvors:read sayvors:draft"
+
+
+async def test_pat_create_with_auto_pilot_grants_all_scopes_and_enables_autopilot(
+    client, db, user_id, monkeypatch
+):
+    from app.modules.users.models import User
+
+    if await db.get(User, user_id) is None:
+        db.add(
+            User(
+                id=user_id,
+                email="owner-guard@example.com",
+                first_name="Owner",
+                last_name="User",
+                password_hash="x",
+                tenant_id=user_id,
+            )
+        )
+        await db.commit()
+
+    created = client.post(
+        "/api/v1/mcp/tokens",
+        json={"name": "Everything", "auto_pilot": True},
+    )
+    assert created.status_code == 201, created.text
+    body = created.json()
+    assert body["auto_pilot"] is True
+    assert body["scopes"] == [
+        "sayvors:read",
+        "sayvors:draft",
+        "sayvors:write",
+        "sayvors:publish",
+    ]
+    settings_out = client.get("/api/v1/mcp/settings")
+    assert settings_out.status_code == 200
+    assert settings_out.json() == {"auto_approve_actions": True}
+    # Reset workspace autopilot for isolation.
+    client.put("/api/v1/mcp/settings", json={"auto_approve_actions": False})
 
 
 async def test_stored_unknown_scopes_do_not_escalate(db, user_id, monkeypatch):

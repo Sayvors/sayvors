@@ -69,6 +69,7 @@ CATEGORIES: dict[str, list[str]] = {
     "syncs": ["sync_completed", "sync_failed", "metrics_synced"],
     "reviews": ["review_pulled", "review_edited"],
     "replies": ["reply_posted", "reply_failed"],
+    "guard": ["guard_change"],
 }
 
 
@@ -105,7 +106,7 @@ async def category_summary(
 @router.get("", response_model=NotificationListResponse)
 async def list_notifications(
     unread_only: bool = Query(False),
-    category: str | None = Query(None, pattern="^(syncs|reviews|replies)$"),
+    category: str | None = Query(None, pattern="^(syncs|reviews|replies|guard)$"),
     limit: int = Query(30, ge=1, le=100),
     offset: int = Query(0, ge=0),
     ctx: TenantContext = Depends(require_perm("notifications.view")),
