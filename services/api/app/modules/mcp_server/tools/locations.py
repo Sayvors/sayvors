@@ -253,9 +253,12 @@ async def sayvors_get_location_context(location_id: str) -> str:
         services = (
             await db.execute(
                 select(BusinessService)
-                .where(BusinessService.channel_id == channel.id)
+                .where(
+                    BusinessService.channel_id == channel.id,
+                    BusinessService.declared.is_(True),
+                )
                 .order_by(BusinessService.name)
-                .limit(20)
+                .limit(50)
             )
         ).scalars().all()
         automation = (
@@ -380,7 +383,16 @@ async def sayvors_get_location_context(location_id: str) -> str:
 
     lines.extend(["", "## Services"])
     offered = [s.name for s in services if s.is_offered]
-    lines.append("- " + (", ".join(offered[:15]) if offered else "none recorded"))
+    not_offered = [s.name for s in services if not s.is_offered]
+    lines.append(
+        "- Offered: " + (", ".join(offered[:20]) if offered else "none recorded")
+    )
+    if not_offered:
+        lines.append("- Not offered: " + ", ".join(not_offered[:10]))
+    if not offered and not not_offered:
+        lines.append(
+            "- Declare services with sayvors_request_services_update (see sayvors_list_services)."
+        )
 
     lines.extend(["", "## Review automation"])
     if automation is None:
@@ -412,6 +424,99 @@ async def sayvors_get_location_context(location_id: str) -> str:
         lines.append(
             f"- {len(reviews)} reviews · average {avg:.2f}/5 · top topics: {top or 'none tagged'}"
         )
+    return "\n".join(lines)
+
+
+@register_read_tool
+async def sayvors_list_services(
+    location_id: str, include_suggested: bool = False
+) -> str:
+    """List a Google location's declared services and optional Google suggestions.
+
+    Args:
+        location_id: Google location id, channel id or listing key from
+            sayvors_list_locations.
+        include_suggested: include undeclared Google catalogue service types
+            (they are not published until declared).
+
+    Returns:
+        Markdown table of declared services (service id, name, category,
+        offered, source, description) plus optional suggested catalogue rows.
+        Use sayvors_request_services_update to request a replacement list.
+    """
+    from ...channels.models import BusinessService
+
+    tenant = current_tenant()
+    async with session() as db:
+        channel = await resolve_google_channel(db, tenant, location_id)
+        if channel is None:
+            return no_location_message(location_id)
+        rows = list(
+            (
+                await db.execute(
+                    select(BusinessService)
+                    .where(BusinessService.channel_id == channel.id)
+                    .order_by(BusinessService.declared.desc(), BusinessService.name)
+                    .limit(200)
+                )
+            ).scalars().all()
+        )
+    declared = [row for row in rows if bool(row.declared)]
+    suggested = [row for row in rows if not bool(row.declared)]
+    loc_id = metadata(channel).get("location_id") or channel.listing_key or channel.id
+    lines = [
+        f"# Services — {location_label(channel)}",
+        as_of_line(),
+        f"- Channel id: {channel.id} · Google location id: {loc_id} · Declared: {len(declared)}",
+        "",
+        "## Declared services",
+    ]
+    if not declared:
+        lines.append("- none declared")
+    else:
+        lines.extend(
+            table(
+                ["Service id", "Name", "Category", "Offered", "Source", "Description"],
+                [
+                    [
+                        row.id,
+                        short(row.name, 80),
+                        short(row.category or "-", 40),
+                        "yes" if row.is_offered else "no",
+                        row.source or "custom",
+                        short(row.description or "-", 100),
+                    ]
+                    for row in declared[:100]
+                ],
+            )
+        )
+        if len(declared) > 100:
+            lines.append(f"- {len(declared) - 100} more declared services not shown")
+    if include_suggested:
+        lines.extend(
+            [
+                "",
+                "## Suggested Google catalogue services (not published until declared)",
+            ]
+        )
+        if not suggested:
+            lines.append("- none")
+        else:
+            lines.extend(
+                table(
+                    ["Name", "Category", "Source"],
+                    [
+                        [
+                            short(row.name, 80),
+                            short(row.category or "-", 40),
+                            row.source or "google",
+                        ]
+                        for row in suggested[:50]
+                    ],
+                )
+            )
+            if len(suggested) > 50:
+                lines.append(f"- {len(suggested) - 50} more suggestions not shown")
     return "\n".join(lines)
 
 

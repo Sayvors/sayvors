@@ -113,6 +113,8 @@ async def test_oauth_discovery_and_docs_are_public(client):
     assert "sayvors_business_overview" in r.text
     assert "sayvors_request_hours_update" in r.text
     assert "sayvors_request_location_details_update" in r.text
+    assert "sayvors_list_services" in r.text
+    assert "sayvors_request_services_update" in r.text
 
 
 async def test_401_advertises_oauth_resource_metadata(client):

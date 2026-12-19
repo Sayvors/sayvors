@@ -1141,6 +1141,223 @@ async def test_executor_runs_all_action_kinds_and_rechecks_policy(
     skip_mode["enabled"] = False
 
 
+async def test_services_list_update_request_executor_and_failure(
+    seeded, user_id, monkeypatch
+):
+    from sqlalchemy import select
+
+    from app.modules.channels.models import BusinessService
+    from app.modules.mcp_server import approvals, executor
+    from app.modules.mcp_server.models import McpApprovalRequest
+    from app.modules.mcp_server.tools.actions import sayvors_request_services_update
+    from app.modules.mcp_server.tools.locations import (
+        sayvors_get_location_context,
+        sayvors_list_services,
+    )
+    from app.modules.profile.models import TenantFacts
+
+    factory = _factory(seeded, monkeypatch)
+    _allow_rate_limit(monkeypatch)
+    push_calls: list[str] = []
+    push_result = {"pushed": True, "error": None, "skipped": []}
+    google_sections = {
+        "services": {
+            "stage": "pending",
+            "rejection_reason": None,
+            "update_time": "2026-12-19T06:30:00Z",
+        }
+    }
+
+    async with factory() as session:
+        session.add_all(
+            [
+                BusinessService(
+                    id="svc-delivery",
+                    channel_id="loc-ch-1",
+                    name="Delivery",
+                    category="Custom",
+                    description="Hot delivery",
+                    is_offered=True,
+                    source="custom",
+                    declared=True,
+                ),
+                BusinessService(
+                    id="svc-catalogue",
+                    channel_id="loc-ch-1",
+                    name="Data center management",
+                    category="Google",
+                    is_offered=True,
+                    source="google",
+                    declared=False,
+                ),
+            ]
+        )
+        await session.commit()
+
+    async def _fake_push_services(db, channel):
+        push_calls.append(channel.id)
+        return dict(push_result)
+
+    async def _fake_invalidate(channel, listing_id):
+        return None
+
+    async def _fake_google_status(db, tenant_id, listing_id, *, force=False):
+        return {"sections": google_sections, "current": {}, "checked_at": None}
+
+    monkeypatch.setattr(
+        "app.modules.channels.google_services.push_services",
+        _fake_push_services,
+    )
+    monkeypatch.setattr(
+        "app.modules.locations.service.invalidate_google_status",
+        _fake_invalidate,
+    )
+    monkeypatch.setattr(
+        "app.modules.locations.service.get_google_status",
+        _fake_google_status,
+    )
+
+    with _action_context(user_id):
+        listed = await sayvors_list_services("loc-1")
+        assert "Delivery" in listed and "svc-delivery" in listed
+        assert "Data center management" not in listed
+        suggested = await sayvors_list_services("loc-1", include_suggested=True)
+        assert "Data center management" in suggested
+        assert "Suggested Google catalogue" in suggested
+        context = await sayvors_get_location_context("loc-1")
+        assert "Offered: Delivery" in context
+        assert "Data center management" not in context
+
+        assert "services must be a list" in await sayvors_request_services_update(
+            "loc-1", "Delivery"
+        )
+        assert "at most 100" in await sayvors_request_services_update(
+            "loc-1", [f"Service {i}" for i in range(101)]
+        )
+        assert "duplicate name" in await sayvors_request_services_update(
+            "loc-1", ["Delivery", "delivery"]
+        )
+        assert "name is required" in await sayvors_request_services_update(
+            "loc-1", [{"name": " "}]
+        )
+        assert "unsupported fields" in await sayvors_request_services_update(
+            "loc-1", [{"name": "X", "price": 10}]
+        )
+        assert "at most 250" in await sayvors_request_services_update(
+            "loc-1", [{"name": "X", "description": "x" * 251}]
+        )
+        assert "must be true or false" in await sayvors_request_services_update(
+            "loc-1", [{"name": "X", "is_offered": "maybe"}]
+        )
+        assert "No location" in await sayvors_request_services_update(
+            "nope", ["Delivery"]
+        )
+
+        clear_req = await sayvors_request_services_update("loc-1", [])
+        assert "Update services" in clear_req
+        assert "removes every declared service" in clear_req
+
+        req = await sayvors_request_services_update(
+            "loc-1",
+            [
+                {
+                    "name": "Catering",
+                    "category": "Food",
+                    "description": "Event catering",
+                },
+                {"name": "Data center management"},
+            ],
+            idempotency_key="svc-update-1",
+        )
+        assert "Update services" in req
+        assert "Catering" in req and "Data center management" in req
+        assert "remove: Delivery" in req
+        assert "add: Catering" in req
+        request_id = req.split("Request id: ")[1].split(" ")[0]
+        replay = await sayvors_request_services_update(
+            "loc-1",
+            ["Delivery"],
+            idempotency_key="svc-update-1",
+        )
+        assert "idempotent replay" in replay
+
+    async with factory() as session:
+        row = await session.get(McpApprovalRequest, request_id)
+        assert row is not None
+        assert row.kind == "services_update"
+        assert row.execution_kind == "services_update"
+        assert row.status == "pending"
+
+    ctx = _Ctx(user_id, user_id)
+
+    async def _decide_and_execute(target_id: str):
+        async with factory() as session:
+            decided = await approvals.decide_request(
+                session, ctx=ctx, request_id=target_id, decision="approve"
+            )
+            assert decided.status == "approved"
+        async with factory() as session:
+            return await executor.execute_approved_request(
+                session, request_id=target_id, actor_user_id=user_id
+            )
+
+    row = await _decide_and_execute(request_id)
+    assert row.status == "executed", row.error
+    ref = row.result_ref
+    assert ref["services_declared"] == ["Catering", "Data center management"]
+    assert ref["services_undeclared"] == ["Delivery"]
+    assert ref["google_pushed"] is True
+    assert ref["pending_google_review"] == ["services"]
+    assert "pending on Google review (services)" in ref["summary"]
+    assert push_calls == ["loc-ch-1"]
+
+    async with factory() as session:
+        rows = {
+            row.name: row
+            for row in (
+                await session.execute(
+                    select(BusinessService).where(
+                        BusinessService.channel_id == "loc-ch-1"
+                    )
+                )
+            ).scalars().all()
+        }
+        assert rows["Delivery"].declared is False
+        assert rows["Delivery"].is_offered is False
+        assert rows["Catering"].declared is True
+        assert rows["Catering"].source == "custom"
+        assert rows["Catering"].category == "Food"
+        assert rows["Catering"].description == "Event catering"
+        assert rows["Data center management"].declared is True
+        assert rows["Data center management"].source == "google"
+        assert rows["Data center management"].category == "Google"
+        facts = (
+            await session.execute(
+                select(TenantFacts).where(TenantFacts.tenant_id == user_id)
+            )
+        ).scalar_one()
+        offered = set((facts.facts or {}).get("services", {}).get("offered", []))
+        assert {"Catering", "Data center management"} <= offered
+        assert "Delivery" not in offered
+
+    # Google refusal is visible as a failed execution and keeps local rows.
+    push_result.update({"pushed": False, "error": "Google 403 serviceItems", "skipped": []})
+    with _action_context(user_id):
+        fail_req = await sayvors_request_services_update("loc-1", ["Catering"])
+        fail_id = fail_req.split("Request id: ")[1].split(" ")[0]
+    failed = await _decide_and_execute(fail_id)
+    assert failed.status == "failed"
+    assert "Saved in Sayvors, but Google service push failed" in (failed.error or "")
+    assert "Google 403 serviceItems" in (failed.error or "")
+    async with factory() as session:
+        catering = (
+            await session.execute(
+                select(BusinessService).where(BusinessService.name == "Catering")
+            )
+        ).scalar_one()
+        assert catering.declared is True
+
+
 async def test_approval_endpoint_executes_action_and_reports_result(
     seeded, user_id, monkeypatch, client
 ):

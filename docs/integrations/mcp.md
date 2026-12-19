@@ -70,10 +70,10 @@ The credential layer supports four scopes (`constants.py`):
 
 | Scope | Grants | Current use |
 |---|---|---|
-| `sayvors:read` | Read-only tools | Default; advertised in OAuth discovery; 39 read-only tools |
+| `sayvors:read` | Read-only tools | Default; advertised in OAuth discovery; 40 read-only tools |
 | `sayvors:draft` | Create drafts / approval requests inside Sayvors (no external effect) | Advertised in OAuth discovery; 7 draft tools (Phase 2) |
 | `sayvors:write` | Routine internal ticket writes + cancel own pending draft | Advertised in OAuth discovery; 4 write tools (Phase 3) |
-| `sayvors:publish` | Request publish/send/moderation/report actions (human approval required in Sayvors; approval executes through existing pipelines) | Advertised in OAuth discovery; 8 request-only tools (Phase 3) |
+| `sayvors:publish` | Request publish/send/moderation/report/profile-update actions (human approval required in Sayvors; approval executes through existing pipelines) | Advertised in OAuth discovery; 11 request-only tools (Phase 3) |
 
 - OAuth discovery (`scopes_supported`) advertises all four scopes. The
   authorize/token endpoints accept any subset of the four supported scopes,
@@ -117,7 +117,7 @@ Migrations `20261229120000_mcp_oauth.py`,
 
 Read tools cannot mutate data. Draft, write and approval-gated publish tools
 are separate scopes described below; no external publish/send runs from an MCP
-call without a human approval in Sayvors. Phase 1 exposes **39 read-only tools** across seven
+call without a human approval in Sayvors. There are **40 read-only tools** across seven
 modules under `mcp_server/tools/` (`overview.py`, `locations.py`,
 `reviews.py`, `inbox.py`, `social.py`, `insights.py`, `foodics.py`):
 
@@ -133,7 +133,8 @@ modules under `mcp_server/tools/` (`overview.py`, `locations.py`,
 **Locations, integrations, daily operations**
 - `sayvors_list_integrations` - channels across platforms, Meta connections/assets, Foodics status
 - `sayvors_get_location_context` - one branch: facts, verification, channels, Foodics, services, automation, review themes
-- `sayvors_location_health` - verification state, poll/review freshness, metrics date, failed posts
+- `sayvors_location_health` - verification state, poll/review freshness, cached pending/rejected Google edits, metrics date, failed posts
+- `sayvors_list_services` - declared services with id/category/offered/source/description plus optional undeclared Google catalogue suggestions
 - `sayvors_today_brief` - new reviews, unanswered <=3★, pending/failed replies, tickets, review complaints, waiting chats, failed sends, alerts
 - `sayvors_list_alerts` - recent notifications (unread filter)
 - `sayvors_list_team` - owner + team members, roles, status, branch override counts (emails masked)
@@ -292,6 +293,7 @@ original seven functions. Every registration passes through one guard:
 | `sayvors_trigger_report` | Generates one archived monthly `LocationReport` snapshot (`reports.service.generate_report`, HTML archive; no email sent). |
 | `sayvors_request_hours_update` | Updates a Google location's regular/special/more hours via `locations.service.update_profile` (partial regular days merge with current hours; `special`/`more` replace lists). Result records Google per-section status (`pending`/`accepted`/`rejected`/`skipped`) so the assistant/user knows what is pending on Google review before it appears publicly. |
 | `sayvors_request_location_details_update` | Updates Google location fields via `locations.service.update_profile`: name, phone, website, description, categories, service_area, attributes (merged with stored set) or opening_date. Address is read-only. Result records Google per-section status and pending review sections. |
+| `sayvors_request_services_update` | Replaces the location's declared services via `BusinessService` rows + `google_services.push_services` (complete `serviceItems` replacement), rebuilds AI facts and records Google per-section status pending/accepted/rejected plus skipped service names; failures visible. Requires `channels.edit` + branch edit. |
 
 **Execution model (`executor.py`):**
 - Requests store `execution_kind` (NULL for legacy Phase 2 drafts). The
@@ -321,6 +323,16 @@ original seven functions. Every registration passes through one guard:
   review" is shown immediately. `sayvors_location_health` also reads the
   cached Google status snapshot (no extra quota) to list pending/rejected
   sections.
+- Services (`services_update`) use `channels.edit` + branch edit. The request
+  carries the full resolved service list (existing rows keep id/source and
+  inherit category/description when omitted; unlisted services are undeclared).
+  Execution updates `channel_services`, rebuilds AI facts, calls
+  `google_services.push_services` and records `services_declared`,
+  `services_undeclared`, `google_pushed`, `google_skipped`, `google_status`,
+  `pending_google_review`, `accepted_by_google`, `rejected_by_google`,
+  `partial` and `summary`. A Google push error marks the request failed visibly
+  after the local save; skipped names are shown. `sayvors_list_services` and
+  `sayvors_get_location_context` only treat `declared` rows as offered.
 - Rate limits: write 30/min, publish 10/min per credential, fail closed.
 - UI: executable requests are marked "Approve & execute", show the execution
   warning/result/error; status labels include executing/executed/failed.
@@ -368,8 +380,8 @@ original seven functions. Every registration passes through one guard:
   confidential client auth; multi-scope subset validation in DCR, authorize
   info/consent/decision/token/refresh/connections and unknown-scope rejection
   while discovery advertises all four supported scopes.
-- `tests/test_mcp_tooling.py`: read-only annotations on the 60-tool catalog
-  (39 read + 7 draft + 4 write + 10 publish request), audit
+- `tests/test_mcp_tooling.py`: read-only annotations on the 62-tool catalog
+  (40 read + 7 draft + 4 write + 11 publish request), audit
   row content/credential/args, scope denial (tool never runs, denied audit),
   granted draft scope runs, rate-limit refusal + fail-closed policy differs
   by scope class, output truncation note, audit failure never breaks reads,
@@ -389,12 +401,14 @@ original seven functions. Every registration passes through one guard:
   + idempotency conflicts, review-request compliance gate/templates/AR copy,
   content calendar/campaign pack, approvals API list/edit/approve/reject
   events + tenant/permission/branch isolation, and 365-day retention pruning.
-- `tests/test_mcp_actions.py` (5): write tools (ticket open/assign/resolve,
+- `tests/test_mcp_actions.py` (6): write tools (ticket open/assign/resolve,
   cancel draft, permission denial), publish-request validation + idempotency +
   draft reuse + compliance block + pending request rows (including hours/details
-  validation), executor happy paths for all 10 action kinds with policy
+  validation), executor happy paths for all action kinds with policy
   re-checks (hours/details verify pending/accepted Google status and stored
-  local profile), legacy Phase 2 never executed, duplicate execution blocked,
+  local profile), services list/update/executor test (declared filter, full
+  replacement, Google pending status, failure visibility and local row
+  retention), legacy Phase 2 never executed, duplicate execution blocked,
   failure visible on row/event (including Google skipping all sections), and
   HTTP approval endpoint executing a comment reply + an hours update whose
   notice reports pending Google review.

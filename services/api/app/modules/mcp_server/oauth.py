@@ -952,7 +952,8 @@ _DOCS_HTML = """<!doctype html>
     <tr><td><code>sayvors_list_integrations</code></td><td>Connected channels, Meta connections/assets, Foodics status</td><td>Read</td></tr>
     <tr><td><code>sayvors_list_locations</code></td><td>Google locations with ids, status, Foodics branch mapping and connected channels</td><td>Read</td></tr>
     <tr><td><code>sayvors_get_location_context</code></td><td>One branch: facts, verification, channels, Foodics, services, automation, themes</td><td>Read</td></tr>
-    <tr><td><code>sayvors_location_health</code></td><td>Per-branch verification, sync/poll freshness, metrics date and failed posts</td><td>Read</td></tr>
+    <tr><td><code>sayvors_location_health</code></td><td>Per-branch verification, sync/poll freshness, cached Google pending/rejected edits and failed posts</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_services</code></td><td>Declared services (id, category, offered, source, description) plus optional Google catalogue suggestions</td><td>Read</td></tr>
     <tr><td><code>sayvors_today_brief</code></td><td>Daily attention brief: reviews, approvals, tickets, inbox, failed sends, alerts</td><td>Read</td></tr>
     <tr><td><code>sayvors_list_alerts</code></td><td>Recent workspace notifications/alerts</td><td>Read</td></tr>
     <tr><td><code>sayvors_list_team</code></td><td>Team members, roles, status and branch overrides</td><td>Read</td></tr>
@@ -1007,6 +1008,7 @@ _DOCS_HTML = """<!doctype html>
     <tr><td><code>sayvors_trigger_report</code></td><td>Request approval to generate one archived monthly report</td><td>Publish request</td></tr>
     <tr><td><code>sayvors_request_hours_update</code></td><td>Request approval to change a Google location's working hours (pending on Google reported)</td><td>Publish request</td></tr>
     <tr><td><code>sayvors_request_location_details_update</code></td><td>Request approval to update Google location details, categories, attributes or opening date</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_services_update</code></td><td>Request approval to replace declared services and push Google serviceItems (pending on Google reported)</td><td>Publish request</td></tr>
   </table>
   <p>No publish/send tool sends directly from an MCP call: <code>sayvors:draft</code> tools prepare drafts only,
   <code>sayvors:write</code> tools make routine internal ticket changes, and <code>sayvors:publish</code> tools create

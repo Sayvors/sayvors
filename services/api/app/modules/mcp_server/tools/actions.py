@@ -1911,3 +1911,225 @@ async def sayvors_request_location_details_update(
         except ValueError as exc:
             return f"Action request not created: {exc}"
         return _action_markdown(row, created)
+
+
+def _normalise_services_input(services) -> tuple[list[dict] | None, str | None]:
+    if not isinstance(services, list):
+        return None, (
+            "services must be a list of service names or {name, category?, "
+            "description?, is_offered?} objects."
+        )
+    if len(services) > 100:
+        return None, "services supports at most 100 entries."
+    out: list[dict] = []
+    seen: set[str] = set()
+    for index, raw in enumerate(services, 1):
+        if isinstance(raw, str):
+            item: dict = {"name": raw.strip()}
+        elif isinstance(raw, dict):
+            unknown = set(raw) - {"name", "category", "description", "is_offered"}
+            if unknown:
+                return None, (
+                    f"services[{index}] has unsupported fields: "
+                    f"{', '.join(sorted(str(k) for k in unknown))}."
+                )
+            item = {"name": str(raw.get("name") or "").strip()}
+            if "category" in raw:
+                category = str(raw.get("category") or "").strip()
+                if not category:
+                    return None, f"services[{index}].category cannot be empty."
+                if len(category) > 120:
+                    return None, (
+                        f"services[{index}].category must be at most 120 characters."
+                    )
+                item["category"] = category
+            if "description" in raw:
+                description = raw.get("description")
+                description = str(description).strip() if description is not None else ""
+                if len(description) > 250:
+                    return None, (
+                        f"services[{index}].description must be at most 250 characters."
+                    )
+                item["description"] = description or None
+            if "is_offered" in raw:
+                flag, err = _bool_flag(
+                    raw.get("is_offered"),
+                    field=f"services[{index}].is_offered",
+                )
+                if err:
+                    return None, err
+                item["is_offered"] = bool(flag)
+        else:
+            return None, f"services[{index}] must be a name string or an object."
+        name = item["name"]
+        if not name:
+            return None, f"services[{index}].name is required."
+        if len(name) > 200:
+            return None, f"services[{index}].name must be at most 200 characters."
+        key = name.lower()
+        if key in seen:
+            return None, f"services contains duplicate name '{short(name, 80)}'."
+        seen.add(key)
+        out.append(item)
+    return out, None
+
+
+@register_publish_request_tool
+async def sayvors_request_services_update(
+    location_id: str,
+    services: list[str | dict],
+    idempotency_key: str | None = None,
+) -> str:
+    """Request approval to replace a Google location's declared services.
+
+    Args:
+        location_id: Google location id, channel id or listing key from
+            sayvors_list_locations.
+        services: full desired list of services to publish on the Google
+            profile. Each item is a service name string or an object
+            {"name": str, "category"?: str (max 120), "description"?: str
+            (max 250), "is_offered"?: bool}. Existing services with the same
+            case-insensitive name keep their stored id/source; new names
+            become custom services. Services omitted from the list are
+            undeclared and removed from Google. Pass [] to remove all
+            declared services.
+        idempotency_key: optional request idempotency key.
+
+    Returns:
+        Markdown with request id/approval link. Nothing changes until a human
+        with channels.edit approves in Sayvors; execution saves the declared
+        services, rebuilds AI facts, pushes the complete serviceItems list to
+        Google and reports the Google edit status (pending/accepted/rejected)
+        plus any skipped service names.
+    """
+    tenant = current_tenant()
+    parsed, err = _normalise_services_input(services)
+    if err or parsed is None:
+        return err or "services must be a list."
+
+    async with session() as db:
+        channel = await resolve_google_channel(db, tenant, location_id)
+        if channel is None:
+            return no_location_message(location_id)
+        if channel.status != "active":
+            return (
+                f"Google location is not active (status: {channel.status}); "
+                "reconnect Google before requesting a services update."
+            )
+        if not channel.access_token and not channel.refresh_token:
+            return "Google account is not connected; reconnect Google first."
+        from ...channels.models import BusinessService
+        from ...locations.service import listing_id_of
+
+        listing_id = listing_id_of(channel)
+        existing_rows = (
+            await db.execute(
+                select(BusinessService)
+                .where(BusinessService.channel_id == channel.id)
+                .order_by(BusinessService.created_at)
+            )
+        ).scalars().all()
+        by_name: dict[str, object] = {}
+        for row in existing_rows:
+            key = str(row.name or "").strip().lower()
+            if key and key not in by_name:
+                by_name[key] = row
+
+        resolved: list[dict] = []
+        for item in parsed:
+            key = item["name"].lower()
+            existing = by_name.get(key)
+            category = item.get(
+                "category",
+                (existing.category if existing is not None else "Custom") or "Custom",
+            )
+            if "description" in item:
+                description = item["description"]
+            else:
+                description = existing.description if existing is not None else None
+            resolved.append(
+                {
+                    "name": item["name"],
+                    "category": category,
+                    "description": description,
+                    "is_offered": item.get("is_offered", True),
+                }
+            )
+
+        requested_keys = {item["name"].lower() for item in resolved}
+        current_declared = [row for row in existing_rows if bool(row.declared)]
+        current_keys = {
+            str(row.name or "").strip().lower() for row in current_declared
+        }
+        added = [
+            item["name"]
+            for item in resolved
+            if item["name"].lower() not in current_keys
+        ]
+        removed = [
+            str(row.name or "")
+            for row in current_declared
+            if str(row.name or "").strip().lower() not in requested_keys
+        ]
+
+        lines = [f"Proposed services update — {location_label(channel)}", ""]
+        if resolved:
+            lines.append(f"## Services after approval ({len(resolved)})")
+            for item in resolved:
+                parts = [
+                    f"category: {item['category']}",
+                    f"offered: {'yes' if item['is_offered'] else 'no'}",
+                ]
+                if item.get("description"):
+                    parts.append(f"description: {short(item['description'], 120)}")
+                lines.append(f"- {short(item['name'], 80)} ({'; '.join(parts)})")
+        else:
+            lines.extend(
+                [
+                    "## Services after approval (0)",
+                    "- (none; removes all declared services)",
+                ]
+            )
+        if added or removed:
+            lines.extend(["", "## Changes"])
+            if added:
+                lines.append(
+                    "- add: " + ", ".join(short(name, 60) for name in added[:20])
+                )
+            if removed:
+                lines.append(
+                    "- remove: " + ", ".join(short(name, 60) for name in removed[:20])
+                )
+
+        warnings = [
+            "Nothing has been changed yet. Approving saves this list in Sayvors and publishes only declared services to Google serviceItems (complete replacement).",
+            "Services omitted from the list are removed from Google; include every service you want to keep.",
+            "Google may review service changes: execution reports the services section as pending, accepted, rejected or skipped.",
+        ]
+        if not resolved:
+            warnings.append(
+                "This removes every declared service from Sayvors and Google."
+            )
+        payload = {
+            "title": f"Update services — {location_label(channel)}",
+            "text": "\n".join(lines),
+            "services": resolved,
+            "location_id": listing_id,
+            "citations": [
+                f"Location: {location_label(channel)} · channel id: {channel.id} · Google location id: {listing_id}"
+            ],
+            "warnings": warnings,
+        }
+        target = {"channel_id": channel.id}
+        try:
+            row, created = await _create_action(
+                db,
+                tenant,
+                kind="services_update",
+                target=target,
+                payload=payload,
+                idempotency_key=idempotency_key,
+            )
+        except ValueError as exc:
+            return f"Action request not created: {exc}"
+        return _action_markdown(row, created)

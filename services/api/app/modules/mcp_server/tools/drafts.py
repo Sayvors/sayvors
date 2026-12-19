@@ -1002,6 +1002,7 @@ async def sayvors_draft_content_calendar(
                         .where(
                             BusinessService.channel_id == channel.id,
                             BusinessService.is_offered.is_(True),
+                            BusinessService.declared.is_(True),
                         )
                         .order_by(BusinessService.name)
                         .limit(8)

@@ -723,7 +723,7 @@ async def _google_location_for_update(db, row, target):
         )
     if not channel.access_token and not channel.refresh_token:
         raise ExecutionError("Google account is not connected; reconnect Google first.")
-    return listing_id_of(channel)
+    return channel, listing_id_of(channel)
 
 
 def _google_update_result(out: dict, *, listing_id: str) -> dict:
@@ -801,7 +801,7 @@ def _google_update_result(out: dict, *, listing_id: str) -> dict:
 async def _handler_hours_update(db, *, row, target, payload, actor_user_id):
     from ..locations import service as locations_service
 
-    listing_id = await _google_location_for_update(db, row, target)
+    channel, listing_id = await _google_location_for_update(db, row, target)
     hours = payload.get("hours")
     if not isinstance(hours, dict) or not hours:
         raise ExecutionError("No working-hours changes are stored on this request.")
@@ -828,7 +828,7 @@ async def _handler_location_details_update(
 ):
     from ..locations import service as locations_service
 
-    listing_id = await _google_location_for_update(db, row, target)
+    channel, listing_id = await _google_location_for_update(db, row, target)
     updates = payload.get("updates")
     if not isinstance(updates, dict) or not updates:
         raise ExecutionError("No location-detail changes are stored on this request.")
@@ -864,6 +864,186 @@ async def _handler_location_details_update(
     return _google_update_result(out, listing_id=listing_id)
 
 
+def _normalise_stored_services(raw) -> list[dict]:
+    if not isinstance(raw, list):
+        raise ExecutionError("Services payload must be a list.")
+    if len(raw) > 100:
+        raise ExecutionError("Services payload supports at most 100 entries.")
+    out: list[dict] = []
+    seen: set[str] = set()
+    for index, item in enumerate(raw, 1):
+        if not isinstance(item, dict):
+            raise ExecutionError(f"services[{index}] must be an object.")
+        if set(item) - {"name", "category", "description", "is_offered"}:
+            raise ExecutionError(f"services[{index}] has unsupported fields.")
+        name = str(item.get("name") or "").strip()
+        if not name or len(name) > 200:
+            raise ExecutionError(f"services[{index}].name is invalid.")
+        key = name.lower()
+        if key in seen:
+            raise ExecutionError(f"services contains duplicate name '{name[:80]}'.")
+        seen.add(key)
+        category = str(item.get("category") or "Custom").strip() or "Custom"
+        if len(category) > 120:
+            raise ExecutionError(f"services[{index}].category is too long.")
+        description = item.get("description")
+        if description is not None:
+            description = str(description).strip() or None
+            if description is not None and len(description) > 250:
+                raise ExecutionError(f"services[{index}].description is too long.")
+        is_offered = item.get("is_offered", True)
+        if not isinstance(is_offered, bool):
+            raise ExecutionError(f"services[{index}].is_offered must be boolean.")
+        out.append(
+            {
+                "name": name,
+                "category": category,
+                "description": description,
+                "is_offered": is_offered,
+            }
+        )
+    return out
+
+
+async def _handler_services_update(db, *, row, target, payload, actor_user_id):
+    from ..channels.google_services import push_services
+    from ..channels.models import BusinessService
+    from ..locations import service as locations_service
+    from ..profile.facts_store import rebuild_facts_safe
+
+    channel, listing_id = await _google_location_for_update(db, row, target)
+    services = _normalise_stored_services(payload.get("services"))
+
+    existing = (
+        await db.execute(
+            select(BusinessService)
+            .where(BusinessService.channel_id == channel.id)
+            .order_by(BusinessService.created_at)
+        )
+    ).scalars().all()
+    by_name: dict[str, BusinessService] = {}
+    for item in existing:
+        key = str(item.name or "").strip().lower()
+        if key and key not in by_name:
+            by_name[key] = item
+
+    requested_keys: set[str] = set()
+    declared_names: list[str] = []
+    for item in services:
+        key = item["name"].lower()
+        requested_keys.add(key)
+        declared_names.append(item["name"])
+        existing_row = by_name.get(key)
+        if existing_row is None:
+            db.add(
+                BusinessService(
+                    channel_id=channel.id,
+                    name=item["name"],
+                    category=item["category"],
+                    description=item["description"],
+                    is_offered=item["is_offered"],
+                    source="custom",
+                    declared=True,
+                )
+            )
+            continue
+        existing_row.name = item["name"]
+        existing_row.category = item["category"]
+        existing_row.description = item["description"]
+        existing_row.is_offered = item["is_offered"]
+        existing_row.declared = True
+
+    removed: list[str] = []
+    for existing_row in existing:
+        key = str(existing_row.name or "").strip().lower()
+        if key in requested_keys:
+            continue
+        if existing_row.declared:
+            removed.append(str(existing_row.name or ""))
+        existing_row.declared = False
+        existing_row.is_offered = False
+    await db.commit()
+
+    await rebuild_facts_safe(db, row.tenant_id)
+    push = await push_services(db, channel)
+    pushed = bool(push.get("pushed"))
+    push_error = push.get("error")
+    skipped = [str(name) for name in (push.get("skipped") or [])]
+
+    no_op_empty = push_error == "no services to publish" and not declared_names
+    if not pushed and push_error and not no_op_empty:
+        raise ExecutionError(
+            "Saved in Sayvors, but Google service push failed: "
+            f"{str(push_error)[:500]}"
+        )
+
+    google_status_entry = None
+    if pushed:
+        try:
+            await locations_service.invalidate_google_status(channel, listing_id)
+            snap = await locations_service.get_google_status(
+                db, row.tenant_id, listing_id
+            )
+            entry = (
+                (snap.get("sections") or {}).get("services")
+                if isinstance(snap, dict)
+                else None
+            )
+            if isinstance(entry, dict):
+                google_status_entry = {
+                    "stage": entry.get("stage"),
+                    "rejection_reason": entry.get("rejection_reason"),
+                    "update_time": entry.get("update_time"),
+                }
+        except Exception as exc:  # noqa: BLE001 - status read must not undo success
+            logger.warning(
+                "MCP services Google status read failed tenant=%s channel=%s: %s",
+                row.tenant_id,
+                channel.id,
+                exc,
+            )
+
+    stage = (google_status_entry or {}).get("stage")
+    pending = ["services"] if stage in ("pending", "draft") else []
+    accepted = ["services"] if stage == "accepted" else []
+    rejected = ["services"] if stage == "rejected" else []
+
+    parts: list[str] = []
+    if pushed:
+        parts.append("submitted to Google (services)")
+    elif no_op_empty:
+        parts.append("no declared services; Google already had none to clear")
+    if pending:
+        parts.append("pending on Google review (services)")
+    if accepted:
+        parts.append("accepted by Google (services)")
+    if rejected:
+        parts.append("rejected by Google (services)")
+    if skipped:
+        parts.append("skipped by Google (" + ", ".join(skipped[:10]) + ")")
+    partial = bool((skipped or rejected) and (pushed or pending or accepted))
+    if partial:
+        parts.insert(0, "Partially applied")
+    summary = "; ".join(parts) or "no changes were needed"
+    return {
+        "location_id": listing_id,
+        "channel_id": channel.id,
+        "services_declared": declared_names,
+        "services_undeclared": removed,
+        "google_pushed": pushed,
+        "google_skipped": skipped,
+        "google_error": None if pushed else push_error,
+        "google_status": (
+            {"services": google_status_entry} if google_status_entry else {}
+        ),
+        "pending_google_review": pending,
+        "accepted_by_google": accepted,
+        "rejected_by_google": rejected,
+        "partial": partial,
+        "summary": summary,
+    }
+
+
 _HANDLERS = {
     "review_reply_publish": _handler_review_reply_publish,
     "comment_reply_publish": _handler_comment_reply_publish,
@@ -875,4 +1055,5 @@ _HANDLERS = {
     "report_generate": _handler_report_generate,
     "hours_update": _handler_hours_update,
     "location_details_update": _handler_location_details_update,
+    "services_update": _handler_services_update,
 }
