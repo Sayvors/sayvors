@@ -127,7 +127,7 @@ export default function BulkEditSheet({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
-  const [report, setReport] = useState<{ total: number; success: number; failed: number; results: any[] } | null>(null);
+  const [report, setReport] = useState<{ total: number; success: number; warned?: number; failed: number; results: any[] } | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -280,6 +280,11 @@ export default function BulkEditSheet({ onClose }: { onClose: () => void }) {
                 {report && report.failed > 0 && (
                   <span className="text-[11px] font-semibold text-red-700">{report.failed} failed</span>
                 )}
+                {report && (report.warned ?? 0) > 0 && (
+                  <span className="text-[11px] font-semibold text-amber-700">
+                    {report.warned} Google warning{(report.warned ?? 0) === 1 ? "" : "s"}
+                  </span>
+                )}
                 {report && report.success > 0 && (
                   <span className="text-[11px] font-semibold text-emerald-700">✓ {report.success} saved</span>
                 )}
@@ -344,6 +349,11 @@ export default function BulkEditSheet({ onClose }: { onClose: () => void }) {
                     {report.failed} failed
                   </span>
                 )}
+                {report && (report.warned ?? 0) > 0 && (
+                  <span className="text-[11px] font-semibold text-amber-700">
+                    {report.warned} Google warning{(report.warned ?? 0) === 1 ? "" : "s"}
+                  </span>
+                )}
                 {report && report.success > 0 && (
                   <span className="text-[11px] font-semibold text-emerald-700">
                     ✓ {report.success} saved
@@ -370,6 +380,20 @@ export default function BulkEditSheet({ onClose }: { onClose: () => void }) {
                   {report.results.filter((r) => r.status === "error").map((r) => (
                     <p key={r.row} className="text-red-600">
                       Row {r.row} ({r.listing_id}): {r.error}
+                    </p>
+                  ))}
+                </div>
+              </div>
+            )}
+            {report && report.results.some((r) => r.status === "warning") && (
+              <div className="border-t border-ink/[0.08] px-4 py-3 dark:border-fog/[0.08]">
+                <p className="mb-2 text-[11px] font-semibold text-amber-700">
+                  Saved locally, but Google skipped/rejected a section:
+                </p>
+                <div className="max-h-32 overflow-y-auto text-[11px]">
+                  {report.results.filter((r) => r.status === "warning").map((r) => (
+                    <p key={r.row} className="text-amber-700">
+                      Row {r.row} ({r.listing_id}): {r.warning}
                     </p>
                   ))}
                 </div>

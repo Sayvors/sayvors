@@ -1538,6 +1538,43 @@ const bulk: BulkScope | null = isBulk
       staleTime: 5 * 60_000,
       retry: 1,
     });
+    const bulkAttributeMetadataQuery = useQuery({
+      queryKey: [
+        "locations",
+        "bulk-attribute-metadata",
+        isBulk ? bulkBranches.map((branch) => branch.id).sort().join(",") : "",
+      ] as const,
+      queryFn: async () => {
+        const entries = await Promise.all(
+          bulkBranches.map(async (branch) => {
+            try {
+              const data = (await apiFetch(
+                `/api/v1/locations/${branch.id}/attributes`
+              )) as AttributeMetadataItem[];
+              return [branch.id, data] as const;
+            } catch {
+              return [branch.id, [] as AttributeMetadataItem[]] as const;
+            }
+          })
+        );
+        return Object.fromEntries(entries) as Record<string, AttributeMetadataItem[]>;
+      },
+      enabled: isBulk && activeTab === "attributes" && bulkBranches.length > 0,
+      staleTime: 5 * 60_000,
+      retry: 1,
+    });
+    const bulkAttributeMetadata = useMemo(() => {
+      if (!isBulk) return undefined;
+      const byId = new Map<string, AttributeMetadataItem>();
+      const byBranch = bulkAttributeMetadataQuery.data ?? {};
+      for (const branch of bulkBranches) {
+        for (const item of byBranch[branch.id] ?? []) {
+          if (item.deprecated || byId.has(item.id)) continue;
+          byId.set(item.id, item);
+        }
+      }
+      return Array.from(byId.values());
+    }, [isBulk, bulkBranches, bulkAttributeMetadataQuery.data]);
     useEffect(() => {
       if (!selectedId || isBulk) {
         setFullProfile(null);
@@ -2241,9 +2278,17 @@ const bulk: BulkScope | null = isBulk
             {activeTab === "attributes" && (
               <AttributesTab
                 initial={isBulk ? undefined : fullProfile?.attributes}
-                metadata={!isBulk ? attributeMetadataQuery.data : undefined}
-                metadataLoading={!isBulk && attributeMetadataQuery.isLoading}
-                metadataFailed={!isBulk && attributeMetadataQuery.isError}
+                metadata={isBulk ? bulkAttributeMetadata : attributeMetadataQuery.data}
+                metadataLoading={
+                  isBulk
+                    ? bulkAttributeMetadataQuery.isLoading
+                    : attributeMetadataQuery.isLoading
+                }
+                metadataFailed={
+                  isBulk
+                    ? bulkAttributeMetadataQuery.isError
+                    : attributeMetadataQuery.isError
+                }
                 synced={!isBulk && !!fullProfile?.google_synced?.includes("attributes")}
                 status={!isBulk ? fullProfile?.google_status?.attributes?.stage ?? null : null}
                 reason={!isBulk ? fullProfile?.google_status?.attributes?.rejection_reason ?? null : null}

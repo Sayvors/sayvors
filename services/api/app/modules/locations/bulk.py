@@ -127,6 +127,7 @@ async def apply_bulk_csv(
 
     results: list[dict] = []
     success = 0
+    warned = 0
     failed = 0
 
     for i, row in enumerate(rows, start=2):  # row 2 = first data row (1-indexed, header=1)
@@ -179,6 +180,8 @@ async def apply_bulk_csv(
                     attributes = json.loads(attr_raw)
                 except json.JSONDecodeError:
                     raise ValueError("attributes must be valid JSON")
+                if not isinstance(attributes, dict):
+                    raise ValueError("attributes must be a JSON object")
 
             opening_date = (row.get("opening_date") or "").strip() or None
 
@@ -189,7 +192,7 @@ async def apply_bulk_csv(
             website = (row.get("website") or "").strip() or None
 
             # Update profile + native Google in one path.
-            await service.update_profile(
+            updated = await service.update_profile(
                 db,
                 user_id,
                 listing_id,
@@ -204,7 +207,15 @@ async def apply_bulk_csv(
                 website=website,
             )
 
-            results.append({"row": i, "listing_id": listing_id, "status": "ok"})
+            skipped = updated.get("google_skipped") if isinstance(updated, dict) else {}
+            row_result: dict = {"row": i, "listing_id": listing_id, "status": "ok"}
+            if isinstance(skipped, dict) and skipped:
+                warned += 1
+                row_result["status"] = "warning"
+                row_result["warning"] = "; ".join(
+                    f"{section}: {reason}" for section, reason in skipped.items()
+                )[:500]
+            results.append(row_result)
             success += 1
         except Exception as e:
             results.append({"row": i, "listing_id": listing_id, "status": "error", "error": str(e)[:200]})
@@ -220,6 +231,7 @@ async def apply_bulk_csv(
     return {
         "total": len(rows),
         "success": success,
+        "warned": warned,
         "failed": failed,
         "results": results,
     }
