@@ -128,6 +128,32 @@ async def test_stub_tokenize_and_charge_endpoints(client, db, user_id):
 
 
 @pytest.mark.asyncio
+async def test_card_payment_routes_disabled_in_deployed_env(monkeypatch, client):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "ENVIRONMENT", "staging")
+    monkeypatch.setattr(settings, "TESTING", False)
+    host = {"host": "localhost"}
+    for path, payload in (
+        (
+            "/api/v1/billing/gateway/tokenize",
+            {"brand": "visa", "last4": "4242", "exp_month": 12,
+             "exp_year": 2030, "holder_name": "Sara"},
+        ),
+        (
+            "/api/v1/billing/gateway/charge",
+            {"token": "pm_stub_deadbeef", "amount_cents": 500},
+        ),
+    ):
+        r = client.post(path, json=payload, headers=host)
+        assert r.status_code == 404, r.text[:200]
+        assert "disabled" in r.json()["detail"].lower()
+    r = client.get("/api/v1/billing/methods", headers=host)
+    assert r.status_code == 200
+    assert r.json() == []
+
+
+@pytest.mark.asyncio
 async def test_stub_tokenized_card_is_verified(db, user_id):
     from app.modules.billing.providers import get_payment_provider
 

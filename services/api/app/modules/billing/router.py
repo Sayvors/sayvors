@@ -42,6 +42,19 @@ REQUEST_RATE_MAX = 10
 REQUEST_RATE_WINDOW_SECONDS = 60
 
 
+def _require_online_payments_enabled() -> None:
+    from .providers import online_payments_enabled
+
+    if not online_payments_enabled():
+        raise HTTPException(
+            status_code=404,
+            detail=(
+                "Online card payments are disabled. Plans are activated by an "
+                "administrator after an external bank transfer."
+            ),
+        )
+
+
 @router.get("/budget", response_model=BudgetOut)
 async def read_budget(user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """Workspace wallet: current plan + remaining AI credit balance.
@@ -80,6 +93,10 @@ async def read_methods(
     db: AsyncSession = Depends(get_db),
     _can_view: TenantContext = Depends(require_perm("billing.view")),
 ):
+    from .providers import online_payments_enabled
+
+    if not online_payments_enabled():
+        return []
     return await service.list_methods(user.id, db)
 
 
@@ -93,6 +110,7 @@ async def gateway_tokenize(
 
     Never accepts a full PAN or CVC (see providers.py / models.py).
     """
+    _require_online_payments_enabled()
     from datetime import datetime, timezone
 
     from .providers import get_payment_provider
@@ -121,6 +139,7 @@ async def gateway_charge(
     Pure stub — no money moves and no credits are granted yet; real
     processor + top-up wiring lands with gateway keys.
     """
+    _require_online_payments_enabled()
     from .providers import get_payment_provider
 
     gw = get_payment_provider("stub")
@@ -142,6 +161,7 @@ async def create_method(
     db: AsyncSession = Depends(get_db),
     _can_manage: TenantContext = Depends(require_perm("billing.manage")),
 ):
+    _require_online_payments_enabled()
     try:
         return await service.add_method(user.id, body, db)
     except ValueError as e:
@@ -157,6 +177,7 @@ async def make_default(
     db: AsyncSession = Depends(get_db),
     _can_manage: TenantContext = Depends(require_perm("billing.manage")),
 ):
+    _require_online_payments_enabled()
     try:
         return await service.set_default(method_id, user.id, db)
     except ValueError as e:
@@ -170,6 +191,7 @@ async def delete_method(
     db: AsyncSession = Depends(get_db),
     _can_manage: TenantContext = Depends(require_perm("billing.manage")),
 ):
+    _require_online_payments_enabled()
     try:
         await service.remove_method(method_id, user.id, db)
     except ValueError as e:
