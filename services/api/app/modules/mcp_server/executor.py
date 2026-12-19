@@ -1,0 +1,1059 @@
+"""Execute human-approved MCP action requests through existing Sayvors pipelines.
+
+Only rows with ``execution_kind`` set (created by Phase 3 request tools) can
+execute. Phase 2 drafts have NULL execution_kind and approve as decision-only
+forever. Claiming is an atomic conditional UPDATE (approved -> executing), so
+two concurrent approvals/retries can never send twice. Failures are recorded
+on the request and an append-only event; nothing is silently dropped.
+"""
+from __future__ import annotations
+
+import logging
+from datetime import datetime, timezone
+
+from sqlalchemy import select, update
+
+logger = logging.getLogger(__name__)
+
+
+class ExecutionError(RuntimeError):
+    """A safe, user-visible execution failure recorded on the request."""
+
+
+async def execute_approved_request(db, *, request_id: str, actor_user_id: str | None = None):
+    """Claim and execute one approved action request. Returns the updated row.
+
+    The caller must have already recorded the human approval. If the row is
+    not in ``approved`` state or has no ``execution_kind``, it is returned
+    unchanged (never executed).
+    """
+    from .approvals import EXECUTABLE_KINDS, decode_payload
+    from .models import McpApprovalEvent, McpApprovalRequest
+
+    now = datetime.now(timezone.utc)
+    claim = await db.execute(
+        update(McpApprovalRequest)
+        .where(
+            McpApprovalRequest.id == str(request_id),
+            McpApprovalRequest.status == "approved",
+            McpApprovalRequest.execution_kind.isnot(None),
+        )
+        .values(
+            status="executing",
+            execution_started_at=now,
+            execution_attempts=McpApprovalRequest.execution_attempts + 1,
+        )
+    )
+    if (claim.rowcount or 0) != 1:
+        await db.rollback()
+        row = (
+            await db.execute(
+                select(McpApprovalRequest).where(
+                    McpApprovalRequest.id == str(request_id)
+                )
+            )
+        ).scalar_one_or_none()
+        return row
+
+    row = (
+        await db.execute(
+            select(McpApprovalRequest).where(
+                McpApprovalRequest.id == str(request_id)
+            )
+        )
+    ).scalar_one()
+    tenant_id = row.tenant_id
+    row_id = row.id
+    kind = row.execution_kind or ""
+    target = row.target or {}
+    payload = decode_payload(row.payload_encrypted)
+    db.add(
+        McpApprovalEvent(
+            request_id=row_id,
+            tenant_id=tenant_id,
+            action="executing",
+            actor_kind="system",
+            actor_id=actor_user_id,
+            note=None,
+        )
+    )
+    await db.commit()
+    row = await db.get(McpApprovalRequest, row_id)
+    handler = _HANDLERS.get(kind)
+    try:
+        if kind not in EXECUTABLE_KINDS or handler is None:
+            raise ExecutionError(f"Unsupported execution kind: {kind or 'none'}")
+        result = await handler(
+            db,
+            row=row,
+            target=target,
+            payload=payload,
+            actor_user_id=actor_user_id,
+        )
+        row = await db.get(McpApprovalRequest, row_id)
+        if row is None:
+            raise ExecutionError("Approval request disappeared during execution.")
+        row.status = "executed"
+        row.executed_at = datetime.now(timezone.utc)
+        row.error = None
+        row.result_ref = result if isinstance(result, dict) else {"result": result}
+        db.add(
+            McpApprovalEvent(
+                request_id=row_id,
+                tenant_id=tenant_id,
+                action="executed",
+                actor_kind="system",
+                actor_id=actor_user_id,
+                note=None,
+            )
+        )
+        await db.commit()
+        await db.refresh(row)
+        return row
+    except Exception as exc:  # noqa: BLE001 - failure is recorded on the row
+        message = str(exc) if isinstance(exc, ExecutionError) else (
+            f"{type(exc).__name__}: {str(exc)[:400]}"
+        )
+        logger.warning(
+            "MCP action execution failed tenant=%s request=%s kind=%s: %s",
+            tenant_id,
+            row_id,
+            kind,
+            exc,
+        )
+        try:
+            await db.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+        row = await db.get(McpApprovalRequest, row_id)
+        if row is None:
+            raise
+        row.status = "failed"
+        row.error = (message or "Execution failed")[:1000]
+        db.add(
+            McpApprovalEvent(
+                request_id=row_id,
+                tenant_id=tenant_id,
+                action="failed",
+                actor_kind="system",
+                actor_id=actor_user_id,
+                note=row.error,
+            )
+        )
+        await db.commit()
+        await db.refresh(row)
+        return row
+
+
+async def _handler_review_reply_publish(db, *, row, target, payload, actor_user_id):
+    from ..analytics.models import ReviewInsight
+    from ..channels.google_reviews import GoogleReviewsClient, GoogleReviewsError
+    from ..channels.models import Channel, ReviewReply
+    from ..channels.reviews_worker import _store_reply_message
+    from ..channels.service import decrypt_token
+    from ...config import settings
+
+    reply_id = str(target.get("reply_id") or "")
+    channel = await db.get(Channel, str(target.get("channel_id") or ""))
+    if channel is None or channel.user_id != row.tenant_id:
+        raise ExecutionError("Review location not found for this workspace.")
+    reply = (
+        await db.execute(
+            select(ReviewReply).where(
+                ReviewReply.id == reply_id,
+                ReviewReply.channel_id == channel.id,
+            )
+        )
+    ).scalar_one_or_none()
+    if reply is None:
+        raise ExecutionError("Review reply not found.")
+    if reply.status != "pending_approval":
+        raise ExecutionError(f"Reply is not pending approval (status={reply.status}).")
+    if settings.GOOGLE_REVIEWS_MOCK:
+        raise ExecutionError("Mock mode: connect a real Google Business Profile to publish.")
+    access_token = decrypt_token(channel.access_token) if channel.access_token else None
+    refresh_token = decrypt_token(channel.refresh_token) if channel.refresh_token else None
+    if not access_token and not refresh_token:
+        raise ExecutionError("Google account is not connected; reconnect Google first.")
+    client = GoogleReviewsClient(access_token or "", refresh_token)
+    try:
+        if not access_token:
+            await client.refresh_access_token()
+        await client.reply_to_review(reply.review_id, reply.reply_text)
+        state = await client.read_reply_state(reply.review_id)
+        if state.get("state") == "rejected":
+            reason = "Google rejected the reply"
+            if state.get("policy_violation"):
+                reason += f": {state['policy_violation']}"
+            reply.status = "failed"
+            reply.error = reason[:2000]
+            reply.google_reply_state = state.get("state")
+            await db.commit()
+            raise ExecutionError(reason)
+        reply.google_reply_state = state.get("state")
+        reply.status = "posted"
+        reply.error = None
+        if state.get("updated_at") is not None:
+            reply.replied_at = state["updated_at"]
+            reply.reply_external_id = f"google:{state['updated_at'].isoformat()}"
+        await _store_reply_message(
+            db, channel, reply.review_id, reply.reviewer_name, reply,
+            status="sent", handled_by="ai",
+        )
+        await db.commit()
+        try:
+            insight = (
+                await db.execute(
+                    select(ReviewInsight).where(
+                        ReviewInsight.channel_id == channel.id,
+                        ReviewInsight.review_id == reply.review_id,
+                    )
+                )
+            ).scalar_one_or_none()
+            if insight is not None:
+                insight.replied = True
+                insight.replied_at = datetime.now(timezone.utc)
+                if insight.edited:
+                    insight.edited = False
+                    insight.edited_at = None
+                db.add(insight)
+                await db.commit()
+        except Exception:  # noqa: BLE001
+            await db.rollback()
+        # Withdraw duplicate pending/failed drafts for the same review.
+        siblings = (
+            await db.execute(
+                select(ReviewReply).where(
+                    ReviewReply.channel_id == channel.id,
+                    ReviewReply.review_id == reply.review_id,
+                    ReviewReply.status.in_(("pending_approval", "failed")),
+                    ReviewReply.id != reply.id,
+                )
+            )
+        ).scalars().all()
+        for sibling in siblings:
+            sibling.status = "rejected"
+            sibling.error = None
+        try:
+            from ..outbox.service import enqueue_event_in
+
+            await enqueue_event_in(
+                db,
+                "review.replied",
+                {
+                    "user_id": row.tenant_id,
+                    "channel_id": channel.id,
+                    "review_id": reply.review_id,
+                    "status": "posted",
+                    "replied_at": datetime.now(timezone.utc).isoformat(),
+                },
+                topic="review-events",
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("MCP review.replied enqueue failed: %s", exc)
+        await db.commit()
+        return {
+            "review_reply_id": reply.id,
+            "channel_id": channel.id,
+            "google_reply_state": reply.google_reply_state,
+        }
+    except GoogleReviewsError as exc:
+        reply.status = "failed"
+        reply.error = str(exc)[:2000]
+        await db.commit()
+        raise ExecutionError(f"Google rejected publishing: {str(exc)[:300]}") from exc
+    finally:
+        try:
+            await client.close()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+async def _meta_token(db, tenant_id: str, channel):
+    from ..channels.meta.credentials import decrypt_connection_token
+    from ..channels.meta.models import MetaAsset, MetaConnection
+    from ..channels.meta.service import get_adapter
+
+    provider = channel.platform
+    asset_type = "ig_account" if provider == "instagram" else "page"
+    asset = (
+        await db.execute(
+            select(MetaAsset).where(
+                MetaAsset.tenant_id == tenant_id,
+                MetaAsset.provider == provider,
+                MetaAsset.asset_type == asset_type,
+                MetaAsset.external_asset_id == channel.platform_user_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if asset is None:
+        raise ExecutionError("Connected Meta asset not found; reconnect the account.")
+    if provider == "facebook":
+        token = str((asset.asset_metadata or {}).get("page_access_token") or "") or None
+        if not token:
+            conn = await db.get(MetaConnection, asset.connection_id)
+            token = decrypt_connection_token(conn) if conn else None
+    else:
+        conn = await db.get(MetaConnection, asset.connection_id)
+        token = decrypt_connection_token(conn) if conn else None
+    if not token:
+        raise ExecutionError("Meta access token unavailable; reconnect the account.")
+    return get_adapter(provider), token, asset
+
+
+async def _handler_comment_reply_publish(db, *, row, target, payload, actor_user_id):
+    from ..channels.models import Channel, ChannelComment
+    from ..channels.meta.providers.base import MetaAPIError
+    from ..channels.service import encrypt_message_content
+
+    channel = await db.get(Channel, str(target.get("channel_id") or ""))
+    if channel is None or channel.user_id != row.tenant_id:
+        raise ExecutionError("Channel not found for this workspace.")
+    if channel.platform not in ("instagram", "facebook"):
+        raise ExecutionError("Only Instagram/Facebook comment replies can be published.")
+    comment_id = str(target.get("comment_id") or "")
+    text = str(payload.get("text") or "").strip()
+    if not comment_id or not text:
+        raise ExecutionError("Comment id and reply text are required.")
+    parent = (
+        await db.execute(
+            select(ChannelComment).where(
+                ChannelComment.channel_id == channel.id,
+                ChannelComment.platform_comment_id == comment_id,
+                ChannelComment.deleted_at.is_(None),
+            )
+        )
+    ).scalar_one_or_none()
+    if parent is None:
+        raise ExecutionError("Comment not found (it may have been removed).")
+    adapter, token, _asset = await _meta_token(db, row.tenant_id, channel)
+    try:
+        provider_id = await adapter.reply_to_comment(comment_id, token, text)
+    except MetaAPIError as exc:
+        raise ExecutionError(f"Meta refused the comment reply ({exc.status_code}).") from exc
+    row_out = ChannelComment(
+        id=str(__import__("uuid").uuid4()),
+        channel_id=channel.id,
+        platform_comment_id=(str(provider_id)[:200] or None),
+        parent_platform_comment_id=comment_id,
+        media_id=parent.media_id,
+        direction="outbound",
+        content=encrypt_message_content(text) or "",
+        status="sent",
+    )
+    db.add(row_out)
+    await db.commit()
+    try:
+        from ..channels.realtime import publish_inbox_event
+
+        await publish_inbox_event(
+            row.tenant_id,
+            {
+                "type": "comment",
+                "id": row_out.id,
+                "channel_id": channel.id,
+                "platform": channel.platform,
+                "comment_id": row_out.platform_comment_id,
+                "parent_comment_id": comment_id,
+                "media_id": row_out.media_id,
+                "direction": "outbound",
+                "content": text,
+                "status": "sent",
+            },
+        )
+    except Exception:  # noqa: BLE001
+        pass
+    return {
+        "channel_comment_id": row_out.id,
+        "platform_comment_id": str(provider_id or ""),
+        "parent_comment_id": comment_id,
+    }
+
+
+async def _handler_comment_moderation(db, *, row, target, payload, actor_user_id):
+    from ..channels.models import Channel, ChannelComment
+    from ..channels.meta.providers.base import MetaAPIError
+
+    channel = await db.get(Channel, str(target.get("channel_id") or ""))
+    if channel is None or channel.user_id != row.tenant_id:
+        raise ExecutionError("Channel not found for this workspace.")
+    if channel.platform not in ("instagram", "facebook"):
+        raise ExecutionError("Only Instagram/Facebook comments can be moderated.")
+    action = str(payload.get("action") or "").lower()
+    reason = str(payload.get("reason_code") or "").lower()
+    if action not in ("hide", "delete"):
+        raise ExecutionError("Moderation action must be hide or delete.")
+    if reason not in ("spam", "abuse", "harassment", "policy_violation"):
+        raise ExecutionError("Moderation requires an allowed abuse reason code.")
+    comment_id = str(target.get("comment_id") or "")
+    comment = (
+        await db.execute(
+            select(ChannelComment).where(
+                ChannelComment.channel_id == channel.id,
+                ChannelComment.platform_comment_id == comment_id,
+                ChannelComment.direction == "inbound",
+            )
+        )
+    ).scalar_one_or_none()
+    if comment is None:
+        raise ExecutionError("Comment not found in this workspace.")
+    adapter, token, _asset = await _meta_token(db, row.tenant_id, channel)
+    try:
+        if action == "hide":
+            await adapter.set_comment_hidden(comment_id, token, True)
+            comment.hidden = True
+        else:
+            await adapter.delete_comment(comment_id, token)
+            comment.deleted_at = datetime.now(timezone.utc)
+    except MetaAPIError as exc:
+        raise ExecutionError(f"Meta refused the moderation action ({exc.status_code}).") from exc
+    db.add(comment)
+    await db.commit()
+    return {
+        "channel_comment_id": comment.id,
+        "platform_comment_id": comment_id,
+        "action": action,
+        "reason_code": reason,
+    }
+
+
+async def _handler_mention_reply_publish(db, *, row, target, payload, actor_user_id):
+    from ..channels.x import mentions as x_mentions
+
+    mention_id = str(target.get("mention_id") or "")
+    text = str(payload.get("text") or "").strip()
+    if not mention_id or not text:
+        raise ExecutionError("Mention id and reply text are required.")
+    try:
+        mention = await x_mentions.send_reply(
+            db, tenant_id=row.tenant_id, mention_id=mention_id, text=text
+        )
+    except ValueError as exc:
+        raise ExecutionError(str(exc)) from exc
+    if mention.status != "sent":
+        raise ExecutionError(mention.last_error or "X did not confirm the reply.")
+    return {
+        "mention_id": mention.id,
+        "reply_post_id": mention.reply_post_id,
+        "status": mention.status,
+    }
+
+
+async def _handler_dm_reply_publish(db, *, row, target, payload, actor_user_id):
+    from ..channels.models import Channel, ChannelThread
+    from ..channels.schemas import ChannelMessageSend
+    from ..channels.service import decrypt_contact_phone, send_message
+    from ..users.models import User
+
+    channel = await db.get(Channel, str(target.get("channel_id") or ""))
+    if channel is None or channel.user_id != row.tenant_id:
+        raise ExecutionError("Channel not found for this workspace.")
+    thread = (
+        await db.execute(
+            select(ChannelThread).where(
+                ChannelThread.id == str(target.get("thread_id") or ""),
+                ChannelThread.channel_id == channel.id,
+            )
+        )
+    ).scalar_one_or_none()
+    if thread is None:
+        raise ExecutionError("Conversation not found for this workspace.")
+    contact = decrypt_contact_phone(thread.contact_phone)
+    if not contact:
+        raise ExecutionError("Conversation has no recipient identity to send to.")
+    text = str(payload.get("text") or "").strip()
+    if not text:
+        raise ExecutionError("DM reply text is required.")
+    actor = await db.get(User, actor_user_id) if actor_user_id else None
+    if actor is None:
+        raise ExecutionError("Approving user could not be resolved for this send.")
+    msg = await send_message(
+        channel.id,
+        ChannelMessageSend(
+            content=text,
+            contact_phone=contact,
+            contact_name=thread.contact_name,
+        ),
+        actor,
+        db,
+    )
+    if msg.status == "failed":
+        raise ExecutionError(msg.error or "The messaging provider rejected the message.")
+    return {
+        "message_id": msg.id,
+        "platform_message_id": msg.platform_message_id,
+        "status": msg.status,
+    }
+
+
+async def _handler_post_publish(db, *, row, target, payload, actor_user_id):
+    from ..channels.meta.providers.base import MetaAPIError
+    from ..channels.meta.service import get_adapter
+    from ..channels.models import Channel
+    from ...config import settings
+
+    platform = str(payload.get("platform") or "").lower()
+    text = str(payload.get("text") or "").strip()
+    image_urls = [str(u) for u in (payload.get("image_urls") or []) if u]
+    channel = await db.get(Channel, str(target.get("channel_id") or ""))
+    if channel is None or channel.user_id != row.tenant_id:
+        raise ExecutionError("Channel not found for this workspace.")
+    if platform == "google":
+        from ..posts import service as posts_service
+
+        meta = {}
+        try:
+            import json
+
+            meta = json.loads(channel.metadata_json or "{}")
+        except Exception:  # noqa: BLE001
+            meta = {}
+        listing_id = str(meta.get("location_id") or channel.listing_key or "")
+        if not listing_id:
+            raise ExecutionError("Google location identity is missing.")
+        schedule_at = payload.get("schedule_at")
+        data = {
+            "listing_id": listing_id,
+            "location_name": channel.display_name or "",
+            "business_name": str(payload.get("business_name") or "Sayvors"),
+            "title": str(payload.get("title") or "")[:500],
+            "post_type": str(payload.get("post_type") or "update"),
+            "description": text[:1500],
+            "image_urls": image_urls[:5],
+            "cta_url": payload.get("cta_url"),
+        }
+        if payload.get("start_date"):
+            data["start_date"] = payload["start_date"]
+        if payload.get("end_date"):
+            data["end_date"] = payload["end_date"]
+        try:
+            if schedule_at:
+                data["action"] = "schedule"
+                data["scheduled_on"] = schedule_at
+            else:
+                data["action"] = "publish"
+            result = await posts_service.create_post(db, row.tenant_id, data)
+        except ValueError as exc:
+            raise ExecutionError(str(exc)) from exc
+        post = (result or {}).get("post") or {}
+        return {
+            "post_id": post.get("id"),
+            "status": post.get("status"),
+            "platform": "google",
+            "scheduled": bool(schedule_at),
+        }
+    if platform not in ("instagram", "facebook"):
+        raise ExecutionError("platform must be google, instagram or facebook.")
+    if channel.platform != platform:
+        raise ExecutionError("Approval channel does not match the post platform.")
+    adapter, token, _asset = await _meta_token(db, row.tenant_id, channel)
+    external_id = channel.platform_user_id
+    if platform == "instagram":
+        if not image_urls:
+            raise ExecutionError("Instagram posts require at least one image URL.")
+        if not settings.TESTING:
+            from ..channels.meta.router import _assert_media_fetchable
+
+            for url in image_urls[:10]:
+                await _assert_media_fetchable(url)
+        try:
+            if len(image_urls) == 1:
+                container = await adapter.create_media_container(
+                    external_id, token, image_url=image_urls[0], caption=text or None
+                )
+            else:
+                children = [
+                    await adapter.create_media_container(
+                        external_id, token, image_url=url, is_carousel_item=True
+                    )
+                    for url in image_urls[:10]
+                ]
+                container = await adapter.create_carousel_container(
+                    external_id, token, children=children, caption=text or None
+                )
+            media_id = await adapter.publish_media_container(external_id, token, container)
+        except MetaAPIError as exc:
+            raise ExecutionError(f"Instagram refused the post ({exc.status_code}).") from exc
+        if not media_id:
+            raise ExecutionError("Instagram returned no media id.")
+        return {"platform": "instagram", "media_id": media_id}
+    # Facebook Page
+    link = payload.get("link")
+    try:
+        if image_urls:
+            if len(image_urls) == 1:
+                photo = await adapter.publish_photo(
+                    external_id, token, url=image_urls[0], caption=text or None
+                )
+                post_id = (photo or {}).get("post_id") or (photo or {}).get("id")
+            else:
+                children = []
+                for url in image_urls[:10]:
+                    uploaded = await adapter.publish_photo(
+                        external_id, token, url=url, published=False
+                    )
+                    if not (uploaded or {}).get("id"):
+                        raise ExecutionError("Facebook refused one of the photos.")
+                    children.append(uploaded["id"])
+                resp = await adapter.publish_post(
+                    external_id, token, message=text or None, attached_media=children
+                )
+                post_id = (resp or {}).get("id") or (resp or {}).get("post_id")
+        else:
+            resp = await adapter.publish_post(
+                external_id, token, message=text or None, link=link or None
+            )
+            post_id = (resp or {}).get("id") or (resp or {}).get("post_id")
+    except MetaAPIError as exc:
+        raise ExecutionError(f"Facebook refused the post ({exc.status_code}).") from exc
+    if not post_id:
+        raise ExecutionError("Facebook returned no post id.")
+    return {"platform": "facebook", "post_id": post_id}
+
+
+async def _handler_review_request_send(db, *, row, target, payload, actor_user_id):
+    from ..analytics import review_requests as rr
+    from ..channels.models import Channel
+
+    channel = await db.get(Channel, str(target.get("channel_id") or ""))
+    if channel is None or channel.user_id != row.tenant_id:
+        raise ExecutionError("Review location not found for this workspace.")
+    if channel.status != "active":
+        raise ExecutionError("Google location is not active; reconnect it first.")
+    ask_channel = str(payload.get("channel") or "whatsapp").lower()
+    if ask_channel not in ("whatsapp", "email", "sms"):
+        raise ExecutionError("Unsupported review-request channel.")
+    contact = str(payload.get("contact") or "").strip()
+    if not contact:
+        raise ExecutionError("A recipient contact is required to send a review request.")
+    text = str(payload.get("text") or "").strip()
+    if not text:
+        raise ExecutionError("Review request text is missing.")
+    from .approvals import REVIEW_REQUEST_FORBIDDEN_PATTERNS
+
+    lowered = text.lower()
+    violations = [
+        item for item in REVIEW_REQUEST_FORBIDDEN_PATTERNS if item.lower() in lowered
+    ]
+    if violations:
+        raise ExecutionError(
+            "Compliance gate blocked the review request at execution time: "
+            + ", ".join(violations[:4])
+        )
+    review_url = await rr.resolve_review_url(db, row.tenant_id, channel.id)
+    if not review_url:
+        raise ExecutionError("No Google review link configured for this location.")
+    body_template = text.replace(review_url, "{link}") if review_url in text else (
+        text + "\n{link}"
+    )
+    try:
+        sent = await rr.create_and_deliver(
+            db,
+            row.tenant_id,
+            channel_id=channel.id,
+            contact=contact,
+            contact_name=payload.get("contact_name"),
+            channel=ask_channel,
+            trigger="manual",
+            deliver=True,
+            subject=payload.get("subject"),
+            body=body_template,
+        )
+    except ValueError as exc:
+        raise ExecutionError(str(exc)) from exc
+    if sent.status == "failed":
+        raise ExecutionError(sent.error or "Review request delivery failed.")
+    return {
+        "review_request_id": sent.id,
+        "status": sent.status,
+        "channel": sent.channel,
+        "tracked": bool(sent.token),
+    }
+
+
+async def _handler_report_generate(db, *, row, target, payload, actor_user_id):
+    from ..reports import service as reports_service
+
+    channel_id = str(target.get("channel_id") or "")
+    month_raw = str(payload.get("month") or "")
+    try:
+        year, month = [int(part) for part in month_raw.split("-")[:2]]
+        month_date = datetime(year, month, 1).date()
+    except Exception as exc:  # noqa: BLE001
+        raise ExecutionError("month must be YYYY-MM.") from exc
+    try:
+        report = await reports_service.generate_report(
+            db,
+            row.tenant_id,
+            channel_id,
+            month_date,
+            with_pdf=False,
+        )
+    except Exception as exc:  # noqa: BLE001
+        if isinstance(exc, reports_service.ReportNotFound):
+            raise ExecutionError("Location not found for this workspace.") from exc
+        raise
+    return {
+        "report_id": report.id,
+        "month": report.month.isoformat()[:7] if report.month else None,
+        "version": report.version,
+        "status": report.status,
+    }
+
+
+async def _google_location_for_update(db, row, target):
+    """Resolve the approved request's Google channel and listing id.
+
+    Fails closed rather than letting update_profile save locally without a
+    Google push when the connection is expired/disconnected or token-less.
+    """
+    from ..channels.models import Channel
+    from ..locations.service import listing_id_of
+
+    channel = await db.get(Channel, str(target.get("channel_id") or ""))
+    if (
+        channel is None
+        or channel.user_id != row.tenant_id
+        or channel.platform != "google_reviews"
+    ):
+        raise ExecutionError("Google location not found for this workspace.")
+    if channel.status != "active":
+        raise ExecutionError(
+            "Google location is not active; reconnect Google before updating it."
+        )
+    if not channel.access_token and not channel.refresh_token:
+        raise ExecutionError("Google account is not connected; reconnect Google first.")
+    return channel, listing_id_of(channel)
+
+
+def _google_update_result(out: dict, *, listing_id: str) -> dict:
+    """Normalize update_profile output into visible Google publication status."""
+    pushed = list(out.get("google_pushed") or [])
+    skipped = dict(out.get("google_skipped") or {})
+    raw_status = out.get("google_status")
+    raw_status = raw_status if isinstance(raw_status, dict) else {}
+
+    statuses: dict[str, dict] = {}
+    for section in sorted(set(pushed) | set(skipped)):
+        entry = raw_status.get(section)
+        if not isinstance(entry, dict):
+            base = section.split(".")[0]
+            if base != section and isinstance(raw_status.get(base), dict):
+                entry = raw_status.get(base)
+        if isinstance(entry, dict):
+            statuses[section] = {
+                "stage": entry.get("stage"),
+                "rejection_reason": entry.get("rejection_reason"),
+                "update_time": entry.get("update_time"),
+            }
+
+    pending = sorted(
+        key
+        for key, entry in statuses.items()
+        if entry.get("stage") in ("pending", "draft")
+    )
+    accepted = sorted(
+        key for key, entry in statuses.items() if entry.get("stage") == "accepted"
+    )
+    rejected = sorted(
+        key for key, entry in statuses.items() if entry.get("stage") == "rejected"
+    )
+
+    if skipped and not pushed:
+        reasons = "; ".join(f"{key}: {value}" for key, value in skipped.items())
+        raise ExecutionError(
+            "Saved in Sayvors, but Google did not accept the update "
+            f"({reasons[:700]})."
+        )
+
+    parts: list[str] = []
+    if pushed:
+        parts.append("submitted to Google (" + ", ".join(pushed) + ")")
+    if pending:
+        parts.append("pending on Google review (" + ", ".join(pending) + ")")
+    if accepted:
+        parts.append("accepted by Google (" + ", ".join(accepted) + ")")
+    if rejected:
+        parts.append("rejected by Google (" + ", ".join(rejected) + ")")
+    if skipped:
+        reasons = "; ".join(f"{key}: {value}" for key, value in skipped.items())
+        parts.append("skipped by Google (" + reasons[:500] + ")")
+    if not pushed and not skipped:
+        parts.append("no changes were needed (values already matched)")
+
+    partial = bool((skipped or rejected) and (pushed or pending or accepted))
+    summary = "; ".join(parts)
+    if partial:
+        summary = "Partially applied: " + summary
+    return {
+        "location_id": listing_id,
+        "google_pushed": pushed,
+        "google_skipped": skipped,
+        "google_status": statuses,
+        "pending_google_review": pending,
+        "accepted_by_google": accepted,
+        "rejected_by_google": rejected,
+        "partial": partial,
+        "summary": summary,
+    }
+
+
+async def _handler_hours_update(db, *, row, target, payload, actor_user_id):
+    from ..locations import service as locations_service
+
+    channel, listing_id = await _google_location_for_update(db, row, target)
+    hours = payload.get("hours")
+    if not isinstance(hours, dict) or not hours:
+        raise ExecutionError("No working-hours changes are stored on this request.")
+    if not set(hours) <= {"regular", "special", "more"}:
+        raise ExecutionError("Unsupported working-hours field in this request.")
+    try:
+        out = await locations_service.update_profile(
+            db,
+            row.tenant_id,
+            listing_id,
+            description=None,
+            categories=None,
+            hours=hours,
+            service_area=None,
+            attributes=None,
+        )
+    except ValueError as exc:
+        raise ExecutionError(str(exc)) from exc
+    return _google_update_result(out, listing_id=listing_id)
+
+
+async def _handler_location_details_update(
+    db, *, row, target, payload, actor_user_id
+):
+    from ..locations import service as locations_service
+
+    channel, listing_id = await _google_location_for_update(db, row, target)
+    updates = payload.get("updates")
+    if not isinstance(updates, dict) or not updates:
+        raise ExecutionError("No location-detail changes are stored on this request.")
+    allowed = {
+        "name",
+        "phone",
+        "website",
+        "description",
+        "categories",
+        "service_area",
+        "attributes",
+        "opening_date",
+    }
+    if not set(updates) <= allowed:
+        raise ExecutionError("Unsupported location-detail field in this request.")
+    try:
+        out = await locations_service.update_profile(
+            db,
+            row.tenant_id,
+            listing_id,
+            description=updates.get("description"),
+            categories=updates.get("categories"),
+            hours=None,
+            service_area=updates.get("service_area"),
+            attributes=updates.get("attributes"),
+            opening_date=updates.get("opening_date"),
+            name=updates.get("name"),
+            phone=updates.get("phone"),
+            website=updates.get("website"),
+        )
+    except ValueError as exc:
+        raise ExecutionError(str(exc)) from exc
+    return _google_update_result(out, listing_id=listing_id)
+
+
+def _normalise_stored_services(raw) -> list[dict]:
+    if not isinstance(raw, list):
+        raise ExecutionError("Services payload must be a list.")
+    if len(raw) > 100:
+        raise ExecutionError("Services payload supports at most 100 entries.")
+    out: list[dict] = []
+    seen: set[str] = set()
+    for index, item in enumerate(raw, 1):
+        if not isinstance(item, dict):
+            raise ExecutionError(f"services[{index}] must be an object.")
+        if set(item) - {"name", "category", "description", "is_offered"}:
+            raise ExecutionError(f"services[{index}] has unsupported fields.")
+        name = str(item.get("name") or "").strip()
+        if not name or len(name) > 200:
+            raise ExecutionError(f"services[{index}].name is invalid.")
+        key = name.lower()
+        if key in seen:
+            raise ExecutionError(f"services contains duplicate name '{name[:80]}'.")
+        seen.add(key)
+        category = str(item.get("category") or "Custom").strip() or "Custom"
+        if len(category) > 120:
+            raise ExecutionError(f"services[{index}].category is too long.")
+        description = item.get("description")
+        if description is not None:
+            description = str(description).strip() or None
+            if description is not None and len(description) > 250:
+                raise ExecutionError(f"services[{index}].description is too long.")
+        is_offered = item.get("is_offered", True)
+        if not isinstance(is_offered, bool):
+            raise ExecutionError(f"services[{index}].is_offered must be boolean.")
+        out.append(
+            {
+                "name": name,
+                "category": category,
+                "description": description,
+                "is_offered": is_offered,
+            }
+        )
+    return out
+
+
+async def _handler_services_update(db, *, row, target, payload, actor_user_id):
+    from ..channels.google_services import push_services
+    from ..channels.models import BusinessService
+    from ..locations import service as locations_service
+    from ..profile.facts_store import rebuild_facts_safe
+
+    channel, listing_id = await _google_location_for_update(db, row, target)
+    services = _normalise_stored_services(payload.get("services"))
+
+    existing = (
+        await db.execute(
+            select(BusinessService)
+            .where(BusinessService.channel_id == channel.id)
+            .order_by(BusinessService.created_at)
+        )
+    ).scalars().all()
+    by_name: dict[str, BusinessService] = {}
+    for item in existing:
+        key = str(item.name or "").strip().lower()
+        if key and key not in by_name:
+            by_name[key] = item
+
+    requested_keys: set[str] = set()
+    declared_names: list[str] = []
+    for item in services:
+        key = item["name"].lower()
+        requested_keys.add(key)
+        declared_names.append(item["name"])
+        existing_row = by_name.get(key)
+        if existing_row is None:
+            db.add(
+                BusinessService(
+                    channel_id=channel.id,
+                    name=item["name"],
+                    category=item["category"],
+                    description=item["description"],
+                    is_offered=item["is_offered"],
+                    source="custom",
+                    declared=True,
+                )
+            )
+            continue
+        existing_row.name = item["name"]
+        existing_row.category = item["category"]
+        existing_row.description = item["description"]
+        existing_row.is_offered = item["is_offered"]
+        existing_row.declared = True
+
+    removed: list[str] = []
+    for existing_row in existing:
+        key = str(existing_row.name or "").strip().lower()
+        if key in requested_keys:
+            continue
+        if existing_row.declared:
+            removed.append(str(existing_row.name or ""))
+        existing_row.declared = False
+        existing_row.is_offered = False
+    await db.commit()
+
+    await rebuild_facts_safe(db, row.tenant_id)
+    push = await push_services(db, channel)
+    pushed = bool(push.get("pushed"))
+    push_error = push.get("error")
+    skipped = [str(name) for name in (push.get("skipped") or [])]
+
+    no_op_empty = push_error == "no services to publish" and not declared_names
+    if not pushed and push_error and not no_op_empty:
+        raise ExecutionError(
+            "Saved in Sayvors, but Google service push failed: "
+            f"{str(push_error)[:500]}"
+        )
+
+    google_status_entry = None
+    if pushed:
+        try:
+            await locations_service.invalidate_google_status(channel, listing_id)
+            snap = await locations_service.get_google_status(
+                db, row.tenant_id, listing_id
+            )
+            entry = (
+                (snap.get("sections") or {}).get("services")
+                if isinstance(snap, dict)
+                else None
+            )
+            if isinstance(entry, dict):
+                google_status_entry = {
+                    "stage": entry.get("stage"),
+                    "rejection_reason": entry.get("rejection_reason"),
+                    "update_time": entry.get("update_time"),
+                }
+        except Exception as exc:  # noqa: BLE001 - status read must not undo success
+            logger.warning(
+                "MCP services Google status read failed tenant=%s channel=%s: %s",
+                row.tenant_id,
+                channel.id,
+                exc,
+            )
+
+    stage = (google_status_entry or {}).get("stage")
+    pending = ["services"] if stage in ("pending", "draft") else []
+    accepted = ["services"] if stage == "accepted" else []
+    rejected = ["services"] if stage == "rejected" else []
+
+    parts: list[str] = []
+    if pushed:
+        parts.append("submitted to Google (services)")
+    elif no_op_empty:
+        parts.append("no declared services; Google already had none to clear")
+    if pending:
+        parts.append("pending on Google review (services)")
+    if accepted:
+        parts.append("accepted by Google (services)")
+    if rejected:
+        parts.append("rejected by Google (services)")
+    if skipped:
+        parts.append("skipped by Google (" + ", ".join(skipped[:10]) + ")")
+    partial = bool((skipped or rejected) and (pushed or pending or accepted))
+    if partial:
+        parts.insert(0, "Partially applied")
+    summary = "; ".join(parts) or "no changes were needed"
+    return {
+        "location_id": listing_id,
+        "channel_id": channel.id,
+        "services_declared": declared_names,
+        "services_undeclared": removed,
+        "google_pushed": pushed,
+        "google_skipped": skipped,
+        "google_error": None if pushed else push_error,
+        "google_status": (
+            {"services": google_status_entry} if google_status_entry else {}
+        ),
+        "pending_google_review": pending,
+        "accepted_by_google": accepted,
+        "rejected_by_google": rejected,
+        "partial": partial,
+        "summary": summary,
+    }
+
+
+_HANDLERS = {
+    "review_reply_publish": _handler_review_reply_publish,
+    "comment_reply_publish": _handler_comment_reply_publish,
+    "comment_moderation": _handler_comment_moderation,
+    "mention_reply_publish": _handler_mention_reply_publish,
+    "dm_reply_publish": _handler_dm_reply_publish,
+    "post_publish": _handler_post_publish,
+    "review_request_send": _handler_review_request_send,
+    "report_generate": _handler_report_generate,
+    "hours_update": _handler_hours_update,
+    "location_details_update": _handler_location_details_update,
+    "services_update": _handler_services_update,
+}

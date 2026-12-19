@@ -393,6 +393,79 @@ async def test_mid_flight_send_failure_is_ambiguous_never_retried(
 
 
 @pytest.mark.asyncio
+async def test_multipart_whatsapp_reply_resumes_only_remaining_parts(
+    db, user_id, monkeypatch
+):
+    """Part 1 already delivered + part 2 transient failure must resume at part 2.
+
+    The previous bug stopped at `_has_outbound_reply` (part 1 counted as the
+    reply) and dropped the tail. The retry now reuses the stored encrypted
+    plan and sends only the unsent parts, without regenerating the reply.
+    """
+    await _seed(db, user_id)
+    adapter = _Adapter()
+    _wire(monkeypatch, adapter)
+
+    generate_calls = {"n": 0}
+
+    async def _gen(*a, **k):
+        generate_calls["n"] += 1
+        return "Original generated reply"
+
+    monkeypatch.setattr(consumer, "_generate_reply", _gen)
+
+    from app.modules.channels.meta import response_style
+
+    render_calls = {"n": 0}
+
+    async def _render(*a, **k):
+        render_calls["n"] += 1
+        return ["Part one", "Part two", "Part three"]
+
+    monkeypatch.setattr(response_style, "render_response", _render)
+    base_send = adapter.send_text_message
+    failed = {"n": 0}
+
+    async def _flaky(phone_id, token, to, text, **kwargs):
+        if text == "Part two" and failed["n"] == 0:
+            failed["n"] += 1
+            raise MetaAPIError("temporary outage", 503)
+        return await base_send(phone_id, token, to, text, **kwargs)
+
+    monkeypatch.setattr(adapter, "send_text_message", _flaky)
+
+    event, data = _event()
+    with pytest.raises(MetaAPIError):
+        await consumer._handle_message_received(event, data)
+
+    row = await _stored_row()
+    assert row.ai_reply_status == "pending"
+    assert row.ai_reply_plan
+    assert "Part one" not in row.ai_reply_plan  # encrypted at rest
+    first_out = await _outbound()
+    assert [p for p in adapter.sent] == ["Part one"]
+    assert len(first_out) == 1
+    assert first_out[0].status == "sent"
+    assert first_out[0].reply_part_key == f"{WAMID}:0"
+
+    await consumer._handle_message_received(event, data)
+
+    row = await _stored_row()
+    assert row.ai_reply_status == "sent"
+    assert row.ai_reply_plan is None
+    assert adapter.sent == ["Part one", "Part two", "Part three"]
+    assert generate_calls["n"] == 1
+    assert render_calls["n"] == 1
+    outbound = sorted(
+        await _outbound(), key=lambda r: int((r.reply_part_key or ":").split(":")[-1])
+    )
+    assert [r.status for r in outbound] == ["sent", "sent", "sent"]
+    assert [r.reply_part_key for r in outbound] == [
+        f"{WAMID}:0", f"{WAMID}:1", f"{WAMID}:2",
+    ]
+
+
+@pytest.mark.asyncio
 async def test_permanent_send_failure_is_terminal(
     db, user_id, monkeypatch
 ):

@@ -234,6 +234,7 @@ export default function BillingPage() {
   const paymentMethodsQuery = useQuery({
     queryKey: queryKeys.billing.paymentMethods(),
     queryFn: listPaymentMethods,
+    enabled: PAYMENTS_ENABLED,
   });
   const budgetQuery = useQuery({
     queryKey: queryKeys.billing.budget(),
@@ -247,7 +248,7 @@ export default function BillingPage() {
     [paymentMethodsQuery.data],
   );
   const loading =
-    accountQuery.isPending || paymentMethodsQuery.isPending || budgetQuery.isPending;
+    accountQuery.isPending || (PAYMENTS_ENABLED && paymentMethodsQuery.isPending) || budgetQuery.isPending;
 
   const [busy, setBusy] = useState<string | null>(null);
   const [banner, setBanner] = useState<{ kind: "ok" | "err"; text: string } | null>(null);

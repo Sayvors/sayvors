@@ -1,8 +1,9 @@
-/** Pure helpers for the HQ → connected-location network map.
+/** Pure helpers for the connected-location network map.
 
- * Kept out of the React component so the coordinate fallbacks and arc maths
- * can be tested without mounting a map. No network calls: Google Maps share
- * URLs sometimes carry coordinates, otherwise we fall back to city-level
+ * Kept out of the React component so coordinate resolution, link selection
+ * and arc maths can be tested without mounting a map. No network calls:
+ * Google Maps links sometimes carry coordinates and the backend adds
+ * Places-resolved latitude/longitude; otherwise we fall back to city-level
  * positions and label the pin approximate.
  */
 export type Point = { lat: number; lng: number };
@@ -10,12 +11,23 @@ export type Point = { lat: number; lng: number };
 export interface NetworkPlace {
   address: string;
   mapsUrl?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
 }
 
-export const HQ: Point = {
-  lat: Number(process.env.NEXT_PUBLIC_HQ_LAT) || 24.78,
-  lng: Number(process.env.NEXT_PUBLIC_HQ_LNG) || 46.574,
-};
+/** Neutral fallback when no address/city match exists and the server could
+ * not resolve coordinates. Never pretends to be a specific HQ. */
+export const FALLBACK_POINT: Point = { lat: 20, lng: 0 };
+
+function validPoint(
+  lat: number | null | undefined,
+  lng: number | null | undefined,
+): Point | null {
+  if (typeof lat !== "number" || typeof lng !== "number") return null;
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+  return { lat, lng };
+}
 
 const CITIES: { match: RegExp; point: Point }[] = [
   { match: /malqa|al dahnaa/i, point: { lat: 24.78, lng: 46.574 } },
@@ -23,6 +35,13 @@ const CITIES: { match: RegExp; point: Point }[] = [
   { match: /makkah|mecca|azziziya/i, point: { lat: 21.4225, lng: 39.8262 } },
   { match: /dammam|damam/i, point: { lat: 26.2361, lng: 50.0393 } },
   { match: /riyadh|riyad/i, point: { lat: 24.7136, lng: 46.6753 } },
+  { match: /london/i, point: { lat: 51.5074, lng: -0.1278 } },
+  { match: /dubai/i, point: { lat: 25.2048, lng: 55.2708 } },
+  { match: /karachi/i, point: { lat: 24.8607, lng: 67.0011 } },
+  { match: /lahore/i, point: { lat: 31.5204, lng: 74.3587 } },
+  { match: /islamabad/i, point: { lat: 33.6844, lng: 73.0479 } },
+  { match: /peshawar/i, point: { lat: 34.0151, lng: 71.5249 } },
+  { match: /new york|nyc/i, point: { lat: 40.7128, lng: -74.006 } },
 ];
 
 /** Google Maps URLs carry coordinates in one of three common shapes. */
@@ -59,14 +78,15 @@ export function initials(name: string): string {
 }
 
 export function positionFor(place: NetworkPlace, index: number): { point: Point; approximate: boolean } {
+  const stored = validPoint(place.latitude, place.longitude);
+  if (stored) return { point: stored, approximate: false };
   const exact = coordsFromLink(place.mapsUrl);
   if (exact) return { point: exact, approximate: false };
 
   const city = CITIES.find((entry) => entry.match.test(place.address || ""));
-  const base = city?.point ?? HQ;
-  // Spread city-level fallbacks around the centre so pins stay clickable and
-  // the HQ marker is not buried under a branch. Radius ≈3 km: wide enough to
-  // separate pins at city zoom, tight enough to still read as one metro area.
+  const base = city?.point ?? FALLBACK_POINT;
+  // Spread approximate pins around the city/fallback centre so multiple
+  // branches in the same city stay individually clickable.
   const angle = (index * 137.5 * Math.PI) / 180;
   const radius = 0.035;
   return {
@@ -117,9 +137,8 @@ function angularDistance(a: Point, b: Point): number {
 }
 
 /**
- * Globe arc height for a leg: a branch a few kilometres from HQ needs an
- * almost flat arc or it would balloon off the sphere, while an
- * intercontinental leg should rise clear of the surface (image 2 look).
+ * Globe arc height for a leg between two locations: nearby locations stay
+ * almost flat, while an intercontinental leg rises clear of the surface.
  */
 export function globeArcAltitude(a: Point, b: Point): number {
   return Math.min(MAX_ARC_ALTITUDE, 0.06 + angularDistance(a, b) * 0.35);
@@ -128,10 +147,10 @@ export function globeArcAltitude(a: Point, b: Point): number {
 /**
  * Where the globe camera should start: the centroid of the network
  * (circular mean for longitude, so the antimeridian cannot flip it),
- * pulled back as the network spreads so every branch stays in frame.
+ * pulled back as the network spreads so every location stays in frame.
  */
 export function globeFocus(points: Point[]): { lat: number; lng: number; altitude: number } {
-  if (points.length === 0) return { lat: HQ.lat, lng: HQ.lng, altitude: 1.6 };
+  if (points.length === 0) return { lat: FALLBACK_POINT.lat, lng: FALLBACK_POINT.lng, altitude: 1.6 };
   const lat = points.reduce((sum, p) => sum + p.lat, 0) / points.length;
   const lngMean =
     points.reduce((sum, p) => sum + Math.sin((p.lng * Math.PI) / 180), 0) / points.length;
@@ -147,7 +166,7 @@ export function globeFocus(points: Point[]): { lat: number; lng: number; altitud
   return { lat, lng, altitude };
 }
 
-/** Quadratic arc from HQ to a branch, bent so lines do not stack. */
+/** Quadratic arc between two locations, bent so lines do not stack. */
 export function arcPath(a: Point, b: Point, index: number): Point[] {
   const bend = 0.18 + (index % 3) * 0.04;
   const dx = b.lng - a.lng;
@@ -164,4 +183,35 @@ export function arcPath(a: Point, b: Point, index: number): Point[] {
       lng: inv * inv * a.lng + 2 * inv * t * control.lng + t * t * b.lng,
     };
   });
+}
+
+/**
+ * Connect the locations themselves with a minimal spanning tree: one calm
+ * arc per new location, always between two tenant branches and never to a
+ * hardcoded HQ. Nearby branches connect first; distant cities join the chain.
+ */
+export function networkLinks(points: Point[]): { from: number; to: number }[] {
+  const n = points.length;
+  if (n < 2) return [];
+  const inTree = new Set<number>([0]);
+  const links: { from: number; to: number }[] = [];
+  const distance = (a: Point, b: Point) => {
+    const dLat = a.lat - b.lat;
+    const dLng = (a.lng - b.lng) * Math.cos(((a.lat + b.lat) / 2) * (Math.PI / 180));
+    return dLat * dLat + dLng * dLng;
+  };
+  while (inTree.size < n) {
+    let best: { from: number; to: number; d: number } | null = null;
+    for (const from of inTree) {
+      for (let to = 0; to < n; to += 1) {
+        if (inTree.has(to)) continue;
+        const d = distance(points[from], points[to]);
+        if (!best || d < best.d) best = { from, to, d };
+      }
+    }
+    if (!best) break;
+    links.push({ from: best.from, to: best.to });
+    inTree.add(best.to);
+  }
+  return links;
 }

@@ -256,6 +256,22 @@ async def snapshot(channel, listing_id: str, *, force: bool = False) -> dict:
                 await _release_remote_lock(redis, key)
 
 
+async def cached_sections(channel, listing_id: str) -> dict:
+    """Cached per-section edit lifecycle without refreshing or spending quota.
+
+    Mirrors ``cached_current`` so read tools can report pending/rejected edits
+    only when a recent snapshot exists; a cold cache never triggers a Google
+    call from a read path.
+    """
+    cached = await _cache_get(_cache_key(channel, listing_id))
+    if not cached or not cached.get("ok", True):
+        return {}
+    if not _is_fresh(cached, time.time()):
+        return {}
+    sections = cached.get("sections")
+    return dict(sections) if isinstance(sections, dict) else {}
+
+
 async def cached_current(channel, listing_id: str) -> dict:
     """The live values from the cached snapshot, without refreshing.
 

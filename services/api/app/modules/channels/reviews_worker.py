@@ -694,6 +694,7 @@ async def _ensure_location_metadata(
     from .google_reviews import (
         location_address,
         location_category,
+        location_coordinates,
         location_phone,
         location_website,
         location_description,
@@ -720,6 +721,8 @@ async def _ensure_location_metadata(
         .upper()[:2]
     ) or None
     meta["address"] = location_address(loc)
+    coords = location_coordinates(loc)
+    meta["latitude"], meta["longitude"] = coords
     meta["category"] = location_category(loc)
     meta["phone"] = location_phone(loc)
     meta["website"] = location_website(loc)

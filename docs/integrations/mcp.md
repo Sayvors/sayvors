@@ -48,12 +48,13 @@ Flow (`/api/v1/mcp/oauth/*`):
    direct 400; later errors redirect back to the registered URI with `error`
    and `iss`.
 3. Consent page (`apps/web/app/mcp/authorize`) - requires a logged-in Sayvors
-   user with `settings.edit`; shows the client name and the read-only data
-   list. `GET /oauth/authorize/info` returns the validated consent details;
+   user with `settings.edit`; shows the client name and the requested scope
+   list (EN/AR copy from `lib/mcp-scopes.ts`). `GET /oauth/authorize/info`
+   returns the validated consent details including `scopes`;
    `POST /oauth/authorize/decision` records allow/deny (cookie + CSRF). Allow
    creates a 5-minute single-use code bound to `client_id`, exact
-   `redirect_uri`, PKCE challenge, tenant/user and resource; redirect carries
-   `code`, `state`, `iss`.
+   `redirect_uri`, PKCE challenge, tenant/user, resource and granted scopes;
+   redirect carries `code`, `state`, `iss`.
 4. `POST /oauth/token` (CSRF-exempt; client auth + PKCE) - exchanges a code for
    an opaque `svo_at_...` access token (1 hour) and rotating `svo_rt_...`
    refresh token (30 days). Refresh rotates the hash; old refresh tokens fail.
@@ -63,14 +64,42 @@ Flow (`/api/v1/mcp/oauth/*`):
    OAuth grants; `DELETE /oauth/connections/{id}` revokes the connection and
    its access tokens immediately. Shown in Settings -> Connections.
 
-Only `sayvors:read` is supported; no write scope exists. Every access code and
-token is stored as a SHA-256 hash, never plaintext. Migration
-`20261229120000_mcp_oauth.py`.
+### Scopes
+
+The credential layer supports four scopes (`constants.py`):
+
+| Scope | Grants | Current use |
+|---|---|---|
+| `sayvors:read` | Read-only tools | Default; advertised in OAuth discovery; 40 read-only tools |
+| `sayvors:draft` | Create drafts / approval requests inside Sayvors (no external effect) | Advertised in OAuth discovery; 7 draft tools (Phase 2) |
+| `sayvors:write` | Routine internal ticket writes + cancel own pending draft | Advertised in OAuth discovery; 4 write tools (Phase 3) |
+| `sayvors:publish` | Request publish/send/moderation/report/profile-update actions (human approval required in Sayvors; approval executes through existing pipelines) | Advertised in OAuth discovery; 11 request-only tools (Phase 3) |
+
+- OAuth discovery (`scopes_supported`) advertises all four scopes. The
+  authorize/token endpoints accept any subset of the four supported scopes,
+  deduped in canonical order and validated strictly (unknown scopes return
+  `invalid_scope` / `invalid_client_metadata`). Existing grants remain
+  `sayvors:read`; DCR default stays read-only so clients opt in explicitly.
+- PATs (`POST /api/v1/mcp/tokens`) accept an optional `scopes` list, default
+  and fallback `sayvors:read`; responses echo `scopes`. Stored values with
+  unknown tokens never widen access (unknown tokens are ignored).
+- Missing scope is refused at the tool wrapper with an MCP tool error before
+  any data is read. `sayvors:read` is the only implicitly available scope for
+  direct in-process tool callers; broader scopes must be explicitly granted.
+- Planned draft/write/publish tools and approval queue:
+  `docs/plans/2026-12-17-mcp-tool-catalog-expansion.md`.
+
+Every access code and token is stored as a SHA-256 hash, never plaintext.
+Migrations `20261229120000_mcp_oauth.py`,
+`20261231120000_mcp_scopes_and_audit.py`,
+`20261231180000_mcp_approvals.py` and
+`20261231200000_mcp_action_execution.py`.
 
 ### Personal access tokens (custom connectors / CLI / Siri shortcuts)
 
 - Per-tenant tokens created in Settings -> Connections
-  (`/api/v1/mcp/tokens`): one per connector, named by the tenant.
+  (`/api/v1/mcp/tokens`): one per connector, named by the tenant. Tokens
+  default to `sayvors:read`; `scopes` is optional and additive.
 - Raw `svm_...` value shown once; only SHA-256 hash + prefix stored. Revoking
   takes effect on the next request. Max 20 active tokens per tenant.
 - `Authorization: Bearer svm_...` works with every MCP client that lets you
@@ -84,24 +113,248 @@ token is stored as a SHA-256 hash, never plaintext. Migration
   cookies. `/api/v1/mcp/tokens`, `/oauth/connections` and `/oauth/authorize/decision`
   remain cookie APIs with CSRF protection.
 
-## What it can do (read-only by design)
+## Read tools (`sayvors:read`, 39 tools)
 
-There is **no write tool**, so a connected assistant can analyse a business
-but cannot change it:
+Read tools cannot mutate data. Draft, write and approval-gated publish tools
+are separate scopes described below; no external publish/send runs from an MCP
+call without a human approval in Sayvors. There are **40 read-only tools** across seven
+modules under `mcp_server/tools/` (`overview.py`, `locations.py`,
+`reviews.py`, `inbox.py`, `social.py`, `insights.py`, `foodics.py`):
 
-| Tool | Returns |
+**Overview**
+- `sayvors_business_facts` - profile, hours, contact, services, locations, team/owner (or one topic)
+- `sayvors_business_overview` - all-time/recent review totals, rating, replies, open/overdue tickets, per-location table
+- `sayvors_list_locations` - Google locations with ids, status, Foodics branch mapping, connected-channel summary
+- `sayvors_list_reviews` - reviews with location/rating/reply/sentiment/topic/text filters, cursor pagination
+- `sayvors_reviews_summary` - volume, rating, reply rate, sentiment, topics/problems vs prior period
+- `sayvors_list_tickets` - tickets with status, severity, SLA, channel, overdue filter, cursor
+- `sayvors_list_reports` - archived monthly reports with month/location filter and report ids
+
+**Locations, integrations, daily operations**
+- `sayvors_list_integrations` - channels across platforms, Meta connections/assets, Foodics status
+- `sayvors_get_location_context` - one branch: facts, verification, channels, Foodics, services, automation, review themes
+- `sayvors_location_health` - verification state, poll/review freshness, cached pending/rejected Google edits, metrics date, failed posts
+- `sayvors_list_services` - declared services with id/category/offered/source/description plus optional undeclared Google catalogue suggestions
+- `sayvors_today_brief` - new reviews, unanswered <=3★, pending/failed replies, tickets, review complaints, waiting chats, failed sends, alerts
+- `sayvors_list_alerts` - recent notifications (unread filter)
+- `sayvors_list_team` - owner + team members, roles, status, branch override counts (emails masked)
+- `sayvors_list_automations` - read-only Google auto-reply / IG / FB / X autopilot settings
+
+**Reviews, growth and recovery**
+- `sayvors_get_review` - full text, meaning, stored reply, linked review issue, handoff state
+- `sayvors_review_topics` - recurring topics/problems, sentiment split, prior-period delta, example snippets
+- `sayvors_list_review_replies` - approval queue/history with draft snippet, errors, cursor
+- `sayvors_review_growth` - request funnel (sent/delivered/clicked/reviewed/failed/opted-out) by channel, trigger, location; campaigns
+- `sayvors_list_review_requests` - recent sends, status, masked contact, campaign, attribution, errors
+- `sayvors_list_review_issues` - classified review complaints/tickets, priority, handoff state
+
+**Inbox, leads, templates**
+- `sayvors_inbox_summary` - daily-rollup volume, pooled FRT, unresolved snapshot, comments, mentions, leads pipeline
+- `sayvors_list_conversations` - threads with unread/mode/assignee/priority, masked contact, preview, cursor
+- `sayvors_get_conversation` - recent decrypted messages (bounded), stored summary, linked lead/ticket, 24h reply-window state
+- `sayvors_list_leads` - ticket identity, stage, category, priority, next action, masked contact, cursor
+- `sayvors_list_message_templates` - WhatsApp template status/category/variables/preview
+- `sayvors_get_ticket` - full ticket: decrypted body (bounded), SLA, assignment, resolution note
+
+**Social, performance, insights, reports**
+- `sayvors_social_overview` - accounts, followers, message/comment/mention volume, waiting threads, leads (stored data only)
+- `sayvors_list_posts` - Google posts from DB; Instagram/Facebook cached live Graph read; X excluded (paid API)
+- `sayvors_list_comments` - stored IG/FB comments with sentiment, decision/action, hidden state
+- `sayvors_list_mentions` - stored X mentions with decision, action, draft, mention id
+- `sayvors_google_performance` - impressions/clicks/calls/directions vs prior window + top search keywords
+- `sayvors_compare_benchmark` - own locations vs saved bench peers from stored snapshots/monthly rollups (no live Places fetch)
+- `sayvors_ai_visibility` - Sayvors grounded public-web research overview; explicitly **not** direct ChatGPT/Gemini/Perplexity measurement
+- `sayvors_get_report` - stored report snapshot summary, health/reviews/messaging/tickets/POS blocks, next steps
+
+**Foodics / POS**
+- `sayvors_foodics_summary` - today/yesterday orders/revenue, live queue, window totals, new customers, out-of-stock items, top items, peak hours
+- `sayvors_foodics_menu` - synced products with price/currency/stock/category, name search
+- `sayvors_foodics_branches` - synced branch links and Sayvors location mappings
+- `sayvors_order_lookup` - one cached order by id/reference/number (no customer phone/id)
+- `sayvors_order_context` - bounded candidate orders around a review/ticket (branch+time caveat), contact hash, or branch window
+
+Tools return compact markdown with `as_of`, open their own short DB session,
+bound arguments (row limits 1-100, date windows 1-365 days, per-location
+tables <=25 rows), and mask customer contact identifiers in list output
+(`sayvors_get_conversation` is the one bounded exception for reading the
+thread selected by id). No tool makes external provider calls except
+`sayvors_list_posts` for Instagram/Facebook, which reuses the existing
+cached Graph provider read (`igcache`, short TTL, visible provider error).
+
+## Draft tools and approval queue (`sayvors:draft`, Phase 2)
+
+Seven `register_draft_tool` tools create drafts/approval requests but can
+never send, publish, spend or approve themselves:
+
+| Tool | Behavior |
 |---|---|
-| `sayvors_business_overview` | all-time and recent review counts, average rating, reply rate, locations, open/overdue tickets, per-location review table |
-| `sayvors_business_facts` | profile, hours, contact, services, locations, team/owner (or one topic) |
-| `sayvors_list_locations` | connected Google locations with channel and location ids |
-| `sayvors_list_reviews` | recent Google reviews (location, rating ceiling, limit) |
-| `sayvors_reviews_summary` | volume, average rating, reply rate, sentiment, top topics for a window |
-| `sayvors_list_tickets` | tickets by status with severity and SLA state |
-| `sayvors_list_reports` | archived monthly reports and versions |
+| `sayvors_draft_review_reply` | Runs the existing review-reply generator and saves a `ReviewReply(status="pending_approval")` in the existing Outbox; returns the pending draft (existing pending draft returned idempotently). No duplicate `McpApprovalRequest`. |
+| `sayvors_draft_dm_reply` | Grounded template from thread context/business facts in EN/AR; creates `dm_reply` approval request; warns when the WhatsApp/IG/FB 24h window is closed. |
+| `sayvors_draft_comment_reply` | Draft reply to a stored inbound IG/FB comment; `comment_reply` approval request. |
+| `sayvors_draft_mention_reply` | Draft <=280 char X reply to a stored mention; `mention_reply` approval request; does not mutate `XMention`. |
+| `sayvors_draft_review_request` | Compliant WhatsApp/email/SMS ask containing the public Google review URL (or approved template with URL appended); compliance gate blocks incentive/rating-gating/quota wording; `review_request` approval request. |
+| `sayvors_draft_content_calendar` | Dated 1-30 day multi-channel planning calendar grounded in services, branch and recent positive review themes; `content_calendar` approval request. |
+| `sayvors_draft_campaign_pack` | One brief -> GBP offer copy, IG/FB caption, 15s reel script, WhatsApp template suggestion, email copy; `campaign_pack` approval request. |
 
-Tools return compact markdown, open their own short DB session, and bound
-arguments (row limits 1-100, date windows 1-365 days, per-location table 25
-rows).
+Storage and security:
+- `mcp_approval_requests` stores the draft payload (text, sections,
+  citations, warnings, reviewer note) encrypted via the existing content
+  encryption helper; `target` holds only non-sensitive ids/keys. Append-only
+  `mcp_approval_events` records `created`, `edited`, `approved`, `rejected`
+  transitions with actor kind/id.
+- All draft tools require `sayvors:draft` (audited like read tools; rate
+  limit 20/min per credential, fail closed). Every approval request accepts an
+  optional `idempotency_key` (max 80 chars, unique per tenant; replays return
+  the existing draft; reuse for a different kind/target is rejected). Review
+  replies are inherently idempotent: one pending reply per review.
+- Browser API (`/api/v1/mcp/approvals`, cookie + CSRF; MCP credentials cannot
+  call it):
+  - `GET /api/v1/mcp/approvals?status=&kind=&limit=&cursor=` - tenant-scoped
+    decrypted drafts visible to the member's branches (`inbox.view`).
+  - `POST /api/v1/mcp/approvals/{id}/decision` - body
+    `{decision: "approve"|"reject", note?, text?}`. Per-kind permission and
+    branch edit access are enforced: DM reply `inbox.reply`; comment/mention
+    reply `channels.edit`; review request `reviews.reply`; content calendar /
+    campaign pack `posts.publish`. Single-text drafts may be edited on
+    approval; packs cannot. Repeated identical decisions are idempotent;
+    conflicting ones return 409. Phase 2 drafts have `execution_kind` NULL and
+    never execute (`executed: false` in the response) - only Phase 3 action
+    requests with `execution_kind` set execute after fresh approval.
+  - `GET /api/v1/mcp/approvals/{id}/events` - bounded transition trail.
+- UI: `/dashboard/approvals` (sidebar -> Advanced -> Approvals) lists
+  pending/approved/rejected/all drafts, edits single-text drafts, records
+  decisions with an optional note, marks executable requests "Approve & execute"
+  and shows execution result/error. Review reply drafts stay in `/dashboard/outbox`.
+- Retention: terminal approval requests (approved/executed/rejected/cancelled/failed)
+  older than 365 days are pruned with their events
+  (`retention.cleanup_mcp_approval_requests`); pending drafts are never
+  pruned by retention.
+- Settings -> Connections token creation has opt-in "Allow preparing drafts",
+  "Allow ticket actions" and "Allow publish requests" checkboxes
+  (`sayvors:draft`, `sayvors:write`, `sayvors:publish`); default tokens stay
+  read-only. The consent page renders requested scopes dynamically in EN/AR.
+
+### Tool wrapper (`tooling.py` + `tools/`)
+
+All tools are declared in `mcp_server/tools/*.py` and registered via
+`register_read_tool`; `server.py` is the composition root and re-exports the
+original seven functions. Every registration passes through one guard:
+
+- **Scope check** - required scope must be in the request's scopes
+  (`sayvors:read` for read tools, `sayvors:draft` for drafts, `sayvors:write`
+  for ticket writes, `sayvors:publish` for action requests); missing scope
+  returns an MCP tool error (no data).
+- **Per-credential rate limits** - Redis sliding windows keyed by credential
+  (PAT id / OAuth connection id, or `direct:<tenant>` for in-process calls):
+  reads 60/min + 600/hour (fail open if Redis unavailable because bounded and
+  read-only); draft/write/publish use 20/30/10 per minute and fail closed.
+- **Audit** - every call writes one `mcp_tool_calls` row: tenant, credential
+  kind/id/client, tool, scope, redacted argument summary (ids/filters/limits
+  only; strings capped at 120 chars), status (`ok|denied|error`), duration,
+  result size, error code. Read-call audit is best-effort: an audit store
+  failure logs a warning and never fails the read. Rows are tenant-scoped so
+  workspace export/purge includes them, and retention prunes rows older than
+  90 days (`retention.cleanup_mcp_tool_calls`).
+- **Output cap** - responses over 20,000 chars are truncated with an explicit
+  note telling the client to narrow filters. Existing tool outputs are far
+  below the cap and unchanged.
+- **Annotations** - every read tool carries `readOnlyHint: true`,
+  `destructiveHint: false` in MCP `tools/list`.
+- **Helpers for later phases** - `encode_cursor` / `decode_cursor` (opaque
+  keyset cursors, tamper-rejecting), `escape_cell` (strips control chars and
+  table separators) and `guarded` (unit-testable wrapper used by
+  `register_draft_tool`, `register_write_tool` and
+  `register_publish_request_tool`). Phase 1 list tools use the cursor helpers
+  on reviews, replies, requests, issues, conversations, leads, tickets,
+  comments, mentions, and Google posts.
+
+## Action tools and approved execution (`sayvors:write` / `sayvors:publish`, Phase 3)
+
+**Routine writes (`sayvors:write`, direct internal effects only):**
+
+| Tool | Behavior |
+|---|---|
+| `sayvors_open_ticket` | Opens a `Ticket` via `tickets.service.open_ticket`; idempotent by `source_ref`/`idempotency_key`; returns existing ticket on replay. |
+| `sayvors_assign_ticket` | Assigns an open/acknowledged ticket to a workspace member (id or email) and optionally acknowledges it; validates assignee membership. |
+| `sayvors_resolve_ticket` | Marks a ticket resolved with a bounded resolution note; idempotent when already resolved; rejects dismissed tickets. |
+| `sayvors_cancel_draft` | Cancels one pending `mcp_approval_requests` row for this tenant and appends a `cancelled` event; non-pending rows are immutable. |
+
+**Approval-gated action requests (`sayvors:publish`, request-only):**
+
+| Tool | After human approval, executor runs |
+|---|---|
+| `sayvors_request_review_reply_publish` | Google reply publish (`GoogleReviewsClient` + `ReviewReply` update + review storage/replied analytics) for a still-pending reply. |
+| `sayvors_request_comment_reply_publish` | IG/Facebook comment reply via the existing Meta adapter and stores an outbound `ChannelComment`. |
+| `sayvors_request_comment_moderation` | Hide/delete an IG/Facebook inbound comment; requires reason code `spam`/`abuse`/`harassment`/`policy_violation` (criticism alone is never hidden). |
+| `sayvors_request_mention_reply_publish` | X reply via existing `x.mentions.send_reply` (X budget metering); `text` <=280 chars. |
+| `sayvors_request_dm_reply_publish` | DM send via existing `channels.service.send_message`; re-checks 24h window/consent/templates at execution; provider failures become visible failed inbox rows. |
+| `sayvors_request_post_publish` | Google local post via `posts.service.create_post` (publish or future-dated schedule); Instagram via Meta adapter containers; Facebook Page via adapter post/photo helpers. |
+| `sayvors_request_review_request_send` | One compliant review request via `analytics.review_requests.create_and_deliver`; requires active campaign, re-runs compliance gate, uses `{link}` tracked redirect. |
+| `sayvors_trigger_report` | Generates one archived monthly `LocationReport` snapshot (`reports.service.generate_report`, HTML archive; no email sent). |
+| `sayvors_request_hours_update` | Updates a Google location's regular/special/more hours via `locations.service.update_profile` (partial regular days merge with current hours; `special`/`more` replace lists). Result records Google per-section status (`pending`/`accepted`/`rejected`/`skipped`) so the assistant/user knows what is pending on Google review before it appears publicly. |
+| `sayvors_request_location_details_update` | Updates Google location fields via `locations.service.update_profile`: name, phone, website, description, categories, service_area, attributes or opening_date. Attributes may use Google IDs (`has_wheelchair_accessible_entrance`, `wi_fi`, `url_facebook`) or legacy aliases, with typed BOOL / ENUM / URL / REPEATED_ENUM values; `null` removes a stored attribute. Address is read-only. Result records Google per-section status and pending review sections. |
+| `sayvors_request_services_update` | Replaces the location's declared services via `BusinessService` rows + `google_services.push_services` (complete `serviceItems` replacement), rebuilds AI facts and records Google per-section status pending/accepted/rejected plus skipped service names; failures visible. Requires `channels.edit` + branch edit. |
+
+**Execution model (`executor.py`):**
+- Requests store `execution_kind` (NULL for legacy Phase 2 drafts). The
+  approval endpoint only calls the executor when `execution_kind` is set, so
+  **Phase 2 drafts approved before Phase 3 can never auto-execute**.
+- Claim is an atomic conditional `UPDATE ... WHERE status='approved' AND
+  execution_kind IS NOT NULL` to `executing` (+ `execution_attempts`,
+  `execution_started_at`); a second approval/retry cannot send twice.
+- Successful runs append `executing` + `executed` events, set `executed_at`
+  and `result_ref`; failures record `failed` + sanitized `error` on the request
+  and an event, and the approvals UI shows it. Approving a failed request again
+  is rejected (conflict); a new request is required.
+- Per-kind approval permission and branch edit access (view for
+  `report_generate`) are checked before the decision; the executor re-validates
+  targets (tenant ownership, pending status, still-open mention/comment,
+  compliance gate, provider credentials). One text-edit allowance applies only
+  to single-text Phase 2 drafts; action requests execute their stored payload.
+- Profile updates (`hours_update`, `location_details_update`) require
+  `locations.manage` + branch edit and an active tokenized Google channel.
+  The executor calls `locations.service.update_profile` (local save + Google
+  push) and stores `result_ref` with `google_pushed`, `google_skipped`,
+  `google_status`, `pending_google_review`, `accepted_by_google`,
+  `rejected_by_google`, `partial` and `summary`. If Google skips every section
+  the request is marked `failed` with the reasons (the local save is noted);
+  partial pushes execute with `partial: true` and visible skipped reasons.
+  The approval notice includes the result summary, so "pending on Google
+  review" is shown immediately. `sayvors_location_health` also reads the
+  cached Google status snapshot (no extra quota) to list pending/rejected
+  sections.
+- Services (`services_update`) use `channels.edit` + branch edit. The request
+  carries the full resolved service list (existing rows keep id/source and
+  inherit category/description when omitted; unlisted services are undeclared).
+  Execution updates `channel_services`, rebuilds AI facts, calls
+  `google_services.push_services` and records `services_declared`,
+  `services_undeclared`, `google_pushed`, `google_skipped`, `google_status`,
+  `pending_google_review`, `accepted_by_google`, `rejected_by_google`,
+  `partial` and `summary`. A Google push error marks the request failed visibly
+  after the local save; skipped names are shown. `sayvors_list_services` and
+  `sayvors_get_location_context` only treat `declared` rows as offered.
+- Rate limits: write 30/min, publish 10/min per credential, fail closed.
+- **MCP Auto Pilot (optional workspace setting):** Settings -> Connections has
+  an off-by-default "Auto-approve action requests" checkbox backed by
+  `GET/PUT /api/v1/mcp/settings` (`settings.view` / `settings.edit`), stored in
+  `users.mcp_settings` JSON on the workspace owner. When explicitly enabled,
+  NEW executable action requests are approved by the workspace Auto Pilot actor
+  (`auto_approved` event) and run immediately through the same `executor` and
+  policy re-checks without a click; the tool reply returns the executed/failed
+  result. Draft-only Phase 2 rows never execute, existing pending requests stay
+  pending, and turning Auto Pilot off restores approval-required behavior. The
+  call still needs the `sayvors:publish` scope; `sayvors:draft` tools stay
+  decision-only.
+- UI: executable requests are marked "Approve & execute", show the execution
+  warning/result/error; status labels include executing/executed/failed.
+  The dashboard header shows an Approvals action button beside notifications
+  with a pending-count badge that shakes while approvals wait (disabled under
+  prefers-reduced-motion); `GET /api/v1/mcp/approvals/pending-count` returns the
+  visible pending count. Settings token creation offers opt-in
+  draft/write/publish scope checkboxes; default stays read-only.
+- Migration `20261231200000_mcp_action_execution.py` adds nullable
+  `execution_kind`, `execution_attempts`, `execution_started_at`;
+  `20261231210000_mcp_auto_pilot.py` adds nullable `users.mcp_settings`.
 
 ## Connecting a client
 
@@ -139,7 +392,47 @@ rows).
   + error redirects, full PKCE flow (wrong verifier does not consume code,
   single-use code, middleware context), refresh rotation + reuse rejection,
   connections list + disconnect revoke, deny redirect, revoke endpoint,
-  confidential client auth.
+  confidential client auth; multi-scope subset validation in DCR, authorize
+  info/consent/decision/token/refresh/connections and unknown-scope rejection
+  while discovery advertises all four supported scopes.
+- `tests/test_mcp_tooling.py`: read-only annotations on the 62-tool catalog
+  (40 read + 7 draft + 4 write + 11 publish request), audit
+  row content/credential/args, scope denial (tool never runs, denied audit),
+  granted draft scope runs, rate-limit refusal + fail-closed policy differs
+  by scope class, output truncation note, audit failure never breaks reads,
+  no-tenant RuntimeError, `escape_cell`, cursor round-trip/tamper rejection,
+  PAT scopes default/validate/canonical order and stored-unknown-scope
+  non-escalation, retention pruning of old audit rows.
+- `tests/test_mcp_read_tools.py`: Phase 1 seeded coverage for every new tool
+  and upgraded list tool: locations/integrations/health/brief/alerts/team/
+  automations, review filters/cursor/detail/topics/replies/growth words,
+  request/issues, inbox summary/conversations/get_conversation/leads/
+  templates/ticket, social overview/Google+IG posts/comments/mentions,
+  Google performance, benchmark compare, AI visibility scope note, reports,
+  Foodics summary/menu/branches/order lookup/order context, plus tenant
+  isolation, masked contacts, invalid cursors/ids and no-Foodics states.
+- `tests/test_mcp_drafts.py` (7): draft scope denial, review reply draft
+  Outbox/idempotency/failure, DM/comment/mention drafts + payload encryption
+  + idempotency conflicts, review-request compliance gate/templates/AR copy,
+  content calendar/campaign pack, approvals API list/edit/approve/reject
+  events + tenant/permission/branch isolation, and 365-day retention pruning.
+- `tests/test_mcp_actions.py` (8): write tools (ticket open/assign/resolve,
+  cancel draft, permission denial), publish-request validation + idempotency +
+  draft reuse + compliance block + pending request rows (including hours/details
+  validation), executor happy paths for all action kinds with policy
+  re-checks (hours/details verify pending/accepted Google status and stored
+  local profile), services list/update/executor test (declared filter, full
+  replacement, Google pending status, failure visibility and local row
+  retention), MCP Auto Pilot settings API + auto-approval/execute/event trail
+  + existing-pending untouched + failed execution visible + toggle off restores
+  manual approval, pending-approval-count endpoint for the header badge,
+  legacy Phase 2 never executed, duplicate execution blocked,
+  failure visible on row/event (including Google skipping all sections), and
+  HTTP approval endpoint executing a comment reply + an hours update whose
+  notice reports pending Google review.
 - Frontend: consent page `apps/web/app/mcp/authorize/page.tsx` +
   `components/integrations/McpAuthorize.tsx`; connection management in
-  `McpConnections.tsx`.
+  `McpConnections.tsx` (opt-in draft/write/publish scopes); approvals page
+  `apps/web/app/dashboard/approvals/page.tsx` (execution states/errors/result);
+  scope copy helper `apps/web/lib/mcp-scopes.ts` with
+  `apps/web/lib/mcp-scopes.test.ts`.

@@ -180,6 +180,15 @@ async def main():
     parser.add_argument("--days", type=int, default=90)
     args = parser.parse_args()
 
+    from app.config import settings
+
+    if settings.ENVIRONMENT not in ("development", "test"):
+        print(
+            f"Refusing to seed demo data in ENVIRONMENT={settings.ENVIRONMENT!r}.",
+            file=sys.stderr,
+        )
+        return 1
+
     from app.database import async_session
     from app.modules.users.models import User
     from app.modules.channels.models import AutoReplyConfig, Channel, ChannelMessage, ReviewReply

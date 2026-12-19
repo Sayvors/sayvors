@@ -47,6 +47,7 @@ export const SECTIONS: { title: string; items: NavItem[] }[] = [
       { href: "/config-health", label: "Config health", desc: "API keys & env flags", icon: "logs" },
       { href: "/google-readiness", label: "Google readiness", desc: "GBP health & verification", icon: "tenants" },
       { href: "/email", label: "Email health", desc: "Outbox, delivery, suppression", icon: "logs" },
+      { href: "/meta-events", label: "Meta events", desc: "Dead/ambiguous DM replay", icon: "logs" },
       { href: "/email/campaigns", label: "Email campaigns", desc: "Newsletter composer & progress", icon: "logs" },
       { href: "/backups", label: "Backups", desc: "Schedule & restore", icon: "backups" },
       { href: "/retention", label: "Retention", desc: "Archive & cleanup policy", icon: "backups" },

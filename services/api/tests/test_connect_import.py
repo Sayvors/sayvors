@@ -498,8 +498,10 @@ async def test_generate_one_skips_draft_when_reply_already_posted(db, user_id, c
 
 
 @pytest.mark.asyncio
-async def test_generate_one_rejects_stale_failed_row(db, user_id, channel_id, monkeypatch):
-    """A fresh draft must not leave the old failed twin sitting in the failed tab."""
+async def test_generate_one_resumes_stale_failed_row_in_place(
+    db, user_id, channel_id, monkeypatch
+):
+    """A failed row is reused, never stacked; Postgres allows one live row."""
     review_id = "accounts/a/locations/l/reviews/stale"
     session, item = await _seed_generate_fixture(db, user_id, channel_id, review_id)
     stale = ReviewReply(
@@ -526,15 +528,15 @@ async def test_generate_one_rejects_stale_failed_row(db, user_id, channel_id, mo
             .order_by(ReviewReply.created_at.asc())
         )
     ).scalars().all()
-    assert len(rows) == 2
+    assert len(rows) == 1
     assert rows[0].id == stale.id
-    assert rows[0].status == "rejected"
-    assert rows[0].error == "Replaced by a new draft"
-    assert rows[1].status == "pending_approval"
-    assert rows[1].reply_text == "Thanks for visiting!"
+    assert rows[0].status == "pending_approval"
+    assert rows[0].error is None
+    assert rows[0].reply_text == "Thanks for visiting!"
+    assert rows[0].generation_attempt == 2
     await db.refresh(item)
     assert item.status == "draft_ready"
-    assert item.reply_id == rows[1].id
+    assert item.reply_id == stale.id
 
 
 @pytest.mark.asyncio

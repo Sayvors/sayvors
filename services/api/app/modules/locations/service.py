@@ -38,22 +38,33 @@ GOOGLE_SYNCED_FIELDS = [
 ]
 
 
+def _section_family(section: str) -> str:
+    if section.startswith("categories"):
+        return "categories"
+    if section.startswith("attributes"):
+        return "attributes"
+    if section.startswith("hours"):
+        return "hours"
+    return section
+
+
 def _known_synced(meta: dict) -> set[str]:
     """Fields the channel's stored report considers present on Google.
 
     Older rows were written before hours/categories were tracked. Backfill the
-    defaults on read, minus any section the last push explicitly rejected, so
-    a refresh does not show a false "Stored in Sayvors" badge.
+    defaults on read, then remove every field whose section family has a
+    recorded failure so a partial section (attributes.keys, hours.more_types)
+    never claims Google has the whole section.
     """
     stored = meta.get("google_synced")
-    if not isinstance(stored, list):
-        return set(GOOGLE_SYNCED_FIELDS)
-    failed: set[str] = set()
+    fields = set(GOOGLE_SYNCED_FIELDS)
+    if isinstance(stored, list):
+        fields |= set(stored)
     skipped = meta.get("google_failed") or meta.get("google_skipped")
     if isinstance(skipped, dict):
-        for section in skipped:
-            failed.add("categories" if section.startswith("categories") else section)
-    return set(stored) | (set(GOOGLE_SYNCED_FIELDS) - failed)
+        failed = {_section_family(str(section)) for section in skipped}
+        fields = {field for field in fields if _section_family(field) not in failed}
+    return fields
 
 
 def _has_failed(meta: dict, section: str) -> bool:
@@ -176,6 +187,71 @@ async def channel_for_listing(
         if listing_id_of(channel) == listing_id or channel.id == listing_id:
             return channel
     return None
+
+
+def _valid_latlng(lat, lng) -> tuple[float, float] | None:
+    try:
+        lat_f, lng_f = float(lat), float(lng)
+    except (TypeError, ValueError):
+        return None
+    if not (-90.0 <= lat_f <= 90.0 and -180.0 <= lng_f <= 180.0):
+        return None
+    return lat_f, lng_f
+
+
+async def ensure_channel_coordinates(
+    db: AsyncSession, channels: list[Channel]
+) -> dict[str, tuple[float, float]]:
+    """Resolve missing map coordinates once and cache them on channel meta."""
+    import asyncio
+
+    coords: dict[str, tuple[float, float]] = {}
+    missing: list[tuple[Channel, dict]] = []
+    for channel in channels:
+        meta = channel_meta(channel)
+        valid = _valid_latlng(meta.get("latitude"), meta.get("longitude"))
+        if valid:
+            coords[channel.id] = valid
+        elif not meta.get("coordinates_checked"):
+            missing.append((channel, meta))
+    if not missing:
+        return coords
+    from ...config import settings
+
+    if settings.TESTING or not (settings.GOOGLE_PLACES_API_KEY or "").strip():
+        return coords
+    from .places import resolve_location_coordinates
+
+    sem = asyncio.Semaphore(5)
+
+    async def _resolve(channel: Channel, meta: dict):
+        async with sem:
+            query = ", ".join(
+                part for part in (channel.display_name, meta.get("address")) if part
+            )
+            try:
+                return await resolve_location_coordinates(
+                    place_id=meta.get("place_id"), query=query
+                )
+            except Exception as e:  # noqa: BLE001 - best-effort map placement
+                logger.debug("Location coordinates failed for %s: %s", channel.id, e)
+                return None
+
+    results = await asyncio.gather(
+        *(_resolve(channel, meta) for channel, meta in missing)
+    )
+    for (channel, meta), result in zip(missing, results):
+        meta["coordinates_checked"] = True
+        if result:
+            meta["latitude"], meta["longitude"] = result
+            coords[channel.id] = result
+        channel.metadata_json = json.dumps(meta)
+    try:
+        await db.commit()
+    except Exception as e:  # noqa: BLE001 - map coordinates are optional
+        logger.warning("Could not persist location coordinates: %s", e)
+        await db.rollback()
+    return coords
 
 
 async def disconnected_listing_ids(db: AsyncSession, user_id: str) -> set[str]:
@@ -332,8 +408,10 @@ async def get_profile(
         if local_categories
         else dict(meta.get("categories") or {})
     )
-    local_attributes = dict(profile.attributes or {})
-    attributes = local_attributes or dict(meta.get("attributes") or {})
+    if profile.attributes or meta.get("attributes_local"):
+        attributes = dict(profile.attributes or {})
+    else:
+        attributes = dict(meta.get("attributes") or {})
     service_area = list(profile.service_area or []) or list(meta.get("service_area") or [])
 
     merged = {
@@ -403,6 +481,7 @@ async def _push_profile_native(
     hours: dict | None = None,
     opening_date: str | None = None,
     attributes: dict | None = None,
+    attributes_previous: dict | None = None,
     service_area: list | None = None,
 ) -> tuple[list[str], dict[str, str]]:
     """Best-effort native push of the sections that changed in this save.
@@ -433,6 +512,7 @@ async def _push_profile_native(
             hours=hours,
             opening_date=opening_date,
             attributes=attributes,
+            attributes_previous=attributes_previous,
             service_area=service_area,
         )
     except Exception as e:
@@ -582,14 +662,29 @@ async def update_profile(
             profile.service_area = cleaned_areas
             push_service_area = cleaned_areas
     push_attributes = None
+    push_attributes_previous = None
     if attributes is not None:
-        old_attributes = dict(profile.attributes or {})
+        meta_for_old = channel_meta(channel) if channel is not None else {}
+        has_local_override = bool(profile.attributes) or bool(
+            meta_for_old.get("attributes_local")
+        )
+        if has_local_override:
+            old_attributes = dict(profile.attributes or {})
+        else:
+            # The page shows the connect-time Google snapshot until the first
+            # local save; clearing that list must diff against those values.
+            old_attributes = dict(meta_for_old.get("attributes") or {})
         merged_attributes = {
             str(k)[:120]: str(v)[:500] for k, v in list(attributes.items())[:100]
         }
         if merged_attributes != old_attributes or _has_failed(failed_meta, "attributes"):
             profile.attributes = merged_attributes
             push_attributes = merged_attributes
+            push_attributes_previous = old_attributes
+        elif not has_local_override:
+            # Materialize the imported snapshot before marking it local, or
+            # an unchanged first save would make get_profile fall back to {}.
+            profile.attributes = merged_attributes
     push_opening_date = None
     if opening_date is not None:
         try:
@@ -622,29 +717,32 @@ async def update_profile(
             hours=push_hours,
             opening_date=push_opening_date,
             attributes=push_attributes,
+            attributes_previous=push_attributes_previous,
             service_area=push_service_area,
         )
         meta = channel_meta(channel)
         failed_map = dict(meta.get("google_failed") or {})
-        for section, reason in skipped.items():
-            failed_map[section] = reason
         for section in pushed:
-            failed_map.pop(section, None)
             base = "categories" if section.startswith("categories") else section
             for key in list(failed_map):
                 if key == base or key.startswith(base + "."):
                     failed_map.pop(key, None)
+        for section, reason in skipped.items():
+            failed_map[section] = reason
         meta["google_failed"] = failed_map
+        if attributes is not None:
+            meta["attributes_local"] = True
         merged_synced = _known_synced(meta)
         merged_synced.update(pushed)
         for section in skipped:
-            merged_synced.discard(section)
-            if section.startswith("categories"):
-                merged_synced.discard("categories")
-            if section.startswith("hours"):
-                merged_synced.discard("hours.regular")
-                merged_synced.discard("hours.special")
-                merged_synced.discard("hours.more")
+            family = _section_family(section)
+            if family == "hours":
+                merged_synced = {
+                    field for field in merged_synced
+                    if not field.startswith("hours")
+                }
+            else:
+                merged_synced.discard(family)
         # A successful push makes the local value the new Google snapshot.
         # A failed or skipped section leaves the old snapshot untouched, so
         # get_profile's local-vs-snapshot comparison stays honest.
@@ -1155,6 +1253,89 @@ async def list_google_categories(
     return out
 
 
+ATTRIBUTE_METADATA_CACHE_SECONDS = 300
+
+
+def _attribute_metadata_cache_key(user_id: str, google_id: str) -> str:
+    return f"loc:attrs:meta:{user_id}:{google_id}"
+
+
+async def _read_cached_attribute_metadata(
+    user_id: str, google_id: str
+) -> list[dict] | None:
+    try:
+        from ..redis.service import cache_get
+
+        raw = await cache_get(_attribute_metadata_cache_key(user_id, google_id))
+        if not raw:
+            return None
+        value = json.loads(raw)
+        if isinstance(value, list) and all(isinstance(item, dict) for item in value):
+            return value
+    except Exception as e:  # noqa: BLE001 - cache failure falls back to Google
+        logger.debug("Attribute metadata cache read failed: %s", e)
+    return None
+
+
+async def _write_cached_attribute_metadata(
+    user_id: str, google_id: str, items: list[dict]
+) -> None:
+    try:
+        from ..redis.service import cache_set
+
+        await cache_set(
+            _attribute_metadata_cache_key(user_id, google_id),
+            json.dumps(items, ensure_ascii=False),
+            ttl=ATTRIBUTE_METADATA_CACHE_SECONDS,
+        )
+    except Exception as e:  # noqa: BLE001 - cache failure is non-fatal
+        logger.debug("Attribute metadata cache write failed: %s", e)
+
+
+async def get_attribute_metadata(
+    db: AsyncSession, user_id: str, listing_id: str
+) -> list[dict]:
+    """Attributes Google supports for this listing's category and country.
+
+    Fetches ``attributes.list(parent=locations/{id})`` live, normalized for
+    the Locations UI picker, with a short Redis cache and a per-tenant rate
+    limit at the router so a tenant cannot amplify shared Google quota.
+    """
+    from ..channels.google_attributes import normalize_attribute_metadata
+    from ..channels.google_reviews import GoogleReviewsError
+
+    listing_id = str(listing_id or "").strip()
+    if not listing_id:
+        raise ValueError("Location id is required.")
+    channels = await native_channels(db, user_id, ("active", "expired"))
+    channel = next(
+        (
+            ch
+            for ch in channels
+            if listing_id_of(ch) == listing_id or ch.id == listing_id
+        ),
+        None,
+    )
+    if channel is None or not (channel.access_token or channel.refresh_token):
+        return []
+    google_id = channel_meta(channel).get("location_id") or listing_id
+    cached = await _read_cached_attribute_metadata(user_id, google_id)
+    if cached is not None:
+        return cached
+    client = await _google_client(db, channel)
+    try:
+        metadata = await client.get_attribute_metadata(google_id)
+    except GoogleReviewsError as e:
+        raise RuntimeError(
+            f"Google could not load location attributes: {str(e)[:200]}"
+        ) from e
+    finally:
+        await client.close()
+    normalized = normalize_attribute_metadata(metadata)
+    await _write_cached_attribute_metadata(user_id, google_id, normalized)
+    return normalized
+
+
 async def create_google_location(
     db: AsyncSession, user_id: str, body: dict
 ) -> dict:
@@ -1168,6 +1349,7 @@ async def create_google_location(
         GoogleReviewsError,
         location_address,
         location_category,
+        location_coordinates,
         location_description,
         location_phone,
         location_website,
@@ -1362,6 +1544,11 @@ async def create_google_location(
     )
     timezone_name = None
     raw_timezone = str(body.get("timezone") or "").strip()
+    _coords = (
+        (float(body["latitude"]), float(body["longitude"]))
+        if body.get("latitude") is not None and body.get("longitude") is not None
+        else location_coordinates(created)
+    )
     if raw_timezone:
         try:
             from zoneinfo import ZoneInfo
@@ -1373,6 +1560,8 @@ async def create_google_location(
     metadata = {
         "location_id": location_id,
         "account_name": channel_meta(source).get("account_name"),
+        "latitude": _coords[0],
+        "longitude": _coords[1],
         "place_id": (created.get("metadata") or {}).get("placeId"),
         # Business Information API v1 spells it mapsUri. The older v4 API
         # used mapsUrl, which this code used to read and always got None.

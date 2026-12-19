@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Globe from "react-globe.gl";
 import type { GlobeMethods } from "react-globe.gl";
 
-import { HQ, globeArcAltitude, globeFocus, initials, isHttpImageUrl, ratingRim, type Point } from "@/lib/location-network";
+import { globeArcAltitude, globeFocus, initials, isHttpImageUrl, networkLinks, ratingRim, type Point } from "@/lib/location-network";
 
 export interface GlobePointInput {
   id: string;
@@ -29,13 +29,11 @@ export interface GlobeFocusRequest extends Point {
   nonce: number;
 }
 
-const HQ_ID = "__sayvors_hq__";
 const HEIGHT = 440;
 /* Verified legs read cyan, unverified amber (matches the reference image);
  * the colour encodes verification, which the parent also states in text. */
 const ARC_VERIFIED = "#22D3EE";
 const ARC_UNVERIFIED = "#FBBF24";
-const HQ_COLOR = "#FF6E85"; // brand coral, dark-mode value — legible on night texture
 
 /** "#RRGGBB" -> [r, g, b], for building fading ring colours. */
 function hexToRgb(hex: string): [number, number, number] {
@@ -76,7 +74,6 @@ export default function LocationsGlobe({
   focusRequest,
   unavailableLabel,
   resetLabel,
-  hqLabel,
   onSelect,
   onReset,
 }: {
@@ -85,7 +82,6 @@ export default function LocationsGlobe({
   focusRequest: GlobeFocusRequest | null;
   unavailableLabel: string;
   resetLabel: string;
-  hqLabel: string;
   onSelect: (id: string) => void;
   onReset?: () => void;
 }) {
@@ -98,10 +94,14 @@ export default function LocationsGlobe({
    * dynamic import), so window/document exist at first render. */
   const [supported] = useState<boolean>(() => webglAvailable());
   const [reducedMotion, setReducedMotion] = useState<boolean>(
-    () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    () =>
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
 
   useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
     const onChange = (event: MediaQueryListEvent) => setReducedMotion(event.matches);
     mq.addEventListener("change", onChange);
@@ -117,14 +117,15 @@ export default function LocationsGlobe({
     return () => observer.disconnect();
   }, []);
 
-  const allPoints = useMemo<Point[]>(() => [HQ, ...points.map((p) => ({ lat: p.lat, lng: p.lng }))], [points]);
-  const focus = useMemo(() => globeFocus(allPoints), [allPoints]);
+  const focus = useMemo(
+    () => globeFocus(points.map((p) => ({ lat: p.lat, lng: p.lng }))),
+    [points],
+  );
 
-  /* Branch points. HQ itself is drawn as the Sayvors logo sprite (below),
-   * not a coloured dot. Accessors below read these fields. */
+  /* Location points. Accessors below read these fields. */
   const globePoints = useMemo(
-    () => [
-      ...points.map((p) => ({
+    () =>
+      points.map((p) => ({
         id: p.id,
         name: p.name,
         lat: p.lat,
@@ -132,49 +133,39 @@ export default function LocationsGlobe({
         color: ratingRim(p.rating),
         radius: p.id === selectedId ? 0.85 : 0.6,
         logoUrl: p.logoUrl ?? null,
-        isHq: false,
       })),
-    ],
     [points, selectedId],
   );
 
-  const arcs = useMemo(
-    () =>
-      points.map((p) => ({
-        id: p.id,
-        startLat: HQ.lat,
-        startLng: HQ.lng,
-        endLat: p.lat,
-        endLng: p.lng,
-        altitude: globeArcAltitude(HQ, p),
-        color: p.verified ? ARC_VERIFIED : ARC_UNVERIFIED,
-      })),
-    [points],
-  );
+  const arcs = useMemo(() => {
+    const links = networkLinks(points.map((p) => ({ lat: p.lat, lng: p.lng })));
+    return links.map((link) => {
+      const start = points[link.from];
+      const end = points[link.to];
+      return {
+        id: `${start.id}->${end.id}`,
+        startLat: start.lat,
+        startLng: start.lng,
+        endLat: end.lat,
+        endLng: end.lng,
+        altitude: globeArcAltitude(start, end),
+        color: start.verified && end.verified ? ARC_VERIFIED : ARC_UNVERIFIED,
+      };
+    });
+  }, [points]);
 
-  /* Labels only where they stay readable: HQ, the selected branch, and
-   * branches far enough from HQ that their sprite will not collide with
-   * the Riyadh cluster. Nearby branches still show as points with a hover
-   * tooltip, and the list below names every one. */
+  /* Labels only for branches without a photo badge (photo dots already
+   * identify themselves); the list below names every one. */
   const labelPoints = useMemo(
-    () =>
-      globePoints.filter(
-        (p) =>
-          !p.logoUrl &&
-          (p.isHq ||
-            p.id === selectedId ||
-            Math.hypot(p.lat - HQ.lat, p.lng - HQ.lng) > 2),
-      ),
-    [globePoints, selectedId],
+    () => globePoints.filter((p) => !p.logoUrl),
+    [globePoints],
   );
 
-  /* Circular photo badges: HQ logo plus one per branch that has a profile
-   * photo. HTML elements hide correctly behind the globe (three-globe
-   * visibility check), unlike 3D sprites which stick out at the limb. */
+  /* Circular photo badges: one per branch that has a profile photo. HTML
+   * elements hide correctly behind the globe (three-globe visibility check). */
   const htmlBadges = useMemo(
-    () => [
-      { id: HQ_ID, lat: HQ.lat, lng: HQ.lng, kind: "hq" as const, logoUrl: null as string | null, color: HQ_COLOR, name: hqLabel },
-      ...points
+    () =>
+      points
         .filter((p) => isHttpImageUrl(p.logoUrl))
         .map((p) => ({
           id: p.id,
@@ -185,33 +176,23 @@ export default function LocationsGlobe({
           color: ratingRim(p.rating),
           name: p.name,
         })),
-    ],
-    [points, hqLabel],
+    [points],
   );
 
-  /* HQ gets two layered pulse rings (it is where the network is managed
-   * from, so it should read as the hub); the selected branch gets one in
-   * its rating colour. No rings under reduced motion. */
+  /* The selected branch gets a pulse ring in its rating colour. */
   const rings = useMemo<RingDatum[]>(() => {
     if (reducedMotion) return [];
-    const hqRgb = hexToRgb(HQ_COLOR);
-    const list: RingDatum[] = [
-      { lat: HQ.lat, lng: HQ.lng, maxRadius: 5, period: 1700, speed: 1.1, rgb: hqRgb, alpha: 0.9 },
-      { lat: HQ.lat, lng: HQ.lng, maxRadius: 8, period: 2800, speed: 0.7, rgb: hqRgb, alpha: 0.55 },
-    ];
     const selected = points.find((p) => p.id === selectedId);
-    if (selected) {
-      list.push({
-        lat: selected.lat,
-        lng: selected.lng,
-        maxRadius: 4.5,
-        period: 1500,
-        speed: 1.3,
-        rgb: hexToRgb(ratingRim(selected.rating)),
-        alpha: 0.95,
-      });
-    }
-    return list;
+    if (!selected) return [];
+    return [{
+      lat: selected.lat,
+      lng: selected.lng,
+      maxRadius: 4.5,
+      period: 1500,
+      speed: 1.3,
+      rgb: hexToRgb(ratingRim(selected.rating)) as [number, number, number],
+      alpha: 0.95,
+    }];
   }, [points, selectedId, reducedMotion]);
 
   /* Initial camera + controls: gentle auto-rotate until the user drags,
@@ -277,8 +258,7 @@ export default function LocationsGlobe({
   }
 
   /* Labels float above the surface or their lower half sinks into the
-   * globe mesh. HQ is the Sayvors logo badge at the hub every arc comes
-   * from; HTML elements are hidden by three-globe when behind the globe. */
+   * globe mesh; HTML elements are hidden by three-globe when behind it. */
   return (
     <div ref={wrapRef} className="relative w-full overflow-hidden bg-[#14101F]" style={{ height: HEIGHT }}>
       {width > 0 ? (
@@ -305,7 +285,7 @@ export default function LocationsGlobe({
           }}
           onPointClick={(d: object) => {
             const p = d as { id?: string };
-            if (p.id && p.id !== HQ_ID) {
+            if (p.id) {
               interactedRef.current = true;
               onSelect(p.id);
             }
@@ -326,16 +306,16 @@ export default function LocationsGlobe({
           labelLat="lat"
           labelLng="lng"
           labelText={(d: object) => {
-            const p = d as { name?: string; isHq?: boolean };
-            return p.isHq ? "HQ" : initials(p.name ?? "");
+            const p = d as { name?: string };
+            return initials(p.name ?? "");
           }}
           labelColor="#FFFFFF"
-          labelSize={(d: object) => ((d as { isHq?: boolean }).isHq ? 1.6 : 1.15)}
-          labelAltitude={(d: object) => ((d as { isHq?: boolean }).isHq ? 0.09 : 0.06)}
+          labelSize={1.15}
+          labelAltitude={0.06}
           labelIncludeDot={false}
           onLabelClick={(d: object) => {
             const p = d as { id?: string };
-            if (p.id && p.id !== HQ_ID) {
+            if (p.id) {
               interactedRef.current = true;
               onSelect(p.id);
             }
@@ -343,20 +323,15 @@ export default function LocationsGlobe({
           htmlElementsData={htmlBadges}
           htmlLat="lat"
           htmlLng="lng"
-          htmlAltitude={(d: object) => ((d as { kind?: string }).kind === "hq" ? 0.04 : 0.03)}
+          htmlAltitude={0.03}
           htmlElement={(d: object) => {
-            const badge = d as { kind?: string; logoUrl?: string | null; color?: string; name?: string };
+            const badge = d as { logoUrl?: string | null; color?: string; name?: string };
             const el = document.createElement("div");
             el.title = badge.name ?? "";
-            if (badge.kind === "branch" && badge.logoUrl) {
-              el.style.cssText = `width:32px;height:32px;border-radius:999px;background:#fff;box-sizing:border-box;box-shadow:0 4px 14px rgba(0,0,0,.45);border:2px solid ${badge.color ?? "#fff"};overflow:hidden;pointer-events:none`;
+            el.style.cssText = `width:32px;height:32px;border-radius:999px;background:#fff;box-sizing:border-box;box-shadow:0 4px 14px rgba(0,0,0,.45);border:2px solid ${badge.color ?? "#fff"};overflow:hidden;pointer-events:none`;
+            if (badge.logoUrl) {
               el.innerHTML = `<img src="${escapeHtml(badge.logoUrl)}" alt="" style="width:100%;height:100%;object-fit:cover;display:block" />`;
-              return el;
             }
-            el.style.cssText =
-              "width:36px;height:36px;border-radius:999px;background:#fff;padding:6px;box-sizing:border-box;box-shadow:0 4px 14px rgba(0,0,0,.45);border:2px solid #FF6E85;pointer-events:none";
-            el.innerHTML =
-              '<img src="/Sayvors_Icon.png" alt="" style="width:100%;height:100%;display:block" />';
             return el;
           }}
           htmlElementVisibilityModifier={(el: HTMLElement, isVisible: boolean) => {

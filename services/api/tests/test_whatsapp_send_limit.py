@@ -84,7 +84,9 @@ def test_bucket_keys_are_hashed_and_per_number():
 
 async def test_message_post_waits_for_a_token(monkeypatch, paced_redis):
     monkeypatch.setattr(whatsapp_module, "WHATSAPP_SEND_BUCKET_CAPACITY", 2)
-    monkeypatch.setattr(whatsapp_module, "WHATSAPP_SEND_LIMIT_PER_SECOND", 1)
+    # Tiny refill rate: the three calls must stay inside one bucket regardless
+    # of scheduler/xdist delays (a 1/s rate refills after 1s of load).
+    monkeypatch.setattr(whatsapp_module, "WHATSAPP_SEND_LIMIT_PER_SECOND", 0.01)
     monkeypatch.setattr(whatsapp_module, "WHATSAPP_SEND_MAX_WAIT_SECONDS", 0)
     assert (await whatsapp_module._acquire_whatsapp_send_token("pn-1"))[0]
     assert (await whatsapp_module._acquire_whatsapp_send_token("pn-1"))[0]
@@ -95,7 +97,7 @@ async def test_message_post_waits_for_a_token(monkeypatch, paced_redis):
 
 async def test_saturated_bucket_fails_locally_before_meta(monkeypatch, paced_redis):
     monkeypatch.setattr(whatsapp_module, "WHATSAPP_SEND_BUCKET_CAPACITY", 1)
-    monkeypatch.setattr(whatsapp_module, "WHATSAPP_SEND_LIMIT_PER_SECOND", 1)
+    monkeypatch.setattr(whatsapp_module, "WHATSAPP_SEND_LIMIT_PER_SECOND", 0.01)
     monkeypatch.setattr(whatsapp_module, "WHATSAPP_SEND_MAX_WAIT_SECONDS", 0)
     calls = {"n": 0}
 
@@ -171,6 +173,10 @@ async def test_redis_script_failure_allows_the_send(monkeypatch, paced_redis):
 
 async def test_buckets_are_shared_across_adapter_instances(monkeypatch, paced_redis):
     monkeypatch.setattr(whatsapp_module, "WHATSAPP_SEND_BUCKET_CAPACITY", 1)
+    # Default 80/s would refill capacity 1 within 12.5ms, making the test
+    # depend on how fast the second send runs under xdist load. Keep the
+    # refill effectively zero so only bucket sharing is exercised.
+    monkeypatch.setattr(whatsapp_module, "WHATSAPP_SEND_LIMIT_PER_SECOND", 0.001)
     monkeypatch.setattr(whatsapp_module, "WHATSAPP_SEND_MAX_WAIT_SECONDS", 0)
     calls = {"n": 0}
 

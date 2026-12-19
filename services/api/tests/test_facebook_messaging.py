@@ -21,6 +21,12 @@ from conftest import TEST_ENGINE
 from app.modules.channels.meta import consumer as _consumer
 from app.modules.channels.meta.models import MetaAsset, MetaConnection
 from app.modules.channels.meta.providers import facebook as _fb
+from app.modules.channels.meta.providers.base import (
+    META_PROVABLY_UNSENT_ATTEMPTS,
+    MetaAPIError,
+    MetaAmbiguousError,
+    MetaTransportError,
+)
 from app.modules.channels.meta.webhooks.parser import parse
 from app.modules.channels.models import Channel, ChannelMessage
 from app.modules.channels.service import decrypt_contact_phone, decrypt_message_content
@@ -360,3 +366,95 @@ async def test_an_unreadable_voice_dm_is_stored_but_not_answered(db, fb_mocks, m
     assert decrypt_message_content(inbound[0].content) == "[audio message]"
     fb_mocks.reply.assert_not_called()
     assert [r for r in rows if r.direction == "outbound"] == []
+
+
+def _capture_sleeps(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.modules.channels.meta.providers import base as meta_base
+
+    sleeps: list[float] = []
+
+    async def _record(delay):
+        sleeps.append(delay)
+
+    monkeypatch.setattr(meta_base, "asyncio", SimpleNamespace(sleep=_record))
+    return sleeps
+
+
+@pytest.mark.asyncio
+async def test_messenger_429_honors_retry_after_and_retries(db, fb_mocks, monkeypatch):
+    await _seed_stack(db)
+    await _seed_channel(db)
+    sleeps = _capture_sleeps(monkeypatch)
+    fb_mocks.send.side_effect = [
+        MetaAPIError("rate limited", 429, retry_after=1.5),
+        "FbMsgAfterRetry",
+    ]
+
+    await _consumer._process_message(_dm())
+
+    assert fb_mocks.send.await_count == 2
+    assert sleeps == [1.5]
+    rows = await _messages(db)
+    outbound = [r for r in rows if r.direction == "outbound"]
+    assert len(outbound) == 1 and outbound[0].status == "sent"
+    assert outbound[0].platform_message_id == "FbMsgAfterRetry"
+
+
+@pytest.mark.asyncio
+async def test_messenger_connect_failure_retries(db, fb_mocks, monkeypatch):
+    await _seed_stack(db)
+    await _seed_channel(db)
+    sleeps = _capture_sleeps(monkeypatch)
+    fb_mocks.send.side_effect = [
+        MetaTransportError("unreachable"),
+        "FbMsgReconnected",
+    ]
+
+    await _consumer._process_message(_dm())
+
+    assert fb_mocks.send.await_count == 2
+    assert len(sleeps) == 1
+    rows = await _messages(db)
+    outbound = [r for r in rows if r.direction == "outbound"]
+    assert len(outbound) == 1 and outbound[0].status == "sent"
+
+
+@pytest.mark.asyncio
+async def test_messenger_ambiguous_failure_is_visible_failed_and_not_retried(
+    db, fb_mocks, monkeypatch
+):
+    await _seed_stack(db)
+    await _seed_channel(db)
+    _capture_sleeps(monkeypatch)
+    fb_mocks.send.side_effect = MetaAmbiguousError("ReadTimeout mid-flight")
+
+    event = json.loads(_dm())
+    with pytest.raises(MetaAmbiguousError):
+        await _consumer._handle_facebook_message(event, event["payload"])
+
+    assert fb_mocks.send.await_count == 1
+    rows = await _messages(db)
+    outbound = [r for r in rows if r.direction == "outbound"]
+    assert len(outbound) == 1
+    assert outbound[0].status == "failed"
+    assert "Delivery outcome unknown" in (outbound[0].error or "")
+    assert decrypt_message_content(outbound[0].content) == REPLY
+
+
+@pytest.mark.asyncio
+async def test_messenger_exhausted_429_records_failed_row(db, fb_mocks, monkeypatch):
+    await _seed_stack(db)
+    await _seed_channel(db)
+    sleeps = _capture_sleeps(monkeypatch)
+    fb_mocks.send.side_effect = MetaAPIError("still limited", 429, retry_after=60)
+
+    await _consumer._process_message(_dm())
+
+    assert fb_mocks.send.await_count == META_PROVABLY_UNSENT_ATTEMPTS
+    assert len(sleeps) == META_PROVABLY_UNSENT_ATTEMPTS - 1
+    rows = await _messages(db)
+    outbound = [r for r in rows if r.direction == "outbound"]
+    assert len(outbound) == 1 and outbound[0].status == "failed"
+    assert "still limited" in (outbound[0].error or "")

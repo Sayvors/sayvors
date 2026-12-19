@@ -18,6 +18,7 @@ from ...core.deps import get_current_user, get_db
 from ..team.context import TenantContext, require_perm, tenant_id_of
 from ..users.models import User
 from .auth import new_token
+from .constants import join_scopes, parse_scope_string, validate_scope_list
 from .models import McpToken
 
 router = APIRouter(prefix="/api/v1/mcp", tags=["mcp"])
@@ -27,12 +28,16 @@ MAX_TOKENS_PER_TENANT = 20
 
 class TokenIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
+    # Optional additive field: omitted/empty keeps the read-only default so
+    # existing clients and pre-scope tokens are unchanged.
+    scopes: list[str] | None = Field(default=None, max_length=4)
 
 
 class TokenOut(BaseModel):
     id: str
     name: str
     prefix: str
+    scopes: list[str]
     created_at: str | None
     last_used_at: str | None
     revoked_at: str | None
@@ -44,11 +49,20 @@ class TokenCreated(TokenOut):
     mcp_url: str
 
 
+class McpSettingsIn(BaseModel):
+    auto_approve_actions: bool
+
+
+class McpSettingsOut(BaseModel):
+    auto_approve_actions: bool
+
+
 def _out(row: McpToken) -> TokenOut:
     return TokenOut(
         id=row.id,
         name=row.name,
         prefix=row.prefix,
+        scopes=list(parse_scope_string(row.scopes)),
         created_at=row.created_at.isoformat() if row.created_at else None,
         last_used_at=row.last_used_at.isoformat() if row.last_used_at else None,
         revoked_at=row.revoked_at.isoformat() if row.revoked_at else None,
@@ -80,6 +94,10 @@ async def create_token(
 ):
     """Create a connector token. The value is returned once and never again."""
     tenant = tenant_id_of(user)
+    try:
+        scopes = validate_scope_list(body.scopes)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
     live = (
         await db.execute(
             select(McpToken.id).where(
@@ -96,6 +114,7 @@ async def create_token(
         prefix=prefix,
         token_hash=digest,
         created_by=user.id,
+        scopes=join_scopes(scopes),
     )
     db.add(row)
     await db.commit()
@@ -105,6 +124,41 @@ async def create_token(
         token=raw,
         mcp_url=f"{settings.PUBLIC_API_URL.rstrip('/')}/api/v1/mcp",
     )
+
+
+@router.get("/settings", response_model=McpSettingsOut)
+async def get_mcp_settings(
+    ctx: TenantContext = Depends(require_perm("settings.view")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Workspace MCP Auto Pilot preferences (safe defaults when unset)."""
+    from . import autopilot
+
+    return McpSettingsOut(**await autopilot.get_settings(db, tenant_id_of(user)))
+
+
+@router.put("/settings", response_model=McpSettingsOut)
+async def update_mcp_settings(
+    body: McpSettingsIn,
+    ctx: TenantContext = Depends(require_perm("settings.edit")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Toggle MCP Auto Pilot. Off by default; enabling auto-approves NEW
+    executable MCP action requests through the normal policy-checked executor.
+    Existing pending requests keep waiting for human approval."""
+    from . import autopilot
+
+    try:
+        out = await autopilot.set_settings(
+            db,
+            tenant_id_of(user),
+            auto_approve_actions=body.auto_approve_actions,
+        )
+    except LookupError:
+        raise HTTPException(404, "Workspace owner not found") from None
+    return McpSettingsOut(**out)
 
 
 @router.delete("/tokens/{token_id}", status_code=204)

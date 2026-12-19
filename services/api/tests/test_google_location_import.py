@@ -70,27 +70,39 @@ def test_categories_and_services_import():
     assert location_service_types(loc) == ["Software development", "IT consulting"]
 
 
-def test_attributes_keep_booleans_and_skip_url_values():
+def test_attributes_keep_typed_values():
     attrs = location_attributes([
-        {"name": "attributes/has_wifi", "values": [{"boolValue": True}]},
-        {"name": "attributes/allows_dogs", "values": [{"boolValue": False}]},
-        {"name": "attributes/url_text_messaging",
-         "values": [{"uriValues": [{"uri": "sms:+966"}]}]},
+        {"name": "attributes/has_wheelchair_accessible_entrance",
+         "valueType": "BOOL", "values": [True]},
+        {"name": "attributes/welcomes_dogs", "values": [{"boolValue": False}]},
+        {"name": "attributes/wi_fi", "valueType": "ENUM",
+         "values": ["free_wi_fi"]},
+        {"name": "attributes/url_text_messaging", "valueType": "URL",
+         "uriValues": [{"uri": "https://sms.example/abc"}]},
+        {"name": "attributes/pay_credit_card_types_accepted",
+         "valueType": "REPEATED_ENUM",
+         "repeatedEnumValue": {"setValues": ["visa", "mastercard"]}},
     ])
-    assert attrs == {"Free wifi": "yes", "Pet friendly": "no"}
+    assert attrs == {
+        "has_wheelchair_accessible_entrance": "yes",
+        "welcomes_dogs": "no",
+        "wi_fi": "free_wi_fi",
+        "url_text_messaging": "https://sms.example/abc",
+        "pay_credit_card_types_accepted": "visa, mastercard",
+    }
 
 
 def test_attributes_tolerate_bare_boolean_values():
     """Staging 500 on the Google callback: some accounts return [true]
     instead of [{"boolValue": true}], and `in` a bool raised TypeError."""
     attrs = location_attributes([
-        {"name": "attributes/has_wifi", "values": [True]},
-        {"name": "attributes/allows_dogs", "values": False},
-        {"name": "attributes/outdoor_seating", "values": ["false"]},
+        {"name": "attributes/has_wheelchair_accessible_entrance", "values": [True]},
+        {"name": "attributes/welcomes_dogs", "values": False},
+        {"name": "attributes/has_seating_outdoors", "values": ["false"]},
     ])
-    assert attrs["Free wifi"] == "yes"
-    assert attrs["Pet friendly"] == "no"
-    assert attrs["Outdoor Seating"] == "no"
+    assert attrs["has_wheelchair_accessible_entrance"] == "yes"
+    assert attrs["welcomes_dogs"] == "no"
+    assert attrs["has_seating_outdoors"] == "no"
 
 
 def test_service_area_maps_place_names():

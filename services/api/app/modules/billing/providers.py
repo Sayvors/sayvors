@@ -12,6 +12,8 @@ for a live processor in production.
 import logging
 import uuid
 
+from ...config import settings
+
 logger = logging.getLogger(__name__)
 
 STUB_PROVIDER = "stub"
@@ -69,14 +71,29 @@ class StubPaymentGateway:
         }
 
 
+def online_payments_enabled() -> bool:
+    """Card payments are a local/test seam only.
+
+    Sayvors activates plans through the admin console after an external bank
+    transfer; the website must never accept or pretend to charge a card in a
+    deployed environment.
+    """
+    return settings.ENVIRONMENT in {"development", "test"} or settings.TESTING
+
+
 def get_payment_provider(name: str = STUB_PROVIDER) -> StubPaymentGateway:
     """Return the gateway client for `name`.
 
-    The stub is always available for local/dev wiring. Any real gateway
+    The stub is only available in local/test environments. Any real gateway
     id raises NotImplementedError until its keys are configured — callers
     must let this propagate (loud misconfiguration, never silent).
     """
     if name == STUB_PROVIDER:
+        if not online_payments_enabled():
+            raise NotImplementedError(
+                "Online card payments are disabled in this environment; "
+                "activate plans in the admin console after an external payment."
+            )
         return StubPaymentGateway()
     raise NotImplementedError(
         f"No payment gateway '{name}' is configured yet. Use "

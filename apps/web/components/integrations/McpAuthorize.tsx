@@ -9,20 +9,14 @@ import LogoLoader from "@/components/LogoLoader";
 import { apiFetch } from "@/lib/api-rag";
 import { useAuth } from "@/lib/auth-context";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import { describeMcpScopes } from "@/lib/mcp-scopes";
 
 const COPY = {
   en: {
     title: "{client} wants to access your Sayvors workspace",
     subtitle: "Review the access below before connecting.",
     signedIn: "Signed in as {workspace}",
-    readOnly: "Read-only access",
     scopeIntro: "This app will be able to:",
-    scope1: "Read your business profile, hours and connected locations",
-    scope2: "Read Google reviews and review summaries",
-    scope3: "Read support tickets and monthly reports",
-    denyAll:
-      "It cannot change anything, send messages, publish replies or delete data.",
-    allow: "Allow read-only access",
     deny: "Deny",
     working: "Connecting…",
     denyWorking: "Denying…",
@@ -40,13 +34,7 @@ const COPY = {
     title: "{client} يريد الربط بحسابك في Sayvors",
     subtitle: "راجع الصلاحيات أدناه قبل الموافقة.",
     signedIn: "مسجّل الدخول باسم {workspace}",
-    readOnly: "وصول للقراءة فقط",
     scopeIntro: "سيتمكن هذا التطبيق من:",
-    scope1: "قراءة ملف نشاطك وساعات العمل والمواقع المرتبطة",
-    scope2: "قراءة مراجعات Google وملخصات المراجعات",
-    scope3: "قراءة تذاكر الدعم والتقارير الشهرية",
-    denyAll: "لا يمكنه تغيير أي بيانات أو إرسال رسائل أو نشر ردود أو حذف أي شيء.",
-    allow: "السماح بالوصول للقراءة فقط",
     deny: "رفض",
     working: "جارٍ الربط…",
     denyWorking: "جارٍ الرفض…",
@@ -72,12 +60,19 @@ interface AuthorizeInfo {
   workspace_name: string;
 }
 
+
+
 export default function McpAuthorize() {
   const params = useSearchParams();
   const { user, loading: authLoading } = useAuth();
   const { locale } = useI18n();
   const copy = COPY[locale === "ar" ? "ar" : "en"];
   const [info, setInfo] = useState<AuthorizeInfo | null>(null);
+  const localeKey = locale === "ar" ? "ar" : "en";
+  const scopeCopy = useMemo(
+    () => describeMcpScopes(info?.scopes, localeKey),
+    [info?.scopes, localeKey],
+  );
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<"allow" | "deny" | null>(null);
@@ -177,7 +172,7 @@ export default function McpAuthorize() {
                 Sayvors
               </p>
               <p className="text-[13px] font-semibold text-ink dark:text-fog">
-                {copy.readOnly}
+                {scopeCopy.badge}
               </p>
             </div>
           </div>
@@ -231,7 +226,7 @@ export default function McpAuthorize() {
                   {copy.scopeIntro}
                 </p>
                 <ul className="mt-2 space-y-1.5">
-                  {[copy.scope1, copy.scope2, copy.scope3].map((line) => (
+                  {scopeCopy.lines.map((line) => (
                     <li
                       key={line}
                       className="flex items-start gap-2 text-[12.5px] leading-5 text-ink/75 dark:text-fog/75"
@@ -244,7 +239,7 @@ export default function McpAuthorize() {
                   ))}
                 </ul>
                 <p className="mt-3 border-t border-ink/[0.07] pt-2.5 text-[11.5px] leading-relaxed text-ink/50 dark:border-fog/[0.1] dark:text-fog/50">
-                  {copy.denyAll}
+                  {scopeCopy.note}
                 </p>
               </div>
 
@@ -264,7 +259,7 @@ export default function McpAuthorize() {
                   disabled={!!busy}
                   className="flex-1 rounded-[8px] bg-deep-violet px-4 py-2.5 text-[12.5px] font-bold text-white transition hover:bg-deep-violet/90 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet/40 disabled:opacity-50"
                 >
-                  {busy === "allow" ? copy.working : copy.allow}
+                  {busy === "allow" ? copy.working : scopeCopy.allow}
                 </button>
                 <button
                   type="button"

@@ -16,6 +16,8 @@ class LocationSummary(BaseModel):
     is_verified: bool = False
     rating: float | None = None
     reviews: int = 0
+    latitude: float | None = None
+    longitude: float | None = None
     # Pin image for map/globe branch markers: the published profile photo
     # when one exists, else the first published photo. None -> the UI falls
     # back to name initials, so older listings without media still render.
@@ -193,6 +195,23 @@ class LocationProfileOut(BaseModel):
     # pending", which the UI must not conflate with acceptance.
     google_checked_at: str | None = None
     updated_at: str | None = None
+
+
+class LocationAttributeValueOut(BaseModel):
+    value: str
+    label: str
+
+
+class LocationAttributeMetadataOut(BaseModel):
+    id: str
+    resource_name: str
+    display_name: str
+    group: str | None = None
+    value_type: str
+    repeatable: bool = False
+    deprecated: bool = False
+    values: list[LocationAttributeValueOut] = []
+    aliases: list[str] = []
 
 
 class LocationGoogleStatusOut(BaseModel):

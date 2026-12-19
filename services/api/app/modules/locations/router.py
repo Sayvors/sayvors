@@ -30,6 +30,7 @@ from .schemas import (
     GoogleAccountOut,
     GoogleLocationMatchOut,
     LocationCategoryOut,
+    LocationAttributeMetadataOut,
     LocationCreateIn,
     LocationCreateOut,
     LocationGoogleStatusOut,
@@ -147,10 +148,12 @@ async def list_locations(
     verification = await service.verification_states(
         db, [channel.id for channel in channels]
     )
+    coords = await service.ensure_channel_coordinates(db, channels)
     for channel in channels:
         meta = service.channel_meta(channel)
         rating, reviews = stats.get(channel.id, (None, 0))
         listing_id = service.listing_id_of(channel)
+        lat, lng = coords.get(channel.id, (None, None))
         out.append(LocationSummary(
             listing_id=listing_id,
             name=channel.display_name or "Google location",
@@ -165,6 +168,8 @@ async def list_locations(
             ),
             rating=rating,
             reviews=reviews,
+            latitude=lat,
+            longitude=lng,
             logo_url=logo_by_listing.get(listing_id),
             source="google",
         ))
@@ -421,6 +426,43 @@ async def get_location(
     db: AsyncSession = Depends(get_db),
 ):
     return await service.get_profile(db, tenant_id_of(user), listing_id)
+
+
+# Attribute metadata is category/country data fetched from Google; a tenant
+# opening the Attributes tab (or switching branches) must not be able to
+# amplify a shared project quota by hammering the endpoint.
+ATTRIBUTE_RATE_MAX = 120
+ATTRIBUTE_RATE_WINDOW_SECONDS = 3600
+
+
+@router.get(
+    "/{listing_id}/attributes",
+    response_model=list[LocationAttributeMetadataOut],
+)
+async def get_location_attributes(
+    listing_id: str,
+    ctx: TenantContext = Depends(require_perm("locations.view")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Attribute metadata Google offers for this location's category/country."""
+    tid = tenant_id_of(user)
+    if not await rate_limit(
+        f"loc:attributes:{tid}",
+        ATTRIBUTE_RATE_MAX,
+        ATTRIBUTE_RATE_WINDOW_SECONDS,
+        fail_closed=False,
+    ):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many attribute lookups. Try again later.",
+        )
+    try:
+        return await service.get_attribute_metadata(db, tid, listing_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
+    except RuntimeError as e:
+        raise upstream_http_error(e, context="Google location attributes failed") from None
 
 
 @router.get("/{listing_id}/health")

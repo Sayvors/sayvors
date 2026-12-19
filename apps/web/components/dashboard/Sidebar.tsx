@@ -45,6 +45,7 @@ const MAIN_ITEMS: NavItem[] = [
 
 const ADVANCED_ITEMS: NavItem[] = [
   { key: "outbox", icon: <OutboxIcon />, href: "/dashboard/outbox" },
+  { key: "approvals", icon: <ApprovalsIcon />, href: "/dashboard/approvals" },
   // The daily queue (Tickets) and the rank grid live here: powerful but not
   // opened every day, so they do not compete with the main surfaces.
   { key: "tickets", icon: <ChecklistIcon />, href: "/dashboard/tickets" },
@@ -864,6 +865,15 @@ function ArrowUpRightIcon({ className = "h-4 w-4" }: { className?: string }) {
   return (
     <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
       <path d="M5 11L11 5M6 5h5v5" />
+    </svg>
+  );
+}
+
+function ApprovalsIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">
+      <path d="M12 3l7 3v5c0 4.5-2.9 8.2-7 10-4.1-1.8-7-5.5-7-10V6l7-3z" />
+      <path d="M8.8 12.2l2.1 2.1 4.3-4.4" />
     </svg>
   );
 }

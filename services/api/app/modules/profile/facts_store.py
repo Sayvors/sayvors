@@ -443,7 +443,12 @@ async def _locations(db, tenant_id: str) -> list[dict]:
             meta.get("description"),
             current.get("description"),
         ) or ""
-        attributes = _first_set(profile.attributes, meta.get("attributes")) or {}
+        attributes = (
+            profile.attributes
+            if meta.get("attributes_local") or profile.attributes
+            else meta.get("attributes")
+        )
+        attributes = attributes or {}
         service_area = _first_set(
             profile.service_area, meta.get("service_area")
         ) or []

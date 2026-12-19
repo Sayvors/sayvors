@@ -25,6 +25,7 @@ from .modules.reports.router import router as reports_router
 from .modules.posts.recommendations_router import router as recommendations_router
 from .modules.mcp_server.tokens_router import router as mcp_tokens_router
 from .modules.mcp_server.oauth import router as mcp_oauth_router
+from .modules.mcp_server.approvals_router import router as mcp_approvals_router
 from .modules.mcp_server.server import (
     McpPathAliasMiddleware,
     build_app as build_mcp_app,
@@ -797,6 +798,7 @@ app.include_router(foodics_router)
 app.include_router(reports_router)
 app.include_router(recommendations_router)
 app.include_router(mcp_tokens_router)
+app.include_router(mcp_approvals_router)
 # OAuth discovery/authorize/token/consent/docs routes must be registered
 # BEFORE the /api/v1/mcp mount, which otherwise swallows every subpath.
 app.include_router(mcp_oauth_router)

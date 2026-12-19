@@ -121,6 +121,39 @@ html[lang="ar"] {
   }
 }
 
+/* Pending approvals button in the header: subtle shake while work waits. */
+@keyframes approvals-shake {
+  0%,
+  86%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  88% {
+    transform: translateY(-1px) rotate(-4deg);
+  }
+  90% {
+    transform: translateY(0) rotate(4deg);
+  }
+  92% {
+    transform: translateY(-1px) rotate(-3deg);
+  }
+  94% {
+    transform: translateY(0) rotate(2deg);
+  }
+  96% {
+    transform: translateY(0) rotate(0deg);
+  }
+}
+.approvals-shake {
+  animation: approvals-shake 2.6s ease-in-out infinite;
+  transform-origin: 50% 30%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .approvals-shake {
+    animation: none;
+  }
+}
+
 .animate-signal {
   animation: signal-ping 1.6s ease-in-out infinite;
 }

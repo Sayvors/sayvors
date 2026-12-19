@@ -76,7 +76,12 @@ async def test_oauth_discovery_and_docs_are_public(client):
         "resource": f"{base}/api/v1/mcp",
         "authorization_servers": [base],
         "bearer_methods_supported": ["header"],
-        "scopes_supported": ["sayvors:read"],
+        "scopes_supported": [
+            "sayvors:read",
+            "sayvors:draft",
+            "sayvors:write",
+            "sayvors:publish",
+        ],
         "resource_documentation": f"{base}/api/v1/mcp/docs",
     }
     r = client.get("/.well-known/oauth-protected-resource/api/v1/mcp")
@@ -93,7 +98,12 @@ async def test_oauth_discovery_and_docs_are_public(client):
     assert meta["revocation_endpoint"] == f"{base}/api/v1/mcp/oauth/revoke"
     assert meta["code_challenge_methods_supported"] == ["S256"]
     assert meta["grant_types_supported"] == ["authorization_code", "refresh_token"]
-    assert meta["scopes_supported"] == ["sayvors:read"]
+    assert meta["scopes_supported"] == [
+        "sayvors:read",
+        "sayvors:draft",
+        "sayvors:write",
+        "sayvors:publish",
+    ]
     assert meta["authorization_response_iss_parameter_supported"] is True
 
     r = client.get("/api/v1/mcp/docs")
@@ -101,6 +111,10 @@ async def test_oauth_discovery_and_docs_are_public(client):
     assert r.headers["content-type"].startswith("text/html")
     assert f"{base}/api/v1/mcp" in r.text
     assert "sayvors_business_overview" in r.text
+    assert "sayvors_request_hours_update" in r.text
+    assert "sayvors_request_location_details_update" in r.text
+    assert "sayvors_list_services" in r.text
+    assert "sayvors_request_services_update" in r.text
 
 
 async def test_401_advertises_oauth_resource_metadata(client):
@@ -404,3 +418,100 @@ async def test_revoke_endpoint_and_confidential_client_auth(client, db, monkeypa
         },
     )
     assert r.status_code == 400 and r.json()["error"] == "invalid_grant"
+
+
+async def test_dcr_accepts_supported_scope_subset_and_rejects_unknown(client):
+    _no_csrf(client)
+    ok = _register(client, scope="sayvors:draft sayvors:read")
+    assert ok.status_code == 201, ok.text
+    # Canonical privilege order, deduped.
+    assert ok.json()["scope"] == "sayvors:read sayvors:draft"
+
+    bad = _register(client, scope="sayvors:read sayvors:admin")
+    assert bad.status_code == 400
+    assert bad.json()["error"] == "invalid_client_metadata"
+
+    bad_dup = _register(client, scope="sayvors:read unknown:scope")
+    assert bad_dup.status_code == 400
+    assert bad_dup.json()["error"] == "invalid_client_metadata"
+
+
+async def test_authorize_grants_supported_scope_subset_through_flow(
+    client, db, user_id, monkeypatch
+):
+    await _use_test_sessions(monkeypatch, db)
+    _no_csrf(client)
+    reg = _register(client, scope="sayvors:read sayvors:draft").json()
+    cid = reg["client_id"]
+    verifier, challenge = _pkce()
+    params = {
+        **_authorize_params(cid, challenge),
+        "scope": "sayvors:draft sayvors:read",
+    }
+
+    r = client.get(
+        "/api/v1/mcp/oauth/authorize", params=params, follow_redirects=False
+    )
+    assert r.status_code == 302, r.text
+    qs = parse_qs(urlsplit(r.headers["location"]).query)
+    assert qs["scope"] == ["sayvors:read sayvors:draft"]
+
+    _use_csrf(client)
+    info = client.get("/api/v1/mcp/oauth/authorize/info", params=params)
+    assert info.status_code == 200, info.text
+    assert info.json()["scopes"] == ["sayvors:read", "sayvors:draft"]
+
+    decision = client.post(
+        "/api/v1/mcp/oauth/authorize/decision",
+        json={**params, "decision": "allow"},
+    )
+    assert decision.status_code == 200, decision.text
+    code = parse_qs(urlsplit(decision.json()["redirect_to"]).query)["code"][0]
+
+    _no_csrf(client)
+    token_form = {
+        "grant_type": "authorization_code",
+        "code": code,
+        "redirect_uri": "http://localhost:9999/callback",
+        "client_id": cid,
+        "code_verifier": verifier,
+    }
+    tokens = client.post("/api/v1/mcp/oauth/token", data=token_form)
+    assert tokens.status_code == 200, tokens.text
+    body = tokens.json()
+    assert body["scope"] == "sayvors:read sayvors:draft"
+
+    identity = await auth.resolve_auth(body["access_token"])
+    assert identity is not None
+    assert identity.tenant_id == user_id
+    assert identity.kind == "oauth"
+    assert identity.scopes == frozenset({"sayvors:read", "sayvors:draft"})
+    assert identity.credential_id is not None
+
+    # Refresh keeps the granted scopes.
+    refreshed = client.post(
+        "/api/v1/mcp/oauth/token",
+        data={
+            "grant_type": "refresh_token",
+            "refresh_token": body["refresh_token"],
+            "client_id": cid,
+        },
+    )
+    assert refreshed.status_code == 200, refreshed.text
+    assert refreshed.json()["scope"] == "sayvors:read sayvors:draft"
+
+    _use_csrf(client)
+    connections = client.get("/api/v1/mcp/oauth/connections").json()
+    assert [conn["scopes"] for conn in connections] == [
+        ["sayvors:read", "sayvors:draft"]
+    ]
+
+    # An unsupported scope is still rejected with an OAuth error redirect.
+    _no_csrf(client)
+    bad = {**params, "scope": "sayvors:read sayvors:admin"}
+    r = client.get(
+        "/api/v1/mcp/oauth/authorize", params=bad, follow_redirects=False
+    )
+    assert r.status_code == 302
+    qs = parse_qs(urlsplit(r.headers["location"]).query)
+    assert qs["error"] == ["invalid_scope"]

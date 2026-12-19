@@ -42,9 +42,12 @@ from ...core.deps import get_db
 from ..team.context import TenantContext, require_perm
 from .constants import (
     ACCESS_TOKEN_PREFIX,
+    ADVERTISED_SCOPES,
     CODE_PREFIX,
     READ_SCOPE,
     REFRESH_TOKEN_PREFIX,
+    join_scopes,
+    validate_scope_string,
 )
 from .models import (
     McpOAuthAccessToken,
@@ -148,6 +151,7 @@ class _AuthorizeParams:
     state: str | None
     code_challenge: str
     resource: str
+    scopes: tuple[str, ...]
 
 
 class AuthorizeError(Exception):
@@ -223,9 +227,10 @@ async def _validate_authorize(
     if not _PKCE_CHALLENGE_RE.fullmatch(challenge):
         fail("invalid_request", "Invalid code_challenge.")
     raw_scope = str(params.get("scope") or "").strip()
-    scopes = raw_scope.split() if raw_scope else [READ_SCOPE]
-    if not scopes or any(scope != READ_SCOPE for scope in scopes):
-        fail("invalid_scope", "Only the sayvors:read scope is supported.")
+    try:
+        scopes = validate_scope_string(raw_scope)
+    except ValueError as exc:
+        fail("invalid_scope", str(exc))
     resource = str(params.get("resource") or "").strip() or resource_url(base)
     if resource.rstrip("/") != resource_url(base).rstrip("/"):
         fail("invalid_target", "resource does not match this MCP server.")
@@ -236,6 +241,7 @@ async def _validate_authorize(
         state=state,
         code_challenge=challenge,
         resource=resource_url(base),
+        scopes=scopes,
     )
 
 
@@ -262,7 +268,7 @@ def _resource_metadata(request: Request) -> dict:
         "resource": resource_url(base),
         "authorization_servers": [base],
         "bearer_methods_supported": ["header"],
-        "scopes_supported": [READ_SCOPE],
+        "scopes_supported": list(ADVERTISED_SCOPES),
         "resource_documentation": f"{resource_url(base)}/docs",
     }
 
@@ -282,7 +288,7 @@ def _authorization_server_metadata(request: Request) -> dict:
         "token_endpoint_auth_methods_supported": list(_AUTH_METHODS),
         "revocation_endpoint_auth_methods_supported": list(_AUTH_METHODS),
         "code_challenge_methods_supported": ["S256"],
-        "scopes_supported": [READ_SCOPE],
+        "scopes_supported": list(ADVERTISED_SCOPES),
         "authorization_response_iss_parameter_supported": True,
         "service_documentation": f"{resource_url(base)}/docs",
     }
@@ -362,9 +368,10 @@ async def register_client(request: Request, db: AsyncSession = Depends(get_db)):
             "invalid_client_metadata", "Only response_types=['code'] is supported.", 400
         )
     raw_scope = str(body.get("scope") or READ_SCOPE)
-    scopes = raw_scope.split()
-    if not scopes or any(scope != READ_SCOPE for scope in scopes):
-        return _oauth_error("invalid_client_metadata", "Unsupported scope.", 400)
+    try:
+        scopes = validate_scope_string(raw_scope)
+    except ValueError as exc:
+        return _oauth_error("invalid_client_metadata", str(exc), 400)
     client_name = str(body.get("client_name") or "MCP client").strip()[:120]
     if not client_name:
         client_name = "MCP client"
@@ -391,7 +398,7 @@ async def register_client(request: Request, db: AsyncSession = Depends(get_db)):
         "grant_types": grant_types,
         "response_types": ["code"],
         "token_endpoint_auth_method": method,
-        "scope": READ_SCOPE,
+        "scope": join_scopes(scopes),
     }
     if secret is not None:
         payload["client_secret"] = secret
@@ -428,7 +435,7 @@ async def authorize_redirect(
         "response_type": "code",
         "code_challenge": auth.code_challenge,
         "code_challenge_method": "S256",
-        "scope": READ_SCOPE,
+        "scope": join_scopes(auth.scopes),
         "resource": auth.resource,
     }
     if auth.state is not None:
@@ -471,7 +478,7 @@ async def authorize_info(
         "client_id": auth.client_id,
         "client_name": auth.client.client_name,
         "redirect_uri": auth.redirect_uri,
-        "scopes": [READ_SCOPE],
+        "scopes": list(auth.scopes),
         "resource": auth.resource,
         "issuer": base,
         "workspace_name": workspace_name,
@@ -513,7 +520,7 @@ async def authorize_decision(
             user_id=user.id,
             redirect_uri=auth.redirect_uri,
             code_challenge=auth.code_challenge,
-            scopes=READ_SCOPE,
+            scopes=join_scopes(auth.scopes),
             resource=auth.resource,
             expires_at=now + timedelta(seconds=CODE_TTL_SECONDS),
         )
@@ -930,23 +937,85 @@ _DOCS_HTML = """<!doctype html>
   Protected resource metadata lives at <code>/.well-known/oauth-protected-resource</code> and
   <code>/.well-known/oauth-protected-resource/api/v1/mcp</code>; authorization server metadata at
   <code>/.well-known/oauth-authorization-server</code>. Dynamic client registration, Authorization Code + PKCE
-  (S256), rotating refresh tokens and RFC 7009 revocation are supported. The only scope is <code>sayvors:read</code>.</p>
+  (S256), rotating refresh tokens and RFC 7009 revocation are supported. Advertised scopes are
+  <code>sayvors:read</code> (read-only), <code>sayvors:draft</code> (prepare drafts/approval
+  requests), <code>sayvors:write</code> (routine ticket writes) and <code>sayvors:publish</code>
+  (create publish/send/moderation requests that execute only after a human approves in Sayvors).</p>
   <p><strong>Personal access token (custom connectors / CLI):</strong> create one in Sayvors under
   Settings → Connections and send <code>Authorization: Bearer svm_...</code>.</p>
 
-  <h2>Tools (all read-only)</h2>
+  <h2>Tools (read, draft, write and publish requests)</h2>
   <table>
     <tr><th>Tool</th><th>Purpose</th><th>Class</th></tr>
-    <tr><td><code>sayvors_business_overview</code></td><td>All-time + recent review totals, average rating, replies, locations, open/overdue tickets</td><td>Read</td></tr>
     <tr><td><code>sayvors_business_facts</code></td><td>Business profile, hours, contact, services, locations, team/owner</td><td>Read</td></tr>
-    <tr><td><code>sayvors_list_locations</code></td><td>Connected Google locations and channel/location ids</td><td>Read</td></tr>
-    <tr><td><code>sayvors_list_reviews</code></td><td>Recent Google reviews with rating, sentiment and reply state</td><td>Read</td></tr>
-    <tr><td><code>sayvors_reviews_summary</code></td><td>Review volume, average rating, reply rate, sentiment and top topics for a window</td><td>Read</td></tr>
-    <tr><td><code>sayvors_list_tickets</code></td><td>Support tickets by status with severity and SLA state</td><td>Read</td></tr>
-    <tr><td><code>sayvors_list_reports</code></td><td>Archived monthly location/portfolio reports</td><td>Read</td></tr>
+    <tr><td><code>sayvors_business_overview</code></td><td>All-time + recent review totals, rating, replies, locations, open/overdue tickets</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_integrations</code></td><td>Connected channels, Meta connections/assets, Foodics status</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_locations</code></td><td>Google locations with ids, status, Foodics branch mapping and connected channels</td><td>Read</td></tr>
+    <tr><td><code>sayvors_get_location_context</code></td><td>One branch: facts, verification, channels, Foodics, services, automation, themes</td><td>Read</td></tr>
+    <tr><td><code>sayvors_location_health</code></td><td>Per-branch verification, sync/poll freshness, cached Google pending/rejected edits and failed posts</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_services</code></td><td>Declared services (id, category, offered, source, description) plus optional Google catalogue suggestions</td><td>Read</td></tr>
+    <tr><td><code>sayvors_today_brief</code></td><td>Daily attention brief: reviews, approvals, tickets, inbox, failed sends, alerts</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_alerts</code></td><td>Recent workspace notifications/alerts</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_team</code></td><td>Team members, roles, status and branch overrides</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_automations</code></td><td>Per-channel auto-reply/autopilot settings (read-only)</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_reviews</code></td><td>Google reviews with location/rating/reply/sentiment/topic/text filters and cursor</td><td>Read</td></tr>
+    <tr><td><code>sayvors_get_review</code></td><td>One review in full: text, meaning, reply status, linked review ticket</td><td>Read</td></tr>
+    <tr><td><code>sayvors_reviews_summary</code></td><td>Review volume, rating, reply rate, sentiment, topics vs prior period</td><td>Read</td></tr>
+    <tr><td><code>sayvors_review_topics</code></td><td>Recurring topics/problems with sentiment, trend and examples</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_review_replies</code></td><td>Review reply approval/history queue with draft and errors</td><td>Read</td></tr>
+    <tr><td><code>sayvors_review_growth</code></td><td>Review-request funnel by channel, trigger and location plus campaigns</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_review_requests</code></td><td>Recent review-request sends, status, attribution and errors</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_review_issues</code></td><td>Classified review complaints/tickets, priority, handoff state</td><td>Read</td></tr>
+    <tr><td><code>sayvors_inbox_summary</code></td><td>Messaging volume, response health, unanswered, comments, mentions, leads</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_conversations</code></td><td>Inbox threads with unread, mode, assignment and preview</td><td>Read</td></tr>
+    <tr><td><code>sayvors_get_conversation</code></td><td>One thread: recent messages, summary, lead/ticket, reply-window state</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_leads</code></td><td>Leads pipeline with ticket identity, stage, priority and next action</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_message_templates</code></td><td>WhatsApp templates with status, variables and preview</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_tickets</code></td><td>Support tickets with severity, SLA, channel, overdue and cursor filters</td><td>Read</td></tr>
+    <tr><td><code>sayvors_get_ticket</code></td><td>One support ticket in full: body, SLA, timeline, resolution note</td><td>Read</td></tr>
+    <tr><td><code>sayvors_social_overview</code></td><td>Social/messaging accounts: followers, volume, comments, mentions, leads</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_posts</code></td><td>Google posts (stored) or Instagram/Facebook posts (cached read); X excluded</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_comments</code></td><td>Stored IG/FB comments: sentiment, decision, moderation state</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_mentions</code></td><td>Stored X mentions with decision, action status and draft</td><td>Read</td></tr>
+    <tr><td><code>sayvors_google_performance</code></td><td>Google performance impressions/clicks/calls/directions + search keywords</td><td>Read</td></tr>
+    <tr><td><code>sayvors_compare_benchmark</code></td><td>Own locations vs saved competitor bench from stored snapshots</td><td>Read</td></tr>
+    <tr><td><code>sayvors_ai_visibility</code></td><td>Grounded public-web AI-visibility research overview (not direct chatbot measurement)</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_reports</code></td><td>Archived monthly location/portfolio reports with month/location filters</td><td>Read</td></tr>
+    <tr><td><code>sayvors_get_report</code></td><td>One stored monthly report snapshot summary and next steps</td><td>Read</td></tr>
+    <tr><td><code>sayvors_foodics_summary</code></td><td>Foodics orders/revenue, live queue, top items, peak hours</td><td>Read</td></tr>
+    <tr><td><code>sayvors_foodics_menu</code></td><td>Synced Foodics menu/products with price and availability</td><td>Read</td></tr>
+    <tr><td><code>sayvors_foodics_branches</code></td><td>Foodics branches and their Sayvors location mappings</td><td>Read</td></tr>
+    <tr><td><code>sayvors_order_lookup</code></td><td>One cached Foodics order by id/reference/number (no customer identity)</td><td>Read</td></tr>
+    <tr><td><code>sayvors_order_context</code></td><td>Bounded candidate orders around a review, ticket, contact or branch</td><td>Read</td></tr>
+    <tr><td><code>sayvors_draft_review_reply</code></td><td>Draft an AI review reply into the existing Outbox (no posting)</td><td>Draft</td></tr>
+    <tr><td><code>sayvors_draft_dm_reply</code></td><td>Draft an inbox conversation reply into the approval queue</td><td>Draft</td></tr>
+    <tr><td><code>sayvors_draft_comment_reply</code></td><td>Draft a stored IG/FB comment reply for approval</td><td>Draft</td></tr>
+    <tr><td><code>sayvors_draft_mention_reply</code></td><td>Draft a &lt;=280 char X mention reply for approval</td><td>Draft</td></tr>
+    <tr><td><code>sayvors_draft_review_request</code></td><td>Draft a compliant review request with the public review link</td><td>Draft</td></tr>
+    <tr><td><code>sayvors_draft_content_calendar</code></td><td>Draft a dated multi-channel content calendar for approval</td><td>Draft</td></tr>
+    <tr><td><code>sayvors_draft_campaign_pack</code></td><td>Draft GBP/IG/FB/reel/WhatsApp/email campaign copy for approval</td><td>Draft</td></tr>
+    <tr><td><code>sayvors_open_ticket</code></td><td>Open a support ticket (idempotent by source ref)</td><td>Write</td></tr>
+    <tr><td><code>sayvors_assign_ticket</code></td><td>Assign/acknowledge a ticket to a workspace member</td><td>Write</td></tr>
+    <tr><td><code>sayvors_resolve_ticket</code></td><td>Resolve a ticket with a bounded note</td><td>Write</td></tr>
+    <tr><td><code>sayvors_cancel_draft</code></td><td>Cancel one pending draft/action request</td><td>Write</td></tr>
+    <tr><td><code>sayvors_request_review_reply_publish</code></td><td>Request approval to publish a pending Google review reply</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_comment_reply_publish</code></td><td>Request approval to post an IG/FB comment reply</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_comment_moderation</code></td><td>Request approval to hide/delete an IG/FB comment for spam/abuse</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_mention_reply_publish</code></td><td>Request approval to post an X mention reply</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_dm_reply_publish</code></td><td>Request approval to send a DM reply</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_post_publish</code></td><td>Request approval to publish a Google/Instagram/Facebook post</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_review_request_send</code></td><td>Request approval to send one compliant review request</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_trigger_report</code></td><td>Request approval to generate one archived monthly report</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_hours_update</code></td><td>Request approval to change a Google location's working hours (pending on Google reported)</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_location_details_update</code></td><td>Request approval to update Google location details, categories, attributes or opening date</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_services_update</code></td><td>Request approval to replace declared services and push Google serviceItems (pending on Google reported)</td><td>Publish request</td></tr>
   </table>
-  <p>There is no write tool. Responses are compact Markdown for model consumption. Data is strictly tenant-scoped by
-  the authenticated credential, never by a tool argument.</p>
+  <p>No publish/send tool sends directly from an MCP call: <code>sayvors:draft</code> tools prepare drafts only,
+  <code>sayvors:write</code> tools make routine internal ticket changes, and <code>sayvors:publish</code> tools create
+  approval requests that execute only after a logged-in Sayvors user with the matching permission approves in the web UI.
+  Responses are compact Markdown for model consumption. Data is strictly
+  tenant-scoped by the authenticated credential, never by a tool argument. Every tool call is audit-logged and
+  rate-limited per credential.</p>
 
   <h2>Transport &amp; errors</h2>
   <p>Standard MCP JSON-RPC 2.0 messages (initialize, tools/list, tools/call). Tool validation errors return MCP tool

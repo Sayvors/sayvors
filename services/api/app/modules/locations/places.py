@@ -21,6 +21,7 @@ from ...config import settings
 logger = logging.getLogger(__name__)
 
 PLACES_TEXT_SEARCH_URL = "https://places.googleapis.com/v1/places:searchText"
+PLACES_DETAILS_URL = "https://places.googleapis.com/v1/places/{place_id}"
 # Google accepts region-like places for a service area, not arbitrary
 # businesses (a restaurant cannot be "served"). These are the place types the
 # Business Profile docs accept for service areas.
@@ -125,3 +126,69 @@ async def resolve_service_area(
                 "placeName": _display_name(place, name),
             })
     return out
+
+
+def _latlng_from_place(place: dict) -> tuple[float, float] | None:
+    raw = place.get("location") or {}
+    if not isinstance(raw, dict):
+        return None
+    try:
+        lat = float(raw.get("latitude"))
+        lng = float(raw.get("longitude"))
+    except (TypeError, ValueError):
+        return None
+    if not (-90.0 <= lat <= 90.0 and -180.0 <= lng <= 180.0):
+        return None
+    return lat, lng
+
+
+async def resolve_location_coordinates(
+    *, place_id: str | None, query: str
+) -> tuple[float, float] | None:
+    """Best-effort lat/lng for a location (Places Details, then Text Search).
+
+    Used only for the Locations network map when Google's Business Profile
+    location resource did not include a user-accepted ``latlng``. Returns
+    None on any failure — the map falls back to address parsing.
+    """
+    key = (settings.GOOGLE_PLACES_API_KEY or "").strip()
+    if not key:
+        return None
+    headers = {"X-Goog-Api-Key": key}
+    timeout = httpx.Timeout(6.0)
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        cleaned_id = str(place_id or "").removeprefix("places/").strip()
+        if cleaned_id:
+            try:
+                resp = await client.get(
+                    PLACES_DETAILS_URL.format(place_id=cleaned_id),
+                    headers={**headers, "X-Goog-FieldMask": "location"},
+                )
+                if resp.status_code == 200:
+                    coords = _latlng_from_place(resp.json() or {})
+                    if coords:
+                        return coords
+            except (httpx.HTTPError, ValueError) as e:
+                logger.debug("Place details coordinates failed for %s: %s", cleaned_id, e)
+        text = str(query or "").strip()[:300]
+        if not text:
+            return None
+        try:
+            resp = await client.post(
+                PLACES_TEXT_SEARCH_URL,
+                headers={**headers, "X-Goog-FieldMask": "places.location,places.formattedAddress"},
+                json={"textQuery": text, "pageSize": 1, "languageCode": "en"},
+            )
+            if resp.status_code != 200:
+                logger.debug(
+                    "Place text search coordinates failed (%s): %s",
+                    resp.status_code,
+                    resp.text[:160],
+                )
+                return None
+            places = (resp.json() or {}).get("places") or []
+            if places and isinstance(places[0], dict):
+                return _latlng_from_place(places[0])
+        except (httpx.HTTPError, ValueError) as e:
+            logger.debug("Place text search coordinates failed: %s", e)
+    return None

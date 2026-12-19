@@ -147,6 +147,23 @@ class ChannelMessage(Base):
     reply_to_message_id: Mapped[str | None] = mapped_column(
         String(200), nullable=True
     )
+    # Stable idempotency key for one part of a multi-part AI reply
+    # (`<inbound wamid>:<index>`). A crash/transient failure after part 1 must
+    # resume at the first unsent part instead of repeating delivered bubbles.
+    reply_part_key: Mapped[str | None] = mapped_column(
+        String(220), nullable=True, index=True
+    )
+    # Encrypted JSON plan of the rendered WhatsApp reply parts. Persisted
+    # before the first send so a retry sends the exact remaining parts without
+    # re-running the splitter or losing the rendered sequence. Encrypted
+    # because it carries the same customer-visible message text as `content`.
+    ai_reply_plan: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Set on a failed outbound row once the operator rescinds it via Resend.
+    # The old row stays `failed` as audit history; the replacement carries the
+    # real provider message id. Non-null means "do not offer Resend again".
+    superseded_by_message_id: Mapped[str | None] = mapped_column(
+        String(36), nullable=True
+    )
     # Local removal from the inbox. Meta's Cloud API has no endpoint to delete
     # a sent message for the customer, so this is deliberately internal: the
     # row stays for audit, is excluded from AI history, and the UI says it was

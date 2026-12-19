@@ -1237,6 +1237,7 @@ async def _close_inbound_reply_state(wamid: str) -> None:
         row.ai_reply_status = "sent" if replied else "skipped"
         if replied:
             row.ai_reply_error = None
+        row.ai_reply_plan = None
         db.add(row)
         await db.commit()
 
@@ -1755,6 +1756,402 @@ async def _send_language_confirmation(
     )
 
 
+def _encode_wa_reply_plan(plan: dict) -> str:
+    """Encrypt the rendered reply plan (it carries customer-visible text)."""
+    return encrypt_message_content(json.dumps(plan, ensure_ascii=False)) or ""
+
+
+def _decode_wa_reply_plan(raw: str | None) -> dict | None:
+    if not raw:
+        return None
+    text = decrypt_message_content(raw)
+    try:
+        plan = json.loads(text or "")
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(plan, dict):
+        return None
+    messages = plan.get("messages")
+    if not isinstance(messages, list) or not messages:
+        return None
+    if not all(isinstance(part, str) and part for part in messages):
+        return None
+    return plan
+
+
+async def _whatsapp_plan_incomplete(db, inbound_row) -> bool:
+    """True when a stored reply plan still has parts that were not delivered."""
+    plan = _decode_wa_reply_plan(inbound_row.ai_reply_plan)
+    if plan is None:
+        return False
+    from ..models import ChannelMessage
+
+    wamid = inbound_row.platform_message_id or ""
+    count = len(plan.get("messages") or [])
+    keys = [f"{wamid}:{index}" for index in range(count)]
+    delivered = set()
+    if keys:
+        rows = await db.execute(
+            select(ChannelMessage.reply_part_key).where(
+                ChannelMessage.channel_id == inbound_row.channel_id,
+                ChannelMessage.direction == "outbound",
+                ChannelMessage.status.in_(["sent", "delivered", "read"]),
+                ChannelMessage.reply_part_key.in_(keys),
+            )
+        )
+        delivered = {str(k) for k in rows.scalars().all() if k}
+    return len(delivered) < count
+
+
+async def _send_whatsapp_ai_parts(
+    db,
+    adapter,
+    channel,
+    inbound_row,
+    *,
+    asset,
+    expected_ciphertext: str | None,
+    tenant_id: str,
+    phone_number_id: str,
+    token: str,
+    from_wa: str,
+    wamid: str,
+    messages: list[str],
+    choices: list[str],
+) -> tuple[bool, str]:
+    """Send only the parts not already delivered; returns (completed, msg id).
+
+    Transient/ambiguous failures raise so the outbox retries / files terminal
+    state. A permanent failure writes the visible failed row and returns False.
+    """
+    from ..models import ChannelMessage
+    from .providers.base import MetaAmbiguousError, MetaAPIError
+    from .reauth import handle_meta_auth_failure
+
+    keys = [f"{wamid}:{index}" for index in range(len(messages))]
+    delivered: set[str] = set()
+    if keys:
+        rows = await db.execute(
+            select(ChannelMessage.reply_part_key).where(
+                ChannelMessage.channel_id == channel.id,
+                ChannelMessage.direction == "outbound",
+                ChannelMessage.status.in_(["sent", "delivered", "read"]),
+                ChannelMessage.reply_part_key.in_(keys),
+            )
+        )
+        delivered = {str(k) for k in rows.scalars().all() if k}
+
+    provider_msg_id = ""
+    for index, part in enumerate(messages):
+        part_key = f"{wamid}:{index}"
+        if part_key in delivered:
+            continue
+        is_last = index == len(messages) - 1
+        use_buttons = bool(choices) and is_last
+        # Quote the inbound once, on the first bubble. Quoting every
+        # part of a human-style split is noise.
+        quote_id = wamid if index == 0 else None
+        try:
+            if use_buttons:
+                send_key = f"ai:{wamid}:{index}:interactive"
+                with whatsapp_send_key(send_key):
+                    provider_msg_id = await adapter.send_interactive_buttons(
+                        phone_number_id, token, from_wa, part, choices,
+                        context_message_id=quote_id,
+                    )
+            else:
+                send_key = f"ai:{wamid}:{index}:text"
+                with whatsapp_send_key(send_key):
+                    provider_msg_id = await adapter.send_text_message(
+                        phone_number_id, token, from_wa, part,
+                        context_message_id=quote_id,
+                    )
+        except MetaAmbiguousError as e:
+            # Mid-flight failure (timeout, broken response): the send
+            # may have landed, so this reply is neither retried nor
+            # fallen back — either could double-message. The row
+            # stays pending and the re-raise files the event
+            # ambiguous (terminal) in the worker.
+            logger.error(
+                "WhatsApp send ambiguous from=+%s: %s",
+                from_wa[-6:], str(e)[:200],
+            )
+            await _publish_typing(tenant_id, channel.id, from_wa, False)
+            inbound_row.ai_reply_attempts = (
+                inbound_row.ai_reply_attempts or 0
+            ) + 1
+            inbound_row.ai_reply_error = str(e)[:300]
+            db.add(inbound_row)
+            await db.commit()
+            raise
+        except (MetaAPIError, ValueError) as e:
+            # A rejected interactive payload must not cost the
+            # customer the reply: fall back to plain text once.
+            if use_buttons:
+                logger.warning(
+                    "WhatsApp interactive send rejected from=+%s: status=%s — "
+                    "falling back to text", from_wa[-6:],
+                    getattr(e, "status_code", ""),
+                )
+                try:
+                    with whatsapp_send_key(f"ai:{wamid}:{index}:fallback-text"):
+                        provider_msg_id = await adapter.send_text_message(
+                            phone_number_id, token, from_wa, part,
+                            context_message_id=quote_id,
+                        )
+                except MetaAPIError as fallback_error:
+                    e = fallback_error
+                else:
+                    use_buttons = False
+                    e = None
+            if e is not None:
+                auth_failed = await handle_meta_auth_failure(
+                    db, asset.connection, e, expected_ciphertext=expected_ciphertext,
+                )
+                detail = (
+                    "WhatsApp needs reconnection" if auth_failed
+                    else getattr(e, "public", type(e).__name__)
+                )
+                logger.error(
+                    "WhatsApp send failed from=+%s: status=%s",
+                    from_wa[-6:], getattr(e, "status_code", ""),
+                )
+                status_code = getattr(e, "status_code", 422)
+                if status_code == 429 or status_code >= 500:
+                    # Transient: the customer may still get this reply
+                    # on the event retry. Keep the inbound row pending.
+                    inbound_row.ai_reply_status = "pending"
+                    inbound_row.ai_reply_attempts = (
+                        inbound_row.ai_reply_attempts or 0
+                    ) + 1
+                    inbound_row.ai_reply_error = detail[:300]
+                    db.add(inbound_row)
+                    await db.commit()
+                    raise
+                # Permanent (bad payload, invalid number, 24h window):
+                # show the failed row and stop retrying this reply.
+                db.add(
+                    ChannelMessage(
+                        id=str(uuid.uuid4()),
+                        channel_id=channel.id,
+                        direction="outbound",
+                        content=encrypt_message_content(part),
+                        content_type="text",
+                        status="failed",
+                        error=detail[:500],
+                        contact_phone=encrypt_contact_phone(from_wa or None),
+                        contact_phone_hash=hash_contact_phone(from_wa or None),
+                        is_ai=True,
+                        handled_by="ai",
+                    )
+                )
+                inbound_row.ai_reply_status = "failed"
+                inbound_row.ai_reply_error = detail[:500]
+                inbound_row.ai_reply_plan = None
+                db.add(inbound_row)
+                await db.commit()
+                # Later parts would land without their context — stop.
+                return False, provider_msg_id
+        content_type = "interactive" if use_buttons else "text"
+        row = ChannelMessage(
+            id=str(uuid.uuid4()),
+            channel_id=channel.id,
+            platform_message_id=provider_msg_id[:200] or None,
+            direction="outbound",
+            content=encrypt_message_content(part),
+            content_type=content_type,
+            status="sent",
+            contact_phone=encrypt_contact_phone(from_wa or None),
+            contact_phone_hash=hash_contact_phone(from_wa or None),
+            is_ai=True,  # drives the escalation counter
+            handled_by="ai",
+            reply_to_message_id=(quote_id[:200] if quote_id else None),
+            reply_part_key=part_key,
+        )
+        db.add(row)
+        await db.commit()
+        from ...channels.realtime import publish_inbox_event as _pub2
+
+        await _pub2(tenant_id, {
+            "type": "message",
+            "id": row.id,
+            "channel_id": channel.id,
+            "platform": "whatsapp",
+            "direction": "outbound",
+            "content": decrypt_message_content(row.content),
+            "content_type": content_type,
+            "status": "sent",
+            "contact_phone": decrypt_contact_phone(row.contact_phone),
+            "created_at": row.created_at,
+        })
+        if any(
+            f"{wamid}:{j}" not in delivered
+            for j in range(index + 1, len(messages))
+        ):
+            await asyncio.sleep(_MESSAGE_GAP_SECONDS)
+    return True, provider_msg_id
+
+
+async def _finish_whatsapp_ai_reply(
+    db,
+    adapter,
+    channel,
+    *,
+    tenant_id: str,
+    phone_number_id: str,
+    token: str,
+    from_wa: str,
+    wamid: str,
+    data: dict,
+    text: str,
+    reply: str,
+    messages: list[str],
+    voice_sent: bool,
+    provider_msg_id: str,
+    send_item_id,
+    native_card,
+    sticker_key,
+    lead_delta,
+    lead_settings,
+    urgent: bool,
+) -> None:
+    """Post-send bookkeeping for one WhatsApp AI reply."""
+    # Review attribution: when the reply carried the tracked review link,
+    # record the ask (contact + active campaign) so clicks and reviews
+    # attribute honestly — including to a running campaign. Best-effort:
+    # a bookkeeping failure must never break the reply flow.
+    if messages and any("review-requests/" in part for part in messages):
+        try:
+            from ...analytics.review_requests import record_assistant_ask
+
+            await record_assistant_ask(
+                db, tenant_id,
+                contact=from_wa,
+                contact_name=data.get("profile_name"),
+                sent_text="\n".join(messages),
+            )
+        except Exception as e:  # noqa: BLE001 - never cost the reply
+            logger.warning(
+                "review ask attribution failed tenant=%s contact=%s: %s",
+                tenant_id, (from_wa or "")[-6:], e,
+            )
+
+    # Item photo the model asked for, after the text so the answer never
+    # waits on an image host.
+    if send_item_id:
+        await _send_catalog_image(
+            db, adapter, channel, tenant_id, phone_number_id, token,
+            from_wa, send_item_id,
+            idempotency_key=f"ai:{wamid}:catalog:{send_item_id}",
+        )
+
+    # Native card the model requested (location / contact). Sent after the
+    # text so a card failure never costs the customer the answer.
+    if native_card:
+        await _send_native_card(
+            db, adapter, channel,
+            tenant_id=tenant_id,
+            phone_number_id=phone_number_id,
+            token=token,
+            to=from_wa,
+            kind=native_card,
+            wamid=wamid,
+        )
+
+    # Fixed sticker the model chose. Sent after the text so a sticker
+    # failure never costs the customer the answer. A sticker-only reply
+    # that cannot be uploaded falls back to one short line — silence is
+    # the one outcome we do not ship.
+    if sticker_key:
+        from ...channels.ai_stickers import (
+            send_pack_sticker,
+            sticker_fallback_text,
+        )
+
+        await send_pack_sticker(
+            db,
+            channel=channel,
+            tenant_id=tenant_id,
+            contact_phone=from_wa,
+            key=sticker_key,
+            phone_number_id=phone_number_id,
+            token=token,
+            adapter=adapter,
+            reply_to=wamid,
+            fallback_text=(
+                sticker_fallback_text(sticker_key) if not reply else None
+            ),
+            idempotency_key=f"ai:{wamid}:sticker:{sticker_key}",
+        )
+
+    # Lead engine, send side: merge whatever the reply call extracted,
+    # then arm the durable follow-up when the reply ended with a
+    # question. Scheduling happens only after the reply actually went
+    # out; the worker owns everything after this (claims, templates,
+    # window checks — zero LLM calls).
+    from .lead_engine import capture_lead, is_open_question, schedule_followup
+
+    lead = await capture_lead(
+        db,
+        tenant_id=tenant_id,
+        channel_id=channel.id,
+        platform="whatsapp",
+        contact_id=from_wa,
+        contact_name=data.get("profile_name"),
+        message_id=wamid[:200] or None,
+        inbound_text=text,
+        delta=lead_delta,
+        require_intent=True,
+    )
+    if lead is not None:
+        final_text = reply if voice_sent or not messages else messages[-1]
+        if final_text and is_open_question(final_text):
+            await schedule_followup(
+                db,
+                lead=lead,
+                channel_id=channel.id,
+                contact_id=from_wa,
+                platform="whatsapp",
+                guard_message_id=wamid[:200] or None,
+                question=final_text,
+                settings=lead_settings,
+            )
+
+        # The LEAD line extracted from the reply can be the first proof
+        # this is a lead. When the message was also urgent, page the team
+        # now rather than waiting for the customer to write again.
+        if urgent and (lead.priority or "normal") != "important":
+            try:
+                await update_escalation_state(db, lead, urgent=True)
+                await db.commit()
+            except Exception as e:  # noqa: BLE001 - the reply already went out
+                logger.warning(
+                    "post-reply urgency escalation failed lead=%s: %s",
+                    lead.id, e,
+                )
+
+    logger.info(
+        "WhatsApp AI reply sent to=+%s wamid=%s provider_msg=%s parts=%d%s",
+        from_wa[-6:], wamid[:32], provider_msg_id[:32],
+        1 if voice_sent else len(messages),
+        " (voice)" if voice_sent else "",
+    )
+
+    await _publish_typing(tenant_id, channel.id, from_wa, False)
+
+    # Refresh the stored summary once the thread has moved on far enough.
+    # Runs after the reply is already delivered, so the extra model call
+    # cannot delay the customer.
+    from ...channels.conversation_context import maybe_generate_periodic
+
+    await maybe_generate_periodic(
+        db,
+        tenant_id=tenant_id,
+        channel_id=channel.id,
+        contact_phone=from_wa,
+    )
+
+
 async def _handle_message_received(event: dict, data: dict) -> None:
     """Process one inbound message and close its AI-reply state.
 
@@ -1815,13 +2212,18 @@ async def _process_inbound_message(event: dict, data: dict) -> None:
             ):
                 return
             # A previous attempt may have delivered a reply and crashed before
-            # recording it. Never send a second one.
+            # recording it. Never send a second one — unless a stored
+            # multi-part plan still has unsent parts (part 1 delivered, part 2
+            # failed transiently), in which case the retry must resume the
+            # remaining parts rather than marking the reply complete.
             if await _has_outbound_reply(db, existing):
-                existing.ai_reply_status = "sent"
-                existing.ai_reply_error = None
-                db.add(existing)
-                await db.commit()
-                return
+                if not await _whatsapp_plan_incomplete(db, existing):
+                    existing.ai_reply_status = "sent"
+                    existing.ai_reply_error = None
+                    existing.ai_reply_plan = None
+                    db.add(existing)
+                    await db.commit()
+                    return
             resuming = True
             row = existing
             row.ai_reply_attempts = (row.ai_reply_attempts or 0) + 1
@@ -2538,6 +2940,66 @@ async def _process_inbound_message(event: dict, data: dict) -> None:
             )
             return
 
+        # A retry after part 1 of a multi-part reply already landed resumes
+        # from the stored encrypted plan and sends only the remaining parts.
+        resume_plan = (
+            _decode_wa_reply_plan(inbound_row.ai_reply_plan) if resuming else None
+        )
+        if resume_plan is not None:
+            messages = [str(part) for part in resume_plan.get("messages") or []]
+            choices = [
+                str(choice) for choice in (resume_plan.get("choices") or [])
+            ]
+            reply = str(resume_plan.get("reply") or "")
+            send_item_id = resume_plan.get("send_item_id")
+            native_card = resume_plan.get("native_card")
+            sticker_key = resume_plan.get("sticker_key")
+            lead_delta = resume_plan.get("lead_delta")
+            voice_sent = False
+            from ...users.models import User as _User
+
+            style_row = (
+                await db.execute(
+                    select(_User.lead_settings).where(_User.id == tenant_id)
+                )
+            ).first()
+            lead_settings = style_row.lead_settings if style_row else None
+            completed, provider_msg_id = await _send_whatsapp_ai_parts(
+                db, adapter, channel, inbound_row,
+                asset=asset,
+                expected_ciphertext=expected_ciphertext,
+                tenant_id=tenant_id,
+                phone_number_id=phone_number_id,
+                token=token,
+                from_wa=from_wa,
+                wamid=wamid,
+                messages=messages,
+                choices=choices,
+            )
+            if not completed:
+                return
+            await _finish_whatsapp_ai_reply(
+                db, adapter, channel,
+                tenant_id=tenant_id,
+                phone_number_id=phone_number_id,
+                token=token,
+                from_wa=from_wa,
+                wamid=wamid,
+                data=data,
+                text=text,
+                reply=reply,
+                messages=messages,
+                voice_sent=voice_sent,
+                provider_msg_id=provider_msg_id,
+                send_item_id=send_item_id,
+                native_card=native_card,
+                sticker_key=sticker_key,
+                lead_delta=lead_delta,
+                lead_settings=lead_settings,
+                urgent=urgent,
+            )
+            return
+
         try:
             chat_settings = await _load_chat_settings(db, tenant_id)
             # A quoted handoff code that did not resolve (expired, or already
@@ -2865,278 +3327,51 @@ async def _process_inbound_message(event: dict, data: dict) -> None:
                 await db.commit()
                 raise RuntimeError("AI reply rendered to zero messages")
 
-            for index, part in enumerate(messages):
-                is_last = index == len(messages) - 1
-                use_buttons = bool(choices) and is_last
-                # Quote the inbound once, on the first bubble. Quoting every
-                # part of a human-style split is noise.
-                quote_id = wamid if index == 0 else None
-                try:
-                    if use_buttons:
-                        send_key = f"ai:{wamid}:{index}:interactive"
-                        with whatsapp_send_key(send_key):
-                            provider_msg_id = await adapter.send_interactive_buttons(
-                                phone_number_id, token, from_wa, part, choices,
-                                context_message_id=quote_id,
-                            )
-                    else:
-                        send_key = f"ai:{wamid}:{index}:text"
-                        with whatsapp_send_key(send_key):
-                            provider_msg_id = await adapter.send_text_message(
-                                phone_number_id, token, from_wa, part,
-                                context_message_id=quote_id,
-                            )
-                except MetaAmbiguousError as e:
-                    # Mid-flight failure (timeout, broken response): the send
-                    # may have landed, so this reply is neither retried nor
-                    # fallen back — either could double-message. The row
-                    # stays pending and the re-raise files the event
-                    # ambiguous (terminal) in the worker.
-                    logger.error(
-                        "WhatsApp send ambiguous from=+%s: %s",
-                        from_wa[-6:], str(e)[:200],
-                    )
-                    await _publish_typing(tenant_id, channel.id, from_wa, False)
-                    inbound_row.ai_reply_attempts = (
-                        inbound_row.ai_reply_attempts or 0
-                    ) + 1
-                    inbound_row.ai_reply_error = str(e)[:300]
-                    db.add(inbound_row)
-                    await db.commit()
-                    raise
-                except (MetaAPIError, ValueError) as e:
-                    # A rejected interactive payload must not cost the
-                    # customer the reply: fall back to plain text once.
-                    if use_buttons:
-                        logger.warning(
-                            "WhatsApp interactive send rejected from=+%s: status=%s — "
-                            "falling back to text", from_wa[-6:],
-                            getattr(e, "status_code", ""),
-                        )
-                        try:
-                            with whatsapp_send_key(f"ai:{wamid}:{index}:fallback-text"):
-                                provider_msg_id = await adapter.send_text_message(
-                                    phone_number_id, token, from_wa, part,
-                                    context_message_id=quote_id,
-                                )
-                        except MetaAPIError as fallback_error:
-                            e = fallback_error
-                        else:
-                            use_buttons = False
-                            e = None
-                    if e is not None:
-                        auth_failed = await handle_meta_auth_failure(
-                        db, asset.connection, e, expected_ciphertext=expected_ciphertext,
-                    )
-                        detail = (
-                            "WhatsApp needs reconnection" if auth_failed
-                            else getattr(e, "public", type(e).__name__)
-                        )
-                        logger.error(
-                            "WhatsApp send failed from=+%s: status=%s",
-                            from_wa[-6:], getattr(e, "status_code", ""),
-                        )
-                        status_code = getattr(e, "status_code", 422)
-                        if status_code == 429 or status_code >= 500:
-                            # Transient: the customer may still get this reply
-                            # on the event retry. Keep the inbound row pending.
-                            inbound_row.ai_reply_status = "pending"
-                            inbound_row.ai_reply_attempts = (
-                                inbound_row.ai_reply_attempts or 0
-                            ) + 1
-                            inbound_row.ai_reply_error = detail[:300]
-                            db.add(inbound_row)
-                            await db.commit()
-                            raise
-                        # Permanent (bad payload, invalid number, 24h window):
-                        # show the failed row and stop retrying this reply.
-                        db.add(
-                            ChannelMessage(
-                                id=str(uuid.uuid4()),
-                                channel_id=channel.id,
-                                direction="outbound",
-                                content=encrypt_message_content(part),
-                                status="failed",
-                                error=detail[:500],
-                                contact_phone=encrypt_contact_phone(from_wa or None),
-                                contact_phone_hash=hash_contact_phone(from_wa or None),
-                            )
-                        )
-                        inbound_row.ai_reply_status = "failed"
-                        inbound_row.ai_reply_error = detail[:500]
-                        db.add(inbound_row)
-                        await db.commit()
-                        # Later parts would land without their context — stop.
-                        return
-                content_type = "interactive" if use_buttons else "text"
-                row = ChannelMessage(
-                        id=str(uuid.uuid4()),
-                        channel_id=channel.id,
-                        platform_message_id=provider_msg_id[:200] or None,
-                        direction="outbound",
-                        content=encrypt_message_content(part),
-                        content_type=content_type,
-                        status="sent",
-                        contact_phone=encrypt_contact_phone(from_wa or None),
-                        contact_phone_hash=hash_contact_phone(from_wa or None),
-                        is_ai=True,  # drives the escalation counter
-                        handled_by="ai",
-                        reply_to_message_id=(
-                            quote_id[:200] if quote_id else None
-                        ),
-                    )
-                db.add(row)
-                await db.commit()
-                from ...channels.realtime import publish_inbox_event as _pub2
-
-                await _pub2(tenant_id, {
-                    "type": "message",
-                    "id": row.id,
-                    "channel_id": channel.id,
-                    "platform": "whatsapp",
-                    "direction": "outbound",
-                    "content": decrypt_message_content(row.content),
-                    "content_type": content_type,
-                    "status": "sent",
-                    "contact_phone": decrypt_contact_phone(row.contact_phone),
-                    "created_at": row.created_at,
-                })
-                if index < len(messages) - 1:
-                    await asyncio.sleep(_MESSAGE_GAP_SECONDS)
-
-        # Review attribution: when the reply carried the tracked review link,
-        # record the ask (contact + active campaign) so clicks and reviews
-        # attribute honestly — including to a running campaign. Best-effort:
-        # a bookkeeping failure must never break the reply flow.
-        if messages and any("review-requests/" in part for part in messages):
-            try:
-                from ...analytics.review_requests import record_assistant_ask
-
-                await record_assistant_ask(
-                    db, tenant_id,
-                    contact=from_wa,
-                    contact_name=data.get("profile_name"),
-                    sent_text="\n".join(messages),
-                )
-            except Exception as e:  # noqa: BLE001 - never cost the reply
-                logger.warning(
-                    "review ask attribution failed tenant=%s contact=%s: %s",
-                    tenant_id, (from_wa or "")[-6:], e,
-                )
-
-        # Item photo the model asked for, after the text so the answer never
-        # waits on an image host.
-        if send_item_id:
-            await _send_catalog_image(
-                db, adapter, channel, tenant_id, phone_number_id, token,
-                from_wa, send_item_id,
-                idempotency_key=f"ai:{wamid}:catalog:{send_item_id}",
-            )
-
-        # Native card the model requested (location / contact). Sent after the
-        # text so a card failure never costs the customer the answer.
-        if native_card:
-            await _send_native_card(
-                db, adapter, channel,
+            inbound_row.ai_reply_plan = _encode_wa_reply_plan({
+                "reply": reply,
+                "messages": messages,
+                "choices": choices,
+                "send_item_id": send_item_id,
+                "native_card": native_card,
+                "sticker_key": sticker_key,
+                "lead_delta": lead_delta,
+            })
+            db.add(inbound_row)
+            await db.commit()
+            completed, provider_msg_id = await _send_whatsapp_ai_parts(
+                db, adapter, channel, inbound_row,
+                asset=asset,
+                expected_ciphertext=expected_ciphertext,
                 tenant_id=tenant_id,
                 phone_number_id=phone_number_id,
                 token=token,
-                to=from_wa,
-                kind=native_card,
+                from_wa=from_wa,
                 wamid=wamid,
+                messages=messages,
+                choices=choices,
             )
+            if not completed:
+                return
 
-        # Fixed sticker the model chose. Sent after the text so a sticker
-        # failure never costs the customer the answer. A sticker-only reply
-        # that cannot be uploaded falls back to one short line — silence is
-        # the one outcome we do not ship.
-        if sticker_key:
-            from ...channels.ai_stickers import (
-                send_pack_sticker,
-                sticker_fallback_text,
-            )
-
-            await send_pack_sticker(
-                db,
-                channel=channel,
-                tenant_id=tenant_id,
-                contact_phone=from_wa,
-                key=sticker_key,
-                phone_number_id=phone_number_id,
-                token=token,
-                adapter=adapter,
-                reply_to=wamid,
-                fallback_text=(
-                    sticker_fallback_text(sticker_key) if not reply else None
-                ),
-                idempotency_key=f"ai:{wamid}:sticker:{sticker_key}",
-            )
-
-        # Lead engine, send side: merge whatever the reply call extracted,
-        # then arm the durable follow-up when the reply ended with a
-        # question. Scheduling happens only after the reply actually went
-        # out; the worker owns everything after this (claims, templates,
-        # window checks — zero LLM calls).
-        from .lead_engine import capture_lead, is_open_question, schedule_followup
-
-        lead = await capture_lead(
-            db,
+        await _finish_whatsapp_ai_reply(
+            db, adapter, channel,
             tenant_id=tenant_id,
-            channel_id=channel.id,
-            platform="whatsapp",
-            contact_id=from_wa,
-            contact_name=data.get("profile_name"),
-            message_id=wamid[:200] or None,
-            inbound_text=text,
-            delta=lead_delta,
-            require_intent=True,
-        )
-        if lead is not None:
-            final_text = reply if voice_sent or not messages else messages[-1]
-            if final_text and is_open_question(final_text):
-                await schedule_followup(
-                    db,
-                    lead=lead,
-                    channel_id=channel.id,
-                    contact_id=from_wa,
-                    platform="whatsapp",
-                    guard_message_id=wamid[:200] or None,
-                    question=final_text,
-                    settings=lead_settings,
-                )
-
-            # The LEAD line extracted from the reply can be the first proof
-            # this is a lead. When the message was also urgent, page the team
-            # now rather than waiting for the customer to write again.
-            if urgent and (lead.priority or "normal") != "important":
-                try:
-                    await update_escalation_state(db, lead, urgent=True)
-                    await db.commit()
-                except Exception as e:  # noqa: BLE001 - the reply already went out
-                    logger.warning(
-                        "post-reply urgency escalation failed lead=%s: %s",
-                        lead.id, e,
-                    )
-
-        logger.info(
-            "WhatsApp AI reply sent to=+%s wamid=%s provider_msg=%s parts=%d%s",
-            from_wa[-6:], wamid[:32], provider_msg_id[:32],
-            1 if voice_sent else len(messages),
-            " (voice)" if voice_sent else "",
-        )
-
-        await _publish_typing(tenant_id, channel.id, from_wa, False)
-
-        # Refresh the stored summary once the thread has moved on far enough.
-        # Runs after the reply is already delivered, so the extra model call
-        # cannot delay the customer.
-        from ...channels.conversation_context import maybe_generate_periodic
-
-        await maybe_generate_periodic(
-            db,
-            tenant_id=tenant_id,
-            channel_id=channel.id,
-            contact_phone=from_wa,
+            phone_number_id=phone_number_id,
+            token=token,
+            from_wa=from_wa,
+            wamid=wamid,
+            data=data,
+            text=text,
+            reply=reply,
+            messages=messages,
+            voice_sent=voice_sent,
+            provider_msg_id=provider_msg_id,
+            send_item_id=send_item_id,
+            native_card=native_card,
+            sticker_key=sticker_key,
+            lead_delta=lead_delta,
+            lead_settings=lead_settings,
+            urgent=urgent,
         )
 
 
@@ -3595,7 +3830,11 @@ async def _handle_facebook_message(event: dict, data: dict) -> None:
     the tenant's own sends are stored as outbound history without a reply.
     """
     from ..models import ChannelMessage
-    from .providers.base import MetaAPIError
+    from .providers.base import (
+        MetaAmbiguousError,
+        MetaAPIError,
+        call_with_provably_unsent_retry,
+    )
     from .providers.facebook import FacebookAdapter
 
     page_id = event.get("external_asset_id") or ""
@@ -3854,19 +4093,79 @@ async def _handle_facebook_message(event: dict, data: dict) -> None:
 
         await adapter.send_typing_indicator(page_id, page_token, psid)
         try:
-            provider_id = await adapter.send_text_message(
-                page_id, page_token, psid, reply
+            provider_id = await call_with_provably_unsent_retry(
+                lambda: adapter.send_text_message(
+                    page_id, page_token, psid, reply
+                )
             )
+        except MetaAmbiguousError as e:
+            # The send may have landed (timeout/broken response). Record a
+            # visible failed bubble for the operator, then re-raise so the
+            # event worker files the event ambiguous (terminal) — it must
+            # never be auto-retried and double-message the customer.
+            logger.error(
+                "Messenger send ambiguous mid=%s: %s", mid[:32], str(e)[:200]
+            )
+            failed = ChannelMessage(
+                id=str(uuid.uuid4()), channel_id=channel.id,
+                direction="outbound", content=encrypt_message_content(reply),
+                content_type="text", status="failed",
+                error=f"Delivery outcome unknown: {e}"[:500],
+                contact_phone=encrypt_contact_phone(psid),
+                contact_phone_hash=hash_contact_phone(psid),
+                handled_by="ai", is_ai=True,
+            )
+            db.add(failed)
+            await db.commit()
+            try:
+                await publish_inbox_event(tenant_id, {
+                    "type": "message",
+                    "id": failed.id,
+                    "channel_id": channel.id,
+                    "platform": "facebook",
+                    "direction": "outbound",
+                    "content": reply,
+                    "content_type": "text",
+                    "status": "failed",
+                    "error": failed.error,
+                    "contact_phone": psid,
+                    "created_at": failed.created_at,
+                })
+            except Exception:
+                pass
+            raise
         except MetaAPIError as e:
             # Visible, retryable failure in the thread - never silently lost.
-            db.add(ChannelMessage(
+            logger.error(
+                "Messenger send failed mid=%s: status=%s %s",
+                mid[:32], e.status_code, str(e)[:200],
+            )
+            failed = ChannelMessage(
                 id=str(uuid.uuid4()), channel_id=channel.id,
                 direction="outbound", content=encrypt_message_content(reply),
                 content_type="text", status="failed", error=str(e)[:500],
                 contact_phone=encrypt_contact_phone(psid),
                 contact_phone_hash=hash_contact_phone(psid),
-            ))
+                handled_by="ai", is_ai=True,
+            )
+            db.add(failed)
             await db.commit()
+            try:
+                await publish_inbox_event(tenant_id, {
+                    "type": "message",
+                    "id": failed.id,
+                    "channel_id": channel.id,
+                    "platform": "facebook",
+                    "direction": "outbound",
+                    "content": reply,
+                    "content_type": "text",
+                    "status": "failed",
+                    "error": failed.error,
+                    "contact_phone": psid,
+                    "created_at": failed.created_at,
+                })
+            except Exception:
+                pass
             return
         outbound = ChannelMessage(
             id=str(uuid.uuid4()), channel_id=channel.id,
@@ -4260,7 +4559,11 @@ async def _handle_instagram_message(event: dict, data: dict) -> None:
     holds no usable messaging credential of its own.
     """
     from ..models import ChannelMessage
-    from .providers.base import MetaAmbiguousError, MetaAPIError
+    from .providers.base import (
+        MetaAmbiguousError,
+        MetaAPIError,
+        call_with_provably_unsent_retry,
+    )
     from .providers.instagram import InstagramAdapter
     from .service import get_instagram_page_credentials
 
@@ -4607,35 +4910,91 @@ async def _handle_instagram_message(event: dict, data: dict) -> None:
 
         for index, part in enumerate(messages):
             try:
-                provider_msg_id = await adapter.send_text_message(
-                    page_id, page_token, igsid, part
+                provider_msg_id = await call_with_provably_unsent_retry(
+                    lambda part=part: adapter.send_text_message(
+                        page_id, page_token, igsid, part
+                    )
                 )
             except MetaAmbiguousError as e:
                 # Mid-flight failure: the DM may have landed. Raising files
                 # the event ambiguous (terminal) — Instagram has no re-drive
                 # state machine, so a worker retry would only hit the dedupe
                 # wall and mark the event sent while the reply stayed lost.
+                # Keep a failed row visible so an operator can decide.
                 logger.error(
                     "Instagram send ambiguous from=+%s: %s",
                     igsid[-6:], str(e)[:200],
                 )
+                failed = ChannelMessage(
+                    id=str(uuid.uuid4()),
+                    channel_id=channel.id,
+                    direction="outbound",
+                    content=encrypt_message_content(part),
+                    content_type="text",
+                    status="failed",
+                    error=f"Delivery outcome unknown: {e}"[:500],
+                    contact_phone=encrypt_contact_phone(igsid or None),
+                    contact_phone_hash=hash_contact_phone(igsid or None),
+                    is_ai=True,
+                    handled_by="ai",
+                )
+                db.add(failed)
+                await db.commit()
+                try:
+                    from ...channels.realtime import publish_inbox_event as _pub_fail
+                    await _pub_fail(tenant_id, {
+                        "type": "message",
+                        "id": failed.id,
+                        "channel_id": channel.id,
+                        "platform": "instagram",
+                        "direction": "outbound",
+                        "content": part,
+                        "content_type": "text",
+                        "status": "failed",
+                        "error": failed.error,
+                        "contact_phone": igsid,
+                        "created_at": failed.created_at,
+                    })
+                except Exception:
+                    pass
                 raise
             except MetaAPIError as e:
                 logger.error(
                     "Instagram send failed from=+%s: %s %s",
                     igsid[-6:], e.status_code, str(e)[:200],
                 )
-                db.add(ChannelMessage(
+                failed = ChannelMessage(
                     id=str(uuid.uuid4()),
                     channel_id=channel.id,
                     direction="outbound",
                     content=encrypt_message_content(part),
+                    content_type="text",
                     status="failed",
                     error=str(e)[:500],
                     contact_phone=encrypt_contact_phone(igsid or None),
                     contact_phone_hash=hash_contact_phone(igsid or None),
-                ))
+                    is_ai=True,
+                    handled_by="ai",
+                )
+                db.add(failed)
                 await db.commit()
+                try:
+                    from ...channels.realtime import publish_inbox_event as _pub_fail
+                    await _pub_fail(tenant_id, {
+                        "type": "message",
+                        "id": failed.id,
+                        "channel_id": channel.id,
+                        "platform": "instagram",
+                        "direction": "outbound",
+                        "content": part,
+                        "content_type": "text",
+                        "status": "failed",
+                        "error": failed.error,
+                        "contact_phone": igsid,
+                        "created_at": failed.created_at,
+                    })
+                except Exception:
+                    pass
                 # Later parts would land without their context — stop.
                 return
             row = ChannelMessage(

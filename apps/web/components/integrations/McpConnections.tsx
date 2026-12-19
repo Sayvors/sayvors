@@ -4,20 +4,23 @@ import { useCallback, useEffect, useState } from "react";
 
 import { apiFetch } from "@/lib/api-rag";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import { scopeShortLabel } from "@/lib/mcp-scopes";
 
 /**
  * Settings -> Connections: personal MCP tokens.
  *
  * One token per connector (ChatGPT, Claude, Gemini, Siri shortcut...). The
  * value is shown exactly once, right after creation, because only its hash is
- * stored; revoking takes effect immediately. Read-only by design - the
- * connector cannot change anything in the workspace.
+ * stored; revoking takes effect immediately. Connections default to read-only
+ * and sensitive scopes (drafts/writes/publish requests) always require
+ * approval in Sayvors.
  */
 
 interface McpToken {
   id: string;
   name: string;
   prefix: string;
+  scopes: string[];
   created_at: string | null;
   last_used_at: string | null;
   revoked_at: string | null;
@@ -41,9 +44,28 @@ interface OAuthConnection {
 const COPY = {
   en: {
     title: "AI connections (MCP)",
-    sub: "Connect ChatGPT, Claude, Gemini, Siri or any MCP client to your business data. Read-only: they can analyse, never change anything.",
+    sub: "Connect ChatGPT, Claude, Gemini, Siri or any MCP client to your business data. Read-only by default: tools can analyse, never change anything without your approval in Sayvors.",
     nameLabel: "Connection name",
     namePh: "e.g. ChatGPT",
+    allowDrafts: "Allow preparing drafts",
+    allowDraftsHint:
+      "Adds the sayvors:draft scope: the assistant can prepare drafts and approval requests in Sayvors.",
+    allowWrite: "Allow ticket actions",
+    allowWriteHint:
+      "Adds the sayvors:write scope: open, assign and resolve support tickets, and cancel pending drafts.",
+    allowPublish: "Allow publish requests",
+    allowPublishHint:
+      "Adds the sayvors:publish scope: the assistant can REQUEST sends/publishes. Each one still requires your approval in Sayvors before anything runs.",
+    autoPilotTitle: "MCP Auto Pilot",
+    autoPilotLabel: "Auto-approve action requests",
+    autoPilotHint:
+      "When checked, NEW executable MCP requests (posts, replies, service/profile updates, review requests, reports) run immediately through the existing policy-checked pipeline without waiting in Approvals. Drafts stay decision-only and existing pending requests are unchanged. The call still needs the sayvors:publish scope.",
+    autoPilotOn:
+      "Auto Pilot is ON — new executable MCP requests execute without manual approval.",
+    autoPilotOff:
+      "Auto Pilot is OFF — every executable MCP request waits for your approval in Sayvors.",
+    autoPilotLoadFail: "Could not load the MCP Auto Pilot setting.",
+    autoPilotSaveFail: "Could not update MCP Auto Pilot.",
     create: "Create connection",
     creating: "Creating…",
     tokenOnce: "Copy this now - it is shown once and never again.",
@@ -72,7 +94,6 @@ const COPY = {
     connectedTitle: "Connected AI apps (OAuth)",
     connectedSub: "Apps you authorized with Sayvors sign-in. Disconnecting stops their access immediately.",
     connectedEmpty: "No apps connected with OAuth yet.",
-    readOnlyScope: "Read-only",
     disconnect: "Disconnect",
     reallyDisconnect: "Really disconnect?",
     connectedOn: "connected {when}",
@@ -81,9 +102,28 @@ const COPY = {
   },
   ar: {
     title: "اتصالات الذكاء الاصطناعي (MCP)",
-    sub: "اربط ChatGPT أو Claude أو Gemini أو Siri أو أي عميل MCP ببيانات نشاطك. للقراءة فقط: يحلّلون ولا يغيّرون شيئاً.",
+    sub: "اربط ChatGPT أو Claude أو Gemini أو Siri أو أي عميل MCP ببيانات نشاطك. للقراءة فقط افتراضياً: تحلّل الأدوات البيانات ولا تغيّر شيئاً دون موافقتك في Sayvors.",
     nameLabel: "اسم الاتصال",
     namePh: "مثال: ChatGPT",
+    allowDrafts: "السماح بإعداد المسودات",
+    allowDraftsHint:
+      "يضيف صلاحية sayvors:draft: يمكن للمساعد إعداد مسودات وطلبات موافقة داخل Sayvors.",
+    allowWrite: "السماح بإجراءات التذاكر",
+    allowWriteHint:
+      "يضيف صلاحية sayvors:write: فتح التذاكر وتعيينها وحلها، وإلغاء المسودات المعلّقة.",
+    allowPublish: "السماح بطلبات النشر",
+    allowPublishHint:
+      "يضيف صلاحية sayvors:publish: يمكن للمساعد طلب الإرسال/النشر فقط. كل طلب يحتاج موافقتك في Sayvors قبل التنفيذ.",
+    autoPilotTitle: "الطيار الآلي لـ MCP",
+    autoPilotLabel: "موافقة تلقائية على طلبات الإجراءات",
+    autoPilotHint:
+      "عند التحديد، طلبات MCP الجديدة القابلة للتنفيذ (المنشورات، الردود، تحديث الخدمات/الملف، طلبات التقييم، التقارير) تعمل فوراً عبر مسار السياسات الحالي دون انتظار الموافقات. تبقى المسودات لقرار فقط والطلبات المعلّقة الحالية لا تتغير. يحتاج الاستدعاء صلاحية sayvors:publish.",
+    autoPilotOn:
+      "الطيار الآلي مفعّل — طلبات MCP القابلة للتنفيذ الجديدة تُنفّذ دون موافقة يدوية.",
+    autoPilotOff:
+      "الطيار الآلي متوقف — كل طلب MCP قابل للتنفيذ ينتظر موافقتك في Sayvors.",
+    autoPilotLoadFail: "تعذّر تحميل إعداد الطيار الآلي لـ MCP.",
+    autoPilotSaveFail: "تعذّر تحديث الطيار الآلي لـ MCP.",
     create: "إنشاء اتصال",
     creating: "جارٍ الإنشاء…",
     tokenOnce: "انسخه الآن — يُعرض مرة واحدة ولا يعود.",
@@ -112,7 +152,6 @@ const COPY = {
     connectedTitle: "تطبيقات الذكاء الاصطناعي المرتبطة (OAuth)",
     connectedSub: "التطبيقات التي فوضتها عبر تسجيل الدخول إلى Sayvors. الفصل يوقف وصولها فوراً.",
     connectedEmpty: "لا توجد تطبيقات مرتبطة عبر OAuth بعد.",
-    readOnlyScope: "قراءة فقط",
     disconnect: "فصل",
     reallyDisconnect: "فصل فعلاً؟",
     connectedOn: "ارتبط {when}",
@@ -142,6 +181,9 @@ export default function McpConnections() {
   const copy = COPY[locale === "ar" ? "ar" : "en"];
   const [rows, setRows] = useState<McpToken[] | null>(null);
   const [name, setName] = useState("");
+  const [allowDrafts, setAllowDrafts] = useState(false);
+  const [allowWrite, setAllowWrite] = useState(false);
+  const [allowPublish, setAllowPublish] = useState(false);
   const [created, setCreated] = useState<CreatedToken | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -150,6 +192,10 @@ export default function McpConnections() {
   const [connections, setConnections] = useState<OAuthConnection[] | null>(null);
   const [confirmConnId, setConfirmConnId] = useState<string | null>(null);
   const [connectionsError, setConnectionsError] = useState<string | null>(null);
+  const [autoApprove, setAutoApprove] = useState(false);
+  const [settingsLoading, setSettingsLoading] = useState(true);
+  const [settingsBusy, setSettingsBusy] = useState(false);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -175,10 +221,50 @@ export default function McpConnections() {
     }
   }, [copy.connectionsLoadFail]);
 
+  const loadSettings = useCallback(async () => {
+    setSettingsLoading(true);
+    try {
+      const data = (await apiFetch("/api/v1/mcp/settings")) as {
+        auto_approve_actions: boolean;
+      };
+      setAutoApprove(!!data.auto_approve_actions);
+      setSettingsError(null);
+    } catch (e) {
+      setSettingsError(
+        e instanceof Error ? e.message : copy.autoPilotLoadFail,
+      );
+    } finally {
+      setSettingsLoading(false);
+    }
+  }, [copy.autoPilotLoadFail]);
+
   useEffect(() => {
     void load();
     void loadConnections();
-  }, [load, loadConnections]);
+    void loadSettings();
+  }, [load, loadConnections, loadSettings]);
+
+  const toggleAutoApprove = async (next: boolean) => {
+    if (settingsBusy) return;
+    const previous = autoApprove;
+    setAutoApprove(next);
+    setSettingsBusy(true);
+    setSettingsError(null);
+    try {
+      const out = (await apiFetch("/api/v1/mcp/settings", {
+        method: "PUT",
+        body: JSON.stringify({ auto_approve_actions: next }),
+      })) as { auto_approve_actions: boolean };
+      setAutoApprove(!!out.auto_approve_actions);
+    } catch (e) {
+      setAutoApprove(previous);
+      setSettingsError(
+        e instanceof Error ? e.message : copy.autoPilotSaveFail,
+      );
+    } finally {
+      setSettingsBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (!confirmId) return;
@@ -215,12 +301,21 @@ export default function McpConnections() {
     setBusy(true);
     setError(null);
     try {
+      const scopes = ["sayvors:read"];
+      if (allowDrafts) scopes.push("sayvors:draft");
+      if (allowWrite) scopes.push("sayvors:write");
+      if (allowPublish) scopes.push("sayvors:publish");
+      const payload: { name: string; scopes?: string[] } = { name: name.trim() };
+      if (scopes.length > 1) payload.scopes = scopes;
       const out = (await apiFetch("/api/v1/mcp/tokens", {
         method: "POST",
-        body: JSON.stringify({ name: name.trim() }),
+        body: JSON.stringify(payload),
       })) as CreatedToken;
       setCreated(out);
       setName("");
+      setAllowDrafts(false);
+      setAllowWrite(false);
+      setAllowPublish(false);
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : copy.createFail);
@@ -266,6 +361,51 @@ export default function McpConnections() {
         </p>
       )}
 
+      <div
+        className={`mt-3 max-w-2xl rounded-[8px] border p-3 ${
+          autoApprove
+            ? "border-amber-300 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/25"
+            : "border-ink/[0.08] bg-[var(--ui-sunken)] dark:border-fog/[0.1] dark:bg-fog/[0.04]"
+        }`}
+      >
+        <label className="flex cursor-pointer items-start gap-2">
+          <input
+            type="checkbox"
+            checked={autoApprove}
+            disabled={settingsLoading || settingsBusy}
+            onChange={(event) => void toggleAutoApprove(event.target.checked)}
+            className="mt-0.5 h-4 w-4 shrink-0 accent-[#3D1D6E] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet/40 disabled:opacity-50"
+          />
+          <span className="min-w-0">
+            <span className="block text-[12px] font-semibold text-ink dark:text-fog">
+              {copy.autoPilotTitle} — {copy.autoPilotLabel}
+            </span>
+            <span className="mt-0.5 block text-[10.5px] leading-relaxed text-ink/50 dark:text-fog/50">
+              {copy.autoPilotHint}
+            </span>
+            {!settingsLoading && (
+              <span
+                className={`mt-1 block text-[10.5px] font-semibold ${
+                  autoApprove
+                    ? "text-amber-800 dark:text-amber-200"
+                    : "text-ink/45 dark:text-fog/45"
+                }`}
+              >
+                {autoApprove ? copy.autoPilotOn : copy.autoPilotOff}
+              </span>
+            )}
+          </span>
+        </label>
+        {settingsError && (
+          <p
+            role="alert"
+            className="mt-2 rounded-[8px] bg-red-50 px-2.5 py-1.5 text-[11px] font-medium text-red-700 dark:bg-red-950/30 dark:text-red-300"
+          >
+            {settingsError}
+          </p>
+        )}
+      </div>
+
       <div className="mt-3 flex flex-wrap items-end gap-2">
         <label className="block">
           <span className="mb-1 block text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
@@ -290,6 +430,49 @@ export default function McpConnections() {
         >
           {busy ? copy.creating : copy.create}
         </button>
+      </div>
+
+      <div className="mt-2 max-w-2xl space-y-1.5">
+        {[
+          {
+            checked: allowDrafts,
+            set: setAllowDrafts,
+            label: copy.allowDrafts,
+            hint: copy.allowDraftsHint,
+          },
+          {
+            checked: allowWrite,
+            set: setAllowWrite,
+            label: copy.allowWrite,
+            hint: copy.allowWriteHint,
+          },
+          {
+            checked: allowPublish,
+            set: setAllowPublish,
+            label: copy.allowPublish,
+            hint: copy.allowPublishHint,
+          },
+        ].map((item) => (
+          <label
+            key={item.label}
+            className="flex cursor-pointer items-start gap-2 rounded-[8px] border border-ink/[0.08] bg-[var(--ui-sunken)] p-2.5 dark:border-fog/[0.1] dark:bg-fog/[0.04]"
+          >
+            <input
+              type="checkbox"
+              checked={item.checked}
+              onChange={(event) => item.set(event.target.checked)}
+              className="mt-0.5 h-4 w-4 shrink-0 accent-[#3D1D6E] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet/40"
+            />
+            <span className="min-w-0">
+              <span className="block text-[12px] font-semibold text-ink dark:text-fog">
+                {item.label}
+              </span>
+              <span className="mt-0.5 block text-[10.5px] leading-relaxed text-ink/50 dark:text-fog/50">
+                {item.hint}
+              </span>
+            </span>
+          </label>
+        ))}
       </div>
 
       {created && (
@@ -365,7 +548,10 @@ export default function McpConnections() {
                 </span>
                 <span className="block text-[10.5px] text-ink/40 dark:text-fog/40">
                   {copy.created.replace("{when}", when(row.created_at, copy.never))} ·{" "}
-                  {copy.lastUsed.replace("{when}", when(row.last_used_at, copy.never))}
+                  {copy.lastUsed.replace("{when}", when(row.last_used_at, copy.never))} ·{" "}
+                  {(row.scopes?.length ? row.scopes : ["sayvors:read"])
+                    .map((scope) => scopeShortLabel(scope, locale === "ar" ? "ar" : "en"))
+                    .join(", ")}
                 </span>
               </span>
               <span
@@ -456,7 +642,7 @@ export default function McpConnections() {
                     key={scope}
                     className="shrink-0 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-emerald-600"
                   >
-                    {copy.readOnlyScope}
+                    {scopeShortLabel(scope, locale === "ar" ? "ar" : "en")}
                   </span>
                 ))}
                 <button

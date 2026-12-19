@@ -669,7 +669,11 @@ async def test_access_token_blacklist_rejected(client, db, user_id):
         assert client.get("/api/v1/review-engine/strategies", headers=headers).status_code == 200
 
         jti = decode_token(token)["jti"]
-        await blacklist_token(jti, 60)
+        # Run on the TestClient portal loop so the blacklist write uses the
+        # same loop-bound Redis client the app reads from. Awaiting it on the
+        # pytest loop can cross-loop corrupt the client on CI and surface as a
+        # 500 or "This portal is not running".
+        client.portal.call(blacklist_token, jti, 60)
         r = client.get("/api/v1/review-engine/strategies", headers=headers)
         assert r.status_code == 401
     finally:
