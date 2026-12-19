@@ -32,7 +32,10 @@ jobs:
           set -e
           SHA=${{ github.sha }}
           echo "Waiting for CI (pytest + lint + tsc) to pass on $SHA..."
-          for i in $(seq 1 60); do
+          # The backend suite takes ~10m20s on a 2-core ubuntu-latest runner;
+          # 60 polls (10 min) timed out ~25s before CI finished. 120 polls
+          # gives the suite a 20-minute budget without changing CI itself.
+          for i in $(seq 1 120); do
             # Latest check run per name (so a re-run supersedes its old attempt);
             # the jobs that cover THIS image must complete, and must be green.
             # The admin console is deliberately not in this list: it deploys to
@@ -42,7 +45,7 @@ jobs:
               "repos/${{ github.repository }}/commits/${SHA}/check-runs" \
               --jq '[.check_runs[] | select(.name=="test-backend" or .name=="lint-frontend")] | sort_by([.name, .id]) | group_by(.name) | map(last) | if length < 2 then "pending" elif any(.status=="completed" and .conclusion!="success") then "failure" elif any(.status != "completed") then "pending" elif any(.conclusion != "success") then "failure" else "success" end' \
               2>/dev/null || echo "error")
-            echo "poll $i/60: CI status = $STATUS"
+            echo "poll $i/120: CI status = $STATUS"
             if [ "$STATUS" = "success" ]; then
               echo "CI passed — proceeding with deploy."
               exit 0
