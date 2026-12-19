@@ -14,3 +14,10 @@ description = "Meta webhook tests use fake message IDs (wamid.secret.*)"
 regexTarget = "line"
 paths = ['''services/api/tests/test_meta_webhooks\.py''']
 regexes = ['''wamid\.secret''']
+
+[[allowlists]]
+description = "Inbox voice/sticker tests assert generated media filenames, not API keys"
+regexTarget = "line"
+paths = ['''services/api/tests/test_inbox_voice_media\.py''']
+regexes = ['''msg-sticker-1\.webp''']
+rules = ["generic-api-key"]

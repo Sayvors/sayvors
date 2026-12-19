@@ -95,7 +95,7 @@ async def test_whatsapp_inbound_sticker_is_stored_as_webp(monkeypatch, tmp_path)
         token="tok",
         wamid="wamid-sticker-1",
     )
-    assert row.media_key == "msg-sticker-1.webp"
+    assert row.media_key == "msg-sticker-1.webp"  # gitleaks:allow - filename, not a key
     assert row.media_mime_type == "image/webp"
     assert row.media_filename == "sticker.webp"
     assert (tmp_path / "inbox-tenant-1" / row.media_key).read_bytes() == webp
