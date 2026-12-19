@@ -56,6 +56,16 @@ const COPY = {
     allowPublish: "Allow publish requests",
     allowPublishHint:
       "Adds the sayvors:publish scope: the assistant can REQUEST sends/publishes. Each one still requires your approval in Sayvors before anything runs.",
+    autoPilotTitle: "MCP Auto Pilot",
+    autoPilotLabel: "Auto-approve action requests",
+    autoPilotHint:
+      "When checked, NEW executable MCP requests (posts, replies, service/profile updates, review requests, reports) run immediately through the existing policy-checked pipeline without waiting in Approvals. Drafts stay decision-only and existing pending requests are unchanged. The call still needs the sayvors:publish scope.",
+    autoPilotOn:
+      "Auto Pilot is ON — new executable MCP requests execute without manual approval.",
+    autoPilotOff:
+      "Auto Pilot is OFF — every executable MCP request waits for your approval in Sayvors.",
+    autoPilotLoadFail: "Could not load the MCP Auto Pilot setting.",
+    autoPilotSaveFail: "Could not update MCP Auto Pilot.",
     create: "Create connection",
     creating: "Creating…",
     tokenOnce: "Copy this now - it is shown once and never again.",
@@ -104,6 +114,16 @@ const COPY = {
     allowPublish: "السماح بطلبات النشر",
     allowPublishHint:
       "يضيف صلاحية sayvors:publish: يمكن للمساعد طلب الإرسال/النشر فقط. كل طلب يحتاج موافقتك في Sayvors قبل التنفيذ.",
+    autoPilotTitle: "الطيار الآلي لـ MCP",
+    autoPilotLabel: "موافقة تلقائية على طلبات الإجراءات",
+    autoPilotHint:
+      "عند التحديد، طلبات MCP الجديدة القابلة للتنفيذ (المنشورات، الردود، تحديث الخدمات/الملف، طلبات التقييم، التقارير) تعمل فوراً عبر مسار السياسات الحالي دون انتظار الموافقات. تبقى المسودات لقرار فقط والطلبات المعلّقة الحالية لا تتغير. يحتاج الاستدعاء صلاحية sayvors:publish.",
+    autoPilotOn:
+      "الطيار الآلي مفعّل — طلبات MCP القابلة للتنفيذ الجديدة تُنفّذ دون موافقة يدوية.",
+    autoPilotOff:
+      "الطيار الآلي متوقف — كل طلب MCP قابل للتنفيذ ينتظر موافقتك في Sayvors.",
+    autoPilotLoadFail: "تعذّر تحميل إعداد الطيار الآلي لـ MCP.",
+    autoPilotSaveFail: "تعذّر تحديث الطيار الآلي لـ MCP.",
     create: "إنشاء اتصال",
     creating: "جارٍ الإنشاء…",
     tokenOnce: "انسخه الآن — يُعرض مرة واحدة ولا يعود.",
@@ -172,6 +192,10 @@ export default function McpConnections() {
   const [connections, setConnections] = useState<OAuthConnection[] | null>(null);
   const [confirmConnId, setConfirmConnId] = useState<string | null>(null);
   const [connectionsError, setConnectionsError] = useState<string | null>(null);
+  const [autoApprove, setAutoApprove] = useState(false);
+  const [settingsLoading, setSettingsLoading] = useState(true);
+  const [settingsBusy, setSettingsBusy] = useState(false);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -197,10 +221,50 @@ export default function McpConnections() {
     }
   }, [copy.connectionsLoadFail]);
 
+  const loadSettings = useCallback(async () => {
+    setSettingsLoading(true);
+    try {
+      const data = (await apiFetch("/api/v1/mcp/settings")) as {
+        auto_approve_actions: boolean;
+      };
+      setAutoApprove(!!data.auto_approve_actions);
+      setSettingsError(null);
+    } catch (e) {
+      setSettingsError(
+        e instanceof Error ? e.message : copy.autoPilotLoadFail,
+      );
+    } finally {
+      setSettingsLoading(false);
+    }
+  }, [copy.autoPilotLoadFail]);
+
   useEffect(() => {
     void load();
     void loadConnections();
-  }, [load, loadConnections]);
+    void loadSettings();
+  }, [load, loadConnections, loadSettings]);
+
+  const toggleAutoApprove = async (next: boolean) => {
+    if (settingsBusy) return;
+    const previous = autoApprove;
+    setAutoApprove(next);
+    setSettingsBusy(true);
+    setSettingsError(null);
+    try {
+      const out = (await apiFetch("/api/v1/mcp/settings", {
+        method: "PUT",
+        body: JSON.stringify({ auto_approve_actions: next }),
+      })) as { auto_approve_actions: boolean };
+      setAutoApprove(!!out.auto_approve_actions);
+    } catch (e) {
+      setAutoApprove(previous);
+      setSettingsError(
+        e instanceof Error ? e.message : copy.autoPilotSaveFail,
+      );
+    } finally {
+      setSettingsBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (!confirmId) return;
@@ -296,6 +360,51 @@ export default function McpConnections() {
           {error}
         </p>
       )}
+
+      <div
+        className={`mt-3 max-w-2xl rounded-[8px] border p-3 ${
+          autoApprove
+            ? "border-amber-300 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/25"
+            : "border-ink/[0.08] bg-[var(--ui-sunken)] dark:border-fog/[0.1] dark:bg-fog/[0.04]"
+        }`}
+      >
+        <label className="flex cursor-pointer items-start gap-2">
+          <input
+            type="checkbox"
+            checked={autoApprove}
+            disabled={settingsLoading || settingsBusy}
+            onChange={(event) => void toggleAutoApprove(event.target.checked)}
+            className="mt-0.5 h-4 w-4 shrink-0 accent-[#3D1D6E] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet/40 disabled:opacity-50"
+          />
+          <span className="min-w-0">
+            <span className="block text-[12px] font-semibold text-ink dark:text-fog">
+              {copy.autoPilotTitle} — {copy.autoPilotLabel}
+            </span>
+            <span className="mt-0.5 block text-[10.5px] leading-relaxed text-ink/50 dark:text-fog/50">
+              {copy.autoPilotHint}
+            </span>
+            {!settingsLoading && (
+              <span
+                className={`mt-1 block text-[10.5px] font-semibold ${
+                  autoApprove
+                    ? "text-amber-800 dark:text-amber-200"
+                    : "text-ink/45 dark:text-fog/45"
+                }`}
+              >
+                {autoApprove ? copy.autoPilotOn : copy.autoPilotOff}
+              </span>
+            )}
+          </span>
+        </label>
+        {settingsError && (
+          <p
+            role="alert"
+            className="mt-2 rounded-[8px] bg-red-50 px-2.5 py-1.5 text-[11px] font-medium text-red-700 dark:bg-red-950/30 dark:text-red-300"
+          >
+            {settingsError}
+          </p>
+        )}
+      </div>
 
       <div className="mt-3 flex flex-wrap items-end gap-2">
         <label className="block">

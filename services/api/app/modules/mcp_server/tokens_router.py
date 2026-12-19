@@ -49,6 +49,14 @@ class TokenCreated(TokenOut):
     mcp_url: str
 
 
+class McpSettingsIn(BaseModel):
+    auto_approve_actions: bool
+
+
+class McpSettingsOut(BaseModel):
+    auto_approve_actions: bool
+
+
 def _out(row: McpToken) -> TokenOut:
     return TokenOut(
         id=row.id,
@@ -116,6 +124,41 @@ async def create_token(
         token=raw,
         mcp_url=f"{settings.PUBLIC_API_URL.rstrip('/')}/api/v1/mcp",
     )
+
+
+@router.get("/settings", response_model=McpSettingsOut)
+async def get_mcp_settings(
+    ctx: TenantContext = Depends(require_perm("settings.view")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Workspace MCP Auto Pilot preferences (safe defaults when unset)."""
+    from . import autopilot
+
+    return McpSettingsOut(**await autopilot.get_settings(db, tenant_id_of(user)))
+
+
+@router.put("/settings", response_model=McpSettingsOut)
+async def update_mcp_settings(
+    body: McpSettingsIn,
+    ctx: TenantContext = Depends(require_perm("settings.edit")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Toggle MCP Auto Pilot. Off by default; enabling auto-approves NEW
+    executable MCP action requests through the normal policy-checked executor.
+    Existing pending requests keep waiting for human approval."""
+    from . import autopilot
+
+    try:
+        out = await autopilot.set_settings(
+            db,
+            tenant_id_of(user),
+            auto_approve_actions=body.auto_approve_actions,
+        )
+    except LookupError:
+        raise HTTPException(404, "Workspace owner not found") from None
+    return McpSettingsOut(**out)
 
 
 @router.delete("/tokens/{token_id}", status_code=204)

@@ -297,6 +297,7 @@ export default function ApprovalsPage() {
           decision === "approve" ? copy.approvedNotice : copy.rejectedNotice,
         );
       }
+      window.dispatchEvent(new Event("mcp-approvals-changed"));
     } catch (e) {
       setError(e instanceof Error ? e.message : copy.decideFail);
     } finally {
@@ -305,8 +306,9 @@ export default function ApprovalsPage() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 pb-16 pt-4 sm:px-0">
-      <header className="mb-4">
+    <div className="h-full overflow-y-auto">
+      <div className="mx-auto w-full max-w-3xl px-4 pb-16 pt-4 sm:px-0">
+        <header className="mb-4">
         <h1 className="text-[22px] font-bold tracking-tight text-ink dark:text-fog">
           {copy.title}
         </h1>
@@ -627,7 +629,8 @@ export default function ApprovalsPage() {
             {copy.loadMore}
           </button>
         </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }

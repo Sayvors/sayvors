@@ -73,6 +73,10 @@ class User(Base):
     # clamped by chat_voice.normalize_chat_settings (NULL = safe defaults).
     # Same JSON pattern as lead_settings — migration-free per-knob growth.
     chat_settings: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Workspace MCP preferences (Auto Pilot auto_approve_actions etc.),
+    # validated by mcp_server.autopilot.normalize_settings; NULL = safe
+    # defaults (every action request needs human approval).
+    mcp_settings: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     # "Start here — launch step by step" checklist state: which steps are
     # done, collapsed/expanded, dismissed. NULL = client-side defaults.
     onboarding_state: Mapped[dict | None] = mapped_column(JSON, nullable=True)

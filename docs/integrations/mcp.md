@@ -334,12 +334,27 @@ original seven functions. Every registration passes through one guard:
   after the local save; skipped names are shown. `sayvors_list_services` and
   `sayvors_get_location_context` only treat `declared` rows as offered.
 - Rate limits: write 30/min, publish 10/min per credential, fail closed.
+- **MCP Auto Pilot (optional workspace setting):** Settings -> Connections has
+  an off-by-default "Auto-approve action requests" checkbox backed by
+  `GET/PUT /api/v1/mcp/settings` (`settings.view` / `settings.edit`), stored in
+  `users.mcp_settings` JSON on the workspace owner. When explicitly enabled,
+  NEW executable action requests are approved by the workspace Auto Pilot actor
+  (`auto_approved` event) and run immediately through the same `executor` and
+  policy re-checks without a click; the tool reply returns the executed/failed
+  result. Draft-only Phase 2 rows never execute, existing pending requests stay
+  pending, and turning Auto Pilot off restores approval-required behavior. The
+  call still needs the `sayvors:publish` scope; `sayvors:draft` tools stay
+  decision-only.
 - UI: executable requests are marked "Approve & execute", show the execution
   warning/result/error; status labels include executing/executed/failed.
-  Settings token creation offers opt-in draft/write/publish scope checkboxes;
-  default stays read-only.
+  The dashboard header shows an Approvals action button beside notifications
+  with a pending-count badge that shakes while approvals wait (disabled under
+  prefers-reduced-motion); `GET /api/v1/mcp/approvals/pending-count` returns the
+  visible pending count. Settings token creation offers opt-in
+  draft/write/publish scope checkboxes; default stays read-only.
 - Migration `20261231200000_mcp_action_execution.py` adds nullable
-  `execution_kind`, `execution_attempts`, `execution_started_at`.
+  `execution_kind`, `execution_attempts`, `execution_started_at`;
+  `20261231210000_mcp_auto_pilot.py` adds nullable `users.mcp_settings`.
 
 ## Connecting a client
 
@@ -401,14 +416,16 @@ original seven functions. Every registration passes through one guard:
   + idempotency conflicts, review-request compliance gate/templates/AR copy,
   content calendar/campaign pack, approvals API list/edit/approve/reject
   events + tenant/permission/branch isolation, and 365-day retention pruning.
-- `tests/test_mcp_actions.py` (6): write tools (ticket open/assign/resolve,
+- `tests/test_mcp_actions.py` (7): write tools (ticket open/assign/resolve,
   cancel draft, permission denial), publish-request validation + idempotency +
   draft reuse + compliance block + pending request rows (including hours/details
   validation), executor happy paths for all action kinds with policy
   re-checks (hours/details verify pending/accepted Google status and stored
   local profile), services list/update/executor test (declared filter, full
   replacement, Google pending status, failure visibility and local row
-  retention), legacy Phase 2 never executed, duplicate execution blocked,
+  retention), MCP Auto Pilot settings API + auto-approval/execute/event trail
+  + existing-pending untouched + failed execution visible + toggle off restores
+  manual approval, legacy Phase 2 never executed, duplicate execution blocked,
   failure visible on row/event (including Google skipping all sections), and
   HTTP approval endpoint executing a comment reply + an hours update whose
   notice reports pending Google review.

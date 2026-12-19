@@ -233,9 +233,9 @@ class McpApprovalEvent(Base):
         String(36), ForeignKey("mcp_approval_requests.id", ondelete="CASCADE"), index=True
     )
     tenant_id: Mapped[str] = mapped_column(String(36), index=True)
-    # created | edited | approved | rejected | cancelled | executed | failed
+    # created | edited | approved | auto_approved | rejected | cancelled | executed | failed
     action: Mapped[str] = mapped_column(String(24))
-    # mcp | user | system
+    # mcp | user | system | autopilot
     actor_kind: Mapped[str] = mapped_column(String(16), default="system")
     actor_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)

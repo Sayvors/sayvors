@@ -94,6 +94,8 @@ const en = {
     premium: "Premium",
     subscribePremium: "Subscribe to premium",
     notifications: "Notifications",
+    approvals: "Approvals",
+    approvalsPending: "{count} pending approval",
     switchToDark: "Switch to dark mode",
     switchToLight: "Switch to light mode",
     changeLanguage: "Change language",

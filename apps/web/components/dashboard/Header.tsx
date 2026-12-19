@@ -22,6 +22,8 @@ import {
   type PilotState,
 } from "@/lib/api-autopilot";
 
+const APPROVALS_POLL_MS = 20000;
+
 export default function Header() {
   const { theme, toggle } = useTheme();
   const { locale, setLocale, t } = useI18n();
@@ -48,6 +50,7 @@ export default function Header() {
   const [pilotOpen, setPilotOpen] = useState(false);
   const [pilotSaving, setPilotSaving] = useState(false);
   const [pilotError, setPilotError] = useState<string | null>(null);
+  const [pendingApprovals, setPendingApprovals] = useState(0);
   // Same gate as the sidebar: owners and roles carrying team.view/manage.
   const [teamPermitted, setTeamPermitted] = useState(false);
 
@@ -78,6 +81,57 @@ export default function Header() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- sync pilot state from API on mount/navigation
     refreshPilot();
   }, [refreshPilot, pathname]);
+
+  const refreshApprovals = useCallback(async () => {
+    try {
+      const r = await apiFetch("/api/v1/mcp/approvals/pending-count");
+      if (typeof r?.pending === "number") setPendingApprovals(r.pending);
+    } catch {
+      /* backend down or no inbox.view — keep the last badge */
+    }
+  }, []);
+
+  useEffect(() => {
+    let id: number | null = null;
+    const stop = () => {
+      if (id !== null) {
+        window.clearInterval(id);
+        id = null;
+      }
+    };
+    const start = () => {
+      if (id === null && !document.hidden) {
+        id = window.setInterval(refreshApprovals, APPROVALS_POLL_MS);
+      }
+    };
+    if (!document.hidden) {
+      void refreshApprovals();
+      start();
+    }
+    const onVisibility = () => {
+      if (document.hidden) {
+        stop();
+      } else {
+        void refreshApprovals();
+        start();
+      }
+    };
+    const onFocus = () => {
+      if (!document.hidden) void refreshApprovals();
+    };
+    const onChanged = () => {
+      void refreshApprovals();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("mcp-approvals-changed", onChanged);
+    return () => {
+      stop();
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("mcp-approvals-changed", onChanged);
+    };
+  }, [refreshApprovals, pathname]);
 
   async function applyPilot(on: boolean) {
     setPilotSaving(true);
@@ -222,6 +276,45 @@ export default function Header() {
 
       <div className="ms-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
         <NotificationsBell />
+
+        <Link
+          href="/dashboard/approvals"
+          aria-label={
+            pendingApprovals > 0
+              ? `${t.header.approvals} — ${t.header.approvalsPending.replace("{count}", String(pendingApprovals))}`
+              : t.header.approvals
+          }
+          title={
+            pendingApprovals > 0
+              ? t.header.approvalsPending.replace("{count}", String(pendingApprovals))
+              : t.header.approvals
+          }
+          className={`relative flex h-10 shrink-0 items-center gap-1.5 rounded-[8px] border px-2.5 text-[13px] outline-none transition focus-visible:ring-2 focus-visible:ring-deep-violet/40 active:translate-y-px md:h-9 ${
+            pendingApprovals > 0
+              ? "approvals-shake border-amber-300 bg-amber-50 font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-700/60 dark:bg-amber-950/35 dark:text-amber-200 dark:hover:bg-amber-950/50"
+              : "border-transparent font-medium text-ink/60 hover:bg-deep-violet/[0.05] hover:text-ink dark:text-fog/60 dark:hover:bg-fog/[0.06] dark:hover:text-fog"
+          }`}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="h-[18px] w-[18px] shrink-0"
+            aria-hidden
+          >
+            <path d="M12 3l7 3v5c0 4.5-2.9 8.2-7 10-4.1-1.8-7-5.5-7-10V6l7-3z" />
+            <path d="M8.8 12.2l2.1 2.1 4.3-4.4" />
+          </svg>
+          <span className="hidden sm:inline">{t.header.approvals}</span>
+          {pendingApprovals > 0 && (
+            <span className="absolute -end-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-coral px-1 text-[9px] font-bold tabular-nums text-white ring-2 ring-white dark:ring-ink">
+              {pendingApprovals > 99 ? "99+" : pendingApprovals}
+            </span>
+          )}
+        </Link>
 
         {/* Ask Sayvors — secondary by design; the only solid button in the
             bar is Connect. */}

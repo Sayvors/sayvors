@@ -1,10 +1,13 @@
 """MCP Phase 3 action tools: routine writes + approval-gated action requests.
 
 Write tools (``sayvors:write``) perform low-blast-radius internal ticket
-changes. Publish/send/moderation tools (``sayvors:publish``) ONLY create
-approval requests with ``execution_kind`` set; nothing external happens until
+changes. Publish/send/moderation tools (``sayvors:publish``) create approval
+requests with ``execution_kind`` set; by default nothing external happens until
 a logged-in Sayvors user with the matching permission approves in the web UI,
 then the executor runs the existing domain pipeline and re-checks policy gates.
+A workspace can explicitly enable MCP Auto Pilot (Settings -> Connections) so
+new executable requests are approved by the workspace Auto Pilot actor and run
+through the same executor immediately; drafts remain decision-only.
 """
 from __future__ import annotations
 
@@ -57,7 +60,7 @@ async def _create_action(
     if kind not in EXECUTABLE_KINDS:
         raise ValueError("Unsupported action kind.")
     actor_kind, actor_id, client_id = _actor()
-    return await create_request(
+    row, created = await create_request(
         db,
         tenant_id=tenant,
         kind=kind,
@@ -69,6 +72,16 @@ async def _create_action(
         actor_id=actor_id,
         actor_client_id=client_id,
     )
+    if created and row.execution_kind is not None:
+        from .. import autopilot
+
+        if await autopilot.auto_approve_enabled(db, tenant):
+            executed = await autopilot.auto_approve_and_execute(
+                db, tenant_id=tenant, request_id=row.id
+            )
+            if executed is not None:
+                row = executed
+    return row, created
 
 
 def _action_markdown(row, created: bool) -> str:
@@ -100,14 +113,32 @@ def _action_markdown(row, created: bool) -> str:
     if warnings:
         lines.extend(["", "## Warnings"])
         lines.extend(f"- {item}" for item in warnings[:10])
-    lines.extend(
-        [
-            "",
-            "- Nothing has run yet. Approving this request in Sayvors executes it through the "
-            "existing domain pipeline after re-checking permission and policy gates. "
-            "It never executes from an MCP tool call.",
-        ]
-    )
+    if row.status == "executed":
+        result = row.result_ref if isinstance(row.result_ref, dict) else {}
+        summary = str(result.get("summary") or "").strip()
+        lines.extend(["", "## Result", "- Executed via workspace MCP Auto Pilot (no manual approval required)."])
+        if summary:
+            lines.append(f"- Result: {summary}")
+        if result:
+            lines.append(f"- Details: {str(result)[:1500]}")
+    elif row.status == "failed":
+        lines.extend(
+            [
+                "",
+                "## Result",
+                f"- Auto Pilot execution failed: {short(row.error or 'unknown error', 500)}",
+                "- The request is recorded as failed; fix the cause and create a new request.",
+            ]
+        )
+    else:
+        lines.extend(
+            [
+                "",
+                "- Nothing has run yet. Approving this request in Sayvors executes it through the "
+                "existing domain pipeline after re-checking permission and policy gates. "
+                "It never executes from an MCP tool call unless workspace MCP Auto Pilot is enabled.",
+            ]
+        )
     return "\n".join(lines)
 
 

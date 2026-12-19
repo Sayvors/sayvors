@@ -10,7 +10,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...core.deps import get_db
@@ -122,6 +122,40 @@ async def list_approvals(
             else None
         ),
     }
+
+
+@router.get("/pending-count")
+async def pending_approval_count(
+    ctx: TenantContext = Depends(require_perm("inbox.view")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Visible pending approval count for the header badge (bounded)."""
+    if ctx.is_owner:
+        total = (
+            await db.execute(
+                select(func.count(McpApprovalRequest.id)).where(
+                    McpApprovalRequest.tenant_id == ctx.tenant_id,
+                    McpApprovalRequest.status == "pending",
+                )
+            )
+        ).scalar_one()
+        return {"pending": int(total or 0)}
+    # Members only see requests for branches they can view; target is a small
+    # JSON object and pending queues are bounded, so inspect at most 500 rows.
+    targets = (
+        await db.execute(
+            select(McpApprovalRequest.target)
+            .where(
+                McpApprovalRequest.tenant_id == ctx.tenant_id,
+                McpApprovalRequest.status == "pending",
+            )
+            .limit(500)
+        )
+    ).scalars().all()
+    visible = sum(
+        1 for target in targets if approvals.can_view(ctx, target or {})
+    )
+    return {"pending": visible}
 
 
 @router.post("/{request_id}/decision")

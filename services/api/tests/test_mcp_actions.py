@@ -1358,6 +1358,167 @@ async def test_services_list_update_request_executor_and_failure(
         assert catering.declared is True
 
 
+async def test_mcp_auto_pilot_setting_auto_approves_new_actions(
+    seeded, user_id, monkeypatch, client
+):
+    from sqlalchemy import select
+
+    from app.modules.channels.models import BusinessService
+    from app.modules.mcp_server.models import McpApprovalEvent, McpApprovalRequest
+    from app.modules.mcp_server.tools.actions import sayvors_request_services_update
+
+    factory = _factory(seeded, monkeypatch)
+    _allow_rate_limit(monkeypatch)
+    push_result = {"pushed": True, "error": None, "skipped": []}
+
+    async def _fake_push_services(db, channel):
+        return dict(push_result)
+
+    async def _fake_invalidate(channel, listing_id):
+        return None
+
+    async def _fake_google_status(db, tenant_id, listing_id, *, force=False):
+        return {
+            "sections": {
+                "services": {
+                    "stage": "pending",
+                    "rejection_reason": None,
+                    "update_time": "2026-12-19T08:00:00Z",
+                }
+            },
+            "current": {},
+            "checked_at": None,
+        }
+
+    monkeypatch.setattr(
+        "app.modules.channels.google_services.push_services",
+        _fake_push_services,
+    )
+    monkeypatch.setattr(
+        "app.modules.locations.service.invalidate_google_status",
+        _fake_invalidate,
+    )
+    monkeypatch.setattr(
+        "app.modules.locations.service.get_google_status",
+        _fake_google_status,
+    )
+
+    # Default is off and visible through the settings API.
+    out = client.get("/api/v1/mcp/settings")
+    assert out.status_code == 200, out.text
+    assert out.json() == {"auto_approve_actions": False}
+
+    # Create an old pending request with Auto Pilot off.
+    with _action_context(user_id):
+        old = await sayvors_request_services_update(
+            "loc-1", ["Auto Pilot Old"], idempotency_key="auto-old"
+        )
+    assert "Nothing has run yet" in old
+    assert "Status: pending" in old
+    old_id = old.split("Request id: ")[1].split(" ")[0]
+
+    enabled = client.put(
+        "/api/v1/mcp/settings", json={"auto_approve_actions": True}
+    )
+    assert enabled.status_code == 200, enabled.text
+    assert enabled.json() == {"auto_approve_actions": True}
+    async with factory() as session:
+        from app.modules.users.models import User
+
+        owner = await session.get(User, user_id)
+        assert owner is not None
+        assert owner.mcp_settings == {"auto_approve_actions": True}
+
+    # Existing pending requests are not retroactively auto-approved.
+    with _action_context(user_id):
+        replay = await sayvors_request_services_update(
+            "loc-1", ["Auto Pilot Old"], idempotency_key="auto-old"
+        )
+    assert "idempotent replay" in replay
+    assert "Status: pending" in replay
+
+    # New request executes immediately through the same executor + policy checks.
+    with _action_context(user_id):
+        auto = await sayvors_request_services_update("loc-1", ["AI Review Management"])
+    assert "Status: executed" in auto
+    assert "Executed via workspace MCP Auto Pilot" in auto
+    assert "pending on Google review" in auto
+    auto_id = auto.split("Request id: ")[1].split(" ")[0]
+
+    async with factory() as session:
+        row = await session.get(McpApprovalRequest, auto_id)
+        assert row is not None
+        assert row.status == "executed"
+        assert row.execution_kind == "services_update"
+        assert row.result_ref["pending_google_review"] == ["services"]
+        events = list(
+            (
+                await session.execute(
+                    select(McpApprovalEvent)
+                    .where(McpApprovalEvent.request_id == auto_id)
+                    .order_by(McpApprovalEvent.created_at.asc())
+                )
+            ).scalars().all()
+        )
+        actions = [e.action for e in events]
+        assert "created" in actions
+        assert "auto_approved" in actions
+        assert "executing" in actions
+        assert "executed" in actions
+        assert next(e for e in events if e.action == "auto_approved").actor_kind == "autopilot"
+        services = (
+            await session.execute(
+                select(BusinessService).where(
+                    BusinessService.channel_id == "loc-ch-1",
+                    BusinessService.name == "AI Review Management",
+                )
+            )
+        ).scalars().all()
+        assert len(services) == 1 and services[0].declared is True
+        old_row = await session.get(McpApprovalRequest, old_id)
+        assert old_row is not None and old_row.status == "pending"
+
+    # A failed auto execution is visible in the tool reply and marked failed.
+    push_result.update(
+        {"pushed": False, "error": "Google refused serviceItems", "skipped": []}
+    )
+    with _action_context(user_id):
+        failed = await sayvors_request_services_update("loc-1", ["Broken Service"])
+    assert "Status: failed" in failed
+    assert "Auto Pilot execution failed" in failed
+    assert "Google refused serviceItems" in failed
+
+    # Turning Auto Pilot off restores approval-required behavior.
+    off = client.put(
+        "/api/v1/mcp/settings", json={"auto_approve_actions": False}
+    )
+    assert off.status_code == 200
+    assert off.json() == {"auto_approve_actions": False}
+    push_result.update({"pushed": True, "error": None, "skipped": []})
+    with _action_context(user_id):
+        pending = await sayvors_request_services_update("loc-1", ["Manual Service"])
+    assert "Status: pending" in pending
+    assert "Nothing has run yet" in pending
+
+
+async def test_pending_approval_count_endpoint(
+    seeded, user_id, monkeypatch, client
+):
+    from app.modules.mcp_server.tools.actions import sayvors_request_services_update
+
+    _factory(seeded, monkeypatch)
+    _allow_rate_limit(monkeypatch)
+    empty = client.get("/api/v1/mcp/approvals/pending-count")
+    assert empty.status_code == 200, empty.text
+    assert empty.json() == {"pending": 0}
+
+    with _action_context(user_id):
+        await sayvors_request_services_update("loc-1", ["Pending Count Service"])
+    counted = client.get("/api/v1/mcp/approvals/pending-count")
+    assert counted.status_code == 200, counted.text
+    assert counted.json() == {"pending": 1}
+
+
 async def test_approval_endpoint_executes_action_and_reports_result(
     seeded, user_id, monkeypatch, client
 ):

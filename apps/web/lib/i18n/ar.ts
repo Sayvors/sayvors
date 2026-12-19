@@ -96,6 +96,8 @@ const ar: Dict = {
     premium: "المميزة",
     subscribePremium: "اشترك في الخطة المميزة",
     notifications: "الإشعارات",
+    approvals: "الموافقات",
+    approvalsPending: "{count} بانتظار الموافقة",
     switchToDark: "التبديل إلى الوضع الداكن",
     switchToLight: "التبديل إلى الوضع الفاتح",
     changeLanguage: "تغيير اللغة",
