@@ -79,6 +79,68 @@ def test_googles_own_shapes_are_understood():
     assert checks["hours"]["status"] == "ok"
 
 
+def test_explicitly_closed_days_count_as_configured_hours():
+    hours = {
+        "regular": {
+            day: (
+                {"open": "09:00", "close": "17:00", "closed": False}
+                if day not in ("Friday", "Saturday")
+                else {"open": "", "close": "", "closed": True}
+            )
+            for day in health._DAYS
+        }
+    }
+    result = evaluate("loc-1", {**PERFECT, "hours": hours})
+    assert _by_key(result)["hours"]["status"] == "ok"
+
+
+@pytest.mark.asyncio
+async def test_health_reads_saved_profile_over_connect_snapshot(client, db, user_id):
+    from app.modules.channels.models import Channel
+    from app.modules.locations.models import LocationProfile
+
+    db.add(Channel(
+        id="ch-health-profile", user_id=user_id, platform="google_reviews",
+        platform_user_id="acc-1", listing_key="loc-1", status="active",
+        display_name="Saved Branch",
+        metadata_json=(
+            '{"location_id": "loc-1", "address": "King Fahd Rd", '
+            '"phone": "+966500000000", "website": "https://sayvors.com"}'
+        ),
+    ))
+    db.add(LocationProfile(
+        user_id=user_id,
+        listing_id="loc-1",
+        description="x" * 120,
+        categories={"primary": "Coffee shop", "additional": ["Cafe"]},
+        hours={
+            "regular": {
+                day: (
+                    {"open": "09:00", "close": "17:00", "closed": False}
+                    if day not in ("Friday", "Saturday")
+                    else {"open": "", "close": "", "closed": True}
+                )
+                for day in health._DAYS
+            }
+        },
+        attributes={
+            "has_wheelchair_accessible_entrance": "yes",
+            "wi_fi": "free_wi_fi",
+            "pay_credit_card": "yes",
+        },
+    ))
+    await db.commit()
+
+    res = client.get("/api/v1/locations/loc-1/health")
+    assert res.status_code == 200, res.text
+    checks = _by_key(res.json())
+    assert checks["attributes"]["status"] == "ok"
+    assert checks["attributes"]["points"] == 8
+    assert checks["hours"]["status"] == "ok"
+    assert checks["categories"]["status"] == "ok"
+    assert checks["description"]["status"] == "ok"
+
+
 def test_grade_bands():
     assert health.grade_for(100) == "excellent"
     assert health.grade_for(85) == "excellent"

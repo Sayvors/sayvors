@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..channels.models import BusinessService
 from ..media.models import LocationMedia
 from ..posts.models import LocationPost
+from .models import LocationProfile
 from .service import channel_for_listing, channel_meta
 
 
@@ -115,7 +116,9 @@ def _hour_days(hours) -> int:
         if day is None or not value:
             continue
         if isinstance(value, dict):
-            if value.get("open") or value.get("openTime"):
+            # A day explicitly marked closed is still a configured schedule
+            # (a shop open Sun-Thu must not need fake hours on Fri/Sat).
+            if value.get("closed") or value.get("open") or value.get("openTime") or value.get("all_day"):
                 count += 1
         else:
             count += 1
@@ -240,6 +243,36 @@ async def location_health(
     if channel is None:
         raise LocationNotFound("Location not found")
     meta = channel_meta(channel)
+    profile = (
+        await db.execute(
+            select(LocationProfile).where(
+                LocationProfile.user_id == tenant_id,
+                LocationProfile.listing_id == listing_id,
+            )
+        )
+    ).scalar_one_or_none()
+
+    # Health scores what the merchant has saved in Sayvors, not just the
+    # connect-time Google snapshot in channel metadata. Same precedence as
+    # get_profile: local overrides win; Google metadata fills untouched fields.
+    description = (
+        profile.description
+        if profile is not None and profile.description is not None
+        else meta.get("description")
+    )
+    local_categories = dict(profile.categories or {}) if profile is not None else {}
+    categories = (
+        local_categories if local_categories else meta.get("categories")
+    )
+    local_hours = dict(profile.hours or {}) if profile is not None else {}
+    hours = dict(meta.get("hours") or {})
+    for section in ("regular", "special", "more"):
+        if section in local_hours:
+            hours[section] = local_hours[section]
+    if profile is not None and (profile.attributes or meta.get("attributes_local")):
+        attributes = dict(profile.attributes or {})
+    else:
+        attributes = meta.get("attributes")
 
     services = 0
     media = 0
@@ -292,11 +325,11 @@ async def location_health(
         "address": meta.get("address"),
         "phone": meta.get("phone"),
         "website": meta.get("website"),
-        "description": meta.get("description"),
-        "categories": meta.get("categories"),
-        "hours": meta.get("hours"),
+        "description": description,
+        "categories": categories,
+        "hours": hours,
         "services": services,
-        "attributes": meta.get("attributes"),
+        "attributes": attributes,
         "media": media,
         "recent_posts": posts,
     }
