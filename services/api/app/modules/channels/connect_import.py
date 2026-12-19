@@ -683,26 +683,33 @@ async def _generate_one(session_id: str, item_id: str, semaphore: asyncio.Semaph
                         db,
                         review_id=item.review_id,
                     )
-                    # One draft per review, ever. A retry after an interrupted
-                    # generation used to stack a fresh pending row on top of the
-                    # one the first pass already wrote — the merchant saw more
-                    # drafts than reviews (7 drafts from 5 reviews) and the
-                    # approval queue filled with duplicates of one review.
-                    posted = (
+                    # One live row per review, ever. Postgres enforces that with
+                    # a partial unique index (`status <> 'rejected'`), so adding
+                    # a new row while a failed/pending one exists raised
+                    # UniqueViolationError — the merchant got no draft and the
+                    # import item failed. Reuse the current non-rejected row:
+                    # posted/approved means the review is already answered;
+                    # pending_approval is refreshed; failed is resumed in place
+                    # (same as reviews_worker._resume_failed_row).
+                    existing = (
                         await db.execute(
                             select(ReviewReply)
                             .where(
                                 ReviewReply.channel_id == channel.id,
                                 ReviewReply.review_id == item.review_id,
-                                ReviewReply.status == "posted",
+                                ReviewReply.status != "rejected",
                             )
+                            .order_by(ReviewReply.created_at.asc())
                             .limit(1)
                         )
                     ).scalar_one_or_none()
-                    if posted is not None:
+                    if existing is not None and existing.status in (
+                        "posted",
+                        "approved",
+                    ):
                         # The review was answered between passes; a draft would
                         # double-reply on publish.
-                        item.reply_id = posted.id
+                        item.reply_id = existing.id
                         item.status = "already_replied"
                         item.error = None
                         await _log(
@@ -712,23 +719,19 @@ async def _generate_one(session_id: str, item_id: str, semaphore: asyncio.Semaph
                         )
                         await db.commit()
                         return
-                    existing = (
-                        await db.execute(
-                            select(ReviewReply)
-                            .where(
-                                ReviewReply.channel_id == channel.id,
-                                ReviewReply.review_id == item.review_id,
-                                ReviewReply.status == "pending_approval",
-                            )
-                            .order_by(ReviewReply.created_at.asc())
-                            .limit(1)
-                        )
-                    ).scalar_one_or_none()
                     if existing is not None:
-                        # Reuse: refresh the text in place and keep a single
-                        # pending row per review.
+                        was_failed = existing.status == "failed"
+                        existing.rating = item.rating
+                        existing.review_text = item.review_text
+                        existing.reviewer_name = item.reviewer_name
                         existing.reply_text = text
+                        existing.status = "pending_approval"
                         existing.error = None
+                        existing.google_reply_state = None
+                        if was_failed:
+                            existing.generation_attempt = (
+                                existing.generation_attempt or 1
+                            ) + 1
                         reply = existing
                     else:
                         reply = ReviewReply(
@@ -742,18 +745,6 @@ async def _generate_one(session_id: str, item_id: str, semaphore: asyncio.Semaph
                             generation_attempt=1,
                         )
                         db.add(reply)
-                        # A stale failed row for the same review would sit in
-                        # the failed tab next to the fresh draft — retire it
-                        # (the approve flow collapses siblings the same way).
-                        await db.execute(
-                            update(ReviewReply)
-                            .where(
-                                ReviewReply.channel_id == channel.id,
-                                ReviewReply.review_id == item.review_id,
-                                ReviewReply.status == "failed",
-                            )
-                            .values(status="rejected", error="Replaced by a new draft")
-                        )
                     await db.flush()
                     item.reply_id = reply.id
                     item.status = "draft_ready"
