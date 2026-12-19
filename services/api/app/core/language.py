@@ -223,3 +223,47 @@ def detect_language(text: str | None) -> LanguageVerdict:
         return LanguageVerdict(code=code, script="latin", confidence=conf, is_rtl=False)
 
     return LanguageVerdict(code="en", script="other", confidence=0.0, is_rtl=False)
+
+
+_LANGUAGE_LABELS = {
+    "en": "English",
+    "ar": "Arabic",
+    "ur": "Urdu",
+    "ur-Latn": "Roman Urdu",
+    "fa": "Persian",
+    "ps": "Pashto",
+    "ja": "Japanese",
+    "ko": "Korean",
+    "zh": "Chinese",
+}
+
+
+def language_label(code: str | None) -> str:
+    """Human-readable language name for prompts and diagnostics."""
+    if not code:
+        return "the same language as the comment"
+    return _LANGUAGE_LABELS.get(code, code)
+
+
+def reply_language_matches(
+    comment_verdict: LanguageVerdict, reply_text: str | None
+) -> bool:
+    """Whether a generated reply uses the comment's language/script.
+
+    A Latin-script comment (English) must not receive a predominantly Arabic
+    reply just because the post caption, business facts or thread are Arabic;
+    the reverse is true too. Confident Arabic-script detections also compare
+    the specific language (Arabic vs Urdu vs Persian) so an Urdu comment does
+    not get an Arabic reply.
+    """
+    if not reply_text or comment_verdict.script not in ("latin", "arabic"):
+        return True
+    actual = detect_language(reply_text)
+    if actual.script in ("latin", "arabic") and actual.script != comment_verdict.script:
+        return False
+    return not (
+        comment_verdict.script == actual.script == "arabic"
+        and comment_verdict.confidence >= 0.75
+        and actual.confidence >= 0.75
+        and actual.code != comment_verdict.code
+    )

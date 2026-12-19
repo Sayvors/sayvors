@@ -516,8 +516,10 @@ class FacebookAdapter(MetaProviderAdapter):
             return {}
 
     async def set_comment_hidden(self, comment_id: str, token: str, hidden: bool) -> None:
+        # Page Comment's update field is `is_hidden` (form-encoded).
         await self._graph(
-            "POST", f"/{comment_id}", token, data={"hidden": "true" if hidden else "false"},
+            "POST", f"/{comment_id}", token,
+            data={"is_hidden": "true" if hidden else "false"},
         )
 
     async def delete_comment(self, comment_id: str, token: str) -> None:

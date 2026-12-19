@@ -201,6 +201,7 @@ class XAutomationIn(BaseModel):
     dry_run: bool | None = None
     min_confidence: float | None = Field(None, ge=0.0, le=1.0)
     daily_action_cap: int | None = Field(None, ge=0, le=1000)
+    hourly_action_cap: int | None = Field(None, ge=0, le=1000)
 
 
 async def _owned_x_channel(db: AsyncSession, tenant_id: str, channel_id: str):

@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 
 import pytest
 
+from app.modules.channels.meta import ig_automation
 from app.modules.channels.meta.ig_automation import CommentDecision, gate
 from app.modules.channels.models import (
     Channel,
@@ -268,6 +269,125 @@ async def test_the_decision_sees_the_post_and_thread(db, monkeypatch):
     assert "Spicy burger launch" in captured["prompt"]
     assert "(image)" in captured["prompt"]
     assert "Do you have the spicy one?" in captured["prompt"]
+
+
+def test_reply_language_matches_comment_script():
+    from app.core.language import detect_language, reply_language_matches
+
+    en = detect_language("🔥🙌. What's the name again!")
+    ar = detect_language("هل عندكم توصيل؟")
+    assert en.script == "latin" and ar.script == "arabic"
+    assert reply_language_matches(en, "The name is Sayvors.")
+    assert not reply_language_matches(en, "الاسم سيفورس (Sayvors).")
+    assert reply_language_matches(ar, "نعم، عندنا توصيل.")
+    assert not reply_language_matches(ar, "Yes, we deliver.")
+
+
+@pytest.mark.asyncio
+async def test_decide_retries_when_reply_language_mismatches_comment(db, monkeypatch):
+    """English comment on an Arabic post must get an English reply."""
+    import json
+    from types import SimpleNamespace
+
+    from app.modules.channels.meta import ig_automation
+    from app.modules.llm import gateway
+
+    channel = Channel(
+        id="ig-lang-ch", user_id="t1", platform="instagram",
+        platform_user_id="178", listing_key="178", status="active",
+    )
+    comment = ChannelComment(
+        id="lang-c1", channel_id=channel.id, platform_comment_id="c1",
+        media_id="m1", direction="inbound",
+        content="🔥🙌. What's the name again!",
+        author_name="syedsyab", status="received",
+    )
+    db.add_all([channel, comment])
+    await db.commit()
+
+    async def _model(db_):
+        return "fake:model"
+
+    prompts: list[str] = []
+    responses = [
+        json.dumps({
+            "intent": "question", "sentiment": "neutral",
+            "should_reply": True,
+            "reply": "الاسم سيفورس (Sayvors). نبني وكلاء ذكاء اصطناعي.",
+            "should_hide": False, "confidence": 0.9, "reason": "question",
+        }),
+        json.dumps({
+            "intent": "question", "sentiment": "neutral",
+            "should_reply": True,
+            "reply": "The name is Sayvors.",
+            "should_hide": False, "confidence": 0.9, "reason": "question",
+        }),
+    ]
+
+    async def _complete(**kwargs):
+        prompts.append(kwargs["messages"][0].content)
+        return SimpleNamespace(content=responses[len(prompts) - 1])
+
+    monkeypatch.setattr(gateway, "resolve_tenant_model", _model)
+    monkeypatch.setattr(gateway, "complete", _complete)
+
+    decision = await ig_automation.decide(
+        db, channel, comment, None,
+        media_context={
+            "caption": "في سيفورس نفتخر بثقة عملائنا.",
+            "media_type": "IMAGE",
+        },
+    )
+
+    assert decision.action == "reply"
+    assert decision.reply_text == "The name is Sayvors."
+    assert len(prompts) == 2
+    assert "Comment language: English (en)" in prompts[0]
+    assert "wrong language" in prompts[1]
+
+
+@pytest.mark.asyncio
+async def test_decide_escalates_instead_of_posting_wrong_language_reply(
+    db, monkeypatch
+):
+    import json
+    from types import SimpleNamespace
+
+    from app.modules.channels.meta import ig_automation
+    from app.modules.llm import gateway
+
+    channel = Channel(
+        id="ig-lang-ch2", user_id="t1", platform="instagram",
+        platform_user_id="178", listing_key="178", status="active",
+    )
+    comment = ChannelComment(
+        id="lang-c2", channel_id=channel.id, platform_comment_id="c2",
+        media_id="m1", direction="inbound",
+        content="What's the name again!", author_name="syedsyab",
+        status="received",
+    )
+    db.add_all([channel, comment])
+    await db.commit()
+
+    async def _model(db_):
+        return "fake:model"
+
+    async def _complete(**kwargs):
+        return SimpleNamespace(content=json.dumps({
+            "intent": "question", "sentiment": "neutral",
+            "should_reply": True,
+            "reply": "الاسم سيفورس (Sayvors).",
+            "should_hide": False, "confidence": 0.9, "reason": "question",
+        }))
+
+    monkeypatch.setattr(gateway, "resolve_tenant_model", _model)
+    monkeypatch.setattr(gateway, "complete", _complete)
+
+    decision = await ig_automation.decide(db, channel, comment, None)
+
+    assert decision.action == "escalate"
+    assert decision.reply_text is None
+    assert "language mismatch" in decision.reason
 
 
 def test_the_context_block_is_bounded_and_optional():
@@ -562,6 +682,96 @@ async def test_a_yes_from_the_fast_model_still_runs_the_full_decision(db, monkey
     assert len(calls) == 1
 
 
+@pytest.mark.asyncio
+async def test_hourly_action_cap_blocks_a_burst(db, monkeypatch):
+    channel, first = await _seed(db)
+    settings = await ig_automation.get_settings(db, channel.id)
+    settings.hourly_action_cap = 1
+    second = ChannelComment(
+        id="ig-comment-2", channel_id=channel.id, platform_comment_id="c2",
+        media_id="m1", direction="inbound", content="Another question?",
+        author_id="333", author_name="other2", status="received",
+        platform_timestamp=NOW,
+    )
+    db.add(second)
+    await db.commit()
+
+    async def fake_decide(
+        db_, ch, c, s, *, platform="Instagram",
+        media_context=None, thread_context=None,
+    ):
+        return CommentDecision("reply", "Thank you!", 0.9, "praise")
+
+    monkeypatch.setattr(ig_automation, "decide", fake_decide)
+    monkeypatch.setattr(ig_automation, "decrypt_token", lambda v: "tok")
+    sent: list[str] = []
+
+    class _Adapter:
+        async def reply_to_comment(self, comment_id, token, message):
+            sent.append(comment_id)
+            return f"reply-{comment_id}"
+
+    monkeypatch.setattr(
+        "app.modules.channels.meta.service.get_adapter", lambda p: _Adapter()
+    )
+
+    await ig_automation.automate(db, channel, first)
+    await ig_automation.automate(db, channel, second)
+
+    assert sent == ["c1"]
+    await db.refresh(first)
+    await db.refresh(second)
+    assert first.action_status == "done"
+    assert first.action_started_at is not None
+    assert second.action_status == "skipped"
+    assert second.action_error == "hourly automation cap reached"
+    assert second.action_started_at is None
+
+
+@pytest.mark.asyncio
+async def test_daily_action_cap_blocks_after_quota(db, monkeypatch):
+    channel, first = await _seed(db)
+    settings = await ig_automation.get_settings(db, channel.id)
+    settings.daily_action_cap = 1
+    settings.hourly_action_cap = 10
+    second = ChannelComment(
+        id="ig-comment-3", channel_id=channel.id, platform_comment_id="c3",
+        media_id="m1", direction="inbound", content="Are you open?",
+        author_id="444", author_name="other3", status="received",
+        platform_timestamp=NOW,
+    )
+    db.add(second)
+    await db.commit()
+
+    async def fake_decide(
+        db_, ch, c, s, *, platform="Instagram",
+        media_context=None, thread_context=None,
+    ):
+        return CommentDecision("reply", "Yes!", 0.9, "question")
+
+    monkeypatch.setattr(ig_automation, "decide", fake_decide)
+    monkeypatch.setattr(ig_automation, "decrypt_token", lambda v: "tok")
+
+    class _Adapter:
+        async def reply_to_comment(self, comment_id, token, message):
+            raise AssertionError("daily cap must stop the Meta call")
+
+    monkeypatch.setattr(
+        "app.modules.channels.meta.service.get_adapter", lambda p: _Adapter()
+    )
+
+    # A fresh in-flight action already reserves the single daily slot.
+    first.action_status = "running"
+    first.action_started_at = NOW
+    await db.commit()
+
+    await ig_automation.automate(db, channel, second)
+
+    await db.refresh(second)
+    assert second.action_status == "skipped"
+    assert second.action_error == "daily automation cap reached"
+
+
 # ── settings API ─────────────────────────────────────────────────────────
 
 
@@ -582,14 +792,20 @@ async def test_automation_settings_roundtrip_and_tenant_scope(
     got = client.get("/api/v1/meta/instagram/178/automation")
     assert got.status_code == 200, got.text
     assert got.json()["enabled"] is False
+    assert got.json()["daily_action_cap"] == 20
+    assert got.json()["hourly_action_cap"] == 5
 
     put = client.put(
         "/api/v1/meta/instagram/178/automation",
-        json={"enabled": True, "auto_hide": False, "min_confidence": 0.9},
+        json={
+            "enabled": True, "auto_hide": False,
+            "min_confidence": 0.9, "hourly_action_cap": 3,
+        },
     )
     assert put.status_code == 200, put.text
     assert put.json()["enabled"] is True
     assert put.json()["auto_hide"] is False
+    assert put.json()["hourly_action_cap"] == 3
 
     foreign = client.put(
         "/api/v1/meta/instagram/179/automation", json={"enabled": True}

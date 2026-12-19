@@ -19,13 +19,13 @@ beforeEach(() => {
       const patch = JSON.parse(String((options as { body?: string }).body));
       return {
         enabled: true, auto_reply: true, auto_hide: true, dry_run: false,
-        min_confidence: 0.75, daily_action_cap: 20, ...patch,
+        min_confidence: 0.75, daily_action_cap: 20, hourly_action_cap: 5, ...patch,
       };
     }
     if (path.includes("/automation")) {
       return {
         enabled: true, auto_reply: true, auto_hide: true, dry_run: false,
-        min_confidence: 0.75, daily_action_cap: 20,
+        min_confidence: 0.75, daily_action_cap: 20, hourly_action_cap: 5,
       };
     }
     if (path.includes("/autoreply") && method === "PUT") {

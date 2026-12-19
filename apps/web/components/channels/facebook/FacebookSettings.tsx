@@ -96,6 +96,7 @@ interface CommentAutomation {
   dry_run: boolean;
   min_confidence: number;
   daily_action_cap: number;
+  hourly_action_cap: number;
   use_post_context: boolean;
   use_thread_context: boolean;
   use_prefilter: boolean;

@@ -314,6 +314,7 @@ class InstagramAutomationIn(BaseModel):
     dry_run: bool | None = None
     min_confidence: float | None = Field(None, ge=0.0, le=1.0)
     daily_action_cap: int | None = Field(None, ge=0, le=1000)
+    hourly_action_cap: int | None = Field(None, ge=0, le=1000)
     use_post_context: bool | None = None
     use_thread_context: bool | None = None
     use_prefilter: bool | None = None

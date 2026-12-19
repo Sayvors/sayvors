@@ -216,6 +216,127 @@ async def test_disabled_autopilot_does_nothing(db):
     assert mention.action_status is None
 
 
+@pytest.mark.asyncio
+async def test_x_mention_reply_language_is_enforced(db, monkeypatch):
+    import json
+    from types import SimpleNamespace
+
+    from app.modules.llm import gateway
+
+    mention, channel = await _mention(db)
+    mention.text = "love this, what's the name again?"
+    await db.commit()
+
+    async def _model(db_):
+        return "fake:model"
+
+    prompts: list[str] = []
+    responses = [
+        json.dumps({
+            "intent": "question", "sentiment": "positive",
+            "should_reply": True, "reply": "الاسم سيفورس.",
+            "should_like": False, "should_bookmark": False,
+            "confidence": 0.9, "reason": "question",
+        }),
+        json.dumps({
+            "intent": "question", "sentiment": "positive",
+            "should_reply": True, "reply": "The name is Sayvors.",
+            "should_like": False, "should_bookmark": False,
+            "confidence": 0.9, "reason": "question",
+        }),
+    ]
+
+    async def _complete(**kwargs):
+        prompts.append(kwargs["messages"][0].content)
+        return SimpleNamespace(content=responses[len(prompts) - 1])
+
+    monkeypatch.setattr(gateway, "resolve_tenant_model", _model)
+    monkeypatch.setattr(gateway, "complete", _complete)
+
+    decision = await mention_policy.decide(db, channel, mention)
+
+    assert decision.action == "reply"
+    assert decision.reply_text == "The name is Sayvors."
+    assert len(prompts) == 2
+
+
+@pytest.mark.asyncio
+async def test_hourly_action_cap_blocks_x_burst(db, monkeypatch):
+    mention, channel = await _mention(db)
+    second = XMention(
+        channel_id=channel.id, post_id="p2", author_id="333",
+        author_username="other2", text="great service!",
+        kind="mention", created_at=NOW,
+    )
+    db.add(second)
+    settings = await mention_actions.get_settings(db, channel.id)
+    settings.hourly_action_cap = 1
+    await db.commit()
+
+    async def fake_decide(db_, ch, m, s):
+        return MentionDecision("like", None, 0.9, "praise")
+
+    monkeypatch.setattr(mention_actions.mention_policy, "decide", fake_decide)
+
+    async def fake_token(db_, ch):
+        return "at"
+
+    monkeypatch.setattr(mention_actions, "fresh_access_token", fake_token)
+    posted: list[tuple] = []
+
+    class _Client:
+        def __init__(self, token):
+            pass
+
+        async def post(self, path, body):
+            posted.append((path, body))
+            return {"data": {"liked": True}}
+
+    monkeypatch.setattr(mention_actions, "XClient", _Client)
+
+    await mention_actions.automate(db, channel, mention)
+    await mention_actions.automate(db, channel, second)
+
+    assert posted == [("/users/111/likes", {"tweet_id": "p1"})]
+    await db.refresh(mention)
+    await db.refresh(second)
+    assert mention.action_status == "done"
+    assert mention.action_started_at is not None
+    assert second.action_status == "skipped"
+    assert second.action_error == "hourly automation cap reached"
+    assert second.action_started_at is None
+
+
+@pytest.mark.asyncio
+async def test_daily_action_cap_blocks_x_after_quota(db, monkeypatch):
+    mention, channel = await _mention(db)
+    second = XMention(
+        channel_id=channel.id, post_id="p3", author_id="444",
+        author_username="other3", text="thanks!",
+        kind="mention", created_at=NOW,
+    )
+    db.add(second)
+    settings = await mention_actions.get_settings(db, channel.id)
+    settings.daily_action_cap = 1
+    settings.hourly_action_cap = 10
+    await db.commit()
+
+    async def _never(*args, **kwargs):
+        raise AssertionError("daily cap must stop the X decision")
+
+    monkeypatch.setattr(mention_actions.mention_policy, "decide", _never)
+
+    mention.action_status = "running"
+    mention.action_started_at = NOW
+    await db.commit()
+
+    await mention_actions.automate(db, channel, second)
+
+    await db.refresh(second)
+    assert second.action_status == "skipped"
+    assert second.action_error == "daily automation cap reached"
+
+
 # ── settings API ─────────────────────────────────────────────────────────
 
 
@@ -237,15 +358,21 @@ async def test_automation_settings_endpoint_roundtrip_and_tenant_scope(
     assert got.status_code == 200, got.text
     assert got.json()["enabled"] is False  # safe default, nothing stored yet
     assert got.json()["auto_like"] is True
+    assert got.json()["daily_action_cap"] == 20
+    assert got.json()["hourly_action_cap"] == 5
 
     put = client.put(
         "/api/v1/channels/x/automation?channel_id=x-own",
-        json={"enabled": True, "dry_run": True, "min_confidence": 0.9},
+        json={
+            "enabled": True, "dry_run": True,
+            "min_confidence": 0.9, "hourly_action_cap": 2,
+        },
     )
     assert put.status_code == 200, put.text
     assert put.json()["enabled"] is True
     assert put.json()["dry_run"] is True
     assert put.json()["min_confidence"] == 0.9
+    assert put.json()["hourly_action_cap"] == 2
 
     # Another tenant's channel is a 404, never a silent edit.
     foreign = client.put(

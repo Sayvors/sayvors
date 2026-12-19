@@ -45,8 +45,10 @@ _SYSTEM = (
     "never argue, never promise refunds; invite to DM when details are "
     "needed. Praise: a short genuine thank-you, no marketing. Spam or abuse: "
     "no reply, no like. Never like a negative mention. Replies are public: "
-    "no personal data, no em dashes, no hashtags unless asked. confidence is "
-    "how sure you are of the intent AND the reply."
+    "no personal data, no em dashes, no hashtags unless asked. The reply "
+    "MUST be in the same language as the mention text, never the business "
+    "facts or any earlier context. confidence is how sure you are of the "
+    "intent AND the reply."
 )
 
 
@@ -151,6 +153,11 @@ async def decide(db, channel, mention, settings=None) -> MentionDecision:
     confidence threshold and like/reply switches; without a row the safe
     defaults apply.
     """
+    from ....core.language import (
+        detect_language,
+        language_label,
+        reply_language_matches,
+    )
     from ....modules.llm.gateway import LLMMessage, complete, resolve_tenant_model
     from ...retrieval.evidence import EvidenceNeed
     from ...retrieval.layer import identity as _layer_identity
@@ -179,24 +186,64 @@ async def decide(db, channel, mention, settings=None) -> MentionDecision:
     except Exception as e:  # noqa: BLE001 - facts are optional here
         logger.warning("Databank facts unavailable for mention policy: %s", e)
 
+    mention_text = mention.text or ""
+    verdict = detect_language(mention_text)
+    language = language_label(verdict.code)
     author = mention.author_username or mention.author_name or mention.author_id
     user_msg = (
         ("\n".join(context_parts) + "\n" if context_parts else "")
         + "Write ONLY what the facts above support.\n"
+        + f"Mention language: {language} ({verdict.code}).\n"
+        + f"Write the public reply in {language} only; the business facts "
+        f"may be in another language, never switch to them.\n"
         f"Mention kind: {mention.kind}\n"
         f"Author: @{author}\n"
-        f"Mention text:\n{(mention.text or '')[:2000]}"
+        f"Mention text:\n{mention_text[:2000]}"
     )
-    resp = await complete(
-        model=model_id,
-        messages=[LLMMessage(role="user", content=user_msg)],
-        system_prompt=_SYSTEM,
-        temperature=0.3,
-        max_tokens=1200,
-        tenant_id=channel.user_id,
-        purpose="x.mention_autopilot",
-    )
+
+    async def _ask_model(user_content: str, system: str):
+        return await complete(
+            model=model_id,
+            messages=[LLMMessage(role="user", content=user_content)],
+            system_prompt=system,
+            temperature=0.3,
+            max_tokens=1200,
+            tenant_id=channel.user_id,
+            purpose="x.mention_autopilot",
+        )
+
+    resp = await _ask_model(user_msg, _SYSTEM)
     raw = _parse_json(resp.content or "")
+    proposed_reply = str(raw.get("reply") or "").strip()
+    if raw.get("should_reply") and not reply_language_matches(verdict, proposed_reply):
+        logger.warning(
+            "X mention reply language mismatch channel=%s expected=%s; retrying once",
+            channel.id, verdict.code,
+        )
+        resp = await _ask_model(
+            user_msg
+            + f"\nYour previous reply was in the wrong language. Rewrite the "
+            f"entire JSON object with the reply field in {language} only "
+            f"({verdict.code}).",
+            _SYSTEM + f" The reply MUST be written in {language} only.",
+        )
+        raw = _parse_json(resp.content or "")
+        proposed_reply = str(raw.get("reply") or "").strip()
+        if raw.get("should_reply") and not reply_language_matches(
+            verdict, proposed_reply
+        ):
+            logger.warning(
+                "X mention reply language still mismatched channel=%s expected=%s; escalating",
+                channel.id, verdict.code,
+            )
+            return MentionDecision(
+                "escalate",
+                None,
+                0.0,
+                f"reply language mismatch (expected {language})",
+                intent=str(raw.get("intent") or "neutral").lower().strip(),
+                sentiment=str(raw.get("sentiment") or "neutral").lower().strip(),
+            )
     return gate(
         raw,
         min_confidence=float(getattr(settings, "min_confidence", 0.75) or 0.75),

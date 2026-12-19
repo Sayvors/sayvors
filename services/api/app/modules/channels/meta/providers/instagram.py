@@ -414,9 +414,11 @@ class InstagramAdapter(MetaProviderAdapter):
         """Hide (or unhide) a comment on the tenant's own media. Hidden
         comments stay visible to their author — that is Meta's rule, not
         ours — and the endpoint is the only lever the API offers."""
+        # Graph reads the moderation flag from the query string, not the JSON
+        # body: POST /<IG_COMMENT_ID>?hide=true.
         resp = await self._graph(
             "POST", f"/{comment_id}", token,
-            json={"hide": hidden},
+            params={"hide": "true" if hidden else "false"},
         )
         return bool(resp.json().get("success", True))
 

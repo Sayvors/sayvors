@@ -20,6 +20,10 @@ const AUTOMATION = {
   dry_run: false,
   min_confidence: 0.75,
   daily_action_cap: 20,
+  hourly_action_cap: 5,
+  use_post_context: true,
+  use_thread_context: true,
+  use_prefilter: true,
 };
 
 function renderSettings() {
@@ -62,6 +66,7 @@ describe("Instagram automation settings", () => {
     // Numbers are editable and reflect the stored values.
     expect(screen.getByLabelText("Minimum confidence")).toHaveValue("0.75");
     expect(screen.getByLabelText("Daily action cap")).toHaveValue("20");
+    expect(screen.getByLabelText("Hourly action cap")).toHaveValue("5");
   });
 
   it("saving a switch writes it immediately", async () => {

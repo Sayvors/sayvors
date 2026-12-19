@@ -224,6 +224,52 @@ async def test_delete_marks_deleted_at(db, client, monkeypatch, _realtime_captur
     assert _realtime_captured[-1][1]["type"] == "comment_deleted"
 
 
+async def test_facebook_hide_uses_is_hidden_form_field(monkeypatch):
+    from types import SimpleNamespace
+
+    adapter = FacebookAdapter()
+    calls: list[tuple] = []
+
+    async def _graph(method, path, token, **kwargs):
+        calls.append((method, path, token, kwargs))
+        return SimpleNamespace(json=lambda: {"success": True})
+
+    monkeypatch.setattr(adapter, "_graph", _graph)
+
+    await adapter.set_comment_hidden("c1", "tok", True)
+    await adapter.set_comment_hidden("c1", "tok", False)
+    assert calls == [
+        ("POST", "/c1", "tok", {"data": {"is_hidden": "true"}}),
+        ("POST", "/c1", "tok", {"data": {"is_hidden": "false"}}),
+    ]
+
+
+async def test_hide_missing_facebook_comment_reconciles_locally(
+    db, client, monkeypatch, _realtime_captured
+):
+    pid = _fb()
+    await _seed(db, pid)
+    channel_id = await _make_channel(db, pid)
+    await _add_comment(db, channel_id, "c-gone")
+    monkeypatch.setattr(
+        FacebookAdapter, "set_comment_hidden",
+        AsyncMock(side_effect=MetaAPIError(
+            "graph 400", 400,
+            payload={"error": {"code": 100, "error_subcode": 33}},
+        )),
+    )
+
+    res = client.post(
+        f"/api/v1/meta/facebook/{pid}/comments/c-gone/hide",
+        json={"hidden": True},
+    )
+
+    assert res.status_code == 200
+    row = await _row("c-gone")
+    assert row.deleted_at is not None
+    assert _realtime_captured[-1][1]["type"] == "comment_deleted"
+
+
 async def test_writes_without_a_page_token_are_403_not_500(db, client, monkeypatch):
     pid = _fb()
     await _seed(db, pid, with_token=False)
