@@ -416,7 +416,7 @@ original seven functions. Every registration passes through one guard:
   + idempotency conflicts, review-request compliance gate/templates/AR copy,
   content calendar/campaign pack, approvals API list/edit/approve/reject
   events + tenant/permission/branch isolation, and 365-day retention pruning.
-- `tests/test_mcp_actions.py` (7): write tools (ticket open/assign/resolve,
+- `tests/test_mcp_actions.py` (8): write tools (ticket open/assign/resolve,
   cancel draft, permission denial), publish-request validation + idempotency +
   draft reuse + compliance block + pending request rows (including hours/details
   validation), executor happy paths for all action kinds with policy
@@ -425,7 +425,8 @@ original seven functions. Every registration passes through one guard:
   replacement, Google pending status, failure visibility and local row
   retention), MCP Auto Pilot settings API + auto-approval/execute/event trail
   + existing-pending untouched + failed execution visible + toggle off restores
-  manual approval, legacy Phase 2 never executed, duplicate execution blocked,
+  manual approval, pending-approval-count endpoint for the header badge,
+  legacy Phase 2 never executed, duplicate execution blocked,
   failure visible on row/event (including Google skipping all sections), and
   HTTP approval endpoint executing a comment reply + an hours update whose
   notice reports pending Google review.

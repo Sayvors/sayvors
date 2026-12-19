@@ -10,8 +10,9 @@ approval queue shipped locally in `f119edb4`; Phase 3 action tools +
 approved-execution executor shipped locally in `8f52b6b3`; follow-up
 `4e6f22c4` added approval-gated Google working-hours/location-details update
 tools and Muse test fixes; services list + approval-gated update tools shipped
-locally in `bb32a691` (62 tools total: 40 read + 7 draft + 4 write + 11
-request-only). Phase 4 remains pending.
+locally in `bb32a691`; MCP Auto Pilot settings + header approvals action
+button/shake + approvals scroll fix shipped locally in `ae66230f` (62 tools
+total: 40 read + 7 draft + 4 write + 11 request-only). Phase 4 remains pending.
 
 **Goal:** Make the Sayvors MCP connector the operational read/draft/request
 surface for reviews, inbox/social channels, Foodics/POS context, Google
