@@ -94,10 +94,14 @@ export default function LocationsGlobe({
    * dynamic import), so window/document exist at first render. */
   const [supported] = useState<boolean>(() => webglAvailable());
   const [reducedMotion, setReducedMotion] = useState<boolean>(
-    () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    () =>
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
 
   useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
     const onChange = (event: MediaQueryListEvent) => setReducedMotion(event.matches);
     mq.addEventListener("change", onChange);

@@ -2701,7 +2701,6 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
     : null;
 
   // Derived business impact
-  const unanswered = total - Math.round((intel as unknown as { avg: number }).avg ? total * 0.6 : 0); // placeholder, will use real replied count if available
   const atRiskPct = total ? Math.round(((i.dislike.reduce((a, b) => a + b.mentions, 0) / Math.max(1, total)) * 100)) : 0;
   const revenueRisk = i.dislike.length ? fill(ih.churnRisk, { n: fmt(atRiskPct) }) : ih.churnLow;
   const sentimentDelta = i.sentimentScore >= 3.5 ? ih.momentumPos : i.sentimentScore >= 2.5 ? ih.momentumMix : ih.momentumNeg;
