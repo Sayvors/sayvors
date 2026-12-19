@@ -243,6 +243,52 @@ async def test_service_area_and_attributes(db, user_id):
 
 
 @pytest.mark.asyncio
+async def test_attribute_metadata_is_cached_per_tenant(monkeypatch, db, user_id):
+    await _connection(db, user_id)
+    channel = await locations.channel_for_listing(db, user_id, "loc-1")
+    channel.access_token = encrypt_token("at")
+    channel.refresh_token = encrypt_token("rt")
+    await db.commit()
+    calls = {"n": 0}
+
+    class _FakeClient:
+        async def get_attribute_metadata(self, location_id):
+            calls["n"] += 1
+            return [{
+                "parent": "attributes/wi_fi",
+                "displayName": "Wi-Fi",
+                "valueType": "ENUM",
+                "valueMetadata": [{"value": "free_wi_fi", "displayName": "Free"}],
+            }]
+
+        async def close(self):
+            return None
+
+    async def _fake_client(db, channel):
+        return _FakeClient()
+
+    monkeypatch.setattr(locations, "_google_client", _fake_client)
+    cache: dict[str, str] = {}
+
+    async def _get(key):
+        return cache.get(key)
+
+    async def _set(key, value, ttl=None):
+        cache[key] = value
+
+    import app.modules.redis.service as redis_service
+
+    monkeypatch.setattr(redis_service, "cache_get", _get)
+    monkeypatch.setattr(redis_service, "cache_set", _set)
+
+    first = await locations.get_attribute_metadata(db, user_id, "loc-1")
+    second = await locations.get_attribute_metadata(db, user_id, "loc-1")
+    assert first == second
+    assert first[0]["id"] == "wi_fi"
+    assert calls["n"] == 1
+
+
+@pytest.mark.asyncio
 async def test_clearing_attributes_diffs_against_google_snapshot_and_stays_cleared(
     monkeypatch, db, user_id
 ):

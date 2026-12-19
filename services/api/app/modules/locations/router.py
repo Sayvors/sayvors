@@ -428,6 +428,13 @@ async def get_location(
     return await service.get_profile(db, tenant_id_of(user), listing_id)
 
 
+# Attribute metadata is category/country data fetched from Google; a tenant
+# opening the Attributes tab (or switching branches) must not be able to
+# amplify a shared project quota by hammering the endpoint.
+ATTRIBUTE_RATE_MAX = 120
+ATTRIBUTE_RATE_WINDOW_SECONDS = 3600
+
+
 @router.get(
     "/{listing_id}/attributes",
     response_model=list[LocationAttributeMetadataOut],
@@ -439,10 +446,19 @@ async def get_location_attributes(
     db: AsyncSession = Depends(get_db),
 ):
     """Attribute metadata Google offers for this location's category/country."""
-    try:
-        return await service.get_attribute_metadata(
-            db, tenant_id_of(user), listing_id
+    tid = tenant_id_of(user)
+    if not await rate_limit(
+        f"loc:attributes:{tid}",
+        ATTRIBUTE_RATE_MAX,
+        ATTRIBUTE_RATE_WINDOW_SECONDS,
+        fail_closed=False,
+    ):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many attribute lookups. Try again later.",
         )
+    try:
+        return await service.get_attribute_metadata(db, tid, listing_id)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from None
     except RuntimeError as e:

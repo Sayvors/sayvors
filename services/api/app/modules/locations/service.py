@@ -1253,13 +1253,53 @@ async def list_google_categories(
     return out
 
 
+ATTRIBUTE_METADATA_CACHE_SECONDS = 300
+
+
+def _attribute_metadata_cache_key(user_id: str, google_id: str) -> str:
+    return f"loc:attrs:meta:{user_id}:{google_id}"
+
+
+async def _read_cached_attribute_metadata(
+    user_id: str, google_id: str
+) -> list[dict] | None:
+    try:
+        from ..redis.service import cache_get
+
+        raw = await cache_get(_attribute_metadata_cache_key(user_id, google_id))
+        if not raw:
+            return None
+        value = json.loads(raw)
+        if isinstance(value, list) and all(isinstance(item, dict) for item in value):
+            return value
+    except Exception as e:  # noqa: BLE001 - cache failure falls back to Google
+        logger.debug("Attribute metadata cache read failed: %s", e)
+    return None
+
+
+async def _write_cached_attribute_metadata(
+    user_id: str, google_id: str, items: list[dict]
+) -> None:
+    try:
+        from ..redis.service import cache_set
+
+        await cache_set(
+            _attribute_metadata_cache_key(user_id, google_id),
+            json.dumps(items, ensure_ascii=False),
+            ttl=ATTRIBUTE_METADATA_CACHE_SECONDS,
+        )
+    except Exception as e:  # noqa: BLE001 - cache failure is non-fatal
+        logger.debug("Attribute metadata cache write failed: %s", e)
+
+
 async def get_attribute_metadata(
     db: AsyncSession, user_id: str, listing_id: str
 ) -> list[dict]:
     """Attributes Google supports for this listing's category and country.
 
-    Fetches ``attributes.list(parent=locations/{id})`` live and returns
-    normalized descriptors the Locations UI uses for its attribute picker.
+    Fetches ``attributes.list(parent=locations/{id})`` live, normalized for
+    the Locations UI picker, with a short Redis cache and a per-tenant rate
+    limit at the router so a tenant cannot amplify shared Google quota.
     """
     from ..channels.google_attributes import normalize_attribute_metadata
     from ..channels.google_reviews import GoogleReviewsError
@@ -1279,6 +1319,9 @@ async def get_attribute_metadata(
     if channel is None or not (channel.access_token or channel.refresh_token):
         return []
     google_id = channel_meta(channel).get("location_id") or listing_id
+    cached = await _read_cached_attribute_metadata(user_id, google_id)
+    if cached is not None:
+        return cached
     client = await _google_client(db, channel)
     try:
         metadata = await client.get_attribute_metadata(google_id)
@@ -1288,7 +1331,9 @@ async def get_attribute_metadata(
         ) from e
     finally:
         await client.close()
-    return normalize_attribute_metadata(metadata)
+    normalized = normalize_attribute_metadata(metadata)
+    await _write_cached_attribute_metadata(user_id, google_id, normalized)
+    return normalized
 
 
 async def create_google_location(
