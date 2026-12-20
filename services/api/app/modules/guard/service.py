@@ -772,6 +772,90 @@ def serialize_change(row: GuardChange) -> dict[str, Any]:
     }
 
 
+async def guard_mode_status(
+    db: AsyncSession, tenant_id: str
+) -> dict[str, Any]:
+    """Derived workspace Guard mode from per-location monitor states.
+
+    A location without a GuardState row defaults to enabled (matching the
+    per-location summary); turning Guard mode off pauses every location,
+    turning it on resumes every location.
+    """
+    from ..channels.models import Channel
+
+    channels = list(
+        (
+            await db.execute(
+                select(Channel).where(
+                    Channel.user_id == tenant_id,
+                    Channel.platform == "google_reviews",
+                )
+            )
+        ).scalars().all()
+    )
+    channel_ids = [channel.id for channel in channels]
+    states: dict[str, GuardState] = {}
+    if channel_ids:
+        rows = (
+            await db.execute(
+                select(GuardState).where(GuardState.channel_id.in_(channel_ids))
+            )
+        ).scalars().all()
+        states = {state.channel_id: state for state in rows}
+    monitored = 0
+    for channel in channels:
+        state = states.get(channel.id)
+        if state is None or bool(state.monitor_enabled):
+            monitored += 1
+    total = len(channels)
+    return {
+        "enabled": monitored > 0 if total else False,
+        "monitored_locations": monitored,
+        "total_locations": total,
+        "all_locations_enabled": bool(total) and monitored == total,
+    }
+
+
+async def set_guard_mode(
+    db: AsyncSession, tenant_id: str, enabled: bool
+) -> dict[str, Any]:
+    """Turn workspace Guard mode on/off by updating every location state."""
+    from ..channels.models import Channel
+
+    channels = list(
+        (
+            await db.execute(
+                select(Channel).where(
+                    Channel.user_id == tenant_id,
+                    Channel.platform == "google_reviews",
+                )
+            )
+        ).scalars().all()
+    )
+    if not channels:
+        return await guard_mode_status(db, tenant_id)
+    for channel in channels:
+        await _ensure_state(db, channel)
+    channel_ids = [channel.id for channel in channels]
+    states = list(
+        (
+            await db.execute(
+                select(GuardState)
+                .where(GuardState.channel_id.in_(channel_ids))
+                .with_for_update()
+            )
+        ).scalars().all()
+    )
+    now = _utcnow()
+    for state in states:
+        state.monitor_enabled = bool(enabled)
+        if enabled:
+            state.next_check_at = now
+        db.add(state)
+    await db.commit()
+    return await guard_mode_status(db, tenant_id)
+
+
 async def set_monitoring(
     db: AsyncSession, tenant_id: str, channel_ref: str, enabled: bool
 ) -> GuardState | None:

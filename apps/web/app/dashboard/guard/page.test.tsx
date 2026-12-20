@@ -54,6 +54,13 @@ const LOCATION = {
   has_snapshot: true,
 };
 
+const MODE_ON = {
+  enabled: true,
+  monitored_locations: 1,
+  total_locations: 1,
+  all_locations_enabled: true,
+};
+
 const RESTORABLE = {
   id: "chg-1",
   channel_id: "ch-1",
@@ -98,7 +105,7 @@ function mockQueries() {
       const key = options.queryKey;
       if (key[0] === "guard" && key[1] === "locations") {
         return {
-          data: { items: [LOCATION], total: 1 },
+          data: { items: [LOCATION], total: 1, mode: MODE_ON },
           isPending: false,
           isError: false,
           isFetching: false,
@@ -134,7 +141,10 @@ beforeEach(() => {
   window.history.replaceState({}, "", "/dashboard/guard?channel=ch-1");
   api.apiFetch.mockImplementation(async (path: string, init?: RequestInit) => {
     if (path.startsWith("/api/v1/guard/locations?") && !init?.method) {
-      return { items: [LOCATION], total: 1 };
+      return { items: [LOCATION], total: 1, mode: MODE_ON };
+    }
+    if (path === "/api/v1/guard/mode" && init?.method === "PATCH") {
+      return { ...MODE_ON, enabled: false, monitored_locations: 0, all_locations_enabled: false };
     }
     if (path.startsWith("/api/v1/guard/changes?")) {
       return { items: [RESTORABLE, HISTORY_ONLY], total: 2 };
@@ -189,6 +199,30 @@ describe("Guard dashboard page", () => {
     expect(screen.getByText("Rating")).toBeInTheDocument();
     expect(screen.getByText("4.2")).toBeInTheDocument();
     expect(screen.getByText("4.4")).toBeInTheDocument();
+  });
+
+  it("toggles workspace Guard mode and explains what on/off do", async () => {
+    render(<GuardPage />);
+    expect(await screen.findByText("Guard is ON — what happens")).toBeInTheDocument();
+    const toggle = screen.getByRole("switch", { name: "Guard mode" });
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+
+    fireEvent.click(toggle);
+
+    await waitFor(() =>
+      expect(api.apiFetch).toHaveBeenCalledWith(
+        "/api/v1/guard/mode",
+        expect.objectContaining({
+          method: "PATCH",
+          body: JSON.stringify({ enabled: false }),
+        }),
+      ),
+    );
+    expect(
+      await screen.findByText(
+        "Guard mode turned off. Scheduled checks are paused; history is kept.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("checks a location on demand and reports the changed field count", async () => {
@@ -250,7 +284,7 @@ describe("Guard dashboard page", () => {
   it("toggles monitoring and acknowledges a change", async () => {
     api.apiFetch.mockImplementation(async (path: string, init?: RequestInit) => {
       if (path.startsWith("/api/v1/guard/locations?") && !init?.method) {
-        return { items: [LOCATION], total: 1 };
+        return { items: [LOCATION], total: 1, mode: MODE_ON };
       }
       if (path.startsWith("/api/v1/guard/changes?")) {
         return { items: [RESTORABLE, HISTORY_ONLY], total: 2 };

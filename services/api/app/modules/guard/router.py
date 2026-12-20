@@ -27,6 +27,8 @@ from .schemas import (
     GuardCheckOut,
     GuardLocationOut,
     GuardLocationsOut,
+    GuardModeIn,
+    GuardModeOut,
     GuardMonitorIn,
     GuardRestoreIn,
     GuardRestoreOut,
@@ -55,8 +57,40 @@ async def list_guard_locations(
     items, total = await service.list_locations(
         db, tenant_id_of(user), limit=limit, offset=offset
     )
+    mode = await service.guard_mode_status(db, tenant_id_of(user))
     return GuardLocationsOut(
-        items=[GuardLocationOut(**item) for item in items], total=total
+        items=[GuardLocationOut(**item) for item in items],
+        total=total,
+        mode=GuardModeOut(**mode),
+    )
+
+
+@router.get("/mode", response_model=GuardModeOut)
+async def get_guard_mode(
+    ctx: TenantContext = Depends(require_perm("locations.view")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Workspace Guard mode (any monitored location = on)."""
+    return GuardModeOut(
+        **(await service.guard_mode_status(db, tenant_id_of(user)))
+    )
+
+
+@router.patch("/mode", response_model=GuardModeOut)
+async def update_guard_mode(
+    body: GuardModeIn,
+    ctx: TenantContext = Depends(require_perm("locations.manage")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Turn Guard mode on/off for every Google location in this workspace."""
+    return GuardModeOut(
+        **(
+            await service.set_guard_mode(
+                db, tenant_id_of(user), body.enabled
+            )
+        )
     )
 
 

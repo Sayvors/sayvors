@@ -1038,6 +1038,65 @@ async def test_mcp_guard_check_and_acknowledge_tools(db, user_id, monkeypatch):
     assert change.acknowledged_at is not None
 
 
+async def test_guard_mode_toggle_pauses_and_resumes_all_locations(db, user_id, client):
+    channel = await _channel(db, user_id)
+    other = await _channel(
+        db, user_id, channel_id="guard-mode-other", location_id="loc-mode-other"
+    )
+    channel_id = channel.id
+    other_id = other.id
+
+    listed = client.get("/api/v1/guard/locations")
+    assert listed.status_code == 200, listed.text
+    assert listed.json()["mode"] == {
+        "enabled": True,
+        "monitored_locations": 2,
+        "total_locations": 2,
+        "all_locations_enabled": True,
+    }
+
+    off = client.patch("/api/v1/guard/mode", json={"enabled": False})
+    assert off.status_code == 200, off.text
+    assert off.json() == {
+        "enabled": False,
+        "monitored_locations": 0,
+        "total_locations": 2,
+        "all_locations_enabled": False,
+    }
+    states = (
+        await db.execute(select(GuardState))
+    ).scalars().all()
+    assert len(states) == 2
+    assert all(state.monitor_enabled is False for state in states)
+    mode = client.get("/api/v1/guard/mode")
+    assert mode.status_code == 200
+    assert mode.json()["enabled"] is False
+
+    on = client.patch("/api/v1/guard/mode", json={"enabled": True})
+    assert on.status_code == 200, on.text
+    assert on.json()["enabled"] is True
+    assert on.json()["monitored_locations"] == 2
+    db.expire_all()
+    states = (await db.execute(select(GuardState))).scalars().all()
+    assert all(state.monitor_enabled is True for state in states)
+    assert all(state.next_check_at is not None for state in states)
+
+    # Pausing one location leaves overall mode ON (partial), showing counts.
+    single = client.patch(
+        f"/api/v1/guard/locations/{channel_id}",
+        json={"monitor_enabled": False},
+    )
+    assert single.status_code == 200, single.text
+    partial = client.get("/api/v1/guard/locations").json()["mode"]
+    assert partial == {
+        "enabled": True,
+        "monitored_locations": 1,
+        "total_locations": 2,
+        "all_locations_enabled": False,
+    }
+    assert other_id
+
+
 async def test_guard_daily_change_counts_zero_filled_and_channel_scoped(
     db, user_id, client
 ):

@@ -7,6 +7,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-rag";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
+interface GuardMode {
+  enabled: boolean;
+  monitored_locations: number;
+  total_locations: number;
+  all_locations_enabled: boolean;
+}
+
 interface GuardLocation {
   channel_id: string;
   location_id: string;
@@ -68,6 +75,23 @@ const COPY = {
     eyebrow: "LOCAL PRESENCE PROTECTION",
     title: "Sayvors Guard",
     sub: "Watches your Google Business Profile twice a day. If a field changes unexpectedly, you get an alert and can request an approval-gated restore.",
+    guardMode: "Guard mode",
+    guardModeOn: "ON",
+    guardModeOff: "OFF",
+    guardModePartial: "{on} of {total} locations monitored",
+    guardModeOnTitle: "Guard is ON — what happens",
+    guardModeOnBody:
+      "Every monitored Google location is checked twice a day (about every 12 hours) for changes across 28 profile fields. Changes are recorded in Change history and you get an alert. You can request an approval-gated restore; nothing changes on Google without approval.",
+    guardModeOnPaused:
+      "Locations you paused individually stay paused; resume them below if needed.",
+    guardModeOffTitle: "Guard is OFF — what happens",
+    guardModeOffBody:
+      "Scheduled checks and change alerts are paused for all locations. Existing snapshots and change history are kept; nothing is deleted. Restore requests already created can still be processed, and manual Check now still works for one location.",
+    guardModeOffResume:
+      "Turn Guard mode back on to resume twice-daily checks.",
+    modeTurnedOn: "Guard mode turned on. Twice-daily checks will resume.",
+    modeTurnedOff:
+      "Guard mode turned off. Scheduled checks are paused; history is kept.",
     guideEyebrow: "BEST USE CASE",
     guideTitle: "When a Google profile edit isn't yours, Guard catches it and helps you undo it",
     guideSub: "Built for multi-branch teams, agencies and shared Google Business Profile access: Guard compares your live Google profile with the last known snapshot and keeps a field-by-field history.",
@@ -170,6 +194,22 @@ const COPY = {
     eyebrow: "حماية حضورك المحلي",
     title: "Sayvors Guard",
     sub: "يراقب ملفك التجاري على Google مرتين يومياً. إذا تغيّر حقل بشكل غير متوقع، يصلك تنبيه ويمكنك طلب استعادة تتطلب موافقة.",
+    guardMode: "وضع الحارس",
+    guardModeOn: "مفعّل",
+    guardModeOff: "متوقف",
+    guardModePartial: "{on} من {total} مواقع مراقبة",
+    guardModeOnTitle: "الحارس مفعّل — ماذا يحدث",
+    guardModeOnBody:
+      "يتم فحص كل موقع Google مراقب مرتين يومياً (كل 12 ساعة تقريباً) بحثاً عن تغييرات في 28 حقلاً من حقول الملف. تُسجّل التغييرات في سجل التغييرات ويصلك تنبيه. يمكنك طلب استعادة تتطلب موافقة؛ ولا يتغير شيء على Google دون موافقة.",
+    guardModeOnPaused:
+      "المواقع التي أوقفتها بشكل فردي تبقى متوقفة؛ استأنفها من الأسفل عند الحاجة.",
+    guardModeOffTitle: "الحارس متوقف — ماذا يحدث",
+    guardModeOffBody:
+      "تتوقف الفحوصات المجدولة وتنبيهات التغييرات لجميع المواقع. تُحفظ اللقطات السابقة وسجل التغييرات كما هي ولا يُحذف شيء. طلبات الاستعادة المنشأة سابقاً يمكن معالجتها، وزر «افحص الآن» اليدوي ما زال يعمل لموقع واحد.",
+    guardModeOffResume:
+      "أعد تفعيل وضع الحارس لاستئناف الفحص مرتين يومياً.",
+    modeTurnedOn: "تم تفعيل وضع الحارس. ستستأنف الفحوصات مرتين يومياً.",
+    modeTurnedOff: "تم إيقاف وضع الحارس. الفحوصات المجدولة متوقفة والسجل محفوظ.",
     guideEyebrow: "أفضل حالات الاستخدام",
     guideTitle: "عندما لا يكون تعديل ملف Google منك، يكتشفه الحارس ويساعدك على التراجع عنه",
     guideSub: "مصمّم للفرق متعددة الفروع والوكالات وحسابات Google Business Profile المشتركة: يقارن الحارس ملفك المباشر على Google بآخر نسخة محفوظة ويحفظ سجلاً لكل حقل.",
@@ -316,9 +356,12 @@ export default function GuardPage() {
       apiFetch("/api/v1/guard/locations?limit=200") as Promise<{
         items: GuardLocation[];
         total: number;
+        mode?: GuardMode;
       }>,
   });
   const locations = locationsQuery.data?.items ?? [];
+  const mode = locationsQuery.data?.mode;
+  const modeEnabled = Boolean(mode?.enabled);
 
   useEffect(() => {
     if (!locations.length) return;
@@ -378,6 +421,18 @@ export default function GuardPage() {
     },
     [copy.actionFailed, reload],
   );
+
+  const toggleGuardMode = (enabled: boolean) =>
+    runAction(
+      "guard-mode",
+      async () => {
+        await apiFetch("/api/v1/guard/mode", {
+          method: "PATCH",
+          body: JSON.stringify({ enabled }),
+        });
+      },
+      enabled ? copy.modeTurnedOn : copy.modeTurnedOff,
+    );
 
   const toggleMonitoring = (loc: GuardLocation) =>
     runAction(
@@ -465,6 +520,86 @@ export default function GuardPage() {
             {copy.refresh}
           </button>
         </div>
+
+        {mode && (
+          <section
+            aria-label={copy.guardMode}
+            className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5 sm:p-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--ui-ink-2)]">
+                  {copy.guardMode}
+                </p>
+                <h2 className="mt-0.5 text-[15px] font-bold text-[var(--ui-ink)]">
+                  {copy.guardMode}
+                </h2>
+                <p className="mt-0.5 text-[11.5px] text-[var(--ui-ink-2)]">
+                  {modeEnabled
+                    ? copy.guardModePartial
+                        .replace("{on}", String(mode.monitored_locations))
+                        .replace("{total}", String(mode.total_locations))
+                    : `${copy.guardModeOff} · ${mode.total_locations} location(s)`}
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={modeEnabled}
+                aria-label={copy.guardMode}
+                disabled={busy !== null}
+                onClick={() => void toggleGuardMode(!modeEnabled)}
+                className={`inline-flex h-8 items-center gap-2 rounded-[8px] border px-2.5 text-[11px] font-bold transition disabled:opacity-50 ${
+                  modeEnabled
+                    ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                    : "border-[var(--ui-line)] bg-[var(--ui-sunken)] text-[var(--ui-ink-2)]"
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition ${
+                    modeEnabled ? "bg-emerald-600" : "bg-ink/25"
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-3 w-3 rounded-full bg-white transition ${
+                      modeEnabled ? "translate-x-3.5" : "translate-x-0.5"
+                    }`}
+                  />
+                </span>
+                {modeEnabled ? copy.guardModeOn : copy.guardModeOff}
+              </button>
+            </div>
+            <div
+              className={`mt-2.5 rounded-[8px] border p-3 ${
+                modeEnabled
+                  ? "border-emerald-200 bg-emerald-50/60"
+                  : "border-amber-200 bg-amber-50/60"
+              }`}
+            >
+              <p
+                className={`text-[12px] font-bold ${
+                  modeEnabled ? "text-emerald-800" : "text-amber-900"
+                }`}
+              >
+                {modeEnabled ? copy.guardModeOnTitle : copy.guardModeOffTitle}
+              </p>
+              <p className="mt-0.5 text-[11.5px] leading-relaxed text-[var(--ui-ink-2)]">
+                {modeEnabled ? copy.guardModeOnBody : copy.guardModeOffBody}
+              </p>
+              {modeEnabled && !mode.all_locations_enabled && (
+                <p className="mt-1 text-[11px] leading-relaxed text-[var(--ui-ink-2)]">
+                  {copy.guardModeOnPaused}
+                </p>
+              )}
+              {!modeEnabled && (
+                <p className="mt-1 text-[11px] font-semibold leading-relaxed text-amber-900">
+                  {copy.guardModeOffResume}
+                </p>
+              )}
+            </div>
+          </section>
+        )}
 
         <section
           aria-labelledby="guard-guide-title"

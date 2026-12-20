@@ -24,9 +24,21 @@ class GuardLocationOut(BaseModel):
     has_snapshot: bool = False
 
 
+class GuardModeOut(BaseModel):
+    enabled: bool
+    monitored_locations: int = 0
+    total_locations: int = 0
+    all_locations_enabled: bool = False
+
+
+class GuardModeIn(BaseModel):
+    enabled: bool
+
+
 class GuardLocationsOut(BaseModel):
     items: list[GuardLocationOut]
     total: int
+    mode: GuardModeOut = Field(default_factory=lambda: GuardModeOut(enabled=False))
 
 
 class GuardChangeOut(BaseModel):
