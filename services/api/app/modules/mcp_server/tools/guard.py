@@ -157,6 +157,84 @@ async def sayvors_guard_status(
 
 
 @register_read_tool
+async def sayvors_guard_performance_history(
+    location_id: str | None = None,
+    days: int = 30,
+) -> str:
+    """Historical daily Google performance metrics stored for a location.
+
+    Args:
+        location_id: optional Google location id, channel id or listing key.
+            Omit to aggregate all locations in the workspace.
+        days: lookback window in days (1-90, default 30).
+
+    Returns:
+        Markdown with totals and a daily table of map views, search views,
+        calls, website clicks and direction requests from persisted
+        ``location_daily_metrics`` rows.
+    """
+    from ...guard import service as guard_service
+    from .common import session
+
+    tenant = current_tenant()
+    days = clamp_int(days, 30, 1, 90)
+    async with session() as db:
+        scope_channel_id = None
+        label = "All locations"
+        if location_id:
+            channel = await guard_service.resolve_owned_channel(
+                db, tenant, location_id
+            )
+            if channel is None:
+                return no_location_message(location_id)
+            scope_channel_id = channel.id
+            label = channel.display_name or channel.id
+        history = await guard_service.performance_history(
+            db, tenant, channel_id=scope_channel_id, days=days
+        )
+    lines = [
+        f"# Guard performance history — {escape_cell(label)}",
+        as_of_line(),
+        f"- Window: {history['start_date']} → {history['end_date']} ({days}d) · Source: {history['source']}",
+    ]
+    if not history["has_data"]:
+        lines.extend(
+            [
+                "",
+                "No persisted Google performance metrics in this window yet.",
+            ]
+        )
+        return "\n".join(lines)
+    totals = history["totals"]
+    lines.append(
+        "- Totals: "
+        f"{totals['impressions_maps']:,} map views · "
+        f"{totals['impressions_search']:,} search views · "
+        f"{totals['calls']:,} calls · "
+        f"{totals['website_clicks']:,} website clicks · "
+        f"{totals['directions']:,} directions"
+    )
+    lines.extend(["", "## Daily"])
+    lines.extend(
+        table(
+            ["date", "map views", "search views", "calls", "clicks", "directions"],
+            [
+                [
+                    item["date"],
+                    item["impressions_maps"],
+                    item["impressions_search"],
+                    item["calls"],
+                    item["website_clicks"],
+                    item["directions"],
+                ]
+                for item in history["items"]
+            ],
+        )
+    )
+    return "\n".join(lines)
+
+
+@register_read_tool
 async def sayvors_list_guard_changes(
     location_id: str | None = None,
     field: str | None = None,
@@ -449,7 +527,7 @@ async def sayvors_request_guard_restore(
         if (
             created
             and row.execution_kind is not None
-            and await autopilot.auto_approve_enabled(db, tenant)
+            and await autopilot.auto_approve_enabled(db, tenant, "guard_restore")
         ):
             executed = await autopilot.auto_approve_and_execute(
                 db, tenant_id=tenant, request_id=row.id

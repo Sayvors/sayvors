@@ -75,7 +75,7 @@ async def _create_action(
     if created and row.execution_kind is not None:
         from .. import autopilot
 
-        if await autopilot.auto_approve_enabled(db, tenant):
+        if await autopilot.auto_approve_enabled(db, tenant, kind):
             executed = await autopilot.auto_approve_and_execute(
                 db, tenant_id=tenant, request_id=row.id
             )

@@ -65,6 +65,7 @@ async def test_read_tools_are_annotated_read_only():
         "sayvors_google_service_items",
         "sayvors_list_google_posts_live",
         "sayvors_google_performance_live",
+        "sayvors_guard_performance_history",
         "sayvors_list_competitor_changes",
     } <= names
     draft_names = {
@@ -112,7 +113,7 @@ async def test_read_tools_are_annotated_read_only():
         "sayvors_request_google_open_override",
     }
     assert draft_names <= names and write_names <= names and publish_names <= names
-    assert len(names) == 93
+    assert len(names) == 94
     for tool in tools:
         annotations = getattr(tool, "annotations", None)
         assert annotations is not None, tool.name
@@ -523,7 +524,9 @@ async def test_pat_create_with_auto_pilot_grants_all_scopes_and_enables_autopilo
     ]
     settings_out = client.get("/api/v1/mcp/settings")
     assert settings_out.status_code == 200
-    assert settings_out.json() == {"auto_approve_actions": True}
+    settings_body = settings_out.json()
+    assert settings_body["auto_approve_actions"] is True
+    assert len(settings_body["auto_approve_features"]) == 8
     # Reset workspace autopilot for isolation.
     client.put("/api/v1/mcp/settings", json={"auto_approve_actions": False})
 

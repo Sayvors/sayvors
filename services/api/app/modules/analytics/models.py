@@ -847,6 +847,8 @@ class CompetitorSnapshotHistory(Base):
     address: Mapped[str | None] = mapped_column(String(500), nullable=True)
     rating: Mapped[float | None] = mapped_column(Float, nullable=True)
     review_count: Mapped[int] = mapped_column(Integer, default=0)
+    hours: Mapped[str | None] = mapped_column(Text, nullable=True)
+    photos_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     source: Mapped[str] = mapped_column(String(20), default="google_places", server_default="google_places")
     query_radius_m: Mapped[int | None] = mapped_column(Integer, nullable=True)
     query_category: Mapped[str | None] = mapped_column(String(120), nullable=True)
@@ -890,6 +892,8 @@ class CompetitorSnapshot(Base):
     address: Mapped[str | None] = mapped_column(String(500), nullable=True)
     rating: Mapped[float | None] = mapped_column(Float, nullable=True)
     review_count: Mapped[int] = mapped_column(Integer, default=0)
+    hours: Mapped[str | None] = mapped_column(Text, nullable=True)
+    photos_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     distance_m: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # google_places | crawler | manual
     source: Mapped[str] = mapped_column(String(20), default="google_places", server_default="google_places")

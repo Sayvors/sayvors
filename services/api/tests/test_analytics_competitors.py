@@ -312,6 +312,123 @@ async def test_guard_competitor_changes_endpoint_is_tenant_scoped(
     assert filtered.json()["total"] == 0
 
 
+@pytest.mark.asyncio
+async def test_refresh_detects_hours_photos_and_added_removed_peers(
+    db, user_id, monkeypatch
+):
+    from app.config import settings
+    from app.modules.users.models import User
+
+    if await db.get(User, user_id) is None:
+        db.add(
+            User(
+                id=user_id,
+                email="competitor-fields@example.com",
+                first_name="Owner",
+                last_name="User",
+                password_hash="x",
+                tenant_id=user_id,
+            )
+        )
+        await db.commit()
+    monkeypatch.setattr(settings, "GOOGLE_PLACES_API_KEY", "test-key")
+
+    payload = [
+        {
+            "place_id": "place-1",
+            "name": "A",
+            "category": "Cafe",
+            "address": "Riyadh",
+            "rating": 4.2,
+            "review_count": 100,
+            "hours": "Mon 9-5 | Tue 9-5",
+            "photos_count": 1,
+        },
+        {
+            "place_id": "place-2",
+            "name": "B",
+            "category": "Cafe",
+            "address": "Riyadh",
+            "rating": 4.0,
+            "review_count": 60,
+            "hours": None,
+            "photos_count": 0,
+        },
+    ]
+
+    async def _search(_query, _max_results):
+        return [dict(item) for item in payload]
+
+    monkeypatch.setattr("app.modules.analytics.competitors._search_text", _search)
+    first = await refresh_external_peers(
+        db, user_id, name="Me", address="Riyadh", category="Cafe"
+    )
+    assert first["changes"] == 0
+
+    payload[:] = [
+        {
+            **payload[0],
+            "hours": "Mon 10-6 | Tue 9-5",
+            "photos_count": 3,
+        },
+        {
+            "place_id": "place-3",
+            "name": "C",
+            "category": "Cafe",
+            "address": "Riyadh",
+            "rating": 4.5,
+            "review_count": 20,
+            "hours": "Daily 8-10",
+            "photos_count": 4,
+        },
+    ]
+    second = await refresh_external_peers(
+        db, user_id, name="Me", address="Riyadh", category="Cafe"
+    )
+    assert second["inserted"] == 2
+    assert second["changes"] == 4
+    rows, total = await list_competitor_changes(db, user_id)
+    assert total == 4
+    fields = sorted(row.field for row in rows)
+    assert fields == ["hours", "photos_count", "presence", "presence"]
+    presence = [row for row in rows if row.field == "presence"]
+    assert {row.label for row in presence} == {
+        "Appeared in nearby results",
+        "Removed from nearby results",
+    }
+    snapshots = (
+        await db.execute(
+            select(CompetitorSnapshot).where(CompetitorSnapshot.user_id == user_id)
+        )
+    ).scalars().all()
+    assert {row.place_id for row in snapshots} == {"place-1", "place-3"}
+    updated = next(row for row in snapshots if row.place_id == "place-1")
+    assert updated.hours == "Mon 10-6 | Tue 9-5"
+    assert updated.photos_count == 3
+    peer_set = await get_external_peer_set(db, user_id)
+    peer = next(p for p in peer_set["peers"] if p["place_id"] == "place-1")
+    assert peer["hours"] == "Mon 10-6 | Tue 9-5"
+    assert peer["photos_count"] == 3
+
+    # An empty Places response must not wipe the saved peer set.
+    async def _empty(_query, _max_results):
+        return []
+
+    monkeypatch.setattr("app.modules.analytics.competitors._search_text", _empty)
+    empty = await refresh_external_peers(
+        db, user_id, name="Me", address="Riyadh", category="Cafe"
+    )
+    assert empty["inserted"] == 0
+    remaining = (
+        await db.execute(
+            select(func.count(CompetitorSnapshot.id)).where(
+                CompetitorSnapshot.user_id == user_id
+            )
+        )
+    ).scalar_one()
+    assert remaining == 2
+
+
 async def _competitor_channel(db, user_id: str, channel_id: str, location_id: str):
     from app.modules.channels.models import Channel
     from app.modules.channels.service import encrypt_token

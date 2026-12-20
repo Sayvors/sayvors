@@ -54,6 +54,35 @@ interface GuardCompetitorChange {
   detected_at: string;
 }
 
+type GuardPerformanceMetric =
+  | "impressions_maps"
+  | "impressions_search"
+  | "calls"
+  | "website_clicks"
+  | "directions";
+
+interface GuardPerformancePoint {
+  date: string;
+  impressions_maps: number;
+  impressions_search: number;
+  calls: number;
+  website_clicks: number;
+  directions: number;
+}
+
+interface GuardPerformanceResponse {
+  items: GuardPerformancePoint[];
+  days: number;
+  totals: {
+    impressions_maps: number;
+    impressions_search: number;
+    calls: number;
+    website_clicks: number;
+    directions: number;
+  };
+  has_data: boolean;
+}
+
 interface GuardChange {
   id: string;
   channel_id: string;
@@ -119,10 +148,10 @@ const COPY = {
     fieldsTitle: "What Guard watches",
     fieldsRestorableLabel: "Restore through approval",
     fieldsRestorable:
-      "Business name · primary phone · website · description · primary & additional categories · regular, special & more hours · service area · attributes · opening date",
-    fieldsHistoryLabel: "Alert & history only (edit on Google)",
+      "Business name · phone · website · description · primary & additional categories · address, city, region & postal code · regular, special & more hours · service area · attributes · opening date · open/closed status · labels · services",
+    fieldsHistoryLabel: "Alert & history only (managed by Google)",
     fieldsHistory:
-      "Address & map pin · Place ID · Maps & review links · labels · services · open status",
+      "Map pin (latitude & longitude) · Place ID · Maps & review links",
     fieldsPerfLabel: "Performance context",
     fieldsPerf:
       "Latest 7 days of map views, calls, website clicks and directions beside each location.",
@@ -153,6 +182,12 @@ const COPY = {
     lastError: "Last error",
     never: "Not checked yet",
     performance: "Last 7 days",
+    performanceTrend: "Performance trend",
+    performanceTrendHint:
+      "Daily Google profile metrics already synced for this location. Google reports one day behind.",
+    performanceNoData:
+      "No daily performance history in this window yet. Metrics appear after the next sync.",
+    searchViews: "Search views",
     impressions: "Map views",
     calls: "Calls",
     clicks: "Website clicks",
@@ -185,7 +220,7 @@ const COPY = {
     statusLoading: "Loading changes…",
     competitorChanges: "Competitor changes",
     competitorChangesHint:
-      "Detected when saved nearby competitors are refreshed from Google Places — automatically once a day while Guard mode is on, or manually. Ratings, review counts, names, categories and addresses are compared.",
+      "Detected when saved nearby competitors are refreshed from Google Places — automatically once a day while Guard mode is on, or manually. Ratings, review counts, names, categories, addresses, hours and photos are compared; appearing or removed peers are recorded too.",
     noCompetitorChanges:
       "No competitor changes recorded yet. Click Refresh competitors to fetch nearby peers and start monitoring.",
     refreshCompetitors: "Refresh competitors",
@@ -244,10 +279,10 @@ const COPY = {
     fieldsTitle: "ماذا يراقب الحارس",
     fieldsRestorableLabel: "استعادة بموافقة",
     fieldsRestorable:
-      "اسم النشاط · الهاتف الأساسي · الموقع الإلكتروني · الوصف · الفئة الأساسية والإضافية · ساعات العمل العادية والخاصة والإضافية · منطقة الخدمة · السمات · تاريخ الافتتاح",
-    fieldsHistoryLabel: "تنبيه وسجل فقط (التعديل من Google)",
+      "اسم النشاط · الهاتف · الموقع الإلكتروني · الوصف · الفئة الأساسية والإضافية · العنوان والمدينة والمنطقة والرمز البريدي · ساعات العمل العادية والخاصة والإضافية · منطقة الخدمة · السمات · تاريخ الافتتاح · حالة الفتح/الإغلاق · التسميات · الخدمات",
+    fieldsHistoryLabel: "تنبيه وسجل فقط (تديرها Google)",
     fieldsHistory:
-      "العنوان وموقع الخريطة · Place ID · روابط الخرائط والتقييم · التصنيفات · الخدمات · حالة الفتح",
+      "دبوس الخريطة (خط العرض وخط الطول) · Place ID · روابط الخرائط والتقييم",
     fieldsPerfLabel: "سياق الأداء",
     fieldsPerf:
       "آخر 7 أيام من مشاهدات الخريطة والمكالمات ونقرات الموقع وطلبات الاتجاه بجانب كل موقع.",
@@ -278,6 +313,12 @@ const COPY = {
     lastError: "آخر خطأ",
     never: "لم يُفحص بعد",
     performance: "آخر 7 أيام",
+    performanceTrend: "اتجاه الأداء",
+    performanceTrendHint:
+      "مقاييس ملف Google اليومية المتزامنة لهذا الموقع. تُظهر Google البيانات متأخرة بيوم واحد.",
+    performanceNoData:
+      "لا يوجد سجل أداء يومي في هذه الفترة بعد. تظهر المقاييس بعد المزامنة التالية.",
+    searchViews: "مشاهدات البحث",
     impressions: "مشاهدات الخريطة",
     calls: "المكالمات",
     clicks: "نقرات الموقع",
@@ -310,7 +351,7 @@ const COPY = {
     statusLoading: "جارٍ تحميل التغييرات…",
     competitorChanges: "تغييرات المنافسين",
     competitorChangesHint:
-      "تُكتشف عند تحديث المنافسين المحفوظين من Google Places — تلقائياً مرة يومياً أثناء تفعيل وضع الحارس، أو يدوياً. تُقارن التقييمات وعدد التقييمات والأسماء والفئات والعناوين.",
+      "تُكتشف عند تحديث المنافسين المحفوظين من Google Places — تلقائياً مرة يومياً أثناء تفعيل وضع الحارس، أو يدوياً. تُقارن التقييمات وعدد التقييمات والأسماء والفئات والعناوين وساعات العمل والصور؛ وتُسجّل أيضاً المنافسون الجدد أو المحذوفون.",
     noCompetitorChanges:
       "لا توجد تغييرات مسجّلة على المنافسين بعد. اضغط «تحديث المنافسين» لجلب المنافسين القريبين وبدء المراقبة.",
     refreshCompetitors: "تحديث المنافسين",
@@ -353,6 +394,8 @@ export default function GuardPage() {
   const queryClient = useQueryClient();
   const [selectedChannel, setSelectedChannel] = useState<string>("");
   const [selectedChanges, setSelectedChanges] = useState<Set<string>>(new Set());
+  const [perfDays, setPerfDays] = useState(30);
+  const [perfMetric, setPerfMetric] = useState<GuardPerformanceMetric>("impressions_maps");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -400,6 +443,18 @@ export default function GuardPage() {
         "/api/v1/guard/competitor-changes?days=90&limit=50",
       ) as Promise<{ items: GuardCompetitorChange[]; total: number }>,
   });
+  const performanceQuery = useQuery({
+    queryKey: ["guard", "performance", selectedChannel, perfDays],
+    enabled: Boolean(selectedChannel),
+    queryFn: () =>
+      apiFetch(
+        `/api/v1/guard/performance?channel_id=${encodeURIComponent(selectedChannel)}&days=${perfDays}`,
+      ) as Promise<GuardPerformanceResponse>,
+  });
+  const performanceHistory = performanceQuery.data;
+  const performancePoints = performanceHistory?.items ?? [];
+  const perfValues = performancePoints.map((point) => Number(point[perfMetric] || 0));
+  const perfMax = Math.max(1, ...perfValues);
   const competitorChanges = competitorChangesQuery.data?.items ?? [];
   const selectedLocation = useMemo(
     () => locations.find((l) => l.channel_id === selectedChannel) ?? null,
@@ -532,6 +587,13 @@ export default function GuardPage() {
   const perf = selectedLocation?.performance?.available
     ? selectedLocation.performance.totals
     : null;
+  const perfMetricOptions: { key: GuardPerformanceMetric; label: string }[] = [
+    { key: "impressions_maps", label: copy.impressions },
+    { key: "impressions_search", label: copy.searchViews },
+    { key: "calls", label: copy.calls },
+    { key: "website_clicks", label: copy.clicks },
+    { key: "directions", label: copy.directions },
+  ];
 
   return (
     <div className="team-ui h-full overflow-y-auto">
@@ -870,6 +932,107 @@ export default function GuardPage() {
                       <span>{copy.directions} {perf.directions ?? 0}</span>
                     </>
                   )}
+                </div>
+              )}
+            </section>
+
+            <section
+              id="guard-performance"
+              className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5 sm:p-4"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-[13px] font-bold text-[var(--ui-ink)]">
+                    {copy.performanceTrend}
+                  </h2>
+                  <p className="mt-0.5 max-w-2xl text-[11px] leading-relaxed text-[var(--ui-ink-2)]">
+                    {copy.performanceTrendHint}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1" role="group" aria-label={copy.performanceTrend}>
+                  {[7, 30, 90].map((days) => (
+                    <button
+                      key={days}
+                      type="button"
+                      onClick={() => setPerfDays(days)}
+                      aria-pressed={perfDays === days}
+                      className={`rounded-[8px] border px-2 py-1 text-[10.5px] font-semibold transition ${
+                        perfDays === days
+                          ? "border-deep-violet bg-deep-violet text-white"
+                          : "border-[var(--ui-line)] text-[var(--ui-ink-2)] hover:bg-[var(--ui-sunken)]"
+                      }`}
+                    >
+                      {days}d
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="mt-2.5 flex flex-wrap gap-1.5" role="group" aria-label={copy.performanceTrend}>
+                {perfMetricOptions.map((option) => (
+                  <button
+                    key={option.key}
+                    type="button"
+                    onClick={() => setPerfMetric(option.key)}
+                    aria-pressed={perfMetric === option.key}
+                    className={`rounded-full border px-2.5 py-1 text-[10.5px] font-semibold transition ${
+                      perfMetric === option.key
+                        ? "border-deep-violet/40 bg-deep-violet/10 text-deep-violet"
+                        : "border-[var(--ui-line)] text-[var(--ui-ink-2)] hover:bg-[var(--ui-sunken)]"
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+              {performanceQuery.isPending ? (
+                <p className="mt-3 text-[12px] text-[var(--ui-ink-2)]">{copy.statusLoading}</p>
+              ) : performanceQuery.isError ? (
+                <div className="mt-3 rounded-[8px] border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-700">
+                  {copy.loadFailed}{" "}
+                  <button
+                    type="button"
+                    onClick={() => void performanceQuery.refetch()}
+                    className="font-bold underline"
+                  >
+                    {copy.retry}
+                  </button>
+                </div>
+              ) : !performanceHistory?.has_data ? (
+                <p className="mt-3 rounded-[8px] bg-[var(--ui-sunken)] px-3 py-4 text-center text-[12px] text-[var(--ui-ink-2)]">
+                  {copy.performanceNoData}
+                </p>
+              ) : (
+                <div className="mt-3">
+                  <div
+                    className="flex h-24 items-end gap-[2px] rounded-[8px] bg-[var(--ui-sunken)] p-2"
+                    role="img"
+                    aria-label={`${copy.performanceTrend}: ${perfMetricOptions.find((o) => o.key === perfMetric)?.label ?? ""}`}
+                  >
+                    {performancePoints.map((point, index) => {
+                      const value = Number(point[perfMetric] || 0);
+                      const pct = Math.max(2, Math.round((value / perfMax) * 100));
+                      return (
+                        <div
+                          key={point.date}
+                          title={`${point.date}: ${value}`}
+                          className={`flex-1 rounded-t-[2px] ${
+                            index === performancePoints.length - 1
+                              ? "bg-deep-violet"
+                              : "bg-deep-violet/65"
+                          }`}
+                          style={{ height: `${value > 0 ? pct : 2}%` }}
+                        />
+                      );
+                    })}
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap justify-between gap-2 text-[10.5px] text-[var(--ui-ink-2)]">
+                    <span>{performancePoints[0]?.date}</span>
+                    <span>
+                      {perfMetricOptions.find((o) => o.key === perfMetric)?.label}:{" "}
+                      {performanceHistory?.totals[perfMetric] ?? 0}
+                    </span>
+                    <span>{performancePoints[performancePoints.length - 1]?.date}</span>
+                  </div>
                 </div>
               )}
             </section>

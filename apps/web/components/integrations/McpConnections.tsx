@@ -42,6 +42,19 @@ interface OAuthConnection {
   expires_at: string | null;
 }
 
+const AUTOPILOT_FEATURES = [
+  { key: "review_replies", labelKey: "featureReviewReplies", hintKey: "featureReviewRepliesHint" },
+  { key: "social_replies", labelKey: "featureSocialReplies", hintKey: "featureSocialRepliesHint" },
+  { key: "review_requests", labelKey: "featureReviewRequests", hintKey: "featureReviewRequestsHint" },
+  { key: "posts_media", labelKey: "featurePostsMedia", hintKey: "featurePostsMediaHint" },
+  { key: "google_profile", labelKey: "featureGoogleProfile", hintKey: "featureGoogleProfileHint" },
+  { key: "action_links", labelKey: "featureActionLinks", hintKey: "featureActionLinksHint" },
+  { key: "competitor_refresh", labelKey: "featureCompetitorRefresh", hintKey: "featureCompetitorRefreshHint" },
+  { key: "reports", labelKey: "featureReports", hintKey: "featureReportsHint" },
+] as const;
+
+const ALL_FEATURE_KEYS = AUTOPILOT_FEATURES.map((feature) => feature.key);
+
 const COPY = {
   en: {
     title: "AI connections (MCP)",
@@ -61,13 +74,32 @@ const COPY = {
     createAutoPilotHint:
       "Grants all four permissions (read, drafts, ticket actions, publish requests) and turns on workspace MCP Auto Pilot so new executable requests run without manual approval. You can turn it off anytime; every call is still policy-checked, audited and rate-limited.",
     autoPilotTitle: "MCP Auto Pilot",
-    autoPilotLabel: "Auto-approve action requests",
     autoPilotHint:
-      "When checked, NEW executable MCP requests (posts, replies, service/profile updates, review requests, reports) run immediately through the existing policy-checked pipeline without waiting in Approvals. Drafts stay decision-only and existing pending requests are unchanged. The call still needs the sayvors:publish scope.",
+      "Choose which MCP action areas may run without manual approval. Unchecked areas still create approval requests in Sayvors; reads and drafts are unchanged.",
+    autoPilotTurnOnAll: "Turn on all",
+    autoPilotTurnOffAll: "Turn off all",
     autoPilotOn:
-      "Auto Pilot is ON — new executable MCP requests execute without manual approval.",
+      "Auto Pilot is ON — all action areas execute without manual approval.",
     autoPilotOff:
       "Auto Pilot is OFF — every executable MCP request waits for your approval in Sayvors.",
+    autoPilotPartial:
+      "Auto Pilot is PARTIAL — {n} of {total} action areas execute without manual approval.",
+    featureReviewReplies: "Review replies",
+    featureReviewRepliesHint: "Publish, edit, delete and batch-publish review replies.",
+    featureSocialReplies: "Social replies & moderation",
+    featureSocialRepliesHint: "Reply, moderate and send DM replies on social channels.",
+    featureReviewRequests: "Review requests",
+    featureReviewRequestsHint: "Send review request messages to customers.",
+    featurePostsMedia: "Posts & media",
+    featurePostsMediaHint: "Publish/update/delete posts and add/delete Google media.",
+    featureGoogleProfile: "Google profile & Guard",
+    featureGoogleProfileHint: "Hours, location details, services, open status and Guard restores.",
+    featureActionLinks: "Google action links",
+    featureActionLinksHint: "Create, update and delete Google action links.",
+    featureCompetitorRefresh: "Competitor monitoring",
+    featureCompetitorRefreshHint: "Refresh saved Google Places competitor peers.",
+    featureReports: "Reports",
+    featureReportsHint: "Generate and send monthly reports.",
     autoPilotLoadFail: "Could not load the MCP Auto Pilot setting.",
     autoPilotSaveFail: "Could not update MCP Auto Pilot.",
     create: "Create connection",
@@ -122,13 +154,32 @@ const COPY = {
     createAutoPilotHint:
       "يمنح الصلاحيات الأربع (القراءة والمسودات وإجراءات التذاكر وطلبات النشر) ويفعّل الطيار الآلي لـ MCP حتى تعمل الطلبات القابلة للتنفيذ دون موافقة يدوية. يمكنك إيقافه في أي وقت؛ وكل استدعاء يبقى خاضعاً للسياسات والتدقيق وحدود المعدل.",
     autoPilotTitle: "الطيار الآلي لـ MCP",
-    autoPilotLabel: "موافقة تلقائية على طلبات الإجراءات",
     autoPilotHint:
-      "عند التحديد، طلبات MCP الجديدة القابلة للتنفيذ (المنشورات، الردود، تحديث الخدمات/الملف، طلبات التقييم، التقارير) تعمل فوراً عبر مسار السياسات الحالي دون انتظار الموافقات. تبقى المسودات لقرار فقط والطلبات المعلّقة الحالية لا تتغير. يحتاج الاستدعاء صلاحية sayvors:publish.",
+      "اختر مناطق إجراءات MCP التي تعمل دون موافقة يدوية. المناطق غير المحددة تنشئ طلبات موافقة في Sayvors؛ القراءة والمسودات لا تتغير.",
+    autoPilotTurnOnAll: "تفعيل الكل",
+    autoPilotTurnOffAll: "إيقاف الكل",
     autoPilotOn:
-      "الطيار الآلي مفعّل — طلبات MCP القابلة للتنفيذ الجديدة تُنفّذ دون موافقة يدوية.",
+      "الطيار الآلي مفعّل — كل مناطق الإجراءات تُنفّذ دون موافقة يدوية.",
     autoPilotOff:
       "الطيار الآلي متوقف — كل طلب MCP قابل للتنفيذ ينتظر موافقتك في Sayvors.",
+    autoPilotPartial:
+      "الطيار الآلي جزئي — {n} من {total} مناطق إجراءات تُنفّذ دون موافقة يدوية.",
+    featureReviewReplies: "الردود على التقييمات",
+    featureReviewRepliesHint: "نشر وتعديل وحذف ونشر الردود على التقييمات دفعة واحدة.",
+    featureSocialReplies: "ردود وإدارة المحادثات الاجتماعية",
+    featureSocialRepliesHint: "الرد والإشراف وإرسال ردود الرسائل على القنوات الاجتماعية.",
+    featureReviewRequests: "طلبات التقييم",
+    featureReviewRequestsHint: "إرسال رسائل طلب التقييم للعملاء.",
+    featurePostsMedia: "المنشورات والوسائط",
+    featurePostsMediaHint: "نشر وتحديث وحذف المنشورات وإضافة/حذف وسائط Google.",
+    featureGoogleProfile: "ملف Google والحارس",
+    featureGoogleProfileHint: "الساعات وتفاصيل الموقع والخدمات وحالة الفتح واستعادة الحارس.",
+    featureActionLinks: "روابط إجراءات Google",
+    featureActionLinksHint: "إنشاء وتحديث وحذف روابط إجراءات Google.",
+    featureCompetitorRefresh: "مراقبة المنافسين",
+    featureCompetitorRefreshHint: "تحديث المنافسين المحفوظين من Google Places.",
+    featureReports: "التقارير",
+    featureReportsHint: "إنشاء وإرسال التقارير الشهرية.",
     autoPilotLoadFail: "تعذّر تحميل إعداد الطيار الآلي لـ MCP.",
     autoPilotSaveFail: "تعذّر تحديث الطيار الآلي لـ MCP.",
     create: "إنشاء اتصال",
@@ -200,10 +251,13 @@ export default function McpConnections() {
   const [connections, setConnections] = useState<OAuthConnection[] | null>(null);
   const [confirmConnId, setConfirmConnId] = useState<string | null>(null);
   const [connectionsError, setConnectionsError] = useState<string | null>(null);
-  const [autoApprove, setAutoApprove] = useState(false);
+  const [autoFeatures, setAutoFeatures] = useState<string[]>([]);
   const [settingsLoading, setSettingsLoading] = useState(true);
   const [settingsBusy, setSettingsBusy] = useState(false);
   const [settingsError, setSettingsError] = useState<string | null>(null);
+  const autoApprove =
+    ALL_FEATURE_KEYS.length > 0 && autoFeatures.length === ALL_FEATURE_KEYS.length;
+  const autoPartial = autoFeatures.length > 0 && !autoApprove;
 
   const load = useCallback(async () => {
     try {
@@ -229,13 +283,27 @@ export default function McpConnections() {
     }
   }, [copy.connectionsLoadFail]);
 
+  const normalizeFeatures = (data: {
+    auto_approve_actions?: boolean;
+    auto_approve_features?: string[];
+  }): string[] => {
+    const raw = Array.isArray(data.auto_approve_features)
+      ? data.auto_approve_features
+      : data.auto_approve_actions
+        ? ALL_FEATURE_KEYS
+        : [];
+    const selected = new Set(raw);
+    return ALL_FEATURE_KEYS.filter((key) => selected.has(key));
+  };
+
   const loadSettings = useCallback(async () => {
     setSettingsLoading(true);
     try {
       const data = (await apiFetch("/api/v1/mcp/settings")) as {
         auto_approve_actions: boolean;
+        auto_approve_features?: string[];
       };
-      setAutoApprove(!!data.auto_approve_actions);
+      setAutoFeatures(normalizeFeatures(data));
       setSettingsError(null);
     } catch (e) {
       setSettingsError(
@@ -252,26 +320,36 @@ export default function McpConnections() {
     void loadSettings();
   }, [load, loadConnections, loadSettings]);
 
-  const toggleAutoApprove = async (next: boolean) => {
+  const saveFeatures = async (next: string[]) => {
     if (settingsBusy) return;
-    const previous = autoApprove;
-    setAutoApprove(next);
+    const previous = autoFeatures;
+    setAutoFeatures(next);
     setSettingsBusy(true);
     setSettingsError(null);
     try {
       const out = (await apiFetch("/api/v1/mcp/settings", {
         method: "PUT",
-        body: JSON.stringify({ auto_approve_actions: next }),
-      })) as { auto_approve_actions: boolean };
-      setAutoApprove(!!out.auto_approve_actions);
+        body: JSON.stringify({
+          auto_approve_actions: next.length === ALL_FEATURE_KEYS.length,
+          auto_approve_features: next,
+        }),
+      })) as { auto_approve_actions: boolean; auto_approve_features?: string[] };
+      setAutoFeatures(normalizeFeatures(out));
     } catch (e) {
-      setAutoApprove(previous);
+      setAutoFeatures(previous);
       setSettingsError(
         e instanceof Error ? e.message : copy.autoPilotSaveFail,
       );
     } finally {
       setSettingsBusy(false);
     }
+  };
+
+  const toggleFeature = (key: string, checked: boolean) => {
+    const next = new Set(autoFeatures);
+    if (checked) next.add(key);
+    else next.delete(key);
+    void saveFeatures(ALL_FEATURE_KEYS.filter((item) => next.has(item)));
   };
 
   useEffect(() => {
@@ -321,7 +399,7 @@ export default function McpConnections() {
         body: JSON.stringify(payload),
       })) as CreatedToken;
       setCreated(out);
-      if (out.auto_pilot) setAutoApprove(true);
+      if (out.auto_pilot) setAutoFeatures([...ALL_FEATURE_KEYS]);
       setName("");
       setAllowDrafts(false);
       setAllowWrite(false);
@@ -374,39 +452,82 @@ export default function McpConnections() {
 
       <div
         className={`mt-3 max-w-2xl rounded-[8px] border p-3 ${
-          autoApprove
+          autoFeatures.length
             ? "border-amber-300 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/25"
             : "border-ink/[0.08] bg-[var(--ui-sunken)] dark:border-fog/[0.1] dark:bg-fog/[0.04]"
         }`}
       >
-        <label className="flex cursor-pointer items-start gap-2">
-          <input
-            type="checkbox"
-            checked={autoApprove}
-            disabled={settingsLoading || settingsBusy}
-            onChange={(event) => void toggleAutoApprove(event.target.checked)}
-            className="mt-0.5 h-4 w-4 shrink-0 accent-[#3D1D6E] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet/40 disabled:opacity-50"
-          />
-          <span className="min-w-0">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0">
             <span className="block text-[12px] font-semibold text-ink dark:text-fog">
-              {copy.autoPilotTitle} — {copy.autoPilotLabel}
+              {copy.autoPilotTitle}
             </span>
             <span className="mt-0.5 block text-[10.5px] leading-relaxed text-ink/50 dark:text-fog/50">
               {copy.autoPilotHint}
             </span>
-            {!settingsLoading && (
-              <span
-                className={`mt-1 block text-[10.5px] font-semibold ${
-                  autoApprove
-                    ? "text-amber-800 dark:text-amber-200"
-                    : "text-ink/45 dark:text-fog/45"
-                }`}
-              >
-                {autoApprove ? copy.autoPilotOn : copy.autoPilotOff}
-              </span>
-            )}
+          </div>
+          <div className="flex shrink-0 gap-1.5">
+            <button
+              type="button"
+              disabled={settingsLoading || settingsBusy || autoApprove}
+              onClick={() => void saveFeatures([...ALL_FEATURE_KEYS])}
+              className="rounded-[8px] border border-amber-300 bg-white px-2.5 py-1 text-[10.5px] font-semibold text-amber-900 disabled:opacity-40 dark:border-amber-900/50 dark:bg-ink dark:text-amber-200"
+            >
+              {copy.autoPilotTurnOnAll}
+            </button>
+            <button
+              type="button"
+              disabled={settingsLoading || settingsBusy || autoFeatures.length === 0}
+              onClick={() => void saveFeatures([])}
+              className="rounded-[8px] border border-ink/[0.12] bg-white px-2.5 py-1 text-[10.5px] font-semibold text-ink/70 disabled:opacity-40 dark:border-fog/[0.15] dark:bg-ink dark:text-fog/75"
+            >
+              {copy.autoPilotTurnOffAll}
+            </button>
+          </div>
+        </div>
+        {!settingsLoading && (
+          <span
+            className={`mt-1.5 block text-[10.5px] font-semibold ${
+              autoFeatures.length
+                ? "text-amber-800 dark:text-amber-200"
+                : "text-ink/45 dark:text-fog/45"
+            }`}
+          >
+            {autoApprove
+              ? copy.autoPilotOn
+              : autoPartial
+                ? copy.autoPilotPartial
+                    .replace("{n}", String(autoFeatures.length))
+                    .replace("{total}", String(ALL_FEATURE_KEYS.length))
+                : copy.autoPilotOff}
           </span>
-        </label>
+        )}
+        <div className="mt-2.5 grid gap-1.5 sm:grid-cols-2">
+          {AUTOPILOT_FEATURES.map((feature) => (
+            <label
+              key={feature.key}
+              className="flex cursor-pointer items-start gap-2 rounded-[8px] border border-ink/[0.08] bg-white/70 p-2 dark:border-fog/[0.1] dark:bg-ink/40"
+            >
+              <input
+                type="checkbox"
+                checked={autoFeatures.includes(feature.key)}
+                disabled={settingsLoading || settingsBusy}
+                onChange={(event) =>
+                  toggleFeature(feature.key, event.target.checked)
+                }
+                className="mt-0.5 h-4 w-4 shrink-0 accent-[#3D1D6E] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet/40 disabled:opacity-50"
+              />
+              <span className="min-w-0">
+                <span className="block text-[11.5px] font-semibold text-ink dark:text-fog">
+                  {copy[feature.labelKey]}
+                </span>
+                <span className="mt-0.5 block text-[10px] leading-relaxed text-ink/50 dark:text-fog/50">
+                  {copy[feature.hintKey]}
+                </span>
+              </span>
+            </label>
+          ))}
+        </div>
         {settingsError && (
           <p
             role="alert"

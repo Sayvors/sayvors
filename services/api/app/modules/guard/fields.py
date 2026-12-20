@@ -65,12 +65,20 @@ RESTORABLE_FIELDS: frozenset[str] = frozenset(
         "description",
         "primary_category",
         "additional_categories",
+        "address_lines",
+        "locality",
+        "administrative_area",
+        "postal_code",
+        "region_code",
         "regular_hours",
         "special_hours",
         "more_hours",
         "service_area",
         "attributes",
         "opening_date",
+        "open_status",
+        "labels",
+        "services",
     }
 )
 
@@ -82,13 +90,33 @@ RESTORE_SECTION: dict[str, str] = {
     "description": "description",
     "primary_category": "categories",
     "additional_categories": "categories",
+    "address_lines": "address",
+    "locality": "address",
+    "administrative_area": "address",
+    "postal_code": "address",
+    "region_code": "address",
     "regular_hours": "hours.regular",
     "special_hours": "hours.special",
     "more_hours": "hours.more",
     "service_area": "service_area",
     "attributes": "attributes",
     "opening_date": "opening_date",
+    "open_status": "open_status",
+    "labels": "labels",
+    "services": "services",
 }
+
+ADDRESS_FIELDS = (
+    "address_lines",
+    "locality",
+    "administrative_area",
+    "postal_code",
+    "region_code",
+)
+
+_OPEN_STATUSES = frozenset(
+    {"OPEN", "CLOSED_TEMPORARILY", "CLOSED_PERMANENTLY"}
+)
 
 _TEXT_FIELDS = (
     "title",
@@ -322,7 +350,65 @@ def change_restorable(field: str, old_value: Any) -> bool:
             isinstance(key, str) and isinstance(value, str)
             for key, value in old_value.items()
         )
+    if field == "address_lines":
+        return (
+            isinstance(old_value, list)
+            and bool(old_value)
+            and all(isinstance(item, str) and item.strip() for item in old_value)
+        )
+    if field in {"locality", "administrative_area", "postal_code", "region_code"}:
+        return isinstance(old_value, str) and bool(old_value.strip())
+    if field == "open_status":
+        return (
+            isinstance(old_value, str)
+            and old_value.strip().upper() in _OPEN_STATUSES
+        )
+    if field in {"labels", "services"}:
+        return isinstance(old_value, list) and all(
+            isinstance(item, str) and item.strip() for item in old_value
+        )
     return False
+
+
+def build_storefront_address(
+    old_address_fields: dict[str, Any], live_snapshot: dict[str, Any]
+) -> dict[str, Any] | None:
+    """Combine restored address fields with the current snapshot into a
+    complete Google ``storefrontAddress`` object.
+
+    Google rejects partial address patches, so restoring one component changes
+    only that component while keeping the other live values.
+    """
+    snapshot = live_snapshot if isinstance(live_snapshot, dict) else {}
+    merged = {
+        key: (
+            old_address_fields[key]
+            if key in old_address_fields
+            else snapshot.get(key)
+        )
+        for key in ADDRESS_FIELDS
+    }
+    lines = merged.get("address_lines")
+    if not isinstance(lines, list):
+        lines = [lines] if isinstance(lines, str) else []
+    lines = [str(line).strip() for line in lines if str(line).strip()][:5]
+    locality = str(merged.get("locality") or "").strip()
+    region_code = str(merged.get("region_code") or "").strip().upper()[:2]
+    if not lines or not locality or not region_code:
+        return None
+    address: dict[str, Any] = {
+        "regionCode": region_code,
+        "languageCode": "en",
+        "locality": locality[:255],
+        "addressLines": [line[:255] for line in lines],
+    }
+    administrative_area = str(merged.get("administrative_area") or "").strip()
+    if administrative_area:
+        address["administrativeArea"] = administrative_area[:255]
+    postal_code = str(merged.get("postal_code") or "").strip()
+    if postal_code:
+        address["postalCode"] = postal_code[:32]
+    return address
 
 
 def restore_update_kwargs(fields: dict[str, Any]) -> dict[str, Any]:
@@ -378,6 +464,22 @@ def restore_update_kwargs(fields: dict[str, Any]) -> dict[str, Any]:
         if "more_hours" in fields:
             hours["more"] = list(fields["more_hours"])[:100]
         kwargs["hours"] = hours
+    if any(key in fields for key in ADDRESS_FIELDS):
+        kwargs["address_fields"] = {
+            key: fields[key] for key in ADDRESS_FIELDS if key in fields
+        }
+    if "open_status" in fields:
+        kwargs["open_status"] = str(fields["open_status"]).strip().upper()
+    if "labels" in fields:
+        kwargs["labels"] = [
+            str(item).strip()[:255] for item in list(fields["labels"]) if str(item).strip()
+        ][:100]
+    if "services" in fields:
+        kwargs["services"] = [
+            str(item).strip()[:140]
+            for item in list(fields["services"])
+            if str(item).strip()
+        ][:100]
     return kwargs
 
 

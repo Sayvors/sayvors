@@ -43,6 +43,11 @@ every page load:
   `refresh_external_peers` locks the tenant row on PostgreSQL after the Places
   call so concurrent manual/scheduled refreshes cannot write duplicate change
   rows.
+- Monitored fields are rating, review count, name, category, address, regular
+  hours and photo count. Newly appearing or removed peers are recorded as
+  `presence` change rows. An empty Places result preserves the saved peer set
+  and logs a warning instead of wiping it. Migration
+  `20261231270000_competitor_hours_photos.py` adds the snapshot columns.
 
 ## Live Read Tools
 

@@ -70,7 +70,7 @@ The credential layer supports four scopes (`constants.py`):
 
 | Scope | Grants | Current use |
 |---|---|---|
-| `sayvors:read` | Read-only tools | Default; advertised in OAuth discovery; 55 read-only tools |
+| `sayvors:read` | Read-only tools | Default; advertised in OAuth discovery; 56 read-only tools |
 | `sayvors:draft` | Create drafts / approval requests inside Sayvors (no external effect) | Advertised in OAuth discovery; 7 draft tools (Phase 2) |
 | `sayvors:write` | Routine internal ticket writes + cancel own pending draft + Guard monitoring actions | Advertised in OAuth discovery; 7 write tools |
 | `sayvors:publish` | Request publish/send/moderation/report/profile-update actions (human approval required in Sayvors; approval executes through existing pipelines) | Advertised in OAuth discovery; 24 request-only tools |
@@ -120,7 +120,7 @@ Migrations `20261229120000_mcp_oauth.py`,
 
 Read tools cannot mutate data. Draft, write and approval-gated publish tools
 are separate scopes described below; no external publish/send runs from an MCP
-call without a human approval in Sayvors. There are **55 read-only tools** across eleven
+call without a human approval in Sayvors. There are **56 read-only tools** across eleven
 modules under `mcp_server/tools/` (`overview.py`, `locations.py`,
 `reviews.py`, `inbox.py`, `social.py`, `insights.py`, `foodics.py`,
 `guard.py`, `google_live.py`, `competitors.py`, `google_place_actions.py`):
@@ -179,6 +179,7 @@ modules under `mcp_server/tools/` (`overview.py`, `locations.py`,
 
 **Sayvors Guard (stored snapshots only; no live Google call)**
 - `sayvors_guard_status` - per-location monitoring status, last/next check, open changes, last error and latest 7-day performance summary
+- `sayvors_guard_performance_history` - persisted daily Google performance trend (map/search views, calls, website clicks, directions) for one location or all locations
 - `sayvors_list_guard_changes` - bounded field-level GBP change history (window/field/location filters) with previous/current values and restore eligibility
 
 **Live Google Business Profile reads (P2 parity)**
@@ -195,7 +196,7 @@ modules under `mcp_server/tools/` (`overview.py`, `locations.py`,
 - `sayvors_google_performance_live` - live Google Performance API trailing-window totals (map/search views, website clicks, calls, directions)
 
 **Competitors (stored Google Places snapshots; no live Places call)**
-- `sayvors_competitor_report` - saved nearby external peers with source/category/radius/fetched/stale provenance, cohort medians/deltas and per-peer movement; Pro `benchmark_external` gated and returns a clear dormant message when `GOOGLE_PLACES_API_KEY` is absent
+- `sayvors_competitor_report` - saved nearby external peers with source/category/radius/fetched/stale provenance, cohort medians/deltas and per-peer movement (including hours and photo counts); Pro `benchmark_external` gated and returns a clear dormant message when `GOOGLE_PLACES_API_KEY` is absent
 - `sayvors_list_competitor_changes` - stored competitor field-change audit rows (rating, reviews, name, category, address) detected on approved Places refreshes, filterable by place id and lookback days
 
 Tools return compact markdown with `as_of`, open their own short DB session,
@@ -401,16 +402,20 @@ original seven functions. Every registration passes through one guard:
   Places request fails the request visibly.
 - Rate limits: write 30/min, publish 10/min per credential, fail closed.
 - **MCP Auto Pilot (optional workspace setting):** Settings -> Connections has
-  an off-by-default "Auto-approve action requests" checkbox backed by
+  an off-by-default feature list backed by
   `GET/PUT /api/v1/mcp/settings` (`settings.view` / `settings.edit`), stored in
-  `users.mcp_settings` JSON on the workspace owner. When explicitly enabled,
-  NEW executable action requests are approved by the workspace Auto Pilot actor
-  (`auto_approved` event) and run immediately through the same `executor` and
-  policy re-checks without a click; the tool reply returns the executed/failed
-  result. Draft-only Phase 2 rows never execute, existing pending requests stay
-  pending, and turning Auto Pilot off restores approval-required behavior. The
-  call still needs the `sayvors:publish` scope; `sayvors:draft` tools stay
-  decision-only.
+  `users.mcp_settings` JSON on the workspace owner. Turn on all / turn off all
+  maps to the legacy `auto_approve_actions` boolean (all eight areas); users can
+  also select individual areas (`auto_approve_features`: review replies, social
+  replies & moderation, review requests, posts & media, Google profile & Guard,
+  action links, competitor monitoring, reports). When enabled for an area, NEW
+  executable action requests in that area are approved by the workspace Auto
+  Pilot actor (`auto_approved` event) and run immediately through the same
+  `executor` and policy re-checks without a click; the tool reply returns the
+  executed/failed result. Draft-only Phase 2 rows never execute, existing
+  pending requests stay pending, and turning Auto Pilot off restores
+  approval-required behavior. The call still needs the `sayvors:publish` scope;
+  `sayvors:draft` tools stay decision-only.
 - UI: executable requests are marked "Approve & execute", show the execution
   warning/result/error; status labels include executing/executed/failed.
   The dashboard header shows an Approvals action button beside notifications
@@ -461,7 +466,7 @@ original seven functions. Every registration passes through one guard:
   confidential client auth; multi-scope subset validation in DCR, authorize
   info/consent/decision/token/refresh/connections and unknown-scope rejection
   while discovery advertises all four supported scopes.
-- `tests/test_mcp_tooling.py`: annotations on the 93-tool catalog (55 read +
+- `tests/test_mcp_tooling.py`: annotations on the 94-tool catalog (56 read +
   7 draft + 7 write + 24 publish request), audit row content/credential/args,
   scope denial (tool never runs, denied audit), granted draft scope runs,
   rate-limit refusal + fail-closed policy differs by scope class, output

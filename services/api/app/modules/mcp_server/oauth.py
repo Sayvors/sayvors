@@ -988,6 +988,7 @@ _DOCS_HTML = """<!doctype html>
     <tr><td><code>sayvors_order_lookup</code></td><td>One cached Foodics order by id/reference/number (no customer identity)</td><td>Read</td></tr>
     <tr><td><code>sayvors_order_context</code></td><td>Bounded candidate orders around a review, ticket, contact or branch</td><td>Read</td></tr>
     <tr><td><code>sayvors_guard_status</code></td><td>Sayvors Guard monitoring status, open changes, last error and 7-day performance</td><td>Read</td></tr>
+    <tr><td><code>sayvors_guard_performance_history</code></td><td>Persisted daily Google performance trend (map/search views, calls, clicks, directions) for one location or all</td><td>Read</td></tr>
     <tr><td><code>sayvors_list_guard_changes</code></td><td>Field-level Google Business Profile change history with restore eligibility</td><td>Read</td></tr>
     <tr><td><code>sayvors_google_profile</code></td><td>Live Google Business Profile fields for one owned location</td><td>Read</td></tr>
     <tr><td><code>sayvors_google_attributes</code></td><td>Live attribute values, edit status and available attribute metadata</td><td>Read</td></tr>

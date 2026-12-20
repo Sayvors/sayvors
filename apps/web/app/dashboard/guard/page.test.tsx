@@ -130,6 +130,43 @@ function mockQueries() {
           refetch: vi.fn(),
         };
       }
+      if (key[0] === "guard" && key[1] === "performance") {
+        return {
+          data: {
+            items: [
+              {
+                date: "2026-12-17",
+                impressions_maps: 12,
+                impressions_search: 4,
+                calls: 1,
+                website_clicks: 2,
+                directions: 3,
+              },
+              {
+                date: "2026-12-18",
+                impressions_maps: 18,
+                impressions_search: 5,
+                calls: 2,
+                website_clicks: 3,
+                directions: 4,
+              },
+            ],
+            days: 30,
+            totals: {
+              impressions_maps: 30,
+              impressions_search: 9,
+              calls: 3,
+              website_clicks: 5,
+              directions: 7,
+            },
+            has_data: true,
+          },
+          isPending: false,
+          isError: false,
+          isFetching: false,
+          refetch: vi.fn(),
+        };
+      }
       throw new Error(`unexpected query ${JSON.stringify(key)}`);
     },
   );
@@ -192,6 +229,15 @@ describe("Guard dashboard page", () => {
     expect(screen.getByText("Restore through approval")).toBeInTheDocument();
     expect(
       screen.getByText("Change history is kept for 365 days; the current snapshot is never pruned."),
+    ).toBeInTheDocument();
+  });
+
+  it("renders the stored daily performance trend for the selected location", async () => {
+    render(<GuardPage />);
+    expect(await screen.findByText("Performance trend")).toBeInTheDocument();
+    expect(screen.getByText(/Map views: 30/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: /Performance trend: Map views/ }),
     ).toBeInTheDocument();
   });
 

@@ -48,6 +48,65 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+describe("MCP Auto Pilot features", () => {
+  it("selects features individually and turns all on/off", async () => {
+    let saved = {
+      auto_approve_actions: false,
+      auto_approve_features: [] as string[],
+    };
+    mockedFetch.mockImplementation(async (path, init) => {
+      if (path === "/api/v1/mcp/tokens") return [] as never;
+      if (path === "/api/v1/mcp/oauth/connections") return [] as never;
+      if (path === "/api/v1/mcp/settings" && init?.method === "PUT") {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        saved = {
+          auto_approve_actions: Boolean(body.auto_approve_actions),
+          auto_approve_features: Array.isArray(body.auto_approve_features)
+            ? body.auto_approve_features
+            : [],
+        };
+        return saved as never;
+      }
+      if (path === "/api/v1/mcp/settings") return saved as never;
+      throw new Error(`unexpected apiFetch ${path}`);
+    });
+
+    render(<McpConnections />);
+    const reviews = await screen.findByRole("checkbox", {
+      name: /^Review replies/,
+    });
+    const reports = screen.getByRole("checkbox", { name: /^Reports/ });
+    expect(reviews).not.toBeChecked();
+    expect(screen.getByText(/Auto Pilot is OFF/)).toBeInTheDocument();
+
+    fireEvent.click(reviews);
+    await waitFor(() =>
+      expect(saved).toEqual({
+        auto_approve_actions: false,
+        auto_approve_features: ["review_replies"],
+      }),
+    );
+    expect(
+      await screen.findByText(/Auto Pilot is PARTIAL — 1 of 8/),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Turn on all" }));
+    await waitFor(() =>
+      expect(saved.auto_approve_actions).toBe(true),
+    );
+    expect(saved.auto_approve_features).toHaveLength(8);
+    expect(await screen.findByText(/Auto Pilot is ON/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Turn off all" }));
+    await waitFor(() => expect(saved.auto_approve_features).toEqual([]));
+    expect(saved.auto_approve_actions).toBe(false);
+    expect(
+      await screen.findByText(/Auto Pilot is OFF/),
+    ).toBeInTheDocument();
+    expect(reports).not.toBeChecked();
+  });
+});
+
 describe("MCP connections create form", () => {
   it("autopilot grants every scope and turns on Auto Pilot with one click", async () => {
     render(<McpConnections />);

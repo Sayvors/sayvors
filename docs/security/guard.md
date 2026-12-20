@@ -77,8 +77,11 @@ pruned.
    tenant, all belong to one channel, were not already restored, are within one
    change per field, and that the field/value is on the restore allowlist
    (`fields.RESTORABLE_FIELDS`: title, phone, website, description, primary and
-   additional categories, regular/special/more hours, service area, attributes,
-   opening date). The channel must be an active Google connection with stored
+   additional categories, address/components, regular/special/more hours,
+   service area, attributes, opening date, open/closed status, labels and
+   services). Address components are combined with the current Guard snapshot
+   into a complete `storefrontAddress` because Google rejects partial address
+   patches. The channel must be an active Google connection with stored
    credentials.
 2. A row is created in `mcp_approval_requests` with `kind="guard_restore"` and
    `execution_kind="guard_restore"`, an encrypted payload containing the
@@ -129,6 +132,11 @@ pruned.
   (`rating_monthly_rollups` + `rating_rollup_stamps`) refreshed at most every
   `ANALYTICS_ROLLUP_TTL_SECONDS` (default 300s), with a per-scope stamp row lock
   to serialize refreshes.
+- `GET /api/v1/guard/performance` returns a zero-filled daily trend (map/search
+  impressions, calls, website clicks, directions) for one location or all from
+  persisted `location_daily_metrics` rows; the MCP read tool
+  `sayvors_guard_performance_history` exposes the same stored trend, and the
+  Guard page renders it with a metric selector and 7/30/90-day windows.
 
 ## Competitor Change Monitoring
 
@@ -151,12 +159,7 @@ pruned.
 
 ## Not In Scope (Yet)
 
-- Historical Guard performance-metric series: the latest 7-day summary is
-  stored in `guard_states.performance`; raw daily metrics persist in
-  `location_daily_metrics` but are not yet exposed as a Guard trend view/tool.
-- Restore covers the allowlisted fields only; address/map pin, Place ID, map
-  and review links, labels, services and open status are alert/history-only by
-  design.
-- Competitor monitoring tracks saved nearby Places peers for the five fields
-  above; newly appearing/removed peers and other fields (hours, photos) are not
-  tracked yet.
+- Google-managed identity fields (`latitude`, `longitude`, `place_id`,
+  `maps_url`, `new_review_url`) stay alert/history-only because Google's API
+  does not allow writing them. Restore now covers address components, labels,
+  services and open/closed status in addition to the original profile fields.

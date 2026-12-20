@@ -198,6 +198,47 @@ async def test_get_profile_merges_google_and_local(db, user_id):
 
 
 @pytest.mark.asyncio
+async def test_update_profile_supports_labels_services_open_status_and_address(db, user_id, monkeypatch):
+    await _connection(db, user_id)
+    captured: dict = {}
+
+    async def _fake_push(channel_, **kwargs):
+        captured.update(kwargs)
+        return ["labels", "services", "open_status", "address"], {}
+
+    monkeypatch.setattr(locations, "_push_profile_native", _fake_push)
+    await locations.update_profile(
+        db,
+        user_id,
+        "loc-1",
+        description=None,
+        categories=None,
+        hours=None,
+        service_area=None,
+        attributes=None,
+        labels=["vip"],
+        services=["Coffee"],
+        open_status="OPEN",
+        storefront_address={
+            "regionCode": "SA",
+            "languageCode": "en",
+            "locality": "Riyadh",
+            "addressLines": ["King Fahd Rd"],
+        },
+    )
+    assert captured["labels"] == ["vip"]
+    assert captured["services"] == ["Coffee"]
+    assert captured["open_status"] == "OPEN"
+    assert captured["storefront_address"]["locality"] == "Riyadh"
+    channel = await locations.channel_for_listing(db, user_id, "loc-1")
+    meta = json.loads(channel.metadata_json or "{}")
+    assert meta["labels"] == ["vip"]
+    assert meta["services"] == ["Coffee"]
+    assert meta["open_status"] == "OPEN"
+    assert "King Fahd Rd" in meta["address"]
+
+
+@pytest.mark.asyncio
 async def test_update_categories_round_trip(db, user_id):
     await _connection(db, user_id)
     out = await locations.update_profile(

@@ -309,6 +309,57 @@ async def test_restore_mapping_is_allowlisted_and_fails_closed():
         guard_fields.restore_update_kwargs({"title": ""})
 
 
+async def test_restore_mapping_covers_address_labels_services_and_open_status():
+    old = guard_fields.extract_fields(
+        _location(),
+        attributes={"wi_fi": "free_wi_fi"},
+        services=_location()["serviceItems"],
+    )
+    kwargs = guard_fields.restore_update_kwargs(
+        {
+            "address_lines": old["address_lines"],
+            "locality": old["locality"],
+            "administrative_area": old["administrative_area"],
+            "postal_code": old["postal_code"],
+            "region_code": old["region_code"],
+            "labels": old["labels"],
+            "services": old["services"],
+            "open_status": old["open_status"],
+        }
+    )
+    assert kwargs["address_fields"]["locality"] == "Riyadh"
+    assert kwargs["address_fields"]["address_lines"] == ["King Fahd Rd"]
+    assert kwargs["labels"] == ["label-a", "label-b"]
+    assert kwargs["services"] == ["Agent setup"]
+    assert kwargs["open_status"] == "OPEN"
+    assert guard_fields.change_restorable("place_id", "ChIJ-sayvors") is False
+    assert guard_fields.change_restorable("latitude", 24.7) is False
+    assert guard_fields.change_restorable("labels", ["a"]) is True
+    assert guard_fields.change_restorable("services", ["A"]) is True
+    assert guard_fields.change_restorable("open_status", "CLOSED_TEMPORARILY") is True
+    assert guard_fields.change_restorable("open_status", "BOGUS") is False
+
+    address = guard_fields.build_storefront_address(
+        {"locality": "Jeddah"},
+        {
+            "address_lines": ["King Fahd Rd"],
+            "locality": "Riyadh",
+            "administrative_area": "Riyadh",
+            "postal_code": "12345",
+            "region_code": "SA",
+        },
+    )
+    assert address == {
+        "regionCode": "SA",
+        "languageCode": "en",
+        "locality": "Jeddah",
+        "addressLines": ["King Fahd Rd"],
+        "administrativeArea": "Riyadh",
+        "postalCode": "12345",
+    }
+    assert guard_fields.build_storefront_address({"locality": "Jeddah"}, {}) is None
+
+
 # ── capture / diff / notification / failure behavior ─────────────────────
 
 
@@ -918,17 +969,40 @@ async def test_mcp_guard_tools_status_changes_monitor_and_restore(
     monkeypatch.setattr("app.modules.mcp_server.tooling.rate_limit", _allow)
     channel, change = await _seed_change(db, user_id)
     # Mark the change restorable via a full snapshot seed so title old is real.
+    from app.modules.analytics.models import LocationDailyMetric
     from app.modules.mcp_server.tools.guard import (
+        sayvors_guard_performance_history,
         sayvors_guard_status,
         sayvors_list_guard_changes,
         sayvors_monitor_location,
         sayvors_request_guard_restore,
     )
 
+    today = datetime.now(timezone.utc).date()
+    db.add(
+        LocationDailyMetric(
+            id="gdm-mcp-1",
+            user_id=user_id,
+            channel_id=channel.id,
+            date=today - timedelta(days=1),
+            impressions_maps_desktop=20,
+            impressions_maps_mobile=5,
+            call_clicks=2,
+            website_clicks=3,
+            direction_requests=4,
+            extra={"impressions_search": 7},
+        )
+    )
+    await db.commit()
+
     with _mcp_context(user_id):
         status = await sayvors_guard_status()
         assert "Sayvors Guard status" in status
         assert channel.id in status
+        perf = await sayvors_guard_performance_history(channel.id, days=7)
+        assert "Guard performance history" in perf
+        assert "25 map views" in perf
+        assert "7 search views" in perf
         changes = await sayvors_list_guard_changes(location_id=channel.id)
         assert "Guard changes" in changes
         assert change.id in changes
@@ -1036,6 +1110,64 @@ async def test_mcp_guard_check_and_acknowledge_tools(db, user_id, monkeypatch):
 
     await db.refresh(change)
     assert change.acknowledged_at is not None
+
+
+async def test_guard_performance_history_endpoint_zero_fills_and_scopes(
+    client, db, user_id
+):
+    from app.modules.analytics.models import LocationDailyMetric
+
+    channel = await _channel(db, user_id)
+    other = await _channel(
+        db, user_id, channel_id="guard-perf-other", location_id="loc-perf-other"
+    )
+    today = datetime.now(timezone.utc).date()
+    db.add(
+        LocationDailyMetric(
+            id="gdm-api-1",
+            user_id=user_id,
+            channel_id=channel.id,
+            date=today - timedelta(days=1),
+            impressions_maps_desktop=10,
+            impressions_maps_mobile=5,
+            call_clicks=2,
+            website_clicks=3,
+            direction_requests=4,
+            extra={"impressions_search": 7},
+        )
+    )
+    await db.commit()
+
+    resp = client.get(
+        "/api/v1/guard/performance",
+        params={"channel_id": channel.id, "days": 7},
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["days"] == 7
+    assert len(body["items"]) == 7
+    assert body["has_data"] is True
+    assert body["totals"] == {
+        "impressions_maps": 15,
+        "impressions_search": 7,
+        "calls": 2,
+        "website_clicks": 3,
+        "directions": 4,
+    }
+    yesterday = next(
+        item
+        for item in body["items"]
+        if item["date"] == (today - timedelta(days=1)).isoformat()
+    )
+    assert yesterday["impressions_maps"] == 15
+    assert yesterday["impressions_search"] == 7
+    empty = client.get(
+        "/api/v1/guard/performance",
+        params={"channel_id": other.id, "days": 7},
+    )
+    assert empty.status_code == 200
+    assert empty.json()["has_data"] is False
+    assert empty.json()["totals"]["impressions_maps"] == 0
 
 
 async def test_guard_mode_toggle_pauses_and_resumes_all_locations(db, user_id, client):

@@ -749,6 +749,86 @@ async def daily_change_counts(
     }
 
 
+async def performance_history(
+    db: AsyncSession,
+    tenant_id: str,
+    *,
+    channel_id: str | None = None,
+    days: int = 30,
+) -> dict[str, Any]:
+    """Zero-filled daily Google performance trend from persisted metrics.
+
+    Reads ``location_daily_metrics`` (written by the performance-sync worker)
+    for one location or all locations in the tenant. Google reports yesterday
+    last, so the current day is expected to be zero.
+    """
+    from ..analytics.models import LocationDailyMetric
+    from ..analytics.scoping import disconnected_channel_ids
+
+    days = max(1, min(int(days or 30), 90))
+    today = _utcnow().date()
+    start_date = today - timedelta(days=days - 1)
+    where = [
+        LocationDailyMetric.user_id == tenant_id,
+        LocationDailyMetric.channel_id.notin_(disconnected_channel_ids(tenant_id)),
+        LocationDailyMetric.date >= start_date,
+        LocationDailyMetric.date <= today,
+    ]
+    scope = str(channel_id).strip()[:36] if channel_id else ""
+    if scope:
+        where.append(LocationDailyMetric.channel_id == scope)
+    rows = (
+        await db.execute(
+            select(LocationDailyMetric).where(*where).order_by(LocationDailyMetric.date)
+        )
+    ).scalars().all()
+
+    def _empty() -> dict[str, int]:
+        return {
+            "impressions_maps": 0,
+            "impressions_search": 0,
+            "calls": 0,
+            "website_clicks": 0,
+            "directions": 0,
+        }
+
+    by_day: dict[date, dict[str, int]] = {}
+    for row in rows:
+        day = _as_date(row.date)
+        bucket = by_day.setdefault(day, _empty())
+        bucket["impressions_maps"] += int(row.impressions_maps_desktop or 0) + int(
+            row.impressions_maps_mobile or 0
+        )
+        extra = row.extra if isinstance(row.extra, dict) else {}
+        try:
+            bucket["impressions_search"] += int(extra.get("impressions_search") or 0)
+        except (TypeError, ValueError):
+            pass
+        bucket["calls"] += int(row.call_clicks or 0)
+        bucket["website_clicks"] += int(row.website_clicks or 0)
+        bucket["directions"] += int(row.direction_requests or 0)
+
+    totals = _empty()
+    items: list[dict[str, Any]] = []
+    for offset in range(days):
+        day = start_date + timedelta(days=offset)
+        values = by_day.get(day) or _empty()
+        for key in totals:
+            totals[key] += values[key]
+        items.append({"date": day.isoformat(), **values})
+    return {
+        "items": items,
+        "days": days,
+        "channel_id": channel_id,
+        "start_date": start_date.isoformat(),
+        "end_date": today.isoformat(),
+        "totals": totals,
+        "has_data": bool(by_day),
+        "source": "location_daily_metrics",
+        "as_of": _utcnow().isoformat(),
+    }
+
+
 def serialize_change(row: GuardChange) -> dict[str, Any]:
     return {
         "id": row.id,
@@ -966,6 +1046,28 @@ async def create_restore_request(
     if not channel.access_token and not channel.refresh_token:
         raise ValueError("Google account is not connected; reconnect Google first.")
 
+    address_fields = {
+        key: value
+        for key, value in field_values.items()
+        if key in guard_fields.ADDRESS_FIELDS
+    }
+    if address_fields:
+        state = (
+            await db.execute(
+                select(GuardState).where(GuardState.channel_id == channel.id)
+            )
+        ).scalar_one_or_none()
+        snapshot = (
+            dict(state.fields)
+            if state is not None and isinstance(state.fields, dict)
+            else {}
+        )
+        if guard_fields.build_storefront_address(address_fields, snapshot) is None:
+            raise ValueError(
+                "Address restore needs street, city and country values in the "
+                "Guard snapshot; reconnect Google and run a fresh check first."
+            )
+
     sections = [
         {
             "title": row.label,
@@ -1064,6 +1166,26 @@ async def restore_changes(
         )
     current_values = {row.field: row.new_value for row in rows}
     previous_attributes = current_values.get("attributes")
+    state = (
+        await db.execute(
+            select(GuardState).where(GuardState.channel_id == channel.id)
+        )
+    ).scalar_one_or_none()
+    storefront_address = None
+    if "address_fields" in kwargs:
+        snapshot = (
+            dict(state.fields)
+            if state is not None and isinstance(state.fields, dict)
+            else {}
+        )
+        storefront_address = guard_fields.build_storefront_address(
+            kwargs["address_fields"], snapshot
+        )
+        if storefront_address is None:
+            raise ValueError(
+                "Address restore needs street, city and country values in the "
+                "Guard snapshot."
+            )
     try:
         out = await locations_service.update_profile(
             db,
@@ -1078,6 +1200,10 @@ async def restore_changes(
             name=kwargs.get("name"),
             phone=kwargs.get("phone"),
             website=kwargs.get("website"),
+            labels=kwargs.get("labels"),
+            services=kwargs.get("services"),
+            open_status=kwargs.get("open_status"),
+            storefront_address=storefront_address,
             # Unauthorized edits live on Google while our local profile still
             # holds the old value. A normal update would diff locally, find
             # nothing changed and never push — Guard restore must force the
@@ -1111,11 +1237,6 @@ async def restore_changes(
         # tick re-baselines the live Google snapshot after the push, and adopt
         # the restored values into the local snapshot so our own approved
         # restore is not reported back as a fresh unauthorized change.
-        state = (
-            await db.execute(
-                select(GuardState).where(GuardState.channel_id == channel.id)
-            )
-        ).scalar_one_or_none()
         if state is not None:
             snapshot = dict(state.fields) if isinstance(state.fields, dict) else {}
             for field in restored_fields:

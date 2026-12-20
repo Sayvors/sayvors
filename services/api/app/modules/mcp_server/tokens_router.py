@@ -55,11 +55,13 @@ class TokenCreated(TokenOut):
 
 
 class McpSettingsIn(BaseModel):
-    auto_approve_actions: bool
+    auto_approve_actions: bool = False
+    auto_approve_features: list[str] | None = Field(default=None, max_length=20)
 
 
 class McpSettingsOut(BaseModel):
     auto_approve_actions: bool
+    auto_approve_features: list[str]
 
 
 def _out(row: McpToken) -> TokenOut:
@@ -131,9 +133,9 @@ async def create_token(
     if body.auto_pilot:
         from .autopilot import normalize_settings
 
-        data = normalize_settings(owner.mcp_settings)
-        data["auto_approve_actions"] = True
-        owner.mcp_settings = data
+        owner.mcp_settings = normalize_settings(
+            {"auto_approve_actions": True}
+        )
     # One commit covers token creation + the optional Auto Pilot enable, so a
     # failed request cannot leave a full-scope token without the setting.
     await db.commit()
@@ -175,7 +177,10 @@ async def update_mcp_settings(
             db,
             tenant_id_of(user),
             auto_approve_actions=body.auto_approve_actions,
+            auto_approve_features=body.auto_approve_features,
         )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
     except LookupError:
         raise HTTPException(404, "Workspace owner not found") from None
     return McpSettingsOut(**out)

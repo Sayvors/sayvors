@@ -188,6 +188,20 @@ async def guard_daily_change_counts(
     )
 
 
+@router.get("/performance")
+async def guard_performance_history(
+    channel_id: str | None = Query(None, max_length=64),
+    days: int = Query(30, ge=1, le=90),
+    ctx: TenantContext = Depends(require_perm("locations.view")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Zero-filled daily Google performance trend for Guard's selected scope."""
+    return await service.performance_history(
+        db, tenant_id_of(user), channel_id=channel_id, days=days
+    )
+
+
 @router.get("/competitor-changes")
 async def list_guard_competitor_changes(
     place_id: str | None = Query(None, max_length=255),

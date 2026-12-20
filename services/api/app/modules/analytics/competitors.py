@@ -33,7 +33,8 @@ logger = logging.getLogger(__name__)
 PLACES_TEXT_SEARCH_URL = "https://places.googleapis.com/v1/places:searchText"
 PLACES_FIELD_MASK = (
     "places.id,places.displayName,places.formattedAddress,places.rating,"
-    "places.userRatingCount,places.primaryTypeDisplayName"
+    "places.userRatingCount,places.primaryTypeDisplayName,"
+    "places.regularOpeningHours,places.photos"
 )
 PLACES_TIMEOUT_SECONDS = 10.0
 # Deltas are most useful over a month; that is also the benchmark copy's
@@ -46,6 +47,8 @@ COMPETITOR_CHANGE_FIELDS: tuple[tuple[str, str], ...] = (
     ("address", "Address"),
     ("rating", "Rating"),
     ("review_count", "Reviews"),
+    ("hours", "Hours"),
+    ("photos_count", "Photos"),
 )
 MAX_COMPETITOR_NOTIFICATIONS_PER_REFRESH = 20
 
@@ -58,7 +61,7 @@ def _same_competitor_value(field: str, old, new) -> bool:
             return round(float(old), 2) == round(float(new), 2)
         except (TypeError, ValueError):
             return old == new
-    if field == "review_count":
+    if field in {"review_count", "photos_count"}:
         try:
             return int(old or 0) == int(new or 0)
         except (TypeError, ValueError):
@@ -76,7 +79,7 @@ def _change_value(field: str, value):
             return round(float(value), 2)
         except (TypeError, ValueError):
             return value
-    if field == "review_count":
+    if field in {"review_count", "photos_count"}:
         try:
             return int(value)
         except (TypeError, ValueError):
@@ -111,6 +114,30 @@ def _median(values: list[float]) -> float | None:
     return vals[n // 2] if n % 2 == 1 else (vals[n // 2 - 1] + vals[n // 2]) / 2
 
 
+def _hours_text(value) -> str | None:
+    """Canonical readable weekly-hours representation for comparison."""
+    if not isinstance(value, dict):
+        return None
+    days = value.get("weekdayDescriptions")
+    if isinstance(days, list):
+        parts = [str(day).strip() for day in days if str(day).strip()]
+        if parts:
+            return " | ".join(parts)[:1500]
+    periods = value.get("periods")
+    if isinstance(periods, list) and periods:
+        try:
+            return json.dumps(periods, sort_keys=True, ensure_ascii=False)[:1500]
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
+def _photos_count(value) -> int:
+    if not isinstance(value, list):
+        return 0
+    return min(len(value), 100)
+
+
 async def _search_text(query: str, max_results: int) -> list[dict]:
     """Places API (New) text search. Raises on transport/HTTP errors."""
     async with httpx.AsyncClient(timeout=PLACES_TIMEOUT_SECONDS) as client:
@@ -143,6 +170,8 @@ async def _search_text(query: str, max_results: int) -> list[dict]:
             "address": (place.get("formattedAddress") or None),
             "rating": _num(place.get("rating")),
             "review_count": int(place.get("userRatingCount") or 0),
+            "hours": _hours_text(place.get("regularOpeningHours")),
+            "photos_count": _photos_count(place.get("photos")),
         })
     return out
 
@@ -209,6 +238,7 @@ async def refresh_external_peers(
         ).scalars().all()
     }
     seen: set[str] = set()
+    had_existing = bool(existing)
     change_rows: list[CompetitorChange] = []
     notifications: list[tuple[str, str, str]] = []
 
@@ -229,7 +259,7 @@ async def refresh_external_peers(
             }
             changes_for_peer: list[str] = []
             for field, label in COMPETITOR_CHANGE_FIELDS:
-                new_raw = item.get(field)
+                new_raw = item.get(field, 0 if field == "photos_count" else None)
                 if _same_competitor_value(field, old_values[field], new_raw):
                     continue
                 old_value = _change_value(field, old_values[field])
@@ -256,11 +286,34 @@ async def refresh_external_peers(
                 notifications.append(
                     (item["name"], " · ".join(changes_for_peer)[:400], item["place_id"])
                 )
+        elif had_existing:
+            # A peer that was not in the previous saved set appeared in nearby
+            # results. The very first refresh is a silent baseline.
+            change_rows.append(
+                CompetitorChange(
+                    id=str(uuid.uuid4()),
+                    tenant_id=user_id,
+                    place_id=item["place_id"],
+                    competitor_name=item["name"],
+                    field="presence",
+                    label="Appeared in nearby results",
+                    old_value="Not in saved peers",
+                    new_value=item["name"][:500],
+                    source="google_places",
+                    detected_at=now,
+                )
+            )
+            if len(notifications) < MAX_COMPETITOR_NOTIFICATIONS_PER_REFRESH:
+                notifications.append(
+                    (item["name"], "New nearby competitor detected", item["place_id"])
+                )
         row.name = item["name"]
         row.category = item["category"]
         row.address = item["address"]
         row.rating = item["rating"]
         row.review_count = item["review_count"]
+        row.hours = item.get("hours")
+        row.photos_count = int(item.get("photos_count") or 0)
         row.query_radius_m = settings.BENCHMARK_PEER_RADIUS_METERS
         row.query_category = category
         row.fetched_at = now
@@ -282,14 +335,35 @@ async def refresh_external_peers(
         history_row.address = item["address"]
         history_row.rating = item["rating"]
         history_row.review_count = item["review_count"]
+        history_row.hours = item.get("hours")
+        history_row.photos_count = int(item.get("photos_count") or 0)
         history_row.query_radius_m = settings.BENCHMARK_PEER_RADIUS_METERS
         history_row.query_category = category
         history_row.fetched_at = now
-    if change_rows:
-        db.add_all(change_rows)
-    if existing:
+    if existing and found:
         stale_ids = [pid for pid in existing if pid not in seen]
         if stale_ids:
+            for pid in stale_ids:
+                stale_row = existing[pid]
+                competitor_name = str(getattr(stale_row, "name", "") or pid)
+                change_rows.append(
+                    CompetitorChange(
+                        id=str(uuid.uuid4()),
+                        tenant_id=user_id,
+                        place_id=pid,
+                        competitor_name=competitor_name[:255],
+                        field="presence",
+                        label="Removed from nearby results",
+                        old_value=competitor_name[:500],
+                        new_value="Not in nearby results",
+                        source="google_places",
+                        detected_at=now,
+                    )
+                )
+                if len(notifications) < MAX_COMPETITOR_NOTIFICATIONS_PER_REFRESH:
+                    notifications.append(
+                        (competitor_name, "No longer in nearby Places results", pid)
+                    )
             await db.execute(
                 delete(CompetitorSnapshot).where(
                     CompetitorSnapshot.user_id == user_id,
@@ -297,6 +371,13 @@ async def refresh_external_peers(
                     CompetitorSnapshot.place_id.in_(stale_ids),
                 )
             )
+    elif existing and not found:
+        logger.warning(
+            "Places peer refresh for %s returned no places; keeping existing peer set",
+            user_id,
+        )
+    if change_rows:
+        db.add_all(change_rows)
     if notifications:
         from ..notifications.service import notify
 
@@ -502,6 +583,8 @@ async def get_external_peer_set(db: AsyncSession, user_id: str) -> dict:
             "category": r.category,
             "rating": r.rating,
             "review_count": r.review_count,
+            "hours": r.hours,
+            "photos_count": r.photos_count,
             "rating_delta": rating_delta,
             "reviews_delta": review_delta,
             "velocity_per_month": velocity,
