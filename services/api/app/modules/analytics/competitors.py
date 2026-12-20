@@ -16,6 +16,7 @@ Design rules:
 """
 from __future__ import annotations
 
+import json
 import logging
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -161,7 +162,7 @@ async def refresh_external_peers(
     linger in the peer set forever.
     """
     if not places_configured():
-        return {"configured": False, "inserted": 0, "reason": "GOOGLE_PLACES_API_KEY is not set"}
+        return {"configured": False, "inserted": 0, "changes": 0, "reason": "GOOGLE_PLACES_API_KEY is not set"}
 
     subject = name or "business"
     where = address or category or subject
@@ -171,6 +172,16 @@ async def refresh_external_peers(
     except Exception as e:
         logger.warning("Places peer refresh failed for %s: %s", user_id, e)
         return {"configured": True, "inserted": 0, "reason": "Places request failed"}
+
+    # Serialize the compare-and-upsert for one tenant across concurrent manual
+    # and scheduled refreshes. Lock only after the Places call so the DB
+    # transaction is not held open during network I/O.
+    if db.bind is not None and db.bind.dialect.name == "postgresql":
+        from ..users.models import User
+
+        await db.execute(
+            select(User.id).where(User.id == user_id).with_for_update()
+        )
 
     now = datetime.now(timezone.utc)
     period_start = now.date().replace(day=1)
@@ -200,7 +211,6 @@ async def refresh_external_peers(
     seen: set[str] = set()
     change_rows: list[CompetitorChange] = []
     notifications: list[tuple[str, str, str]] = []
-    import uuid as _uuid
 
     for item in found:
         seen.add(item["place_id"])
@@ -226,7 +236,7 @@ async def refresh_external_peers(
                 new_value = _change_value(field, new_raw)
                 change_rows.append(
                     CompetitorChange(
-                        id=str(_uuid.uuid4()),
+                        id=str(uuid.uuid4()),
                         tenant_id=user_id,
                         place_id=item["place_id"],
                         competitor_name=item["name"],
@@ -307,6 +317,64 @@ async def refresh_external_peers(
         "changes": len(change_rows),
         "reason": None,
     }
+
+
+async def google_channel_identity(
+    db: AsyncSession, user_id: str
+) -> tuple[str | None, str | None, str | None]:
+    """Name, address and category of the tenant's first active Google channel.
+
+    Used as the Places text-search anchor for both manual and scheduled
+    competitor refreshes. Returns Nones when the tenant has no active channel.
+    """
+    from ..channels.models import Channel
+
+    channel = (
+        await db.execute(
+            select(Channel)
+            .where(
+                Channel.user_id == user_id,
+                Channel.platform == "google_reviews",
+                Channel.status == "active",
+            )
+            .order_by(Channel.created_at)
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if channel is None:
+        return None, None, None
+    name = channel.display_name
+    try:
+        meta = json.loads(channel.metadata_json or "{}")
+    except (TypeError, ValueError):
+        meta = {}
+    if not isinstance(meta, dict):
+        meta = {}
+    return name, meta.get("address"), meta.get("category")
+
+
+async def refresh_tenant_external_peers(
+    db: AsyncSession, user_id: str
+) -> dict:
+    """Refresh the tenant's peer set using its active Google location identity."""
+    if not places_configured():
+        return {
+            "configured": False,
+            "inserted": 0,
+            "changes": 0,
+            "reason": "GOOGLE_PLACES_API_KEY is not set",
+        }
+    name, address, category = await google_channel_identity(db, user_id)
+    if not name and not address and not category:
+        return {
+            "configured": True,
+            "inserted": 0,
+            "changes": 0,
+            "reason": "No active Google location is connected.",
+        }
+    return await refresh_external_peers(
+        db, user_id, name=name, address=address, category=category
+    )
 
 
 async def list_competitor_changes(

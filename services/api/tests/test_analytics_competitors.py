@@ -1,8 +1,10 @@
 """External benchmark peer set: dormant without a key, medians when seeded."""
+import json
 from datetime import datetime, timezone
 
 import pytest
-from sqlalchemy import select
+from conftest import TEST_SESSION
+from sqlalchemy import func, select
 
 from app.modules.analytics.competitors import (
     get_external_peer_set,
@@ -308,3 +310,151 @@ async def test_guard_competitor_changes_endpoint_is_tenant_scoped(
     )
     assert filtered.status_code == 200
     assert filtered.json()["total"] == 0
+
+
+async def _competitor_channel(db, user_id: str, channel_id: str, location_id: str):
+    from app.modules.channels.models import Channel
+    from app.modules.channels.service import encrypt_token
+
+    db.add(
+        Channel(
+            id=channel_id,
+            user_id=user_id,
+            platform="google_reviews",
+            platform_user_id="google-account",
+            listing_key=location_id,
+            display_name="Sayvors Cafe",
+            status="active",
+            access_token=encrypt_token("access-token"),
+            refresh_token=encrypt_token("refresh-token"),
+            metadata_json=json.dumps(
+                {
+                    "location_id": location_id,
+                    "address": "Riyadh",
+                    "category": "Cafe",
+                }
+            ),
+        )
+    )
+    await db.commit()
+
+
+@pytest.mark.asyncio
+async def test_scheduled_competitor_refresh_is_budgeted_and_respects_guard_off(
+    db, user_id, other_user_id, monkeypatch
+):
+    from app.config import settings
+    from app.modules.analytics import competitor_refresh_worker as worker
+    from app.modules.guard.models import GuardState
+
+    monkeypatch.setattr(settings, "GOOGLE_PLACES_API_KEY", "test-key")
+    monkeypatch.setattr(worker, "async_session", TEST_SESSION)
+    monkeypatch.setattr(worker, "_local_cooldowns", {})
+    await _competitor_channel(db, user_id, "comp-ch-own", "loc-own")
+    await _competitor_channel(db, other_user_id, "comp-ch-paused", "loc-paused")
+    db.add(
+        GuardState(
+            id="gs-comp-paused",
+            tenant_id=other_user_id,
+            channel_id="comp-ch-paused",
+            location_id="loc-paused",
+            monitor_enabled=False,
+            fields={},
+        )
+    )
+    await db.commit()
+
+    calls: list[str] = []
+
+    async def _fake_search(query, _max_results):
+        calls.append(query)
+        return [
+            {
+                "place_id": "place-1",
+                "name": "Rival",
+                "category": "Cafe",
+                "address": "Riyadh",
+                "rating": 4.4,
+                "review_count": 120,
+            },
+            {
+                "place_id": "place-2",
+                "name": "Other",
+                "category": "Cafe",
+                "address": "Riyadh",
+                "rating": 4.1,
+                "review_count": 80,
+            },
+        ]
+
+    monkeypatch.setattr(
+        "app.modules.analytics.competitors._search_text", _fake_search
+    )
+    now = datetime.now(timezone.utc)
+    first = await worker.run_competitor_refresh_sweep(
+        now=now, limit=10, concurrency=1
+    )
+    assert first["tenants"] == 2
+    assert first["refreshed"] == 1
+    assert first["inserted"] == 2
+    assert first["skipped"] == 1
+    assert first["errors"] == 0
+    assert len(calls) == 1
+    assert calls[0] == "Cafe near Riyadh"
+    own_snapshots = (
+        await db.execute(
+            select(func.count(CompetitorSnapshot.id)).where(
+                CompetitorSnapshot.user_id == user_id
+            )
+        )
+    ).scalar_one()
+    assert own_snapshots == 2
+
+    # Second sweep inside the budget/freshness window makes no Places call.
+    second = await worker.run_competitor_refresh_sweep(
+        now=now, limit=10, concurrency=1
+    )
+    assert second["refreshed"] == 0
+    assert second["skipped"] == 2
+    assert len(calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_guard_competitors_refresh_endpoint_saves_peers(
+    client, db, user_id, monkeypatch
+):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "GOOGLE_PLACES_API_KEY", "test-key")
+    await _competitor_channel(db, user_id, "comp-ch-api", "loc-api")
+
+    async def _fake_search(_query, _max_results):
+        return [
+            {
+                "place_id": "place-api-1",
+                "name": "Rival API",
+                "category": "Cafe",
+                "address": "Riyadh",
+                "rating": 4.6,
+                "review_count": 90,
+            }
+        ]
+
+    monkeypatch.setattr(
+        "app.modules.analytics.competitors._search_text", _fake_search
+    )
+    refreshed = client.post("/api/v1/guard/competitors/refresh")
+    assert refreshed.status_code == 200, refreshed.text
+    body = refreshed.json()
+    assert body["configured"] is True
+    assert body["inserted"] == 1
+    assert body["changes"] == 0
+    assert body["reason"] is None
+    stored = (
+        await db.execute(
+            select(func.count(CompetitorSnapshot.id)).where(
+                CompetitorSnapshot.user_id == user_id
+            )
+        )
+    ).scalar_one()
+    assert stored == 1

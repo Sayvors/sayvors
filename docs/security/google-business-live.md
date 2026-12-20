@@ -23,6 +23,27 @@ every page load:
   `20261231260000_chart_rollups.py` backfills pre-existing `guard_changes`
   rows. Retention prunes daily rollups on the same window as `guard_changes`.
 
+## Scheduled Competitor Refresh
+
+- `analytics/competitor_refresh_worker.py` runs as the `competitor-refresh`
+  worker loop (and in the dev API lifespan when background workers are on).
+  It refreshes saved Google Places peers at most once per tenant per
+  `COMPETITOR_SCHEDULED_REFRESH_HOURS` (default 24h), skipping tenants without
+  the `benchmark_external` entitlement, without an active Google location, whose
+  peers are still fresh, or whose Guard mode is off.
+- Each sweep processes one keyset-paged batch
+  (`COMPETITOR_SCHEDULED_BATCH_SIZE`, `COMPETITOR_SCHEDULED_CONCURRENCY`),
+  isolates failures per tenant, and takes a per-tenant Redis lease
+  (`competitor:refresh:{tenant_id}`) with an in-memory fallback when Redis is
+  unavailable so retries cannot storm Places.
+- Manual refreshes from the Guard page call
+  `POST /api/v1/guard/competitors/refresh` (`locations.manage`,
+  `benchmark_external` entitlement) and share
+  `competitors.refresh_tenant_external_peers` with the Benchmark endpoint.
+  `refresh_external_peers` locks the tenant row on PostgreSQL after the Places
+  call so concurrent manual/scheduled refreshes cannot write duplicate change
+  rows.
+
 ## Live Read Tools
 
 - Every live read resolves the tenant from the authenticated MCP credential

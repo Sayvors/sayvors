@@ -1414,41 +1414,13 @@ async def refresh_external_benchmark(
     taken from the tenant's first synced listing (name/address/category).
     """
     from ..billing.entitlements import get_entitlements
-    from ..channels.models import Channel
-    import json as _json
+    from ..billing.entitlements import entitlement_403
 
     uid = tenant_id_of(user)
     ent = await get_entitlements(uid, db)
-    from ..billing.entitlements import entitlement_403
-
     if not ent.has_feature("benchmark_external"):
         raise entitlement_403("External benchmarking is a Pro feature.", "benchmark_external")
-
-    name = address = category = None
-    channel = (
-        await db.execute(
-            select(Channel)
-            .where(
-                Channel.user_id == uid,
-                Channel.platform == "google_reviews",
-                Channel.status == "active",
-            )
-            .order_by(Channel.created_at)
-            .limit(1)
-        )
-    ).scalar_one_or_none()
-    if channel is not None:
-        name = channel.display_name
-        try:
-            meta = _json.loads(channel.metadata_json or "{}")
-        except (TypeError, ValueError):
-            meta = {}
-        if isinstance(meta, dict):
-            address = meta.get("address")
-            category = meta.get("category")
-    return await competitors.refresh_external_peers(
-        db, uid, name=name, address=address, category=category
-    )
+    return await competitors.refresh_tenant_external_peers(db, uid)
 
 
 @router.get("/executive-summary", response_model=ExecutiveSummaryResponse)

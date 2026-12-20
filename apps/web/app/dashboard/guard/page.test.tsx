@@ -152,6 +152,9 @@ beforeEach(() => {
     if (path.startsWith("/api/v1/guard/competitor-changes?")) {
       return { items: [COMPETITOR_CHANGE], total: 1 };
     }
+    if (path === "/api/v1/guard/competitors/refresh" && init?.method === "POST") {
+      return { configured: true, inserted: 3, changes: 2, reason: null };
+    }
     if (path === "/api/v1/guard/locations/ch-1/check" && init?.method === "POST") {
       return { changed: 2 };
     }
@@ -192,13 +195,27 @@ describe("Guard dashboard page", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows detected competitor changes", async () => {
+  it("shows detected competitor changes and refreshes them on demand", async () => {
     render(<GuardPage />);
     expect(await screen.findByText("Competitor changes")).toBeInTheDocument();
     expect(screen.getByText("Rival Coffee")).toBeInTheDocument();
     expect(screen.getByText("Rating")).toBeInTheDocument();
     expect(screen.getByText("4.2")).toBeInTheDocument();
     expect(screen.getByText("4.4")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Refresh competitors" }));
+
+    await waitFor(() =>
+      expect(api.apiFetch).toHaveBeenCalledWith(
+        "/api/v1/guard/competitors/refresh",
+        expect.objectContaining({ method: "POST" }),
+      ),
+    );
+    expect(
+      await screen.findByText(
+        "Refreshed competitors: 3 peer(s) saved, 2 change(s) detected.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("toggles workspace Guard mode and explains what on/off do", async () => {

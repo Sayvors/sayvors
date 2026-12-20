@@ -185,9 +185,16 @@ const COPY = {
     statusLoading: "Loading changes…",
     competitorChanges: "Competitor changes",
     competitorChangesHint:
-      "Detected when saved nearby competitors were refreshed from Google Places. Ratings, review counts, names, categories and addresses are compared.",
+      "Detected when saved nearby competitors are refreshed from Google Places — automatically once a day while Guard mode is on, or manually. Ratings, review counts, names, categories and addresses are compared.",
     noCompetitorChanges:
-      "No competitor changes recorded yet. Refresh competitor peers in Benchmark (or through MCP) to start monitoring.",
+      "No competitor changes recorded yet. Click Refresh competitors to fetch nearby peers and start monitoring.",
+    refreshCompetitors: "Refresh competitors",
+    refreshingCompetitors: "Refreshing…",
+    competitorRefreshDone:
+      "Refreshed competitors: {n} peer(s) saved, {c} change(s) detected.",
+    competitorRefreshFailed: "Could not refresh competitors.",
+    competitorRefreshNotConfigured:
+      "Competitor refresh is not configured on this server.",
     competitor: "Competitor",
   },
   ar: {
@@ -303,9 +310,16 @@ const COPY = {
     statusLoading: "جارٍ تحميل التغييرات…",
     competitorChanges: "تغييرات المنافسين",
     competitorChangesHint:
-      "تُكتشف عند تحديث المنافسين المحفوظين من Google Places. تُقارن التقييمات وعدد التقييمات والأسماء والفئات والعناوين.",
+      "تُكتشف عند تحديث المنافسين المحفوظين من Google Places — تلقائياً مرة يومياً أثناء تفعيل وضع الحارس، أو يدوياً. تُقارن التقييمات وعدد التقييمات والأسماء والفئات والعناوين.",
     noCompetitorChanges:
-      "لا توجد تغييرات مسجّلة على المنافسين بعد. حدّث المنافسين من المقارنة (أو عبر MCP) لبدء المراقبة.",
+      "لا توجد تغييرات مسجّلة على المنافسين بعد. اضغط «تحديث المنافسين» لجلب المنافسين القريبين وبدء المراقبة.",
+    refreshCompetitors: "تحديث المنافسين",
+    refreshingCompetitors: "جارٍ تحديث المنافسين…",
+    competitorRefreshDone:
+      "تم تحديث المنافسين: حُفظ {n} منافساً واكتُشف {c} تغيير.",
+    competitorRefreshFailed: "تعذّر تحديث المنافسين.",
+    competitorRefreshNotConfigured:
+      "تحديث المنافسين غير مهيأ على هذا الخادم.",
     competitor: "المنافس",
   },
 } as const;
@@ -474,6 +488,29 @@ export default function GuardPage() {
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
+    });
+
+  const refreshCompetitors = () =>
+    runAction("refresh-competitors", async () => {
+      const out = (await apiFetch("/api/v1/guard/competitors/refresh", {
+        method: "POST",
+      })) as {
+        configured?: boolean;
+        inserted?: number;
+        changes?: number;
+        reason?: string | null;
+      };
+      if (!out.configured) {
+        throw new Error(out.reason || copy.competitorRefreshNotConfigured);
+      }
+      if (out.reason) {
+        throw new Error(`${copy.competitorRefreshFailed} ${out.reason}`);
+      }
+      setNotice(
+        copy.competitorRefreshDone
+          .replace("{n}", String(out.inserted ?? 0))
+          .replace("{c}", String(out.changes ?? 0)),
+      );
     });
 
   const requestRestore = () =>
@@ -948,13 +985,25 @@ export default function GuardPage() {
               id="competitor-changes"
               className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5 sm:p-4"
             >
-              <div>
-                <h2 className="text-[13px] font-bold text-[var(--ui-ink)]">
-                  {copy.competitorChanges}
-                </h2>
-                <p className="mt-0.5 max-w-2xl text-[11px] leading-relaxed text-[var(--ui-ink-2)]">
-                  {copy.competitorChangesHint}
-                </p>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-[13px] font-bold text-[var(--ui-ink)]">
+                    {copy.competitorChanges}
+                  </h2>
+                  <p className="mt-0.5 max-w-2xl text-[11px] leading-relaxed text-[var(--ui-ink-2)]">
+                    {copy.competitorChangesHint}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={busy !== null}
+                  onClick={() => void refreshCompetitors()}
+                  className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ui-ink)] hover:bg-[var(--ui-sunken)] disabled:opacity-50"
+                >
+                  {busy === "refresh-competitors"
+                    ? copy.refreshingCompetitors
+                    : copy.refreshCompetitors}
+                </button>
               </div>
               {competitorChangesQuery.isPending ? (
                 <p className="mt-3 text-[12px] text-[var(--ui-ink-2)]">

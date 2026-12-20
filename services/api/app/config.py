@@ -359,6 +359,13 @@ class Settings(BaseSettings):
     BENCHMARK_PEER_RADIUS_METERS: int = 5000
     BENCHMARK_PEER_MAX_RESULTS: int = 20
     BENCHMARK_SNAPSHOT_TTL_HOURS: int = 24
+    # Scheduled competitor monitoring: eligible Pro tenants with an active
+    # Google location are refreshed at most once per window, and each sweep
+    # is bounded so Places spend stays predictable across worker replicas.
+    COMPETITOR_REFRESH_WORKER_TICK_SECONDS: int = 300
+    COMPETITOR_SCHEDULED_REFRESH_HOURS: int = 24
+    COMPETITOR_SCHEDULED_BATCH_SIZE: int = 50
+    COMPETITOR_SCHEDULED_CONCURRENCY: int = 4
 
     # ── Outscraper (public Google Maps data for benchmarking) ───────────
     # Used for competitor benchmark snapshots/reviews when configured. The

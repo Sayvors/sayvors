@@ -230,6 +230,30 @@ async def list_guard_competitor_changes(
     }
 
 
+@router.post("/competitors/refresh")
+async def refresh_guard_competitors(
+    ctx: TenantContext = Depends(require_perm("locations.manage")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Manual Google Places refresh of the workspace's saved competitors.
+
+    Same paid operation as the Benchmark refresh, exposed on the Guard page
+    where competitor changes are shown. Scheduled refreshes run daily for Pro
+    workspaces while Guard mode is on.
+    """
+    from ..analytics import competitors
+    from ..billing.entitlements import entitlement_403, get_entitlements
+
+    uid = tenant_id_of(user)
+    ent = await get_entitlements(uid, db)
+    if not ent.has_feature("benchmark_external"):
+        raise entitlement_403(
+            "Competitor monitoring is a Pro feature.", "benchmark_external"
+        )
+    return await competitors.refresh_tenant_external_peers(db, uid)
+
+
 @router.get("/changes", response_model=GuardChangesOut)
 async def list_guard_changes(
     channel_id: str | None = Query(None, max_length=64),
