@@ -114,8 +114,11 @@ revocation, privacy/security answers consistent with the policy.
   adds `sayvors_list_competitor_changes`; live posts/performance add
   `sayvors_list_google_posts_live` and `sayvors_google_performance_live`.
   Current catalog: 100 tools (60 read + 7 draft + 7 write + 26 publish
-  requests); discovery advertises all four
-  scopes (`docs/integrations/mcp.md`). Phases 4 packaging/hardening remain
+  requests); discovery advertises all four scopes, and four read tools
+  (`sayvors_today_brief`, `sayvors_local_rank_latest`,
+  `sayvors_reviews_summary`, `sayvors_get_report`) also ship MCP Apps HTML
+  widgets (`ui://sayvors/...`) with the same Markdown fallback for hosts
+  without MCP Apps (`docs/integrations/mcp.md`). Phases 4 packaging/hardening remain
   (`docs/plans/2026-12-17-mcp-tool-catalog-expansion.md`).
 - ChatGPT Apps directory, Gemini Enterprise/CLI docs, Alexa+ MCP add-on, Siri
   App Intents/Shortcut packaging (reuse the same OAuth MCP server).

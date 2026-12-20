@@ -490,7 +490,23 @@ The same explanation is shown to users in Help & guides → "AI connections
   `sayvors://guard/performance` (JSON), `sayvors://approvals` (JSON, pending
   requests with approval links), `sayvors://rank-grid/latest` (JSON, latest 3
   runs with summarized points), `sayvors://links` (JSON, absolute dashboard
-  deep links) and `sayvors://skills`.
+  deep links) and `sayvors://skills`. Four additional `ui://sayvors/...`
+  HTML resources are MCP Apps widget templates (see below); they are static
+  documents with no tenant data.
+- **MCP Apps interactive widgets (`io.modelcontextprotocol/ui`):**
+  `mcp_server/widgets.py` registers the extension and four self-contained
+  `text/html;profile=mcp-app` resources: `ui://sayvors/today-brief.html`,
+  `ui://sayvors/rank-grid.html`, `ui://sayvors/review-sentiment.html` and
+  `ui://sayvors/report-snapshot.html`. The tools `sayvors_today_brief`,
+  `sayvors_local_rank_latest`, `sayvors_reviews_summary` and
+  `sayvors_get_report` advertise `_meta.ui.resourceUri` (visibility
+  `["model", "app"]`) and return the same Markdown in `content` plus bounded
+  `structuredContent` JSON for the card. The HTML has no external network/CDN
+  dependencies, uses host theme CSS variables when present, renders all values
+  with `textContent`, opens dashboard deep links through `ui/open-link`, and
+  reports size changes. Hosts without MCP Apps support (Siri, plain API
+  clients, older connectors) see exactly the existing Markdown output; direct
+  Python tool calls still return strings.
 - **Skills** live in `mcp_server/skills.py` as SKILL.md playbooks and are
   exposed both as prompt workflows and `sayvors://skills` /
   `sayvors://skills/{slug}` resources. They cover the same 12 workflows with
@@ -511,7 +527,9 @@ The same explanation is shown to users in Help & guides → "AI connections
   `/llms.txt`, `/api/v1/mcp/docs`, both OAuth metadata documents, the 401
   challenge, and with `--token`/`SAYVORS_MCP_TOKEN` runs initialize,
   tools/list, prompts/list, resources/list, resources/templates/list,
-  resource reads and prompt rendering. It prints no token value.
+  resource reads (including an MCP Apps widget HTML resource with the
+  `text/html;profile=mcp-app` MIME type) and prompt rendering. It prints no
+  token value.
 
 ## Connecting a client
 
@@ -562,6 +580,14 @@ The same explanation is shown to users in Help & guides → "AI connections
   data (facts, locations, approvals, rank grid, Guard performance), public
   `llms.txt`/`/api/v1/mcp/docs`, HTTP JSON-RPC prompts/resources with a PAT,
   and smoke-script CLI sanity.
+- `tests/test_mcp_apps.py`: MCP Apps tool metadata (`_meta.ui.resourceUri`
+  and visibility), 4 `ui://` HTML resources served as
+  `text/html;profile=mcp-app`, extension capability registration, structured
+  results for all four widget tools (Today Brief counts/items, rank grid
+  points/error/competitor, review sentiment/topics/problems/empty state,
+  report health/blocks/next steps/missing state), JSON serializability, and
+  HTTP wire shape (tools/list metadata, resources/read, tools/call
+  `structuredContent`).
 - `tests/test_mcp_tooling.py`: annotations on the 100-tool catalog (60 read +
   7 draft + 7 write + 26 publish request), audit row content/credential/args,
   scope denial (tool never runs, denied audit), granted draft scope runs,

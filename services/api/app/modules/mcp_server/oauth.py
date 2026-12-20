@@ -969,6 +969,12 @@ _DOCS_HTML = """<!doctype html>
   <code>sayvors://skills</code> and <code>sayvors://skills/{slug}</code>.</p>
   <h3>Prompts</h3>
   <ul>__PROMPTS__</ul>
+  <h3>MCP Apps widgets</h3>
+  <p>Hosts that support MCP Apps (<code>io.modelcontextprotocol/ui</code>) render inline interactive HTML
+  widgets from <code>ui://sayvors/...</code> resources for <code>sayvors_today_brief</code>,
+  <code>sayvors_local_rank_latest</code>, <code>sayvors_reviews_summary</code> and
+  <code>sayvors_get_report</code>. The tool's <code>content</code> text stays the same Markdown for the model
+  and for clients without MCP Apps support; <code>structuredContent</code> feeds the card.</p>
   <h3>Resources</h3>
   <ul>__RESOURCES__</ul>
   <h3>Skills</h3>

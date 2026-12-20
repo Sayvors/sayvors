@@ -29,6 +29,10 @@ PUBLIC_RESOURCES: tuple[tuple[str, str], ...] = (
     ("sayvors://links", "Absolute dashboard and documentation deep links (JSON)"),
     ("sayvors://skills", "Index of workflow skills (Markdown)"),
     ("sayvors://skills/{slug}", "One workflow skill as SKILL.md (Markdown, template)"),
+    ("ui://sayvors/today-brief.html", "MCP Apps interactive card for sayvors_today_brief (HTML)"),
+    ("ui://sayvors/rank-grid.html", "MCP Apps rank-grid heatmap for sayvors_local_rank_latest (HTML)"),
+    ("ui://sayvors/review-sentiment.html", "MCP Apps review sentiment overview for sayvors_reviews_summary (HTML)"),
+    ("ui://sayvors/report-snapshot.html", "MCP Apps report snapshot card for sayvors_get_report (HTML)"),
 )
 
 SETUP_GUIDES = {
@@ -92,6 +96,11 @@ def build_llms_txt(base_url: str | None = None) -> str:
         "  `sayvors:publish` (create approval-gated publish/send/moderation requests).",
         "- The MCP server has 100 tools: 60 read, 7 draft, 7 write and 26 publish-request tools.",
         "- Every tool call is tenant-scoped by the credential, rate-limited and audited.",
+        "- MCP Apps (`io.modelcontextprotocol/ui`): hosts that support it render inline",
+        "  interactive HTML widgets for `sayvors_today_brief` (Today Brief card),",
+        "  `sayvors_local_rank_latest` (rank-grid heatmap), `sayvors_reviews_summary`",
+        "  (review sentiment overview) and `sayvors_get_report` (report snapshot).",
+        "  Other clients receive the same Markdown text as before.",
         "",
         "## Two checkbox groups in Settings -> Connections",
         "- **Workspace MCP Auto Pilot** (top list of 10 feature checkboxes + Turn on all /",

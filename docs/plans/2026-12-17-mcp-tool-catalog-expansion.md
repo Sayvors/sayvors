@@ -13,8 +13,8 @@ tools and Muse test fixes; services list + approval-gated update tools shipped
 locally in `bb32a691`; MCP Auto Pilot settings + header approvals action
 button/shake + approvals scroll fix shipped locally in `ae66230f` (62 tools
 total: 40 read + 7 draft + 4 write + 11 request-only). Phase 4 is partly
-shipped (prompts/resources/skills and per-credential usage admin); MCP Apps
-widgets and location-scoped tokens remain open.
+shipped (prompts/resources/skills, per-credential usage admin and the 4 MCP
+Apps HTML widgets); location-scoped tokens remain open.
 
 **Goal:** Make the Sayvors MCP connector the operational read/draft/request
 surface for reviews, inbox/social channels, Foodics/POS context, Google

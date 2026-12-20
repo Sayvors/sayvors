@@ -13,6 +13,7 @@ from ....config import settings
 from ..auth import current_tenant
 from ..links import dashboard_url
 from ..tooling import register_publish_request_tool, register_read_tool
+from ..widgets import widget_text
 from .actions import _action_markdown, _create_action
 from .common import (
     as_of_line,
@@ -87,6 +88,69 @@ def _run_line(run, *, name: str = "") -> list[str]:
     return lines
 
 
+def _widget_payload(run, *, name: str = "") -> dict:
+    """Bounded structured grid data for the MCP Apps rank-grid heatmap."""
+    try:
+        n = int(run.grid_size or 0)
+    except (TypeError, ValueError):
+        n = 0
+    valid_grid = 1 <= n <= 15
+    points = []
+    if valid_grid:
+        for point in run.points or []:
+            if not isinstance(point, dict):
+                continue
+            try:
+                row = int(point.get("row"))
+                col = int(point.get("col"))
+            except (TypeError, ValueError):
+                continue
+            if not (0 <= row < n and 0 <= col < n):
+                continue
+            raw_rank = point.get("rank")
+            try:
+                rank = int(raw_rank) if raw_rank is not None else None
+            except (TypeError, ValueError):
+                rank = None
+            points.append(
+                {
+                    "row": row,
+                    "col": col,
+                    "rank": rank,
+                    "found": bool(point.get("found"))
+                    if point.get("found") is not None
+                    else rank is not None,
+                    "error": bool(point.get("error")),
+                }
+            )
+    competitors = []
+    for competitor in (run.competitors or [])[:5]:
+        if isinstance(competitor, dict):
+            label = competitor.get("name") or competitor.get("place_id")
+        else:
+            label = competitor
+        if label:
+            competitors.append(short(label, 80))
+    return {
+        "run_id": run.id,
+        "channel_id": run.channel_id,
+        "location": short(name or run.channel_id, 80),
+        "keyword": short(run.keyword, 120),
+        "status": run.status,
+        "source": run.source,
+        "grid_size": n if valid_grid else 0,
+        "radius_m": int(run.radius_m) if run.radius_m is not None else None,
+        "avg_rank": round(float(run.avg_rank), 2) if run.avg_rank is not None else None,
+        "top3_share": round(float(run.top3_share or 0) * 100, 1),
+        "found_share": round(float(run.found_share or 0) * 100, 1),
+        "created_at": run.created_at.isoformat() if run.created_at else None,
+        "cost_requests": int(run.cost_requests or 0),
+        "points": points,
+        "competitors": competitors,
+        "links": {"dashboard": dashboard_url("/dashboard/local-rank")},
+    }
+
+
 @register_read_tool
 async def sayvors_local_rank_latest(
     location_id: str | None = None,
@@ -112,7 +176,15 @@ async def sayvors_local_rank_latest(
         if location_id:
             channel = await resolve_google_channel(db, tenant, location_id)
             if channel is None:
-                return no_location_message(location_id)
+                message = no_location_message(location_id)
+                return widget_text(
+                    message,
+                    {
+                        "empty": True,
+                        "message": message,
+                        "links": {"dashboard": dashboard_url("/dashboard/local-rank")},
+                    },
+                )
             runs = await local_rank_service.list_runs(
                 db,
                 tenant,
@@ -133,12 +205,23 @@ async def sayvors_local_rank_latest(
             ).scalar_one_or_none()
             name = ""
     if run is None:
-        return (
+        message = (
             "No local rank-grid runs are stored yet for this scope. "
             "Request a scan with sayvors_request_local_rank_scan or run one at "
             f"{dashboard_url('/dashboard/local-rank')}."
         )
-    return "\n".join(_run_line(run, name=name))
+        return widget_text(
+            message,
+            {
+                "empty": True,
+                "message": message,
+                "links": {"dashboard": dashboard_url("/dashboard/local-rank")},
+            },
+        )
+    return widget_text(
+        "\n".join(_run_line(run, name=name)),
+        _widget_payload(run, name=name),
+    )
 
 
 @register_read_tool

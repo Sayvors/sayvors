@@ -12,7 +12,9 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import String, and_, case, cast, func, or_, select
 
 from ..auth import current_tenant
+from ..links import dashboard_url
 from ..tooling import register_read_tool
+from ..widgets import widget_text
 from .common import (
     as_of_line,
     clamp_days,
@@ -476,13 +478,25 @@ async def sayvors_reviews_summary(
     now = now_utc()
     since = now - timedelta(days=days)
     prior_since = since - timedelta(days=days)
+    location_name: str | None = None
     async with session() as db:
         channel_id = None
         if location_id:
             channel = await resolve_google_channel(db, tenant, location_id)
             if channel is None:
-                return no_location_message(location_id)
+                message = no_location_message(location_id)
+                return widget_text(
+                    message,
+                    {
+                        "empty": True,
+                        "reason": "no_location",
+                        "days": days,
+                        "message": message,
+                        "links": {"dashboard": dashboard_url("/dashboard/reviews")},
+                    },
+                )
             channel_id = channel.id
+            location_name = location_label(channel)
         base = [ReviewInsight.user_id == tenant, ReviewInsight.removed_at.is_(None)]
         if channel_id:
             base.append(ReviewInsight.channel_id == channel_id)
@@ -505,7 +519,18 @@ async def sayvors_reviews_summary(
             ).scalars().all()
         )
     if not rows:
-        return f"No reviews in the last {days} days."
+        message = f"No reviews in the last {days} days."
+        return widget_text(
+            message,
+            {
+                "empty": True,
+                "days": days,
+                "total": 0,
+                "location": location_name,
+                "message": message,
+                "links": {"dashboard": dashboard_url("/dashboard/reviews")},
+            },
+        )
     ratings = [r.rating for r in rows]
     replied = sum(1 for r in rows if r.replied)
     sentiment = Counter(r.sentiment or "neutral" for r in rows)
@@ -545,7 +570,38 @@ async def sayvors_reviews_summary(
         lines.extend(
             f"- {name}: {count}" for name, count in problems.most_common(8)
         )
-    return "\n".join(lines)
+    prior_structured = None
+    if prior:
+        prior_structured = {
+            "total": len(prior),
+            "average_rating": round(sum(r.rating for r in prior) / len(prior), 2),
+            "reply_rate_pct": round(
+                sum(1 for r in prior if r.replied) * 100 / len(prior)
+            ),
+        }
+    structured = {
+        "days": days,
+        "location": location_name,
+        "total": len(rows),
+        "average_rating": round(sum(ratings) / len(ratings), 2),
+        "replied": replied,
+        "reply_rate_pct": round(replied * 100 / len(rows)),
+        "sentiment": {
+            "positive": int(sentiment.get("positive", 0)),
+            "neutral": int(sentiment.get("neutral", 0)),
+            "negative": int(sentiment.get("negative", 0)),
+        },
+        "prior": prior_structured,
+        "topics": [
+            {"name": name, "count": count} for name, count in topics.most_common(8)
+        ],
+        "problems": [
+            {"name": name, "count": count}
+            for name, count in problems.most_common(8)
+        ],
+        "links": {"dashboard": dashboard_url("/dashboard/reviews")},
+    }
+    return widget_text("\n".join(lines), structured)
 
 
 @register_read_tool

@@ -42,6 +42,10 @@ EXPECTED_RESOURCES = {
     "sayvors://guard/changes",
     "sayvors://links",
     "sayvors://skills",
+    "ui://sayvors/today-brief.html",
+    "ui://sayvors/rank-grid.html",
+    "ui://sayvors/review-sentiment.html",
+    "ui://sayvors/report-snapshot.html",
 }
 
 
@@ -309,8 +313,27 @@ def main(argv: list[str] | None = None) -> int:
         base,
         token,
         "resources/read",
-        {"uri": "sayvors://skills/weekly_business_review"},
+        {"uri": "ui://sayvors/today-brief.html"},
         req_id=7,
+        timeout=args.timeout,
+    )
+    contents = ((rpc or {}).get("result") or {}).get("contents") or []
+    widget_item = contents[0] if contents and isinstance(contents[0], dict) else {}
+    widget_html = str(widget_item.get("text") or "")
+    report.check(
+        status == 200
+        and widget_item.get("mimeType") == "text/html;profile=mcp-app"
+        and "SayvorsWidget" in widget_html,
+        "resources/read widget ui://sayvors/today-brief.html",
+        f"status={status} mime={widget_item.get('mimeType')} bytes={len(widget_html)}",
+    )
+
+    status, _, rpc, raw = _rpc(
+        base,
+        token,
+        "resources/read",
+        {"uri": "sayvors://skills/weekly_business_review"},
+        req_id=8,
         timeout=args.timeout,
     )
     contents = ((rpc or {}).get("result") or {}).get("contents") or []
@@ -330,7 +353,7 @@ def main(argv: list[str] | None = None) -> int:
         token,
         "prompts/get",
         {"name": "weekly_business_review", "arguments": {}},
-        req_id=8,
+        req_id=9,
         timeout=args.timeout,
     )
     messages = ((rpc or {}).get("result") or {}).get("messages") or []

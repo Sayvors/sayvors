@@ -30,7 +30,7 @@ import time
 from typing import Any, Callable
 
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp.types import ToolAnnotations
+from mcp.types import CallToolResult, TextContent, ToolAnnotations
 
 from ..auth.rate_limit import rate_limit
 from .auth import current_credential, current_scopes, current_tenant
@@ -42,6 +42,7 @@ from .constants import (
     WRITE_SCOPE,
 )
 from .instance import mcp
+from .widgets import WIDGET_RESOURCE_BY_TOOL, StructuredText
 
 logger = logging.getLogger(__name__)
 
@@ -302,6 +303,7 @@ def guarded(
             )
             raise
 
+        structured = getattr(result, "structured_content", None)
         output = result if isinstance(result, str) else str(result)
         output = truncate_output(output)
         await _audit(
@@ -314,9 +316,33 @@ def guarded(
             duration_ms=elapsed_ms(),
             result_chars=len(output),
         )
+        if isinstance(structured, dict):
+            return StructuredText(output, structured)
         return output
 
     return wrapper
+
+
+def _widget_adapter(fn: Callable) -> Callable:
+    """Expose a widget-backed tool's structured data without changing its text.
+
+    The original wrapped function still returns a string subclass for direct
+    callers/tests; MCP clients get a CallToolResult carrying the same text plus
+    ``structuredContent`` only when the tool produced one.
+    """
+
+    @functools.wraps(fn)
+    async def adapter(*args, **kwargs):
+        result = await fn(*args, **kwargs)
+        structured = getattr(result, "structured_content", None)
+        if not isinstance(structured, dict):
+            return str(result)
+        return CallToolResult(
+            content=[TextContent(type="text", text=str(result))],
+            structured_content=structured,
+        )
+
+    return adapter
 
 
 def _register(
@@ -336,14 +362,23 @@ def _register(
         idempotent=idempotent,
         open_world=open_world,
     )
-    return mcp.tool(
-        annotations=annotations_for(
-            read_only=read_only,
-            destructive=destructive,
-            idempotent=idempotent,
-            open_world=open_world,
-        )
-    )(wrapped)
+    annotations = annotations_for(
+        read_only=read_only,
+        destructive=destructive,
+        idempotent=idempotent,
+        open_world=open_world,
+    )
+    resource_uri = WIDGET_RESOURCE_BY_TOOL.get(fn.__name__)
+    if resource_uri:
+        # Register the adapter for MCP (text + structuredContent) and keep
+        # returning the guarded string wrapper for direct Python callers.
+        mcp.tool(
+            annotations=annotations,
+            meta={"ui": {"resourceUri": resource_uri, "visibility": ["model", "app"]}},
+            structured_output=False,
+        )(_widget_adapter(wrapped))
+        return wrapped
+    return mcp.tool(annotations=annotations)(wrapped)
 
 
 def register_read_tool(fn: Callable):

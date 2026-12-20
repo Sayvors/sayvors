@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from mcp.server import MCPServer
 
+from .widgets import apps as mcp_apps
+
 INSTRUCTIONS = (
     "Sayvors gives you access to one business's tenant-scoped customer data: "
     "locations, Google reviews, review growth, inbox/conversations, leads, "
@@ -33,4 +35,4 @@ INSTRUCTIONS = (
     "stored snapshots or rollups and state that boundary in their output."
 )
 
-mcp = MCPServer("sayvors_mcp", instructions=INSTRUCTIONS)
+mcp = MCPServer("sayvors_mcp", instructions=INSTRUCTIONS, extensions=[mcp_apps])

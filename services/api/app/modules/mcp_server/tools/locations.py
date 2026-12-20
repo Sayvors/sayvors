@@ -6,7 +6,9 @@ from datetime import timedelta
 from sqlalchemy import func, select
 
 from ..auth import current_tenant
+from ..links import dashboard_url
 from ..tooling import register_read_tool
+from ..widgets import widget_text
 from .common import (
     as_of_line,
     as_utc,
@@ -1296,4 +1298,57 @@ async def sayvors_today_brief(since_hours: int = 24) -> str:
             f"- Foodics connections needing reauth: {pos_needs_reauth}",
         ]
     )
-    return "\n".join(lines)
+    structured = {
+        "generated_at": now.isoformat(),
+        "window_hours": hours,
+        "reviews": {
+            "new": int(new_reviews or 0),
+            "avg_rating": round(float(new_avg or 0), 2),
+            "low_unreplied": int(low_unreplied_total or 0),
+            "pending_replies": pending_reply_count,
+            "failed_replies": failed_reply_count,
+            "low_unreplied_items": [
+                {
+                    "reviewer": short(review.reviewer_name or "Guest", 60),
+                    "rating": review.rating,
+                    "excerpt": short(review.review_text or "", 100),
+                    "when": when(review.created_at),
+                }
+                for review in low_unreplied[:3]
+            ],
+        },
+        "tickets": {
+            "open": open_tickets,
+            "overdue": overdue_tickets,
+            "review_issues": review_issue_count,
+            "items": [
+                {
+                    "severity": ticket.severity,
+                    "status": ticket.status,
+                    "subject": short(ticket.subject or "(no subject)", 80),
+                    "due": when(ticket.sla_due_at),
+                }
+                for ticket in ticket_rows[:3]
+            ],
+        },
+        "inbox": {
+            "unanswered": unanswered_count,
+            "failed_sends": failed_sends,
+        },
+        "other": {
+            "unread_alerts": unread_alerts,
+            "failed_requests": failed_requests,
+            "pos_needs_reauth": pos_needs_reauth,
+        },
+        "links": {
+            "reviews": dashboard_url("/dashboard/reviews"),
+            "outbox": dashboard_url("/dashboard/outbox"),
+            "tickets": dashboard_url("/dashboard/tickets"),
+            "issues": dashboard_url("/dashboard/reviews/issues"),
+            "inbox": dashboard_url("/dashboard/inbox"),
+            "approvals": dashboard_url("/dashboard/approvals"),
+            "notifications": dashboard_url("/dashboard/notifications"),
+            "home": dashboard_url("/dashboard"),
+        },
+    }
+    return widget_text("\n".join(lines), structured)
