@@ -103,8 +103,14 @@ revocation, privacy/security answers consistent with the policy.
   `sayvors_request_competitor_refresh`). Approval-gated review reply actions
   add 3 more (`sayvors_request_review_reply_edit`,
   `sayvors_request_review_reply_delete`,
-  `sayvors_request_batch_review_replies`). Current catalog: 84 tools (50 read +
-  7 draft + 7 write + 20 publish requests); discovery advertises all four
+  `sayvors_request_batch_review_replies`). Action-link + open/closed parity adds
+  6 more: read `sayvors_list_google_action_links`,
+  `sayvors_list_google_action_types`; publish requests
+  `sayvors_request_google_action_link_create`,
+  `sayvors_request_google_action_link_update`,
+  `sayvors_request_google_action_link_delete`,
+  `sayvors_request_google_open_override`. Current catalog: 90 tools (52 read +
+  7 draft + 7 write + 24 publish requests); discovery advertises all four
   scopes (`docs/integrations/mcp.md`). Phases 4 packaging/hardening remain
   (`docs/plans/2026-12-17-mcp-tool-catalog-expansion.md`).
 - ChatGPT Apps directory, Gemini Enterprise/CLI docs, Alexa+ MCP add-on, Siri

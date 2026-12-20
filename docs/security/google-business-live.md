@@ -48,6 +48,10 @@ MCP Auto Pilot when explicitly enabled) triggers the executor.
 | `review_reply_edit` | `reviews.publish` | Reply must be tenant/branch-owned and pending/failed/posted; execution calls `reply_to_review` + `read_reply_state`, marks Google rejection `failed` visibly, updates the reply text/status, clears insight edited flag, mirrors outbound message and clears duplicate drafts. |
 | `review_reply_delete` | `reviews.publish` | Reply must be tenant/branch-owned and posted; execution calls `delete_reply` (404 treated as already gone), marks reply `rejected`, clears reply external id/state/time and marks `ReviewInsight.replied=False`; failures leave the row posted and the request failed visibly. |
 | `review_reply_batch_publish` | `reviews.publish` | 1-10 tenant/branch-owned pending replies from one location; execution re-checks each is still pending, posts sequentially through the same Google pipeline, reports per-item published/failed/skipped results with `partial`, and fails the request when nothing was published. |
+| `google_action_link_create` | `locations.manage` | Active tokenized Google channel + branch edit; validates http(s) URI and action type; calls Place Actions API create. Duplicate (location,type,uri) is rejected by Google and fails visibly. |
+| `google_action_link_update` | `locations.manage` | Validates the link resource name belongs to the location's `locations/{id}/placeActionLinks/` prefix; patches only allowed fields (`uri`, `placeActionType`, `isPreferred`, `isDisabled`) with an explicit updateMask. |
+| `google_action_link_delete` | `locations.manage` | Validates the resource-name location prefix; calls Place Actions API delete; 404 is treated as already gone. |
+| `google_open_override` | `locations.manage` | Active tokenized Google channel + branch edit; `CLOSED_PERMANENTLY` requires `confirm_permanent=true` in the stored request; patches only `openInfo.status`; invalidates the Google status cache and syncs Guard's `open_status` snapshot so our own approved change does not raise a change alert. |
 
 Execution failures are recorded on the approval row (`status=failed`, bounded
 `error`) with an append-only event so partial/refused provider operations stay
@@ -56,6 +60,6 @@ generic message to avoid turning the executor into an internal-network oracle.
 
 ## Not Yet Covered
 
-Action links, open/closed override, rank-grid competitor overlay, historical
+Guard competitor change monitoring, rank-grid competitor overlay, historical
 performance continuity beyond the existing LocationDailyMetric sync, and
-continuous competitor change monitoring remain P2 work.
+broader GBP parity breadth remain P2 work.

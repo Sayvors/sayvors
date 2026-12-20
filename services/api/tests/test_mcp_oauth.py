@@ -134,6 +134,12 @@ async def test_oauth_discovery_and_docs_are_public(client):
     assert "sayvors_request_review_reply_edit" in r.text
     assert "sayvors_request_review_reply_delete" in r.text
     assert "sayvors_request_batch_review_replies" in r.text
+    assert "sayvors_list_google_action_links" in r.text
+    assert "sayvors_list_google_action_types" in r.text
+    assert "sayvors_request_google_action_link_create" in r.text
+    assert "sayvors_request_google_action_link_update" in r.text
+    assert "sayvors_request_google_action_link_delete" in r.text
+    assert "sayvors_request_google_open_override" in r.text
 
 
 async def test_401_advertises_oauth_resource_metadata(client):

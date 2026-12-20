@@ -14,3 +14,4 @@ from . import google_live as _google_live  # noqa: F401 - registers live GBP rea
 from . import google_actions as _google_actions  # noqa: F401 - registers GBP action requests
 from . import competitors as _competitors  # noqa: F401 - registers competitor tools
 from . import review_actions as _review_actions  # noqa: F401 - registers review reply actions
+from . import google_place_actions as _google_place_actions  # noqa: F401 - registers action-link/open override tools

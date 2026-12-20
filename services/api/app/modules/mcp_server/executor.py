@@ -1729,6 +1729,179 @@ async def _handler_competitor_refresh(db, *, row, target, payload, actor_user_id
     }
 
 
+async def _handler_google_action_link_create(
+    db, *, row, target, payload, actor_user_id
+):
+    from ..channels.google_place_actions import PLACE_ACTION_TYPES, open_client
+    from ..channels.google_reviews import GoogleReviewsError
+
+    channel, listing_id = await _google_location_for_update(db, row, target)
+    uri = str(payload.get("uri") or "").strip()
+    action_type = str(payload.get("place_action_type") or "").strip().upper()
+    if not uri.lower().startswith(("http://", "https://")):
+        raise ExecutionError("uri must be an http(s) URL.")
+    if action_type not in PLACE_ACTION_TYPES:
+        raise ExecutionError("Invalid place_action_type.")
+    client = await open_client(db, channel)
+    try:
+        created = await client.create_place_action_link(
+            listing_id,
+            uri=uri,
+            place_action_type=action_type,
+            is_preferred=bool(payload.get("is_preferred")),
+        )
+    except GoogleReviewsError as exc:
+        raise ExecutionError(
+            f"Google rejected the action link: {str(exc)[:600]}"
+        ) from exc
+    finally:
+        await client.close()
+    return {
+        "created": True,
+        "channel_id": channel.id,
+        "location_id": listing_id,
+        "action_link": created,
+        "summary": f"Added {action_type} action link on Google.",
+    }
+
+
+async def _handler_google_action_link_update(
+    db, *, row, target, payload, actor_user_id
+):
+    from ..channels.google_place_actions import open_client
+    from ..channels.google_reviews import GoogleReviewsError
+
+    channel, listing_id = await _google_location_for_update(db, row, target)
+    name = str(payload.get("action_link_name") or "").strip()
+    lid = str(listing_id or "").split("/")[-1]
+    prefix = f"locations/{lid}/placeActionLinks/"
+    if not name.startswith(prefix) or "/" in name[len(prefix):]:
+        raise ExecutionError("Action link does not belong to this location.")
+    updates = payload.get("updates")
+    if not isinstance(updates, dict) or not updates:
+        raise ExecutionError("This update request has no fields to apply.")
+    allowed = {"uri", "place_action_type", "is_preferred", "is_disabled"}
+    if set(updates) - allowed:
+        raise ExecutionError("Unsupported action-link update field.")
+    client = await open_client(db, channel)
+    try:
+        updated = await client.update_place_action_link(
+            name,
+            uri=updates.get("uri"),
+            place_action_type=updates.get("place_action_type"),
+            is_preferred=updates.get("is_preferred"),
+            is_disabled=updates.get("is_disabled"),
+        )
+    except GoogleReviewsError as exc:
+        raise ExecutionError(
+            f"Google rejected the action-link update: {str(exc)[:600]}"
+        ) from exc
+    finally:
+        await client.close()
+    return {
+        "updated": True,
+        "channel_id": channel.id,
+        "location_id": listing_id,
+        "action_link": updated,
+        "summary": f"Updated Google action link {name}.",
+    }
+
+
+async def _handler_google_action_link_delete(
+    db, *, row, target, payload, actor_user_id
+):
+    from ..channels.google_place_actions import open_client
+    from ..channels.google_reviews import GoogleReviewsError
+
+    channel, listing_id = await _google_location_for_update(db, row, target)
+    name = str(payload.get("action_link_name") or "").strip()
+    lid = str(listing_id or "").split("/")[-1]
+    prefix = f"locations/{lid}/placeActionLinks/"
+    if not name.startswith(prefix) or "/" in name[len(prefix):]:
+        raise ExecutionError("Action link does not belong to this location.")
+    already_gone = False
+    client = await open_client(db, channel)
+    try:
+        try:
+            await client.delete_place_action_link(name)
+        except GoogleReviewsError as exc:
+            if getattr(exc, "status_code", None) == 404:
+                already_gone = True
+            else:
+                raise ExecutionError(
+                    f"Google could not delete the action link: {str(exc)[:500]}"
+                ) from exc
+    finally:
+        await client.close()
+    return {
+        "deleted": True,
+        "already_gone": already_gone,
+        "channel_id": channel.id,
+        "location_id": listing_id,
+        "action_link_name": name,
+        "summary": (
+            "Deleted the Google action link."
+            + (" It was already absent on Google." if already_gone else "")
+        ),
+    }
+
+
+async def _handler_google_open_override(
+    db, *, row, target, payload, actor_user_id
+):
+    from ..channels.google_reviews import GoogleReviewsError
+    from ..locations import service as locations_service
+    from ..locations import google_status
+
+    status = str(payload.get("status") or "").strip().upper()
+    if status not in ("OPEN", "CLOSED_TEMPORARILY", "CLOSED_PERMANENTLY"):
+        raise ExecutionError("Unsupported open status.")
+    if status == "CLOSED_PERMANENTLY" and payload.get("confirm_permanent") is not True:
+        raise ExecutionError(
+            "Permanent closure requires confirm_permanent=true in the request."
+        )
+    channel, listing_id = await _google_location_for_update(db, row, target)
+    client = await locations_service._google_client(db, channel)
+    try:
+        await client.patch_location(
+            listing_id, {"openInfo": {"status": status}}, "openInfo.status"
+        )
+    except GoogleReviewsError as exc:
+        raise ExecutionError(
+            f"Google rejected the open-status change: {str(exc)[:600]}"
+        ) from exc
+    finally:
+        await client.close()
+    try:
+        from ..guard.models import GuardState
+
+        state = (
+            await db.execute(
+                select(GuardState).where(GuardState.channel_id == channel.id)
+            )
+        ).scalar_one_or_none()
+        if state is not None and isinstance(state.fields, dict) and state.fields:
+            snapshot = dict(state.fields)
+            snapshot["open_status"] = status
+            state.fields = snapshot
+            state.next_check_at = datetime.now(timezone.utc)
+            db.add(state)
+            await db.commit()
+    except Exception as exc:  # noqa: BLE001 - snapshot sync is best effort
+        await db.rollback()
+        logger.warning("Guard snapshot open_status sync failed: %s", exc)
+    try:
+        await google_status.invalidate(channel, listing_id)
+    except Exception as exc:  # noqa: BLE001 - cache TTL fallback
+        logger.debug("Google status cache invalidate failed: %s", exc)
+    return {
+        "channel_id": channel.id,
+        "location_id": listing_id,
+        "open_status": status,
+        "summary": f"Updated Google open status to {status}.",
+    }
+
+
 _HANDLERS = {
     "review_reply_publish": _handler_review_reply_publish,
     "comment_reply_publish": _handler_comment_reply_publish,
@@ -1750,4 +1923,8 @@ _HANDLERS = {
     "review_reply_edit": _handler_review_reply_edit,
     "review_reply_delete": _handler_review_reply_delete,
     "review_reply_batch_publish": _handler_review_reply_batch_publish,
+    "google_action_link_create": _handler_google_action_link_create,
+    "google_action_link_update": _handler_google_action_link_update,
+    "google_action_link_delete": _handler_google_action_link_delete,
+    "google_open_override": _handler_google_open_override,
 }

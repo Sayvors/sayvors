@@ -995,6 +995,8 @@ _DOCS_HTML = """<!doctype html>
     <tr><td><code>sayvors_google_pending_edits</code></td><td>Live Google edit lifecycle (pending/accepted/rejected) plus consumer values</td><td>Read</td></tr>
     <tr><td><code>sayvors_search_google_categories</code></td><td>Search Google's business category catalog by display name</td><td>Read</td></tr>
     <tr><td><code>sayvors_list_google_media</code></td><td>Live gallery media items (resource name, category, format, created)</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_google_action_links</code></td><td>Live Google place-action links (order/reserve/book/shop) for one location</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_google_action_types</code></td><td>Available Google place-action types for a location or region</td><td>Read</td></tr>
     <tr><td><code>sayvors_google_service_items</code></td><td>Live Google serviceItems published for one location</td><td>Read</td></tr>
     <tr><td><code>sayvors_competitor_report</code></td><td>Saved Google Places competitor peers, provenance, medians and deltas</td><td>Read</td></tr>
     <tr><td><code>sayvors_draft_review_reply</code></td><td>Draft an AI review reply into the existing Outbox (no posting)</td><td>Draft</td></tr>
@@ -1031,6 +1033,10 @@ _DOCS_HTML = """<!doctype html>
     <tr><td><code>sayvors_request_review_reply_edit</code></td><td>Request approval to edit and publish a Google review reply</td><td>Publish request</td></tr>
     <tr><td><code>sayvors_request_review_reply_delete</code></td><td>Request approval to delete a posted Google review reply</td><td>Publish request</td></tr>
     <tr><td><code>sayvors_request_batch_review_replies</code></td><td>Request approval to publish up to 10 pending review replies for one location</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_google_action_link_create</code></td><td>Request approval to add a Google place-action link</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_google_action_link_update</code></td><td>Request approval to update a Google place-action link</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_google_action_link_delete</code></td><td>Request approval to delete a Google place-action link</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_google_open_override</code></td><td>Request approval to temporarily/permanently close or reopen a Google location</td><td>Publish request</td></tr>
   </table>
   <p>No publish/send tool sends directly from an MCP call: <code>sayvors:draft</code> tools prepare drafts only,
   <code>sayvors:write</code> tools make routine internal ticket changes, and <code>sayvors:publish</code> tools create

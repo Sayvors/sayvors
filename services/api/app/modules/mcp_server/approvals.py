@@ -49,6 +49,10 @@ KINDS: tuple[str, ...] = (
     "review_reply_edit",
     "review_reply_delete",
     "review_reply_batch_publish",
+    "google_action_link_create",
+    "google_action_link_update",
+    "google_action_link_delete",
+    "google_open_override",
 )
 
 EXECUTABLE_KINDS: frozenset[str] = frozenset(
@@ -73,6 +77,10 @@ EXECUTABLE_KINDS: frozenset[str] = frozenset(
         "review_reply_edit",
         "review_reply_delete",
         "review_reply_batch_publish",
+        "google_action_link_create",
+        "google_action_link_update",
+        "google_action_link_delete",
+        "google_open_override",
     }
 )
 
@@ -103,6 +111,10 @@ KIND_LABELS = {
     "review_reply_edit": "Edit Google review reply",
     "review_reply_delete": "Delete Google review reply",
     "review_reply_batch_publish": "Publish review replies (batch)",
+    "google_action_link_create": "Add Google action link",
+    "google_action_link_update": "Update Google action link",
+    "google_action_link_delete": "Delete Google action link",
+    "google_open_override": "Change Google open/closed status",
 }
 
 PERMISSION_BY_KIND = {
@@ -132,6 +144,10 @@ PERMISSION_BY_KIND = {
     "review_reply_edit": "reviews.publish",
     "review_reply_delete": "reviews.publish",
     "review_reply_batch_publish": "reviews.publish",
+    "google_action_link_create": "locations.manage",
+    "google_action_link_update": "locations.manage",
+    "google_action_link_delete": "locations.manage",
+    "google_open_override": "locations.manage",
 }
 
 # Only single-text drafts can be edited in the approvals UI before approval.

@@ -70,10 +70,10 @@ The credential layer supports four scopes (`constants.py`):
 
 | Scope | Grants | Current use |
 |---|---|---|
-| `sayvors:read` | Read-only tools | Default; advertised in OAuth discovery; 50 read-only tools |
+| `sayvors:read` | Read-only tools | Default; advertised in OAuth discovery; 52 read-only tools |
 | `sayvors:draft` | Create drafts / approval requests inside Sayvors (no external effect) | Advertised in OAuth discovery; 7 draft tools (Phase 2) |
 | `sayvors:write` | Routine internal ticket writes + cancel own pending draft + Guard monitoring actions | Advertised in OAuth discovery; 7 write tools |
-| `sayvors:publish` | Request publish/send/moderation/report/profile-update actions (human approval required in Sayvors; approval executes through existing pipelines) | Advertised in OAuth discovery; 20 request-only tools |
+| `sayvors:publish` | Request publish/send/moderation/report/profile-update actions (human approval required in Sayvors; approval executes through existing pipelines) | Advertised in OAuth discovery; 24 request-only tools |
 
 - OAuth discovery (`scopes_supported`) advertises all four scopes. The
   authorize/token endpoints accept any subset of the four supported scopes,
@@ -116,14 +116,14 @@ Migrations `20261229120000_mcp_oauth.py`,
   cookies. `/api/v1/mcp/tokens`, `/oauth/connections` and `/oauth/authorize/decision`
   remain cookie APIs with CSRF protection.
 
-## Read tools (`sayvors:read`, 50 tools)
+## Read tools (`sayvors:read`, 52 tools)
 
 Read tools cannot mutate data. Draft, write and approval-gated publish tools
 are separate scopes described below; no external publish/send runs from an MCP
-call without a human approval in Sayvors. There are **50 read-only tools** across ten
+call without a human approval in Sayvors. There are **52 read-only tools** across eleven
 modules under `mcp_server/tools/` (`overview.py`, `locations.py`,
 `reviews.py`, `inbox.py`, `social.py`, `insights.py`, `foodics.py`,
-`guard.py`, `google_live.py`, `competitors.py`):
+`guard.py`, `google_live.py`, `competitors.py`, `google_place_actions.py`):
 
 **Overview**
 - `sayvors_business_facts` - profile, hours, contact, services, locations, team/owner (or one topic)
@@ -189,6 +189,8 @@ modules under `mcp_server/tools/` (`overview.py`, `locations.py`,
 - `sayvors_search_google_categories` - Google category catalog search with optional country code derived from an owned location
 - `sayvors_list_google_media` - live gallery media (resource name, category, format, created, description; optional category filter)
 - `sayvors_google_service_items` - live Google `serviceItems` published for one location
+- `sayvors_list_google_action_links` - live My Business Place Actions links (type/URI/preferred/disabled/editable/provider/updated) with optional action-type filter
+- `sayvors_list_google_action_types` - live available place-action type metadata for a location or region (localized display names)
 
 **Competitors (stored Google Places snapshots; no live Places call)**
 - `sayvors_competitor_report` - saved nearby external peers with source/category/radius/fetched/stale provenance, cohort medians/deltas and per-peer movement; Pro `benchmark_external` gated and returns a clear dormant message when `GOOGLE_PLACES_API_KEY` is absent
@@ -333,6 +335,10 @@ original seven functions. Every registration passes through one guard:
 | `sayvors_request_review_reply_edit` | Creates a `review_reply_edit` request (`reviews.publish` + branch edit) for a pending, failed or posted reply; executor calls `reply_to_review` + `read_reply_state`, marks Google rejection visibly, clears siblings, updates ReviewInsight and mirrors the outbound message. |
 | `sayvors_request_review_reply_delete` | Creates a `review_reply_delete` request (`reviews.publish` + branch edit) for a posted reply; executor calls `delete_reply` (404 treated as already gone), marks the reply rejected, clears reply state/external id/replied time and marks ReviewInsight not replied. |
 | `sayvors_request_batch_review_replies` | Creates a `review_reply_batch_publish` request (`reviews.publish` + branch edit) for 1-10 pending replies from one location; executor re-checks each is still pending, publishes sequentially through `reply_to_review`/`read_reply_state`, reports per-item published/failed/skipped results, a partial summary, and fails the request when nothing was published. |
+| `sayvors_request_google_action_link_create` | Creates a `google_action_link_create` request (`locations.manage` + branch edit) for a My Business Place Actions link (uri + placeActionType + optional isPreferred); executor calls the Place Actions API create endpoint and returns the created resource. |
+| `sayvors_request_google_action_link_update` | Creates a `google_action_link_update` request (`locations.manage` + branch edit) for one owned `locations/{id}/placeActionLinks/{link}` name; executor patches only the supplied editable fields (`uri`, `placeActionType`, `isPreferred`, `isDisabled`) through `updateMask`. |
+| `sayvors_request_google_action_link_delete` | Creates a `google_action_link_delete` request (`locations.manage` + branch edit); executor validates the resource-name location prefix, deletes through the Place Actions API and treats 404 as already gone. |
+| `sayvors_request_google_open_override` | Creates a `google_open_override` request (`locations.manage` + branch edit) for `OPEN`, `CLOSED_TEMPORARILY` or `CLOSED_PERMANENTLY`; permanent closure is refused unless `confirm_permanent=true`; executor patches only `openInfo.status`, clears the Google status cache and updates the Guard snapshot's `open_status` so Guard does not alert on our own approved change. |
 
 **Execution model (`executor.py`):**
 - Requests store `execution_kind` (NULL for legacy Phase 2 drafts). The
@@ -452,8 +458,8 @@ original seven functions. Every registration passes through one guard:
   confidential client auth; multi-scope subset validation in DCR, authorize
   info/consent/decision/token/refresh/connections and unknown-scope rejection
   while discovery advertises all four supported scopes.
-- `tests/test_mcp_tooling.py`: annotations on the 84-tool catalog (50 read +
-  7 draft + 7 write + 20 publish request), audit row content/credential/args,
+- `tests/test_mcp_tooling.py`: annotations on the 90-tool catalog (52 read +
+  7 draft + 7 write + 24 publish request), audit row content/credential/args,
   scope denial (tool never runs, denied audit), granted draft scope runs,
   rate-limit refusal + fail-closed policy differs by scope class, output
   truncation note, audit failure never breaks reads, no-tenant RuntimeError,
@@ -485,6 +491,11 @@ original seven functions. Every registration passes through one guard:
   (posted-only validation + executor), and bounded batch publish (dedupe,
   same-location/pending validation, partial execution reporting and all-failed
   request failure).
+- `tests/test_mcp_google_action_links.py`: live action-link + action-type
+  reads, approval-gated action-link create/update/delete validation and
+  executor paths (404 treated as already gone), and open/closed override
+  (permanent confirmation required, Google patch mask, Guard snapshot + cache
+  invalidation).
 - `tests/test_mcp_read_tools.py`: Phase 1 seeded coverage for every new tool
   and upgraded list tool: locations/integrations/health/brief/alerts/team/
   automations, review filters/cursor/detail/topics/replies/growth words,
