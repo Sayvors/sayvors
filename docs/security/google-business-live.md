@@ -44,7 +44,7 @@ MCP Auto Pilot when explicitly enabled) triggers the executor.
 | `google_media_delete` | `channels.edit` | Media resource name must be a full `accounts/{a}/locations/{l}/media/{id}` belonging to the target location's `_normalize_parent` prefix (checked at request time and again at execution); calls `delete_media`; cache invalidated. |
 | `google_post_update` | `posts.create` | Post must be tenant-owned and carry `google_post_id`; executor calls `posts.service.update_google_post` (Google `localPosts.patch` + local mirror update). |
 | `google_post_delete` | `posts.publish` | Post must be tenant-owned and carry `google_post_id`; executor calls `posts.service.delete_google_post` (Google delete + local mirror removal). |
-| `competitor_refresh` | `analytics.view` | Re-checks Pro `benchmark_external` entitlement, `GOOGLE_PLACES_API_KEY` and an owned active Google channel at execution, then calls `analytics.competitors.refresh_external_peers` (paid Places lookup; upserts current peers + monthly history). |
+| `competitor_refresh` | `analytics.view` | Re-checks Pro `benchmark_external` entitlement, `GOOGLE_PLACES_API_KEY` and an owned active Google channel at execution, then calls `analytics.competitors.refresh_external_peers` (paid Places lookup; upserts current peers + monthly history). When a stored peer's rating, review count, name, category or address changed it appends bounded `competitor_changes` audit rows and one `competitor_change` notification per changed competitor (max 20 per refresh); repeated unchanged refreshes create none. |
 | `review_reply_edit` | `reviews.publish` | Reply must be tenant/branch-owned and pending/failed/posted; execution calls `reply_to_review` + `read_reply_state`, marks Google rejection `failed` visibly, updates the reply text/status, clears insight edited flag, mirrors outbound message and clears duplicate drafts. |
 | `review_reply_delete` | `reviews.publish` | Reply must be tenant/branch-owned and posted; execution calls `delete_reply` (404 treated as already gone), marks reply `rejected`, clears reply external id/state/time and marks `ReviewInsight.replied=False`; failures leave the row posted and the request failed visibly. |
 | `review_reply_batch_publish` | `reviews.publish` | 1-10 tenant/branch-owned pending replies from one location; execution re-checks each is still pending, posts sequentially through the same Google pipeline, reports per-item published/failed/skipped results with `partial`, and fails the request when nothing was published. |
@@ -60,6 +60,5 @@ generic message to avoid turning the executor into an internal-network oracle.
 
 ## Not Yet Covered
 
-Guard competitor change monitoring, rank-grid competitor overlay, historical
-performance continuity beyond the existing LocationDailyMetric sync, and
-broader GBP parity breadth remain P2 work.
+Rank-grid competitor overlay and historical performance continuity beyond the
+existing LocationDailyMetric sync are the remaining P2 polish items.

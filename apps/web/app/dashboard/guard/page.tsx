@@ -35,6 +35,18 @@ interface GuardLocation {
   has_snapshot: boolean;
 }
 
+interface GuardCompetitorChange {
+  id: string;
+  place_id: string;
+  competitor_name: string;
+  field: string;
+  label: string;
+  old_value: unknown;
+  new_value: unknown;
+  source: string;
+  detected_at: string;
+}
+
 interface GuardChange {
   id: string;
   channel_id: string;
@@ -147,6 +159,12 @@ const COPY = {
     noValue: "(empty)",
     restoreLabel: "Restore",
     statusLoading: "Loading changes…",
+    competitorChanges: "Competitor changes",
+    competitorChangesHint:
+      "Detected when saved nearby competitors were refreshed from Google Places. Ratings, review counts, names, categories and addresses are compared.",
+    noCompetitorChanges:
+      "No competitor changes recorded yet. Refresh competitor peers in Benchmark (or through MCP) to start monitoring.",
+    competitor: "Competitor",
   },
   ar: {
     eyebrow: "حماية حضورك المحلي",
@@ -243,6 +261,12 @@ const COPY = {
     noValue: "(فارغ)",
     restoreLabel: "استعادة",
     statusLoading: "جارٍ تحميل التغييرات…",
+    competitorChanges: "تغييرات المنافسين",
+    competitorChangesHint:
+      "تُكتشف عند تحديث المنافسين المحفوظين من Google Places. تُقارن التقييمات وعدد التقييمات والأسماء والفئات والعناوين.",
+    noCompetitorChanges:
+      "لا توجد تغييرات مسجّلة على المنافسين بعد. حدّث المنافسين من المقارنة (أو عبر MCP) لبدء المراقبة.",
+    competitor: "المنافس",
   },
 } as const;
 
@@ -312,6 +336,14 @@ export default function GuardPage() {
       ) as Promise<{ items: GuardChange[]; total: number }>,
   });
   const changes = changesQuery.data?.items ?? [];
+  const competitorChangesQuery = useQuery({
+    queryKey: ["guard", "competitor-changes"],
+    queryFn: () =>
+      apiFetch(
+        "/api/v1/guard/competitor-changes?days=90&limit=50",
+      ) as Promise<{ items: GuardCompetitorChange[]; total: number }>,
+  });
+  const competitorChanges = competitorChangesQuery.data?.items ?? [];
   const selectedLocation = useMemo(
     () => locations.find((l) => l.channel_id === selectedChannel) ?? null,
     [locations, selectedChannel],
@@ -771,6 +803,78 @@ export default function GuardPage() {
                           </tr>
                         );
                       })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+
+            <section
+              id="competitor-changes"
+              className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5 sm:p-4"
+            >
+              <div>
+                <h2 className="text-[13px] font-bold text-[var(--ui-ink)]">
+                  {copy.competitorChanges}
+                </h2>
+                <p className="mt-0.5 max-w-2xl text-[11px] leading-relaxed text-[var(--ui-ink-2)]">
+                  {copy.competitorChangesHint}
+                </p>
+              </div>
+              {competitorChangesQuery.isPending ? (
+                <p className="mt-3 text-[12px] text-[var(--ui-ink-2)]">
+                  {copy.statusLoading}
+                </p>
+              ) : competitorChangesQuery.isError ? (
+                <div className="mt-3 rounded-[8px] border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-700">
+                  {copy.loadFailed}{" "}
+                  <button
+                    type="button"
+                    onClick={() => void competitorChangesQuery.refetch()}
+                    className="font-bold underline"
+                  >
+                    {copy.retry}
+                  </button>
+                </div>
+              ) : competitorChanges.length === 0 ? (
+                <p className="mt-3 rounded-[8px] bg-[var(--ui-sunken)] px-3 py-4 text-center text-[12px] text-[var(--ui-ink-2)]">
+                  {copy.noCompetitorChanges}
+                </p>
+              ) : (
+                <div className="mt-3 overflow-x-auto">
+                  <table className="w-full min-w-[620px] border-collapse text-start text-[11.5px]">
+                    <thead>
+                      <tr className="border-b border-[var(--ui-line)] text-[10px] uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
+                        <th className="px-2 py-2 text-start">{copy.when}</th>
+                        <th className="px-2 py-2 text-start">{copy.competitor}</th>
+                        <th className="px-2 py-2 text-start">{copy.field}</th>
+                        <th className="px-2 py-2 text-start">{copy.previous}</th>
+                        <th className="px-2 py-2 text-start">{copy.current}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {competitorChanges.map((row) => (
+                        <tr
+                          key={row.id}
+                          className="border-b border-[var(--ui-line)]/70 last:border-0"
+                        >
+                          <td className="whitespace-nowrap px-2 py-2.5 align-top text-[var(--ui-ink-2)]">
+                            {fmtWhen(row.detected_at, copy.never, locale)}
+                          </td>
+                          <td className="px-2 py-2.5 align-top font-semibold text-[var(--ui-ink)]">
+                            {row.competitor_name}
+                          </td>
+                          <td className="px-2 py-2.5 align-top text-[var(--ui-ink)]">
+                            {row.label}
+                          </td>
+                          <td className="max-w-[200px] break-words px-2 py-2.5 align-top text-[var(--ui-ink-2)]">
+                            {preview(row.old_value, copy.noValue)}
+                          </td>
+                          <td className="max-w-[200px] break-words px-2 py-2.5 align-top text-[var(--ui-ink)]">
+                            {preview(row.new_value, copy.noValue)}
+                          </td>
+                        </tr>
+                      ))}
                     </tbody>
                   </table>
                 </div>

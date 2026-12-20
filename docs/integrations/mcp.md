@@ -70,7 +70,7 @@ The credential layer supports four scopes (`constants.py`):
 
 | Scope | Grants | Current use |
 |---|---|---|
-| `sayvors:read` | Read-only tools | Default; advertised in OAuth discovery; 52 read-only tools |
+| `sayvors:read` | Read-only tools | Default; advertised in OAuth discovery; 53 read-only tools |
 | `sayvors:draft` | Create drafts / approval requests inside Sayvors (no external effect) | Advertised in OAuth discovery; 7 draft tools (Phase 2) |
 | `sayvors:write` | Routine internal ticket writes + cancel own pending draft + Guard monitoring actions | Advertised in OAuth discovery; 7 write tools |
 | `sayvors:publish` | Request publish/send/moderation/report/profile-update actions (human approval required in Sayvors; approval executes through existing pipelines) | Advertised in OAuth discovery; 24 request-only tools |
@@ -116,11 +116,11 @@ Migrations `20261229120000_mcp_oauth.py`,
   cookies. `/api/v1/mcp/tokens`, `/oauth/connections` and `/oauth/authorize/decision`
   remain cookie APIs with CSRF protection.
 
-## Read tools (`sayvors:read`, 52 tools)
+## Read tools (`sayvors:read`, 53 tools)
 
 Read tools cannot mutate data. Draft, write and approval-gated publish tools
 are separate scopes described below; no external publish/send runs from an MCP
-call without a human approval in Sayvors. There are **52 read-only tools** across eleven
+call without a human approval in Sayvors. There are **53 read-only tools** across eleven
 modules under `mcp_server/tools/` (`overview.py`, `locations.py`,
 `reviews.py`, `inbox.py`, `social.py`, `insights.py`, `foodics.py`,
 `guard.py`, `google_live.py`, `competitors.py`, `google_place_actions.py`):
@@ -194,6 +194,7 @@ modules under `mcp_server/tools/` (`overview.py`, `locations.py`,
 
 **Competitors (stored Google Places snapshots; no live Places call)**
 - `sayvors_competitor_report` - saved nearby external peers with source/category/radius/fetched/stale provenance, cohort medians/deltas and per-peer movement; Pro `benchmark_external` gated and returns a clear dormant message when `GOOGLE_PLACES_API_KEY` is absent
+- `sayvors_list_competitor_changes` - stored competitor field-change audit rows (rating, reviews, name, category, address) detected on approved Places refreshes, filterable by place id and lookback days
 
 Tools return compact markdown with `as_of`, open their own short DB session,
 bound arguments (row limits 1-100, date windows 1-365 days, per-location
@@ -458,7 +459,7 @@ original seven functions. Every registration passes through one guard:
   confidential client auth; multi-scope subset validation in DCR, authorize
   info/consent/decision/token/refresh/connections and unknown-scope rejection
   while discovery advertises all four supported scopes.
-- `tests/test_mcp_tooling.py`: annotations on the 90-tool catalog (52 read +
+- `tests/test_mcp_tooling.py`: annotations on the 91-tool catalog (53 read +
   7 draft + 7 write + 24 publish request), audit row content/credential/args,
   scope denial (tool never runs, denied audit), granted draft scope runs,
   rate-limit refusal + fail-closed policy differs by scope class, output
@@ -484,8 +485,10 @@ original seven functions. Every registration passes through one guard:
   visibility without a Google call) and Google post update/delete (validation,
   tenant scoping, executor success/failure visibility).
 - `tests/test_mcp_competitors.py`: Pro-gated stored competitor report,
-  missing Places key handling, refresh request validation/idempotency/executor
-  and fail-closed missing-key execution.
+  missing Places key handling, refresh request validation/idempotency/executor,
+  fail-closed missing-key execution and tenant-scoped stored competitor-change
+  listing; `test_analytics_competitors.py` covers change detection/notification.
+  Guard UI `/dashboard/guard` renders the competitor change log section.
 - `tests/test_mcp_review_actions.py`: approval-gated review reply edit
   (validation, idempotency, executor success/Google rejection), reply delete
   (posted-only validation + executor), and bounded batch publish (dedupe,

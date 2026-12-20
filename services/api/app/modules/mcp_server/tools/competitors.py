@@ -149,6 +149,80 @@ async def sayvors_competitor_report(limit: int = 20) -> str:
     return "\n".join(lines)
 
 
+@register_read_tool
+async def sayvors_list_competitor_changes(
+    place_id: str | None = None,
+    days: int = 30,
+    limit: int = 50,
+) -> str:
+    """Stored changes detected on tracked competitors during Places refreshes.
+
+    Args:
+        place_id: optional Google Place id to filter one competitor.
+        days: lookback window in days (1-365).
+        limit: maximum rows (1-100).
+
+    Returns:
+        Markdown table of competitor field changes (rating, reviews, name,
+        category, address) with previous/current values and timestamps.
+    """
+    from ...analytics import competitors
+
+    tenant = current_tenant()
+    days = clamp_int(days, 30, 1, 365)
+    limit = clamp_int(limit, 50, 1, 100)
+    async with session() as db:
+        rows, total = await competitors.list_competitor_changes(
+            db,
+            tenant,
+            place_id=place_id,
+            days=days,
+            limit=limit,
+        )
+
+    def _preview(value) -> str:
+        if value is None or value == "":
+            return "(empty)"
+        if isinstance(value, float):
+            return f"{value:.2f}"
+        return short(str(value), 80)
+
+    lines = [
+        "# Competitor changes — tracked Google Places peers",
+        as_of_line(),
+        f"- Showing {len(rows)} of {total} change(s) in the last {days} days"
+        + (f" for place {short(str(place_id), 60)}" if place_id else ""),
+        "",
+    ]
+    if rows:
+        lines.extend(
+            table(
+                ["When", "Competitor", "Field", "Previous", "Current", "Place id"],
+                [
+                    [
+                        when(row.detected_at),
+                        short(str(row.competitor_name or "-"), 60),
+                        row.label,
+                        _preview(row.old_value),
+                        _preview(row.new_value),
+                        short(str(row.place_id or "-"), 40),
+                    ]
+                    for row in rows
+                ],
+            )
+        )
+    else:
+        lines.append(
+            "- No competitor changes recorded yet. Changes are detected when "
+            "the saved nearby competitors are refreshed from Google Places "
+            "(sayvors_request_competitor_refresh)."
+        )
+    lines.append(
+        "- Stored audit rows from approved Places refreshes only; no live Places call was made."
+    )
+    return "\n".join(lines)
+
+
 @register_publish_request_tool
 async def sayvors_request_competitor_refresh(
     location_id: str | None = None,

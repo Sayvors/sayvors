@@ -999,6 +999,7 @@ _DOCS_HTML = """<!doctype html>
     <tr><td><code>sayvors_list_google_action_types</code></td><td>Available Google place-action types for a location or region</td><td>Read</td></tr>
     <tr><td><code>sayvors_google_service_items</code></td><td>Live Google serviceItems published for one location</td><td>Read</td></tr>
     <tr><td><code>sayvors_competitor_report</code></td><td>Saved Google Places competitor peers, provenance, medians and deltas</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_competitor_changes</code></td><td>Stored competitor field changes detected on approved Places refreshes</td><td>Read</td></tr>
     <tr><td><code>sayvors_draft_review_reply</code></td><td>Draft an AI review reply into the existing Outbox (no posting)</td><td>Draft</td></tr>
     <tr><td><code>sayvors_draft_dm_reply</code></td><td>Draft an inbox conversation reply into the approval queue</td><td>Draft</td></tr>
     <tr><td><code>sayvors_draft_comment_reply</code></td><td>Draft a stored IG/FB comment reply for approval</td><td>Draft</td></tr>

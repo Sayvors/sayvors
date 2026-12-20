@@ -80,6 +80,18 @@ const HISTORY_ONLY = {
   restorable: false,
 };
 
+const COMPETITOR_CHANGE = {
+  id: "comp-chg-1",
+  place_id: "place-rival",
+  competitor_name: "Rival Coffee",
+  field: "rating",
+  label: "Rating",
+  old_value: 4.2,
+  new_value: 4.4,
+  source: "google_places",
+  detected_at: "2026-12-19T07:00:00Z",
+};
+
 function mockQueries() {
   queries.useQuery.mockImplementation(
     (options: { queryKey: readonly unknown[] }) => {
@@ -102,6 +114,15 @@ function mockQueries() {
           refetch: vi.fn(),
         };
       }
+      if (key[0] === "guard" && key[1] === "competitor-changes") {
+        return {
+          data: { items: [COMPETITOR_CHANGE], total: 1 },
+          isPending: false,
+          isError: false,
+          isFetching: false,
+          refetch: vi.fn(),
+        };
+      }
       throw new Error(`unexpected query ${JSON.stringify(key)}`);
     },
   );
@@ -117,6 +138,9 @@ beforeEach(() => {
     }
     if (path.startsWith("/api/v1/guard/changes?")) {
       return { items: [RESTORABLE, HISTORY_ONLY], total: 2 };
+    }
+    if (path.startsWith("/api/v1/guard/competitor-changes?")) {
+      return { items: [COMPETITOR_CHANGE], total: 1 };
     }
     if (path === "/api/v1/guard/locations/ch-1/check" && init?.method === "POST") {
       return { changed: 2 };
@@ -156,6 +180,15 @@ describe("Guard dashboard page", () => {
     expect(
       screen.getByText("Change history is kept for 365 days; the current snapshot is never pruned."),
     ).toBeInTheDocument();
+  });
+
+  it("shows detected competitor changes", async () => {
+    render(<GuardPage />);
+    expect(await screen.findByText("Competitor changes")).toBeInTheDocument();
+    expect(screen.getByText("Rival Coffee")).toBeInTheDocument();
+    expect(screen.getByText("Rating")).toBeInTheDocument();
+    expect(screen.getByText("4.2")).toBeInTheDocument();
+    expect(screen.getByText("4.4")).toBeInTheDocument();
   });
 
   it("checks a location on demand and reports the changed field count", async () => {
@@ -221,6 +254,9 @@ describe("Guard dashboard page", () => {
       }
       if (path.startsWith("/api/v1/guard/changes?")) {
         return { items: [RESTORABLE, HISTORY_ONLY], total: 2 };
+      }
+      if (path.startsWith("/api/v1/guard/competitor-changes?")) {
+        return { items: [COMPETITOR_CHANGE], total: 1 };
       }
       if (path === "/api/v1/guard/locations/ch-1" && init?.method === "PATCH") {
         return LOCATION;

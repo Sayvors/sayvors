@@ -25,7 +25,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...config import settings
-from .models import CompetitorSnapshot, CompetitorSnapshotHistory
+from .models import CompetitorChange, CompetitorSnapshot, CompetitorSnapshotHistory
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +39,56 @@ PLACES_TIMEOUT_SECONDS = 10.0
 # "this month" claim. History older than this is retained only for audit.
 DELTA_WINDOW_DAYS = 30
 HISTORY_QUERY_LIMIT = 2000
+COMPETITOR_CHANGE_FIELDS: tuple[tuple[str, str], ...] = (
+    ("name", "Name"),
+    ("category", "Category"),
+    ("address", "Address"),
+    ("rating", "Rating"),
+    ("review_count", "Reviews"),
+)
+MAX_COMPETITOR_NOTIFICATIONS_PER_REFRESH = 20
+
+
+def _same_competitor_value(field: str, old, new) -> bool:
+    if field == "rating":
+        if old is None or new is None:
+            return old is None and new is None
+        try:
+            return round(float(old), 2) == round(float(new), 2)
+        except (TypeError, ValueError):
+            return old == new
+    if field == "review_count":
+        try:
+            return int(old or 0) == int(new or 0)
+        except (TypeError, ValueError):
+            return old == new
+    return (str(old).strip() if old is not None else None) == (
+        str(new).strip() if new is not None else None
+    )
+
+
+def _change_value(field: str, value):
+    if value is None:
+        return None
+    if field == "rating":
+        try:
+            return round(float(value), 2)
+        except (TypeError, ValueError):
+            return value
+    if field == "review_count":
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return value
+    return str(value).strip()[:500]
+
+
+def _preview_change_value(field: str, value) -> str:
+    if value is None or value == "":
+        return "(empty)"
+    if field == "rating":
+        return f"{float(value):.2f}★"
+    return str(value)[:80]
 
 
 def places_configured() -> bool:
@@ -148,9 +198,14 @@ async def refresh_external_peers(
         ).scalars().all()
     }
     seen: set[str] = set()
+    change_rows: list[CompetitorChange] = []
+    notifications: list[tuple[str, str, str]] = []
+    import uuid as _uuid
+
     for item in found:
         seen.add(item["place_id"])
         row = existing.get(item["place_id"])
+        is_existing = row is not None
         if row is None:
             row = CompetitorSnapshot(
                 user_id=user_id,
@@ -158,6 +213,39 @@ async def refresh_external_peers(
                 source="google_places",
             )
             db.add(row)
+        if is_existing:
+            old_values = {
+                field: getattr(row, field) for field, _label in COMPETITOR_CHANGE_FIELDS
+            }
+            changes_for_peer: list[str] = []
+            for field, label in COMPETITOR_CHANGE_FIELDS:
+                new_raw = item.get(field)
+                if _same_competitor_value(field, old_values[field], new_raw):
+                    continue
+                old_value = _change_value(field, old_values[field])
+                new_value = _change_value(field, new_raw)
+                change_rows.append(
+                    CompetitorChange(
+                        id=str(_uuid.uuid4()),
+                        tenant_id=user_id,
+                        place_id=item["place_id"],
+                        competitor_name=item["name"],
+                        field=field,
+                        label=label,
+                        old_value=old_value,
+                        new_value=new_value,
+                        source="google_places",
+                        detected_at=now,
+                    )
+                )
+                changes_for_peer.append(
+                    f"{label}: {_preview_change_value(field, old_value)} → "
+                    f"{_preview_change_value(field, new_value)}"
+                )
+            if changes_for_peer and len(notifications) < MAX_COMPETITOR_NOTIFICATIONS_PER_REFRESH:
+                notifications.append(
+                    (item["name"], " · ".join(changes_for_peer)[:400], item["place_id"])
+                )
         row.name = item["name"]
         row.category = item["category"]
         row.address = item["address"]
@@ -187,6 +275,8 @@ async def refresh_external_peers(
         history_row.query_radius_m = settings.BENCHMARK_PEER_RADIUS_METERS
         history_row.query_category = category
         history_row.fetched_at = now
+    if change_rows:
+        db.add_all(change_rows)
     if existing:
         stale_ids = [pid for pid in existing if pid not in seen]
         if stale_ids:
@@ -197,8 +287,68 @@ async def refresh_external_peers(
                     CompetitorSnapshot.place_id.in_(stale_ids),
                 )
             )
+    if notifications:
+        from ..notifications.service import notify
+
+        for competitor_name, body, place_id in notifications:
+            await notify(
+                db,
+                user_id,
+                "competitor_change",
+                f"Competitor changed — {competitor_name[:120]}",
+                body,
+                data={"place_id": place_id},
+                href="/dashboard/guard",
+            )
     await db.commit()
-    return {"configured": True, "inserted": len(found), "reason": None}
+    return {
+        "configured": True,
+        "inserted": len(found),
+        "changes": len(change_rows),
+        "reason": None,
+    }
+
+
+async def list_competitor_changes(
+    db: AsyncSession,
+    user_id: str,
+    *,
+    place_id: str | None = None,
+    days: int = 30,
+    limit: int = 50,
+    offset: int = 0,
+) -> tuple[list[CompetitorChange], int]:
+    """Stored competitor field-change audit rows, newest first."""
+    from sqlalchemy import func
+
+    days = max(1, min(int(days or 30), 365))
+    limit = max(1, min(int(limit or 50), 200))
+    offset = max(0, int(offset or 0))
+    since = datetime.now(timezone.utc) - timedelta(days=days)
+    where = [
+        CompetitorChange.tenant_id == user_id,
+        CompetitorChange.detected_at >= since,
+    ]
+    if place_id:
+        where.append(CompetitorChange.place_id == str(place_id)[:255])
+    total = int(
+        (
+            await db.execute(
+                select(func.count(CompetitorChange.id)).where(*where)
+            )
+        ).scalar_one()
+        or 0
+    )
+    rows = (
+        await db.execute(
+            select(CompetitorChange)
+            .where(*where)
+            .order_by(CompetitorChange.detected_at.desc(), CompetitorChange.id.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+    ).scalars().all()
+    return list(rows), total
 
 
 async def get_external_peer_set(db: AsyncSession, user_id: str) -> dict:

@@ -14,6 +14,7 @@ mirroring the existing event architecture in `modules/outbox`.
 """
 import uuid
 from datetime import date, datetime, timezone
+from typing import Any
 
 from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Enum, Float, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
@@ -905,6 +906,50 @@ class CompetitorSnapshot(Base):
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
         onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+
+class CompetitorChange(Base):
+    """Audit row for a field change detected on a tracked competitor.
+
+    Written when an approved Google Places refresh compares a newly fetched
+    peer against the stored snapshot (rating, review count, name, category or
+    address changed). Keeps Guard competitor monitoring auditable without a
+    per-tick snapshot table; the bounded history is queried by Guard.
+    """
+
+    __tablename__ = "competitor_changes"
+    __table_args__ = (
+        Index(
+            "ix_competitor_changes_tenant_detected",
+            "tenant_id",
+            "detected_at",
+        ),
+        Index(
+            "ix_competitor_changes_tenant_place_detected",
+            "tenant_id",
+            "place_id",
+            "detected_at",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: str(uuid.uuid4())
+    )
+    tenant_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    place_id: Mapped[str] = mapped_column(String(255))
+    competitor_name: Mapped[str] = mapped_column(String(255))
+    field: Mapped[str] = mapped_column(String(64))
+    label: Mapped[str] = mapped_column(String(120))
+    old_value: Mapped[Any | None] = mapped_column(JSON, nullable=True)
+    new_value: Mapped[Any | None] = mapped_column(JSON, nullable=True)
+    source: Mapped[str] = mapped_column(
+        String(20), default="google_places", server_default="google_places"
+    )
+    detected_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )
 
 

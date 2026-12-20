@@ -4840,6 +4840,7 @@ const en = {
       media_published: "Photo published",
       media_failed: "Photo failed",
       guard_change: "Google profile changed",
+      competitor_change: "Competitor changed",
     },
     detailKeys: {
       listing: "Branch",

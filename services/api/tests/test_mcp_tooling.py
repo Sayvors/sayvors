@@ -63,6 +63,7 @@ async def test_read_tools_are_annotated_read_only():
         "sayvors_search_google_categories",
         "sayvors_list_google_media",
         "sayvors_google_service_items",
+        "sayvors_list_competitor_changes",
     } <= names
     draft_names = {
         "sayvors_draft_review_reply",
@@ -109,7 +110,7 @@ async def test_read_tools_are_annotated_read_only():
         "sayvors_request_google_open_override",
     }
     assert draft_names <= names and write_names <= names and publish_names <= names
-    assert len(names) == 90
+    assert len(names) == 91
     for tool in tools:
         annotations = getattr(tool, "annotations", None)
         assert annotations is not None, tool.name

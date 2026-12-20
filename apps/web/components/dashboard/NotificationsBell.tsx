@@ -51,6 +51,7 @@ const TYPE_META: Record<string, { icon: string; tint: string }> = {
   billing_request_approved: { icon: "＋", tint: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-300" },
   billing_request_rejected: { icon: "!", tint: "bg-red-500/10 text-red-600 dark:text-red-400" },
   guard_change: { icon: "🛡", tint: "bg-amber-500/10 text-amber-600 dark:text-amber-300" },
+  competitor_change: { icon: "↗", tint: "bg-amber-500/10 text-amber-600 dark:text-amber-300" },
 };
 
 function timeAgo(iso: string): string {

@@ -237,6 +237,56 @@ async def test_competitor_refresh_request_and_execution(db, user_id, monkeypatch
     }
 
 
+async def test_competitor_changes_mcp_tool_lists_stored_diffs(
+    db, user_id, other_user_id, monkeypatch
+):
+    from datetime import datetime, timezone
+
+    from app.modules.analytics.models import CompetitorChange
+
+    _wire(db, monkeypatch)
+    now = datetime.now(timezone.utc)
+    db.add_all(
+        [
+            CompetitorChange(
+                id="cc-mcp-own",
+                tenant_id=user_id,
+                place_id="place-1",
+                competitor_name="Rival Coffee",
+                field="rating",
+                label="Rating",
+                old_value=4.2,
+                new_value=4.4,
+                detected_at=now,
+            ),
+            CompetitorChange(
+                id="cc-mcp-other",
+                tenant_id=other_user_id,
+                place_id="place-2",
+                competitor_name="Other",
+                field="rating",
+                label="Rating",
+                old_value=4.0,
+                new_value=4.9,
+                detected_at=now,
+            ),
+        ]
+    )
+    await db.commit()
+    from app.modules.mcp_server.tools.competitors import (
+        sayvors_list_competitor_changes,
+    )
+
+    with _mcp_context(user_id):
+        out = await sayvors_list_competitor_changes(days=30)
+    assert "Competitor changes" in out
+    assert "Rival Coffee" in out
+    assert "4.20" in out
+    assert "4.40" in out
+    assert "Other" not in out
+    assert "Showing 1 of 1 change(s)" in out
+
+
 async def test_competitor_refresh_executor_fails_closed_when_key_missing(
     db, user_id, monkeypatch
 ):

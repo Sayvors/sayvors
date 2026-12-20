@@ -140,6 +140,48 @@ async def check_guard_location(
     return GuardCheckOut(**result)
 
 
+@router.get("/competitor-changes")
+async def list_guard_competitor_changes(
+    place_id: str | None = Query(None, max_length=255),
+    days: int = Query(30, ge=1, le=365),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0, le=100000),
+    ctx: TenantContext = Depends(require_perm("locations.view")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Stored changes detected on tracked competitor peers during refreshes."""
+    from ..analytics import competitors
+
+    rows, total = await competitors.list_competitor_changes(
+        db,
+        tenant_id_of(user),
+        place_id=place_id,
+        days=days,
+        limit=limit,
+        offset=offset,
+    )
+    return {
+        "items": [
+            {
+                "id": row.id,
+                "place_id": row.place_id,
+                "competitor_name": row.competitor_name,
+                "field": row.field,
+                "label": row.label,
+                "old_value": row.old_value,
+                "new_value": row.new_value,
+                "source": row.source,
+                "detected_at": row.detected_at,
+            }
+            for row in rows
+        ],
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+    }
+
+
 @router.get("/changes", response_model=GuardChangesOut)
 async def list_guard_changes(
     channel_id: str | None = Query(None, max_length=64),

@@ -4846,6 +4846,7 @@ const ar: Dict = {
         media_published: "نُشرت صورة",
         media_failed: "فشلت صورة",
         guard_change: "تغيّر ملف Google",
+        competitor_change: "تغيّر منافس",
       },
       detailKeys: {
         listing: "الفرع",

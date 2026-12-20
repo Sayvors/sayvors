@@ -1720,12 +1720,17 @@ async def _handler_competitor_refresh(db, *, row, target, payload, actor_user_id
     if out.get("reason"):
         raise ExecutionError(f"Competitor refresh failed: {out['reason']}")
     inserted = int(out.get("inserted") or 0)
+    changes = int(out.get("changes") or 0)
+    summary = f"Refreshed {inserted} competitor peer(s) from Google Places."
+    if changes:
+        summary += f" Detected {changes} competitor field change(s)."
     return {
         "refreshed": True,
         "inserted": inserted,
+        "changes": changes,
         "channel_id": channel.id,
         "location_id": meta.get("location_id") or channel.listing_key or channel.id,
-        "summary": f"Refreshed {inserted} competitor peer(s) from Google Places.",
+        "summary": summary,
     }
 
 
