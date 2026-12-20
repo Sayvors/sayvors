@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -69,6 +69,37 @@ describe("Sidebar mobile drawer", () => {
 
     await waitFor(() => expect(sidebar).not.toHaveAttribute("aria-hidden"));
     expect(sidebar).not.toHaveAttribute("inert");
+  });
+});
+
+describe("Sidebar nav order", () => {
+  it("puts the most-used surfaces on top and keeps the rest in order below", async () => {
+    mobile = false;
+    render(<Sidebar />);
+    const nav = await screen.findByRole("navigation", { name: "Main navigation" });
+    const hrefs = within(nav)
+      .getAllByRole("link")
+      .map((link) => link.getAttribute("href") ?? "");
+
+    expect(hrefs.slice(0, 5)).toEqual([
+      "/dashboard",
+      "/dashboard/analytics",
+      "/dashboard/benchmark",
+      "/dashboard/locations",
+      "/dashboard/reviews",
+    ]);
+    const below = [
+      "/dashboard/guard",
+      "/dashboard/posts-media",
+      "/dashboard/customers",
+      "/dashboard/reports",
+      "/dashboard/databank",
+      "/dashboard/memory",
+      "/dashboard/help",
+    ];
+    const indexes = below.map((href) => hrefs.indexOf(href));
+    expect(indexes.every((index) => index >= 5)).toBe(true);
+    expect(indexes).toEqual([...indexes].sort((a, b) => a - b));
   });
 });
 

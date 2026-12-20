@@ -26,17 +26,16 @@ interface NavItem {
   href: string;
 }
 
-// The everyday surfaces. Channels is expandable (Inbox + per-network manage)
-// and rendered separately below so it can hold children.
+// The surfaces opened every day, in priority order. The first five
+// (dashboard, analytics, benchmark, locations, reviews) render above Channels;
+// the rest render below it.
 const MAIN_ITEMS: NavItem[] = [
   { key: "dashboard", icon: <DashboardIcon />, href: "/dashboard" },
   { key: "analytics", icon: <AnalyticsIcon />, href: "/dashboard/analytics" },
   { key: "benchmark", icon: <BenchmarkIcon />, href: "/dashboard/benchmark" },
   { key: "locations", icon: <PinIcon />, href: "/dashboard/locations" },
-  { key: "guard", icon: <ShieldCheckIcon />, href: "/dashboard/guard" },
-  // Reviews sits right under Locations and above Channels: it is the daily
-  // surface tying a location's reputation to its conversations.
   { key: "reviews", icon: <StarIcon />, href: "/dashboard/reviews" },
+  { key: "guard", icon: <ShieldCheckIcon />, href: "/dashboard/guard" },
   { key: "postsMedia", icon: <PhotoIcon />, href: "/dashboard/posts-media" },
   { key: "customers", icon: <UsersIcon />, href: "/dashboard/customers" },
   { key: "reports", icon: <ReportIcon />, href: "/dashboard/reports" },
@@ -297,7 +296,7 @@ export default function Sidebar() {
           }}
         >
           <div className="space-y-0.5">
-            {MAIN_ITEMS.slice(0, 4).map((item) => (
+            {MAIN_ITEMS.slice(0, 5).map((item) => (
               <NavRow key={item.href} item={item} active={isActive(pathname, item)} rail={rail} label={labelFor(item)} hint={lockHint(item)} roleHint={roleHint(item)} />
             ))}
           </div>
@@ -308,7 +307,7 @@ export default function Sidebar() {
             loadingLabel={t.common.loading}
           />
           <div className="mt-0.5 space-y-0.5">
-            {MAIN_ITEMS.slice(4).map((item) => (
+            {MAIN_ITEMS.slice(5).map((item) => (
               <NavRow key={item.href} item={item} active={isActive(pathname, item)} rail={rail} label={labelFor(item)} hint={lockHint(item)} roleHint={roleHint(item)} />
             ))}
           </div>
