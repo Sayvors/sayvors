@@ -9,7 +9,7 @@ from sqlalchemy import select, func
 from ...config import settings
 from ...core.deps import get_current_user, get_db
 from ..users.models import User
-from . import benchmark, competitors, growth, growth_cards, insights_cards, intelligence, pulse, service, summary
+from . import benchmark, competitors, growth, growth_cards, insights_cards, intelligence, movement, pulse, service, summary
 from .models import ReviewInsight
 from .schemas import (
     AcquisitionResponse,
@@ -469,6 +469,20 @@ async def get_conversation_insights(
         "window_end": row.window_end.isoformat() if row.window_end else None,
         "computed_at": row.computed_at.isoformat() if row.computed_at else None,
     }
+
+
+@router.get("/rating-movement")
+async def get_rating_movement_endpoint(
+    months: int = Query(6, ge=1, le=24),
+    channel_id: str | None = Query(None, max_length=36),
+    user: User = Depends(get_current_user),
+    ctx: TenantContext = Depends(require_perm("analytics.view")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Monthly average-rating deltas for the Needs-attention analysis."""
+    return await movement.get_rating_movement(
+        db, tenant_id_of(user), channel_id=channel_id, months=months
+    )
 
 
 @router.get("/timeseries", response_model=TimeseriesResponse)

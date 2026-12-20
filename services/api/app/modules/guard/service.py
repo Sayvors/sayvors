@@ -18,7 +18,7 @@ from __future__ import annotations
 import json
 import logging
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from sqlalchemy import func, select
@@ -651,6 +651,60 @@ async def list_changes(
         )
     ).scalars().all()
     return list(rows), total
+
+
+def _as_date(value) -> date:
+    from datetime import date as _date
+
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, _date):
+        return value
+    return _date.fromisoformat(str(value)[:10])
+
+
+async def daily_change_counts(
+    db: AsyncSession,
+    tenant_id: str,
+    *,
+    channel_id: str | None = None,
+    days: int = 30,
+) -> dict[str, Any]:
+    """Zero-filled daily counts of Guard change rows for the requested window."""
+    days = max(1, min(int(days or 30), 90))
+    today = _utcnow().date()
+    start_date = today - timedelta(days=days - 1)
+    start_dt = datetime(
+        start_date.year, start_date.month, start_date.day, tzinfo=timezone.utc
+    )
+    where = [
+        GuardChange.tenant_id == tenant_id,
+        GuardChange.detected_at >= start_dt,
+    ]
+    if channel_id:
+        where.append(GuardChange.channel_id == str(channel_id))
+    rows = (
+        await db.execute(
+            select(
+                func.date(GuardChange.detected_at),
+                func.count(GuardChange.id),
+            )
+            .where(*where)
+            .group_by(func.date(GuardChange.detected_at))
+        )
+    ).all()
+    counts = {_as_date(day): int(count or 0) for day, count in rows}
+    items: list[dict[str, Any]] = []
+    for offset in range(days):
+        day = start_date + timedelta(days=offset)
+        items.append({"date": day.isoformat(), "count": counts.get(day, 0)})
+    return {
+        "items": items,
+        "total": sum(item["count"] for item in items),
+        "days": days,
+        "channel_id": channel_id,
+        "as_of": _utcnow().isoformat(),
+    }
 
 
 def serialize_change(row: GuardChange) -> dict[str, Any]:

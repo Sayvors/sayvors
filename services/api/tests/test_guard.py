@@ -1025,6 +1025,77 @@ async def test_mcp_guard_check_and_acknowledge_tools(db, user_id, monkeypatch):
     assert change.acknowledged_at is not None
 
 
+async def test_guard_daily_change_counts_zero_filled_and_channel_scoped(
+    db, user_id, client
+):
+    from datetime import timedelta
+
+    channel = await _channel(db, user_id)
+    other = await _channel(
+        db, user_id, channel_id="guard-daily-other", location_id="loc-other"
+    )
+    now = datetime.now(timezone.utc)
+    db.add_all(
+        [
+            GuardChange(
+                id="daily-1",
+                tenant_id=user_id,
+                channel_id=channel.id,
+                location_id="loc-1",
+                field="title",
+                label="Business name",
+                old_value="A",
+                new_value="B",
+                source="scheduled",
+                detected_at=now,
+            ),
+            GuardChange(
+                id="daily-2",
+                tenant_id=user_id,
+                channel_id=channel.id,
+                location_id="loc-1",
+                field="description",
+                label="Description",
+                old_value="A",
+                new_value="B",
+                source="scheduled",
+                detected_at=now - timedelta(days=1),
+            ),
+            GuardChange(
+                id="daily-3",
+                tenant_id=user_id,
+                channel_id=other.id,
+                location_id="loc-other",
+                field="title",
+                label="Business name",
+                old_value="X",
+                new_value="Y",
+                source="scheduled",
+                detected_at=now,
+            ),
+        ]
+    )
+    await db.commit()
+
+    res = client.get(
+        f"/api/v1/guard/changes/daily?days=7&channel_id={channel.id}"
+    )
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["days"] == 7
+    assert body["total"] == 2
+    assert len(body["items"]) == 7
+    assert body["items"][-1]["date"] == now.date().isoformat()
+    assert body["items"][-1]["count"] == 1
+    assert body["items"][-2]["count"] == 1
+    assert sum(item["count"] for item in body["items"]) == 2
+    assert all(item["count"] >= 0 for item in body["items"])
+
+    all_channels = client.get("/api/v1/guard/changes/daily?days=7")
+    assert all_channels.status_code == 200
+    assert all_channels.json()["total"] == 3
+
+
 async def test_guard_change_retention_prunes_only_old_history(
     db, user_id, monkeypatch
 ):

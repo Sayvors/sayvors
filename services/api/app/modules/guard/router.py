@@ -140,6 +140,20 @@ async def check_guard_location(
     return GuardCheckOut(**result)
 
 
+@router.get("/changes/daily")
+async def guard_daily_change_counts(
+    channel_id: str | None = Query(None, max_length=64),
+    days: int = Query(30, ge=1, le=90),
+    ctx: TenantContext = Depends(require_perm("locations.view")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Daily counts of Guard-detected Google Business Profile changes."""
+    return await service.daily_change_counts(
+        db, tenant_id_of(user), channel_id=channel_id, days=days
+    )
+
+
 @router.get("/competitor-changes")
 async def list_guard_competitor_changes(
     place_id: str | None = Query(None, max_length=255),

@@ -355,6 +355,54 @@ export async function fetchPulse(
   return apiFetch(`/api/v1/analytics/pulse?${params.toString()}`);
 }
 
+export interface RatingMovementMonth {
+  month: string;
+  avg_rating: number | null;
+  reviews: number;
+  delta: number | null;
+  direction: "up" | "down" | "flat" | "none";
+  is_current: boolean;
+}
+
+export interface RatingMovementResponse {
+  months: RatingMovementMonth[];
+  window_months: number;
+  as_of: string;
+  current_month: string;
+  current_month_start: string;
+}
+
+export async function fetchRatingMovement(
+  months: number,
+  channelId?: string | null
+): Promise<RatingMovementResponse> {
+  const params = new URLSearchParams({ months: String(months) });
+  if (channelId) params.set("channel_id", channelId);
+  return apiFetch(`/api/v1/analytics/rating-movement?${params.toString()}`);
+}
+
+export interface GuardDailyChangePoint {
+  date: string;
+  count: number;
+}
+
+export interface GuardDailyChangesResponse {
+  items: GuardDailyChangePoint[];
+  total: number;
+  days: number;
+  channel_id?: string | null;
+  as_of?: string;
+}
+
+export async function fetchGuardDailyChanges(
+  days: number,
+  channelId?: string | null
+): Promise<GuardDailyChangesResponse> {
+  const params = new URLSearchParams({ days: String(days) });
+  if (channelId) params.set("channel_id", channelId);
+  return apiFetch(`/api/v1/guard/changes/daily?${params.toString()}`);
+}
+
 export interface ThemeCard {
   name: string;
   mentions: number;
