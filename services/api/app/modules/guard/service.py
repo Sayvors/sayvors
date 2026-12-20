@@ -35,7 +35,7 @@ from ..channels.models import Channel
 from ..channels.service import decrypt_token
 from ..notifications.service import notify
 from . import fields as guard_fields
-from .models import GuardChange, GuardState
+from .models import GuardChange, GuardDailyCount, GuardState
 
 logger = logging.getLogger(__name__)
 
@@ -431,6 +431,13 @@ async def capture_channel(
         state.consecutive_failures = 0
         if change_rows:
             state.last_changed_at = now
+            await record_daily_change_counts(
+                db,
+                channel.user_id,
+                channel.id,
+                now.date(),
+                len(change_rows),
+            )
             await _notify_changes(db, channel, state, change_rows)
         await db.commit()
         return {
@@ -663,6 +670,49 @@ def _as_date(value) -> date:
     return _date.fromisoformat(str(value)[:10])
 
 
+async def record_daily_change_counts(
+    db: AsyncSession,
+    tenant_id: str,
+    channel_id: str,
+    day: date,
+    delta: int,
+) -> None:
+    """Atomically increment persisted daily Guard change counters.
+
+    Updates both the per-channel scope and the all-locations scope (""). The
+    counters are read directly by the daily chart; ``guard_changes`` stays the
+    source of truth and the migration backfills any pre-existing rows.
+    """
+    delta = int(delta or 0)
+    if delta <= 0:
+        return
+    now = _utcnow()
+    dialect = db.bind.dialect.name if db.bind is not None else "postgresql"
+    if dialect == "postgresql":
+        from sqlalchemy.dialects.postgresql import insert as dialect_insert
+    else:
+        from sqlalchemy.dialects.sqlite import insert as dialect_insert
+
+    for scope in ("", str(channel_id)):
+        values = {
+            "id": str(uuid.uuid4()),
+            "tenant_id": tenant_id,
+            "scope_channel_id": scope,
+            "day": day,
+            "change_count": delta,
+            "computed_at": now,
+        }
+        stmt = dialect_insert(GuardDailyCount).values(**values)
+        stmt = stmt.on_conflict_do_update(
+            index_elements=["tenant_id", "scope_channel_id", "day"],
+            set_={
+                "change_count": GuardDailyCount.change_count + stmt.excluded.change_count,
+                "computed_at": now,
+            },
+        )
+        await db.execute(stmt)
+
+
 async def daily_change_counts(
     db: AsyncSession,
     tenant_id: str,
@@ -670,27 +720,19 @@ async def daily_change_counts(
     channel_id: str | None = None,
     days: int = 30,
 ) -> dict[str, Any]:
-    """Zero-filled daily counts of Guard change rows for the requested window."""
+    """Zero-filled daily counts read from persisted Guard daily rollups."""
     days = max(1, min(int(days or 30), 90))
     today = _utcnow().date()
     start_date = today - timedelta(days=days - 1)
-    start_dt = datetime(
-        start_date.year, start_date.month, start_date.day, tzinfo=timezone.utc
-    )
-    where = [
-        GuardChange.tenant_id == tenant_id,
-        GuardChange.detected_at >= start_dt,
-    ]
-    if channel_id:
-        where.append(GuardChange.channel_id == str(channel_id))
+    scope = str(channel_id).strip()[:36] if channel_id else ""
     rows = (
         await db.execute(
-            select(
-                func.date(GuardChange.detected_at),
-                func.count(GuardChange.id),
+            select(GuardDailyCount.day, GuardDailyCount.change_count).where(
+                GuardDailyCount.tenant_id == tenant_id,
+                GuardDailyCount.scope_channel_id == scope,
+                GuardDailyCount.day >= start_date,
+                GuardDailyCount.day <= today,
             )
-            .where(*where)
-            .group_by(func.date(GuardChange.detected_at))
         )
     ).all()
     counts = {_as_date(day): int(count or 0) for day, count in rows}

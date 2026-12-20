@@ -7,6 +7,22 @@ This documents the live Google Business Profile read tools
 actions (`mcp_server/tools/google_actions.py`,
 `mcp_server/tools/competitors.py`, handlers in `mcp_server/executor.py`).
 
+## Analytics Rollup Persistence
+
+The Needs-attention analysis endpoints do not recompute from raw tables on
+every page load:
+
+- `get_rating_movement` stores monthly aggregates in `rating_monthly_rollups`
+  with per `(tenant_id, scope_channel_id)` freshness stamps in
+  `rating_rollup_stamps`. The stamp row is created with
+  `ON CONFLICT DO NOTHING`, locked with `FOR UPDATE` on PostgreSQL, and
+  refreshed when older than `ANALYTICS_ROLLUP_TTL_SECONDS` (default 300s).
+- `guard_daily_counts` stores per-tenant/channel/all-locations daily change
+  counts. `capture_channel` increments both scopes atomically via dialect
+  upserts (`change_count = existing + new`), and migration
+  `20261231260000_chart_rollups.py` backfills pre-existing `guard_changes`
+  rows. Retention prunes daily rollups on the same window as `guard_changes`.
+
 ## Live Read Tools
 
 - Every live read resolves the tenant from the authenticated MCP credential

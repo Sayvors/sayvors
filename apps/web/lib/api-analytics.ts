@@ -368,6 +368,8 @@ export interface RatingMovementResponse {
   months: RatingMovementMonth[];
   window_months: number;
   as_of: string;
+  computed_at?: string;
+  cached?: boolean;
   current_month: string;
   current_month_start: string;
 }

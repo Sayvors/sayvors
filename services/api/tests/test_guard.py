@@ -29,7 +29,7 @@ from app.modules.channels.service import encrypt_token
 from app.modules.guard import fields as guard_fields
 from app.modules.guard import service as guard_service
 from app.modules.guard import worker as guard_worker
-from app.modules.guard.models import GuardChange, GuardState
+from app.modules.guard.models import GuardChange, GuardDailyCount, GuardState
 from app.modules.mcp_server.models import McpApprovalRequest
 from app.modules.notifications.models import Notification
 
@@ -369,6 +369,19 @@ async def test_capture_baseline_is_silent_then_change_records_and_alerts(db, use
     assert notes[0].data["change_count"] == 3
     assert set(notes[0].data["fields"]) == {"title", "phone_primary", "attributes"}
     assert notes[0].href == f"/dashboard/guard?channel={channel.id}"
+
+    daily = (
+        await db.execute(
+            select(GuardDailyCount).where(
+                GuardDailyCount.tenant_id == user_id,
+                GuardDailyCount.day == NOW.date(),
+            )
+        )
+    ).scalars().all()
+    assert {(row.scope_channel_id, row.change_count) for row in daily} == {
+        ("", 3),
+        (channel.id, 3),
+    }
 
     # Identical re-capture is fully idempotent: no new changes or alerts.
     again = await guard_service.capture_channel(db, channel, client=fake)
@@ -1035,43 +1048,44 @@ async def test_guard_daily_change_counts_zero_filled_and_channel_scoped(
         db, user_id, channel_id="guard-daily-other", location_id="loc-other"
     )
     now = datetime.now(timezone.utc)
+    today = now.date()
+    yesterday = today - timedelta(days=1)
     db.add_all(
         [
-            GuardChange(
-                id="daily-1",
+            GuardDailyCount(
+                id="gdc-ch-today",
                 tenant_id=user_id,
-                channel_id=channel.id,
-                location_id="loc-1",
-                field="title",
-                label="Business name",
-                old_value="A",
-                new_value="B",
-                source="scheduled",
-                detected_at=now,
+                scope_channel_id=channel.id,
+                day=today,
+                change_count=1,
             ),
-            GuardChange(
-                id="daily-2",
+            GuardDailyCount(
+                id="gdc-ch-yday",
                 tenant_id=user_id,
-                channel_id=channel.id,
-                location_id="loc-1",
-                field="description",
-                label="Description",
-                old_value="A",
-                new_value="B",
-                source="scheduled",
-                detected_at=now - timedelta(days=1),
+                scope_channel_id=channel.id,
+                day=yesterday,
+                change_count=1,
             ),
-            GuardChange(
-                id="daily-3",
+            GuardDailyCount(
+                id="gdc-other-today",
                 tenant_id=user_id,
-                channel_id=other.id,
-                location_id="loc-other",
-                field="title",
-                label="Business name",
-                old_value="X",
-                new_value="Y",
-                source="scheduled",
-                detected_at=now,
+                scope_channel_id=other.id,
+                day=today,
+                change_count=1,
+            ),
+            GuardDailyCount(
+                id="gdc-all-today",
+                tenant_id=user_id,
+                scope_channel_id="",
+                day=today,
+                change_count=2,
+            ),
+            GuardDailyCount(
+                id="gdc-all-yday",
+                tenant_id=user_id,
+                scope_channel_id="",
+                day=yesterday,
+                change_count=1,
             ),
         ]
     )

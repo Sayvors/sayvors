@@ -192,15 +192,21 @@ async def cleanup_mcp_tool_calls() -> int:
 async def cleanup_guard_changes() -> int:
     """Delete Guard field-change history older than the retention window."""
     from ..config import settings
-    from .guard.models import GuardChange
+    from .guard.models import GuardChange, GuardDailyCount
 
     cutoff = datetime.now(timezone.utc) - timedelta(
         days=max(1, int(settings.GUARD_CHANGE_RETENTION_DAYS or 365))
     )
     async with async_session() as db:
-        return await _batched_delete(
+        deleted = await _batched_delete(
             db, GuardChange, GuardChange.detected_at < cutoff
         )
+        await _batched_delete(
+            db,
+            GuardDailyCount,
+            GuardDailyCount.day < cutoff.date(),
+        )
+        return deleted
 
 
 async def cleanup_mcp_approval_requests() -> int:

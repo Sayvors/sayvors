@@ -407,6 +407,9 @@ class Settings(BaseSettings):
     GUARD_BATCH_SIZE: int = 50
     GUARD_CONCURRENCY: int = 8
     GUARD_CHANGE_RETENTION_DAYS: int = 365
+    # Persisted chart rollups (monthly rating movement) are reused for this
+    # long before a fresh source aggregation runs.
+    ANALYTICS_ROLLUP_TTL_SECONDS: int = 300
 
     # ── LLM ────────────────────────────────────────────
     # Provider keys live exclusively in the database (Admin → LLMs).

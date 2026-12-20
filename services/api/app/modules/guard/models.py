@@ -10,11 +10,11 @@ restore.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
-
+from datetime import date, datetime, timezone
 from sqlalchemy import (
     JSON,
     Boolean,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -72,6 +72,42 @@ class GuardState(Base):
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
+    )
+
+
+class GuardDailyCount(Base):
+    """Persisted daily count of Guard-detected field changes.
+
+    Maintained incrementally when ``capture_channel`` records change rows, so
+    the analytics daily chart reads one indexed range instead of grouping the
+    append-only change table on every page load. Scope ``""`` is all locations;
+    otherwise a channel id.
+    """
+
+    __tablename__ = "guard_daily_counts"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "scope_channel_id",
+            "day",
+            name="uq_guard_daily_scope_day",
+        ),
+        Index("ix_guard_daily_tenant_day", "tenant_id", "day"),
+    )
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: str(uuid.uuid4())
+    )
+    tenant_id: Mapped[str] = mapped_column(String(36), index=True)
+    scope_channel_id: Mapped[str] = mapped_column(
+        String(36), default="", server_default=""
+    )
+    day: Mapped[date] = mapped_column(Date)
+    change_count: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
+    computed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
     )
 
 

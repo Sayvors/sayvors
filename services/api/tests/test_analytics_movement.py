@@ -5,6 +5,7 @@ import uuid
 from datetime import datetime, timezone
 
 import pytest
+from sqlalchemy import select
 
 from app.modules.analytics.models import ReviewInsight
 from app.modules.analytics.movement import get_rating_movement
@@ -99,6 +100,68 @@ async def test_monthly_rating_movement_bars_and_endpoint(db, user_id, client):
         db, user_id, channel_id="ch-other", months=3
     )
     assert all(item["reviews"] == 0 and item["delta"] is None for item in filtered["months"])
+
+
+async def test_rating_movement_is_persisted_and_reused_until_ttl(db, user_id, monkeypatch):
+    from app.config import settings
+    from app.modules.analytics.models import (
+        RatingMonthlyRollup,
+        RatingRollupStamp,
+    )
+
+    now = datetime.now(timezone.utc)
+    db.add(_review(user_id, "ch-cache", 5, now.year, now.month, 1))
+    await db.commit()
+
+    first = await get_rating_movement(db, user_id, channel_id="ch-cache", months=3)
+    assert first["cached"] is False
+    assert first["months"][-1]["avg_rating"] == 5.0
+    stamps = (
+        await db.execute(
+            select(RatingRollupStamp).where(
+                RatingRollupStamp.tenant_id == user_id,
+                RatingRollupStamp.scope_channel_id == "ch-cache",
+            )
+        )
+    ).scalars().all()
+    assert len(stamps) == 1
+    rows = (
+        await db.execute(
+            select(RatingMonthlyRollup).where(
+                RatingMonthlyRollup.tenant_id == user_id,
+                RatingMonthlyRollup.scope_channel_id == "ch-cache",
+            )
+        )
+    ).scalars().all()
+    assert len(rows) == 1
+    assert rows[0].avg_rating == 5.0
+
+    # Remove source rows: within TTL the chart is served from saved rollup.
+    from sqlalchemy import delete
+
+    await db.execute(
+        delete(ReviewInsight).where(ReviewInsight.channel_id == "ch-cache")
+    )
+    await db.commit()
+    cached = await get_rating_movement(db, user_id, channel_id="ch-cache", months=3)
+    assert cached["cached"] is True
+    assert cached["months"][-1]["avg_rating"] == 5.0
+
+    # With TTL disabled the source is re-read and the stale rollup refreshed.
+    monkeypatch.setattr(settings, "ANALYTICS_ROLLUP_TTL_SECONDS", 0)
+    refreshed = await get_rating_movement(
+        db, user_id, channel_id="ch-cache", months=3
+    )
+    assert refreshed["cached"] is False
+    assert refreshed["months"][-1]["avg_rating"] is None
+    assert refreshed["months"][-1]["reviews"] == 0
+
+    # Each tenant's cache scope is isolated.
+    other = await get_rating_movement(
+        db, user_id, channel_id="ch-other", months=3
+    )
+    assert other["cached"] is False
+    assert other["months"][-1]["avg_rating"] is None
 
 
 async def test_rating_movement_without_prior_month_has_no_delta(db, user_id):

@@ -909,6 +909,70 @@ class CompetitorSnapshot(Base):
     )
 
 
+class RatingMonthlyRollup(Base):
+    """Persisted monthly rating aggregate for the rating-movement chart.
+
+    One row per (tenant, location scope, month) where reviews exist. The
+    endpoint computes these from ``review_insights`` only when the scope stamp
+    is stale, so page reloads read a handful of rollup rows instead of
+    scanning the tenant's review history every time.
+    """
+
+    __tablename__ = "rating_monthly_rollups"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "scope_channel_id",
+            "month_start",
+            name="uq_rating_rollup_scope_month",
+        ),
+        Index("ix_rating_rollup_tenant_month", "tenant_id", "month_start"),
+    )
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: str(uuid.uuid4())
+    )
+    tenant_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE")
+    )
+    # "" = all locations combined; otherwise the channel id.
+    scope_channel_id: Mapped[str] = mapped_column(
+        String(36), default="", server_default=""
+    )
+    month_start: Mapped[date] = mapped_column(Date)
+    reviews_count: Mapped[int] = mapped_column(Integer, default=0)
+    avg_rating: Mapped[float | None] = mapped_column(Float, nullable=True)
+    computed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+
+
+class RatingRollupStamp(Base):
+    """Freshness marker for one tenant/location-scope rating rollup."""
+
+    __tablename__ = "rating_rollup_stamps"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "scope_channel_id",
+            name="uq_rating_rollup_stamp_scope",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: str(uuid.uuid4())
+    )
+    tenant_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE")
+    )
+    scope_channel_id: Mapped[str] = mapped_column(
+        String(36), default="", server_default=""
+    )
+    computed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+
+
 class CompetitorChange(Base):
     """Audit row for a field change detected on a tracked competitor.
 
