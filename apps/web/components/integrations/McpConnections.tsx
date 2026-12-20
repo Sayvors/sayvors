@@ -440,7 +440,10 @@ export default function McpConnections() {
   };
 
   return (
-    <section className="rounded-[8px] border border-ink/[0.07] bg-white p-4 dark:border-fog/[0.07] dark:bg-ink sm:p-5">
+    <section
+      id="mcp-connections"
+      className="scroll-mt-24 rounded-[8px] border border-ink/[0.07] bg-white p-4 dark:border-fog/[0.07] dark:bg-ink sm:p-5"
+    >
       <h3 className="text-[14px] font-semibold text-ink dark:text-fog">{copy.title}</h3>
       <p className="mt-0.5 max-w-2xl text-[11.5px] leading-relaxed text-ink/45 dark:text-fog/45">
         {copy.sub}

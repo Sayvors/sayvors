@@ -83,9 +83,9 @@ The credential layer supports four scopes (`constants.py`):
 - PATs (`POST /api/v1/mcp/tokens`) accept an optional `scopes` list, default
   and fallback `sayvors:read`; responses echo `scopes`. Stored values with
   unknown tokens never widen access (unknown tokens are ignored). PAT creation
-  also accepts `auto_pilot: true` (the Settings → Connections "Autopilot —
-  allow everything" checkbox): it grants all four scopes and enables the
-  workspace Auto Pilot setting in the same commit.
+  also accepts `auto_pilot: true` (the Settings → Connections "Grant all
+  permissions + turn on Auto Pilot" checkbox): it grants all four scopes and
+  enables every workspace Auto Pilot feature area in the same commit.
 - Missing scope is refused at the tool wrapper with an MCP tool error before
   any data is read. `sayvors:read` is the only implicitly available scope for
   direct in-process tool callers; broader scopes must be explicitly granted.
@@ -427,6 +427,29 @@ original seven functions. Every registration passes through one guard:
   `execution_kind`, `execution_attempts`, `execution_started_at`;
   `20261231210000_mcp_auto_pilot.py` adds nullable `users.mcp_settings`.
 
+### Permissions vs Workspace Auto Pilot (two checkbox groups)
+
+Settings → Connections intentionally has two different checkbox areas; users
+must not confuse them:
+
+1. **Workspace MCP Auto Pilot** (top list of 8 checkboxes + Turn on all / Turn
+   off all): a **workspace-wide policy** stored in `users.mcp_settings`. Each
+   area decides whether executable MCP action requests in that area may run
+   without manual approval for **every** connection/token. Checked all =
+   `auto_approve_actions=true` (Auto Pilot ON); unchecked all = OFF. Partial
+   selection stores `auto_approve_features` and auto-runs only those areas;
+   unchecked areas still create approval requests in Sayvors. Reads and drafts
+   are unaffected.
+2. **Permissions for this new connection** (lower checkboxes in the create form)
+   plus the shortcut **Grant all permissions + turn on Auto Pilot**: these set
+   the OAuth/PAT **scopes of that one new token** (always read, optionally
+   `sayvors:draft`, `sayvors:write`, `sayvors:publish`). The shortcut is
+   equivalent to selecting all scopes for the new token and turning on every
+   Workspace Auto Pilot area; existing connections keep their own scopes.
+
+The same explanation is shown to users in Help & guides → "AI connections
+(MCP): permissions vs Auto Pilot" and in the settings panel hints.
+
 ## Connecting a client
 
 ### Meta Muse (Custom Connector)
@@ -537,7 +560,8 @@ original seven functions. Every registration passes through one guard:
 - Frontend: consent page `apps/web/app/mcp/authorize/page.tsx` +
   `components/integrations/McpAuthorize.tsx`; connection management in
   `McpConnections.tsx` (opt-in draft/write/publish scopes plus the create-time
-  "Autopilot — allow everything" checkbox); approvals page
+  "Grant all permissions + turn on Auto Pilot" shortcut and the workspace
+  Auto Pilot feature checklist); approvals page
   `apps/web/app/dashboard/approvals/page.tsx` (execution states/errors/result);
   scope copy helper `apps/web/lib/mcp-scopes.ts` with
   `apps/web/lib/mcp-scopes.test.ts`.

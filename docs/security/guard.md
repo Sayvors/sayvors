@@ -115,8 +115,8 @@ pruned.
   `settings.edit`) accepts `auto_pilot: true`, which grants all four scopes and
   enables the workspace `auto_approve_actions` setting in one commit so a
   partial failure cannot leave a full-scope token without the setting. The
-  Settings → Connections create form exposes this as the "Autopilot — allow
-  everything" checkbox.
+  Settings → Connections create form exposes this as the "Grant all
+  permissions + turn on Auto Pilot" shortcut.
 
 ## Workspace Guard Mode, Daily Chart and Rollups
 

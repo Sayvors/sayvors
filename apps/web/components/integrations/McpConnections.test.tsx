@@ -72,6 +72,12 @@ describe("MCP Auto Pilot features", () => {
     });
 
     render(<McpConnections />);
+    expect(
+      await screen.findByText("Workspace MCP Auto Pilot"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Permissions for this new connection"),
+    ).toBeInTheDocument();
     const reviews = await screen.findByRole("checkbox", {
       name: /^Review replies/,
     });
