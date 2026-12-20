@@ -92,8 +92,16 @@ revocation, privacy/security answers consistent with the policy.
   permissions/policies. Sayvors Guard v1 adds 6 tools: read `sayvors_guard_status`
   and `sayvors_list_guard_changes`; write `sayvors_monitor_location`,
   `sayvors_check_guard_now`, `sayvors_acknowledge_guard_changes`; publish
-  request `sayvors_request_guard_restore`. Current catalog: 68 tools (42 read +
-  7 draft + 7 write + 12 publish requests); discovery advertises all four
+  request `sayvors_request_guard_restore`. P2 live GBP parity slice adds 13 more
+  tools: 7 live read tools (`sayvors_google_profile`, `sayvors_google_attributes`,
+  `sayvors_google_verification`, `sayvors_google_pending_edits`,
+  `sayvors_search_google_categories`, `sayvors_list_google_media`,
+  `sayvors_google_service_items`), saved competitor report
+  (`sayvors_competitor_report`), and 5 approval-gated action requests
+  (`sayvors_request_google_media_add`, `sayvors_request_google_media_delete`,
+  `sayvors_request_google_post_update`, `sayvors_request_google_post_delete`,
+  `sayvors_request_competitor_refresh`). Current catalog: 81 tools (50 read +
+  7 draft + 7 write + 17 publish requests); discovery advertises all four
   scopes (`docs/integrations/mcp.md`). Phases 4 packaging/hardening remain
   (`docs/plans/2026-12-17-mcp-tool-catalog-expansion.md`).
 - ChatGPT Apps directory, Gemini Enterprise/CLI docs, Alexa+ MCP add-on, Siri

@@ -25,3 +25,4 @@ This directory contains security-related documentation for the Sayvors platform.
 - [Plans and Credits](plans-and-credits.md) — plan catalog, entitlements, free trial, wallet ledger, admin grants
 - [X (Twitter) Integration](x-integration.md) — OAuth/PKCE connect, webhook ingress + subscriptions, DM/mention flows, publishing, analytics cadence, per-tenant usage metering and admin limits
 - [Sayvors Guard](guard.md) — GBP snapshot monitoring, change history, failure-safe diffing, approval-gated restore, MCP tools and create-token Auto Pilot
+- [GBP Live Reads and Actions](google-business-live.md) — live GBP MCP read tools, approval-gated media/post/competitor actions, SSRF and entitlement re-checks

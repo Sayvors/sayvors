@@ -41,6 +41,11 @@ KINDS: tuple[str, ...] = (
     "location_details_update",
     "services_update",
     "guard_restore",
+    "google_media_add",
+    "google_media_delete",
+    "google_post_update",
+    "google_post_delete",
+    "competitor_refresh",
 )
 
 EXECUTABLE_KINDS: frozenset[str] = frozenset(
@@ -57,6 +62,11 @@ EXECUTABLE_KINDS: frozenset[str] = frozenset(
         "location_details_update",
         "services_update",
         "guard_restore",
+        "google_media_add",
+        "google_media_delete",
+        "google_post_update",
+        "google_post_delete",
+        "competitor_refresh",
     }
 )
 
@@ -79,6 +89,11 @@ KIND_LABELS = {
     "location_details_update": "Update location details",
     "services_update": "Update services",
     "guard_restore": "Restore Google Business Profile changes",
+    "google_media_add": "Add Google media",
+    "google_media_delete": "Delete Google media",
+    "google_post_update": "Update Google post",
+    "google_post_delete": "Delete Google post",
+    "competitor_refresh": "Refresh competitor peers",
 }
 
 PERMISSION_BY_KIND = {
@@ -100,6 +115,11 @@ PERMISSION_BY_KIND = {
     "location_details_update": "locations.manage",
     "services_update": "channels.edit",
     "guard_restore": "locations.manage",
+    "google_media_add": "channels.edit",
+    "google_media_delete": "channels.edit",
+    "google_post_update": "posts.create",
+    "google_post_delete": "posts.publish",
+    "competitor_refresh": "analytics.view",
 }
 
 # Only single-text drafts can be edited in the approvals UI before approval.

@@ -989,6 +989,14 @@ _DOCS_HTML = """<!doctype html>
     <tr><td><code>sayvors_order_context</code></td><td>Bounded candidate orders around a review, ticket, contact or branch</td><td>Read</td></tr>
     <tr><td><code>sayvors_guard_status</code></td><td>Sayvors Guard monitoring status, open changes, last error and 7-day performance</td><td>Read</td></tr>
     <tr><td><code>sayvors_list_guard_changes</code></td><td>Field-level Google Business Profile change history with restore eligibility</td><td>Read</td></tr>
+    <tr><td><code>sayvors_google_profile</code></td><td>Live Google Business Profile fields for one owned location</td><td>Read</td></tr>
+    <tr><td><code>sayvors_google_attributes</code></td><td>Live attribute values, edit status and available attribute metadata</td><td>Read</td></tr>
+    <tr><td><code>sayvors_google_verification</code></td><td>Live Voice of Merchant state, verification requests and optional eligible methods</td><td>Read</td></tr>
+    <tr><td><code>sayvors_google_pending_edits</code></td><td>Live Google edit lifecycle (pending/accepted/rejected) plus consumer values</td><td>Read</td></tr>
+    <tr><td><code>sayvors_search_google_categories</code></td><td>Search Google's business category catalog by display name</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_google_media</code></td><td>Live gallery media items (resource name, category, format, created)</td><td>Read</td></tr>
+    <tr><td><code>sayvors_google_service_items</code></td><td>Live Google serviceItems published for one location</td><td>Read</td></tr>
+    <tr><td><code>sayvors_competitor_report</code></td><td>Saved Google Places competitor peers, provenance, medians and deltas</td><td>Read</td></tr>
     <tr><td><code>sayvors_draft_review_reply</code></td><td>Draft an AI review reply into the existing Outbox (no posting)</td><td>Draft</td></tr>
     <tr><td><code>sayvors_draft_dm_reply</code></td><td>Draft an inbox conversation reply into the approval queue</td><td>Draft</td></tr>
     <tr><td><code>sayvors_draft_comment_reply</code></td><td>Draft a stored IG/FB comment reply for approval</td><td>Draft</td></tr>
@@ -1015,6 +1023,11 @@ _DOCS_HTML = """<!doctype html>
     <tr><td><code>sayvors_request_location_details_update</code></td><td>Request approval to update Google location details, categories, attributes or opening date</td><td>Publish request</td></tr>
     <tr><td><code>sayvors_request_services_update</code></td><td>Request approval to replace declared services and push Google serviceItems (pending on Google reported)</td><td>Publish request</td></tr>
     <tr><td><code>sayvors_request_guard_restore</code></td><td>Request approval to restore previous Google Business Profile values for selected Guard changes</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_google_media_add</code></td><td>Request approval to fetch an image URL and add it to the Google gallery</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_google_media_delete</code></td><td>Request approval to permanently delete one Google gallery media item</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_google_post_update</code></td><td>Request approval to edit a Google post already live on Google</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_google_post_delete</code></td><td>Request approval to delete a Google post live on Google</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_competitor_refresh</code></td><td>Request approval for a paid Google Places refresh of nearby competitor peers</td><td>Publish request</td></tr>
   </table>
   <p>No publish/send tool sends directly from an MCP call: <code>sayvors:draft</code> tools prepare drafts only,
   <code>sayvors:write</code> tools make routine internal ticket changes, and <code>sayvors:publish</code> tools create

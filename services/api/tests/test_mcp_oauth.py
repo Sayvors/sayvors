@@ -120,6 +120,17 @@ async def test_oauth_discovery_and_docs_are_public(client):
     assert "sayvors_check_guard_now" in r.text
     assert "sayvors_acknowledge_guard_changes" in r.text
     assert "sayvors_request_guard_restore" in r.text
+    assert "sayvors_google_profile" in r.text
+    assert "sayvors_google_attributes" in r.text
+    assert "sayvors_google_pending_edits" in r.text
+    assert "sayvors_list_google_media" in r.text
+    assert "sayvors_google_service_items" in r.text
+    assert "sayvors_competitor_report" in r.text
+    assert "sayvors_request_google_media_add" in r.text
+    assert "sayvors_request_google_media_delete" in r.text
+    assert "sayvors_request_google_post_update" in r.text
+    assert "sayvors_request_google_post_delete" in r.text
+    assert "sayvors_request_competitor_refresh" in r.text
 
 
 async def test_401_advertises_oauth_resource_metadata(client):

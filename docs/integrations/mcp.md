@@ -70,10 +70,10 @@ The credential layer supports four scopes (`constants.py`):
 
 | Scope | Grants | Current use |
 |---|---|---|
-| `sayvors:read` | Read-only tools | Default; advertised in OAuth discovery; 42 read-only tools |
+| `sayvors:read` | Read-only tools | Default; advertised in OAuth discovery; 50 read-only tools |
 | `sayvors:draft` | Create drafts / approval requests inside Sayvors (no external effect) | Advertised in OAuth discovery; 7 draft tools (Phase 2) |
 | `sayvors:write` | Routine internal ticket writes + cancel own pending draft + Guard monitoring actions | Advertised in OAuth discovery; 7 write tools |
-| `sayvors:publish` | Request publish/send/moderation/report/profile-update actions (human approval required in Sayvors; approval executes through existing pipelines) | Advertised in OAuth discovery; 12 request-only tools |
+| `sayvors:publish` | Request publish/send/moderation/report/profile-update actions (human approval required in Sayvors; approval executes through existing pipelines) | Advertised in OAuth discovery; 17 request-only tools |
 
 - OAuth discovery (`scopes_supported`) advertises all four scopes. The
   authorize/token endpoints accept any subset of the four supported scopes,
@@ -116,14 +116,14 @@ Migrations `20261229120000_mcp_oauth.py`,
   cookies. `/api/v1/mcp/tokens`, `/oauth/connections` and `/oauth/authorize/decision`
   remain cookie APIs with CSRF protection.
 
-## Read tools (`sayvors:read`, 42 tools)
+## Read tools (`sayvors:read`, 50 tools)
 
 Read tools cannot mutate data. Draft, write and approval-gated publish tools
 are separate scopes described below; no external publish/send runs from an MCP
-call without a human approval in Sayvors. There are **42 read-only tools** across eight
+call without a human approval in Sayvors. There are **50 read-only tools** across ten
 modules under `mcp_server/tools/` (`overview.py`, `locations.py`,
 `reviews.py`, `inbox.py`, `social.py`, `insights.py`, `foodics.py`,
-`guard.py`):
+`guard.py`, `google_live.py`, `competitors.py`):
 
 **Overview**
 - `sayvors_business_facts` - profile, hours, contact, services, locations, team/owner (or one topic)
@@ -181,16 +181,32 @@ modules under `mcp_server/tools/` (`overview.py`, `locations.py`,
 - `sayvors_guard_status` - per-location monitoring status, last/next check, open changes, last error and latest 7-day performance summary
 - `sayvors_list_guard_changes` - bounded field-level GBP change history (window/field/location filters) with previous/current values and restore eligibility
 
+**Live Google Business Profile reads (P2 parity)**
+- `sayvors_google_profile` - live GBP fields for one owned location (readMask profile, hours, categories, address, service area, links, services)
+- `sayvors_google_attributes` - live consumer-visible attribute values + edit status plus available attribute metadata (id/type/display name/options)
+- `sayvors_google_verification` - live Voice of Merchant state, verification requests and optional eligible verification methods
+- `sayvors_google_pending_edits` - live per-section edit lifecycle (pending/accepted/rejected/Google-updated) with rejection reasons and consumer-visible values; uses the budgeted/cached `locations.google_status.snapshot` quota mediator
+- `sayvors_search_google_categories` - Google category catalog search with optional country code derived from an owned location
+- `sayvors_list_google_media` - live gallery media (resource name, category, format, created, description; optional category filter)
+- `sayvors_google_service_items` - live Google `serviceItems` published for one location
+
+**Competitors (stored Google Places snapshots; no live Places call)**
+- `sayvors_competitor_report` - saved nearby external peers with source/category/radius/fetched/stale provenance, cohort medians/deltas and per-peer movement; Pro `benchmark_external` gated and returns a clear dormant message when `GOOGLE_PLACES_API_KEY` is absent
+
 Tools return compact markdown with `as_of`, open their own short DB session,
 bound arguments (row limits 1-100, date windows 1-365 days, per-location
 tables <=25 rows), and mask customer contact identifiers in list output
 (`sayvors_get_conversation` is the one bounded exception for reading the
-thread selected by id). Read tools make no external provider calls except
-`sayvors_list_posts` for Instagram/Facebook, which reuses the existing
-cached Graph provider read (`igcache`, short TTL, visible provider error).
-Guard read tools only read stored snapshots/changes; the write tool
-`sayvors_check_guard_now` performs live Google Business Profile reads (no
-Google writes) under the shared 30/hour manual-check limit.
+thread selected by id). Stored-data read tools make no external provider calls
+except `sayvors_list_posts` for Instagram/Facebook (cached Graph provider read,
+`igcache`, short TTL, visible provider error). The live Google read tools call
+Google directly for the resolved owned active channel (token refresh persisted
+through the existing client persister; errors returned visibly, never as empty
+results); `sayvors_google_pending_edits` goes through the same budget/cache
+mediator as the Locations page. Guard read tools only read stored
+snapshots/changes; the write tool `sayvors_check_guard_now` performs live
+Google Business Profile reads (no Google writes) under the shared 30/hour
+manual-check limit.
 
 ## Draft tools and approval queue (`sayvors:draft`, Phase 2)
 
@@ -309,6 +325,11 @@ original seven functions. Every registration passes through one guard:
 | `sayvors_request_location_details_update` | Updates Google location fields via `locations.service.update_profile`: name, phone, website, description, categories, service_area, attributes or opening_date. Attributes may use Google IDs (`has_wheelchair_accessible_entrance`, `wi_fi`, `url_facebook`) or legacy aliases, with typed BOOL / ENUM / URL / REPEATED_ENUM values; `null` removes a stored attribute. Address is read-only. Result records Google per-section status and pending review sections. |
 | `sayvors_request_services_update` | Replaces the location's declared services via `BusinessService` rows + `google_services.push_services` (complete `serviceItems` replacement), rebuilds AI facts and records Google per-section status pending/accepted/rejected plus skipped service names; failures visible. Requires `channels.edit` + branch edit. |
 | `sayvors_request_guard_restore` | Creates a `guard_restore` approval request for 1-20 allowlisted Guard changes from one location; after approval the executor force-pushes the previous values through `locations.service.update_profile(force_push=True, attributes_previous_override=...)`, marks only fields Google accepted as restored and reports rejected fields visibly. Nothing writes to Google from the request itself. |
+| `sayvors_request_google_media_add` | Creates a `google_media_add` request (`channels.edit` + branch edit). The executor fetches the supplied URL through the SSRF-guarded pinned fetcher (max 5 MB), uploads via `startUpload`/`media` bytes, creates the media with `create_location_media` (category fallback reported) and invalidates the cached gallery. |
+| `sayvors_request_google_media_delete` | Creates a `google_media_delete` request (`channels.edit` + branch edit). Validates the media resource name belongs to the target location parent at request time and again at execution, calls `delete_media`, invalidates the gallery cache and reports failures visibly. |
+| `sayvors_request_google_post_update` | Creates a `google_post_update` request (`posts.create` + branch edit) for a post carrying `google_post_id`; executor calls `posts.service.update_google_post` (Google `localPosts.patch` + local mirror update) and reports provider refusals. |
+| `sayvors_request_google_post_delete` | Creates a `google_post_delete` request (`posts.publish` + branch edit) for a post carrying `google_post_id`; executor calls `posts.service.delete_google_post` (Google delete + local mirror removal). |
+| `sayvors_request_competitor_refresh` | Creates a `competitor_refresh` request (`analytics.view` + branch edit). Re-checks `benchmark_external` entitlement, `GOOGLE_PLACES_API_KEY` and the owned active Google channel at execution, then calls `analytics.competitors.refresh_external_peers` (paid Places lookup; upserts current peers + monthly history). |
 
 **Execution model (`executor.py`):**
 - Requests store `execution_kind` (NULL for legacy Phase 2 drafts). The
@@ -357,6 +378,15 @@ original seven functions. Every registration passes through one guard:
   snapshot for accepted fields, updates `next_check_at`, and raises a visible
   failure when Google rejects every field (partial successes report skipped
   fields).
+- Google media/post/competitor requests re-validate ownership at execution.
+  Media add uses `core.pinned_http.fetch_pinned_media` (SSRF-guarded, 5 MB
+  cap) and reports category fallback; media delete requires the full resource
+  name to sit under the location's `accounts/{a}/locations/{l}/media/`
+  parent. Post update/delete call the existing `posts.service.update_google_post`
+  / `delete_google_post` pipeline. Competitor refresh re-checks the Pro
+  `benchmark_external` entitlement and Places key, then calls
+  `analytics.competitors.refresh_external_peers`; a missing key or failed
+  Places request fails the request visibly.
 - Rate limits: write 30/min, publish 10/min per credential, fail closed.
 - **MCP Auto Pilot (optional workspace setting):** Settings -> Connections has
   an off-by-default "Auto-approve action requests" checkbox backed by
@@ -419,8 +449,8 @@ original seven functions. Every registration passes through one guard:
   confidential client auth; multi-scope subset validation in DCR, authorize
   info/consent/decision/token/refresh/connections and unknown-scope rejection
   while discovery advertises all four supported scopes.
-- `tests/test_mcp_tooling.py`: annotations on the 68-tool catalog (42 read +
-  7 draft + 7 write + 12 publish request), audit row content/credential/args,
+- `tests/test_mcp_tooling.py`: annotations on the 81-tool catalog (50 read +
+  7 draft + 7 write + 17 publish request), audit row content/credential/args,
   scope denial (tool never runs, denied audit), granted draft scope runs,
   rate-limit refusal + fail-closed policy differs by scope class, output
   truncation note, audit failure never breaks reads, no-tenant RuntimeError,
@@ -435,6 +465,18 @@ original seven functions. Every registration passes through one guard:
   worker due sweep, Guard API, retention cleanup and Guard MCP tools
   (`status`, `list_changes`, `monitor_location`, `check_guard_now`,
   `acknowledge_guard_changes`, `request_guard_restore`).
+- `tests/test_mcp_google_live.py`: live profile extraction/mask, live
+  attributes + available metadata, verification state/options, live media,
+  pending edits through the budgeted snapshot (including unavailable budget),
+  category search with location country, live service items, tenant isolation,
+  inactive connection refusal and visible Google errors.
+- `tests/test_mcp_google_actions.py`: approval-gated Google media add/delete
+  (validation, idempotency, executor upload/delete, SSRF-fetch failure
+  visibility without a Google call) and Google post update/delete (validation,
+  tenant scoping, executor success/failure visibility).
+- `tests/test_mcp_competitors.py`: Pro-gated stored competitor report,
+  missing Places key handling, refresh request validation/idempotency/executor
+  and fail-closed missing-key execution.
 - `tests/test_mcp_read_tools.py`: Phase 1 seeded coverage for every new tool
   and upgraded list tool: locations/integrations/health/brief/alerts/team/
   automations, review filters/cursor/detail/topics/replies/growth words,

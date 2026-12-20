@@ -1,0 +1,58 @@
+# Google Business Profile Live Reads and Approval-Gated Actions (P2)
+
+## Scope
+
+This documents the live Google Business Profile read tools
+(`mcp_server/tools/google_live.py`) and approval-gated GBP media/post/competitor
+actions (`mcp_server/tools/google_actions.py`,
+`mcp_server/tools/competitors.py`, handlers in `mcp_server/executor.py`).
+
+## Live Read Tools
+
+- Every live read resolves the tenant from the authenticated MCP credential
+  (`current_tenant()`) and resolves the target location through
+  `resolve_google_channel` (only `Channel.user_id == tenant` rows match by
+  channel id, Google location id or listing key).
+- Reads require an `active` Google channel with OAuth tokens. The client is
+  built through `locations.service._google_client`, which decrypts tokens in
+  memory and persists refreshed access tokens through the existing persister.
+- Tools close their Google client in `finally`; Google/provider errors are
+  returned as visible failure text, never converted into empty results.
+- Output is bounded markdown tables (`limit` clamped; active attributes capped
+  at 100, media at 100, verification requests at 30, options at 20).
+- `sayvors_google_pending_edits` does not build its own client: it calls
+  `locations.google_status.snapshot` (per-minute budget, cache, single-flight
+  lock, alpha-to-stable fallback) so repeated MCP reads cannot exhaust shared
+  Google quota. `force=true` skips the freshness check but still respects the
+  budget.
+- `sayvors_search_google_categories` uses
+  `locations.service.list_google_categories` (channel resolution, category
+  catalog authority, bounded results).
+- Read tools require `sayvors:read` and pass through the shared MCP wrapper
+  (scope check, per-credential rate limits, audit row, output cap).
+
+## Approval-Gated Actions
+
+None of these tools modifies Google synchronously. Each creates an encrypted,
+tenant-scoped `mcp_approval_requests` row with `execution_kind` set; only a
+human approver with the kind permission and branch edit access (or workspace
+MCP Auto Pilot when explicitly enabled) triggers the executor.
+
+| Kind | Permission | Executor re-validation and effect |
+| --- | --- | --- |
+| `google_media_add` | `channels.edit` | Active tokenized Google channel + branch access; URL must be http(s); image fetched through `core.pinned_http.fetch_pinned_media` (SSRF-guarded, 5 MB cap) at execution, never handed to Google as a URL; uploaded via `start_media_upload` / `upload_media_bytes` / `create_location_media`; category validation and fallback reported; gallery cache invalidated best-effort. |
+| `google_media_delete` | `channels.edit` | Media resource name must be a full `accounts/{a}/locations/{l}/media/{id}` belonging to the target location's `_normalize_parent` prefix (checked at request time and again at execution); calls `delete_media`; cache invalidated. |
+| `google_post_update` | `posts.create` | Post must be tenant-owned and carry `google_post_id`; executor calls `posts.service.update_google_post` (Google `localPosts.patch` + local mirror update). |
+| `google_post_delete` | `posts.publish` | Post must be tenant-owned and carry `google_post_id`; executor calls `posts.service.delete_google_post` (Google delete + local mirror removal). |
+| `competitor_refresh` | `analytics.view` | Re-checks Pro `benchmark_external` entitlement, `GOOGLE_PLACES_API_KEY` and an owned active Google channel at execution, then calls `analytics.competitors.refresh_external_peers` (paid Places lookup; upserts current peers + monthly history). |
+
+Execution failures are recorded on the approval row (`status=failed`, bounded
+`error`) with an append-only event so partial/refused provider operations stay
+visible and retryable only as a new request. The media add fetch failure uses a
+generic message to avoid turning the executor into an internal-network oracle.
+
+## Not Yet Covered
+
+Action links, review reply edit/delete, bounded batch review replies,
+open/closed override, rank-grid competitor overlay, historical performance
+metric series, and continuous competitor change monitoring remain P2 work.

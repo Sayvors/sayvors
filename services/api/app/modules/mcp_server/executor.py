@@ -1075,6 +1075,277 @@ async def _handler_guard_restore(db, *, row, target, payload, actor_user_id):
     }
 
 
+_MEDIA_CATEGORIES = frozenset(
+    {
+        "COVER",
+        "PROFILE",
+        "LOGO",
+        "EXTERIOR",
+        "INTERIOR",
+        "PRODUCT",
+        "AT_WORK",
+        "FOOD_AND_DRINK",
+        "MENU",
+        "COMMON_AREA",
+        "ROOMS",
+        "TEAMS",
+        "ADDITIONAL",
+    }
+)
+_MEDIA_MAX_BYTES = 5 * 1024 * 1024
+
+
+async def _invalidate_google_media_cache(tenant_id: str, channel_id: str) -> None:
+    """Best-effort invalidation of cached Google gallery lists for this branch."""
+    try:
+        from ..redis.client import get_redis
+
+        redis = await get_redis()
+        prefix = f"google_media:{tenant_id}:{channel_id}:"
+        keys: list[str] = []
+        async for key in redis.scan_iter(match=f"{prefix}*", count=100):
+            keys.append(key)
+            if len(keys) >= 200:
+                break
+        if keys:
+            await redis.delete(*keys)
+    except Exception as exc:  # noqa: BLE001 - 30s cache TTL is enough fallback
+        logger.debug("Google media cache invalidation skipped: %s", exc)
+
+
+async def _handler_google_media_add(db, *, row, target, payload, actor_user_id):
+    import asyncio
+
+    from ..channels.google_reviews import GoogleReviewsError
+    from ...core.pinned_http import fetch_pinned_media
+    from ..locations import service as locations_service
+
+    channel, listing_id = await _google_location_for_update(db, row, target)
+    url = str(payload.get("source_url") or "").strip()
+    category = str(payload.get("category") or "ADDITIONAL").strip().upper()
+    description = payload.get("description")
+    if description is not None:
+        description = str(description).strip()[:1000] or None
+    if not url.lower().startswith(("http://", "https://")):
+        raise ExecutionError("source_url must be an http(s) URL.")
+    if category not in _MEDIA_CATEGORIES:
+        raise ExecutionError("Invalid Google media category.")
+    try:
+        data, fetched_type = await asyncio.to_thread(
+            fetch_pinned_media, url, max_bytes=_MEDIA_MAX_BYTES
+        )
+    except Exception:  # noqa: BLE001 - generic answer, never an SSRF oracle
+        raise ExecutionError("Could not fetch source_url.") from None
+    if not data:
+        raise ExecutionError("Fetched image is empty.")
+    ctype = (
+        fetched_type
+        if str(fetched_type or "").lower().startswith("image/")
+        else "image/jpeg"
+    )
+    client = await locations_service._google_client(db, channel)
+    try:
+        account_id = channel.platform_user_id or ""
+
+        async def _ref_and_upload() -> str:
+            ref = await client.start_media_upload(account_id, listing_id)
+            await client.upload_media_bytes(ref, data, ctype)
+            return ref
+
+        ref = await _ref_and_upload()
+        created = await client.create_location_media(
+            account_id,
+            listing_id,
+            category=category,
+            data_ref=ref,
+            description=description,
+            fresh_data_ref=_ref_and_upload,
+        )
+    except GoogleReviewsError as exc:
+        raise ExecutionError(
+            f"Google rejected the media: {str(exc)[:600]}"
+        ) from exc
+    finally:
+        await client.close()
+
+    assoc = created.get("locationAssociation") or {}
+    actual = str(assoc.get("category") or "").upper()
+    fallback = created.get("categoryFallback")
+    wanted = "PROFILE" if category == "LOGO" else category
+    if category in ("COVER", "PROFILE", "LOGO") and (
+        fallback or actual != wanted
+    ):
+        if not fallback:
+            fallback = {
+                "requested": wanted,
+                "used": actual or "ADDITIONAL",
+                "reason": (
+                    "Google did not apply this photo as the requested "
+                    "cover/profile; it was saved to the gallery instead."
+                ),
+            }
+        created["categoryFallback"] = fallback
+    await _invalidate_google_media_cache(row.tenant_id, channel.id)
+    media = {
+        "name": created.get("name") or "",
+        "mediaFormat": created.get("mediaFormat"),
+        "category": assoc.get("category"),
+        "googleUrl": created.get("googleUrl"),
+        "thumbnailUrl": created.get("thumbnailUrl"),
+        "description": created.get("description"),
+        "createTime": created.get("createTime"),
+    }
+    summary = f"Added {actual or category} media to Google."
+    if fallback:
+        summary += (
+            f" Requested {fallback.get('requested') or wanted} but Google "
+            f"placed it in {fallback.get('used') or 'ADDITIONAL'}."
+        )
+    return {
+        "added": True,
+        "channel_id": channel.id,
+        "location_id": listing_id,
+        "media": media,
+        "category_fallback": fallback,
+        "summary": summary,
+    }
+
+
+async def _handler_google_media_delete(db, *, row, target, payload, actor_user_id):
+    from ..channels.google_reviews import GoogleReviewsClient, GoogleReviewsError
+    from ..locations import service as locations_service
+
+    channel, listing_id = await _google_location_for_update(db, row, target)
+    media_name = str(payload.get("media_name") or "").strip()
+    if "/media/" not in media_name or any(
+        ch.isspace() for ch in media_name
+    ):
+        raise ExecutionError("A full Google media resource name is required.")
+    try:
+        _, _, parent = GoogleReviewsClient._normalize_parent(
+            channel.platform_user_id or "", listing_id
+        )
+    except GoogleReviewsError as exc:
+        raise ExecutionError(str(exc)[:400]) from exc
+    if not media_name.startswith(parent + "/media/"):
+        raise ExecutionError("Media does not belong to this location.")
+    client = await locations_service._google_client(db, channel)
+    try:
+        await client.delete_media(media_name)
+    except GoogleReviewsError as exc:
+        raise ExecutionError(
+            f"Google could not delete the media: {str(exc)[:600]}"
+        ) from exc
+    finally:
+        await client.close()
+    await _invalidate_google_media_cache(row.tenant_id, channel.id)
+    return {
+        "deleted": True,
+        "channel_id": channel.id,
+        "location_id": listing_id,
+        "media_name": media_name,
+        "summary": "Deleted media from Google.",
+    }
+
+
+async def _handler_google_post_update(db, *, row, target, payload, actor_user_id):
+    from ..posts import service as posts_service
+
+    post_id = str(target.get("post_id") or payload.get("post_id") or "").strip()
+    data = payload.get("data")
+    if not post_id or not isinstance(data, dict) or not data:
+        raise ExecutionError("This update request has no post fields to apply.")
+    try:
+        out = await posts_service.update_google_post(
+            db, row.tenant_id, post_id, data
+        )
+    except (ValueError, RuntimeError) as exc:
+        raise ExecutionError(str(exc)[:700]) from exc
+    post = out.get("post") if isinstance(out.get("post"), dict) else {}
+    return {
+        "post_id": post_id,
+        "google_published": bool(out.get("google_published")),
+        "post": post,
+        "summary": f"Updated Google post {post.get('id') or post_id}.",
+    }
+
+
+async def _handler_google_post_delete(db, *, row, target, payload, actor_user_id):
+    from ..posts import service as posts_service
+
+    post_id = str(target.get("post_id") or payload.get("post_id") or "").strip()
+    if not post_id:
+        raise ExecutionError("This delete request has no post id.")
+    try:
+        await posts_service.delete_google_post(db, row.tenant_id, post_id)
+    except (ValueError, RuntimeError) as exc:
+        raise ExecutionError(str(exc)[:700]) from exc
+    return {
+        "deleted": True,
+        "post_id": post_id,
+        "summary": "Deleted the Google post from Google and Sayvors.",
+    }
+
+
+async def _handler_competitor_refresh(db, *, row, target, payload, actor_user_id):
+    import json
+
+    from ..analytics import competitors
+    from ..billing.entitlements import get_entitlements
+    from ..channels.models import Channel
+
+    ent = await get_entitlements(row.tenant_id, db)
+    if not ent.has_feature("benchmark_external"):
+        raise ExecutionError(
+            "External competitor monitoring is no longer enabled for this plan."
+        )
+    if not competitors.places_configured():
+        raise ExecutionError(
+            "GOOGLE_PLACES_API_KEY is not configured on this deployment."
+        )
+    channel = await db.get(Channel, str(target.get("channel_id") or ""))
+    if (
+        channel is None
+        or channel.user_id != row.tenant_id
+        or channel.platform != "google_reviews"
+    ):
+        raise ExecutionError("Google location not found for this workspace.")
+    if channel.status != "active":
+        raise ExecutionError(
+            "Google location is not active; reconnect Google before refreshing competitors."
+        )
+    try:
+        meta = json.loads(channel.metadata_json or "{}")
+    except (TypeError, ValueError):
+        meta = {}
+    if not isinstance(meta, dict):
+        meta = {}
+    name = channel.display_name or channel.listing_key or channel.id
+    address = meta.get("address")
+    category = meta.get("category")
+    out = await competitors.refresh_external_peers(
+        db,
+        row.tenant_id,
+        name=name,
+        address=address,
+        category=category,
+    )
+    if not out.get("configured"):
+        raise ExecutionError(
+            str(out.get("reason") or "Competitor refresh is not configured.")
+        )
+    if out.get("reason"):
+        raise ExecutionError(f"Competitor refresh failed: {out['reason']}")
+    inserted = int(out.get("inserted") or 0)
+    return {
+        "refreshed": True,
+        "inserted": inserted,
+        "channel_id": channel.id,
+        "location_id": meta.get("location_id") or channel.listing_key or channel.id,
+        "summary": f"Refreshed {inserted} competitor peer(s) from Google Places.",
+    }
+
+
 _HANDLERS = {
     "review_reply_publish": _handler_review_reply_publish,
     "comment_reply_publish": _handler_comment_reply_publish,
@@ -1088,4 +1359,9 @@ _HANDLERS = {
     "location_details_update": _handler_location_details_update,
     "services_update": _handler_services_update,
     "guard_restore": _handler_guard_restore,
+    "google_media_add": _handler_google_media_add,
+    "google_media_delete": _handler_google_media_delete,
+    "google_post_update": _handler_google_post_update,
+    "google_post_delete": _handler_google_post_delete,
+    "competitor_refresh": _handler_competitor_refresh,
 }
