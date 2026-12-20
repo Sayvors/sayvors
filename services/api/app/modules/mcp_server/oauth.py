@@ -32,7 +32,13 @@ from typing import Mapping
 from urllib.parse import parse_qsl, unquote, urlencode, urlsplit, urlunsplit
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import (
+    HTMLResponse,
+    JSONResponse,
+    PlainTextResponse,
+    RedirectResponse,
+    Response,
+)
 from pydantic import BaseModel, Field
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -943,6 +949,33 @@ _DOCS_HTML = """<!doctype html>
   (create publish/send/moderation requests that execute only after a human approves in Sayvors).</p>
   <p><strong>Personal access token (custom connectors / CLI):</strong> create one in Sayvors under
   Settings → Connections and send <code>Authorization: Bearer svm_...</code>.</p>
+  <p>Machine-readable overview for AI clients: <a href="__API__/llms.txt"><code>__API__/llms.txt</code></a>.</p>
+
+  <h2>Permissions vs Workspace Auto Pilot</h2>
+  <p>Settings → Connections has two different checkbox groups:</p>
+  <ul>
+    <li><strong>Workspace MCP Auto Pilot</strong> (top list of 8 feature checkboxes plus Turn on all / Turn off all):
+    a workspace-wide policy that chooses which action areas may run without manual approval for every connection.
+    Turn on all = Auto Pilot ON; Turn off all = Auto Pilot OFF. Partial selections auto-run only checked areas.</li>
+    <li><strong>Permissions for this new connection</strong> (lower checkboxes in the create form): the scopes
+    granted to that one new token. Read-only is always included; drafts, ticket actions and publish requests
+    are optional. The shortcut <em>Grant all permissions + turn on Auto Pilot</em> selects all scopes for the
+    new token and turns on every Workspace Auto Pilot area.</li>
+  </ul>
+
+  <h2>Prompts, resources and skills</h2>
+  <p>MCP <code>prompts/list</code> exposes guided workflows; <code>resources/list</code> and
+  <code>resources/templates/list</code> expose tenant-scoped context; skills are reachable at
+  <code>sayvors://skills</code> and <code>sayvors://skills/{slug}</code>.</p>
+  <h3>Prompts</h3>
+  <ul>__PROMPTS__</ul>
+  <h3>Resources</h3>
+  <ul>__RESOURCES__</ul>
+  <h3>Skills</h3>
+  <ul>__SKILLS__</ul>
+
+  <h2>One-click setup guides</h2>
+  __SETUP__
 
   <h2>Tools (read, draft, write and publish requests)</h2>
   <table>
@@ -1066,8 +1099,34 @@ _DOCS_HTML = """<!doctype html>
 
 @router.get("/api/v1/mcp/docs", response_class=HTMLResponse)
 async def mcp_docs(request: Request):
+    from .public_content import (
+        docs_prompt_items_html,
+        docs_resource_items_html,
+        docs_setup_sections_html,
+        docs_skill_items_html,
+    )
+
     base = _base(request)
     html = _DOCS_HTML.replace("__RESOURCE__", resource_url(base)).replace(
         "__BASE__", base
+    ).replace("__API__", base)
+    html = (
+        html.replace("__PROMPTS__", docs_prompt_items_html())
+        .replace("__RESOURCES__", docs_resource_items_html())
+        .replace("__SKILLS__", docs_skill_items_html())
+        .replace("__SETUP__", docs_setup_sections_html(base))
     )
     return HTMLResponse(html, headers={"Cache-Control": "public, max-age=300"})
+
+
+@router.get("/llms.txt", response_class=PlainTextResponse)
+@router.get("/api/v1/mcp/llms.txt", response_class=PlainTextResponse)
+async def mcp_llms_txt(request: Request):
+    """Public llms.txt overview for AI clients and directory reviewers."""
+    from .public_content import build_llms_txt
+
+    return PlainTextResponse(
+        build_llms_txt(_base(request)),
+        media_type="text/markdown; charset=utf-8",
+        headers={"Cache-Control": "public, max-age=300"},
+    )

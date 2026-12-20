@@ -450,6 +450,49 @@ must not confuse them:
 The same explanation is shown to users in Help & guides → "AI connections
 (MCP): permissions vs Auto Pilot" and in the settings panel hints.
 
+## Prompts, resources, skills and llms.txt
+
+- **MCP prompts** (`prompts/list`, `prompts/get`) register in
+  `mcp_server/prompts.py` and cover 12 guided workflows:
+  `weekly_business_review`, `weekly_reputation_review`, `visibility_audit`,
+  `review_triage`, `draft_review_reply` (required `review_id`),
+  `inbox_triage`, `gbp_update_plan`, `complaint_escalation`,
+  `content_calendar`, `draft_campaign_brief`, `guard_restore_plan` and
+  `monthly_owner_report`. Prompts contain instructions only; they never embed
+  tenant data and always tell the client which scoped tools/resources to call
+  and that execution requires approval unless Auto Pilot is enabled.
+- **MCP resources** (`resources/list`, `resources/read`, and template
+  `sayvors://skills/{slug}` via `resources/templates/list`) register in
+  `mcp_server/resources.py` and require `sayvors:read` with the tenant context
+  from the auth middleware. Static resources: `sayvors://facts`,
+  `sayvors://locations`, `sayvors://today-brief`, `sayvors://reviews/recent`,
+  `sayvors://social/inbox`, `sayvors://reports/latest`, `sayvors://guard/changes`,
+  `sayvors://guard/performance` (JSON), `sayvors://approvals` (JSON, pending
+  requests with approval links), `sayvors://rank-grid/latest` (JSON, latest 3
+  runs with summarized points), `sayvors://links` (JSON, absolute dashboard
+  deep links) and `sayvors://skills`.
+- **Skills** live in `mcp_server/skills.py` as SKILL.md playbooks and are
+  exposed both as prompt workflows and `sayvors://skills` /
+  `sayvors://skills/{slug}` resources. They cover the same 12 workflows with
+  step-by-step tool order and safety rules.
+- **Structured results and deep links:** JSON resources include absolute
+  dashboard links from `FRONTEND_URL` (`mcp_server/links.py`), including
+  approvals, rank grid, settings connections and docs. Markdown tools remain
+  the standard tool output; the resources give Apps and clients a stable
+  machine-readable context layer.
+- **Public docs and llms.txt:** `GET /llms.txt` and
+  `GET /api/v1/mcp/llms.txt` serve `mcp_server/public_content.py` (product
+  overview, endpoint, OAuth metadata, scopes, two checkbox groups, prompts,
+  resources, skills, setup guides, deep links, safety). `GET /api/v1/mcp/docs`
+  now includes prompts/resources/skills, the two-checkbox explanation and
+  setup snippets. The web app also serves `/llms.txt` (proxying the API with a
+  static fallback).
+- **Public smoke check:** `scripts/mcp_smoke.py` (stdlib only) checks
+  `/llms.txt`, `/api/v1/mcp/docs`, both OAuth metadata documents, the 401
+  challenge, and with `--token`/`SAYVORS_MCP_TOKEN` runs initialize,
+  tools/list, prompts/list, resources/list, resources/templates/list,
+  resource reads and prompt rendering. It prints no token value.
+
 ## Connecting a client
 
 ### Meta Muse (Custom Connector)
@@ -489,6 +532,11 @@ The same explanation is shown to users in Help & guides → "AI connections
   confidential client auth; multi-scope subset validation in DCR, authorize
   info/consent/decision/token/refresh/connections and unknown-scope rejection
   while discovery advertises all four supported scopes.
+- `tests/test_mcp_prompts_resources.py`: prompts catalog + rendering, static
+  and template resource listing, read-scope refusal, tenant-scoped resource
+  data (facts, locations, approvals, rank grid, Guard performance), public
+  `llms.txt`/`/api/v1/mcp/docs`, HTTP JSON-RPC prompts/resources with a PAT,
+  and smoke-script CLI sanity.
 - `tests/test_mcp_tooling.py`: annotations on the 94-tool catalog (56 read +
   7 draft + 7 write + 24 publish request), audit row content/credential/args,
   scope denial (tool never runs, denied audit), granted draft scope runs,

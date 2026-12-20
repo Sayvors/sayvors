@@ -15,6 +15,8 @@ for existing callers/tests.
 from __future__ import annotations
 
 from .instance import INSTRUCTIONS, mcp
+from . import prompts as _prompts  # noqa: F401 - importing registers prompts
+from . import resources as _resources  # noqa: F401 - importing registers resources
 from . import tools as _tools  # noqa: F401 - importing registers the tools
 from .tools.overview import (
     sayvors_business_facts,
