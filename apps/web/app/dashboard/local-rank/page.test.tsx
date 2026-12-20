@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { apiFetch } from "@/lib/api-rag";
@@ -97,5 +97,48 @@ describe("rank grid page", () => {
     renderPage();
 
     expect(await screen.findByText("No grid yet")).toBeInTheDocument();
+  });
+
+  it("overlays a tracked competitor rank when selected", async () => {
+    const RUN_WITH_COMPETITOR = {
+      ...RUN,
+      competitors: [
+        { place_id: "comp-1", name: "Rival Coffee", category: "Cafe" },
+      ],
+      points: RUN.points.map((point) =>
+        point.row === 0 && point.col === 2
+          ? { ...point, competitor_ranks: { "comp-1": 4 } }
+          : { ...point, competitor_ranks: {} },
+      ),
+    };
+    mockedFetch.mockImplementation(async (url: unknown) => {
+      const path = String(url);
+      if (path.includes("/channels?limit=100")) {
+        return {
+          channels: [
+            { id: "ch1", display_name: "Jubail Branch", platform: "google_reviews" },
+          ],
+        };
+      }
+      if (path.includes("/local-rank/runs")) {
+        return {
+          items: [RUN_WITH_COMPETITOR],
+          month_requests: 8,
+          month_limit: 500,
+          grid_sizes: [3, 5, 7],
+        };
+      }
+      return {};
+    });
+
+    renderPage();
+    expect(await screen.findByText("Competitor overlay")).toBeInTheDocument();
+    const rival = screen.getByRole("button", { name: "Rival Coffee" });
+    fireEvent.click(rival);
+
+    expect(
+      await screen.findByTitle("#14 · Rival Coffee: #4"),
+    ).toBeInTheDocument();
+    expect(screen.getByTitle("Not found · Rival Coffee: not top 20")).toBeInTheDocument();
   });
 });

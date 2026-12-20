@@ -40,11 +40,33 @@ def test_grid_points_are_centred_north_up_and_counted():
 
 @pytest.mark.asyncio
 async def test_a_run_ranks_every_point_and_summarises(db, monkeypatch):
+    from app.modules.analytics.models import CompetitorSnapshot
+
     channel = _channel(db)
+    db.add_all(
+        [
+            CompetitorSnapshot(
+                user_id=TENANT,
+                place_id="comp-1",
+                name="Rival Coffee",
+                source="google_places",
+                rating=4.5,
+                review_count=100,
+            ),
+            CompetitorSnapshot(
+                user_id="other-tenant",
+                place_id="comp-other",
+                name="Other Tenant Rival",
+                source="google_places",
+                rating=4.8,
+                review_count=500,
+            ),
+        ]
+    )
     await db.commit()
 
     async def fake_search(lat, lng, keyword, radius_m, country):
-        return ["a", OWN_PLACE, "b"], "places"
+        return ["a", "comp-1", OWN_PLACE, "comp-other", "b"], "places"
 
     monkeypatch.setattr(service.providers, "search_point", fake_search)
 
@@ -52,11 +74,21 @@ async def test_a_run_ranks_every_point_and_summarises(db, monkeypatch):
 
     assert run.status == "done"
     assert run.cost_requests == 9
-    assert run.avg_rank == 2.0
+    assert run.avg_rank == 3.0
     assert run.top3_share == 1.0
     assert run.found_share == 1.0
     assert run.source == "places"
-    assert all(p["rank"] == 2 for p in run.points)
+    assert all(p["rank"] == 3 for p in run.points)
+    assert run.competitors == [
+        {
+            "place_id": "comp-1",
+            "name": "Rival Coffee",
+            "category": None,
+        }
+    ]
+    assert all(p["competitor_ranks"] == {"comp-1": 2} for p in run.points)
+    serialized = service.serialize(run)
+    assert serialized["competitors"][0]["name"] == "Rival Coffee"
 
 
 @pytest.mark.asyncio
