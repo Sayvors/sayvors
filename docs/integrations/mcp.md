@@ -47,8 +47,8 @@ Flow (`/api/v1/mcp/oauth/*`):
    consent page at `<FRONTEND_URL>/mcp/authorize`. Invalid client/redirect is a
    direct 400; later errors redirect back to the registered URI with `error`
    and `iss`.
-3. Consent page (`apps/web/app/mcp/authorize`) - requires a logged-in Sayvors
-   user with `settings.edit`; shows the client name, requested scopes (EN/AR
+3. Consent page (`apps/web/app/mcp/authorize`) - requires the workspace owner
+   (team members are refused with 403); shows the client name, requested scopes (EN/AR
    copy from `lib/mcp-scopes.ts`) and the owned channels/locations picker.
    `GET /oauth/authorize/info` returns the validated consent details including
    `scopes` and owned `channels`; `POST /oauth/authorize/decision` records
@@ -64,10 +64,28 @@ Flow (`/api/v1/mcp/oauth/*`):
    rotates the hash; old refresh tokens fail. Responses are `Cache-Control:
    no-store`.
 5. `POST /oauth/revoke` - RFC 7009 (always 200); client must authenticate.
-6. Browser management (cookie + CSRF): `GET /oauth/connections` lists active
-   OAuth grants (including `channel_scope`); `DELETE /oauth/connections/{id}`
-   revokes the connection and its access tokens immediately. Shown in
-   Settings -> Connections.
+6. Browser management (cookie + CSRF, owner-only): `GET /oauth/connections`
+   lists active OAuth grants (including `channel_scope`);
+   `DELETE /oauth/connections/{id}` revokes the connection and its access
+   tokens immediately. Shown in Settings -> Connections for the workspace
+   owner only; team members do not see the Connections tab.
+
+### Connection management is owner-only
+
+Every MCP management endpoint uses `require_owner` (`team/context.py`), not a
+delegable role permission:
+
+`GET/POST/DELETE /api/v1/mcp/tokens*`, `GET /api/v1/mcp/scope-options`,
+`GET /api/v1/mcp/usage`, `GET/PUT /api/v1/mcp/settings`,
+`GET /api/v1/mcp/oauth/connections`, `DELETE /api/v1/mcp/oauth/connections/{id}`,
+`GET /api/v1/mcp/oauth/authorize/info` and
+`POST /api/v1/mcp/oauth/authorize/decision`.
+
+Team members (including default Admin and Branch Manager roles, even with
+`settings.view`/`settings.edit`) receive 403 `Workspace owner access required`
+and Settings hides the Connections tab for non-owners. Team members can still
+use the normal approvals queue for MCP action requests according to their
+inbox/branch permissions.
 
 ### Scopes
 
@@ -176,7 +194,7 @@ Migrations `20261229120000_mcp_oauth.py`,
   are CSRF-exempt because they authenticate by Bearer/code/client secret, not
   cookies. `/api/v1/mcp/tokens`, `/oauth/connections` and `/oauth/authorize/decision`
   remain cookie APIs with CSRF protection.
-- Usage visibility: `GET /api/v1/mcp/usage?days=1..90` (`settings.view`)
+- Usage visibility (owner-only): `GET /api/v1/mcp/usage?days=1..90`
   aggregates `mcp_tool_calls` for the caller's tenant only into summary,
   per-credential rows (label, prefix, scopes, active/revoked, calls/ok/denied/
   errors/avg latency/last call), top tools with avg latency, and recent non-ok
@@ -482,9 +500,9 @@ original seven functions. Every registration passes through one guard:
   `analytics.competitors.refresh_external_peers`; a missing key or failed
   Places request fails the request visibly.
 - Rate limits: write 30/min, publish 10/min per credential, fail closed.
-- **MCP Auto Pilot (optional workspace setting):** Settings -> Connections has
+- **MCP Auto Pilot (optional workspace setting, owner-only):** Settings -> Connections has
   an off-by-default feature list backed by
-  `GET/PUT /api/v1/mcp/settings` (`settings.view` / `settings.edit`), stored in
+  `GET/PUT /api/v1/mcp/settings` (`require_owner`), stored in
   `users.mcp_settings` JSON on the workspace owner. Turn on all / turn off all
   maps to the legacy `auto_approve_actions` boolean (all eight areas); users can
   also select individual areas (`auto_approve_features`: review replies, social
@@ -649,6 +667,10 @@ The same explanation is shown to users in Help & guides → "AI connections
   report health/blocks/next steps/missing state), JSON serializability, and
   HTTP wire shape (tools/list metadata, resources/read, tools/call
   `structuredContent`).
+- `tests/test_team_rbac.py`: role catalog/templates and permission gating,
+  including MCP connection management owner-only (a team member on the Admin
+  role with `settings.edit` gets 403 on token, scope, usage, settings and
+  OAuth consent/connection endpoints; the owner still gets 200).
 - `tests/test_mcp_scope.py`: PAT `channel_scope` validation/normalization and
   `/scope-options`, scoped auth identity + middleware context, OAuth consent
   `channel_scope` flow (code → connection → access/refresh → connections

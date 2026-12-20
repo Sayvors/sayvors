@@ -145,6 +145,25 @@ def require_perm(perm: str):
     return _dep
 
 
+def require_owner():
+    """Dependency factory: gate endpoints that are never delegated to members.
+
+    Tenant-wide credentials (MCP tokens/OAuth connections and the Auto Pilot
+    policy they can enable) must stay with the workspace owner; role
+    permissions cannot grant access to them.
+    """
+
+    async def _dep(ctx: TenantContext = Depends(get_context)) -> TenantContext:
+        if not ctx.is_owner:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Workspace owner access required",
+            )
+        return ctx
+
+    return _dep
+
+
 def require_perm_by_method(read: str, write: str):
     """Router-level dependency: reads need ``read``, everything else ``write``.
 

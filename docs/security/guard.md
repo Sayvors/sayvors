@@ -111,8 +111,8 @@ pruned.
   tenant-scoped changes while keeping history and restore eligibility.
 - `sayvors_request_guard_restore` (`sayvors:publish`): create restore approval
   request only.
-- Personal token creation (`POST /api/v1/mcp/tokens`, permission
-  `settings.edit`) accepts `auto_pilot: true`, which grants all four scopes and
+- Personal token creation (`POST /api/v1/mcp/tokens`, workspace owner only via
+  `require_owner`) accepts `auto_pilot: true`, which grants all four scopes and
   enables the workspace `auto_approve_actions` setting in one commit so a
   partial failure cannot leave a full-scope token without the setting. The
   Settings → Connections create form exposes this as the "Grant all

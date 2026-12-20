@@ -31,8 +31,7 @@ const COPY = {
     errorTitle: "Could not continue",
     invalid:
       "This authorization request is invalid or expired. Return to the app and try connecting again.",
-    permissionDenied:
-      "Only a workspace owner or admin with settings access can connect apps.",
+    permissionDenied: "Only the workspace owner can connect apps.",
     back: "Back to Sayvors",
   },
   ar: {
@@ -53,7 +52,7 @@ const COPY = {
     redirecting: "جارٍ التحويل لتسجيل الدخول…",
     errorTitle: "تعذّر المتابعة",
     invalid: "طلب التفويض غير صالح أو منتهي. ارجع إلى التطبيق وحاول الربط مجدداً.",
-    permissionDenied: "فقط مالك مساحة العمل أو المدير الذي يملك صلاحية الإعدادات يمكنه ربط التطبيقات.",
+    permissionDenied: "فقط مالك مساحة العمل يمكنه ربط التطبيقات.",
     back: "العودة إلى Sayvors",
   },
 };
@@ -132,10 +131,11 @@ export default function McpAuthorize() {
       setError(null);
     } catch (e) {
       const message = e instanceof Error ? e.message : "";
+      const ownerDenied =
+        message.includes("Missing permission") ||
+        message.toLowerCase().includes("workspace owner");
       setError(
-        message.includes("Missing permission")
-          ? copy.permissionDenied
-          : message || copy.invalid,
+        ownerDenied ? copy.permissionDenied : message || copy.invalid,
       );
     } finally {
       setLoading(false);

@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...config import settings
 from ...core.deps import get_current_user, get_db
-from ..team.context import TenantContext, require_perm, tenant_id_of
+from ..team.context import TenantContext, require_owner, tenant_id_of
 from ..users.models import User
 from .auth import new_token
 from .constants import (
@@ -89,7 +89,7 @@ def _out(row: McpToken) -> TokenOut:
 
 @router.get("/tokens", response_model=list[TokenOut])
 async def list_tokens(
-    ctx: TenantContext = Depends(require_perm("settings.view")),
+    ctx: TenantContext = Depends(require_owner()),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -106,7 +106,7 @@ async def list_tokens(
 @router.post("/tokens", response_model=TokenCreated, status_code=201)
 async def create_token(
     body: TokenIn,
-    ctx: TenantContext = Depends(require_perm("settings.edit")),
+    ctx: TenantContext = Depends(require_owner()),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -170,7 +170,7 @@ async def create_token(
 
 @router.get("/scope-options")
 async def get_mcp_scope_options(
-    ctx: TenantContext = Depends(require_perm("settings.view")),
+    ctx: TenantContext = Depends(require_owner()),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -183,7 +183,7 @@ async def get_mcp_scope_options(
 @router.get("/usage")
 async def get_mcp_usage(
     days: int = Query(30, ge=1, le=90),
-    ctx: TenantContext = Depends(require_perm("settings.view")),
+    ctx: TenantContext = Depends(require_owner()),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -195,7 +195,7 @@ async def get_mcp_usage(
 
 @router.get("/settings", response_model=McpSettingsOut)
 async def get_mcp_settings(
-    ctx: TenantContext = Depends(require_perm("settings.view")),
+    ctx: TenantContext = Depends(require_owner()),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -208,7 +208,7 @@ async def get_mcp_settings(
 @router.put("/settings", response_model=McpSettingsOut)
 async def update_mcp_settings(
     body: McpSettingsIn,
-    ctx: TenantContext = Depends(require_perm("settings.edit")),
+    ctx: TenantContext = Depends(require_owner()),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -234,7 +234,7 @@ async def update_mcp_settings(
 @router.delete("/tokens/{token_id}", status_code=204)
 async def revoke_token(
     token_id: str,
-    ctx: TenantContext = Depends(require_perm("settings.edit")),
+    ctx: TenantContext = Depends(require_owner()),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):

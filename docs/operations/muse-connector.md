@@ -10,7 +10,7 @@ temporary `dev-api.sayvors.com` tunnel for review.
   Registration + PKCE + rotating refresh tokens + revoke.
 - Consent page `<FRONTEND_URL>/mcp/authorize` with allow/deny, English +
   Arabic.
-- Settings -> Connections shows OAuth-connected apps and lets the owner
+- Settings -> Connections (workspace owner only) shows OAuth-connected apps and lets the owner
   disconnect them; PAT tokens remain for custom connectors.
 - New `sayvors_business_overview` tool answers "How many reviews do I have?"
   with all-time + recent totals, average rating, reply rate, locations and

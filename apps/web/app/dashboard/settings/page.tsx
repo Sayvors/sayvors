@@ -19,6 +19,7 @@ import {
   type DeletionState,
 } from "@/lib/api-account";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import { useTeamContext } from "@/lib/use-team-context";
 
 function fill(s: string, vars: Record<string, string | number>): string {
   return Object.entries(vars).reduce(
@@ -192,6 +193,10 @@ function VariesBadge() {
 
 export default function SettingsPage() {  const queryClient = useQueryClient();
   const { t, locale } = useI18n();
+  // MCP credentials are workspace-owner-only; hide the Connections tab from
+  // team members because every connection/consent endpoint rejects them.
+  const { data: teamContext } = useTeamContext();
+  const isOwner = teamContext?.is_owner === true;
   const st = t.reviews.settings;
   const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
@@ -672,7 +677,7 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
                 count: metaConnections.length > 0 ? metaConnections.length : null,
               },
               { key: "leads", label: st.tabs.leads, count: null },
-              { key: "connections", label: st.tabs.connections, count: null },
+              { key: "connections", label: st.tabs.connections, count: null, hide: !isOwner },
             ] as const
           )
             .filter((tb) => !("hide" in tb) || !tb.hide)
@@ -1306,7 +1311,7 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
 
           {/* ── Lead automation ────────────────────────────────────────── */}
           {tab === "leads" && <LeadSettingsSection />}
-          {tab === "connections" && (
+          {tab === "connections" && isOwner && (
             <div className="space-y-4">
               <McpConnections />
             </div>

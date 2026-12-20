@@ -7,6 +7,12 @@ This document describes how the guard is implemented now.
 
 ## Invariants
 
+0. **Credential management is owner-only.** Every token/connection/OAuth
+   consent endpoint uses `require_owner`; team roles (including Admin with
+   `settings.view`/`settings.edit`) cannot list, create, revoke or authorize
+   MCP credentials. Settings hides the Connections tab for non-owners. Team
+   members can still decide MCP approval requests through their normal
+   inbox/branch permissions.
 1. **Tenant first, scope second.** The MCP auth middleware resolves a PAT or
    OAuth access token to `tenant_id`, scopes and an optional `channel_scope`
    set. Tools never take the tenant from arguments.
@@ -76,4 +82,5 @@ All columns are `ADD COLUMN IF NOT EXISTS` and downgraded with
   can only create/auto-run requests for its allowed branches and cannot use
   non-allowlisted tools.
 - Dashboard/API user access remains governed by team roles and branch
-  permissions, not MCP token scope.
+  permissions, not MCP token scope. Managing MCP tokens/connections and OAuth
+  consent is the exception: it is restricted to the workspace owner.

@@ -45,7 +45,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...config import settings
 from ...core.deps import get_db
-from ..team.context import TenantContext, require_perm
+from ..team.context import TenantContext, require_owner
 from .constants import (
     ACCESS_TOKEN_PREFIX,
     ADVERTISED_SCOPES,
@@ -468,7 +468,7 @@ class AuthorizeDecisionIn(BaseModel):
 @router.get("/api/v1/mcp/oauth/authorize/info")
 async def authorize_info(
     request: Request,
-    ctx: TenantContext = Depends(require_perm("settings.edit")),
+    ctx: TenantContext = Depends(require_owner()),
     db: AsyncSession = Depends(get_db),
 ):
     base = _base(request)
@@ -500,7 +500,7 @@ async def authorize_info(
 async def authorize_decision(
     body: AuthorizeDecisionIn,
     request: Request,
-    ctx: TenantContext = Depends(require_perm("settings.edit")),
+    ctx: TenantContext = Depends(require_owner()),
     db: AsyncSession = Depends(get_db),
 ):
     base = _base(request)
@@ -855,7 +855,7 @@ async def revoke_endpoint(request: Request, db: AsyncSession = Depends(get_db)):
 
 @router.get("/api/v1/mcp/oauth/connections")
 async def list_connections(
-    ctx: TenantContext = Depends(require_perm("settings.view")),
+    ctx: TenantContext = Depends(require_owner()),
     db: AsyncSession = Depends(get_db),
 ):
     rows = (
@@ -898,7 +898,7 @@ async def list_connections(
 @router.delete("/api/v1/mcp/oauth/connections/{connection_id}", status_code=204)
 async def revoke_connection(
     connection_id: str,
-    ctx: TenantContext = Depends(require_perm("settings.edit")),
+    ctx: TenantContext = Depends(require_owner()),
     db: AsyncSession = Depends(get_db),
 ):
     row = (
@@ -965,8 +965,9 @@ _DOCS_HTML = """<!doctype html>
   <code>sayvors:read</code> (read-only), <code>sayvors:draft</code> (prepare drafts/approval
   requests), <code>sayvors:write</code> (routine ticket writes) and <code>sayvors:publish</code>
   (create publish/send/moderation requests that execute only after a human approves in Sayvors).</p>
-  <p><strong>Personal access token (custom connectors / CLI):</strong> create one in Sayvors under
-  Settings → Connections and send <code>Authorization: Bearer svm_...</code>.
+  <p><strong>Personal access token (custom connectors / CLI):</strong> the workspace owner creates one in Sayvors under
+  Settings → Connections and sends <code>Authorization: Bearer svm_...</code>. Only the workspace owner can manage
+  MCP connections or approve OAuth consent.
   Token creation and the OAuth consent screen can optionally restrict the credential to selected
   locations/channels (<code>channel_scope</code>); omitted/empty means all locations. Restricted
   credentials only see/act on those branches across tools, resources, approvals and execution.</p>
