@@ -115,6 +115,17 @@ Migrations `20261229120000_mcp_oauth.py`,
   are CSRF-exempt because they authenticate by Bearer/code/client secret, not
   cookies. `/api/v1/mcp/tokens`, `/oauth/connections` and `/oauth/authorize/decision`
   remain cookie APIs with CSRF protection.
+- Usage visibility: `GET /api/v1/mcp/usage?days=1..90` (`settings.view`)
+  aggregates `mcp_tool_calls` for the caller's tenant only into summary,
+  per-credential rows (label, prefix, scopes, active/revoked, calls/ok/denied/
+  errors/avg latency/last call), top tools with avg latency, and recent non-ok
+  calls. Settings → Connections renders a compact MCP usage section (summary
+  tiles, per-connection table, top tools). Platform operators get
+  `GET /api/v1/admin/mcp/usage?days=1..90&tenant_limit=1..200`, shown in
+  Admin → Usage → MCP connections (calls/failures/latency, top credentials by
+  tenant, top tools). Both queries are bounded to 90 days and fixed row caps;
+  `mcp_tool_calls`, `mcp_approval_requests` and `mcp_approval_events` are
+  covered by tenant export/purge and retention pruning.
 
 ## Read tools (`sayvors:read`, 55 tools)
 
@@ -619,11 +630,18 @@ The same explanation is shown to users in Help & guides → "AI connections
   failure visible on row/event (including Google skipping all sections), and
   HTTP approval endpoint executing a comment reply + an hours update whose
   notice reports pending Google review.
+- `tests/test_mcp_usage.py`: tenant `/api/v1/mcp/usage` per-credential
+  aggregation (PAT label/prefix/scopes, OAuth client label/scopes, errors/
+  denied/latency, 30-day window excludes old rows, tenant isolation) and
+  platform admin `/api/v1/admin/mcp/usage` (totals, per-tenant rows with email,
+  per-credential labels including direct calls, top tools with avg latency).
 - Frontend: consent page `apps/web/app/mcp/authorize/page.tsx` +
   `components/integrations/McpAuthorize.tsx`; connection management in
   `McpConnections.tsx` (opt-in draft/write/publish scopes plus the create-time
-  "Grant all permissions + turn on Auto Pilot" shortcut and the workspace
-  Auto Pilot feature checklist); approvals page
+  "Grant all permissions + turn on Auto Pilot" shortcut, the workspace
+  Auto Pilot feature checklist, and the MCP usage section); Admin Usage page
+  `apps/admin/app/(dashboard)/usage/page.tsx` renders the MCP connections
+  panel; approvals page
   `apps/web/app/dashboard/approvals/page.tsx` (execution states/errors/result);
   scope copy helper `apps/web/lib/mcp-scopes.ts` with
   `apps/web/lib/mcp-scopes.test.ts`.

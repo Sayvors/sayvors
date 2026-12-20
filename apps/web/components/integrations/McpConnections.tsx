@@ -42,6 +42,43 @@ interface OAuthConnection {
   expires_at: string | null;
 }
 
+interface McpUsageCredential {
+  kind: string;
+  credential_id: string | null;
+  label: string;
+  prefix: string | null;
+  scopes: string[];
+  status: string;
+  created_at: string | null;
+  last_used_at: string | null;
+  calls: number;
+  ok: number;
+  denied: number;
+  errors: number;
+  avg_duration_ms: number;
+  last_call_at: string | null;
+}
+
+interface McpUsage {
+  window_days: number;
+  summary: {
+    calls: number;
+    ok: number;
+    denied: number;
+    errors: number;
+    avg_duration_ms: number;
+    last_call_at: string | null;
+  };
+  credentials: McpUsageCredential[];
+  by_tool: {
+    tool_name: string;
+    calls: number;
+    ok: number;
+    failed: number;
+    avg_duration_ms: number;
+  }[];
+}
+
 const AUTOPILOT_FEATURES = [
   { key: "review_replies", labelKey: "featureReviewReplies", hintKey: "featureReviewRepliesHint" },
   { key: "social_replies", labelKey: "featureSocialReplies", hintKey: "featureSocialRepliesHint" },
@@ -109,6 +146,18 @@ const COPY = {
     featureAiVisibilityScansHint: "Run AI-visibility research for a location and prompt.",
     autoPilotLoadFail: "Could not load the MCP Auto Pilot setting.",
     autoPilotSaveFail: "Could not update MCP Auto Pilot.",
+    usageTitle: "MCP usage",
+    usageSub: "Last 30 days across every connection in this workspace.",
+    usageCalls: "Calls",
+    usageErrors: "Errors",
+    usageDenied: "Denied",
+    usageFailed: "Failed",
+    usageAvg: "Avg latency",
+    usageEmpty: "No MCP calls recorded in this window yet.",
+    usageLoadFail: "Could not load MCP usage.",
+    usageConnection: "Connection",
+    usageTopTools: "Top tools",
+    usageLastCall: "Last call",
     create: "Create connection",
     creating: "Creating…",
     tokenOnce: "Copy this now - it is shown once and never again.",
@@ -194,6 +243,18 @@ const COPY = {
     featureAiVisibilityScansHint: "تشغيل بحث الظهور في AI لموقع ومطالبة محددة.",
     autoPilotLoadFail: "تعذّر تحميل إعداد الطيار الآلي لـ MCP.",
     autoPilotSaveFail: "تعذّر تحديث الطيار الآلي لـ MCP.",
+    usageTitle: "استخدام MCP",
+    usageSub: "آخر 30 يوماً عبر جميع الاتصالات في مساحة العمل.",
+    usageCalls: "الاستدعاءات",
+    usageErrors: "الأخطاء",
+    usageDenied: "المرفوضة",
+    usageFailed: "فشل",
+    usageAvg: "متوسط الاستجابة",
+    usageEmpty: "لا توجد استدعاءات MCP مسجّلة في هذه الفترة بعد.",
+    usageLoadFail: "تعذّر تحميل استخدام MCP.",
+    usageConnection: "الاتصال",
+    usageTopTools: "الأدوات الأكثر استخداماً",
+    usageLastCall: "آخر استدعاء",
     create: "إنشاء اتصال",
     creating: "جارٍ الإنشاء…",
     tokenOnce: "انسخه الآن — يُعرض مرة واحدة ولا يعود.",
@@ -267,6 +328,9 @@ export default function McpConnections() {
   const [settingsLoading, setSettingsLoading] = useState(true);
   const [settingsBusy, setSettingsBusy] = useState(false);
   const [settingsError, setSettingsError] = useState<string | null>(null);
+  const [usage, setUsage] = useState<McpUsage | null>(null);
+  const [usageLoading, setUsageLoading] = useState(true);
+  const [usageError, setUsageError] = useState<string | null>(null);
   const autoApprove =
     ALL_FEATURE_KEYS.length > 0 && autoFeatures.length === ALL_FEATURE_KEYS.length;
   const autoPartial = autoFeatures.length > 0 && !autoApprove;
@@ -326,11 +390,25 @@ export default function McpConnections() {
     }
   }, [copy.autoPilotLoadFail]);
 
+  const loadUsage = useCallback(async () => {
+    setUsageLoading(true);
+    try {
+      const data = (await apiFetch("/api/v1/mcp/usage?days=30")) as McpUsage;
+      setUsage(data);
+      setUsageError(null);
+    } catch (e) {
+      setUsageError(e instanceof Error ? e.message : copy.usageLoadFail);
+    } finally {
+      setUsageLoading(false);
+    }
+  }, [copy.usageLoadFail]);
+
   useEffect(() => {
     void load();
     void loadConnections();
     void loadSettings();
-  }, [load, loadConnections, loadSettings]);
+    void loadUsage();
+  }, [load, loadConnections, loadSettings, loadUsage]);
 
   const saveFeatures = async (next: string[]) => {
     if (settingsBusy) return;
@@ -764,6 +842,126 @@ export default function McpConnections() {
           ))}
         </ul>
       )}
+
+      <div className="mt-4 border-t border-ink/[0.06] pt-3 dark:border-fog/[0.08]">
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
+            {copy.usageTitle}
+          </p>
+          <p className="mt-0.5 text-[11px] leading-relaxed text-ink/45 dark:text-fog/45">
+            {copy.usageSub}
+          </p>
+        </div>
+        {usageLoading ? (
+          <div className="mt-2 h-12 animate-pulse rounded-[8px] bg-[var(--ui-sunken)]" aria-hidden />
+        ) : usageError ? (
+          <p className="mt-2 rounded-[8px] bg-red-50 px-3 py-2 text-[11.5px] font-medium text-red-700 ring-1 ring-red-200 dark:bg-red-950/30 dark:text-red-300 dark:ring-red-900/50">
+            {usageError}
+          </p>
+        ) : usage ? (
+          <div className="mt-2.5 space-y-3">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {[
+                { label: copy.usageCalls, value: String(usage.summary.calls) },
+                { label: copy.usageErrors, value: String(usage.summary.errors) },
+                { label: copy.usageDenied, value: String(usage.summary.denied) },
+                {
+                  label: copy.usageAvg,
+                  value: usage.summary.calls
+                    ? `${Math.round(usage.summary.avg_duration_ms)} ms`
+                    : "–",
+                },
+              ].map((item) => (
+                <div
+                  key={item.label}
+                  className="rounded-[8px] border border-ink/[0.08] bg-[var(--ui-sunken)] px-3 py-2 dark:border-fog/[0.1] dark:bg-fog/[0.04]"
+                >
+                  <p className="text-[9.5px] font-bold uppercase tracking-[0.08em] text-ink/45 dark:text-fog/45">
+                    {item.label}
+                  </p>
+                  <p className="mt-0.5 text-[15px] font-bold text-ink dark:text-fog">
+                    {item.value}
+                  </p>
+                </div>
+              ))}
+            </div>
+            {usage.summary.calls === 0 ? (
+              <p className="rounded-[8px] bg-[var(--ui-sunken)] px-3 py-3 text-center text-[11.5px] text-ink/45 dark:bg-fog/[0.04] dark:text-fog/45">
+                {copy.usageEmpty}
+              </p>
+            ) : (
+              <div className="grid gap-3 lg:grid-cols-2">
+                <div className="overflow-x-auto rounded-[8px] border border-ink/[0.08] dark:border-fog/[0.1]">
+                  <table className="w-full min-w-[380px] border-collapse text-start text-[11px]">
+                    <thead>
+                      <tr className="border-b border-ink/[0.07] text-[9.5px] uppercase tracking-[0.08em] text-ink/45 dark:border-fog/[0.08] dark:text-fog/45">
+                        <th className="px-2.5 py-2 text-start">{copy.usageConnection}</th>
+                        <th className="px-2 py-2 text-end">{copy.usageCalls}</th>
+                        <th className="px-2 py-2 text-end">{copy.usageFailed}</th>
+                        <th className="px-2 py-2 text-end">{copy.usageAvg}</th>
+                        <th className="px-2.5 py-2 text-end">{copy.usageLastCall}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {usage.credentials
+                        .filter((row) => row.calls > 0)
+                        .slice(0, 8)
+                        .map((row) => (
+                          <tr
+                            key={`${row.kind}:${row.credential_id ?? row.label}`}
+                            className="border-b border-ink/[0.05] last:border-0 dark:border-fog/[0.06]"
+                          >
+                            <td className="max-w-[160px] truncate px-2.5 py-2 font-semibold text-ink dark:text-fog">
+                              {row.label}
+                              {row.prefix ? (
+                                <span className="ms-1 font-mono text-[9.5px] font-normal text-ink/35 dark:text-fog/35">
+                                  {row.prefix}…
+                                </span>
+                              ) : null}
+                            </td>
+                            <td className="px-2 py-2 text-end tabular-nums text-ink/70 dark:text-fog/70">
+                              {row.calls}
+                            </td>
+                            <td className="px-2 py-2 text-end tabular-nums text-ink/70 dark:text-fog/70">
+                              {row.errors + row.denied}
+                            </td>
+                            <td className="px-2 py-2 text-end tabular-nums text-ink/70 dark:text-fog/70">
+                              {Math.round(row.avg_duration_ms)} ms
+                            </td>
+                            <td className="whitespace-nowrap px-2.5 py-2 text-end text-ink/50 dark:text-fog/50">
+                              {when(row.last_call_at, copy.never)}
+                            </td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="rounded-[8px] border border-ink/[0.08] p-2.5 dark:border-fog/[0.1]">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-ink/45 dark:text-fog/45">
+                    {copy.usageTopTools}
+                  </p>
+                  <ul className="mt-1.5 space-y-1">
+                    {usage.by_tool.slice(0, 6).map((tool) => (
+                      <li
+                        key={tool.tool_name}
+                        className="flex items-center justify-between gap-2 text-[11px]"
+                      >
+                        <span className="truncate font-mono text-ink/65 dark:text-fog/65">
+                          {tool.tool_name}
+                        </span>
+                        <span className="shrink-0 tabular-nums text-ink/50 dark:text-fog/50">
+                          {tool.calls}
+                          {tool.failed ? ` · ${tool.failed} failed` : ""}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            )}
+          </div>
+        ) : null}
+      </div>
 
       <div className="mt-4 border-t border-ink/[0.06] pt-3 dark:border-fog/[0.08]">
         <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">

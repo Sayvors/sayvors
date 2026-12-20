@@ -12,7 +12,9 @@ approved-execution executor shipped locally in `8f52b6b3`; follow-up
 tools and Muse test fixes; services list + approval-gated update tools shipped
 locally in `bb32a691`; MCP Auto Pilot settings + header approvals action
 button/shake + approvals scroll fix shipped locally in `ae66230f` (62 tools
-total: 40 read + 7 draft + 4 write + 11 request-only). Phase 4 remains pending.
+total: 40 read + 7 draft + 4 write + 11 request-only). Phase 4 is partly
+shipped (prompts/resources/skills and per-credential usage admin); MCP Apps
+widgets and location-scoped tokens remain open.
 
 **Goal:** Make the Sayvors MCP connector the operational read/draft/request
 surface for reviews, inbox/social channels, Foodics/POS context, Google
@@ -496,10 +498,13 @@ link to it rather than duplicating it.
 - **MCP resources** for stable tenant context: `sayvors://facts`,
   `sayvors://locations`, `sayvors://brand-kit` (read-only, tenant-scoped, same
   auth) — verify SDK `list_resources`/`read_resource` support in this version.
-- **Per-credential usage admin:** admin page/endpoint summarizing
-  `mcp_tool_calls` by tenant/tool/status/latency; extend tenant export/purge/
-  retention coverage to `mcp_tool_calls`, `mcp_approval_requests` (follow the
-  AI visibility purge/retention pattern).
+- [x] **Per-credential usage admin (shipped locally 2026-12-20):**
+  `GET /api/v1/mcp/usage` + `GET /api/v1/admin/mcp/usage` aggregate bounded
+  `mcp_tool_calls` by tenant/credential/tool/status/latency; Settings →
+  Connections shows the tenant usage section and Admin → Usage shows
+  MCP connections. Tenant export/purge and retention coverage already include
+  `mcp_tool_calls`, `mcp_approval_requests` and `mcp_approval_events`.
+  Remaining Phase 4 items below are still open.
 - **Location-scoped approval:** optional token scope restriction to selected
   channels (store `channel_scope` JSON on PAT/OAuth connection; wrappers
   intersect with tenant visibility) for agencies/Muse setups per branch.

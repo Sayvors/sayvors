@@ -36,6 +36,22 @@ beforeEach(() => {
     }
     if (path === "/api/v1/mcp/tokens") return [] as never;
     if (path === "/api/v1/mcp/oauth/connections") return [] as never;
+    if (path.startsWith("/api/v1/mcp/usage")) {
+      return {
+        window_days: 30,
+        summary: {
+          calls: 0,
+          ok: 0,
+          denied: 0,
+          errors: 0,
+          avg_duration_ms: 0,
+          last_call_at: null,
+        },
+        credentials: [],
+        by_tool: [],
+        recent_errors: [],
+      } as never;
+    }
     if (path === "/api/v1/mcp/settings") {
       return { auto_approve_actions: false } as never;
     }
@@ -49,7 +65,64 @@ afterEach(() => {
 });
 
 describe("MCP Auto Pilot features", () => {
-  it("selects features individually and turns all on/off", async () => {
+  it("shows per-connection usage summary and top tools", async () => {
+    mockedFetch.mockImplementation(async (path) => {
+      if (path === "/api/v1/mcp/tokens") return [] as never;
+      if (path === "/api/v1/mcp/oauth/connections") return [] as never;
+      if (path === "/api/v1/mcp/settings") {
+        return { auto_approve_actions: false, auto_approve_features: [] } as never;
+      }
+      if (path.startsWith("/api/v1/mcp/usage")) {
+        return {
+          window_days: 30,
+          summary: {
+            calls: 12,
+            ok: 10,
+            denied: 1,
+            errors: 1,
+            avg_duration_ms: 42,
+            last_call_at: "2026-12-20T10:00:00Z",
+          },
+          credentials: [
+            {
+              kind: "pat",
+              credential_id: "tok-1",
+              label: "Muse",
+              prefix: "svm_abc",
+              scopes: ["sayvors:read"],
+              status: "active",
+              created_at: null,
+              last_used_at: "2026-12-20T10:00:00Z",
+              calls: 12,
+              ok: 10,
+              denied: 1,
+              errors: 1,
+              avg_duration_ms: 42,
+              last_call_at: "2026-12-20T10:00:00Z",
+            },
+          ],
+          by_tool: [
+            {
+              tool_name: "sayvors_guard_status",
+              calls: 8,
+              ok: 7,
+              failed: 1,
+              avg_duration_ms: 35,
+            },
+          ],
+          recent_errors: [],
+        } as never;
+      }
+      throw new Error(`unexpected apiFetch ${path}`);
+    });
+    render(<McpConnections />);
+    expect(await screen.findAllByText("12")).toHaveLength(2);
+    expect(screen.getByText("Muse")).toBeInTheDocument();
+    expect(screen.getByText("sayvors_guard_status")).toBeInTheDocument();
+    expect(screen.getByText("MCP usage")).toBeInTheDocument();
+  });
+
+  it("toggles per-feature Auto Pilot with turn on all and turn off all", async () => {
     let saved = {
       auto_approve_actions: false,
       auto_approve_features: [] as string[],
@@ -57,6 +130,22 @@ describe("MCP Auto Pilot features", () => {
     mockedFetch.mockImplementation(async (path, init) => {
       if (path === "/api/v1/mcp/tokens") return [] as never;
       if (path === "/api/v1/mcp/oauth/connections") return [] as never;
+      if (path.startsWith("/api/v1/mcp/usage")) {
+        return {
+          window_days: 30,
+          summary: {
+            calls: 0,
+            ok: 0,
+            denied: 0,
+            errors: 0,
+            avg_duration_ms: 0,
+            last_call_at: null,
+          },
+          credentials: [],
+          by_tool: [],
+          recent_errors: [],
+        } as never;
+      }
       if (path === "/api/v1/mcp/settings" && init?.method === "PUT") {
         const body = JSON.parse(String(init?.body ?? "{}"));
         saved = {

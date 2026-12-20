@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -146,6 +146,19 @@ async def create_token(
         mcp_url=f"{settings.PUBLIC_API_URL.rstrip('/')}/api/v1/mcp",
         auto_pilot=bool(body.auto_pilot),
     )
+
+
+@router.get("/usage")
+async def get_mcp_usage(
+    days: int = Query(30, ge=1, le=90),
+    ctx: TenantContext = Depends(require_perm("settings.view")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Per-credential MCP call volume, errors, latency and top tools."""
+    from . import usage
+
+    return await usage.tenant_usage(db, tenant_id_of(user), days=days)
 
 
 @router.get("/settings", response_model=McpSettingsOut)

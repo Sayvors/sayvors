@@ -185,6 +185,61 @@ async def _seed_ai_visibility(db, user_id: str) -> None:
     await db.commit()
 
 
+async def _seed_mcp(db, user_id: str) -> None:
+    from app.modules.mcp_server.models import (
+        McpApprovalEvent,
+        McpApprovalRequest,
+        McpToken,
+        McpToolCall,
+    )
+
+    db.add_all(
+        [
+            McpToken(
+                id="mcp-token-1",
+                tenant_id=user_id,
+                name="Muse",
+                prefix="svm_test",
+                token_hash="c" * 64,
+                scopes="sayvors:read",
+            ),
+            McpToolCall(
+                id="mcp-call-1",
+                tenant_id=user_id,
+                credential_kind="pat",
+                credential_id="mcp-token-1",
+                tool_name="sayvors_guard_status",
+                scope_used="sayvors:read",
+                args={"location_id": "tenant-channel-0000-0000-000000000001"},
+                status="ok",
+                duration_ms=42,
+            ),
+        ]
+    )
+    await db.flush()
+    request = McpApprovalRequest(
+        id="mcp-request-1",
+        tenant_id=user_id,
+        kind="review_reply",
+        target={"review_id": "review-1"},
+        payload_encrypted="encrypted-draft-body",
+        status="pending",
+        scope_required="sayvors:draft",
+    )
+    db.add(request)
+    await db.flush()
+    db.add(
+        McpApprovalEvent(
+            id="mcp-event-1",
+            request_id=request.id,
+            tenant_id=user_id,
+            action="created",
+            actor_kind="mcp",
+        )
+    )
+    await db.commit()
+
+
 async def _call(fn, user_id, db, **kwargs):
     return await fn(
         user_id=user_id,
@@ -346,6 +401,37 @@ async def test_export_and_purge_include_ai_visibility_children(db, user_id):
         AiVisibilityQuerySet,
         AiVisibilityPrompt,
     ):
+        assert (await db.execute(select(model))).scalars().all() == []
+
+
+async def test_export_and_purge_include_mcp_tables(db, user_id):
+    from sqlalchemy import select
+
+    from app.modules.mcp_server.models import (
+        McpApprovalEvent,
+        McpApprovalRequest,
+        McpToken,
+        McpToolCall,
+    )
+
+    await _seed(db, user_id)
+    await _seed_mcp(db, user_id)
+
+    response = await _call(admin_export_tenant, user_id, db)
+    bundle = __import__("json").loads(response.body)
+    assert bundle["counts"]["mcp_tokens"] == 1
+    assert bundle["counts"]["mcp_tool_calls"] == 1
+    assert bundle["counts"]["mcp_approval_requests"] == 1
+    assert bundle["counts"]["mcp_approval_events"] == 1
+    assert "sayvors_guard_status" in str(bundle["tables"]["mcp_tool_calls"])
+    # Token hashes and encrypted draft payloads must never leave.
+    assert "c" * 64 not in str(bundle["tables"]["mcp_tokens"])
+    assert "encrypted-draft-body" not in str(bundle["tables"]["mcp_approval_requests"])
+
+    await _call(
+        admin_purge_tenant, user_id, db, body=PurgeTenantRequest(confirm="TENANT@example.com")
+    )
+    for model in (McpToolCall, McpToken, McpApprovalEvent, McpApprovalRequest):
         assert (await db.execute(select(model))).scalars().all() == []
 
 
