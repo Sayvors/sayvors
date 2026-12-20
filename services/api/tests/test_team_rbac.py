@@ -839,3 +839,74 @@ async def test_other_tenant_scoped_everywhere(client, db):
     _auth_as(foreign)
     assert client.delete(f"/api/v1/team/members/{member.id}").status_code == 403
     assert client.delete(f"/api/v1/team/roles/{member.role_id}").status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_mcp_connection_management_is_owner_only(client, db):
+    """Team members (even Admin with settings.edit) cannot see or manage MCP credentials."""
+    import base64
+    import hashlib
+
+    from app.config import settings
+
+    _member, mu = await _seed_member(db, role_name="Admin")
+    base = settings.PUBLIC_API_URL.rstrip("/")
+    reg = client.post(
+        "/api/v1/mcp/oauth/register",
+        json={
+            "client_name": "Member Probe",
+            "redirect_uris": ["http://localhost:9999/callback"],
+            "token_endpoint_auth_method": "none",
+            "grant_types": ["authorization_code", "refresh_token"],
+            "response_types": ["code"],
+        },
+    )
+    assert reg.status_code == 201, reg.text
+    client_id = reg.json()["client_id"]
+    challenge = (
+        base64.urlsafe_b64encode(hashlib.sha256(b"v" * 64).digest())
+        .rstrip(b"=")
+        .decode()
+    )
+    authorize_params = {
+        "response_type": "code",
+        "client_id": client_id,
+        "redirect_uri": "http://localhost:9999/callback",
+        "state": "s",
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+        "scope": "sayvors:read",
+        "resource": f"{base}/api/v1/mcp",
+    }
+    decision = {
+        **authorize_params,
+        "decision": "allow",
+        "client_id": client_id,
+        "redirect_uri": "http://localhost:9999/callback",
+        "code_challenge": challenge,
+        "response_type": "code",
+    }
+
+    _auth_as(mu)
+    checks = [
+        ("GET", "/api/v1/mcp/tokens", {}),
+        ("POST", "/api/v1/mcp/tokens", {"json": {"name": "Probe"}}),
+        ("GET", "/api/v1/mcp/scope-options", {}),
+        ("GET", "/api/v1/mcp/access", {}),
+        ("GET", "/api/v1/mcp/usage", {}),
+        ("GET", "/api/v1/mcp/settings", {}),
+        ("PUT", "/api/v1/mcp/settings", {"json": {"auto_approve_actions": True}}),
+        ("DELETE", "/api/v1/mcp/tokens/nope", {}),
+        ("GET", "/api/v1/mcp/oauth/connections", {}),
+        ("DELETE", "/api/v1/mcp/oauth/connections/nope", {}),
+        ("GET", "/api/v1/mcp/oauth/authorize/info", {"params": authorize_params}),
+        ("POST", "/api/v1/mcp/oauth/authorize/decision", {"json": decision}),
+    ]
+    for method, url, kwargs in checks:
+        res = client.request(method, url, **kwargs)
+        assert res.status_code == 403, (method, url, res.text)
+        assert "Workspace owner access required" in res.text
+
+    _auth_owner()
+    assert client.get("/api/v1/mcp/tokens").status_code == 200
+    assert client.get("/api/v1/mcp/oauth/connections").status_code == 200

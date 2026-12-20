@@ -274,7 +274,7 @@ export default function CommentsTab({
   useEffect(() => {
     let cancelled = false;
     Promise.all([
-      fetchFacebookComments(pageId),
+      fetchFacebookComments(pageId, { refresh: true }),
       fetchFacebookPosts(pageId).catch(() => null),
     ]).then(
       ([inbox, posts]) => {

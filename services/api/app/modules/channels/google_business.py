@@ -843,6 +843,10 @@ class GoogleBusinessClient(GoogleReviewsClient):
         attributes: dict | None = None,
         attributes_previous: dict | None = None,
         service_area: list | None = None,
+        labels: list | None = None,
+        services: list | None = None,
+        open_status: str | None = None,
+        storefront_address: dict | None = None,
     ) -> dict:
         """Push profile sections, one API call per section group.
 
@@ -906,6 +910,17 @@ class GoogleBusinessClient(GoogleReviewsClient):
                             pushed.append("service_area")
                         except GoogleReviewsError as e:
                             skipped["service_area"] = str(e)[:200]
+
+        if storefront_address is not None:
+            try:
+                await self.patch_location(
+                    location_id,
+                    {"storefrontAddress": storefront_address},
+                    "storefrontAddress",
+                )
+                pushed.append("address")
+            except GoogleReviewsError as e:
+                skipped["address"] = str(e)[:200]
 
         # Identity fields are patched one by one so a title Google reserves
         # for verified locations cannot block a phone or website update.
@@ -1094,5 +1109,42 @@ class GoogleBusinessClient(GoogleReviewsClient):
                     # Local state matches Google (e.g. cleared legacy junk);
                     # clear any stale failure without spending an API call.
                     pushed.append("attributes")
+
+        if open_status is not None:
+            try:
+                await self.patch_location(
+                    location_id,
+                    {"openInfo": {"status": open_status}},
+                    "openInfo.status",
+                )
+                pushed.append("open_status")
+            except GoogleReviewsError as e:
+                skipped["open_status"] = str(e)[:200]
+
+        if labels is not None:
+            try:
+                await self.patch_location(
+                    location_id, {"labels": list(labels)[:100]}, "labels"
+                )
+                pushed.append("labels")
+            except GoogleReviewsError as e:
+                skipped["labels"] = str(e)[:200]
+
+        if services is not None:
+            try:
+                from .google_services import build_service_items_from_labels
+
+                location = await self.get_location(location_id, read_mask="categories")
+                items, unmapped = build_service_items_from_labels(
+                    list(services), location if isinstance(location, dict) else {}
+                )
+                if unmapped:
+                    skipped["services.unmapped"] = (
+                        "could not map: " + ", ".join(unmapped[:10])
+                    )
+                await self.push_service_items(location_id, items)
+                pushed.append("services")
+            except GoogleReviewsError as e:
+                skipped["services"] = str(e)[:200]
 
         return {"pushed": pushed, "skipped": skipped}

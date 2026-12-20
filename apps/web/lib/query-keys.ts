@@ -67,6 +67,10 @@ export const queryKeys = {
     pulse: (days: number, channelId: string | null) =>
       ["analytics", "pulse", days, channelId ?? "all"] as const,
     presence: (channelId: string | null) => ["analytics", "presence", channelId ?? "all"] as const,
+    ratingMovement: (months: number, channelId: string | null) =>
+      ["analytics", "rating-movement", months, channelId ?? "all"] as const,
+    guardDaily: (days: number, channelId: string | null) =>
+      ["analytics", "guard-daily", days, channelId ?? "all"] as const,
   },
   growth: {
     all: (days: number, channelId: string | null) => ["growth", days, channelId ?? "all"] as const,

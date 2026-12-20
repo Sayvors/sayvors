@@ -25,6 +25,7 @@ interface CommentAutomation {
   dry_run: boolean;
   min_confidence: number;
   daily_action_cap: number;
+  hourly_action_cap: number;
   use_post_context: boolean;
   use_thread_context: boolean;
   use_prefilter: boolean;
@@ -54,7 +55,9 @@ const COPY = {
     confidence: "Minimum confidence",
     confidenceHint: "Below this the comment goes to you instead of being answered.",
     dailyCap: "Daily action cap",
-    dailyCapHint: "The most likes/replies/hides per day for this account.",
+    dailyCapHint: "The most automated replies and hides per day for this account.",
+    hourlyCap: "Hourly action cap",
+    hourlyCapHint: "The most automated actions per hour for this account. Prevents bursts.",
     saved: "Saved.",
     saveFail: "Could not save.",
     loadFail: "Could not load the automation settings.",
@@ -84,7 +87,9 @@ const COPY = {
     confidence: "الحد الأدنى للثقة",
     confidenceHint: "أقل من ذلك يُرسل التعليق إليك بدلاً من الإجابة عليه.",
     dailyCap: "سقف الإجراءات اليومي",
-    dailyCapHint: "أقصى عدد إعجابات/ردود/إخفاءات يومياً لهذا الحساب.",
+    dailyCapHint: "أقصى عدد ردود وإخفاءات تلقائية يومياً لهذا الحساب.",
+    hourlyCap: "سقف الإجراءات في الساعة",
+    hourlyCapHint: "أقصى عدد إجراءات تلقائية في الساعة لهذا الحساب. يمنع التدفق المفاجئ.",
     saved: "تم الحفظ.",
     saveFail: "تعذّر الحفظ.",
     loadFail: "تعذّر تحميل إعدادات الأتمتة.",
@@ -431,6 +436,16 @@ export default function AutomationSettings({
                   max={1000}
                   disabled={!commentsOn}
                   onSave={(next) => void patchAuto({ daily_action_cap: next }, "daily_action_cap")}
+                />
+                <NumberField
+                  label={copy.hourlyCap}
+                  hint={copy.hourlyCapHint}
+                  value={auto.hourly_action_cap}
+                  step={1}
+                  min={0}
+                  max={1000}
+                  disabled={!commentsOn}
+                  onSave={(next) => void patchAuto({ hourly_action_cap: next }, "hourly_action_cap")}
                 />
               </>
             )}

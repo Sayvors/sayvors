@@ -140,6 +140,24 @@ async def call_with_provably_unsent_retry(send_call):
     raise AssertionError("unreachable")
 
 
+def meta_object_missing(exc: MetaAPIError) -> bool:
+    """True when Graph says the target object no longer exists.
+
+    Meta returns error code 100 / subcode 33 ("Object does not exist") for a
+    deleted comment or one the token can no longer see. Callers use this to
+    reconcile stale local rows instead of surfacing a 502.
+    """
+    err = {}
+    if isinstance(exc.payload, dict):
+        candidate = exc.payload.get("error")
+        if isinstance(candidate, dict):
+            err = candidate
+    if err.get("code") == 100 and err.get("error_subcode") == 33:
+        return True
+    message = str(err.get("message") or "").lower()
+    return "does not exist" in message and "cannot be loaded" in message
+
+
 def graph_base() -> str:
     return f"https://graph.facebook.com/{settings.META_GRAPH_API_VERSION or 'v26.0'}"
 
@@ -216,10 +234,19 @@ class MetaProviderAdapter(ABC):
                 if hasattr(resp_headers, "get")
                 else None
             )
+            payload: dict = {}
+            if hasattr(resp, "json"):
+                try:
+                    body = resp.json()
+                    if isinstance(body, dict):
+                        payload = body
+                except ValueError:
+                    payload = {}
             raise MetaAPIError(
                 f"Meta Graph {method} {path} failed ({resp.status_code}): "
                 f"{resp.text[:300]}",
                 resp.status_code,
+                payload=payload,
                 public="The provider rejected the request. Check the connection and try again.",
                 retry_after=retry_after,
             )

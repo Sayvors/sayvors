@@ -16,6 +16,7 @@ import {
 import MessagingSection from "@/components/analytics/MessagingSection";
 import { MetricChart, RatingDistribution } from "@/components/analytics/Charts";
 import PulseCards from "@/components/analytics/PulseCards";
+import RatingMovementSection from "@/components/analytics/RatingMovementSection";
 import type { PresenceData } from "@/components/analytics/PresenceSection";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
@@ -276,6 +277,11 @@ export default function OverviewPanel() {
         <div className="space-y-4 sm:space-y-5">
           {/* Reputation pulse + who is waiting: the two decision cards. */}
           <PulseCards days={days} channelId={channelId} />
+          <RatingMovementSection
+            channelId={channelId}
+            periodDelta={overview?.period?.rating_delta ?? null}
+            days={days}
+          />
           {overview?.response_time && (
             <ResponseTimeCard responseTime={overview.response_time} />
           )}

@@ -19,7 +19,6 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ...config import settings
 from .models import Plan, TenantSubscription
 
 logger = logging.getLogger(__name__)
@@ -100,6 +99,12 @@ class Entitlements:
     granted_by: str | None = None
     granted_until: datetime | None = None
     promo_active: bool = False
+    # Effective plan access used by gates that must not treat a lapsed term as
+    # an active free-trial plan. Non-MCP entitlements keep their existing
+    # free-trial fallback behaviour.
+    access_active: bool = True
+    access_reason: str = "active"
+    trial_ends_at: datetime | None = None
 
     def has_feature(self, key: str) -> bool:
         return bool(self.features.get(key, False))
@@ -207,50 +212,176 @@ def _term_grants_access(sub: TenantSubscription, now: datetime, grace_days: int)
     return now <= period_end + timedelta(days=max(0, grace_days))
 
 
+@dataclass(frozen=True)
+class PlanAccess:
+    """Whether the workspace has a live plan/trial/promo for gated surfaces."""
+
+    active: bool
+    reason: str
+    trial_ends_at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class _EffectivePlan:
+    plan: Plan
+    status: str
+    granted_by: str | None
+    granted_until: datetime | None
+    override: dict
+    access_active: bool
+    access_reason: str
+    trial_ends_at: datetime | None
+
+
+def _term_access_state(
+    plan: Plan, sub: TenantSubscription, now: datetime, grace_days: int
+) -> tuple[bool, str]:
+    """MCP-facing access state for a subscription term.
+
+    Kept separate from ``_term_grants_access`` so non-MCP entitlements retain
+    their existing fallback semantics. Free trials never get the paid grace
+    window; an explicitly expired subscription is inactive immediately even if
+    its period_end is still in the future.
+    """
+    status = (sub.status or "active").lower()
+    period_end = _as_utc(sub.period_end) if sub.period_end is not None else None
+    is_trial = plan.slug == "free-trial"
+    if status == "expired":
+        return False, "trial_ended" if is_trial else "plan_expired"
+    if period_end is None:
+        # Legacy rows predating explicit terms are grandfathered.
+        return True, "legacy"
+    if is_trial:
+        return (True, "trialing") if now <= period_end else (False, "trial_ended")
+    if now <= period_end:
+        return True, ("trialing" if status == "trialing" else "active")
+    if status in ("active", "trialing") and now <= period_end + timedelta(
+        days=max(0, grace_days)
+    ):
+        return True, "grace"
+    return False, "plan_expired"
+
+
+async def _resolve_effective_plan(
+    tenant_id: str, db: AsyncSession
+) -> _EffectivePlan:
+    """Resolve the plan plus the live access state used by MCP gating."""
+    row = (
+        await db.execute(
+            select(TenantSubscription, Plan)
+            .outerjoin(Plan, Plan.id == TenantSubscription.plan_id)
+            .where(TenantSubscription.tenant_id == tenant_id)
+        )
+    ).first()
+    sub = row[0] if row is not None else None
+    base_plan = row[1] if row is not None else None
+    now = datetime.now(timezone.utc)
+
+    if sub is not None:
+        status = sub.status
+        granted_by = sub.granted_by
+        granted_until = sub.granted_until
+        override = dict(sub.features_override or {})
+        # Promo override: if granted_until is in the future, use the granted plan.
+        if granted_until is not None and _as_utc(granted_until) > now:
+            if base_plan is not None and base_plan.is_active:
+                trial_ends = (
+                    _as_utc(sub.period_end)
+                    if base_plan.slug == "free-trial" and sub.period_end is not None
+                    else None
+                )
+                return _EffectivePlan(
+                    base_plan, status, granted_by, granted_until, override,
+                    True, "promo", trial_ends,
+                )
+        # Otherwise use the base plan, but only while its paid term is live.
+        if base_plan is not None and base_plan.is_active:
+            grace_days = (
+                await _subscription_grace_days(db)
+                if sub.period_end is not None
+                else 0
+            )
+            if _term_grants_access(sub, now, grace_days):
+                access_active, access_reason = _term_access_state(
+                    base_plan, sub, now, grace_days
+                )
+                trial_ends = (
+                    _as_utc(sub.period_end)
+                    if base_plan.slug == "free-trial" and sub.period_end is not None
+                    else None
+                )
+                return _EffectivePlan(
+                    base_plan, status, granted_by, granted_until, override,
+                    access_active, access_reason, trial_ends,
+                )
+
+    # Fallback: free-trial plan (preserves the existing non-MCP behaviour).
+    fallback = (
+        await db.execute(
+            select(Plan).where(Plan.slug == "free-trial", Plan.is_active.is_(True))
+        )
+    ).scalar_one_or_none()
+    if fallback is None:
+        fallback = (
+            await db.execute(
+                select(Plan).where(Plan.is_active.is_(True)).order_by(Plan.sort_order)
+            )
+        ).scalar_one_or_none()
+    if fallback is None:
+        raise RuntimeError("No active plan found — seed the plans table.")
+    if sub is None:
+        # Legacy/test tenants without a subscription: keep the free-trial
+        # fallback active. Signup creates an explicit trial term now.
+        return _EffectivePlan(
+            fallback, "active", None, None, {}, True, "legacy", None
+        )
+
+    is_trial = base_plan is not None and base_plan.slug == "free-trial"
+    status_norm = (sub.status or "active").lower()
+    period_end = _as_utc(sub.period_end) if sub.period_end is not None else None
+    if base_plan is None or not base_plan.is_active:
+        access_reason = "subscription_inactive"
+    elif status_norm in ("canceled", "expired") or (
+        period_end is not None and now > period_end
+    ):
+        access_reason = "trial_ended" if is_trial else "plan_expired"
+    else:
+        access_reason = "subscription_inactive"
+    trial_ends = (
+        period_end
+        if is_trial and period_end is not None
+        else None
+    )
+    return _EffectivePlan(
+        fallback, "active", None, None, {}, False, access_reason, trial_ends
+    )
+
+
 async def get_effective_plan(tenant_id: str, db: AsyncSession) -> tuple[Plan, str, str | None, datetime | None, dict]:
     """Resolve (plan, status, granted_by, granted_until, features_override).
 
     Falls back to the free-trial plan if no subscription exists (override is
     then empty — there is no row to carry one).
     """
-    sub = (
-        await db.execute(
-            select(TenantSubscription).where(TenantSubscription.tenant_id == tenant_id)
-        )
-    ).scalar_one_or_none()
+    resolved = await _resolve_effective_plan(tenant_id, db)
+    return (
+        resolved.plan,
+        resolved.status,
+        resolved.granted_by,
+        resolved.granted_until,
+        resolved.override,
+    )
 
-    now = datetime.now(timezone.utc)
-    granted_by = None
-    granted_until = None
-    status = "active"
 
-    if sub is not None:
-        status = sub.status
-        granted_by = sub.granted_by
-        granted_until = sub.granted_until
-        # Promo override: if granted_until is in the future, use the granted plan.
-        if granted_until is not None and _as_utc(granted_until) > now:
-            plan = await db.get(Plan, sub.plan_id)
-            if plan is not None and plan.is_active:
-                return plan, status, granted_by, granted_until, dict(sub.features_override or {})
-        # Otherwise use the base plan, but only while its paid term is live.
-        plan = await db.get(Plan, sub.plan_id)
-        if plan is not None and plan.is_active:
-            grace_days = (
-                await _subscription_grace_days(db) if sub.period_end is not None else 0
-            )
-            if _term_grants_access(sub, now, grace_days):
-                return plan, status, granted_by, granted_until, dict(sub.features_override or {})
-
-    # Fallback: free-trial plan.
-    plan = (
-        await db.execute(select(Plan).where(Plan.slug == "free-trial", Plan.is_active.is_(True)))
-    ).scalar_one_or_none()
-    if plan is None:
-        plan = (await db.execute(select(Plan).where(Plan.is_active.is_(True)).order_by(Plan.sort_order))).scalar_one_or_none()
-    if plan is None:
-        raise RuntimeError("No active plan found — seed the plans table.")
-    return plan, "active", None, None, {}
+async def get_plan_access(tenant_id: str, db: AsyncSession) -> PlanAccess:
+    """Live access state for gates that must distinguish a lapsed plan from a
+    genuinely active free-trial fallback (MCP gateway, token exchange)."""
+    resolved = await _resolve_effective_plan(tenant_id, db)
+    return PlanAccess(
+        active=resolved.access_active,
+        reason=resolved.access_reason,
+        trial_ends_at=resolved.trial_ends_at,
+    )
 
 
 async def get_entitlements(tenant_id: str, db: AsyncSession) -> Entitlements:
@@ -258,7 +389,12 @@ async def get_entitlements(tenant_id: str, db: AsyncSession) -> Entitlements:
 
     from .models import TenantSubscription
 
-    plan, status, granted_by, granted_until, override = await get_effective_plan(tenant_id, db)
+    resolved = await _resolve_effective_plan(tenant_id, db)
+    plan = resolved.plan
+    status = resolved.status
+    granted_by = resolved.granted_by
+    granted_until = resolved.granted_until
+    override = resolved.override
     now = datetime.now(timezone.utc)
     promo_active = granted_until is not None and _as_utc(granted_until) > now
     bonuses = (
@@ -306,6 +442,9 @@ async def get_entitlements(tenant_id: str, db: AsyncSession) -> Entitlements:
         granted_by=granted_by,
         granted_until=granted_until,
         promo_active=promo_active,
+        access_active=resolved.access_active,
+        access_reason=resolved.access_reason,
+        trial_ends_at=resolved.trial_ends_at,
     )
 
 

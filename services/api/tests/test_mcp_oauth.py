@@ -115,6 +115,34 @@ async def test_oauth_discovery_and_docs_are_public(client):
     assert "sayvors_request_location_details_update" in r.text
     assert "sayvors_list_services" in r.text
     assert "sayvors_request_services_update" in r.text
+    assert "sayvors_guard_status" in r.text
+    assert "sayvors_list_guard_changes" in r.text
+    assert "sayvors_check_guard_now" in r.text
+    assert "sayvors_acknowledge_guard_changes" in r.text
+    assert "sayvors_request_guard_restore" in r.text
+    assert "sayvors_google_profile" in r.text
+    assert "sayvors_google_attributes" in r.text
+    assert "sayvors_google_pending_edits" in r.text
+    assert "sayvors_list_google_media" in r.text
+    assert "sayvors_google_service_items" in r.text
+    assert "sayvors_competitor_report" in r.text
+    assert "sayvors_list_competitor_changes" in r.text
+    assert "sayvors_list_google_posts_live" in r.text
+    assert "sayvors_google_performance_live" in r.text
+    assert "sayvors_request_google_media_add" in r.text
+    assert "sayvors_request_google_media_delete" in r.text
+    assert "sayvors_request_google_post_update" in r.text
+    assert "sayvors_request_google_post_delete" in r.text
+    assert "sayvors_request_competitor_refresh" in r.text
+    assert "sayvors_request_review_reply_edit" in r.text
+    assert "sayvors_request_review_reply_delete" in r.text
+    assert "sayvors_request_batch_review_replies" in r.text
+    assert "sayvors_list_google_action_links" in r.text
+    assert "sayvors_list_google_action_types" in r.text
+    assert "sayvors_request_google_action_link_create" in r.text
+    assert "sayvors_request_google_action_link_update" in r.text
+    assert "sayvors_request_google_action_link_delete" in r.text
+    assert "sayvors_request_google_open_override" in r.text
 
 
 async def test_401_advertises_oauth_resource_metadata(client):

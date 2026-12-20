@@ -46,7 +46,12 @@ class LocalRankRun(Base):
     top3_share: Mapped[float | None] = mapped_column(Float, nullable=True)
     found_share: Mapped[float | None] = mapped_column(Float, nullable=True)
     # [{row, col, lat, lng, rank, found, source, error}] - one per grid point.
+    # Each point also carries competitor_ranks: {place_id: rank} for tracked
+    # competitors when the tenant has saved external peers.
     points: Mapped[list] = mapped_column(JSON, default=list)
+    # Snapshot of tracked competitor metadata used for this run:
+    # [{"place_id", "name", "category"}].
+    competitors: Mapped[list] = mapped_column(JSON, default=list)
     # places | boq | mixed - which search answered (official vs free fallback).
     source: Mapped[str] = mapped_column(String(12), default="places")
     status: Mapped[str] = mapped_column(String(12), default="done")

@@ -8,6 +8,7 @@ import { apiFetch } from "@/lib/api-rag";
 import {
   fetchRankRuns,
   runRankGrid,
+  type RankCompetitor,
   type RankPoint,
   type RankRun,
 } from "@/lib/api-local-rank";
@@ -47,6 +48,13 @@ const COPY = {
     legendMissing: "Not found",
     legendFailed: "Failed",
     centerCell: "Your location",
+    competitors: "Competitor overlay",
+    competitorNone: "Off",
+    competitorHint:
+      "Tracked external competitors from Benchmark. Select one to see their rank beside yours in each grid cell.",
+    competitorNoData:
+      "No tracked competitors yet. Refresh competitor peers in Benchmark to enable the overlay.",
+    competitorMissing: "not top 20",
     history: "History",
     emptyTitle: "No grid yet",
     emptyBody: "Run your first grid to see where this location ranks around its neighbourhood.",
@@ -83,6 +91,13 @@ const COPY = {
     legendMissing: "غير موجود",
     legendFailed: "فشل",
     centerCell: "موقعك",
+    competitors: "طبقة المنافسين",
+    competitorNone: "إيقاف",
+    competitorHint:
+      "المنافسون الخارجيون المحفوظون من المقارنة. اختر منافساً لرؤية ترتيبه بجانب ترتيبك في كل خلية.",
+    competitorNoData:
+      "لا يوجد منافسون محفوظون بعد. حدّث المنافسين من المقارنة لتفعيل الطبقة.",
+    competitorMissing: "خارج أفضل 20",
     history: "السجل",
     emptyTitle: "لا توجد شبكة بعد",
     emptyBody: "شغّل أول شبكة لترى أين يظهر هذا الموقع حول منطقته.",
@@ -119,7 +134,15 @@ function toneFor(point: RankPoint): keyof typeof CELL_TONE {
   return "low";
 }
 
-function Heatmap({ run, copy }: { run: RankRun; copy: Copy }) {
+function Heatmap({
+  run,
+  copy,
+  competitor,
+}: {
+  run: RankRun;
+  copy: Copy;
+  competitor?: RankCompetitor | null;
+}) {
   const centerIndex = Math.floor(run.grid_size / 2);
   return (
     <div>
@@ -133,21 +156,36 @@ function Heatmap({ run, copy }: { run: RankRun; copy: Copy }) {
           const tone = toneFor(point);
           const isCenter =
             point.row === centerIndex && point.col === centerIndex;
+          const competitorRank = competitor
+            ? point.competitor_ranks?.[competitor.place_id]
+            : undefined;
+          const baseTitle = point.error
+            ? `${copy.legendFailed}: ${point.error}`
+            : point.rank
+              ? `#${point.rank}`
+              : copy.legendMissing;
+          const title = competitor
+            ? `${baseTitle} · ${competitor.name}: ${
+                competitorRank ? `#${competitorRank}` : copy.competitorMissing
+              }`
+            : baseTitle;
           return (
             <div
               key={`${point.row}-${point.col}`}
-              title={
-                point.error
-                  ? `${copy.legendFailed}: ${point.error}`
-                  : point.rank
-                    ? `#${point.rank}`
-                    : copy.legendMissing
-              }
-              className={`flex aspect-square items-center justify-center rounded-[8px] text-[12px] font-bold tabular-nums transition ${CELL_TONE[tone]} ${
+              title={title}
+              className={`relative flex aspect-square items-center justify-center rounded-[8px] text-[12px] font-bold tabular-nums transition ${CELL_TONE[tone]} ${
                 isCenter ? "ring-2 ring-deep-violet ring-offset-1 dark:ring-offset-ink" : ""
               }`}
             >
               {point.error ? "✕" : point.rank ?? "–"}
+              {competitor && (
+                <span
+                  aria-hidden="true"
+                  className="absolute end-0.5 top-0.5 rounded-[3px] bg-ink/75 px-1 text-[8.5px] font-bold leading-[1.35] text-white"
+                >
+                  {competitorRank ? `#${competitorRank}` : "–"}
+                </span>
+              )}
             </div>
           );
         })}
@@ -181,6 +219,7 @@ export default function LocalRankPage() {
   const [keyword, setKeyword] = useState("");
   const [gridSize, setGridSize] = useState(5);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
+  const [competitorId, setCompetitorId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const channelsQuery = useQuery({
@@ -204,6 +243,18 @@ export default function LocalRankPage() {
   });
   const runs = runsQuery.data?.items ?? [];
   const run = runs.find((r) => r.id === selectedRunId) ?? runs[0] ?? null;
+  const competitors = run?.competitors ?? [];
+  const activeCompetitor =
+    competitors.find((c) => c.place_id === competitorId) ?? null;
+
+  useEffect(() => {
+    setCompetitorId(null);
+  }, [run?.id]);
+  useEffect(() => {
+    if (competitorId && !competitors.some((c) => c.place_id === competitorId)) {
+      setCompetitorId(null);
+    }
+  }, [competitorId, competitors]);
 
   const runMutation = useMutation({
     mutationFn: runRankGrid,
@@ -418,8 +469,56 @@ export default function LocalRankPage() {
                     ))}
                   </dl>
 
+                  <div className="mt-3 rounded-[8px] border border-[var(--ui-line)] p-2.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="me-1 text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
+                        {copy.competitors}
+                      </span>
+                      {competitors.length === 0 ? (
+                        <span className="text-[11px] leading-relaxed text-[var(--ui-ink-2)]">
+                          {copy.competitorNoData}
+                        </span>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setCompetitorId(null)}
+                            aria-pressed={activeCompetitor === null}
+                            className={`rounded-[6px] border px-2 py-1 text-[10.5px] font-semibold transition ${
+                              activeCompetitor === null
+                                ? "border-deep-violet bg-deep-violet text-white"
+                                : "border-[var(--ui-line)] text-[var(--ui-ink-2)] hover:bg-[var(--ui-sunken)]"
+                            }`}
+                          >
+                            {copy.competitorNone}
+                          </button>
+                          {competitors.map((c) => (
+                            <button
+                              key={c.place_id}
+                              type="button"
+                              onClick={() => setCompetitorId(c.place_id)}
+                              aria-pressed={activeCompetitor?.place_id === c.place_id}
+                              className={`max-w-[180px] truncate rounded-[6px] border px-2 py-1 text-[10.5px] font-semibold transition ${
+                                activeCompetitor?.place_id === c.place_id
+                                  ? "border-deep-violet bg-deep-violet text-white"
+                                  : "border-[var(--ui-line)] text-[var(--ui-ink-2)] hover:bg-[var(--ui-sunken)]"
+                              }`}
+                            >
+                              {c.name}
+                            </button>
+                          ))}
+                        </>
+                      )}
+                    </div>
+                    {competitors.length > 0 && (
+                      <p className="mt-1.5 text-[10.5px] leading-relaxed text-[var(--ui-ink-2)]">
+                        {copy.competitorHint}
+                      </p>
+                    )}
+                  </div>
+
                   <div className="mt-4">
-                    <Heatmap run={run} copy={copy} />
+                    <Heatmap run={run} copy={copy} competitor={activeCompetitor} />
                   </div>
                 </section>
 

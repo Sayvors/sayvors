@@ -124,6 +124,7 @@ async def test_facebook_automation_endpoint_roundtrip_and_scope(
     got = client.get("/api/v1/meta/facebook/page-own/automation")
     assert got.status_code == 200, got.text
     assert got.json()["enabled"] is False  # safe default until turned on
+    assert got.json()["hourly_action_cap"] == 5
 
     put = client.put(
         "/api/v1/meta/facebook/page-own/automation",

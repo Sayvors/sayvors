@@ -6,6 +6,7 @@ from datetime import timedelta
 from sqlalchemy import and_, case, func, or_, select
 
 from ..auth import current_tenant
+from ..scope import allowed_channel_ids, apply_channel_scope
 from ..tooling import register_read_tool
 from .common import (
     as_of_line,
@@ -49,12 +50,15 @@ async def sayvors_get_review(review_id: str) -> str:
     async with session() as db:
         review = (
             await db.execute(
-                select(ReviewInsight).where(
-                    ReviewInsight.user_id == tenant,
-                    or_(
-                        ReviewInsight.id == ident,
-                        ReviewInsight.review_id == ident,
+                apply_channel_scope(
+                    select(ReviewInsight).where(
+                        ReviewInsight.user_id == tenant,
+                        or_(
+                            ReviewInsight.id == ident,
+                            ReviewInsight.review_id == ident,
+                        ),
                     ),
+                    ReviewInsight.channel_id,
                 )
             )
         ).scalar_one_or_none()
@@ -184,6 +188,9 @@ async def sayvors_review_topics(location_id: str | None = None, days: int = 30) 
                 return no_location_message(location_id)
             channel_id = channel.id
         base = [ReviewInsight.user_id == tenant, ReviewInsight.removed_at.is_(None)]
+        allowed = allowed_channel_ids()
+        if allowed is not None:
+            base.append(ReviewInsight.channel_id.in_(sorted(allowed)))
         if channel_id:
             base.append(ReviewInsight.channel_id == channel_id)
         current = list(
@@ -315,10 +322,11 @@ async def sayvors_list_review_replies(
             if channel is None:
                 return no_location_message(location_id)
             channel_id = channel.id
-        stmt = (
+        stmt = apply_channel_scope(
             select(ReviewReply, Channel)
             .join(Channel, Channel.id == ReviewReply.channel_id)
-            .where(Channel.user_id == tenant)
+            .where(Channel.user_id == tenant),
+            Channel.id,
         )
         if channel_id:
             stmt = stmt.where(ReviewReply.channel_id == channel_id)
@@ -404,6 +412,9 @@ async def sayvors_review_growth(
                 return no_location_message(location_id)
             channel_id = channel.id
         base = [ReviewRequest.user_id == tenant, ReviewRequest.sent_at >= since]
+        allowed = allowed_channel_ids()
+        if allowed is not None:
+            base.append(ReviewRequest.channel_id.in_(sorted(allowed)))
         if channel_id:
             base.append(ReviewRequest.channel_id == channel_id)
         def _stage_exprs():
@@ -515,13 +526,17 @@ async def sayvors_review_growth(
                     await db.execute(select(Channel).where(Channel.id.in_(branch_ids)))
                 ).scalars().all()
             }
+        campaign_stmt = select(ReviewCampaign).where(
+            ReviewCampaign.tenant_id == tenant
+        )
+        if allowed is not None:
+            campaign_stmt = campaign_stmt.where(
+                ReviewCampaign.channel_id.in_(sorted(allowed))
+            )
         campaigns = list(
             (
                 await db.execute(
-                    select(ReviewCampaign)
-                    .where(ReviewCampaign.tenant_id == tenant)
-                    .order_by(ReviewCampaign.created_at.desc())
-                    .limit(5)
+                    campaign_stmt.order_by(ReviewCampaign.created_at.desc()).limit(5)
                 )
             ).scalars().all()
         )
@@ -659,8 +674,11 @@ async def sayvors_list_review_requests(
             if channel is None:
                 return no_location_message(location_id)
             channel_id = channel.id
-        stmt = select(ReviewRequest).where(
-            ReviewRequest.user_id == tenant, ReviewRequest.sent_at >= since
+        stmt = apply_channel_scope(
+            select(ReviewRequest).where(
+                ReviewRequest.user_id == tenant, ReviewRequest.sent_at >= since
+            ),
+            ReviewRequest.channel_id,
         )
         if channel_id:
             stmt = stmt.where(ReviewRequest.channel_id == channel_id)
@@ -763,7 +781,10 @@ async def sayvors_list_review_issues(
             if channel is None:
                 return no_location_message(location_id)
             channel_id = channel.id
-        stmt = select(ReviewIssue).where(ReviewIssue.tenant_id == tenant)
+        stmt = apply_channel_scope(
+            select(ReviewIssue).where(ReviewIssue.tenant_id == tenant),
+            ReviewIssue.channel_id,
+        )
         if wanted == "open":
             stmt = stmt.where(
                 ReviewIssue.status.in_(("new", "open", "in_progress"))

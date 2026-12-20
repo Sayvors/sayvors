@@ -26,36 +26,71 @@ interface NavItem {
   href: string;
 }
 
-// The everyday surfaces. Channels is expandable (Inbox + per-network manage)
-// and rendered separately below so it can hold children.
-const MAIN_ITEMS: NavItem[] = [
+// The surfaces opened every day, in priority order. These render above
+// Channels; everything else is grouped below it so the sidebar stays short.
+const TOP_ITEMS: NavItem[] = [
   { key: "dashboard", icon: <DashboardIcon />, href: "/dashboard" },
   { key: "analytics", icon: <AnalyticsIcon />, href: "/dashboard/analytics" },
   { key: "benchmark", icon: <BenchmarkIcon />, href: "/dashboard/benchmark" },
   { key: "locations", icon: <PinIcon />, href: "/dashboard/locations" },
-  // Reviews sits right under Locations and above Channels: it is the daily
-  // surface tying a location's reputation to its conversations.
   { key: "reviews", icon: <StarIcon />, href: "/dashboard/reviews" },
-  { key: "postsMedia", icon: <PhotoIcon />, href: "/dashboard/posts-media" },
-  { key: "customers", icon: <UsersIcon />, href: "/dashboard/customers" },
-  { key: "reports", icon: <ReportIcon />, href: "/dashboard/reports" },
-  { key: "databank", icon: <DatabaseIcon />, href: "/dashboard/databank" },
-  { key: "memory", icon: <MemoryIcon />, href: "/dashboard/memory" },
 ];
 
-const ADVANCED_ITEMS: NavItem[] = [
-  { key: "outbox", icon: <OutboxIcon />, href: "/dashboard/outbox" },
-  { key: "approvals", icon: <ApprovalsIcon />, href: "/dashboard/approvals" },
-  // The daily queue (Tickets) and the rank grid live here: powerful but not
-  // opened every day, so they do not compete with the main surfaces.
-  { key: "tickets", icon: <ChecklistIcon />, href: "/dashboard/tickets" },
-  { key: "localRank", icon: <GridIcon />, href: "/dashboard/local-rank" },
-  // The old Issues page is hidden from navigation: /dashboard/tickets is the
-  // unified queue now. The page itself still exists at /dashboard/issues.
-  { key: "verification", icon: <ShieldCheckIcon />, href: "/dashboard/verification" },
-  { key: "usage", icon: <GaugeIcon />, href: "/dashboard/usage" },
-  { key: "billing", icon: <CardIcon />, href: "/dashboard/billing" },
-  { key: "plans", icon: <CardIcon />, href: "/dashboard/plans" },
+interface NavGroup {
+  key: string;
+  icon: React.ReactNode;
+  items: NavItem[];
+}
+
+// Below Channels: major categories keep the secondary pages compact. Each
+// group folds to a single row and auto-opens when one of its pages is active.
+const NAV_GROUPS: NavGroup[] = [
+  {
+    key: "monitoring",
+    icon: <ShieldCheckIcon />,
+    items: [
+      { key: "guard", icon: <ShieldCheckIcon />, href: "/dashboard/guard" },
+      { key: "localRank", icon: <GridIcon />, href: "/dashboard/local-rank" },
+      { key: "verification", icon: <ShieldCheckIcon />, href: "/dashboard/verification" },
+    ],
+  },
+  {
+    key: "content",
+    icon: <PhotoIcon />,
+    items: [
+      { key: "postsMedia", icon: <PhotoIcon />, href: "/dashboard/posts-media" },
+      { key: "outbox", icon: <OutboxIcon />, href: "/dashboard/outbox" },
+    ],
+  },
+  {
+    key: "customerCare",
+    icon: <UsersIcon />,
+    items: [
+      { key: "customers", icon: <UsersIcon />, href: "/dashboard/customers" },
+      // The daily queue (Tickets) lives here rather than competing with the
+      // top-level surfaces; the old /dashboard/issues page stays hidden.
+      { key: "tickets", icon: <ChecklistIcon />, href: "/dashboard/tickets" },
+    ],
+  },
+  {
+    key: "insights",
+    icon: <ReportIcon />,
+    items: [
+      { key: "reports", icon: <ReportIcon />, href: "/dashboard/reports" },
+      { key: "databank", icon: <DatabaseIcon />, href: "/dashboard/databank" },
+      { key: "memory", icon: <MemoryIcon />, href: "/dashboard/memory" },
+    ],
+  },
+  {
+    key: "workspace",
+    icon: <CardIcon />,
+    items: [
+      { key: "approvals", icon: <ApprovalsIcon />, href: "/dashboard/approvals" },
+      { key: "usage", icon: <GaugeIcon />, href: "/dashboard/usage" },
+      { key: "billing", icon: <CardIcon />, href: "/dashboard/billing" },
+      { key: "plans", icon: <CardIcon />, href: "/dashboard/plans" },
+    ],
+  },
 ];
 
 const HELP_ITEM: NavItem = {
@@ -76,8 +111,9 @@ export default function Sidebar() {
   // inline sidebar is 56% of a 390px phone, permanently, before any content.
   const [isMobile, setIsMobile] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  // Folded by default; opens on click and closes again on any nav click.
-  const [advancedOpen, setAdvancedOpen] = useState(false);
+  // One group open at a time keeps the sidebar short. The active route's
+  // group opens automatically on navigation.
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
 
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 767px)");
@@ -120,13 +156,11 @@ export default function Sidebar() {
 
   // The guided tour points at nav items. On a phone those live in the drawer,
   // so the tour asks for it to open rather than spotlighting something the
-  // user cannot see. No-op on desktop, where the nav is already inline. An
-  // item the tour targets may sit inside the collapsed Advanced section, so
-  // opening also unfolds it.
+  // user cannot see. No-op on desktop, where the nav is already inline. Group
+  // children are revealed by the active-route effect below.
   useEffect(() => {
     const onOpen = () => {
       if (isMobile) setDrawerOpen(true);
-      setAdvancedOpen(true);
     };
     const onClose = () => setDrawerOpen(false);
     window.addEventListener(NAV_DRAWER_EVENTS.OPEN, onOpen);
@@ -148,9 +182,11 @@ export default function Sidebar() {
     queryFn: getEntitlements,
   });
   const features = entitlements?.features;
-  const anyLocked = [...MAIN_ITEMS, ...ADVANCED_ITEMS].some((item) =>
-    isPathLocked(item.href, features),
-  );
+  const allItems = [
+    ...TOP_ITEMS,
+    ...NAV_GROUPS.flatMap((group) => group.items),
+  ];
+  const anyLocked = allItems.some((item) => isPathLocked(item.href, features));
 
   // Shared cache with PlanGate, and only fetched when a crown is on screen.
   const { data: plans } = useQuery({
@@ -192,15 +228,19 @@ export default function Sidebar() {
     previousPath.current = pathname;
   }, [pathname]);
 
-  const toggleAdvanced = () => setAdvancedOpen((prev) => !prev);
+  const activeGroup =
+    NAV_GROUPS.find((group) =>
+      group.items.some((item) => isActive(pathname, item)),
+    )?.key ?? null;
 
   useEffect(() => {
     // Following a link inside the drawer should reveal the page, not leave the
     // nav covering it.
     setDrawerOpen(false);
-    // Any page change folds Advanced again — it only stays open while the
-    // user is browsing it.
-    setAdvancedOpen(false);
+    // Keep only the active route's group unfolded; other groups close so the
+    // sidebar returns to its compact form.
+    setOpenGroup(activeGroup);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname]);
 
   // "Rail" means the icon-only strip. Only the inline desktop sidebar can be
@@ -289,14 +329,9 @@ export default function Sidebar() {
         <nav
           className={`flex-1 overflow-y-auto pb-2 pt-1 ${rail ? "px-2" : "px-3"}`}
           aria-label={t.nav.mainNavigation}
-          onClick={(e) => {
-            // Clicking any page link folds Advanced straight away — including a
-            // re-click of the current page, where pathname never changes.
-            if (!(e.target as HTMLElement).closest("[data-advanced-toggle]")) setAdvancedOpen(false);
-          }}
         >
           <div className="space-y-0.5">
-            {MAIN_ITEMS.slice(0, 4).map((item) => (
+            {TOP_ITEMS.map((item) => (
               <NavRow key={item.href} item={item} active={isActive(pathname, item)} rail={rail} label={labelFor(item)} hint={lockHint(item)} roleHint={roleHint(item)} />
             ))}
           </div>
@@ -306,37 +341,73 @@ export default function Sidebar() {
             labels={t.nav as unknown as Record<string, string>}
             loadingLabel={t.common.loading}
           />
-          <div className="mt-0.5 space-y-0.5">
-            {MAIN_ITEMS.slice(4).map((item) => (
-              <NavRow key={item.href} item={item} active={isActive(pathname, item)} rail={rail} label={labelFor(item)} hint={lockHint(item)} roleHint={roleHint(item)} />
-            ))}
-          </div>
 
-          {/* Advanced — the long tail, folded away by default. */}
-          <div className="mt-2">
-            <button
-              onClick={toggleAdvanced}
-              data-advanced-toggle
-              aria-expanded={advancedOpen}
-              title={rail ? t.nav.advanced : undefined}
-              className={`flex w-full items-center rounded-full py-2 text-ink/60 outline-none transition hover:bg-ink/[0.04] hover:text-ink/80 focus-visible:ring-2 focus-visible:ring-deep-violet/40 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:text-fog/55 dark:hover:bg-fog/[0.05] dark:hover:text-fog/75 dark:focus-visible:ring-violet-soft/70 dark:focus-visible:ring-offset-[#1d1636] ${
-                rail ? "justify-center px-0" : "gap-2 px-3"
-              }`}
-            >
-              {!rail && (
-                <span className="flex-1 text-start text-[11px] font-medium">
-                  {t.nav.advanced}
-                </span>
-              )}
-              <ChevronIcon className={`h-3.5 w-3.5 shrink-0 transition-transform ${advancedOpen ? "rotate-180" : ""}`} />
-            </button>
-            {advancedOpen && (
-              <div className="mt-0.5 space-y-0.5">
-                {ADVANCED_ITEMS.map((item) => (
-                  <NavRow key={item.href} item={item} active={isActive(pathname, item)} rail={rail} label={labelFor(item)} hint={lockHint(item)} roleHint={roleHint(item)} />
-                ))}
-              </div>
-            )}
+          {/* Secondary surfaces, grouped under major headings so the sidebar
+              stays compact. The group containing the current page is open. */}
+          <div className="mt-2 space-y-0.5">
+            {NAV_GROUPS.map((group) => {
+              const open = openGroup === group.key;
+              const active = group.items.some((item) => isActive(pathname, item));
+              const label =
+                (t.nav as Record<string, string>)[group.key] ?? group.key;
+              return (
+                <div key={group.key}>
+                  <button
+                    type="button"
+                    aria-expanded={open}
+                    aria-controls={`nav-group-${group.key}`}
+                    title={rail ? label : undefined}
+                    onClick={() =>
+                      setOpenGroup((current) =>
+                        current === group.key ? null : group.key,
+                      )
+                    }
+                    className={`group flex h-9 w-full items-center rounded-full text-[13px] font-medium outline-none transition focus-visible:ring-2 focus-visible:ring-deep-violet/40 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-violet-soft/70 dark:focus-visible:ring-offset-[#1d1636] ${
+                      rail ? "justify-center px-0" : "gap-2.5 px-3"
+                    } ${
+                      active
+                        ? "font-semibold text-ink dark:text-fog"
+                        : "text-ink/65 hover:bg-ink/[0.05] hover:text-ink dark:text-fog/65 dark:hover:bg-fog/[0.06] dark:hover:text-fog"
+                    }`}
+                  >
+                    <span
+                      aria-hidden
+                      className={`shrink-0 transition-colors ${
+                        active || open
+                          ? "text-ink dark:text-fog"
+                          : "text-ink/50 group-hover:text-ink/80 dark:text-fog/45 dark:group-hover:text-fog/80"
+                      }`}
+                    >
+                      {group.icon}
+                    </span>
+                    <span className={rail ? "sr-only" : "flex-1 truncate text-start"}>
+                      {label}
+                    </span>
+                    {!rail && (
+                      <ChevronIcon
+                        className={`h-3.5 w-3.5 shrink-0 transition-transform ${
+                          open ? "rotate-180" : ""
+                        }`}
+                      />
+                    )}
+                  </button>
+                  {open && (
+                    <div
+                      id={`nav-group-${group.key}`}
+                      className={
+                        rail
+                          ? "mt-0.5 space-y-0.5"
+                          : "ms-5 mt-0.5 space-y-0.5 border-s border-ink/[0.08] ps-2 dark:border-fog/[0.08]"
+                      }
+                    >
+                      {group.items.map((item) => (
+                        <NavRow key={item.href} item={item} active={isActive(pathname, item)} rail={rail} label={labelFor(item)} hint={lockHint(item)} roleHint={roleHint(item)} />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
 
           <div className="mt-2 border-t border-ink/[0.06] pt-2 dark:border-fog/[0.06]">

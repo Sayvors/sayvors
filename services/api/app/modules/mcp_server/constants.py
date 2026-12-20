@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Iterable
+from typing import Any, Iterable, Sequence
 
 READ_SCOPE = "sayvors:read"
 DRAFT_SCOPE = "sayvors:draft"
@@ -66,3 +66,52 @@ def join_scopes(scopes: Iterable[str]) -> str:
     requested = set(scopes)
     ordered = tuple(scope for scope in SUPPORTED_SCOPES if scope in requested)
     return " ".join(ordered or DEFAULT_SCOPES)
+
+
+MAX_SCOPED_CHANNELS = 100
+MAX_CHANNEL_ID_LENGTH = 64
+
+
+def parse_channel_scope_request(raw: Any) -> list[str] | None:
+    """Strict validation for a requested scope. None/[] => unrestricted.
+
+    None/empty means "all locations" to keep existing token behaviour; any
+    non-empty list is stored sorted and used as an explicit restriction.
+    """
+    if raw is None:
+        return None
+    if not isinstance(raw, (list, tuple, set)):
+        raise ValueError("channel_scope must be a list of channel ids.")
+    cleaned: set[str] = set()
+    for item in raw:
+        if not isinstance(item, str):
+            raise ValueError("channel_scope entries must be strings.")
+        value = item.strip()
+        if not value:
+            continue
+        if len(value) > MAX_CHANNEL_ID_LENGTH:
+            raise ValueError("channel_scope contains an invalid channel id.")
+        cleaned.add(value)
+    if len(cleaned) > MAX_SCOPED_CHANNELS:
+        raise ValueError(
+            f"channel_scope may contain at most {MAX_SCOPED_CHANNELS} channels."
+        )
+    return sorted(cleaned) or None
+
+
+def parse_auth_channel_scope(raw: Any) -> frozenset[str] | None:
+    """Read a stored channel_scope for auth. Fail closed on corrupt values.
+
+    None means unrestricted (legacy credentials). Anything else is a
+    restriction; malformed stored data becomes an empty set so the credential
+    is denied rather than accidentally widened to the whole workspace.
+    """
+    if raw is None:
+        return None
+    if not isinstance(raw, Sequence) or isinstance(raw, (str, bytes)):
+        return frozenset()
+    return frozenset(
+        str(item).strip()
+        for item in raw
+        if isinstance(item, str) and item.strip()
+    )

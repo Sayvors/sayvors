@@ -2,6 +2,12 @@
 
 import { apiFetch } from "./api-rag";
 
+export interface RankCompetitor {
+  place_id: string;
+  name: string;
+  category?: string | null;
+}
+
 export interface RankPoint {
   row: number;
   col: number;
@@ -10,6 +16,7 @@ export interface RankPoint {
   rank: number | null;
   found: boolean;
   source: string | null;
+  competitor_ranks?: Record<string, number>;
   error?: string;
 }
 
@@ -24,6 +31,7 @@ export interface RankRun {
   top3_share: number | null;
   found_share: number | null;
   points: RankPoint[];
+  competitors?: RankCompetitor[];
   source: string;
   status: string;
   cost_requests: number;

@@ -291,6 +291,69 @@ async def test_push_profile_per_section_containment(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_push_profile_supports_labels_services_open_status_and_address(monkeypatch):
+    from app.modules.channels.google_business import GoogleBusinessClient
+
+    calls: list[tuple[str, dict]] = []
+
+    async def _patch(self, location_id, body, mask):
+        calls.append((mask, body))
+        return {}
+
+    async def _location(self, location_id, read_mask=None):
+        return {
+            "categories": {
+                "primaryCategory": {
+                    "name": "gcid:cafe",
+                    "serviceTypes": [
+                        {"serviceTypeId": "gcid:coffee_shop", "displayName": "Coffee"}
+                    ],
+                }
+            }
+        }
+
+    monkeypatch.setattr(GoogleBusinessClient, "patch_location", _patch)
+    monkeypatch.setattr(GoogleBusinessClient, "get_location", _location)
+    client = GoogleBusinessClient("tok", None)
+    try:
+        report = await client.push_profile(
+            "loc-1",
+            labels=["vip"],
+            services=["Coffee", "Custom catering"],
+            open_status="CLOSED_TEMPORARILY",
+            storefront_address={
+                "regionCode": "SA",
+                "languageCode": "en",
+                "locality": "Riyadh",
+                "addressLines": ["King Fahd Rd"],
+            },
+        )
+    finally:
+        await client.close()
+    assert set(report["pushed"]) == {
+        "labels",
+        "services",
+        "open_status",
+        "address",
+    }
+    by_mask = {mask: body for mask, body in calls}
+    assert by_mask["labels"] == {"labels": ["vip"]}
+    assert by_mask["openInfo.status"] == {
+        "openInfo": {"status": "CLOSED_TEMPORARILY"}
+    }
+    assert by_mask["storefrontAddress"]["storefrontAddress"]["locality"] == "Riyadh"
+    assert by_mask["serviceItems"]["serviceItems"] == [
+        {"structuredServiceItem": {"serviceTypeId": "gcid:coffee_shop"}},
+        {
+            "freeFormServiceItem": {
+                "category": "gcid:cafe",
+                "label": {"displayName": "Custom catering", "languageCode": "en"},
+            }
+        },
+    ]
+
+
+@pytest.mark.asyncio
 async def test_push_phone_sends_complete_phone_numbers(monkeypatch):
     """Google rejects phoneNumbers.primaryPhone as an update mask.
 

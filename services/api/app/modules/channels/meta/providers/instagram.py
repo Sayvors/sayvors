@@ -253,7 +253,7 @@ class InstagramAdapter(MetaProviderAdapter):
         "like_count,comments_count,"
         "children{id,media_type,media_url,thumbnail_url},"
         "comments{id,text,timestamp,username,like_count,from{id},hidden,"
-        "replies{id,text,timestamp,username,like_count,hidden}}"
+        "replies{id,text,timestamp,username,like_count,hidden,from{id}}}"
     )
 
     async def get_media_context(self, media_id: str, token: str) -> dict:
@@ -320,6 +320,7 @@ class InstagramAdapter(MetaProviderAdapter):
                         "timestamp": r.get("timestamp"),
                         "like_count": int(r.get("like_count") or 0),
                         "hidden": bool(r.get("hidden")),
+                        "ig_id": (r.get("from") or {}).get("id"),
                     }
                     for r in (c.get("replies", {}) or {}).get("data", []) or []
                 ]
@@ -413,9 +414,11 @@ class InstagramAdapter(MetaProviderAdapter):
         """Hide (or unhide) a comment on the tenant's own media. Hidden
         comments stay visible to their author — that is Meta's rule, not
         ours — and the endpoint is the only lever the API offers."""
+        # Graph reads the moderation flag from the query string, not the JSON
+        # body: POST /<IG_COMMENT_ID>?hide=true.
         resp = await self._graph(
             "POST", f"/{comment_id}", token,
-            json={"hide": hidden},
+            params={"hide": "true" if hidden else "false"},
         )
         return bool(resp.json().get("success", True))
 

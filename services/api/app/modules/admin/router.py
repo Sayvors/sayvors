@@ -680,6 +680,20 @@ async def list_special_tenants(_admin=Depends(require_admin)):
         ]
 
 
+@router.get("/mcp/usage")
+async def admin_mcp_usage(
+    days: int = Query(30, ge=1, le=90),
+    tenant_limit: int = Query(50, ge=1, le=200),
+    _admin: dict = Depends(require_admin),
+    _rate_limit: None = Depends(admin_rate_limit),
+    db: AsyncSession = Depends(get_db),
+):
+    """Platform-wide MCP tool-call activity for operators."""
+    from ..mcp_server.usage import platform_usage
+
+    return await platform_usage(db, days=days, tenant_limit=tenant_limit)
+
+
 @router.get("/tenants/{user_id}/usage")
 async def admin_tenant_usage(
     user_id: str,

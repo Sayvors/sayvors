@@ -467,6 +467,10 @@ class ChannelComment(Base):
         ),
         Index("ix_channel_comments_parent", "parent_platform_comment_id"),
         Index("ix_channel_comments_media", "channel_id", "media_id", "created_at"),
+        Index(
+            "ix_channel_comments_action_cap",
+            "channel_id", "action_status", "action_started_at",
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
@@ -509,6 +513,12 @@ class ChannelComment(Base):
     sentiment: Mapped[str | None] = mapped_column(String(16), nullable=True, index=True)
     action_status: Mapped[str | None] = mapped_column(String(16), nullable=True)
     action_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # When Autopilot claimed this row for an action. Both the daily and hourly
+    # caps count done/running rows by this timestamp, so a plain edit (which
+    # bumps updated_at) cannot be mistaken for an automated action.
+    action_started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )
@@ -540,6 +550,7 @@ class InstagramAutomationSettings(Base):
     dry_run: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     min_confidence: Mapped[float] = mapped_column(Float, default=0.75, server_default="0.75")
     daily_action_cap: Mapped[int] = mapped_column(Integer, default=20, server_default="20")
+    hourly_action_cap: Mapped[int] = mapped_column(Integer, default=5, server_default="5")
     # What the decision may read besides the comment itself: the post it sits
     # on (caption/type) and the parent comment it replies to. Both on by
     # default - context is what makes a triage right - and switchable because
@@ -576,6 +587,7 @@ class FacebookAutomationSettings(Base):
     dry_run: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     min_confidence: Mapped[float] = mapped_column(Float, default=0.75, server_default="0.75")
     daily_action_cap: Mapped[int] = mapped_column(Integer, default=20, server_default="20")
+    hourly_action_cap: Mapped[int] = mapped_column(Integer, default=5, server_default="5")
     # Same context switches as Instagram (shared executor, shared shape).
     use_post_context: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     use_thread_context: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
@@ -1537,6 +1549,10 @@ class XMention(Base):
         UniqueConstraint("channel_id", "post_id", name="uq_x_mentions_channel_post"),
         Index("ix_x_mentions_channel_created", "channel_id", "created_at"),
         Index("ix_x_mentions_channel_status", "channel_id", "status"),
+        Index(
+            "ix_x_mentions_action_cap",
+            "channel_id", "action_status", "action_started_at",
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
@@ -1572,6 +1588,12 @@ class XMention(Base):
     # NULL = not decided; running -> done | failed | skipped | dry_run
     action_status: Mapped[str | None] = mapped_column(String(16), nullable=True)
     liked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # When Autopilot claimed this row for a like/reply/bookmark. Both caps
+    # count done/running rows by this timestamp; manual replies stay outside
+    # the automated action meter.
+    action_started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     action_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
 
@@ -1598,6 +1620,7 @@ class XAutomationSettings(Base):
     dry_run: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     min_confidence: Mapped[float] = mapped_column(Float, default=0.75, server_default="0.75")
     daily_action_cap: Mapped[int] = mapped_column(Integer, default=20, server_default="20")
+    hourly_action_cap: Mapped[int] = mapped_column(Integer, default=5, server_default="5")
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),

@@ -10,8 +10,11 @@ temporary `dev-api.sayvors.com` tunnel for review.
   Registration + PKCE + rotating refresh tokens + revoke.
 - Consent page `<FRONTEND_URL>/mcp/authorize` with allow/deny, English +
   Arabic.
-- Settings -> Connections shows OAuth-connected apps and lets the owner
-  disconnect them; PAT tokens remain for custom connectors.
+- Settings -> Connections (workspace owner only) shows OAuth-connected apps and lets the owner
+  disconnect them; PAT tokens remain for custom connectors. MCP is included on
+  every active plan and pauses automatically when the workspace plan/trial
+  lapses (existing tokens resume after renewal). Migration
+  `20261231290000_mcp_plan_access.py` backfills explicit trial end dates.
 - New `sayvors_business_overview` tool answers "How many reviews do I have?"
   with all-time + recent totals, average rating, reply rate, locations and
   tickets.
@@ -89,8 +92,40 @@ revocation, privacy/security answers consistent with the policy.
   hours, location-details and services updates that report pending/accepted status) +
   executor that
   runs approved requests through existing domain pipelines after re-checking
-  permissions/policies; discovery now advertises all four scopes
-  (`docs/integrations/mcp.md`). Phases 4 packaging/hardening remain
+  permissions/policies. Sayvors Guard v1 adds 6 tools: read `sayvors_guard_status`
+  and `sayvors_list_guard_changes`; write `sayvors_monitor_location`,
+  `sayvors_check_guard_now`, `sayvors_acknowledge_guard_changes`; publish
+  request `sayvors_request_guard_restore`; read
+  `sayvors_guard_performance_history`. P2 live GBP parity slice adds 13 more
+  tools: 7 live read tools (`sayvors_google_profile`, `sayvors_google_attributes`,
+  `sayvors_google_verification`, `sayvors_google_pending_edits`,
+  `sayvors_search_google_categories`, `sayvors_list_google_media`,
+  `sayvors_google_service_items`), saved competitor report
+  (`sayvors_competitor_report`), and 5 approval-gated action requests
+  (`sayvors_request_google_media_add`, `sayvors_request_google_media_delete`,
+  `sayvors_request_google_post_update`, `sayvors_request_google_post_delete`,
+  `sayvors_request_competitor_refresh`). Approval-gated review reply actions
+  add 3 more (`sayvors_request_review_reply_edit`,
+  `sayvors_request_review_reply_delete`,
+  `sayvors_request_batch_review_replies`). Action-link + open/closed parity adds
+  6 more: read `sayvors_list_google_action_links`,
+  `sayvors_list_google_action_types`; publish requests
+  `sayvors_request_google_action_link_create`,
+  `sayvors_request_google_action_link_update`,
+  `sayvors_request_google_action_link_delete`,
+  `sayvors_request_google_open_override`). Guard competitor change monitoring
+  adds `sayvors_list_competitor_changes`; live posts/performance add
+  `sayvors_list_google_posts_live` and `sayvors_google_performance_live`.
+  Current catalog: 101 tools (61 read + 7 draft + 7 write + 26 publish
+  requests); discovery advertises all four scopes, server-rendered PNG charts via
+  <code>sayvors_create_chart</code> ship alongside the four read tools
+  (`sayvors_today_brief`, `sayvors_local_rank_latest`,
+  `sayvors_reviews_summary`, `sayvors_get_report`) also ship MCP Apps HTML
+  widgets (`ui://sayvors/...`) with the same Markdown fallback for hosts
+  without MCP Apps. Credentials can optionally be restricted to selected
+  owned locations/channels with `channel_scope` (Settings token picker or
+  OAuth consent); tools, resources, approvals and executor enforce the scope
+  fail-closed. Phases 4 packaging/hardening remain
   (`docs/plans/2026-12-17-mcp-tool-catalog-expansion.md`).
 - ChatGPT Apps directory, Gemini Enterprise/CLI docs, Alexa+ MCP add-on, Siri
   App Intents/Shortcut packaging (reuse the same OAuth MCP server).

@@ -483,6 +483,10 @@ async def _push_profile_native(
     attributes: dict | None = None,
     attributes_previous: dict | None = None,
     service_area: list | None = None,
+    labels: list | None = None,
+    services: list | None = None,
+    open_status: str | None = None,
+    storefront_address: dict | None = None,
 ) -> tuple[list[str], dict[str, str]]:
     """Best-effort native push of the sections that changed in this save.
 
@@ -514,6 +518,10 @@ async def _push_profile_native(
             attributes=attributes,
             attributes_previous=attributes_previous,
             service_area=service_area,
+            labels=labels,
+            services=services,
+            open_status=open_status,
+            storefront_address=storefront_address,
         )
     except Exception as e:
         logger.warning("Native locations push failed for %s: %s", google_id, e)
@@ -566,6 +574,12 @@ async def update_profile(
     name: str | None = None,
     phone: str | None = None,
     website: str | None = None,
+    force_push: bool = False,
+    attributes_previous_override: dict | None = None,
+    labels: list | None = None,
+    services: list | None = None,
+    open_status: str | None = None,
+    storefront_address: dict | None = None,
 ) -> dict:
     """Save a profile locally, then push the sections that changed to Google.
 
@@ -592,6 +606,7 @@ async def update_profile(
     # A section the last push rejected is always retried: the value is already
     # stored locally, so "unchanged" must not mean "never try again".
     push_name = push_phone = push_website = None
+    push_labels = push_services = push_open_status = push_storefront_address = None
     failed_meta = channel_meta(channel) if channel is not None else {}
     if channel is not None:
         meta = failed_meta
@@ -599,29 +614,78 @@ async def update_profile(
         if name is not None:
             clean_name = name.strip()[:255]
             if clean_name and (
-                clean_name != (channel.display_name or "") or _has_failed(meta, "name")
+                force_push
+                or clean_name != (channel.display_name or "")
+                or _has_failed(meta, "name")
             ):
                 channel.display_name = clean_name
                 push_name = clean_name
         if phone is not None:
             clean_phone = phone.strip() or None
-            if clean_phone != meta.get("phone") or _has_failed(meta, "phone"):
+            if (
+                force_push
+                or clean_phone != meta.get("phone")
+                or _has_failed(meta, "phone")
+            ):
                 meta["phone"] = clean_phone
                 push_phone = clean_phone
                 meta_changed = True
         if website is not None:
             clean_website = website.strip() or None
-            if clean_website != meta.get("website") or _has_failed(meta, "website"):
+            if (
+                force_push
+                or clean_website != meta.get("website")
+                or _has_failed(meta, "website")
+            ):
                 meta["website"] = clean_website
                 push_website = clean_website
                 meta_changed = True
+        if labels is not None:
+            clean_labels = [
+                str(item).strip()[:255] for item in labels if str(item).strip()
+            ][:100]
+            meta["labels"] = clean_labels
+            push_labels = clean_labels
+            meta_changed = True
+        if services is not None:
+            clean_services = [
+                str(item).strip()[:140] for item in services if str(item).strip()
+            ][:100]
+            meta["services"] = clean_services
+            push_services = clean_services
+            meta_changed = True
+        if open_status is not None:
+            clean_status = str(open_status).strip().upper()[:32]
+            meta["open_status"] = clean_status
+            push_open_status = clean_status
+            meta_changed = True
+        if storefront_address is not None:
+            address = dict(storefront_address)
+            meta["storefront_address"] = address
+            parts = list(address.get("addressLines") or []) + [
+                part
+                for part in (
+                    address.get("locality"),
+                    address.get("administrativeArea"),
+                    address.get("postalCode"),
+                )
+                if part
+            ]
+            if parts:
+                meta["address"] = ", ".join(str(part) for part in parts)
+            push_storefront_address = address
+            meta_changed = True
         if meta_changed:
             channel.metadata_json = json.dumps(meta)
 
     push_description = None
     if description is not None:
         new_description = description[:750]
-        if new_description != profile.description or _has_failed(failed_meta, "description"):
+        if (
+            force_push
+            or new_description != profile.description
+            or _has_failed(failed_meta, "description")
+        ):
             profile.description = new_description
             push_description = new_description
     push_categories = None
@@ -637,7 +701,11 @@ async def update_profile(
             merged_cats["primary"] = str(categories.get("primary", ""))[:255]
         if categories.get("additional") is not None:
             merged_cats["additional"] = [str(c)[:255] for c in categories.get("additional", [])][:50]
-        if merged_cats != old_categories or _has_failed(failed_meta, "categories"):
+        if (
+            force_push
+            or merged_cats != old_categories
+            or _has_failed(failed_meta, "categories")
+        ):
             profile.categories = merged_cats
             push_categories = merged_cats
     push_hours = None
@@ -650,14 +718,20 @@ async def update_profile(
             merged_hours["special"] = list(hours.get("special", []))[:100]
         if hours.get("more") is not None:
             merged_hours["more"] = list(hours.get("more", []))[:100]
-        if merged_hours != old_hours or _has_failed(failed_meta, "hours"):
+        if (
+            force_push
+            or merged_hours != old_hours
+            or _has_failed(failed_meta, "hours")
+        ):
             profile.hours = merged_hours
             push_hours = merged_hours
     push_service_area = None
     if service_area is not None:
         cleaned_areas = [str(a).strip()[:255] for a in service_area if str(a).strip()][:100]
-        if cleaned_areas != list(profile.service_area or []) or _has_failed(
-            failed_meta, "service_area"
+        if (
+            force_push
+            or cleaned_areas != list(profile.service_area or [])
+            or _has_failed(failed_meta, "service_area")
         ):
             profile.service_area = cleaned_areas
             push_service_area = cleaned_areas
@@ -677,7 +751,11 @@ async def update_profile(
         merged_attributes = {
             str(k)[:120]: str(v)[:500] for k, v in list(attributes.items())[:100]
         }
-        if merged_attributes != old_attributes or _has_failed(failed_meta, "attributes"):
+        if (
+            force_push
+            or merged_attributes != old_attributes
+            or _has_failed(failed_meta, "attributes")
+        ):
             profile.attributes = merged_attributes
             push_attributes = merged_attributes
             push_attributes_previous = old_attributes
@@ -685,13 +763,23 @@ async def update_profile(
             # Materialize the imported snapshot before marking it local, or
             # an unchanged first save would make get_profile fall back to {}.
             profile.attributes = merged_attributes
+        if force_push and push_attributes is not None:
+            # Guard restore must also clear attributes that were added on
+            # Google after the snapshot; the local previous value would miss
+            # them, so the guard passes the live current map explicitly.
+            if isinstance(attributes_previous_override, dict):
+                push_attributes_previous = dict(attributes_previous_override)
     push_opening_date = None
     if opening_date is not None:
         try:
             parsed_date = _dt.date.fromisoformat(str(opening_date))
         except ValueError:
             raise ValueError(f"Invalid opening_date {opening_date!r}, use YYYY-MM-DD")
-        if parsed_date != profile.opening_date or _has_failed(failed_meta, "opening_date"):
+        if (
+            force_push
+            or parsed_date != profile.opening_date
+            or _has_failed(failed_meta, "opening_date")
+        ):
             profile.opening_date = parsed_date
             push_opening_date = parsed_date.isoformat()
     profile.updated_at = datetime.now(timezone.utc)
@@ -719,6 +807,10 @@ async def update_profile(
             attributes=push_attributes,
             attributes_previous=push_attributes_previous,
             service_area=push_service_area,
+            labels=push_labels,
+            services=push_services,
+            open_status=push_open_status,
+            storefront_address=push_storefront_address,
         )
         meta = channel_meta(channel)
         failed_map = dict(meta.get("google_failed") or {})

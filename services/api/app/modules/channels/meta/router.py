@@ -27,7 +27,7 @@ from ...auth.rate_limit import rate_limit
 from ...users.models import User
 from . import oauth as _oauth
 from . import service as _service
-from .providers.base import MetaAPIError
+from .providers.base import MetaAPIError, meta_object_missing
 from .schemas import (
     FacebookCommentActionOut,
     FacebookCommentHideIn,
@@ -1575,6 +1575,23 @@ async def _stored_comment_out(row) -> InstagramStoredCommentOut:
     )
 
 
+async def _mark_comment_deleted(db: AsyncSession, row, tenant_id: str, platform: str) -> None:
+    """Record that a comment is gone and notify open inbox tabs."""
+    from datetime import datetime, timezone
+
+    from ...channels.realtime import publish_inbox_event
+
+    row.deleted_at = row.deleted_at or datetime.now(timezone.utc)
+    db.add(row)
+    await db.commit()
+    await publish_inbox_event(tenant_id, {
+        "type": "comment_deleted",
+        "id": row.id,
+        "channel_id": row.channel_id,
+        "platform": platform,
+    })
+
+
 @router.get("/instagram/{ig_id}/automation")
 async def get_instagram_automation(
     ig_id: str,
@@ -1640,21 +1657,22 @@ async def list_instagram_comments(
     ig_id: str,
     media_id: str | None = Query(None),
     limit: int = Query(100, le=200),
+    refresh: bool = Query(False),
     ctx: TenantContext = Depends(require_perm("channels.view")),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """The comment inbox: stored comments on this account's own media.
 
-    Served entirely from our DB — the webhook pipeline stores every comment
-    as it arrives, so this read never touches Graph and never burns rate
-    limit. Hidden and deleted state rides on the rows; empty means no
-    comments yet, not a failure."""
+    Webhooks write rows as they arrive; ``refresh=1`` reconciles recent media
+    comments from Graph so a dropped delivery is recovered without waiting for
+    a redelivery. The read is idempotent by platform comment id."""
     from sqlalchemy import select
 
     from ...channels.models import Channel, ChannelComment, ContactProfile
+    from .comment_sync import sync_instagram_comments
 
-    asset, _token = await _instagram_asset_or_404(db, user, ig_id)
+    asset, token = await _instagram_asset_or_404(db, user, ig_id)
     tenant_id = tenant_id_of(user)
 
     channel = (
@@ -1668,6 +1686,15 @@ async def list_instagram_comments(
     ).scalar_one_or_none()
     if channel is None:
         return InstagramCommentsOut()
+    if refresh:
+        try:
+            await sync_instagram_comments(
+                db, channel=channel, asset=asset, token=token
+            )
+        except Exception as e:  # noqa: BLE001 - webhook rows remain readable
+            logger.warning(
+                "Instagram comment sync failed channel=%s: %s", channel.id, e
+            )
 
     query = (
         select(ChannelComment)
@@ -1879,10 +1906,14 @@ async def hide_instagram_comment(
             status_code=403, detail="Instagram account has no access token stored"
         )
     adapter = _service.get_adapter("instagram")
+    missing = False
     try:
         await adapter.set_comment_hidden(comment_id, token, body.hidden)
     except MetaAPIError as e:
-        raise upstream_http_error(e, context="Meta comment action failed") from None
+        if not meta_object_missing(e):
+            raise upstream_http_error(e, context="Meta comment action failed") from None
+        missing = True
+        logger.info("Instagram comment %s no longer exists on Meta", comment_id[:32])
 
     row = (
         await db.execute(
@@ -1895,6 +1926,9 @@ async def hide_instagram_comment(
         )
     ).scalar_one_or_none()
     if row is not None:
+        if missing:
+            await _mark_comment_deleted(db, row, tenant_id_of(user), "instagram")
+            return InstagramCommentActionOut(ok=True, hidden=body.hidden)
         row.hidden = body.hidden
         db.add(row)
         await db.commit()
@@ -1923,11 +1957,9 @@ async def delete_instagram_comment(
 
     The row keeps its place in the inbox history with deleted_at set —
     the tenant sees what was removed and when, not a hole in the thread."""
-    from datetime import datetime, timezone
     from sqlalchemy import select
 
     from ...channels.models import Channel, ChannelComment
-    from ...channels.realtime import publish_inbox_event
 
     _asset, token = await _instagram_asset_or_404(db, user, ig_id)
     if not token:
@@ -1938,7 +1970,9 @@ async def delete_instagram_comment(
     try:
         await adapter.delete_comment(comment_id, token)
     except MetaAPIError as e:
-        raise upstream_http_error(e, context="Meta comment action failed") from None
+        if not meta_object_missing(e):
+            raise upstream_http_error(e, context="Meta comment action failed") from None
+        logger.info("Instagram comment %s already gone on Meta; marking deleted locally", comment_id[:32])
 
     row = (
         await db.execute(
@@ -1951,15 +1985,7 @@ async def delete_instagram_comment(
         )
     ).scalar_one_or_none()
     if row is not None:
-        row.deleted_at = datetime.now(timezone.utc)
-        db.add(row)
-        await db.commit()
-        await publish_inbox_event(tenant_id_of(user), {
-            "type": "comment_deleted",
-            "id": row.id,
-            "channel_id": row.channel_id,
-            "platform": "instagram",
-        })
+        await _mark_comment_deleted(db, row, tenant_id_of(user), "instagram")
     return InstagramCommentActionOut(ok=True)
 
 
@@ -3022,19 +3048,21 @@ async def list_facebook_comments(
     page_id: str,
     media_id: str | None = Query(None),
     limit: int = Query(100, le=200),
+    refresh: bool = Query(False),
     ctx: TenantContext = Depends(require_perm("channels.view")),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """The comment inbox for this Page: stored comments on the Page's own
-    posts (media_id holds the FB post id). Served entirely from our DB —
-    the webhook pipeline stores every comment as it arrives, so this read
-    never touches Graph; empty means no comments yet, not a failure."""
+    posts (media_id holds the FB post id). Webhooks write rows as they arrive;
+    ``refresh=1`` reconciles recent Page post comments from Graph so dropped
+    deliveries are recovered idempotently."""
     from sqlalchemy import select
 
     from ...channels.models import Channel, ChannelComment, ContactProfile
+    from .comment_sync import sync_facebook_comments
 
-    _asset, _token = await _facebook_asset_or_404(db, user, page_id)
+    asset, token = await _facebook_asset_or_404(db, user, page_id)
     tenant_id = tenant_id_of(user)
 
     channel = (
@@ -3048,6 +3076,15 @@ async def list_facebook_comments(
     ).scalar_one_or_none()
     if channel is None:
         return FacebookCommentsOut()
+    if refresh:
+        try:
+            await sync_facebook_comments(
+                db, channel=channel, asset=asset, token=token
+            )
+        except Exception as e:  # noqa: BLE001 - webhook rows remain readable
+            logger.warning(
+                "Facebook comment sync failed channel=%s: %s", channel.id, e
+            )
 
     query = (
         select(ChannelComment)
@@ -3226,10 +3263,14 @@ async def hide_facebook_comment(
             detail="Facebook Page has no access token stored — reconnect Facebook.",
         )
     adapter = _service.get_adapter("facebook")
+    missing = False
     try:
         await adapter.set_comment_hidden(comment_id, token, body.hidden)
     except MetaAPIError as e:
-        raise upstream_http_error(e, context="Meta comment action failed") from None
+        if not meta_object_missing(e):
+            raise upstream_http_error(e, context="Meta comment action failed") from None
+        missing = True
+        logger.info("Facebook comment %s no longer exists on Meta", comment_id[:32])
 
     row = (
         await db.execute(
@@ -3242,6 +3283,9 @@ async def hide_facebook_comment(
         )
     ).scalar_one_or_none()
     if row is not None:
+        if missing:
+            await _mark_comment_deleted(db, row, tenant_id_of(user), "facebook")
+            return FacebookCommentActionOut(ok=True, hidden=body.hidden)
         row.hidden = body.hidden
         db.add(row)
         await db.commit()
@@ -3270,11 +3314,9 @@ async def delete_facebook_comment(
 
     The row keeps its place in the inbox history with deleted_at set —
     the tenant sees what was removed and when, not a hole in the thread."""
-    from datetime import datetime, timezone
     from sqlalchemy import select
 
     from ...channels.models import Channel, ChannelComment
-    from ...channels.realtime import publish_inbox_event
 
     _asset, token = await _facebook_asset_or_404(db, user, page_id)
     if not token:
@@ -3286,7 +3328,9 @@ async def delete_facebook_comment(
     try:
         await adapter.delete_comment(comment_id, token)
     except MetaAPIError as e:
-        raise upstream_http_error(e, context="Meta comment action failed") from None
+        if not meta_object_missing(e):
+            raise upstream_http_error(e, context="Meta comment action failed") from None
+        logger.info("Facebook comment %s already gone on Meta; marking deleted locally", comment_id[:32])
 
     row = (
         await db.execute(
@@ -3299,15 +3343,7 @@ async def delete_facebook_comment(
         )
     ).scalar_one_or_none()
     if row is not None:
-        row.deleted_at = datetime.now(timezone.utc)
-        db.add(row)
-        await db.commit()
-        await publish_inbox_event(tenant_id_of(user), {
-            "type": "comment_deleted",
-            "id": row.id,
-            "channel_id": row.channel_id,
-            "platform": "facebook",
-        })
+        await _mark_comment_deleted(db, row, tenant_id_of(user), "facebook")
     return FacebookCommentActionOut(ok=True)
 
 

@@ -24,6 +24,12 @@ from ..approvals import (
     decode_payload,
 )
 from ..auth import current_credential, current_tenant
+from ..scope import (
+    allowed_channel_ids,
+    apply_channel_scope,
+    is_channel_allowed,
+    resolve_target_channel_id,
+)
 from ..tooling import register_publish_request_tool, register_write_tool
 from .common import (
     as_of_line,
@@ -75,7 +81,7 @@ async def _create_action(
     if created and row.execution_kind is not None:
         from .. import autopilot
 
-        if await autopilot.auto_approve_enabled(db, tenant):
+        if await autopilot.auto_approve_enabled(db, tenant, kind):
             executed = await autopilot.auto_approve_and_execute(
                 db, tenant_id=tenant, request_id=row.id
             )
@@ -150,16 +156,19 @@ async def _resolve_comment(db, tenant: str, comment_id: str):
         return None, None
     result = (
         await db.execute(
-            select(ChannelComment, Channel)
-            .join(Channel, Channel.id == ChannelComment.channel_id)
-            .where(
-                Channel.user_id == tenant,
-                ChannelComment.deleted_at.is_(None),
-                (ChannelComment.id == ident)
-                | (ChannelComment.platform_comment_id == ident),
+            apply_channel_scope(
+                select(ChannelComment, Channel)
+                .join(Channel, Channel.id == ChannelComment.channel_id)
+                .where(
+                    Channel.user_id == tenant,
+                    ChannelComment.deleted_at.is_(None),
+                    (ChannelComment.id == ident)
+                    | (ChannelComment.platform_comment_id == ident),
+                )
+                .order_by(ChannelComment.created_at.desc())
+                .limit(1),
+                Channel.id,
             )
-            .order_by(ChannelComment.created_at.desc())
-            .limit(1)
         )
     ).first()
     return result if result else (None, None)
@@ -170,11 +179,14 @@ async def _resolve_mention(db, tenant: str, mention_id: str):
 
     result = (
         await db.execute(
-            select(XMention, Channel)
-            .join(Channel, Channel.id == XMention.channel_id)
-            .where(
-                Channel.user_id == tenant,
-                XMention.id == str(mention_id or "").strip(),
+            apply_channel_scope(
+                select(XMention, Channel)
+                .join(Channel, Channel.id == XMention.channel_id)
+                .where(
+                    Channel.user_id == tenant,
+                    XMention.id == str(mention_id or "").strip(),
+                ),
+                Channel.id,
             )
         )
     ).first()
@@ -188,11 +200,14 @@ async def _resolve_thread(db, tenant: str, thread_id: str | None, channel_id: st
     if thread_id:
         result = (
             await db.execute(
-                select(ChannelThread, Channel)
-                .join(Channel, Channel.id == ChannelThread.channel_id)
-                .where(
-                    ChannelThread.id == str(thread_id).strip(),
-                    Channel.user_id == tenant,
+                apply_channel_scope(
+                    select(ChannelThread, Channel)
+                    .join(Channel, Channel.id == ChannelThread.channel_id)
+                    .where(
+                        ChannelThread.id == str(thread_id).strip(),
+                        Channel.user_id == tenant,
+                    ),
+                    Channel.id,
                 )
             )
         ).first()
@@ -277,6 +292,11 @@ async def sayvors_open_ticket(
             channel = await resolve_channel(db, tenant, channel_id)
             if channel is None:
                 return f"No channel '{channel_id}' in this workspace."
+        elif allowed_channel_ids() is not None:
+            return (
+                "This MCP connection is restricted to selected locations: "
+                "provide channel_id when opening a ticket."
+            )
         row = await tickets_service.open_ticket(
             db,
             tenant,
@@ -347,9 +367,12 @@ async def sayvors_assign_ticket(
     async with session() as db:
         ticket = (
             await db.execute(
-                select(Ticket).where(
-                    Ticket.id == str(ticket_id or "").strip(),
-                    Ticket.tenant_id == tenant,
+                apply_channel_scope(
+                    select(Ticket).where(
+                        Ticket.id == str(ticket_id or "").strip(),
+                        Ticket.tenant_id == tenant,
+                    ),
+                    Ticket.channel_id,
                 )
             )
         ).scalar_one_or_none()
@@ -423,9 +446,12 @@ async def sayvors_resolve_ticket(ticket_id: str, resolution_note: str) -> str:
     async with session() as db:
         ticket = (
             await db.execute(
-                select(Ticket).where(
-                    Ticket.id == str(ticket_id or "").strip(),
-                    Ticket.tenant_id == tenant,
+                apply_channel_scope(
+                    select(Ticket).where(
+                        Ticket.id == str(ticket_id or "").strip(),
+                        Ticket.tenant_id == tenant,
+                    ),
+                    Ticket.channel_id,
                 )
             )
         ).scalar_one_or_none()
@@ -481,6 +507,12 @@ async def sayvors_cancel_draft(request_id: str) -> str:
         ).scalar_one_or_none()
         if row is None:
             return f"Draft/request '{ident}' not found in this workspace."
+        if allowed_channel_ids() is not None:
+            target_channel = await resolve_target_channel_id(
+                db, tenant, row.target or {}
+            )
+            if not target_channel or not is_channel_allowed(target_channel):
+                return f"Draft/request '{ident}' not found in this workspace."
         if row.status == "cancelled":
             return f"Draft/request {row.id} is already cancelled (idempotent)."
         if row.status != "pending":
@@ -535,11 +567,14 @@ async def sayvors_request_review_reply_publish(
     async with session() as db:
         result = (
             await db.execute(
-                select(ReviewReply, Channel)
-                .join(Channel, Channel.id == ReviewReply.channel_id)
-                .where(
-                    Channel.user_id == tenant,
-                    ReviewReply.id == ident,
+                apply_channel_scope(
+                    select(ReviewReply, Channel)
+                    .join(Channel, Channel.id == ReviewReply.channel_id)
+                    .where(
+                        Channel.user_id == tenant,
+                        ReviewReply.id == ident,
+                    ),
+                    Channel.id,
                 )
             )
         ).first()
@@ -1101,7 +1136,9 @@ async def sayvors_request_review_request_send(
                 return "location_id (or draft_request_id) is required."
             channel_row = await resolve_google_channel(db, tenant, location_id)
         if channel_row is None:
-            return no_location_message(location_id or draft_channel_id or "")
+            if draft_request_id and not location_id:
+                return "Review-request draft not found in this workspace."
+            return no_location_message(location_id or "")
         if (
             channel is None
             and ask_channel == "whatsapp"

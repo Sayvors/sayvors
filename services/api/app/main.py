@@ -25,12 +25,14 @@ from .modules.reports.router import router as reports_router
 from .modules.posts.recommendations_router import router as recommendations_router
 from .modules.mcp_server.tokens_router import router as mcp_tokens_router
 from .modules.mcp_server.oauth import router as mcp_oauth_router
+from .modules.mcp_server.charts_router import router as mcp_charts_router
 from .modules.mcp_server.approvals_router import router as mcp_approvals_router
 from .modules.mcp_server.server import (
     McpPathAliasMiddleware,
     build_app as build_mcp_app,
 )
 from .modules.tickets.router import router as tickets_router
+from .modules.guard.router import router as guard_router
 from .modules.local_rank.router import router as local_rank_router
 from .modules.channels.customers_router import router as customers_router
 from .modules.channels.router import _inbox_router as inbox_router
@@ -40,6 +42,7 @@ from .modules.catalog.router import router as catalog_router
 from .modules.whatsapp_templates.router import router as templates_router
 from .modules.channels.meta.router import router as meta_router
 from .modules.channels.meta import spend_models as _spend_models  # noqa: F401
+from .modules.guard import models as _guard_models  # noqa: F401 (registers tables)
 from .modules.channels.meta.webhooks.router import router as meta_webhooks_router
 from .modules.channels.x.router import router as x_router
 from .modules.channels.x.mentions_router import router as x_mentions_router
@@ -659,7 +662,9 @@ async def lifespan(app: FastAPI):
         from .modules.analytics.insights_worker import run_conversation_insights_worker
         from .modules.analytics.market_benchmarks_worker import run_market_benchmarks_worker
         from .modules.analytics.follower_snapshot_worker import run_follower_snapshot_worker
+        from .modules.analytics.competitor_refresh_worker import run_competitor_refresh_worker
         from .modules.channels.meta.meta_events_worker import run_meta_events_worker
+        from .modules.channels.meta.comment_sync_worker import run_meta_comment_sync_worker
         from .modules.channels.meta.lead_action_worker import run_lead_action_worker
         from .modules.billing.ledger import run_hold_reaper
         from .modules.outbox.worker import OutboxWorker
@@ -676,7 +681,9 @@ async def lifespan(app: FastAPI):
         bg_tasks.append(asyncio.create_task(run_conversation_insights_worker()))
         bg_tasks.append(asyncio.create_task(run_market_benchmarks_worker()))
         bg_tasks.append(asyncio.create_task(run_follower_snapshot_worker()))
+        bg_tasks.append(asyncio.create_task(run_competitor_refresh_worker()))
         bg_tasks.append(asyncio.create_task(run_meta_events_worker()))
+        bg_tasks.append(asyncio.create_task(run_meta_comment_sync_worker()))
         bg_tasks.append(asyncio.create_task(run_lead_action_worker()))
 
         outbox_worker = OutboxWorker()
@@ -802,10 +809,12 @@ app.include_router(mcp_approvals_router)
 # OAuth discovery/authorize/token/consent/docs routes must be registered
 # BEFORE the /api/v1/mcp mount, which otherwise swallows every subpath.
 app.include_router(mcp_oauth_router)
+app.include_router(mcp_charts_router)
 # The MCP connector: Streamable HTTP behind a per-tenant bearer token. Mounted
 # (not included) because the MCP SDK ships its own ASGI app.
 app.mount("/api/v1/mcp", build_mcp_app())
 app.include_router(tickets_router)
+app.include_router(guard_router)
 app.include_router(local_rank_router)
 app.include_router(customers_router)
 app.include_router(inbox_router)

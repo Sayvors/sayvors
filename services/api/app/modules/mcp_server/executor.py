@@ -83,6 +83,23 @@ async def execute_approved_request(db, *, request_id: str, actor_user_id: str | 
     try:
         if kind not in EXECUTABLE_KINDS or handler is None:
             raise ExecutionError(f"Unsupported execution kind: {kind or 'none'}")
+        from .access import check_mcp_access
+        from .constants import parse_auth_channel_scope
+        from .scope import resolve_target_channel_id
+
+        access = await check_mcp_access(db, tenant_id)
+        if not access.allowed:
+            raise ExecutionError(access.message)
+        requester_scope = parse_auth_channel_scope(row.requester_channel_scope)
+        if requester_scope is not None:
+            target_channel = await resolve_target_channel_id(
+                db, tenant_id, target
+            )
+            if not target_channel or target_channel not in requester_scope:
+                raise ExecutionError(
+                    "This request targets a location outside the creating "
+                    "connection's location scope."
+                )
         result = await handler(
             db,
             row=row,
@@ -267,6 +284,389 @@ async def _handler_review_reply_publish(db, *, row, target, payload, actor_user_
             await client.close()
         except Exception:  # noqa: BLE001
             pass
+
+
+async def _owned_review_reply(db, row, target: dict):
+    from ..channels.models import Channel, ReviewReply
+
+    reply_id = str(target.get("reply_id") or "")
+    channel = await db.get(Channel, str(target.get("channel_id") or ""))
+    if channel is None or channel.user_id != row.tenant_id:
+        raise ExecutionError("Review location not found for this workspace.")
+    reply = (
+        await db.execute(
+            select(ReviewReply).where(
+                ReviewReply.id == reply_id,
+                ReviewReply.channel_id == channel.id,
+            )
+        )
+    ).scalar_one_or_none()
+    if reply is None:
+        raise ExecutionError("Review reply not found.")
+    return channel, reply
+
+
+def _review_reply_client(channel):
+    from ...config import settings
+    from ..channels.google_reviews import GoogleReviewsClient
+    from ..channels.service import decrypt_token
+
+    if settings.GOOGLE_REVIEWS_MOCK:
+        raise ExecutionError("Mock mode: connect a real Google Business Profile first.")
+    access_token = decrypt_token(channel.access_token) if channel.access_token else None
+    refresh_token = decrypt_token(channel.refresh_token) if channel.refresh_token else None
+    if not access_token and not refresh_token:
+        raise ExecutionError("Google account is not connected; reconnect Google first.")
+    client = GoogleReviewsClient(access_token or "", refresh_token)
+    return client, access_token
+
+
+async def _finalize_published_review_reply(
+    db,
+    *,
+    tenant_id: str,
+    channel,
+    reply,
+    state: dict,
+    withdraw_siblings: bool = True,
+) -> None:
+    from ..analytics.models import ReviewInsight
+    from ..channels.models import ReviewReply
+    from ..channels.reviews_worker import _store_reply_message
+
+    reply.google_reply_state = state.get("state")
+    reply.status = "posted"
+    reply.error = None
+    if state.get("updated_at") is not None:
+        reply.replied_at = state["updated_at"]
+        reply.reply_external_id = f"google:{state['updated_at'].isoformat()}"
+    await _store_reply_message(
+        db,
+        channel,
+        reply.review_id,
+        reply.reviewer_name,
+        reply,
+        status="sent",
+        handled_by="ai",
+    )
+    if withdraw_siblings:
+        siblings = (
+            await db.execute(
+                select(ReviewReply).where(
+                    ReviewReply.channel_id == channel.id,
+                    ReviewReply.review_id == reply.review_id,
+                    ReviewReply.status.in_(("pending_approval", "failed")),
+                    ReviewReply.id != reply.id,
+                )
+            )
+        ).scalars().all()
+        for sibling in siblings:
+            sibling.status = "rejected"
+            sibling.error = None
+    await db.commit()
+    try:
+        insight = (
+            await db.execute(
+                select(ReviewInsight).where(
+                    ReviewInsight.channel_id == channel.id,
+                    ReviewInsight.review_id == reply.review_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if insight is not None:
+            insight.replied = True
+            insight.replied_at = datetime.now(timezone.utc)
+            if insight.edited:
+                insight.edited = False
+                insight.edited_at = None
+            db.add(insight)
+            await db.commit()
+    except Exception as exc:  # noqa: BLE001 - reply publish already committed
+        await db.rollback()
+        logger.warning("Review reply insight update failed: %s", exc)
+    try:
+        from ..outbox.service import enqueue_event_in
+
+        await enqueue_event_in(
+            db,
+            "review.replied",
+            {
+                "user_id": tenant_id,
+                "channel_id": channel.id,
+                "review_id": reply.review_id,
+                "status": "posted",
+                "replied_at": datetime.now(timezone.utc).isoformat(),
+            },
+            topic="review-events",
+        )
+        await db.commit()
+    except Exception as exc:  # noqa: BLE001 - broker failure must not fail publish
+        logger.warning("MCP review.replied enqueue failed: %s", exc)
+
+
+async def _handler_review_reply_edit(db, *, row, target, payload, actor_user_id):
+    from ..channels.google_reviews import GoogleReviewsError
+
+    channel, reply = await _owned_review_reply(db, row, target)
+    if reply.status not in ("pending_approval", "failed", "posted"):
+        raise ExecutionError(
+            f"Reply cannot be edited in status '{reply.status}'."
+        )
+    new_text = str(payload.get("reply_text") or "").strip()
+    if not new_text:
+        raise ExecutionError("No new reply_text is stored on this request.")
+    if len(new_text) > 4000:
+        raise ExecutionError("reply_text must be at most 4000 characters.")
+    old_status = reply.status
+    client, access_token = _review_reply_client(channel)
+    try:
+        if not access_token:
+            await client.refresh_access_token()
+        await client.reply_to_review(reply.review_id, new_text)
+        state = await client.read_reply_state(reply.review_id)
+        if state.get("state") == "rejected":
+            reason = "Google rejected the reply"
+            if state.get("policy_violation"):
+                reason += f": {state['policy_violation']}"
+            reply.reply_text = new_text
+            reply.status = "failed"
+            reply.error = reason[:2000]
+            reply.google_reply_state = state.get("state")
+            await db.commit()
+            raise ExecutionError(reason)
+        reply.reply_text = new_text
+        if old_status == "posted":
+            reply.generation_attempt = (reply.generation_attempt or 1) + 1
+        await _finalize_published_review_reply(
+            db,
+            tenant_id=row.tenant_id,
+            channel=channel,
+            reply=reply,
+            state=state,
+            withdraw_siblings=False,
+        )
+        return {
+            "review_reply_id": reply.id,
+            "channel_id": channel.id,
+            "edited": True,
+            "google_reply_state": reply.google_reply_state,
+            "summary": f"Updated reply to {reply.rating}★ review on Google.",
+        }
+    except ExecutionError:
+        raise
+    except GoogleReviewsError as exc:
+        reply.reply_text = new_text
+        reply.status = "failed"
+        reply.error = str(exc)[:2000]
+        await db.commit()
+        raise ExecutionError(
+            f"Google rejected editing the reply: {str(exc)[:300]}"
+        ) from exc
+    finally:
+        try:
+            await client.close()
+        except Exception as exc:  # noqa: BLE001 - close is best effort
+            logger.debug("Review reply client close failed: %s", exc)
+
+
+async def _handler_review_reply_delete(db, *, row, target, payload, actor_user_id):
+    from ..channels.google_reviews import GoogleReviewsError
+
+    channel, reply = await _owned_review_reply(db, row, target)
+    if reply.status != "posted":
+        raise ExecutionError(
+            f"Only a reply posted on Google can be deleted (status={reply.status})."
+        )
+    already_gone = False
+    client, access_token = _review_reply_client(channel)
+    try:
+        if not access_token:
+            await client.refresh_access_token()
+        try:
+            await client.delete_reply(reply.review_id)
+        except GoogleReviewsError as exc:
+            if getattr(exc, "status_code", None) == 404:
+                already_gone = True
+            else:
+                raise ExecutionError(
+                    f"Google could not delete the reply: {str(exc)[:400]}"
+                ) from exc
+        reply.status = "rejected"
+        reply.error = None
+        reply.google_reply_state = None
+        reply.reply_external_id = None
+        reply.replied_at = None
+        await db.commit()
+        try:
+            from ..analytics.models import ReviewInsight
+
+            insight = (
+                await db.execute(
+                    select(ReviewInsight).where(
+                        ReviewInsight.channel_id == channel.id,
+                        ReviewInsight.review_id == reply.review_id,
+                    )
+                )
+            ).scalar_one_or_none()
+            if insight is not None:
+                insight.replied = False
+                insight.replied_at = None
+                db.add(insight)
+                await db.commit()
+        except Exception as exc:  # noqa: BLE001 - delete already committed
+            await db.rollback()
+            logger.warning("Review insight update after delete failed: %s", exc)
+        return {
+            "review_reply_id": reply.id,
+            "channel_id": channel.id,
+            "deleted": True,
+            "already_gone": already_gone,
+            "summary": (
+                "Deleted the public Google review reply."
+                + (" It was already absent on Google." if already_gone else "")
+            ),
+        }
+    except ExecutionError:
+        raise
+    except GoogleReviewsError as exc:
+        raise ExecutionError(
+            f"Google could not delete the reply: {str(exc)[:400]}"
+        ) from exc
+    finally:
+        try:
+            await client.close()
+        except Exception as exc:  # noqa: BLE001 - close is best effort
+            logger.debug("Review reply client close failed: %s", exc)
+
+
+async def _handler_review_reply_batch_publish(
+    db, *, row, target, payload, actor_user_id
+):
+    from ..channels.google_reviews import GoogleReviewsError
+    from ..channels.models import Channel, ReviewReply
+
+    channel = await db.get(Channel, str(target.get("channel_id") or ""))
+    if channel is None or channel.user_id != row.tenant_id:
+        raise ExecutionError("Review location not found for this workspace.")
+    raw_ids = payload.get("reply_ids") or target.get("reply_ids") or []
+    ids = list(
+        dict.fromkeys(str(rid).strip() for rid in raw_ids if str(rid).strip())
+    )
+    if not ids or len(ids) > 10:
+        raise ExecutionError("Batch requests must contain 1-10 reply ids.")
+    client, access_token = _review_reply_client(channel)
+    results: list[dict] = []
+    published = failed = skipped = 0
+    try:
+        if not access_token:
+            await client.refresh_access_token()
+        for rid in ids:
+            reply = (
+                await db.execute(
+                    select(ReviewReply).where(
+                        ReviewReply.id == rid,
+                        ReviewReply.channel_id == channel.id,
+                    )
+                )
+            ).scalar_one_or_none()
+            if reply is None:
+                skipped += 1
+                results.append(
+                    {"reply_id": rid, "status": "skipped", "reason": "not found"}
+                )
+                continue
+            if reply.status != "pending_approval":
+                skipped += 1
+                results.append(
+                    {
+                        "reply_id": rid,
+                        "status": "skipped",
+                        "reason": f"not pending approval (status={reply.status})",
+                    }
+                )
+                continue
+            if not (reply.reply_text or "").strip():
+                skipped += 1
+                results.append(
+                    {
+                        "reply_id": rid,
+                        "status": "skipped",
+                        "reason": "empty reply text",
+                    }
+                )
+                continue
+            try:
+                await client.reply_to_review(reply.review_id, reply.reply_text)
+                state = await client.read_reply_state(reply.review_id)
+                if state.get("state") == "rejected":
+                    reason = "Google rejected the reply"
+                    if state.get("policy_violation"):
+                        reason += f": {state['policy_violation']}"
+                    reply.status = "failed"
+                    reply.error = reason[:2000]
+                    reply.google_reply_state = state.get("state")
+                    await db.commit()
+                    failed += 1
+                    results.append(
+                        {"reply_id": rid, "status": "failed", "reason": reason}
+                    )
+                    continue
+                await _finalize_published_review_reply(
+                    db,
+                    tenant_id=row.tenant_id,
+                    channel=channel,
+                    reply=reply,
+                    state=state,
+                    withdraw_siblings=True,
+                )
+                published += 1
+                results.append(
+                    {
+                        "reply_id": rid,
+                        "review_id": reply.review_id,
+                        "status": "published",
+                    }
+                )
+            except GoogleReviewsError as exc:
+                reply.status = "failed"
+                reply.error = str(exc)[:2000]
+                await db.commit()
+                failed += 1
+                results.append(
+                    {
+                        "reply_id": rid,
+                        "review_id": reply.review_id,
+                        "status": "failed",
+                        "reason": str(exc)[:300],
+                    }
+                )
+    finally:
+        try:
+            await client.close()
+        except Exception as exc:  # noqa: BLE001 - close is best effort
+            logger.debug("Review reply client close failed: %s", exc)
+    total = len(ids)
+    if published == 0:
+        detail = "; ".join(
+            f"{item.get('reply_id')}: {item.get('reason') or item.get('status')}"
+            for item in results[:5]
+        )
+        raise ExecutionError(
+            f"No review replies were published ({failed} failed, {skipped} skipped). "
+            f"{detail}"[:900]
+        )
+    partial = failed > 0 or skipped > 0
+    summary = f"Published {published} of {total} review replies."
+    if failed or skipped:
+        summary += f" Failed: {failed}; skipped: {skipped}."
+    return {
+        "published": published,
+        "failed": failed,
+        "skipped": skipped,
+        "partial": partial,
+        "results": results,
+        "summary": summary,
+    }
 
 
 async def _meta_token(db, tenant_id: str, channel):
@@ -1044,6 +1444,603 @@ async def _handler_services_update(db, *, row, target, payload, actor_user_id):
     }
 
 
+async def _handler_guard_restore(db, *, row, target, payload, actor_user_id):
+    from ..guard import service as guard_service
+
+    channel, listing_id = await _google_location_for_update(db, row, target)
+    fields = payload.get("fields")
+    if not isinstance(fields, dict) or not fields:
+        raise ExecutionError("No restorable fields are stored on this request.")
+    change_ids = [
+        str(cid) for cid in (payload.get("change_ids") or []) if str(cid).strip()
+    ]
+    if not change_ids:
+        raise ExecutionError("No change ids are stored on this request.")
+    try:
+        result = await guard_service.restore_changes(
+            db,
+            tenant_id=row.tenant_id,
+            channel=channel,
+            fields=fields,
+            change_ids=change_ids,
+            actor_user_id=actor_user_id,
+            request_id=row.id,
+        )
+    except ValueError as exc:
+        raise ExecutionError(str(exc)) from exc
+    return {
+        "location_id": listing_id,
+        "channel_id": channel.id,
+        **result,
+    }
+
+
+_MEDIA_CATEGORIES = frozenset(
+    {
+        "COVER",
+        "PROFILE",
+        "LOGO",
+        "EXTERIOR",
+        "INTERIOR",
+        "PRODUCT",
+        "AT_WORK",
+        "FOOD_AND_DRINK",
+        "MENU",
+        "COMMON_AREA",
+        "ROOMS",
+        "TEAMS",
+        "ADDITIONAL",
+    }
+)
+_MEDIA_MAX_BYTES = 5 * 1024 * 1024
+
+
+async def _invalidate_google_media_cache(tenant_id: str, channel_id: str) -> None:
+    """Best-effort invalidation of cached Google gallery lists for this branch."""
+    try:
+        from ..redis.client import get_redis
+
+        redis = await get_redis()
+        prefix = f"google_media:{tenant_id}:{channel_id}:"
+        keys: list[str] = []
+        async for key in redis.scan_iter(match=f"{prefix}*", count=100):
+            keys.append(key)
+            if len(keys) >= 200:
+                break
+        if keys:
+            await redis.delete(*keys)
+    except Exception as exc:  # noqa: BLE001 - 30s cache TTL is enough fallback
+        logger.debug("Google media cache invalidation skipped: %s", exc)
+
+
+async def _handler_google_media_add(db, *, row, target, payload, actor_user_id):
+    import asyncio
+
+    from ..channels.google_reviews import GoogleReviewsError
+    from ...core.pinned_http import fetch_pinned_media
+    from ..locations import service as locations_service
+
+    channel, listing_id = await _google_location_for_update(db, row, target)
+    url = str(payload.get("source_url") or "").strip()
+    category = str(payload.get("category") or "ADDITIONAL").strip().upper()
+    description = payload.get("description")
+    if description is not None:
+        description = str(description).strip()[:1000] or None
+    if not url.lower().startswith(("http://", "https://")):
+        raise ExecutionError("source_url must be an http(s) URL.")
+    if category not in _MEDIA_CATEGORIES:
+        raise ExecutionError("Invalid Google media category.")
+    try:
+        data, fetched_type = await asyncio.to_thread(
+            fetch_pinned_media, url, max_bytes=_MEDIA_MAX_BYTES
+        )
+    except Exception:  # noqa: BLE001 - generic answer, never an SSRF oracle
+        raise ExecutionError("Could not fetch source_url.") from None
+    if not data:
+        raise ExecutionError("Fetched image is empty.")
+    ctype = (
+        fetched_type
+        if str(fetched_type or "").lower().startswith("image/")
+        else "image/jpeg"
+    )
+    client = await locations_service._google_client(db, channel)
+    try:
+        account_id = channel.platform_user_id or ""
+
+        async def _ref_and_upload() -> str:
+            ref = await client.start_media_upload(account_id, listing_id)
+            await client.upload_media_bytes(ref, data, ctype)
+            return ref
+
+        ref = await _ref_and_upload()
+        created = await client.create_location_media(
+            account_id,
+            listing_id,
+            category=category,
+            data_ref=ref,
+            description=description,
+            fresh_data_ref=_ref_and_upload,
+        )
+    except GoogleReviewsError as exc:
+        raise ExecutionError(
+            f"Google rejected the media: {str(exc)[:600]}"
+        ) from exc
+    finally:
+        await client.close()
+
+    assoc = created.get("locationAssociation") or {}
+    actual = str(assoc.get("category") or "").upper()
+    fallback = created.get("categoryFallback")
+    wanted = "PROFILE" if category == "LOGO" else category
+    if category in ("COVER", "PROFILE", "LOGO") and (
+        fallback or actual != wanted
+    ):
+        if not fallback:
+            fallback = {
+                "requested": wanted,
+                "used": actual or "ADDITIONAL",
+                "reason": (
+                    "Google did not apply this photo as the requested "
+                    "cover/profile; it was saved to the gallery instead."
+                ),
+            }
+        created["categoryFallback"] = fallback
+    await _invalidate_google_media_cache(row.tenant_id, channel.id)
+    media = {
+        "name": created.get("name") or "",
+        "mediaFormat": created.get("mediaFormat"),
+        "category": assoc.get("category"),
+        "googleUrl": created.get("googleUrl"),
+        "thumbnailUrl": created.get("thumbnailUrl"),
+        "description": created.get("description"),
+        "createTime": created.get("createTime"),
+    }
+    summary = f"Added {actual or category} media to Google."
+    if fallback:
+        summary += (
+            f" Requested {fallback.get('requested') or wanted} but Google "
+            f"placed it in {fallback.get('used') or 'ADDITIONAL'}."
+        )
+    return {
+        "added": True,
+        "channel_id": channel.id,
+        "location_id": listing_id,
+        "media": media,
+        "category_fallback": fallback,
+        "summary": summary,
+    }
+
+
+async def _handler_google_media_delete(db, *, row, target, payload, actor_user_id):
+    from ..channels.google_reviews import GoogleReviewsClient, GoogleReviewsError
+    from ..locations import service as locations_service
+
+    channel, listing_id = await _google_location_for_update(db, row, target)
+    media_name = str(payload.get("media_name") or "").strip()
+    if "/media/" not in media_name or any(
+        ch.isspace() for ch in media_name
+    ):
+        raise ExecutionError("A full Google media resource name is required.")
+    try:
+        _, _, parent = GoogleReviewsClient._normalize_parent(
+            channel.platform_user_id or "", listing_id
+        )
+    except GoogleReviewsError as exc:
+        raise ExecutionError(str(exc)[:400]) from exc
+    if not media_name.startswith(parent + "/media/"):
+        raise ExecutionError("Media does not belong to this location.")
+    client = await locations_service._google_client(db, channel)
+    try:
+        await client.delete_media(media_name)
+    except GoogleReviewsError as exc:
+        raise ExecutionError(
+            f"Google could not delete the media: {str(exc)[:600]}"
+        ) from exc
+    finally:
+        await client.close()
+    await _invalidate_google_media_cache(row.tenant_id, channel.id)
+    return {
+        "deleted": True,
+        "channel_id": channel.id,
+        "location_id": listing_id,
+        "media_name": media_name,
+        "summary": "Deleted media from Google.",
+    }
+
+
+async def _handler_google_post_update(db, *, row, target, payload, actor_user_id):
+    from ..posts import service as posts_service
+
+    post_id = str(target.get("post_id") or payload.get("post_id") or "").strip()
+    data = payload.get("data")
+    if not post_id or not isinstance(data, dict) or not data:
+        raise ExecutionError("This update request has no post fields to apply.")
+    try:
+        out = await posts_service.update_google_post(
+            db, row.tenant_id, post_id, data
+        )
+    except (ValueError, RuntimeError) as exc:
+        raise ExecutionError(str(exc)[:700]) from exc
+    post = out.get("post") if isinstance(out.get("post"), dict) else {}
+    return {
+        "post_id": post_id,
+        "google_published": bool(out.get("google_published")),
+        "post": post,
+        "summary": f"Updated Google post {post.get('id') or post_id}.",
+    }
+
+
+async def _handler_google_post_delete(db, *, row, target, payload, actor_user_id):
+    from ..posts import service as posts_service
+
+    post_id = str(target.get("post_id") or payload.get("post_id") or "").strip()
+    if not post_id:
+        raise ExecutionError("This delete request has no post id.")
+    try:
+        await posts_service.delete_google_post(db, row.tenant_id, post_id)
+    except (ValueError, RuntimeError) as exc:
+        raise ExecutionError(str(exc)[:700]) from exc
+    return {
+        "deleted": True,
+        "post_id": post_id,
+        "summary": "Deleted the Google post from Google and Sayvors.",
+    }
+
+
+async def _handler_competitor_refresh(db, *, row, target, payload, actor_user_id):
+    import json
+
+    from ..analytics import competitors
+    from ..billing.entitlements import get_entitlements
+    from ..channels.models import Channel
+
+    ent = await get_entitlements(row.tenant_id, db)
+    if not ent.has_feature("benchmark_external"):
+        raise ExecutionError(
+            "External competitor monitoring is no longer enabled for this plan."
+        )
+    if not competitors.places_configured():
+        raise ExecutionError(
+            "GOOGLE_PLACES_API_KEY is not configured on this deployment."
+        )
+    channel = await db.get(Channel, str(target.get("channel_id") or ""))
+    if (
+        channel is None
+        or channel.user_id != row.tenant_id
+        or channel.platform != "google_reviews"
+    ):
+        raise ExecutionError("Google location not found for this workspace.")
+    if channel.status != "active":
+        raise ExecutionError(
+            "Google location is not active; reconnect Google before refreshing competitors."
+        )
+    try:
+        meta = json.loads(channel.metadata_json or "{}")
+    except (TypeError, ValueError):
+        meta = {}
+    if not isinstance(meta, dict):
+        meta = {}
+    name = channel.display_name or channel.listing_key or channel.id
+    address = meta.get("address")
+    category = meta.get("category")
+    out = await competitors.refresh_external_peers(
+        db,
+        row.tenant_id,
+        name=name,
+        address=address,
+        category=category,
+    )
+    if not out.get("configured"):
+        raise ExecutionError(
+            str(out.get("reason") or "Competitor refresh is not configured.")
+        )
+    if out.get("reason"):
+        raise ExecutionError(f"Competitor refresh failed: {out['reason']}")
+    inserted = int(out.get("inserted") or 0)
+    changes = int(out.get("changes") or 0)
+    summary = f"Refreshed {inserted} competitor peer(s) from Google Places."
+    if changes:
+        summary += f" Detected {changes} competitor field change(s)."
+    return {
+        "refreshed": True,
+        "inserted": inserted,
+        "changes": changes,
+        "channel_id": channel.id,
+        "location_id": meta.get("location_id") or channel.listing_key or channel.id,
+        "summary": summary,
+    }
+
+
+async def _handler_google_action_link_create(
+    db, *, row, target, payload, actor_user_id
+):
+    from ..channels.google_place_actions import PLACE_ACTION_TYPES, open_client
+    from ..channels.google_reviews import GoogleReviewsError
+
+    channel, listing_id = await _google_location_for_update(db, row, target)
+    uri = str(payload.get("uri") or "").strip()
+    action_type = str(payload.get("place_action_type") or "").strip().upper()
+    if not uri.lower().startswith(("http://", "https://")):
+        raise ExecutionError("uri must be an http(s) URL.")
+    if action_type not in PLACE_ACTION_TYPES:
+        raise ExecutionError("Invalid place_action_type.")
+    client = await open_client(db, channel)
+    try:
+        created = await client.create_place_action_link(
+            listing_id,
+            uri=uri,
+            place_action_type=action_type,
+            is_preferred=bool(payload.get("is_preferred")),
+        )
+    except GoogleReviewsError as exc:
+        raise ExecutionError(
+            f"Google rejected the action link: {str(exc)[:600]}"
+        ) from exc
+    finally:
+        await client.close()
+    return {
+        "created": True,
+        "channel_id": channel.id,
+        "location_id": listing_id,
+        "action_link": created,
+        "summary": f"Added {action_type} action link on Google.",
+    }
+
+
+async def _handler_google_action_link_update(
+    db, *, row, target, payload, actor_user_id
+):
+    from ..channels.google_place_actions import open_client
+    from ..channels.google_reviews import GoogleReviewsError
+
+    channel, listing_id = await _google_location_for_update(db, row, target)
+    name = str(payload.get("action_link_name") or "").strip()
+    lid = str(listing_id or "").split("/")[-1]
+    prefix = f"locations/{lid}/placeActionLinks/"
+    if not name.startswith(prefix) or "/" in name[len(prefix):]:
+        raise ExecutionError("Action link does not belong to this location.")
+    updates = payload.get("updates")
+    if not isinstance(updates, dict) or not updates:
+        raise ExecutionError("This update request has no fields to apply.")
+    allowed = {"uri", "place_action_type", "is_preferred", "is_disabled"}
+    if set(updates) - allowed:
+        raise ExecutionError("Unsupported action-link update field.")
+    client = await open_client(db, channel)
+    try:
+        updated = await client.update_place_action_link(
+            name,
+            uri=updates.get("uri"),
+            place_action_type=updates.get("place_action_type"),
+            is_preferred=updates.get("is_preferred"),
+            is_disabled=updates.get("is_disabled"),
+        )
+    except GoogleReviewsError as exc:
+        raise ExecutionError(
+            f"Google rejected the action-link update: {str(exc)[:600]}"
+        ) from exc
+    finally:
+        await client.close()
+    return {
+        "updated": True,
+        "channel_id": channel.id,
+        "location_id": listing_id,
+        "action_link": updated,
+        "summary": f"Updated Google action link {name}.",
+    }
+
+
+async def _handler_google_action_link_delete(
+    db, *, row, target, payload, actor_user_id
+):
+    from ..channels.google_place_actions import open_client
+    from ..channels.google_reviews import GoogleReviewsError
+
+    channel, listing_id = await _google_location_for_update(db, row, target)
+    name = str(payload.get("action_link_name") or "").strip()
+    lid = str(listing_id or "").split("/")[-1]
+    prefix = f"locations/{lid}/placeActionLinks/"
+    if not name.startswith(prefix) or "/" in name[len(prefix):]:
+        raise ExecutionError("Action link does not belong to this location.")
+    already_gone = False
+    client = await open_client(db, channel)
+    try:
+        try:
+            await client.delete_place_action_link(name)
+        except GoogleReviewsError as exc:
+            if getattr(exc, "status_code", None) == 404:
+                already_gone = True
+            else:
+                raise ExecutionError(
+                    f"Google could not delete the action link: {str(exc)[:500]}"
+                ) from exc
+    finally:
+        await client.close()
+    return {
+        "deleted": True,
+        "already_gone": already_gone,
+        "channel_id": channel.id,
+        "location_id": listing_id,
+        "action_link_name": name,
+        "summary": (
+            "Deleted the Google action link."
+            + (" It was already absent on Google." if already_gone else "")
+        ),
+    }
+
+
+async def _handler_google_open_override(
+    db, *, row, target, payload, actor_user_id
+):
+    from ..channels.google_reviews import GoogleReviewsError
+    from ..locations import service as locations_service
+    from ..locations import google_status
+
+    status = str(payload.get("status") or "").strip().upper()
+    if status not in ("OPEN", "CLOSED_TEMPORARILY", "CLOSED_PERMANENTLY"):
+        raise ExecutionError("Unsupported open status.")
+    if status == "CLOSED_PERMANENTLY" and payload.get("confirm_permanent") is not True:
+        raise ExecutionError(
+            "Permanent closure requires confirm_permanent=true in the request."
+        )
+    channel, listing_id = await _google_location_for_update(db, row, target)
+    client = await locations_service._google_client(db, channel)
+    try:
+        await client.patch_location(
+            listing_id, {"openInfo": {"status": status}}, "openInfo.status"
+        )
+    except GoogleReviewsError as exc:
+        raise ExecutionError(
+            f"Google rejected the open-status change: {str(exc)[:600]}"
+        ) from exc
+    finally:
+        await client.close()
+    try:
+        from ..guard.models import GuardState
+
+        state = (
+            await db.execute(
+                select(GuardState).where(GuardState.channel_id == channel.id)
+            )
+        ).scalar_one_or_none()
+        if state is not None and isinstance(state.fields, dict) and state.fields:
+            snapshot = dict(state.fields)
+            snapshot["open_status"] = status
+            state.fields = snapshot
+            state.next_check_at = datetime.now(timezone.utc)
+            db.add(state)
+            await db.commit()
+    except Exception as exc:  # noqa: BLE001 - snapshot sync is best effort
+        await db.rollback()
+        logger.warning("Guard snapshot open_status sync failed: %s", exc)
+    try:
+        await google_status.invalidate(channel, listing_id)
+    except Exception as exc:  # noqa: BLE001 - cache TTL fallback
+        logger.debug("Google status cache invalidate failed: %s", exc)
+    return {
+        "channel_id": channel.id,
+        "location_id": listing_id,
+        "open_status": status,
+        "summary": f"Updated Google open status to {status}.",
+    }
+
+
+async def _handler_local_rank_scan(db, *, row, target, payload, actor_user_id):
+    from ..channels.models import Channel
+    from ..local_rank import service as local_rank_service
+
+    channel = await db.get(Channel, str(target.get("channel_id") or ""))
+    if (
+        channel is None
+        or channel.user_id != row.tenant_id
+        or channel.platform != "google_reviews"
+    ):
+        raise ExecutionError("Google location not found for this workspace.")
+    keyword = str(payload.get("keyword") or "").strip()[:120]
+    try:
+        grid_size = int(payload.get("grid_size") or 5)
+    except (TypeError, ValueError):
+        grid_size = 5
+    try:
+        run = await local_rank_service.run_grid(
+            db,
+            row.tenant_id,
+            channel,
+            keyword,
+            grid_size=grid_size,
+        )
+    except ValueError as exc:
+        raise ExecutionError(str(exc)[:400]) from exc
+    month_requests = await local_rank_service.month_requests(db, row.tenant_id)
+    return {
+        "run_id": run.id,
+        "channel_id": channel.id,
+        "keyword": run.keyword,
+        "grid_size": run.grid_size,
+        "avg_rank": run.avg_rank,
+        "top3_share": run.top3_share,
+        "found_share": run.found_share,
+        "status": run.status,
+        "source": run.source,
+        "cost_requests": run.cost_requests,
+        "month_requests": month_requests,
+        "summary": (
+            f"Local rank scan completed: {run.keyword!r} {run.grid_size}x{run.grid_size} "
+            f"avg rank {run.avg_rank if run.avg_rank is not None else '-'} "
+            f"({run.status})."
+        ),
+    }
+
+
+async def _handler_ai_visibility_scan(db, *, row, target, payload, actor_user_id):
+    from ..ai_visibility import service as visibility_service
+    from ..channels.models import Channel
+    from ..users.models import User
+
+    channel = await db.get(Channel, str(target.get("channel_id") or ""))
+    if (
+        channel is None
+        or channel.user_id != row.tenant_id
+        or channel.platform != "google_reviews"
+    ):
+        raise ExecutionError("Google location not found for this workspace.")
+    actor = await db.get(User, actor_user_id) if actor_user_id else None
+    owner = actor or await db.get(User, row.tenant_id)
+    locale = "ar" if str(getattr(owner, "language", "") or "").lower() == "ar" else "en"
+    depth = str(payload.get("depth") or "quick").strip().lower()
+    prompt_id = str(payload.get("prompt_id") or "").strip() or None
+    prompt_text = payload.get("prompt")
+    try:
+        run, prompt = await visibility_service.start_mcp_scan(
+            db,
+            row.tenant_id,
+            channel.id,
+            prompt_id=prompt_id,
+            prompt_text=str(prompt_text) if prompt_text is not None else None,
+            depth=depth,
+            locale=locale,
+            created_by=str(actor_user_id or "mcp"),
+        )
+    except visibility_service.OwnedChannelRequired as exc:
+        raise ExecutionError("Google location not found for this workspace.") from exc
+    except visibility_service.PromptNotOwned as exc:
+        raise ExecutionError("Prompt was not found for this location.") from exc
+    except visibility_service.PromptInactive as exc:
+        raise ExecutionError("This visibility prompt is archived/inactive.") from exc
+    except visibility_service.ResearchQuotaExceeded as exc:
+        raise ExecutionError(str(exc)[:400]) from exc
+    except visibility_service.ResearchFeatureDisabled as exc:
+        raise ExecutionError(str(exc)[:400]) from exc
+    except visibility_service.ResearchCreditsUnavailable as exc:
+        raise ExecutionError(str(exc)[:400]) from exc
+    except visibility_service.InsufficientResearchCredits as exc:
+        raise ExecutionError(
+            "Insufficient AI credits for an AI visibility scan. Top up in Billing."
+        ) from exc
+    except visibility_service.RetryCooldown as exc:
+        raise ExecutionError(
+            "This prompt was scanned moments ago; wait a few seconds and try again."
+        ) from exc
+    except visibility_service.RetryLimitReached as exc:
+        raise ExecutionError(
+            "Hourly retry limit for this prompt reached; try again later."
+        ) from exc
+    except ValueError as exc:
+        raise ExecutionError(str(exc)[:400]) from exc
+    return {
+        "run_id": run.id,
+        "prompt_id": prompt.id,
+        "prompt_title": prompt.title,
+        "status": run.status,
+        "depth": run.research_depth,
+        "channel_id": channel.id,
+        "locale": run.locale,
+        "summary": (
+            f"AI visibility scan queued for prompt {prompt.title!r} "
+            f"({run.research_depth}); run id {run.id}."
+        ),
+    }
+
+
 _HANDLERS = {
     "review_reply_publish": _handler_review_reply_publish,
     "comment_reply_publish": _handler_comment_reply_publish,
@@ -1056,4 +2053,19 @@ _HANDLERS = {
     "hours_update": _handler_hours_update,
     "location_details_update": _handler_location_details_update,
     "services_update": _handler_services_update,
+    "guard_restore": _handler_guard_restore,
+    "google_media_add": _handler_google_media_add,
+    "google_media_delete": _handler_google_media_delete,
+    "google_post_update": _handler_google_post_update,
+    "google_post_delete": _handler_google_post_delete,
+    "competitor_refresh": _handler_competitor_refresh,
+    "review_reply_edit": _handler_review_reply_edit,
+    "review_reply_delete": _handler_review_reply_delete,
+    "review_reply_batch_publish": _handler_review_reply_batch_publish,
+    "google_action_link_create": _handler_google_action_link_create,
+    "google_action_link_update": _handler_google_action_link_update,
+    "google_action_link_delete": _handler_google_action_link_delete,
+    "google_open_override": _handler_google_open_override,
+    "local_rank_scan": _handler_local_rank_scan,
+    "ai_visibility_scan": _handler_ai_visibility_scan,
 }

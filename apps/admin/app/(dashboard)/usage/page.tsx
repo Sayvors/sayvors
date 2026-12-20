@@ -41,6 +41,44 @@ interface VoiceUsageOverview {
   per_engine: VoiceEngineRow[];
   daily: { day: string; notes: number; chars: number }[];
 }
+interface McpUsageCredential {
+  tenant_id: string;
+  email: string | null;
+  kind: string;
+  credential_id: string | null;
+  label: string;
+  prefix: string | null;
+  calls: number;
+  failed: number;
+  last_call_at: string | null;
+}
+interface McpUsageOverview {
+  window_days: number;
+  since: string;
+  summary: {
+    calls: number;
+    ok: number;
+    denied: number;
+    errors: number;
+    avg_duration_ms: number;
+    last_call_at: string | null;
+  };
+  by_tenant: {
+    tenant_id: string;
+    email: string | null;
+    calls: number;
+    ok: number;
+    failed: number;
+    last_call_at: string | null;
+  }[];
+  by_credential: McpUsageCredential[];
+  by_tool: {
+    tool_name: string;
+    calls: number;
+    failed: number;
+    avg_duration_ms: number;
+  }[];
+}
 
 function CompactArea({ points }: { points: { x: string; y: number }[] }) {
   const W = 520;
@@ -170,6 +208,8 @@ export default function UsagePage() {
   const [data, setData] = useState<UsageOverview | null>(null);
   const [voice, setVoice] = useState<VoiceUsageOverview | null>(null);
   const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [mcpUsage, setMcpUsage] = useState<McpUsageOverview | null>(null);
+  const [mcpError, setMcpError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -177,7 +217,7 @@ export default function UsagePage() {
   const now = useMemo(() => Date.now(), []);
 
   const load = useCallback(async (d: number) => {
-    const [usage, voiceData] = await Promise.all([
+    const [usage, voiceData, mcpData] = await Promise.all([
       adminFetch<UsageOverview>(`/api/v1/admin/usage/overview?days=${d}`),
       // Voice slice is optional — an older API without /usage/voice
       // must not blank the token view.
@@ -185,16 +225,21 @@ export default function UsagePage() {
         setVoiceError(e instanceof Error ? e.message : "Voice usage unavailable");
         return null;
       }),
+      // MCP usage is optional too: older API builds lack /admin/mcp/usage.
+      adminFetch<McpUsageOverview>(`/api/v1/admin/mcp/usage?days=${d}`).catch((e) => {
+        setMcpError(e instanceof Error ? e.message : "MCP usage unavailable");
+        return null;
+      }),
     ]);
-    return { usage, voiceData };
+    return { usage, voiceData, mcpData };
   }, []);
 
   useEffect(() => {
     const cancelled = false;
     (async () => {
       try {
-        const { usage, voiceData } = await load(days);
-        if (!cancelled) { setData(usage); setVoice(voiceData); }
+        const { usage, voiceData, mcpData } = await load(days);
+        if (!cancelled) { setData(usage); setVoice(voiceData); setMcpUsage(mcpData); }
       } catch (e) { if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load usage"); }
       finally { if (!cancelled) setLoading(false); }
     })();
@@ -477,6 +522,108 @@ export default function UsagePage() {
                     ) : (
                       <VoiceDailyBars days={voice.daily} />
                     )}
+                  </div>
+                </div>
+              </>
+            ) : null}
+          </div>
+
+          {/* MCP connections — per-credential tool usage across tenants */}
+          <div className="panel p-3.5">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="text-[13px] font-bold leading-none text-ink">MCP connections</h2>
+                <p className="mt-1 text-[11px] leading-none text-ink/45">
+                  Agent tool calls per credential and tool — volume, failures and latency
+                </p>
+              </div>
+              {mcpUsage && (
+                <span className="shrink-0 rounded-full bg-ink/[0.04] px-2 py-1 text-[11px] font-semibold tabular-nums text-ink/50">
+                  {mcpUsage.summary.calls.toLocaleString()} calls · {mcpUsage.window_days}d
+                </span>
+              )}
+            </div>
+            {mcpError && !mcpUsage ? (
+              <p className="mt-3 rounded-[2px] bg-ink/[0.03] px-3 py-4 text-center text-[11px] text-ink/40">
+                MCP usage unavailable ({mcpError}) — restart the API to pick up the admin usage endpoint.
+              </p>
+            ) : mcpUsage && mcpUsage.summary.calls === 0 ? (
+              <p className="mt-3 rounded-[2px] bg-ink/[0.03] px-3 py-4 text-center text-[11px] text-ink/40">
+                No MCP tool calls in this period — connect a client from Settings → Connections.
+              </p>
+            ) : mcpUsage ? (
+              <>
+                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {[
+                    { label: "Calls", value: mcpUsage.summary.calls.toLocaleString(), sub: `${mcpUsage.summary.ok.toLocaleString()} ok` },
+                    { label: "Failed", value: (mcpUsage.summary.errors + mcpUsage.summary.denied).toLocaleString(), sub: `${mcpUsage.summary.denied} denied` },
+                    { label: "Avg latency", value: fmtMs(Math.round(mcpUsage.summary.avg_duration_ms)), sub: "per tool call" },
+                    { label: "Credentials used", value: String(mcpUsage.by_credential.length), sub: `${mcpUsage.by_tenant.length} tenant${mcpUsage.by_tenant.length === 1 ? "" : "s"}` },
+                  ].map((c) => (
+                    <div key={c.label} className="rounded-[2px] bg-ink/[0.02] px-3 py-2 ring-1 ring-ink/[0.04]">
+                      <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/40">{c.label}</p>
+                      <p className="mt-0.5 text-[16px] font-bold leading-none tabular-nums text-ink">{c.value}</p>
+                      <p className="mt-1 text-[11px] leading-none text-ink/45">{c.sub}</p>
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-3 grid gap-3 lg:grid-cols-5">
+                  <div className="lg:col-span-3">
+                    <h3 className="text-[12px] font-bold text-ink">Top credentials</h3>
+                    <div className="mt-2 overflow-x-auto rounded-[2px] ring-1 ring-ink/[0.06]">
+                      <table className="w-full min-w-[420px] text-[11px]">
+                        <thead>
+                          <tr className="bg-ink/[0.02] text-left text-[10px] uppercase tracking-wide text-ink/40">
+                            <th className="px-2.5 py-2 font-bold">Connection</th>
+                            <th className="px-2 py-2 font-bold">Tenant</th>
+                            <th className="px-2 py-2 text-right font-bold">Calls</th>
+                            <th className="px-2 py-2 text-right font-bold">Failed</th>
+                            <th className="px-2.5 py-2 text-right font-bold">Last call</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-ink/[0.04] bg-[var(--ui-surface)]">
+                          {mcpUsage.by_credential.slice(0, 10).map((row) => (
+                            <tr key={`${row.tenant_id}:${row.kind}:${row.credential_id ?? "direct"}`} className="hover:bg-ink/[0.02]">
+                              <td className="max-w-[150px] px-2.5 py-2">
+                                <p className="truncate font-semibold text-ink" title={row.label}>
+                                  {row.label}
+                                  {row.prefix && <span className="ms-1 font-mono text-[9.5px] font-normal text-ink/35">{row.prefix}…</span>}
+                                </p>
+                                <p className="text-[10px] uppercase tracking-wide text-ink/35">{row.kind}</p>
+                              </td>
+                              <td className="max-w-[150px] truncate px-2 py-2 text-ink/60" title={row.tenant_id}>
+                                {row.email ?? row.tenant_id}
+                              </td>
+                              <td className="px-2 py-2 text-right tabular-nums font-semibold text-ink">{row.calls.toLocaleString()}</td>
+                              <td className={`px-2 py-2 text-right tabular-nums ${row.failed > 0 ? "font-bold text-amber-600" : "text-ink/50"}`}>
+                                {row.failed.toLocaleString()}
+                              </td>
+                              <td className="whitespace-nowrap px-2.5 py-2 text-right text-ink/50">
+                                {row.last_call_at ? new Date(row.last_call_at).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "—"}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                  <div className="lg:col-span-2">
+                    <h3 className="text-[12px] font-bold text-ink">Top tools</h3>
+                    <div className="mt-2 space-y-1.5">
+                      {mcpUsage.by_tool.slice(0, 8).map((tool) => (
+                        <div key={tool.tool_name} className="flex items-center justify-between gap-2 rounded-[2px] bg-ink/[0.02] px-2.5 py-1.5 text-[11px]">
+                          <span className="truncate font-mono text-ink/70" title={tool.tool_name}>{tool.tool_name}</span>
+                          <span className="shrink-0 tabular-nums text-ink/50">
+                            {tool.calls.toLocaleString()} calls
+                            {tool.failed > 0 && <span className="ms-1 font-bold text-amber-600">{tool.failed} failed</span>}
+                            <span className="ms-1 text-ink/35">· {fmtMs(Math.round(tool.avg_duration_ms))}</span>
+                          </span>
+                        </div>
+                      ))}
+                      {mcpUsage.by_tool.length === 0 && (
+                        <p className="rounded-[2px] bg-ink/[0.03] px-3 py-4 text-center text-[11px] text-ink/40">No tool data.</p>
+                      )}
+                    </div>
                   </div>
                 </div>
               </>

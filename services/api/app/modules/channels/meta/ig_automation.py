@@ -53,6 +53,9 @@ _SYSTEM = (
     "hide, no reply. NEVER hide criticism, complaints or negative feedback - "
     "hiding is only for spam, scams, harassment or abusive content. Replies "
     "are public: no personal data, no em dashes, no hashtags unless asked. "
+    "The reply MUST be in the same language as the COMMENT text, never the "
+    "post caption, business facts or earlier comments; an English comment "
+    "gets an English reply even when the post is Arabic. "
     "confidence is how sure you are of the intent AND the reply."
 )
 
@@ -137,6 +140,11 @@ async def decide(
     parent comment) are gathered by the caller - they need a token and a DB
     read - and only shape the prompt here.
     """
+    from ....core.language import (
+        detect_language,
+        language_label,
+        reply_language_matches,
+    )
     from ....modules.llm.gateway import LLMMessage, complete, resolve_tenant_model
     from ...retrieval.evidence import EvidenceNeed
     from ...retrieval.layer import identity as _layer_identity
@@ -173,26 +181,86 @@ async def decide(
     except Exception as e:  # noqa: BLE001 - facts are optional
         logger.warning("Databank facts unavailable for IG comment policy: %s", e)
 
+    comment_verdict = detect_language(text)
+    language = language_label(comment_verdict.code)
+    language_rule = (
+        f"Comment language: {language} ({comment_verdict.code}).\n"
+        f"Write the public reply in {language} only. The post caption, "
+        "business facts and earlier comments may be in another language; "
+        f"never switch to them. Even if the post is in Arabic, reply in "
+        f"{language} when the comment is in {language}.\n"
+    )
     user_msg = (
         ("\n".join(context_parts) + "\n" if context_parts else "")
         + "Write ONLY what the facts above support.\n"
+        + language_rule
         + _post_and_thread_block(media_context, thread_context)
         + f"Commenter: @{comment.author_name or comment.author_id or 'someone'}\n"
         f"Comment:\n{text[:2000]}"
     )
-    resp = await complete(
-        model=model_id,
-        messages=[LLMMessage(role="user", content=user_msg)],
-        # The prompt names the platform: Instagram and Facebook share the
-        # same triage rules but read as the right network to the model.
-        system_prompt=_SYSTEM.replace("Instagram", platform),
-        temperature=0.3,
-        max_tokens=1200,
-        tenant_id=channel.user_id,
-        purpose="instagram.comment_autopilot",
-    )
+    system_prompt = _SYSTEM.replace("Instagram", platform)
+
+    async def _ask_model(user_content: str, system: str):
+        return await complete(
+            model=model_id,
+            messages=[LLMMessage(role="user", content=user_content)],
+            # The prompt names the platform: Instagram and Facebook share the
+            # same triage rules but read as the right network to the model.
+            system_prompt=system,
+            temperature=0.3,
+            max_tokens=1200,
+            tenant_id=channel.user_id,
+            purpose="instagram.comment_autopilot",
+        )
+
+    resp = await _ask_model(user_msg, system_prompt)
+    raw = _parse_json(resp.content or "")
+    proposed_reply = str(raw.get("reply") or "").strip()
+    if raw.get("should_reply") and not reply_language_matches(
+        comment_verdict, proposed_reply
+    ):
+        # The model read the Arabic caption/facts and answered in the wrong
+        # language. Retry once with an explicit correction, then escalate
+        # instead of ever posting a wrong-language public reply.
+        logger.warning(
+            "Comment reply language mismatch channel=%s expected=%s; retrying once",
+            channel.id, comment_verdict.code,
+        )
+        correction = (
+            user_msg
+            + f"\nYour previous reply was in the wrong language. Rewrite the "
+            f"entire JSON object with the reply field in {language} only "
+            f"({comment_verdict.code}). Do not use Arabic or any other "
+            f"language when the comment is in {language}."
+            if comment_verdict.code == "en" else
+            user_msg
+            + f"\nYour previous reply was in the wrong language. Rewrite the "
+            f"entire JSON object with the reply field in {language} only "
+            f"({comment_verdict.code})."
+        )
+        resp = await _ask_model(
+            correction,
+            system_prompt + f" The reply MUST be written in {language} only.",
+        )
+        raw = _parse_json(resp.content or "")
+        proposed_reply = str(raw.get("reply") or "").strip()
+        if raw.get("should_reply") and not reply_language_matches(
+            comment_verdict, proposed_reply
+        ):
+            logger.warning(
+                "Comment reply language still mismatched channel=%s expected=%s; escalating",
+                channel.id, comment_verdict.code,
+            )
+            return CommentDecision(
+                "escalate",
+                None,
+                0.0,
+                f"reply language mismatch (expected {language})",
+                intent=str(raw.get("intent") or "neutral").lower().strip(),
+                sentiment=str(raw.get("sentiment") or "neutral").lower().strip(),
+            )
     return gate(
-        _parse_json(resp.content or ""),
+        raw,
         min_confidence=float(getattr(settings, "min_confidence", 0.75) or 0.75),
         auto_reply=bool(getattr(settings, "auto_reply", True)),
         auto_hide=bool(getattr(settings, "auto_hide", True)),
@@ -320,6 +388,10 @@ async def get_settings(
 
 
 def settings_out(row: InstagramAutomationSettings | None, channel_id: str) -> dict:
+    def cap(field: str, default: int) -> int:
+        value = getattr(row, field, default)
+        return int(default if value is None else value)
+
     return {
         "channel_id": channel_id,
         "enabled": bool(getattr(row, "enabled", False)),
@@ -327,7 +399,8 @@ def settings_out(row: InstagramAutomationSettings | None, channel_id: str) -> di
         "auto_hide": bool(getattr(row, "auto_hide", True)),
         "dry_run": bool(getattr(row, "dry_run", False)),
         "min_confidence": float(getattr(row, "min_confidence", 0.75) or 0.75),
-        "daily_action_cap": int(getattr(row, "daily_action_cap", 20) or 0),
+        "daily_action_cap": cap("daily_action_cap", 20),
+        "hourly_action_cap": cap("hourly_action_cap", 5),
         "use_post_context": bool(getattr(row, "use_post_context", True)),
         "use_thread_context": bool(getattr(row, "use_thread_context", True)),
         "use_prefilter": bool(getattr(row, "use_prefilter", True)),
@@ -344,8 +417,26 @@ async def get_or_create_settings(db, channel_id: str, model=InstagramAutomationS
     return row
 
 
-def _day_start() -> datetime:
-    return datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+_ACTIVE_ACTION_STATUSES = ("done", "running")
+
+
+async def _actions_since(db, channel_id: str, since: datetime) -> int:
+    """Count done or in-flight automated actions started at/after ``since``."""
+    return int(
+        (
+            await db.execute(
+                select(func.count())
+                .select_from(ChannelComment)
+                .where(
+                    ChannelComment.channel_id == channel_id,
+                    ChannelComment.action_status.in_(_ACTIVE_ACTION_STATUSES),
+                    ChannelComment.action_started_at.is_not(None),
+                    ChannelComment.action_started_at >= since,
+                )
+            )
+        ).scalar_one()
+        or 0
+    )
 
 
 async def automate(
@@ -356,7 +447,7 @@ async def automate(
     """Decide and (unless dry-run) reply/hide for one comment, at most once.
 
     Shared by Instagram and Facebook: the platform only changes the settings
-    table and the Graph adapter, the rules, claim, cap and storage are one.
+    table and the Graph adapter, the rules, claim, caps and storage are one.
     """
     settings = await get_settings(db, channel.id, settings_model)
     if settings is None or not settings.enabled:
@@ -367,32 +458,52 @@ async def automate(
         if aware < datetime.now(timezone.utc) - AUTOMATION_WINDOW:
             return
 
-    claimed = await db.execute(
-        update(ChannelComment)
-        .where(ChannelComment.id == comment.id, ChannelComment.action_status.is_(None))
-        .values(action_status="running")
-    )
-    await db.commit()
-    if (claimed.rowcount or 0) == 0:
-        return
-
+    claimed_here = False
     try:
-        done_today = (
+        # Claim the comment and reserve its action slot under a lock on the
+        # channel's settings row. Concurrent comments for this channel
+        # serialize here, so neither the hourly nor the daily cap can be
+        # exceeded by a burst; in-flight rows count until they finish.
+        locked = (
             await db.execute(
-                select(func.count())
-                .select_from(ChannelComment)
-                .where(
-                    ChannelComment.channel_id == channel.id,
-                    ChannelComment.action_status == "done",
-                    ChannelComment.updated_at >= _day_start(),
-                )
+                select(settings_model)
+                .where(settings_model.channel_id == channel.id)
+                .with_for_update()
             )
-        ).scalar_one()
-        if int(done_today or 0) >= int(settings.daily_action_cap):
-            comment.action_status = "skipped"
-            comment.action_error = "daily automation cap reached"
+        ).scalar_one_or_none()
+        if locked is None or not locked.enabled:
             await db.commit()
             return
+        settings = locked
+        now = datetime.now(timezone.utc)
+        claimed = await db.execute(
+            update(ChannelComment)
+            .where(
+                ChannelComment.id == comment.id,
+                ChannelComment.action_status.is_(None),
+            )
+            .values(action_status="running", action_started_at=now)
+        )
+        if (claimed.rowcount or 0) == 0:
+            await db.commit()
+            return
+        claimed_here = True
+        today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        hour_start = now - timedelta(hours=1)
+        actions_today = await _actions_since(db, channel.id, today_start)
+        actions_hour = await _actions_since(db, channel.id, hour_start)
+        cap_error = None
+        if actions_today > int(settings.daily_action_cap):
+            cap_error = "daily automation cap reached"
+        elif actions_hour > int(settings.hourly_action_cap):
+            cap_error = "hourly automation cap reached"
+        if cap_error is not None:
+            comment.action_status = "skipped"
+            comment.action_error = cap_error
+            comment.action_started_at = None
+            await db.commit()
+            return
+        await db.commit()
 
         # Free stage first: emoji-only, the account's own comment and a bare
         # thank-you need no model at all. Anything uncertain goes to decide().
@@ -584,6 +695,8 @@ async def automate(
             await db.rollback()
         except Exception:  # noqa: BLE001 - session already unusable
             pass
+        if not claimed_here:
+            return
         try:
             comment.action_status = "failed"
             comment.action_error = str(e)[:500]

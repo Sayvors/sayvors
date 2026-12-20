@@ -31,15 +31,23 @@ from datetime import datetime, timedelta, timezone
 from typing import Mapping
 from urllib.parse import parse_qsl, unquote, urlencode, urlsplit, urlunsplit
 
-from fastapi import APIRouter, Depends, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import (
+    HTMLResponse,
+    JSONResponse,
+    PlainTextResponse,
+    RedirectResponse,
+    Response,
+)
 from pydantic import BaseModel, Field
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...config import settings
 from ...core.deps import get_db
-from ..team.context import TenantContext, require_perm
+from ..billing.entitlements import ENTITLEMENT_DENIED_HEADER
+from ..team.context import TenantContext, require_owner
+from .access import check_mcp_access, plan_error_detail
 from .constants import (
     ACCESS_TOKEN_PREFIX,
     ADVERTISED_SCOPES,
@@ -47,6 +55,7 @@ from .constants import (
     READ_SCOPE,
     REFRESH_TOKEN_PREFIX,
     join_scopes,
+    parse_auth_channel_scope,
     validate_scope_string,
 )
 from .models import (
@@ -141,6 +150,16 @@ def _oauth_error(
     response.headers["Cache-Control"] = "no-store"
     response.headers["Pragma"] = "no-cache"
     return response
+
+
+def _oauth_plan_error(access) -> JSONResponse:
+    """OAuth error for a workspace whose plan/trial has lapsed."""
+    return _oauth_error(
+        "access_denied",
+        plan_error_detail(access),
+        403,
+        headers={ENTITLEMENT_DENIED_HEADER: "plan"},
+    )
 
 
 @dataclass
@@ -453,6 +472,7 @@ class AuthorizeDecisionIn(BaseModel):
     code_challenge: str = Field(min_length=1, max_length=128)
     code_challenge_method: str = Field(default="S256", max_length=16)
     scope: str = Field(default=READ_SCOPE, max_length=200)
+    channel_scope: list[str] | None = Field(default=None, max_length=100)
     resource: str | None = Field(default=None, max_length=500)
     state: str | None = Field(default=None, max_length=512)
 
@@ -460,7 +480,7 @@ class AuthorizeDecisionIn(BaseModel):
 @router.get("/api/v1/mcp/oauth/authorize/info")
 async def authorize_info(
     request: Request,
-    ctx: TenantContext = Depends(require_perm("settings.edit")),
+    ctx: TenantContext = Depends(require_owner()),
     db: AsyncSession = Depends(get_db),
 ):
     base = _base(request)
@@ -468,12 +488,21 @@ async def authorize_info(
         auth = await _validate_authorize(db, request.query_params, base)
     except AuthorizeError as exc:
         return _oauth_error(exc.error, exc.description, 400)
+    access = await check_mcp_access(db, ctx.tenant_id)
+    if not access.allowed:
+        raise HTTPException(
+            403,
+            detail=plan_error_detail(access),
+            headers={ENTITLEMENT_DENIED_HEADER: "plan"},
+        )
     user = ctx.user
     workspace_name = (
         f"{getattr(user, 'first_name', '') or ''} {getattr(user, 'last_name', '') or ''}".strip()
         or getattr(user, "email", "")
         or "Sayvors workspace"
     )
+    from .scope import channel_scope_options
+
     return {
         "client_id": auth.client_id,
         "client_name": auth.client.client_name,
@@ -482,6 +511,7 @@ async def authorize_info(
         "resource": auth.resource,
         "issuer": base,
         "workspace_name": workspace_name,
+        "channels": await channel_scope_options(db, ctx.tenant_id),
     }
 
 
@@ -489,7 +519,7 @@ async def authorize_info(
 async def authorize_decision(
     body: AuthorizeDecisionIn,
     request: Request,
-    ctx: TenantContext = Depends(require_perm("settings.edit")),
+    ctx: TenantContext = Depends(require_owner()),
     db: AsyncSession = Depends(get_db),
 ):
     base = _base(request)
@@ -498,6 +528,13 @@ async def authorize_decision(
         auth = await _validate_authorize(db, params, base)
     except AuthorizeError as exc:
         return _oauth_error(exc.error, exc.description, 400)
+    access = await check_mcp_access(db, ctx.tenant_id)
+    if not access.allowed:
+        raise HTTPException(
+            403,
+            detail=plan_error_detail(access),
+            headers={ENTITLEMENT_DENIED_HEADER: "plan"},
+        )
     user = ctx.user
     if body.decision == "deny":
         target = _with_query(
@@ -510,6 +547,14 @@ async def authorize_decision(
             },
         )
         return {"redirect_to": target}
+    from .scope import validate_channel_scope
+
+    try:
+        channel_scope = await validate_channel_scope(
+            db, ctx.tenant_id, body.channel_scope
+        )
+    except ValueError as exc:
+        return _oauth_error("invalid_request", str(exc), 400)
     now = datetime.now(timezone.utc)
     code_raw = _new_token(CODE_PREFIX)
     db.add(
@@ -521,6 +566,7 @@ async def authorize_decision(
             redirect_uri=auth.redirect_uri,
             code_challenge=auth.code_challenge,
             scopes=join_scopes(auth.scopes),
+            channel_scope=channel_scope,
             resource=auth.resource,
             expires_at=now + timedelta(seconds=CODE_TTL_SECONDS),
         )
@@ -646,6 +692,7 @@ def _issue_tokens(
     user_id: str,
     scopes: str,
     resource: str,
+    channel_scope: list[str] | None = None,
     connection_id: str | None = None,
     refresh_raw: str | None = None,
     now: datetime | None = None,
@@ -665,6 +712,7 @@ def _issue_tokens(
             tenant_id=tenant_id,
             user_id=user_id,
             scopes=scopes,
+            channel_scope=channel_scope,
             resource=resource,
             refresh_token_hash=_hash(refresh_raw),
             refresh_expires_at=now + timedelta(seconds=REFRESH_TTL_SECONDS),
@@ -721,6 +769,9 @@ async def token_endpoint(request: Request, db: AsyncSession = Depends(get_db)):
             _pkce_s256(verifier), code.code_challenge
         ):
             return _oauth_error("invalid_grant", "Invalid code_verifier.")
+        access = await check_mcp_access(db, code.tenant_id)
+        if not access.allowed:
+            return _oauth_plan_error(access)
         consumed = await db.execute(
             update(McpOAuthCode)
             .where(McpOAuthCode.id == code.id, McpOAuthCode.used_at.is_(None))
@@ -736,6 +787,7 @@ async def token_endpoint(request: Request, db: AsyncSession = Depends(get_db)):
             user_id=code.user_id,
             scopes=code.scopes,
             resource=code.resource,
+            channel_scope=code.channel_scope,
             now=now,
         )
         await db.commit()
@@ -759,6 +811,9 @@ async def token_endpoint(request: Request, db: AsyncSession = Depends(get_db)):
             or _utc(connection.refresh_expires_at) <= now
         ):
             return _oauth_error("invalid_grant", "Invalid or expired refresh token.")
+        access = await check_mcp_access(db, connection.tenant_id)
+        if not access.allowed:
+            return _oauth_plan_error(access)
         new_refresh = _new_token(REFRESH_TOKEN_PREFIX, 40)
         connection.refresh_token_hash = _hash(new_refresh)
         connection.refresh_expires_at = now + timedelta(seconds=REFRESH_TTL_SECONDS)
@@ -832,7 +887,7 @@ async def revoke_endpoint(request: Request, db: AsyncSession = Depends(get_db)):
 
 @router.get("/api/v1/mcp/oauth/connections")
 async def list_connections(
-    ctx: TenantContext = Depends(require_perm("settings.view")),
+    ctx: TenantContext = Depends(require_owner()),
     db: AsyncSession = Depends(get_db),
 ):
     rows = (
@@ -857,6 +912,7 @@ async def list_connections(
             "client_id": row.client_id,
             "client_name": client_name or row.client_id,
             "scopes": row.scopes.split(),
+            "channel_scope": sorted(parse_auth_channel_scope(row.channel_scope) or ()),
             "created_at": row.created_at.isoformat() if row.created_at else None,
             "last_used_at": (
                 row.last_used_at.isoformat() if row.last_used_at else None
@@ -874,7 +930,7 @@ async def list_connections(
 @router.delete("/api/v1/mcp/oauth/connections/{connection_id}", status_code=204)
 async def revoke_connection(
     connection_id: str,
-    ctx: TenantContext = Depends(require_perm("settings.edit")),
+    ctx: TenantContext = Depends(require_owner()),
     db: AsyncSession = Depends(get_db),
 ):
     row = (
@@ -926,7 +982,7 @@ _DOCS_HTML = """<!doctype html>
 <body>
 <main>
   <h1>Sayvors MCP Connector</h1>
-  <p class="muted">Read-only access for AI assistants (Meta Muse, ChatGPT, Claude, Gemini, Alexa+) to one Sayvors workspace.</p>
+  <p class="muted">Scoped access for AI assistants (Meta Muse, ChatGPT, Claude, Gemini, Alexa+) to one Sayvors workspace.</p>
 
   <h2>Endpoint</h2>
   <p><code>POST __RESOURCE__</code> — remote MCP over Streamable HTTP (JSON responses, stateless).</p>
@@ -941,8 +997,51 @@ _DOCS_HTML = """<!doctype html>
   <code>sayvors:read</code> (read-only), <code>sayvors:draft</code> (prepare drafts/approval
   requests), <code>sayvors:write</code> (routine ticket writes) and <code>sayvors:publish</code>
   (create publish/send/moderation requests that execute only after a human approves in Sayvors).</p>
-  <p><strong>Personal access token (custom connectors / CLI):</strong> create one in Sayvors under
-  Settings → Connections and send <code>Authorization: Bearer svm_...</code>.</p>
+  <p><strong>Personal access token (custom connectors / CLI):</strong> the workspace owner creates one in Sayvors under
+  Settings → Connections and sends <code>Authorization: Bearer svm_...</code>. Only the workspace owner can manage
+  MCP connections or approve OAuth consent. MCP is included on all active plans (Free Trial, Starter, Pro, Growth,
+  Enterprise/custom/promo); access pauses when the plan expires or the free trial ends and resumes after renewal.
+  AI-backed tools spend the workspace's Sayvors AI credits; the connector brings its own AI model tokens.</p>
+  Token creation and the OAuth consent screen can optionally restrict the credential to selected
+  locations/channels (<code>channel_scope</code>); omitted/empty means all locations. Restricted
+  credentials only see/act on those branches across tools, resources, approvals and execution.</p>
+  <p>Machine-readable overview for AI clients: <a href="__API__/llms.txt"><code>__API__/llms.txt</code></a>.</p>
+
+  <h2>Permissions vs Workspace Auto Pilot</h2>
+  <p>Settings → Connections has two different checkbox groups:</p>
+  <ul>
+    <li><strong>Workspace MCP Auto Pilot</strong> (top list of 10 feature checkboxes plus Turn on all / Turn off all):
+    a workspace-wide policy that chooses which action areas may run without manual approval for every connection.
+    Turn on all = Auto Pilot ON; Turn off all = Auto Pilot OFF. Partial selections auto-run only checked areas.</li>
+    <li><strong>Permissions for this new connection</strong> (lower checkboxes in the create form): the scopes
+    granted to that one new token. Read-only is always included; drafts, ticket actions and publish requests
+    are optional. The shortcut <em>Grant all permissions + turn on Auto Pilot</em> selects all scopes for the
+    new token and turns on every Workspace Auto Pilot area.</li>
+  </ul>
+
+  <h2>Prompts, resources and skills</h2>
+  <p>MCP <code>prompts/list</code> exposes guided workflows; <code>resources/list</code> and
+  <code>resources/templates/list</code> expose tenant-scoped context; skills are reachable at
+  <code>sayvors://skills</code> and <code>sayvors://skills/{slug}</code>.</p>
+  <h3>Prompts</h3>
+  <ul>__PROMPTS__</ul>
+  <h3>MCP Apps widgets</h3>
+  <p>Hosts that support MCP Apps (<code>io.modelcontextprotocol/ui</code>) render inline interactive HTML
+  widgets from <code>ui://sayvors/...</code> resources for <code>sayvors_today_brief</code>,
+  <code>sayvors_local_rank_latest</code>, <code>sayvors_reviews_summary</code> and
+  <code>sayvors_get_report</code>. The tool's <code>content</code> text stays the same Markdown for the model
+  and for clients without MCP Apps support; <code>structuredContent</code> feeds the card.</p>
+  <p><strong>Visual charts:</strong> <code>sayvors_create_chart</code> renders a deterministic PNG chart
+  server-side from curated datasets or bounded ad-hoc data and returns it as an MCP image content block
+  alongside Markdown/table fallback, dashboard link and a short-lived signed URL. Clients should call it
+  automatically for trends, comparisons and distributions without asking the user to request a chart.</p>
+  <h3>Resources</h3>
+  <ul>__RESOURCES__</ul>
+  <h3>Skills</h3>
+  <ul>__SKILLS__</ul>
+
+  <h2>One-click setup guides</h2>
+  __SETUP__
 
   <h2>Tools (read, draft, write and publish requests)</h2>
   <table>
@@ -955,6 +1054,7 @@ _DOCS_HTML = """<!doctype html>
     <tr><td><code>sayvors_location_health</code></td><td>Per-branch verification, sync/poll freshness, cached Google pending/rejected edits and failed posts</td><td>Read</td></tr>
     <tr><td><code>sayvors_list_services</code></td><td>Declared services (id, category, offered, source, description) plus optional Google catalogue suggestions</td><td>Read</td></tr>
     <tr><td><code>sayvors_today_brief</code></td><td>Daily attention brief: reviews, approvals, tickets, inbox, failed sends, alerts</td><td>Read</td></tr>
+    <tr><td><code>sayvors_create_chart</code></td><td>Render a professional Sayvors chart PNG (line, bar, area, scatter, pie/donut, heatmap, KPI) from curated datasets or ad-hoc data</td><td>Read</td></tr>
     <tr><td><code>sayvors_list_alerts</code></td><td>Recent workspace notifications/alerts</td><td>Read</td></tr>
     <tr><td><code>sayvors_list_team</code></td><td>Team members, roles, status and branch overrides</td><td>Read</td></tr>
     <tr><td><code>sayvors_list_automations</code></td><td>Per-channel auto-reply/autopilot settings (read-only)</td><td>Read</td></tr>
@@ -987,6 +1087,26 @@ _DOCS_HTML = """<!doctype html>
     <tr><td><code>sayvors_foodics_branches</code></td><td>Foodics branches and their Sayvors location mappings</td><td>Read</td></tr>
     <tr><td><code>sayvors_order_lookup</code></td><td>One cached Foodics order by id/reference/number (no customer identity)</td><td>Read</td></tr>
     <tr><td><code>sayvors_order_context</code></td><td>Bounded candidate orders around a review, ticket, contact or branch</td><td>Read</td></tr>
+    <tr><td><code>sayvors_guard_status</code></td><td>Sayvors Guard monitoring status, open changes, last error and 7-day performance</td><td>Read</td></tr>
+    <tr><td><code>sayvors_guard_performance_history</code></td><td>Persisted daily Google performance trend (map/search views, calls, clicks, directions) for one location or all</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_guard_changes</code></td><td>Field-level Google Business Profile change history with restore eligibility</td><td>Read</td></tr>
+    <tr><td><code>sayvors_google_profile</code></td><td>Live Google Business Profile fields for one owned location</td><td>Read</td></tr>
+    <tr><td><code>sayvors_google_attributes</code></td><td>Live attribute values, edit status and available attribute metadata</td><td>Read</td></tr>
+    <tr><td><code>sayvors_google_verification</code></td><td>Live Voice of Merchant state, verification requests and optional eligible methods</td><td>Read</td></tr>
+    <tr><td><code>sayvors_google_pending_edits</code></td><td>Live Google edit lifecycle (pending/accepted/rejected) plus consumer values</td><td>Read</td></tr>
+    <tr><td><code>sayvors_search_google_categories</code></td><td>Search Google's business category catalog by display name</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_google_media</code></td><td>Live gallery media items (resource name, category, format, created)</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_google_action_links</code></td><td>Live Google place-action links (order/reserve/book/shop) for one location</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_google_action_types</code></td><td>Available Google place-action types for a location or region</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_google_posts_live</code></td><td>Live Google localPosts for one location (newest first)</td><td>Read</td></tr>
+    <tr><td><code>sayvors_google_performance_live</code></td><td>Live trailing-window Google performance totals for one location</td><td>Read</td></tr>
+    <tr><td><code>sayvors_google_service_items</code></td><td>Live Google serviceItems published for one location</td><td>Read</td></tr>
+    <tr><td><code>sayvors_competitor_report</code></td><td>Saved Google Places competitor peers, provenance, medians and deltas</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_competitor_changes</code></td><td>Stored competitor field changes detected on approved Places refreshes</td><td>Read</td></tr>
+    <tr><td><code>sayvors_local_rank_latest</code></td><td>Latest stored local geo-grid rank scan with average rank, shares and compact grid</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_local_rank_runs</code></td><td>Recent local rank-grid runs for a location or workspace with filters</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_ai_visibility_runs</code></td><td>Stored AI-visibility research runs for a location with status filters</td><td>Read</td></tr>
+    <tr><td><code>sayvors_get_ai_visibility_run</code></td><td>One AI-visibility run: answer, claims, competitor mentions, sources, coverage and actions</td><td>Read</td></tr>
     <tr><td><code>sayvors_draft_review_reply</code></td><td>Draft an AI review reply into the existing Outbox (no posting)</td><td>Draft</td></tr>
     <tr><td><code>sayvors_draft_dm_reply</code></td><td>Draft an inbox conversation reply into the approval queue</td><td>Draft</td></tr>
     <tr><td><code>sayvors_draft_comment_reply</code></td><td>Draft a stored IG/FB comment reply for approval</td><td>Draft</td></tr>
@@ -998,6 +1118,9 @@ _DOCS_HTML = """<!doctype html>
     <tr><td><code>sayvors_assign_ticket</code></td><td>Assign/acknowledge a ticket to a workspace member</td><td>Write</td></tr>
     <tr><td><code>sayvors_resolve_ticket</code></td><td>Resolve a ticket with a bounded note</td><td>Write</td></tr>
     <tr><td><code>sayvors_cancel_draft</code></td><td>Cancel one pending draft/action request</td><td>Write</td></tr>
+    <tr><td><code>sayvors_monitor_location</code></td><td>Enable or pause Sayvors Guard monitoring for a Google location</td><td>Write</td></tr>
+    <tr><td><code>sayvors_check_guard_now</code></td><td>Run one live Guard check now (30 per workspace/hour)</td><td>Write</td></tr>
+    <tr><td><code>sayvors_acknowledge_guard_changes</code></td><td>Acknowledge Guard changes while keeping history and restore eligibility</td><td>Write</td></tr>
     <tr><td><code>sayvors_request_review_reply_publish</code></td><td>Request approval to publish a pending Google review reply</td><td>Publish request</td></tr>
     <tr><td><code>sayvors_request_comment_reply_publish</code></td><td>Request approval to post an IG/FB comment reply</td><td>Publish request</td></tr>
     <tr><td><code>sayvors_request_comment_moderation</code></td><td>Request approval to hide/delete an IG/FB comment for spam/abuse</td><td>Publish request</td></tr>
@@ -1009,6 +1132,21 @@ _DOCS_HTML = """<!doctype html>
     <tr><td><code>sayvors_request_hours_update</code></td><td>Request approval to change a Google location's working hours (pending on Google reported)</td><td>Publish request</td></tr>
     <tr><td><code>sayvors_request_location_details_update</code></td><td>Request approval to update Google location details, categories, attributes or opening date</td><td>Publish request</td></tr>
     <tr><td><code>sayvors_request_services_update</code></td><td>Request approval to replace declared services and push Google serviceItems (pending on Google reported)</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_guard_restore</code></td><td>Request approval to restore previous Google Business Profile values for selected Guard changes</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_google_media_add</code></td><td>Request approval to fetch an image URL and add it to the Google gallery</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_google_media_delete</code></td><td>Request approval to permanently delete one Google gallery media item</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_google_post_update</code></td><td>Request approval to edit a Google post already live on Google</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_google_post_delete</code></td><td>Request approval to delete a Google post live on Google</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_competitor_refresh</code></td><td>Request approval for a paid Google Places refresh of nearby competitor peers</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_review_reply_edit</code></td><td>Request approval to edit and publish a Google review reply</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_review_reply_delete</code></td><td>Request approval to delete a posted Google review reply</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_batch_review_replies</code></td><td>Request approval to publish up to 10 pending review replies for one location</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_google_action_link_create</code></td><td>Request approval to add a Google place-action link</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_google_action_link_update</code></td><td>Request approval to update a Google place-action link</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_google_action_link_delete</code></td><td>Request approval to delete a Google place-action link</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_google_open_override</code></td><td>Request approval to temporarily/permanently close or reopen a Google location</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_local_rank_scan</code></td><td>Request approval to run a paid local geo-grid rank scan (monthly cap enforced)</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_ai_visibility_scan</code></td><td>Request approval to queue an AI-visibility research scan (credits/quota enforced)</td><td>Publish request</td></tr>
   </table>
   <p>No publish/send tool sends directly from an MCP call: <code>sayvors:draft</code> tools prepare drafts only,
   <code>sayvors:write</code> tools make routine internal ticket changes, and <code>sayvors:publish</code> tools create
@@ -1034,8 +1172,34 @@ _DOCS_HTML = """<!doctype html>
 
 @router.get("/api/v1/mcp/docs", response_class=HTMLResponse)
 async def mcp_docs(request: Request):
+    from .public_content import (
+        docs_prompt_items_html,
+        docs_resource_items_html,
+        docs_setup_sections_html,
+        docs_skill_items_html,
+    )
+
     base = _base(request)
     html = _DOCS_HTML.replace("__RESOURCE__", resource_url(base)).replace(
         "__BASE__", base
+    ).replace("__API__", base)
+    html = (
+        html.replace("__PROMPTS__", docs_prompt_items_html())
+        .replace("__RESOURCES__", docs_resource_items_html())
+        .replace("__SKILLS__", docs_skill_items_html())
+        .replace("__SETUP__", docs_setup_sections_html(base))
     )
     return HTMLResponse(html, headers={"Cache-Control": "public, max-age=300"})
+
+
+@router.get("/llms.txt", response_class=PlainTextResponse)
+@router.get("/api/v1/mcp/llms.txt", response_class=PlainTextResponse)
+async def mcp_llms_txt(request: Request):
+    """Public llms.txt overview for AI clients and directory reviewers."""
+    from .public_content import build_llms_txt
+
+    return PlainTextResponse(
+        build_llms_txt(_base(request)),
+        media_type="text/markdown; charset=utf-8",
+        headers={"Cache-Control": "public, max-age=300"},
+    )

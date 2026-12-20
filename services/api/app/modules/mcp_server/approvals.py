@@ -40,6 +40,21 @@ KINDS: tuple[str, ...] = (
     "hours_update",
     "location_details_update",
     "services_update",
+    "guard_restore",
+    "google_media_add",
+    "google_media_delete",
+    "google_post_update",
+    "google_post_delete",
+    "competitor_refresh",
+    "review_reply_edit",
+    "review_reply_delete",
+    "review_reply_batch_publish",
+    "google_action_link_create",
+    "google_action_link_update",
+    "google_action_link_delete",
+    "google_open_override",
+    "local_rank_scan",
+    "ai_visibility_scan",
 )
 
 EXECUTABLE_KINDS: frozenset[str] = frozenset(
@@ -55,6 +70,21 @@ EXECUTABLE_KINDS: frozenset[str] = frozenset(
         "hours_update",
         "location_details_update",
         "services_update",
+        "guard_restore",
+        "google_media_add",
+        "google_media_delete",
+        "google_post_update",
+        "google_post_delete",
+        "competitor_refresh",
+        "review_reply_edit",
+        "review_reply_delete",
+        "review_reply_batch_publish",
+        "google_action_link_create",
+        "google_action_link_update",
+        "google_action_link_delete",
+        "google_open_override",
+        "local_rank_scan",
+        "ai_visibility_scan",
     }
 )
 
@@ -76,6 +106,21 @@ KIND_LABELS = {
     "hours_update": "Update working hours",
     "location_details_update": "Update location details",
     "services_update": "Update services",
+    "guard_restore": "Restore Google Business Profile changes",
+    "google_media_add": "Add Google media",
+    "google_media_delete": "Delete Google media",
+    "google_post_update": "Update Google post",
+    "google_post_delete": "Delete Google post",
+    "competitor_refresh": "Refresh competitor peers",
+    "review_reply_edit": "Edit Google review reply",
+    "review_reply_delete": "Delete Google review reply",
+    "review_reply_batch_publish": "Publish review replies (batch)",
+    "google_action_link_create": "Add Google action link",
+    "google_action_link_update": "Update Google action link",
+    "google_action_link_delete": "Delete Google action link",
+    "google_open_override": "Change Google open/closed status",
+    "local_rank_scan": "Run local rank-grid scan",
+    "ai_visibility_scan": "Run AI visibility scan",
 }
 
 PERMISSION_BY_KIND = {
@@ -96,6 +141,21 @@ PERMISSION_BY_KIND = {
     "hours_update": "locations.manage",
     "location_details_update": "locations.manage",
     "services_update": "channels.edit",
+    "guard_restore": "locations.manage",
+    "google_media_add": "channels.edit",
+    "google_media_delete": "channels.edit",
+    "google_post_update": "posts.create",
+    "google_post_delete": "posts.publish",
+    "competitor_refresh": "analytics.view",
+    "review_reply_edit": "reviews.publish",
+    "review_reply_delete": "reviews.publish",
+    "review_reply_batch_publish": "reviews.publish",
+    "google_action_link_create": "locations.manage",
+    "google_action_link_update": "locations.manage",
+    "google_action_link_delete": "locations.manage",
+    "google_open_override": "locations.manage",
+    "local_rank_scan": "channels.edit",
+    "ai_visibility_scan": "ai.edit",
 }
 
 # Only single-text drafts can be edited in the approvals UI before approval.
@@ -274,6 +334,9 @@ async def create_request(
                 )
             return existing, False
 
+    from .auth import current_channel_scope
+
+    scope = current_channel_scope()
     row = McpApprovalRequest(
         tenant_id=tenant_id,
         kind=kind,
@@ -286,6 +349,7 @@ async def create_request(
         created_by_kind=(actor_kind or "mcp")[:16],
         created_by_id=actor_id,
         created_by_client_id=actor_client_id,
+        requester_channel_scope=sorted(scope) if scope is not None else None,
     )
     db.add(row)
     try:

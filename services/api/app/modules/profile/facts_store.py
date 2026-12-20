@@ -385,12 +385,18 @@ async def _locations(db, tenant_id: str) -> list[dict]:
         logger.warning("location facts failed tenant=%s: %s", tenant_id, e)
         return []
 
+    profiles_by_listing: dict[str, LocationProfile] = {}
+    for profile in profiles:
+        profiles_by_listing.setdefault(str(profile.listing_id), profile)
     by_listing = {listing_id_of(ch): ch for ch in channels}
     by_override = {str(o.listing_id): o for o in override_rows}
 
     out: list[dict] = []
-    for profile in profiles:
-        listing_id = str(profile.listing_id)
+    listing_ids = list(profiles_by_listing) + [
+        listing for listing in by_listing if listing not in profiles_by_listing
+    ]
+    for listing_id in listing_ids:
+        profile = profiles_by_listing.get(listing_id)
         channel = by_listing.get(listing_id)
         if channel is None:
             # A legacy profile with no native Google channel is not a live
@@ -402,7 +408,7 @@ async def _locations(db, tenant_id: str) -> list[dict]:
         override = by_override.get(listing_id)
         current = await cached_current(channel, listing_id)
 
-        profile_hours = _hours_sections(profile.hours)
+        profile_hours = _hours_sections(profile.hours) if profile else {}
         override_hours = _hours_sections(override.hours) if override else {}
         meta_hours = _hours_sections(meta.get("hours"))
 
@@ -434,23 +440,24 @@ async def _locations(db, tenant_id: str) -> list[dict]:
         ) or ""
         categories = _first_set(
             override.categories if override else None,
-            profile.categories,
+            profile.categories if profile else None,
             meta.get("categories"),
             current.get("categories"),
         ) or {}
         description = _first_set(
-            profile.description,
+            profile.description if profile else None,
             meta.get("description"),
             current.get("description"),
         ) or ""
         attributes = (
             profile.attributes
-            if meta.get("attributes_local") or profile.attributes
+            if profile is not None and (meta.get("attributes_local") or profile.attributes)
             else meta.get("attributes")
         )
         attributes = attributes or {}
         service_area = _first_set(
-            profile.service_area, meta.get("service_area")
+            profile.service_area if profile else None,
+            meta.get("service_area"),
         ) or []
         entry: dict = {
             "listing_id": listing_id,
@@ -472,8 +479,13 @@ async def _locations(db, tenant_id: str) -> list[dict]:
                 list(service_area)[:10] if isinstance(service_area, list) else []
             ),
             "opening_date": (
-                profile.opening_date.isoformat() if profile.opening_date else None
+                profile.opening_date.isoformat()
+                if profile is not None and profile.opening_date
+                else None
             ),
+            # Google's human account name (when available) is the best
+            # business-name fallback for workspaces that never filled profile.
+            "account_name": str(meta.get("account_name") or "").strip(),
         }
         out.append(entry)
     return out
@@ -536,15 +548,51 @@ async def build_facts(db, tenant_id: str, user=None) -> dict:
         ) if part
     ).strip()
 
+    # Workspaces often connect a Google listing before filling the account
+    # profile. Ground identity/contact in the connected listing so the
+    # assistant never answers from an empty facts document.
+    business_name = (getattr(user, "business_name", None) or "").strip()
+    if not business_name:
+        for location in locations:
+            account_name = str(location.get("account_name") or "").strip()
+            if account_name and not account_name.lower().startswith("accounts/"):
+                business_name = account_name
+                break
+    if not business_name:
+        for location in locations:
+            location_name = str(location.get("name") or "").strip()
+            if location_name:
+                business_name = location_name
+                break
+
     websites = profile.get("websites") or []
     if isinstance(websites, str):
         websites = [websites]
+    websites = [str(w).strip() for w in websites if str(w or "").strip()][:3]
+    contact_address = str(profile.get("address") or "").strip()
+    contact_phone = str(getattr(user, "phone", "") or "").strip()
+    if not contact_address:
+        contact_address = next(
+            (str(loc.get("address") or "").strip() for loc in locations if str(loc.get("address") or "").strip()),
+            "",
+        )
+    if not contact_phone:
+        contact_phone = next(
+            (str(loc.get("phone") or "").strip() for loc in locations if str(loc.get("phone") or "").strip()),
+            "",
+        )
+    if not websites:
+        websites = [
+            site
+            for site in (str(loc.get("website") or "").strip() for loc in locations)
+            if site
+        ][:3]
 
     return {
         "version": 1,
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "business": {
-            "name": (getattr(user, "business_name", None) or "").strip(),
+            "name": business_name,
             "type": (getattr(user, "business_type", None) or "").strip(),
             "description": (getattr(user, "business_description", None) or "").strip(),
             "sells": (getattr(user, "business_sells", None) or "").strip(),
@@ -554,11 +602,11 @@ async def build_facts(db, tenant_id: str, user=None) -> dict:
             "intake": intake_answers,
         },
         "contact": {
-            "address": str(profile.get("address") or "").strip(),
+            "address": contact_address,
             "email": str(profile.get("email") or "").strip(),
-            "phone": str(getattr(user, "phone", "") or "").strip(),
+            "phone": contact_phone,
             "whatsapp": whatsapp_phone,
-            "websites": [str(w).strip() for w in websites if str(w or "").strip()][:3],
+            "websites": websites,
         },
         "services": services,
         "team": team,

@@ -267,6 +267,12 @@ class Settings(BaseSettings):
     # click from SMS/email/WhatsApp (e.g. https://api.sayvors.com).
     PUBLIC_API_URL: str = "http://localhost:8000"
 
+    # MCP chart artifacts are short-lived derived images (stored privately in
+    # the docs object store and served by signed URL). Bounded retention and
+    # per-tenant storage cap prevent chart creation from growing unbounded.
+    MCP_CHART_ARTIFACT_TTL_DAYS: int = 30
+    MCP_CHART_MAX_PER_TENANT: int = 1000
+
     # Set by the test suite (conftest). Gates the rate-limit/LLM test bypasses
     # so prod code paths can never be disarmed by an import accident.
     TESTING: bool = False
@@ -359,6 +365,13 @@ class Settings(BaseSettings):
     BENCHMARK_PEER_RADIUS_METERS: int = 5000
     BENCHMARK_PEER_MAX_RESULTS: int = 20
     BENCHMARK_SNAPSHOT_TTL_HOURS: int = 24
+    # Scheduled competitor monitoring: eligible Pro tenants with an active
+    # Google location are refreshed at most once per window, and each sweep
+    # is bounded so Places spend stays predictable across worker replicas.
+    COMPETITOR_REFRESH_WORKER_TICK_SECONDS: int = 300
+    COMPETITOR_SCHEDULED_REFRESH_HOURS: int = 24
+    COMPETITOR_SCHEDULED_BATCH_SIZE: int = 50
+    COMPETITOR_SCHEDULED_CONCURRENCY: int = 4
 
     # ── Outscraper (public Google Maps data for benchmarking) ───────────
     # Used for competitor benchmark snapshots/reviews when configured. The
@@ -397,6 +410,19 @@ class Settings(BaseSettings):
     CONVERSATION_INSIGHTS_INTERVAL_SECONDS: int = 86400  # daily
     MARKET_BENCHMARKS_INTERVAL_SECONDS: int = 86400  # daily
     FOLLOWER_SNAPSHOT_INTERVAL_SECONDS: int = 86400  # daily
+
+    # ── Sayvors Guard (GBP monitoring) ──────────────────────────────────
+    # Each monitored Google location is snapshotted twice daily. The worker
+    # sweeps a bounded batch every 5 minutes so 1M-location deployments can
+    # add replicas horizontally; next_check_at is persisted per channel.
+    GUARD_SNAPSHOT_INTERVAL_HOURS: int = 12
+    GUARD_WORKER_TICK_SECONDS: int = 300
+    GUARD_BATCH_SIZE: int = 50
+    GUARD_CONCURRENCY: int = 8
+    GUARD_CHANGE_RETENTION_DAYS: int = 365
+    # Persisted chart rollups (monthly rating movement) are reused for this
+    # long before a fresh source aggregation runs.
+    ANALYTICS_ROLLUP_TTL_SECONDS: int = 300
 
     # ── LLM ────────────────────────────────────────────
     # Provider keys live exclusively in the database (Admin → LLMs).

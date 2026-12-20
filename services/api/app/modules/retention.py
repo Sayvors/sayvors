@@ -15,9 +15,9 @@ Only terminal rows are ever touched. A queued, running or retrying job, an
 unread notification, or a webhook event still being processed is live data,
 not history.
 """
+import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
-
 from sqlalchemy import delete, select
 
 from ..database import async_session
@@ -62,6 +62,9 @@ JOB_FAILURE_RETENTION_DAYS = 90
 # in retention_config (with these values as the migration defaults).
 # Rows deleted per statement. A batch small enough to keep each transaction
 # short and its lock footprint tiny.
+# MCP terminal approvals keep one year; Guard change history also keeps a year
+# via settings.GUARD_CHANGE_RETENTION_DAYS (the current snapshot lives in
+# guard_states and is not deleted here).
 DELETE_BATCH_SIZE = 2000
 # Upper bound on batches per table per run, so a huge backlog is worked
 # through over several runs instead of one long transaction.
@@ -184,6 +187,64 @@ async def cleanup_mcp_tool_calls() -> int:
     cutoff = datetime.now(timezone.utc) - timedelta(days=MCP_TOOL_CALL_RETENTION_DAYS)
     async with async_session() as db:
         return await _batched_delete(db, McpToolCall, McpToolCall.created_at < cutoff)
+
+
+async def cleanup_guard_changes() -> int:
+    """Delete Guard field-change history older than the retention window."""
+    from ..config import settings
+    from .guard.models import GuardChange, GuardDailyCount
+
+    cutoff = datetime.now(timezone.utc) - timedelta(
+        days=max(1, int(settings.GUARD_CHANGE_RETENTION_DAYS or 365))
+    )
+    async with async_session() as db:
+        deleted = await _batched_delete(
+            db, GuardChange, GuardChange.detected_at < cutoff
+        )
+        await _batched_delete(
+            db,
+            GuardDailyCount,
+            GuardDailyCount.day < cutoff.date(),
+        )
+        return deleted
+
+
+async def cleanup_mcp_chart_artifacts() -> int:
+    """Delete expired MCP chart rows and their stored PNG files."""
+    from ..core.storage import delete_doc
+    from .mcp_server.models import McpChartArtifact
+
+    now = datetime.now(timezone.utc)
+    deleted = 0
+    async with async_session() as db:
+        for _ in range(MAX_BATCHES_PER_RUN):
+            rows = list(
+                (
+                    await db.execute(
+                        select(McpChartArtifact)
+                        .where(McpChartArtifact.expires_at <= now)
+                        .order_by(McpChartArtifact.expires_at.asc())
+                        .limit(DELETE_BATCH_SIZE)
+                    )
+                ).scalars().all()
+            )
+            if not rows:
+                break
+            for row in rows:
+                try:
+                    await asyncio.to_thread(
+                        delete_doc, row.storage_bucket, row.storage_filename
+                    )
+                except Exception as exc:  # noqa: BLE001 - metadata still expires
+                    logger.warning(
+                        "MCP chart file delete failed chart=%s: %s", row.id, exc
+                    )
+                await db.delete(row)
+            await db.commit()
+            deleted += len(rows)
+            if len(rows) < DELETE_BATCH_SIZE:
+                break
+    return deleted
 
 
 async def cleanup_mcp_approval_requests() -> int:
@@ -403,7 +464,9 @@ async def cleanup_all() -> dict[str, int]:
         ("jobs", cleanup_jobs),
         ("competitor_history", cleanup_competitor_history),
         ("mcp_tool_calls", cleanup_mcp_tool_calls),
+        ("guard_changes", cleanup_guard_changes),
         ("mcp_approval_requests", cleanup_mcp_approval_requests),
+        ("mcp_chart_artifacts", cleanup_mcp_chart_artifacts),
         ("review_response_logs", cleanup_review_response_logs),
         ("connect_import_events", cleanup_connect_import_events),
     ]:

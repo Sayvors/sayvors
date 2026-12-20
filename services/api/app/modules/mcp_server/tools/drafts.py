@@ -20,6 +20,7 @@ from ..approvals import (
     decode_payload,
 )
 from ..auth import current_credential, current_tenant
+from ..scope import apply_channel_scope, is_channel_allowed
 from ..tooling import register_draft_tool
 from .common import (
     as_of_line,
@@ -95,9 +96,11 @@ def _resolve_language(explicit: str | None, sample: str | None) -> str:
 
 async def _business_facts(db, tenant: str) -> dict:
     from ...profile.facts_store import get_facts
+    from ..scope import filter_facts_for_scope
 
     try:
-        return await get_facts(db, tenant) or {}
+        facts = await get_facts(db, tenant) or {}
+        return await filter_facts_for_scope(db, tenant, facts)
     except Exception:  # noqa: BLE001 - missing facts must not block a draft
         return {}
 
@@ -238,13 +241,16 @@ async def sayvors_draft_review_reply(review_id: str) -> str:
     async with session() as db:
         review = (
             await db.execute(
-                select(ReviewInsight).where(
-                    ReviewInsight.user_id == tenant,
-                    ReviewInsight.removed_at.is_(None),
-                    (
-                        (ReviewInsight.id == ident)
-                        | (ReviewInsight.review_id == ident)
+                apply_channel_scope(
+                    select(ReviewInsight).where(
+                        ReviewInsight.user_id == tenant,
+                        ReviewInsight.removed_at.is_(None),
+                        (
+                            (ReviewInsight.id == ident)
+                            | (ReviewInsight.review_id == ident)
+                        ),
                     ),
+                    ReviewInsight.channel_id,
                 )
             )
         ).scalar_one_or_none()
@@ -255,6 +261,7 @@ async def sayvors_draft_review_reply(review_id: str) -> str:
             channel is None
             or channel.user_id != tenant
             or channel.platform != "google_reviews"
+            or not is_channel_allowed(channel.id)
         ):
             return "Review channel not found in this workspace."
         existing = (
@@ -411,11 +418,14 @@ async def sayvors_draft_dm_reply(
         if thread_id:
             result = (
                 await db.execute(
-                    select(ChannelThread, Channel)
-                    .join(Channel, Channel.id == ChannelThread.channel_id)
-                    .where(
-                        ChannelThread.id == str(thread_id).strip(),
-                        Channel.user_id == tenant,
+                    apply_channel_scope(
+                        select(ChannelThread, Channel)
+                        .join(Channel, Channel.id == ChannelThread.channel_id)
+                        .where(
+                            ChannelThread.id == str(thread_id).strip(),
+                            Channel.user_id == tenant,
+                        ),
+                        Channel.id,
                     )
                 )
             ).first()
@@ -589,16 +599,19 @@ async def sayvors_draft_comment_reply(
     async with session() as db:
         result = (
             await db.execute(
-                select(ChannelComment, Channel)
-                .join(Channel, Channel.id == ChannelComment.channel_id)
-                .where(
-                    Channel.user_id == tenant,
-                    ChannelComment.deleted_at.is_(None),
-                    (ChannelComment.id == ident)
-                    | (ChannelComment.platform_comment_id == ident),
+                apply_channel_scope(
+                    select(ChannelComment, Channel)
+                    .join(Channel, Channel.id == ChannelComment.channel_id)
+                    .where(
+                        Channel.user_id == tenant,
+                        ChannelComment.deleted_at.is_(None),
+                        (ChannelComment.id == ident)
+                        | (ChannelComment.platform_comment_id == ident),
+                    )
+                    .order_by(ChannelComment.created_at.desc())
+                    .limit(1),
+                    Channel.id,
                 )
-                .order_by(ChannelComment.created_at.desc())
-                .limit(1)
             )
         ).first()
         if result is None:
@@ -748,9 +761,12 @@ async def sayvors_draft_mention_reply(
     async with session() as db:
         result = (
             await db.execute(
-                select(XMention, Channel)
-                .join(Channel, Channel.id == XMention.channel_id)
-                .where(Channel.user_id == tenant, XMention.id == ident)
+                apply_channel_scope(
+                    select(XMention, Channel)
+                    .join(Channel, Channel.id == XMention.channel_id)
+                    .where(Channel.user_id == tenant, XMention.id == ident),
+                    Channel.id,
+                )
             )
         ).first()
         if result is None:

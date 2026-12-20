@@ -56,6 +56,21 @@ async def test_read_tools_are_annotated_read_only():
         "sayvors_reviews_summary",
         "sayvors_list_tickets",
         "sayvors_list_reports",
+        "sayvors_google_profile",
+        "sayvors_google_attributes",
+        "sayvors_google_verification",
+        "sayvors_google_pending_edits",
+        "sayvors_search_google_categories",
+        "sayvors_list_google_media",
+        "sayvors_google_service_items",
+        "sayvors_list_google_posts_live",
+        "sayvors_google_performance_live",
+        "sayvors_guard_performance_history",
+        "sayvors_list_competitor_changes",
+        "sayvors_local_rank_latest",
+        "sayvors_list_local_rank_runs",
+        "sayvors_list_ai_visibility_runs",
+        "sayvors_get_ai_visibility_run",
     } <= names
     draft_names = {
         "sayvors_draft_review_reply",
@@ -71,6 +86,9 @@ async def test_read_tools_are_annotated_read_only():
         "sayvors_assign_ticket",
         "sayvors_resolve_ticket",
         "sayvors_cancel_draft",
+        "sayvors_monitor_location",
+        "sayvors_check_guard_now",
+        "sayvors_acknowledge_guard_changes",
     }
     publish_names = {
         "sayvors_request_review_reply_publish",
@@ -84,9 +102,24 @@ async def test_read_tools_are_annotated_read_only():
         "sayvors_request_hours_update",
         "sayvors_request_location_details_update",
         "sayvors_request_services_update",
+        "sayvors_request_guard_restore",
+        "sayvors_request_google_media_add",
+        "sayvors_request_google_media_delete",
+        "sayvors_request_google_post_update",
+        "sayvors_request_google_post_delete",
+        "sayvors_request_competitor_refresh",
+        "sayvors_request_review_reply_edit",
+        "sayvors_request_review_reply_delete",
+        "sayvors_request_batch_review_replies",
+        "sayvors_request_google_action_link_create",
+        "sayvors_request_google_action_link_update",
+        "sayvors_request_google_action_link_delete",
+        "sayvors_request_google_open_override",
+        "sayvors_request_local_rank_scan",
+        "sayvors_request_ai_visibility_scan",
     }
     assert draft_names <= names and write_names <= names and publish_names <= names
-    assert len(names) == 62
+    assert len(names) == 101
     for tool in tools:
         annotations = getattr(tool, "annotations", None)
         assert annotations is not None, tool.name
@@ -462,6 +495,46 @@ async def test_pat_scopes_default_read_and_validate(client, db, user_id, monkeyp
         stored = {row.id: row.scopes for row in rows}
     assert stored[default_body["id"]] == "sayvors:read"
     assert stored[multi_body["id"]] == "sayvors:read sayvors:draft"
+
+
+async def test_pat_create_with_auto_pilot_grants_all_scopes_and_enables_autopilot(
+    client, db, user_id, monkeypatch
+):
+    from app.modules.users.models import User
+
+    if await db.get(User, user_id) is None:
+        db.add(
+            User(
+                id=user_id,
+                email="owner-guard@example.com",
+                first_name="Owner",
+                last_name="User",
+                password_hash="x",
+                tenant_id=user_id,
+            )
+        )
+        await db.commit()
+
+    created = client.post(
+        "/api/v1/mcp/tokens",
+        json={"name": "Everything", "auto_pilot": True},
+    )
+    assert created.status_code == 201, created.text
+    body = created.json()
+    assert body["auto_pilot"] is True
+    assert body["scopes"] == [
+        "sayvors:read",
+        "sayvors:draft",
+        "sayvors:write",
+        "sayvors:publish",
+    ]
+    settings_out = client.get("/api/v1/mcp/settings")
+    assert settings_out.status_code == 200
+    settings_body = settings_out.json()
+    assert settings_body["auto_approve_actions"] is True
+    assert len(settings_body["auto_approve_features"]) == 10
+    # Reset workspace autopilot for isolation.
+    client.put("/api/v1/mcp/settings", json={"auto_approve_actions": False})
 
 
 async def test_stored_unknown_scopes_do_not_escalate(db, user_id, monkeypatch):

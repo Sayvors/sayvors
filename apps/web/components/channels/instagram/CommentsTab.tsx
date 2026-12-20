@@ -363,7 +363,7 @@ export default function CommentsTab({
   useEffect(() => {
     let cancelled = false;
     Promise.all([
-      fetchInstagramComments(igId),
+      fetchInstagramComments(igId, { refresh: true }),
       fetchInstagramPosts(igId).catch(() => null),
       apiFetch(
         `/api/v1/meta/instagram/${encodeURIComponent(igId)}/comments/summary?days=30`,

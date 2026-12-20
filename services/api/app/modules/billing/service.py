@@ -314,6 +314,8 @@ async def grant_trial_credit(user, db: AsyncSession) -> bool:
     amount = max(0, int(settings.TRIAL_CREDIT_CENTS))
     if amount == 0:
         return False
+    now = datetime.now(timezone.utc)
+    trial_end = now + timedelta(days=max(0, int(settings.FREE_TRIAL_DAYS)))
 
     plan = (
         await db.execute(
@@ -335,12 +337,16 @@ async def grant_trial_credit(user, db: AsyncSession) -> bool:
                     plan_id=plan.id,
                     status="active",
                     granted_by="signup",
+                    period_start=now,
+                    period_end=trial_end,
                 )
             )
         elif (user.plan or "free") == "free":
             sub.plan_id = plan.id
             sub.status = "active"
             sub.granted_by = "signup"
+            sub.period_start = sub.period_start or now
+            sub.period_end = sub.period_end or trial_end
 
     balance = int(user.ai_credit_cents or 0) + amount
     user.ai_credit_cents = balance

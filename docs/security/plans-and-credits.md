@@ -46,6 +46,16 @@ Enforcement points:
   `max_messages_per_month + message_bonus`. Instagram/Facebook are excluded.
 - **Channel/location connects:** the connect path checks the plan's channel
   limits before creating rows.
+- **MCP connector:** every active plan gets MCP (free trial, starter, pro,
+  growth, enterprise, custom plans and active promos). `mcp_server/access.py`
+  uses `get_plan_access()` to check live plan access on every authenticated
+  MCP request, OAuth consent/token/refresh, PAT creation and MCP-originated
+  approval execution. A lapsed paid term (after grace), an ended free trial,
+  an explicitly expired subscription or an inactive plan returns
+  `403 plan_inactive` (503 if access verification fails) before any tool runs.
+  Existing credentials are not deleted: access resumes immediately on renewal.
+  Non-MCP entitlements keep their existing free-trial fallback; this gate
+  narrows only MCP surfaces.
 
 ### Enforced feature keys
 
@@ -130,12 +140,22 @@ password, Google and Facebook signups, after the user id exists. It:
   key `trial:<tenant_id>`;
 - increases `users.ai_credit_cents` by the same amount;
 - sets `users.plan` to `free-trial` when the user was on `free`;
-- creates the `free-trial` subscription if the tenant has none.
+- creates the `free-trial` subscription if the tenant has none, with
+  `period_start = now` and `period_end = now + FREE_TRIAL_DAYS` (default 14
+  days); an existing free-trial subscription with missing bounds gets them set.
 
 The unique `(tenant_id, idempotency_key)` index is the duplicate boundary. A
 retried signup, a duplicate social callback or a repeated backfill cannot grant
 the credit twice. The signup is rolled back if the grant fails, so a tenant is
 never created silently without the trial credit.
+
+Migration `20261231290000_mcp_plan_access.py` backfills existing `free-trial`
+subscriptions whose `period_end` is NULL from `users.created_at + 14 days`
+(one-way data migration; idempotent because it only touches NULL rows). Paid
+subscriptions and legacy paid rows without a term are untouched and remain
+grandfathered. The trial end is enforced on MCP surfaces through
+`access_reason = "trial_ended"`; non-MCP features keep their existing
+free-trial plan fallback.
 
 Existing accounts are handled by `scripts/backfill_trial_credits.py`. It is a
 dry run by default, skips tenants that already have the trial event or a paid
@@ -224,10 +244,12 @@ payment provider and webhook exist. Enterprise opens an email to
 ## 7. Known gaps
 
 1. Real payment checkout and webhook are not implemented.
-2. Trial expiry is not enforced; the trial remains until an operator changes
-   the plan, matching the current product decision.
+2. Trial/term expiry enforcement is scoped to MCP (per product decision);
+   non-MCP features still resolve the free-trial plan fallback after a lapse.
 3. The legacy grant endpoint accepts only `free` and `pro`; full-catalog plan
    changes use `grant-plan` and the plan's `included_credit_cents`.
 4. WABA/Meta conversation cost attribution is not tracked per tenant.
 5. `features_override` changes are audited by the admin middleware, but there
    is no dedicated per-feature change history table.
+6. Legacy paid subscriptions with no `period_end` remain grandfathered active
+   until an operator assigns a term.

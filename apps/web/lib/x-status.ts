@@ -81,6 +81,7 @@ export interface XAutomation {
   dry_run: boolean;
   min_confidence: number;
   daily_action_cap: number;
+  hourly_action_cap: number;
 }
 
 export interface XStatus {

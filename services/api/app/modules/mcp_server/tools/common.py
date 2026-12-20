@@ -9,6 +9,7 @@ from typing import Any, Iterable
 from sqlalchemy import select
 
 from ..auth import current_tenant
+from ..scope import is_channel_allowed
 from ..tooling import decode_cursor, encode_cursor, escape_cell
 
 
@@ -124,14 +125,17 @@ async def resolve_google_channel(db, tenant: str, location_id: str):
         )
     ).scalars().all()
     for row in rows:
-        if row.id == ident:
+        if row.id == ident and is_channel_allowed(row.id):
             return row
     for row in rows:
         meta = metadata(row)
-        if str(meta.get("location_id") or "") == ident:
+        if (
+            str(meta.get("location_id") or "") == ident
+            and is_channel_allowed(row.id)
+        ):
             return row
     for row in rows:
-        if row.listing_key == ident:
+        if row.listing_key == ident and is_channel_allowed(row.id):
             return row
     return None
 
@@ -141,7 +145,7 @@ async def resolve_channel(db, tenant: str, channel_id: str):
 
     if not channel_id:
         return None
-    return (
+    row = (
         await db.execute(
             select(Channel).where(
                 Channel.id == str(channel_id),
@@ -149,6 +153,9 @@ async def resolve_channel(db, tenant: str, channel_id: str):
             )
         )
     ).scalar_one_or_none()
+    if row is None or not is_channel_allowed(row.id):
+        return None
+    return row
 
 
 def no_location_message(location_id: str) -> str:

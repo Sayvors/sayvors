@@ -35,6 +35,7 @@ DEFAULT_RADIUS_M = 3000
 # One search per point, five in flight: a 7x7 run stays a few seconds.
 MAX_CONCURRENT_SEARCHES = 5
 MAX_RESULTS = 20
+MAX_OVERLAY_COMPETITORS = 5
 
 
 def grid_points(
@@ -138,6 +139,35 @@ async def month_requests(db: AsyncSession, tenant_id: str) -> int:
     return int(total or 0)
 
 
+async def _tracked_competitors(db: AsyncSession, tenant_id: str) -> list[dict]:
+    """Saved external peers for this tenant, capped for a readable overlay."""
+    from ..analytics.models import CompetitorSnapshot
+
+    rows = (
+        await db.execute(
+            select(CompetitorSnapshot)
+            .where(
+                CompetitorSnapshot.user_id == tenant_id,
+                CompetitorSnapshot.source == "google_places",
+            )
+            .order_by(
+                CompetitorSnapshot.review_count.desc(),
+                CompetitorSnapshot.name.asc(),
+            )
+            .limit(MAX_OVERLAY_COMPETITORS)
+        )
+    ).scalars().all()
+    return [
+        {
+            "place_id": str(row.place_id),
+            "name": row.name or str(row.place_id),
+            "category": row.category,
+        }
+        for row in rows
+        if row.place_id
+    ]
+
+
 async def run_grid(
     db: AsyncSession,
     tenant_id: str,
@@ -164,6 +194,8 @@ async def run_grid(
     if not place_id:
         raise ValueError("This location has no Google place id; reconnect Google.")
     lat, lng = await _center(db, channel)
+    competitors = await _tracked_competitors(db, tenant_id)
+    tracked_ids = {item["place_id"] for item in competitors}
     points = grid_points(lat, lng, grid_size)
     country = str(meta.get("country") or "").strip().upper()[:2] or None
     point_radius = max(500, int(DEFAULT_RADIUS_M / max(1, grid_size - 1)))
@@ -178,9 +210,21 @@ async def run_grid(
             except Exception as e:  # noqa: BLE001 - one point must not kill the run
                 logger.warning("Rank point failed at %s,%s: %s", point["lat"], point["lng"], e)
                 return {**point, "rank": None, "found": False, "source": None,
+                        "competitor_ranks": {},
                         "error": str(e)[:200]}
             rank = ids.index(place_id) + 1 if place_id in ids[:MAX_RESULTS] else None
-            return {**point, "rank": rank, "found": rank is not None, "source": source}
+            competitor_ranks = {}
+            if tracked_ids:
+                for index, candidate in enumerate(ids[:MAX_RESULTS], 1):
+                    if candidate in tracked_ids:
+                        competitor_ranks[candidate] = index
+            return {
+                **point,
+                "rank": rank,
+                "found": rank is not None,
+                "source": source,
+                "competitor_ranks": competitor_ranks,
+            }
 
     results = await asyncio.gather(*(sample(p) for p in points))
     answered = [r for r in results if r["source"]]
@@ -205,6 +249,7 @@ async def run_grid(
         top3_share=round(sum(1 for r in found if r <= 3) / len(results), 3),
         found_share=round(len(found) / len(results), 3),
         points=results,
+        competitors=competitors,
         source=source,
         status="done" if len(answered) == len(results) else "partial",
         cost_requests=len(answered),
@@ -264,6 +309,7 @@ def serialize(run: LocalRankRun) -> dict:
         "top3_share": run.top3_share,
         "found_share": run.found_share,
         "points": run.points or [],
+        "competitors": list(run.competitors or []),
         "source": run.source,
         "status": run.status,
         "cost_requests": run.cost_requests,

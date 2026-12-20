@@ -14,6 +14,7 @@ mirroring the existing event architecture in `modules/outbox`.
 """
 import uuid
 from datetime import date, datetime, timezone
+from typing import Any
 
 from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Enum, Float, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
@@ -846,6 +847,8 @@ class CompetitorSnapshotHistory(Base):
     address: Mapped[str | None] = mapped_column(String(500), nullable=True)
     rating: Mapped[float | None] = mapped_column(Float, nullable=True)
     review_count: Mapped[int] = mapped_column(Integer, default=0)
+    hours: Mapped[str | None] = mapped_column(Text, nullable=True)
+    photos_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     source: Mapped[str] = mapped_column(String(20), default="google_places", server_default="google_places")
     query_radius_m: Mapped[int | None] = mapped_column(Integer, nullable=True)
     query_category: Mapped[str | None] = mapped_column(String(120), nullable=True)
@@ -889,6 +892,8 @@ class CompetitorSnapshot(Base):
     address: Mapped[str | None] = mapped_column(String(500), nullable=True)
     rating: Mapped[float | None] = mapped_column(Float, nullable=True)
     review_count: Mapped[int] = mapped_column(Integer, default=0)
+    hours: Mapped[str | None] = mapped_column(Text, nullable=True)
+    photos_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     distance_m: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # google_places | crawler | manual
     source: Mapped[str] = mapped_column(String(20), default="google_places", server_default="google_places")
@@ -905,6 +910,114 @@ class CompetitorSnapshot(Base):
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
         onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+
+class RatingMonthlyRollup(Base):
+    """Persisted monthly rating aggregate for the rating-movement chart.
+
+    One row per (tenant, location scope, month) where reviews exist. The
+    endpoint computes these from ``review_insights`` only when the scope stamp
+    is stale, so page reloads read a handful of rollup rows instead of
+    scanning the tenant's review history every time.
+    """
+
+    __tablename__ = "rating_monthly_rollups"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "scope_channel_id",
+            "month_start",
+            name="uq_rating_rollup_scope_month",
+        ),
+        Index("ix_rating_rollup_tenant_month", "tenant_id", "month_start"),
+    )
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: str(uuid.uuid4())
+    )
+    tenant_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE")
+    )
+    # "" = all locations combined; otherwise the channel id.
+    scope_channel_id: Mapped[str] = mapped_column(
+        String(36), default="", server_default=""
+    )
+    month_start: Mapped[date] = mapped_column(Date)
+    reviews_count: Mapped[int] = mapped_column(Integer, default=0)
+    avg_rating: Mapped[float | None] = mapped_column(Float, nullable=True)
+    computed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+
+
+class RatingRollupStamp(Base):
+    """Freshness marker for one tenant/location-scope rating rollup."""
+
+    __tablename__ = "rating_rollup_stamps"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "scope_channel_id",
+            name="uq_rating_rollup_stamp_scope",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: str(uuid.uuid4())
+    )
+    tenant_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE")
+    )
+    scope_channel_id: Mapped[str] = mapped_column(
+        String(36), default="", server_default=""
+    )
+    computed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+
+
+class CompetitorChange(Base):
+    """Audit row for a field change detected on a tracked competitor.
+
+    Written when an approved Google Places refresh compares a newly fetched
+    peer against the stored snapshot (rating, review count, name, category or
+    address changed). Keeps Guard competitor monitoring auditable without a
+    per-tick snapshot table; the bounded history is queried by Guard.
+    """
+
+    __tablename__ = "competitor_changes"
+    __table_args__ = (
+        Index(
+            "ix_competitor_changes_tenant_detected",
+            "tenant_id",
+            "detected_at",
+        ),
+        Index(
+            "ix_competitor_changes_tenant_place_detected",
+            "tenant_id",
+            "place_id",
+            "detected_at",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: str(uuid.uuid4())
+    )
+    tenant_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    place_id: Mapped[str] = mapped_column(String(255))
+    competitor_name: Mapped[str] = mapped_column(String(255))
+    field: Mapped[str] = mapped_column(String(64))
+    label: Mapped[str] = mapped_column(String(120))
+    old_value: Mapped[Any | None] = mapped_column(JSON, nullable=True)
+    new_value: Mapped[Any | None] = mapped_column(JSON, nullable=True)
+    source: Mapped[str] = mapped_column(
+        String(20), default="google_places", server_default="google_places"
+    )
+    detected_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )
 
 

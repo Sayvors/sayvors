@@ -184,6 +184,46 @@ def build_service_items(
     return items[:MAX_SERVICES], skipped
 
 
+def build_service_items_from_labels(
+    labels: list[str], location: dict
+) -> tuple[list[dict], list[str]]:
+    """Build a complete ``serviceItems`` list from Guard's restored labels.
+
+    Labels matching the location's current category service types become
+    structured items; other names become free-form items under the primary
+    category. Returns ``(items, skipped_names)``.
+    """
+    category_id, service_type_ids = location_category_info(location)
+    items: list[dict] = []
+    skipped: list[str] = []
+    seen: set[str] = set()
+    for raw in labels or []:
+        name = str(raw or "").strip()[:LABEL_MAX_CHARS]
+        if not name:
+            continue
+        key = name.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        service_id = service_type_ids.get(key)
+        if service_id:
+            items.append(
+                {"structuredServiceItem": {"serviceTypeId": service_id}}
+            )
+        elif category_id:
+            items.append(
+                {
+                    "freeFormServiceItem": {
+                        "category": category_id,
+                        "label": {"displayName": name, "languageCode": "en"},
+                    }
+                }
+            )
+        else:
+            skipped.append(name)
+    return items[:MAX_SERVICES], skipped
+
+
 def _name_for_service_type(
     service_id: str, service_type_ids: dict[str, str]
 ) -> str | None:

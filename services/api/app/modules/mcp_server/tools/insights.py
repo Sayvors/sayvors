@@ -7,7 +7,10 @@ from datetime import timedelta
 from sqlalchemy import case, func, select
 
 from ..auth import current_tenant
+from ..links import dashboard_url
+from ..scope import apply_channel_scope, is_channel_allowed
 from ..tooling import register_read_tool
+from ..widgets import widget_text
 from .common import (
     as_of_line,
     clamp_days,
@@ -85,13 +88,16 @@ async def sayvors_google_performance(
             channels = list(
                 (
                     await db.execute(
-                        select(Channel)
-                        .where(
-                            Channel.user_id == tenant,
-                            Channel.platform == "google_reviews",
+                        apply_channel_scope(
+                            select(Channel)
+                            .where(
+                                Channel.user_id == tenant,
+                                Channel.platform == "google_reviews",
+                            )
+                            .order_by(Channel.created_at)
+                            .limit(25),
+                            Channel.id,
                         )
-                        .order_by(Channel.created_at)
-                        .limit(25)
                     )
                 ).scalars().all()
             )
@@ -533,8 +539,10 @@ async def sayvors_get_report(report_id: str) -> str:
 
     tenant = current_tenant()
     ident = str(report_id or "").strip()
+    links = {"dashboard": dashboard_url("/dashboard/reports")}
     if not ident:
-        return "A report_id is required."
+        message = "A report_id is required."
+        return widget_text(message, {"empty": True, "message": message, "links": links})
     async with session() as db:
         report = (
             await db.execute(
@@ -545,7 +553,27 @@ async def sayvors_get_report(report_id: str) -> str:
             )
         ).scalar_one_or_none()
     if report is None:
-        return f"Report '{ident}' not found in this workspace. Use sayvors_list_reports."
+        message = f"Report '{ident}' not found in this workspace. Use sayvors_list_reports."
+        return widget_text(
+            message,
+            {
+                "empty": True,
+                "reason": "not_found",
+                "message": message,
+                "links": links,
+            },
+        )
+    if not is_channel_allowed(report.channel_id or ""):
+        message = f"Report '{ident}' not found in this workspace. Use sayvors_list_reports."
+        return widget_text(
+            message,
+            {
+                "empty": True,
+                "reason": "not_found",
+                "message": message,
+                "links": links,
+            },
+        )
     metrics = report.metrics if isinstance(report.metrics, dict) else {}
     covers = "All locations" if report.channel_id == "all-locations" else report.channel_id
     lines = [
@@ -557,25 +585,31 @@ async def sayvors_get_report(report_id: str) -> str:
         "",
         "## Stored snapshot summary",
     ]
+    known = [
+        ("health", "Profile health"),
+        ("reviews", "Reviews"),
+        ("messaging", "Messaging"),
+        ("rank", "Local rank"),
+        ("tickets", "Tickets"),
+        ("posts", "Posts"),
+        ("competitors", "Competitors"),
+        ("pos", "Foodics/POS"),
+    ]
+    blocks: list[dict] = []
+    branch_name = None
+    next_steps_widget: list[str] = []
     if not metrics:
         lines.append("- snapshot has no stored metrics")
     else:
         branch = metrics.get("branch")
         if isinstance(branch, dict) and branch.get("name"):
-            lines.append(f"- Branch: {branch.get('name')}")
-        known = [
-            ("health", "Profile health"),
-            ("reviews", "Reviews"),
-            ("messaging", "Messaging"),
-            ("rank", "Local rank"),
-            ("tickets", "Tickets"),
-            ("posts", "Posts"),
-            ("competitors", "Competitors"),
-            ("pos", "Foodics/POS"),
-        ]
+            branch_name = str(branch.get("name"))
+            lines.append(f"- Branch: {branch_name}")
         for key, label in known:
             if key in metrics and metrics[key] not in (None, {}, []):
-                lines.append(f"- {label}: {_inline(metrics[key], 500)}")
+                summary = _inline(metrics[key], 500)
+                lines.append(f"- {label}: {summary}")
+                blocks.append({"key": key, "label": label, "summary": summary})
         next_steps = metrics.get("next_steps")
         if next_steps:
             lines.extend(["", "## Next steps"])
@@ -585,4 +619,59 @@ async def sayvors_get_report(report_id: str) -> str:
                 else:
                     text = _inline(step, 160)
                 lines.append(f"- {text}")
-    return "\n".join(lines)
+                next_steps_widget.append(str(text))
+
+    health_payload = None
+    health_raw = metrics.get("health")
+    if isinstance(health_raw, dict):
+        raw_score = health_raw.get("score")
+        try:
+            score = int(raw_score) if raw_score is not None else None
+        except (TypeError, ValueError):
+            score = None
+        raw_grade = health_raw.get("grade")
+        grade = str(raw_grade).strip() if raw_grade not in (None, "") else None
+        if score is not None or grade is not None:
+            health_payload = {"score": score, "grade": grade}
+    reviews_payload = None
+    reviews_raw = metrics.get("reviews")
+    if isinstance(reviews_raw, dict):
+        raw_count = reviews_raw.get("count")
+        try:
+            count = int(raw_count) if raw_count is not None else None
+        except (TypeError, ValueError):
+            count = None
+        raw_avg = reviews_raw.get("avg_rating")
+        try:
+            avg_rating = round(float(raw_avg), 2) if raw_avg is not None else None
+        except (TypeError, ValueError):
+            avg_rating = None
+        raw_reply = reviews_raw.get("reply_rate_pct")
+        try:
+            reply_rate = round(float(raw_reply), 1) if raw_reply is not None else None
+        except (TypeError, ValueError):
+            reply_rate = None
+        if count is not None or avg_rating is not None or reply_rate is not None:
+            reviews_payload = {
+                "count": count,
+                "avg_rating": avg_rating,
+                "reply_rate_pct": reply_rate,
+            }
+
+    structured = {
+        "report_id": report.id,
+        "month": report.month.isoformat()[:7] if report.month else None,
+        "version": report.version,
+        "status": report.status,
+        "covers": covers,
+        "branch": branch_name,
+        "generated_at": report.created_at.isoformat() if report.created_at else None,
+        "sent_at": report.sent_at.isoformat() if report.sent_at else None,
+        "size_bytes": int(report.size_bytes or 0),
+        "health": health_payload,
+        "reviews": reviews_payload,
+        "blocks": blocks,
+        "next_steps": next_steps_widget,
+        "links": links,
+    }
+    return widget_text("\n".join(lines), structured)

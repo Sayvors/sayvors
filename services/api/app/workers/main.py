@@ -104,7 +104,9 @@ async def _amain() -> None:
     from ..modules.benchmark.topic_sentiment import run_topic_sentiment_worker
     from ..modules.benchmark.topics import run_topic_label_worker
     from ..modules.analytics.follower_snapshot_worker import run_follower_snapshot_worker
+    from ..modules.analytics.competitor_refresh_worker import run_competitor_refresh_worker
     from ..modules.channels.meta.meta_events_worker import run_meta_events_worker
+    from ..modules.channels.meta.comment_sync_worker import run_meta_comment_sync_worker
     from ..modules.channels.meta.token_rotation import run_token_rotation_worker
     from ..modules.channels.meta.lead_action_worker import run_lead_action_worker
     from ..modules.channels.meta.digest_worker import run_lead_digest_sweeps
@@ -113,6 +115,7 @@ async def _amain() -> None:
     from ..modules.integrations.foodics.events_worker import run_foodics_events_worker
     from ..modules.integrations.foodics.sync_worker import run_foodics_sync_worker
     from ..modules.reports.worker import run_monthly_reports_worker
+    from ..modules.guard.worker import run_guard_monitor_worker
     from ..modules.channels.x.poll_worker import run_x_dm_poll_worker
     from ..modules.channels.x.analytics_worker import run_x_analytics_worker
     from ..modules.locations.verification_reminders import run_location_verification_reminders
@@ -165,11 +168,14 @@ async def _amain() -> None:
         "benchmark-topic-sentiment": run_topic_sentiment_worker,
         "benchmark-topic-labels": run_topic_label_worker,
         "follower-snapshot": run_follower_snapshot_worker,
+        "competitor-refresh": run_competitor_refresh_worker,
         "meta-events-ai-replies": run_meta_events_worker,
+        "meta-comment-sync": run_meta_comment_sync_worker,
         "x-events": run_x_events_worker,
         "foodics-events": run_foodics_events_worker,
         "foodics-sync": run_foodics_sync_worker,
         "monthly-reports": run_monthly_reports_worker,
+        "guard-monitor": run_guard_monitor_worker,
         "x-dm-poll": run_x_dm_poll_worker,
         "x-analytics": run_x_analytics_worker,
         "meta-token-rotation": run_token_rotation_worker,

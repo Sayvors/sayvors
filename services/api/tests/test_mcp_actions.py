@@ -1406,7 +1406,10 @@ async def test_mcp_auto_pilot_setting_auto_approves_new_actions(
     # Default is off and visible through the settings API.
     out = client.get("/api/v1/mcp/settings")
     assert out.status_code == 200, out.text
-    assert out.json() == {"auto_approve_actions": False}
+    assert out.json() == {
+        "auto_approve_actions": False,
+        "auto_approve_features": [],
+    }
 
     # Create an old pending request with Auto Pilot off.
     with _action_context(user_id):
@@ -1421,13 +1424,15 @@ async def test_mcp_auto_pilot_setting_auto_approves_new_actions(
         "/api/v1/mcp/settings", json={"auto_approve_actions": True}
     )
     assert enabled.status_code == 200, enabled.text
-    assert enabled.json() == {"auto_approve_actions": True}
+    enabled_body = enabled.json()
+    assert enabled_body["auto_approve_actions"] is True
+    assert len(enabled_body["auto_approve_features"]) == 10
     async with factory() as session:
         from app.modules.users.models import User
 
         owner = await session.get(User, user_id)
         assert owner is not None
-        assert owner.mcp_settings == {"auto_approve_actions": True}
+        assert owner.mcp_settings == enabled_body
 
     # Existing pending requests are not retroactively auto-approved.
     with _action_context(user_id):
@@ -1493,12 +1498,47 @@ async def test_mcp_auto_pilot_setting_auto_approves_new_actions(
         "/api/v1/mcp/settings", json={"auto_approve_actions": False}
     )
     assert off.status_code == 200
-    assert off.json() == {"auto_approve_actions": False}
+    assert off.json() == {
+        "auto_approve_actions": False,
+        "auto_approve_features": [],
+    }
     push_result.update({"pushed": True, "error": None, "skipped": []})
     with _action_context(user_id):
         pending = await sayvors_request_services_update("loc-1", ["Manual Service"])
     assert "Status: pending" in pending
     assert "Nothing has run yet" in pending
+
+    # Selective Auto Pilot: only chosen feature areas run without approval.
+    partial = client.put(
+        "/api/v1/mcp/settings",
+        json={
+            "auto_approve_actions": False,
+            "auto_approve_features": ["reports"],
+        },
+    )
+    assert partial.status_code == 200, partial.text
+    assert partial.json() == {
+        "auto_approve_actions": False,
+        "auto_approve_features": ["reports"],
+    }
+    with _action_context(user_id):
+        gated = await sayvors_request_services_update("loc-1", ["Gated Service"])
+    assert "Status: pending" in gated
+    assert "Nothing has run yet" in gated
+    profile_on = client.put(
+        "/api/v1/mcp/settings",
+        json={"auto_approve_features": ["google_profile"]},
+    )
+    assert profile_on.status_code == 200
+    with _action_context(user_id):
+        allowed = await sayvors_request_services_update("loc-1", ["Allowed Service"])
+    assert "Status: executed" in allowed
+    assert "Executed via workspace MCP Auto Pilot" in allowed
+    bad = client.put(
+        "/api/v1/mcp/settings",
+        json={"auto_approve_actions": False, "auto_approve_features": ["nope"]},
+    )
+    assert bad.status_code == 400
 
 
 async def test_pending_approval_count_endpoint(

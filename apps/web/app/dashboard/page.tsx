@@ -307,8 +307,8 @@ function AttentionQueue() {
             title: `Rating dipped ${Math.abs(delta)}★ this month`,
             detail: "Check what changed and respond fast",
             // The rating trend and distribution charts live in Analytics;
-            // /reviews is a management list, not the diagnosis surface.
-            href: "/dashboard/analytics",
+            // deep-link to the rating movement analysis section.
+            href: "/dashboard/analytics#rating-movement",
           });
         }
         // Only claim a field is missing when Google actually answered the
