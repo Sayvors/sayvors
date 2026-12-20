@@ -70,7 +70,7 @@ async def _seed_charts(db, user_id: str):
                 listing_key="chart-loc-a",
                 display_name="Al Malqa",
                 status="active",
-                metadata_json='{"location_id":"chart-loc-a"}',
+                metadata_json='{"location_id":"chart-loc-a","place_id":"place-a"}',
             ),
             Channel(
                 id="chart-ch-b",
@@ -80,7 +80,17 @@ async def _seed_charts(db, user_id: str):
                 listing_key="chart-loc-b",
                 display_name="Makkah",
                 status="active",
-                metadata_json='{"location_id":"chart-loc-b"}',
+                metadata_json='{"location_id":"chart-loc-b","place_id":"place-b"}',
+            ),
+            Channel(
+                id="chart-ch-c",
+                user_id=user_id,
+                platform="google_reviews",
+                platform_user_id="chart-acct-c",
+                listing_key="chart-loc-c",
+                display_name="Dammam",
+                status="active",
+                metadata_json='{"location_id":"chart-loc-c"}',
             ),
             LocationDailyMetric(
                 id="chart-metric-a1",
@@ -374,13 +384,18 @@ async def test_curated_datasets_are_tenant_and_channel_scoped(
             s for s in perf_data["series"] if s["name"] == "Maps impressions"
         )
         assert impressions["values"][-1] == 37  # 12 + 25 for today
+        assert impressions["values"][-2] == 30  # 10 + 20 for yesterday
+        assert None in impressions["values"]  # unsynced days are gaps, not zero
         assert 99 not in impressions["values"]  # branch B excluded
+        assert "synced through" in perf_data["source"]
 
         reviews = await sayvors_create_chart(
             dataset="reviews_over_time", location_id="chart-ch-a", days=7
         )
         assert isinstance(reviews, ImageText)
         assert reviews.structured_content["chart_type"] == "line"
+        assert sum(reviews.structured_content["series"][0]["values"]) == 3
+        assert "live rows" in reviews.structured_content["source"]
 
         rating = await sayvors_create_chart(
             dataset="reviews_over_time",
@@ -415,6 +430,8 @@ async def test_curated_datasets_are_tenant_and_channel_scoped(
         )
         assert rows["Al Malqa"] == 3
         assert rows["Makkah"] == 1
+        assert rows["Dammam (unverified)"] == 0
+        assert "1 location(s) not verified" in (compare.structured_content["subtitle"] or "")
 
         rank = await sayvors_create_chart(
             dataset="local_rank_grid", location_id="chart-ch-a"
@@ -422,6 +439,27 @@ async def test_curated_datasets_are_tenant_and_channel_scoped(
         assert isinstance(rank, ImageText)
         assert rank.structured_content["chart_type"] == "heatmap"
         assert rank.structured_content["matrix"][0][0] == 1.0
+
+        # An all-empty/partial rank run explains why there is no heatmap.
+        from app.modules.local_rank.models import LocalRankRun
+
+        run = await db.get(LocalRankRun, "chart-rank-1")
+        run.status = "partial"
+        run.keyword = "coffe shop near me"
+        run.points = [
+            {"row": 0, "col": 0, "rank": None, "error": "provider miss"},
+            {"row": 1, "col": 1, "rank": None},
+        ]
+        await db.commit()
+        failed_rank = await sayvors_create_chart(
+            dataset="local_rank_grid", location_id="chart-ch-a"
+        )
+        assert isinstance(failed_rank, str)
+        assert failed_rank.startswith("Chart not created:")
+        assert "no ranked points" in failed_rank
+        assert "coffe shop near me" in failed_rank
+        assert "partial" in failed_rank
+        assert "failed point" in failed_rank
 
         # A branch-scoped credential cannot chart another branch or fall back
         # to workspace-wide data.

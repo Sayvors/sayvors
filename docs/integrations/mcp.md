@@ -258,6 +258,11 @@ modules under `mcp_server/tools/` (`overview.py`, `locations.py`,
   `reviews_over_time`, `review_sentiment`, `tickets_by_status`,
   `location_comparison`, `local_rank_grid`) or bounded ad-hoc `data`
   (`labels`+`series`, `columns`+`rows`, scatter `points`, heatmap `matrix`).
+  chart measures live `review_insights` with the same filters as
+  `sayvors_reviews_summary` so totals match; `google_performance` renders
+  unsynced days as gaps (`None`) and labels the synced-through date/pending
+  days instead of fake zeros; `location_comparison` marks unverified locations;
+  an all-unranked local-rank run explains the keyword/status/failed points.
   Deterministic Sayvors house styling; no LLM/credit spend; no arbitrary
   HTML/CSS/JS; artifacts are private, tenant-capped (1000) and expire after 30
   days via retention cleanup. Does not chart a single number or plain list.

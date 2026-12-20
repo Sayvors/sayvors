@@ -16,12 +16,19 @@ show visuals without depending on MCP Apps HTML support or inventing numbers.
    stacked bar, area, scatter, pie, donut, heatmap and KPI; `auto` selects by
    data shape.
 3. **Authoritative or bounded data.** Curated datasets reuse the same tenant-
-   scoped tables/queries as existing read tools (`google_performance`,
+   scoped queries/semantics as existing read tools (`google_performance`,
    `reviews_over_time`, `review_sentiment`, `tickets_by_status`,
-   `location_comparison`, `local_rank_grid`). Ad-hoc data is validated and
-   bounded (≤500 points/labels, ≤12 series, ≤25 bar categories, ≤500 scatter
-   points, ≤30×20 heatmap cells). Empty/unsupported data returns readable text
-   and no image. The model never gets raw SQL.
+   `location_comparison`, `local_rank_grid`). `reviews_over_time` reads live
+   `review_insights` rows with the same filters as `sayvors_reviews_summary`
+   (not lagging daily rollups) so chart totals match text totals.
+   `google_performance` treats missing sync days as gaps (`None`) rather than
+   zeros and includes a synced-through / pending-sync note.
+   `location_comparison` marks unverified locations (`(unverified)` + count in
+   subtitle); an all-unranked rank-grid run explains keyword/status/grid/failed
+   points instead of returning an opaque empty heatmap error. Ad-hoc data is
+   validated and bounded (≤500 points/labels, ≤12 series, ≤25 bar categories,
+   ≤500 scatter points, ≤30×20 heatmap cells). Empty/unsupported data returns
+   readable text and no image. The model never gets raw SQL.
 4. **Deliver multiple forms.** The MCP result carries `TextContent` (caption,
    data table, dashboard link, provenance, signed URL) plus `ImageContent`
    (`image/png`); `structuredContent` carries chart metadata and values. Direct
