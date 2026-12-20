@@ -946,6 +946,26 @@ async def test_locations_integrations_team_alerts_and_brief(
         assert "Other Secret" not in brief
 
 
+async def test_business_facts_default_is_grounded_and_dated(
+    seeded, user_id, monkeypatch
+):
+    from app.modules.mcp_server.tools.overview import sayvors_business_facts
+
+    _factory(seeded, monkeypatch)
+    _allow_rate_limit(monkeypatch)
+    with _mcp_context(user_id):
+        facts = await sayvors_business_facts()
+        assert facts.startswith("# Business facts")
+        assert "_As of " in facts
+        assert "Test Burgers" in facts
+        assert "Phone: +966500000000" in facts
+        assert "Services offered: delivery, dine-in" in facts
+        sliced = await sayvors_business_facts(topic="contact")
+        assert "Phone: +966500000000" in sliced and "_As of " in sliced
+        missing = await sayvors_business_facts(topic="hours")
+        assert "No 'hours' facts are stored" in missing
+
+
 async def test_review_read_tools(seeded, user_id, monkeypatch):
     from app.modules.mcp_server.tools.overview import (
         sayvors_list_reviews,

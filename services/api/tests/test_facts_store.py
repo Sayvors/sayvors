@@ -171,6 +171,77 @@ async def test_build_facts_collects_every_source(db):
 
 
 @pytest.mark.asyncio
+async def test_facts_fall_back_to_connected_google_channels(db):
+    """Connected listings ground facts even before profile setup."""
+    from app.modules.channels.models import Channel
+    from app.modules.users.models import User
+
+    tenant = "facts-channel-only-1"
+    db.add(
+        User(
+            id=tenant,
+            email="channel-only@example.com",
+            first_name="Omar",
+            last_name="Ali",
+            password_hash="x",
+            email_verified=True,
+        )
+    )
+    db.add_all(
+        [
+            Channel(
+                id="facts-g-ch-1",
+                user_id=tenant,
+                platform="google_reviews",
+                platform_user_id="acct-g-1",
+                display_name="Sayvors Malaz",
+                status="active",
+                listing_key="loc-g-1",
+                metadata_json=json.dumps(
+                    {
+                        "location_id": "loc-g-1",
+                        "account_name": "accounts/123",
+                        "address": "Al-Malaz, Riyadh",
+                        "phone": "+966 11 111 1111",
+                        "website": "https://sayvors.example",
+                        "hours": {"regular": WEEKDAY},
+                    }
+                ),
+            ),
+            Channel(
+                id="facts-g-ch-2",
+                user_id=tenant,
+                platform="google_reviews",
+                platform_user_id="acct-g-2",
+                display_name="Sayvors Dammam",
+                status="active",
+                listing_key="loc-g-2",
+                metadata_json=json.dumps(
+                    {
+                        "location_id": "loc-g-2",
+                        "account_name": "Sayvors Group",
+                    }
+                ),
+            ),
+        ]
+    )
+    await db.commit()
+
+    facts = await build_facts(db, tenant)
+
+    assert facts["business"]["name"] == "Sayvors Group"
+    assert len(facts["locations"]) == 2
+    first = next(loc for loc in facts["locations"] if loc["listing_id"] == "loc-g-1")
+    assert first["name"] == "Sayvors Malaz"
+    assert first["address"] == "Al-Malaz, Riyadh"
+    assert first["schedule"] == "Mon–Thu 09:00–17:00, Fri closed, Sat–Sun 09:00–17:00"
+    assert facts["contact"]["address"] == "Al-Malaz, Riyadh"
+    assert facts["contact"]["phone"] == "+966 11 111 1111"
+    assert facts["contact"]["websites"] == ["https://sayvors.example"]
+    assert "Sayvors Malaz (Al-Malaz, Riyadh)" in render_locations(facts["locations"])
+
+
+@pytest.mark.asyncio
 async def test_legacy_whatsapp_hours_become_a_location(db):
     await _seed(db, locations=False, legacy=True)
 

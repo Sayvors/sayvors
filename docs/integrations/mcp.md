@@ -138,7 +138,7 @@ modules under `mcp_server/tools/` (`overview.py`, `locations.py`,
 `local_rank.py`, `ai_visibility.py`):
 
 **Overview**
-- `sayvors_business_facts` - profile, hours, contact, services, locations, team/owner (or one topic)
+- `sayvors_business_facts` - full working facts summary (identity, contact, services, locations/hours, team/intake) with `_As of_` timestamp; accepts one topic slice or `all`. Workspaces that connected Google before filling their profile fall back to Google account/location name and contact details; the empty-state names the exact fix steps.
 - `sayvors_business_overview` - all-time/recent review totals, rating, replies, open/overdue tickets, per-location table
 - `sayvors_list_locations` - Google locations with ids, status, Foodics branch mapping, connected-channel summary
 - `sayvors_list_reviews` - reviews with location/rating/reply/sentiment/topic/text filters, cursor pagination

@@ -53,10 +53,11 @@ async def sayvors_business_facts(topic: str | None = None) -> str:
 
     Args:
         topic: optional slice - hours, locations, website, contact, services,
-            details, team, owner, all. Omit for the operational core.
+            details, team, owner, all. Omit for the full working facts summary.
 
     Returns:
-        Markdown facts, or a clear note when nothing is stored yet.
+        Markdown facts with an as-of timestamp, or a clear note when nothing is
+        stored yet.
     """
     from ...profile.facts_store import get_facts, render_core
     from ...profile.facts_tool import render_topic
@@ -64,17 +65,40 @@ async def sayvors_business_facts(topic: str | None = None) -> str:
     tenant = current_tenant()
     async with session() as db:
         facts = await get_facts(db, tenant)
-        if not facts:
-            return "No business facts are stored yet for this workspace."
-        if topic:
-            slice_text = render_topic(facts, topic.strip().lower())
-            if not slice_text:
-                return (
-                    f"No '{topic}' facts are stored. Try: hours, locations, "
-                    "website, contact, services, details, team, owner, all."
-                )
-            return f"# Business facts - {topic}\n{slice_text}"
-        return f"# Business facts\n{render_core(facts)}"
+    if not facts:
+        return (
+            "No business facts are stored yet for this workspace. Complete "
+            "the business profile in Settings → Profile or connect a Google "
+            "Business Profile location."
+        )
+    generated_at = str(facts.get("generated_at") or "").strip()
+    freshness = (
+        f"_As of {generated_at[:16].replace('T', ' ')} UTC_"
+        if generated_at
+        else as_of_line()
+    )
+    if topic:
+        slice_text = render_topic(facts, topic.strip().lower())
+        if not slice_text:
+            return (
+                f"No '{topic}' facts are stored. Try: hours, locations, "
+                "website, contact, services, details, team, owner, all."
+            )
+        return f"# Business facts - {topic}\n{freshness}\n{slice_text}"
+    core = render_core(facts).strip()
+    extra = render_topic(facts, "all").strip()
+    if not core and not extra:
+        return (
+            "No business facts are stored yet for this workspace. Complete "
+            "the business profile in Settings → Profile or connect a Google "
+            "Business Profile location."
+        )
+    parts = ["# Business facts", freshness]
+    if core:
+        parts.append(core)
+    if extra:
+        parts.extend(["", extra])
+    return "\n".join(parts)
 
 
 @register_read_tool
