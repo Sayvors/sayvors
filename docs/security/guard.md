@@ -115,8 +115,48 @@ pruned.
   Settings → Connections create form exposes this as the "Autopilot — allow
   everything" checkbox.
 
+## Workspace Guard Mode, Daily Chart and Rollups
+
+- `GET/PATCH /api/v1/guard/mode` expose and toggle the workspace Guard mode
+  (derived from per-location `monitor_enabled`; turning off pauses every
+  location, turning on schedules an immediate check). The Guard page shows the
+  toggle and explains exactly what on/off do.
+- `guard_daily_counts` stores per-tenant/channel/all-locations daily change
+  counts, incremented atomically by `capture_channel` and read by
+  `GET /api/v1/guard/changes/daily`. Migration `20261231260000_chart_rollups.py`
+  backfills pre-existing changes; retention prunes it with `guard_changes`.
+- `GET /api/v1/analytics/rating-movement` reads persisted monthly rollups
+  (`rating_monthly_rollups` + `rating_rollup_stamps`) refreshed at most every
+  `ANALYTICS_ROLLUP_TTL_SECONDS` (default 300s), with a per-scope stamp row lock
+  to serialize refreshes.
+
+## Competitor Change Monitoring
+
+- Saved Google Places peers are refreshed at most once per tenant per
+  `COMPETITOR_SCHEDULED_REFRESH_HOURS` (default 24h) by the `competitor-refresh`
+  worker while Guard mode is on. Eligible tenants need the
+  `benchmark_external` entitlement, an active Google location and
+  `GOOGLE_PLACES_API_KEY`; sweeps are bounded and keyset-paged, with a
+  per-tenant Redis lease and per-tenant failure isolation.
+- Refreshes compare rating, review count, name, category and address against
+  the previous snapshot, append `competitor_changes` rows and send up to 20
+  `competitor_change` notifications per refresh.
+- Manual refresh is available from the Guard page
+  (`POST /api/v1/guard/competitors/refresh`, `locations.manage` +
+  `benchmark_external`), Benchmark (`POST /api/v1/analytics/benchmark/external/refresh`)
+  and MCP `sayvors_request_competitor_refresh` (approval-gated). Refreshes share
+  `competitors.refresh_tenant_external_peers`; on PostgreSQL the tenant row is
+  locked after the Places call so concurrent refreshes cannot duplicate change
+  rows.
+
 ## Not In Scope (Yet)
 
-Competitor monitoring, historical performance-metric series, and broader live
-GBP read/write management (media, categories/attributes management beyond
-restore, action links, batch replies) are not part of Guard v1.
+- Historical Guard performance-metric series: the latest 7-day summary is
+  stored in `guard_states.performance`; raw daily metrics persist in
+  `location_daily_metrics` but are not yet exposed as a Guard trend view/tool.
+- Restore covers the allowlisted fields only; address/map pin, Place ID, map
+  and review links, labels, services and open status are alert/history-only by
+  design.
+- Competitor monitoring tracks saved nearby Places peers for the five fields
+  above; newly appearing/removed peers and other fields (hours, photos) are not
+  tracked yet.
