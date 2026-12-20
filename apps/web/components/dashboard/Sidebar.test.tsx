@@ -7,9 +7,10 @@ const billing = vi.hoisted(() => ({
   getEntitlements: vi.fn(),
   getPlans: vi.fn(),
 }));
+const navState = vi.hoisted(() => ({ pathname: "/dashboard/ai-visibility" }));
 let mobile = true;
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/dashboard/ai-visibility" }));
+vi.mock("next/navigation", () => ({ usePathname: () => navState.pathname }));
 vi.mock("next/link", () => ({
   default: ({ href, children, ...props }: ComponentProps<"a">) => <a href={href} {...props}>{children}</a>,
 }));
@@ -29,6 +30,7 @@ import Sidebar from "./Sidebar";
 beforeEach(() => {
   vi.clearAllMocks();
   mobile = true;
+  navState.pathname = "/dashboard/ai-visibility";
   billing.getBudget.mockResolvedValue({
     plan: "pro",
     balance_cents: 500,
@@ -73,33 +75,63 @@ describe("Sidebar mobile drawer", () => {
 });
 
 describe("Sidebar nav order", () => {
-  it("puts the most-used surfaces on top and keeps the rest in order below", async () => {
+  it("puts the most-used surfaces on top and groups the rest below Channels", async () => {
     mobile = false;
     render(<Sidebar />);
     const nav = await screen.findByRole("navigation", { name: "Main navigation" });
-    const hrefs = within(nav)
-      .getAllByRole("link")
-      .map((link) => link.getAttribute("href") ?? "");
+    const links = within(nav).getAllByRole("link");
 
-    expect(hrefs.slice(0, 5)).toEqual([
+    expect(links.slice(0, 5).map((link) => link.getAttribute("href"))).toEqual([
       "/dashboard",
       "/dashboard/analytics",
       "/dashboard/benchmark",
       "/dashboard/locations",
       "/dashboard/reviews",
     ]);
-    const below = [
+    expect(within(nav).getByRole("link", { name: "Channels" })).toBeInTheDocument();
+
+    const groups = within(nav)
+      .getAllByRole("button")
+      .filter((button) => button.getAttribute("aria-controls")?.startsWith("nav-group-"));
+    expect(groups.map((button) => button.textContent)).toEqual([
+      "Monitoring",
+      "Content",
+      "Customer care",
+      "Insights",
+      "Workspace",
+    ]);
+    expect(groups.every((button) => button.getAttribute("aria-expanded") === "false")).toBe(true);
+    expect(within(nav).queryByRole("link", { name: "Guard" })).toBeNull();
+
+    fireEvent.click(within(nav).getByRole("button", { name: "Monitoring" }));
+    expect(within(nav).getByRole("link", { name: "Guard" })).toBeInTheDocument();
+    const monitoring = nav.querySelector("#nav-group-monitoring") as HTMLElement;
+    expect(within(monitoring).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
       "/dashboard/guard",
+      "/dashboard/local-rank",
+      "/dashboard/verification",
+    ]);
+
+    // One group open at a time.
+    fireEvent.click(within(nav).getByRole("button", { name: "Content" }));
+    expect(within(nav).queryByRole("link", { name: "Guard" })).toBeNull();
+    const content = nav.querySelector("#nav-group-content") as HTMLElement;
+    expect(within(content).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
       "/dashboard/posts-media",
-      "/dashboard/customers",
-      "/dashboard/reports",
-      "/dashboard/databank",
-      "/dashboard/memory",
-      "/dashboard/help",
-    ];
-    const indexes = below.map((href) => hrefs.indexOf(href));
-    expect(indexes.every((index) => index >= 5)).toBe(true);
-    expect(indexes).toEqual([...indexes].sort((a, b) => a - b));
+      "/dashboard/outbox",
+    ]);
+  });
+
+  it("auto-opens the group containing the current page", async () => {
+    mobile = false;
+    navState.pathname = "/dashboard/guard";
+    render(<Sidebar />);
+    const nav = await screen.findByRole("navigation", { name: "Main navigation" });
+    expect(await within(nav).findByRole("link", { name: "Guard" })).toBeInTheDocument();
+    expect(within(nav).getByRole("button", { name: "Monitoring" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
   });
 });
 
