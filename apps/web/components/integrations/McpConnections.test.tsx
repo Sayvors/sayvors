@@ -114,7 +114,7 @@ describe("MCP connections create form", () => {
     fireEvent.change(nameInput, { target: { value: "Muse" } });
 
     const autoPilot = screen.getByRole("checkbox", {
-      name: /Autopilot — allow everything/,
+      name: /Grant all permissions \+ turn on Auto Pilot/,
     });
     fireEvent.click(autoPilot);
 
@@ -162,7 +162,7 @@ describe("MCP connections create form", () => {
       screen.getByRole("checkbox", { name: /Allow preparing drafts/ }),
     );
     const autoPilot = screen.getByRole("checkbox", {
-      name: /Autopilot — allow everything/,
+      name: /Grant all permissions \+ turn on Auto Pilot/,
     });
     fireEvent.click(autoPilot);
     fireEvent.click(autoPilot);

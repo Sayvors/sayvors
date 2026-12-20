@@ -70,12 +70,13 @@ const COPY = {
     allowPublish: "Allow publish requests",
     allowPublishHint:
       "Adds the sayvors:publish scope: the assistant can REQUEST sends/publishes. Each one still requires your approval in Sayvors before anything runs.",
-    createAutoPilot: "Autopilot — allow everything",
+    createAutoPilot: "Grant all permissions + turn on Auto Pilot",
     createAutoPilotHint:
-      "Grants all four permissions (read, drafts, ticket actions, publish requests) and turns on workspace MCP Auto Pilot so new executable requests run without manual approval. You can turn it off anytime; every call is still policy-checked, audited and rate-limited.",
-    autoPilotTitle: "MCP Auto Pilot",
+      "Shortcut for this new connection: grants all four scopes (read, drafts, ticket actions, publish requests) and turns on every Workspace MCP Auto Pilot area. The feature list above applies to all connections.",
+    scopesLabel: "Permissions for this new connection",
+    autoPilotTitle: "Workspace MCP Auto Pilot",
     autoPilotHint:
-      "Choose which MCP action areas may run without manual approval. Unchecked areas still create approval requests in Sayvors; reads and drafts are unchanged.",
+      "Workspace-wide setting for every connection: choose which MCP action areas may run without manual approval. Unchecked areas still create approval requests in Sayvors; reads and drafts are unchanged.",
     autoPilotTurnOnAll: "Turn on all",
     autoPilotTurnOffAll: "Turn off all",
     autoPilotOn:
@@ -150,12 +151,13 @@ const COPY = {
     allowPublish: "السماح بطلبات النشر",
     allowPublishHint:
       "يضيف صلاحية sayvors:publish: يمكن للمساعد طلب الإرسال/النشر فقط. كل طلب يحتاج موافقتك في Sayvors قبل التنفيذ.",
-    createAutoPilot: "الطيار الآلي — السماح بكل شيء",
+    createAutoPilot: "منح كل الصلاحيات + تفعيل الطيار الآلي",
     createAutoPilotHint:
-      "يمنح الصلاحيات الأربع (القراءة والمسودات وإجراءات التذاكر وطلبات النشر) ويفعّل الطيار الآلي لـ MCP حتى تعمل الطلبات القابلة للتنفيذ دون موافقة يدوية. يمكنك إيقافه في أي وقت؛ وكل استدعاء يبقى خاضعاً للسياسات والتدقيق وحدود المعدل.",
-    autoPilotTitle: "الطيار الآلي لـ MCP",
+      "اختصار لهذا الاتصال الجديد: يمنح الصلاحيات الأربع (القراءة والمسودات وإجراءات التذاكر وطلبات النشر) ويفعّل كل مناطق الطيار الآلي لـ MCP في مساحة العمل. قائمة المناطق أعلاه تنطبق على جميع الاتصالات.",
+    scopesLabel: "صلاحيات هذا الاتصال الجديد",
+    autoPilotTitle: "الطيار الآلي لـ MCP لمساحة العمل",
     autoPilotHint:
-      "اختر مناطق إجراءات MCP التي تعمل دون موافقة يدوية. المناطق غير المحددة تنشئ طلبات موافقة في Sayvors؛ القراءة والمسودات لا تتغير.",
+      "إعداد على مستوى مساحة العمل لكل الاتصالات: اختر مناطق إجراءات MCP التي تعمل دون موافقة يدوية. المناطق غير المحددة تنشئ طلبات موافقة في Sayvors؛ القراءة والمسودات لا تتغير.",
     autoPilotTurnOnAll: "تفعيل الكل",
     autoPilotTurnOffAll: "إيقاف الكل",
     autoPilotOn:
@@ -564,7 +566,12 @@ export default function McpConnections() {
         </button>
       </div>
 
-      <div className="mt-2 max-w-2xl space-y-1.5">
+      <div className="mt-2 max-w-2xl">
+        <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
+          {copy.scopesLabel}
+        </p>
+      </div>
+      <div className="max-w-2xl space-y-1.5">
         <label
           className={`flex cursor-pointer items-start gap-2 rounded-[8px] border p-2.5 ${
             createAutoPilot
