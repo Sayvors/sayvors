@@ -253,6 +253,36 @@ class McpApprovalEvent(Base):
     )
 
 
+class McpChartArtifact(Base):
+    """Stored PNG rendered by sayvors_create_chart.
+
+    The inline image is delivered directly in the MCP tool result; this row
+    backs the short-lived signed download URL and bounded retention cleanup.
+    """
+
+    __tablename__ = "mcp_chart_artifacts"
+    __table_args__ = (
+        Index("ix_mcp_chart_artifacts_tenant_created", "tenant_id", "created_at"),
+        Index("ix_mcp_chart_artifacts_expires", "expires_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    tenant_id: Mapped[str] = mapped_column(String(36), index=True)
+    chart_type: Mapped[str] = mapped_column(String(24))
+    title: Mapped[str] = mapped_column(String(160), default="")
+    mime_type: Mapped[str] = mapped_column(String(32), default="image/png")
+    storage_bucket: Mapped[str] = mapped_column(String(120))
+    storage_filename: Mapped[str] = mapped_column(String(80))
+    byte_size: Mapped[int] = mapped_column(Integer, default=0)
+    width: Mapped[int] = mapped_column(Integer, default=1200)
+    height: Mapped[int] = mapped_column(Integer, default=750)
+    spec_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class McpOAuthAccessToken(Base):
     """Opaque MCP bearer access token issued from an OAuth connection."""
 

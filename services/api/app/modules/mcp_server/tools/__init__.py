@@ -17,3 +17,4 @@ from . import review_actions as _review_actions  # noqa: F401 - registers review
 from . import google_place_actions as _google_place_actions  # noqa: F401 - registers action-link/open override tools
 from . import local_rank as _local_rank  # noqa: F401 - registers local rank-grid tools
 from . import ai_visibility as _ai_visibility  # noqa: F401 - registers AI visibility tools
+from . import charts as _charts  # noqa: F401 - registers sayvors_create_chart

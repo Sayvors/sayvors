@@ -256,9 +256,22 @@ async def purge_tenant(db: AsyncSession, tenant_id: str) -> dict:
     # Storage keys are collected before the rows disappear; the objects are
     # removed best-effort afterwards so a bucket outage cannot abort the purge.
     storage_keys: list[str] = []
+    chart_docs: list[tuple[str, str]] = []
     for table in Base.metadata.sorted_tables:
         if table.name in _SYSTEM_TABLES:
             continue
+        if table.name == "mcp_chart_artifacts":
+            chart_docs = [
+                (str(bucket), str(filename))
+                for bucket, filename in (
+                    await db.execute(
+                        select(table.c.storage_bucket, table.c.storage_filename).where(
+                            table.c.tenant_id == tenant_id
+                        )
+                    )
+                ).all()
+                if bucket and filename
+            ]
         key_columns = [
             column.name
             for column in table.c
@@ -313,15 +326,22 @@ async def purge_tenant(db: AsyncSession, tenant_id: str) -> dict:
     except Exception as e:  # pragma: no cover - best effort
         logger.warning("Purge could not clear assistant profile tenant=%s: %s", tenant_id[:8], e)
 
-    if storage_keys:
+    if storage_keys or chart_docs:
         try:
-            from ...core.storage import delete_media
+            from ...core.storage import delete_doc, delete_media
 
             for key in storage_keys:
                 try:
                     delete_media(tenant_id, key)
                 except Exception as e:  # pragma: no cover - best effort
                     logger.warning("Purge storage delete failed key=%s: %s", key[:40], e)
+            for bucket, filename in chart_docs:
+                try:
+                    delete_doc(bucket, filename)
+                except Exception as e:  # pragma: no cover - best effort
+                    logger.warning(
+                        "Purge chart artifact delete failed chart=%s: %s", filename[:40], e
+                    )
         except Exception as e:  # pragma: no cover - best effort
             logger.warning("Purge storage unavailable for tenant=%s: %s", tenant_id[:8], e)
 

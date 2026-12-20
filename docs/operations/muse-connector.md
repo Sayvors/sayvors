@@ -116,8 +116,9 @@ revocation, privacy/security answers consistent with the policy.
   `sayvors_request_google_open_override`). Guard competitor change monitoring
   adds `sayvors_list_competitor_changes`; live posts/performance add
   `sayvors_list_google_posts_live` and `sayvors_google_performance_live`.
-  Current catalog: 100 tools (60 read + 7 draft + 7 write + 26 publish
-  requests); discovery advertises all four scopes, and four read tools
+  Current catalog: 101 tools (61 read + 7 draft + 7 write + 26 publish
+  requests); discovery advertises all four scopes, server-rendered PNG charts via
+  <code>sayvors_create_chart</code> ship alongside the four read tools
   (`sayvors_today_brief`, `sayvors_local_rank_latest`,
   `sayvors_reviews_summary`, `sayvors_get_report`) also ship MCP Apps HTML
   widgets (`ui://sayvors/...`) with the same Markdown fallback for hosts

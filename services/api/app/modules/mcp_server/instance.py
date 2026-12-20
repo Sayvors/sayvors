@@ -32,7 +32,17 @@ INSTRUCTIONS = (
     "Guard tools report Google Business Profile field changes and can request "
     "an approval-gated restore of previous values. Every call is tenant-scoped "
     "by the connection's credential and audit-logged; some tools read only "
-    "stored snapshots or rollups and state that boundary in their output."
+    "stored snapshots or rollups and state that boundary in their output. "
+    "VISUALIZATION: when an answer contains a time series, branch/category "
+    "comparison, distribution, ranking or other analytics trend, call "
+    "sayvors_create_chart automatically — even when the user did not ask for a "
+    "chart or picture — and include the returned image in the reply. Use a "
+    "curated dataset (google_performance, reviews_over_time, review_sentiment, "
+    "tickets_by_status, location_comparison, local_rank_grid) when it fits, or "
+    "pass exact values from prior tool results as data for ad-hoc charts. "
+    "Never draw ASCII charts, never invent numbers, and do not chart a single "
+    "value or a plain list. The chart renderer is server-side and spends no "
+    "workspace AI credits; the connector uses its own model tokens."
 )
 
 mcp = MCPServer("sayvors_mcp", instructions=INSTRUCTIONS, extensions=[mcp_apps])

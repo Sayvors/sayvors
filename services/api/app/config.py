@@ -267,6 +267,12 @@ class Settings(BaseSettings):
     # click from SMS/email/WhatsApp (e.g. https://api.sayvors.com).
     PUBLIC_API_URL: str = "http://localhost:8000"
 
+    # MCP chart artifacts are short-lived derived images (stored privately in
+    # the docs object store and served by signed URL). Bounded retention and
+    # per-tenant storage cap prevent chart creation from growing unbounded.
+    MCP_CHART_ARTIFACT_TTL_DAYS: int = 30
+    MCP_CHART_MAX_PER_TENANT: int = 1000
+
     # Set by the test suite (conftest). Gates the rate-limit/LLM test bypasses
     # so prod code paths can never be disarmed by an import accident.
     TESTING: bool = False

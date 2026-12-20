@@ -1031,6 +1031,10 @@ _DOCS_HTML = """<!doctype html>
   <code>sayvors_local_rank_latest</code>, <code>sayvors_reviews_summary</code> and
   <code>sayvors_get_report</code>. The tool's <code>content</code> text stays the same Markdown for the model
   and for clients without MCP Apps support; <code>structuredContent</code> feeds the card.</p>
+  <p><strong>Visual charts:</strong> <code>sayvors_create_chart</code> renders a deterministic PNG chart
+  server-side from curated datasets or bounded ad-hoc data and returns it as an MCP image content block
+  alongside Markdown/table fallback, dashboard link and a short-lived signed URL. Clients should call it
+  automatically for trends, comparisons and distributions without asking the user to request a chart.</p>
   <h3>Resources</h3>
   <ul>__RESOURCES__</ul>
   <h3>Skills</h3>
@@ -1050,6 +1054,7 @@ _DOCS_HTML = """<!doctype html>
     <tr><td><code>sayvors_location_health</code></td><td>Per-branch verification, sync/poll freshness, cached Google pending/rejected edits and failed posts</td><td>Read</td></tr>
     <tr><td><code>sayvors_list_services</code></td><td>Declared services (id, category, offered, source, description) plus optional Google catalogue suggestions</td><td>Read</td></tr>
     <tr><td><code>sayvors_today_brief</code></td><td>Daily attention brief: reviews, approvals, tickets, inbox, failed sends, alerts</td><td>Read</td></tr>
+    <tr><td><code>sayvors_create_chart</code></td><td>Render a professional Sayvors chart PNG (line, bar, area, scatter, pie/donut, heatmap, KPI) from curated datasets or ad-hoc data</td><td>Read</td></tr>
     <tr><td><code>sayvors_list_alerts</code></td><td>Recent workspace notifications/alerts</td><td>Read</td></tr>
     <tr><td><code>sayvors_list_team</code></td><td>Team members, roles, status and branch overrides</td><td>Read</td></tr>
     <tr><td><code>sayvors_list_automations</code></td><td>Per-channel auto-reply/autopilot settings (read-only)</td><td>Read</td></tr>

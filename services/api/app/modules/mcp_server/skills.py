@@ -29,6 +29,11 @@ numbers: every claim must come from a tool result.
    `sayvors_guard_performance_history(days=30)`, `sayvors_compare_benchmark`
    and `sayvors_competitor_report`.
 5. Read `sayvors://locations` if you need branch ids.
+6. Automatically visualize the most important trend or comparison with
+   `sayvors_create_chart(dataset="google_performance", days=30)` for
+   performance or `dataset="reviews_over_time"` for review trends — do not
+   ask the user whether they want a chart; include one rendered image when
+   the data is visual (skip only for a single number or a plain list).
 
 Return:
 - 5 concise bullets: headline wins, risks, why the numbers moved, and 3 next
@@ -53,6 +58,9 @@ approve unless workspace Auto Pilot is explicitly enabled.""",
    `sayvors_list_review_replies(status="pending_approval")` and
    `sayvors_review_growth(days=30)`.
 4. Compare the local cohort with `sayvors_compare_benchmark`.
+5. Include an automatic visual with `sayvors_create_chart` —
+   `dataset="reviews_over_time"` or `dataset="review_sentiment"` — whenever the
+   answer contains a trend or split. Never ask "do you want a chart?".
 
 Return a short rating trend, the top complaint themes with counts, reviews that
 need a reply now, and next actions. Link to {reviews} and {analytics}.
@@ -79,6 +87,11 @@ review reply was posted and never invent a review id.""",
    `sayvors_request_ai_visibility_scan(...)` (approval/credits apply).
 5. Use `sayvors_google_profile` and `sayvors_google_pending_edits` to explain
    what customers actually see.
+6. Visualize the main trend or ranking automatically with
+   `sayvors_create_chart`: use `dataset="google_performance"`,
+   `dataset="local_rank_grid"` or `dataset="location_comparison"` (or pass
+   exact tool values as `data`). Include one chart without making the user ask
+   for a picture.
 
 Return: a ranked list of visibility gaps with evidence, the location and query,
 and a small action plan. Include deep links {analytics}, {benchmark},

@@ -252,6 +252,7 @@ SCOPED_TOOL_NAMES: frozenset[str] = frozenset({
     "sayvors_get_location_context",
     "sayvors_location_health",
     "sayvors_today_brief",
+    "sayvors_create_chart",
     "sayvors_inbox_summary",
     "sayvors_list_conversations",
     "sayvors_get_conversation",

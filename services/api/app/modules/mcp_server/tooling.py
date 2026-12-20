@@ -27,10 +27,11 @@ import json
 import logging
 import re
 import time
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any, Self
 
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp.types import CallToolResult, TextContent, ToolAnnotations
+from mcp.types import CallToolResult, ImageContent, TextContent, ToolAnnotations
 
 from ..auth.rate_limit import rate_limit
 from .auth import current_credential, current_scopes, current_tenant
@@ -42,7 +43,7 @@ from .constants import (
     WRITE_SCOPE,
 )
 from .instance import mcp
-from .scope import scoped_tool_allowed, location_scope_denial
+from .scope import location_scope_denial, scoped_tool_allowed
 from .widgets import WIDGET_RESOURCE_BY_TOOL, StructuredText
 
 logger = logging.getLogger(__name__)
@@ -108,7 +109,7 @@ def decode_cursor(cursor: str) -> dict[str, Any]:
     try:
         raw = base64.urlsafe_b64decode(padded.encode("ascii"))
         data = json.loads(raw.decode("utf-8"))
-    except Exception as exc:  # noqa: BLE001 - any malformed cursor is a client error
+    except Exception as exc:
         raise ValueError("invalid cursor") from exc
     if not isinstance(data, dict):
         raise ValueError("invalid cursor")
@@ -232,6 +233,29 @@ def _scope_denial(required_scope: str, granted: frozenset[str]) -> str:
     )
 
 
+class ImageText(str):
+    """Tool text output carrying inline image bytes and structured metadata.
+
+    Direct Python callers get the familiar string (plus attributes); MCP
+    clients receive a CallToolResult with TextContent + ImageContent so the
+    chart renders inline without needing a browser or external CDN.
+    """
+
+    structured_content: dict[str, Any]
+    images: list[tuple[str, bytes]]
+
+    def __new__(
+        cls,
+        text: str,
+        structured_content: dict[str, Any] | None,
+        images: list[tuple[str, bytes]],
+    ) -> Self:
+        instance = super().__new__(cls, text)
+        instance.structured_content = structured_content or {}
+        instance.images = images
+        return instance
+
+
 def guarded(
     fn: Callable,
     *,
@@ -331,11 +355,40 @@ def guarded(
             duration_ms=elapsed_ms(),
             result_chars=len(output),
         )
+        if isinstance(result, ImageText):
+            return ImageText(output, structured, result.images)
         if isinstance(structured, dict):
             return StructuredText(output, structured)
         return output
 
     return wrapper
+
+
+def _image_adapter(fn: Callable) -> Callable:
+    """Turn an ImageText result into MCP Text + Image content blocks."""
+
+    @functools.wraps(fn)
+    async def adapter(*args, **kwargs):
+        result = await fn(*args, **kwargs)
+        if not isinstance(result, ImageText):
+            return str(result)
+        content: list[TextContent | ImageContent] = [
+            TextContent(type="text", text=str(result))
+        ]
+        for mime_type, raw in result.images:
+            content.append(
+                ImageContent(
+                    type="image",
+                    data=base64.b64encode(raw).decode("ascii"),
+                    mimeType=mime_type,
+                )
+            )
+        return CallToolResult(
+            content=content,
+            structured_content=result.structured_content or None,
+        )
+
+    return adapter
 
 
 def _widget_adapter(fn: Callable) -> Callable:
@@ -368,6 +421,7 @@ def _register(
     destructive: bool = False,
     idempotent: bool = False,
     open_world: bool = False,
+    rich_content: bool = False,
 ):
     wrapped = guarded(
         fn,
@@ -393,12 +447,22 @@ def _register(
             structured_output=False,
         )(_widget_adapter(wrapped))
         return wrapped
+    if rich_content:
+        mcp.tool(annotations=annotations, structured_output=False)(
+            _image_adapter(wrapped)
+        )
+        return wrapped
     return mcp.tool(annotations=annotations)(wrapped)
 
 
 def register_read_tool(fn: Callable):
     """Register a read-only tool requiring ``sayvors:read``."""
     return _register(fn, required_scope=READ_SCOPE, read_only=True)
+
+
+def register_image_read_tool(fn: Callable):
+    """Register a ``sayvors:read`` tool that returns inline images + text."""
+    return _register(fn, required_scope=READ_SCOPE, read_only=True, rich_content=True)
 
 
 def register_draft_tool(fn: Callable):

@@ -15,9 +15,9 @@ Only terminal rows are ever touched. A queued, running or retrying job, an
 unread notification, or a webhook event still being processed is live data,
 not history.
 """
+import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
-
 from sqlalchemy import delete, select
 
 from ..database import async_session
@@ -207,6 +207,44 @@ async def cleanup_guard_changes() -> int:
             GuardDailyCount.day < cutoff.date(),
         )
         return deleted
+
+
+async def cleanup_mcp_chart_artifacts() -> int:
+    """Delete expired MCP chart rows and their stored PNG files."""
+    from ..core.storage import delete_doc
+    from .mcp_server.models import McpChartArtifact
+
+    now = datetime.now(timezone.utc)
+    deleted = 0
+    async with async_session() as db:
+        for _ in range(MAX_BATCHES_PER_RUN):
+            rows = list(
+                (
+                    await db.execute(
+                        select(McpChartArtifact)
+                        .where(McpChartArtifact.expires_at <= now)
+                        .order_by(McpChartArtifact.expires_at.asc())
+                        .limit(DELETE_BATCH_SIZE)
+                    )
+                ).scalars().all()
+            )
+            if not rows:
+                break
+            for row in rows:
+                try:
+                    await asyncio.to_thread(
+                        delete_doc, row.storage_bucket, row.storage_filename
+                    )
+                except Exception as exc:  # noqa: BLE001 - metadata still expires
+                    logger.warning(
+                        "MCP chart file delete failed chart=%s: %s", row.id, exc
+                    )
+                await db.delete(row)
+            await db.commit()
+            deleted += len(rows)
+            if len(rows) < DELETE_BATCH_SIZE:
+                break
+    return deleted
 
 
 async def cleanup_mcp_approval_requests() -> int:
@@ -428,6 +466,7 @@ async def cleanup_all() -> dict[str, int]:
         ("mcp_tool_calls", cleanup_mcp_tool_calls),
         ("guard_changes", cleanup_guard_changes),
         ("mcp_approval_requests", cleanup_mcp_approval_requests),
+        ("mcp_chart_artifacts", cleanup_mcp_chart_artifacts),
         ("review_response_logs", cleanup_review_response_logs),
         ("connect_import_events", cleanup_connect_import_events),
     ]:

@@ -123,7 +123,7 @@ The credential layer supports four scopes (`constants.py`):
 
 | Scope | Grants | Current use |
 |---|---|---|
-| `sayvors:read` | Read-only tools | Default; advertised in OAuth discovery; 60 read-only tools |
+| `sayvors:read` | Read-only tools | Default; advertised in OAuth discovery; 61 read-only tools |
 | `sayvors:draft` | Create drafts / approval requests inside Sayvors (no external effect) | Advertised in OAuth discovery; 7 draft tools (Phase 2) |
 | `sayvors:write` | Routine internal ticket writes + cancel own pending draft + Guard monitoring actions | Advertised in OAuth discovery; 7 write tools |
 | `sayvors:publish` | Request publish/send/moderation/report/profile-update actions (human approval required in Sayvors; approval executes through existing pipelines) | Advertised in OAuth discovery; 26 request-only tools |
@@ -202,8 +202,9 @@ Migrations `20261229120000_mcp_oauth.py`,
 `20261231120000_mcp_scopes_and_audit.py`,
 `20261231180000_mcp_approvals.py`,
 `20261231200000_mcp_action_execution.py`,
-`20261231280000_mcp_channel_scope.py` and
-`20261231290000_mcp_plan_access.py`.
+`20261231280000_mcp_channel_scope.py`,
+`20261231290000_mcp_plan_access.py` and
+`20261231295000_mcp_chart_artifacts.py`.
 
 ### Personal access tokens (custom connectors / CLI / Siri shortcuts)
 
@@ -237,15 +238,29 @@ Migrations `20261229120000_mcp_oauth.py`,
   `mcp_tool_calls`, `mcp_approval_requests` and `mcp_approval_events` are
   covered by tenant export/purge and retention pruning.
 
-## Read tools (`sayvors:read`, 55 tools)
+## Read tools (`sayvors:read`, 61 tools)
 
 Read tools cannot mutate data. Draft, write and approval-gated publish tools
 are separate scopes described below; no external publish/send runs from an MCP
-call without a human approval in Sayvors. There are **60 read-only tools** across thirteen
+call without a human approval in Sayvors. There are **61 read-only tools** across fourteen
 modules under `mcp_server/tools/` (`overview.py`, `locations.py`,
 `reviews.py`, `inbox.py`, `social.py`, `insights.py`, `foodics.py`,
 `guard.py`, `google_live.py`, `competitors.py`, `google_place_actions.py`,
-`local_rank.py`, `ai_visibility.py`):
+`local_rank.py`, `ai_visibility.py`, `charts.py`):
+
+**Visualization**
+- `sayvors_create_chart` - server-rendered professional PNG chart (line, bar,
+  stacked bar, area, scatter, pie/donut, heatmap, KPI; `auto` picks by data
+  shape) returned as MCP `image/png` content plus Markdown/table fallback,
+  deep link and short-lived signed URL. Call automatically for trends,
+  comparisons, distributions and rankings even when the user did not ask for a
+  chart. Uses curated authoritative datasets (`google_performance`,
+  `reviews_over_time`, `review_sentiment`, `tickets_by_status`,
+  `location_comparison`, `local_rank_grid`) or bounded ad-hoc `data`
+  (`labels`+`series`, `columns`+`rows`, scatter `points`, heatmap `matrix`).
+  Deterministic Sayvors house styling; no LLM/credit spend; no arbitrary
+  HTML/CSS/JS; artifacts are private, tenant-capped (1000) and expire after 30
+  days via retention cleanup. Does not chart a single number or plain list.
 
 **Overview**
 - `sayvors_business_facts` - full working facts summary (identity, contact, services, locations/hours, team/intake) with `_As of_` timestamp; accepts one topic slice or `all`. Workspaces that connected Google before filling their profile fall back to Google account/location name and contact details; the empty-state names the exact fix steps.
@@ -716,7 +731,14 @@ The same explanation is shown to users in Help & guides → "AI connections
   reviews, tickets, brief, local rank, Guard, reports, Google performance,
   facts/overview, inbox/leads, resources, wrapper denial audit, approval
   snapshot and executor re-check.
-- `tests/test_mcp_tooling.py`: annotations on the 100-tool catalog (60 read +
+- `tests/test_mcp_charts.py`: renderer for every chart type + auto selection +
+  deterministic PNG (1200x750), custom-data tool returning `ImageText`, MCP
+  `CallToolResult` `ImageContent` + text + structuredContent, signed artifact
+  URL serving/403 tamper/expiry, tenant artifact cap, curated datasets
+  (google performance/reviews/rating/sentiment/tickets/location comparison/
+  local rank) and channel-scope isolation, artifact retention cleanup, and
+  server instructions/skills/llms auto-visualization guidance.
+- `tests/test_mcp_tooling.py`: annotations on the 101-tool catalog (61 read +
   7 draft + 7 write + 26 publish request), audit row content/credential/args,
   scope denial (tool never runs, denied audit), granted draft scope runs,
   rate-limit refusal + fail-closed policy differs by scope class, output
