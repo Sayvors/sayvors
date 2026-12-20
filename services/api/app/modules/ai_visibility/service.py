@@ -14,6 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..channels.models import Channel
+from ..billing.budget import get_balance
 from ..billing.entitlements import get_entitlements
 from ..jobs.service import submit_job
 from .models import (
@@ -80,6 +81,18 @@ class ActiveRunDeletion(ValueError):
 
 
 class QuerySetRunDeletion(ValueError):
+    pass
+
+
+class ResearchFeatureDisabled(ValueError):
+    pass
+
+
+class ResearchCreditsUnavailable(ValueError):
+    pass
+
+
+class InsufficientResearchCredits(ValueError):
     pass
 
 
@@ -622,6 +635,130 @@ async def get_run(db: AsyncSession, tenant_id: str, run_id: str):
         )
     ).scalars().all()
     return run, source_rows
+
+
+async def mcp_scan_preflight(
+    db: AsyncSession, tenant_id: str, depth: str = "quick"
+) -> None:
+    """Same entitlement, monthly quota and credit checks as the web scan path."""
+    if depth not in ("quick", "deep"):
+        raise ValueError("depth must be 'quick' or 'deep'.")
+    ent = await get_entitlements(tenant_id, db)
+    if not ent.has_feature("ai_replies"):
+        raise ResearchFeatureDisabled(
+            "AI visibility research is not enabled on this plan."
+        )
+    limit = (
+        ent.max_deep_research_month
+        if depth == "deep"
+        else ent.max_quick_research_month
+    )
+    if limit is not None:
+        used = await monthly_research_count(db, tenant_id, depth)
+        if used >= limit:
+            raise ResearchQuotaExceeded(
+                f"Monthly {depth} research limit reached ({used}/{limit})."
+            )
+    balance = await get_balance(tenant_id)
+    if balance is None:
+        raise ResearchCreditsUnavailable(
+            "AI credit balance is temporarily unavailable; try again shortly."
+        )
+    if balance <= 0:
+        raise InsufficientResearchCredits("insufficient_ai_credits")
+
+
+async def _mcp_prompt_for_text(
+    db: AsyncSession,
+    tenant_id: str,
+    channel_id: str,
+    prompt_text: str,
+    *,
+    created_by: str,
+) -> AiVisibilityPrompt:
+    text = (prompt_text or "").strip()
+    if len(text) < 3 or len(text) > 1000:
+        raise ValueError("prompt must be between 3 and 1000 characters.")
+    normalized_hash = prompt_hash(text)
+    existing = (
+        await db.execute(
+            select(AiVisibilityPrompt).where(
+                AiVisibilityPrompt.tenant_id == tenant_id,
+                AiVisibilityPrompt.channel_id == channel_id,
+                AiVisibilityPrompt.normalized_prompt_hash == normalized_hash,
+            )
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        if not existing.is_active:
+            raise PromptInactive("prompt_inactive")
+        return existing
+    try:
+        return await create_prompt(
+            db,
+            tenant_id,
+            channel_id=channel_id,
+            title=text[:80],
+            prompt_text=text,
+            intent="custom",
+            created_by=created_by,
+        )
+    except DuplicatePrompt:
+        existing = (
+            await db.execute(
+                select(AiVisibilityPrompt).where(
+                    AiVisibilityPrompt.tenant_id == tenant_id,
+                    AiVisibilityPrompt.channel_id == channel_id,
+                    AiVisibilityPrompt.normalized_prompt_hash == normalized_hash,
+                )
+            )
+        ).scalar_one_or_none()
+        if existing is None:
+            raise
+        if not existing.is_active:
+            raise PromptInactive("prompt_inactive") from None
+        return existing
+
+
+async def start_mcp_scan(
+    db: AsyncSession,
+    tenant_id: str,
+    channel_id: str,
+    *,
+    prompt_id: str | None = None,
+    prompt_text: str | None = None,
+    depth: str = "quick",
+    locale: str = "en",
+    created_by: str = "mcp",
+):
+    """Resolve/create the prompt and enqueue one research run for MCP approval."""
+    channel = await _owned_channel(db, tenant_id, channel_id)
+    if channel.platform != "google_reviews":
+        raise OwnedChannelRequired("channel_not_owned")
+    await mcp_scan_preflight(db, tenant_id, depth)
+    if prompt_id:
+        prompt = await get_prompt(db, tenant_id, prompt_id)
+        if prompt is None or prompt.channel_id != channel_id:
+            raise PromptNotOwned("prompt_not_found")
+        if not prompt.is_active:
+            raise PromptInactive("prompt_inactive")
+    else:
+        prompt = await _mcp_prompt_for_text(
+            db,
+            tenant_id,
+            channel_id,
+            prompt_text or "",
+            created_by=str(created_by or "mcp")[:36],
+        )
+    run = await create_run_with_quota(
+        db,
+        tenant_id,
+        channel_id,
+        prompt.id,
+        locale=locale,
+        depth=depth,
+    )
+    return run, prompt
 
 
 async def create_run_with_quota(

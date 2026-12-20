@@ -242,7 +242,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     tools = ((rpc or {}).get("result") or {}).get("tools") or []
     report.check(
-        status == 200 and len(tools) >= 94,
+        status == 200 and len(tools) >= 100,
         "tools/list",
         f"status={status} count={len(tools)}",
     )

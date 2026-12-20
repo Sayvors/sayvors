@@ -53,6 +53,8 @@ KINDS: tuple[str, ...] = (
     "google_action_link_update",
     "google_action_link_delete",
     "google_open_override",
+    "local_rank_scan",
+    "ai_visibility_scan",
 )
 
 EXECUTABLE_KINDS: frozenset[str] = frozenset(
@@ -81,6 +83,8 @@ EXECUTABLE_KINDS: frozenset[str] = frozenset(
         "google_action_link_update",
         "google_action_link_delete",
         "google_open_override",
+        "local_rank_scan",
+        "ai_visibility_scan",
     }
 )
 
@@ -115,6 +119,8 @@ KIND_LABELS = {
     "google_action_link_update": "Update Google action link",
     "google_action_link_delete": "Delete Google action link",
     "google_open_override": "Change Google open/closed status",
+    "local_rank_scan": "Run local rank-grid scan",
+    "ai_visibility_scan": "Run AI visibility scan",
 }
 
 PERMISSION_BY_KIND = {
@@ -148,6 +154,8 @@ PERMISSION_BY_KIND = {
     "google_action_link_update": "locations.manage",
     "google_action_link_delete": "locations.manage",
     "google_open_override": "locations.manage",
+    "local_rank_scan": "channels.edit",
+    "ai_visibility_scan": "ai.edit",
 }
 
 # Only single-text drafts can be edited in the approvals UI before approval.

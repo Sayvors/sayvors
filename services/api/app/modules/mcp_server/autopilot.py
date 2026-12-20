@@ -35,6 +35,8 @@ AUTOPILOT_FEATURES: tuple[tuple[str, str], ...] = (
     ("action_links", "Google action links"),
     ("competitor_refresh", "Competitor monitoring"),
     ("reports", "Reports"),
+    ("local_rank_scans", "Local rank scans"),
+    ("ai_visibility_scans", "AI visibility scans"),
 )
 AUTOPILOT_FEATURE_KEYS: tuple[str, ...] = tuple(key for key, _ in AUTOPILOT_FEATURES)
 
@@ -63,6 +65,8 @@ FEATURE_BY_KIND: dict[str, str] = {
     "google_action_link_delete": "action_links",
     "competitor_refresh": "competitor_refresh",
     "report_generate": "reports",
+    "local_rank_scan": "local_rank_scans",
+    "ai_visibility_scan": "ai_visibility_scans",
 }
 
 

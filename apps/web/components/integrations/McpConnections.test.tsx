@@ -93,14 +93,14 @@ describe("MCP Auto Pilot features", () => {
       }),
     );
     expect(
-      await screen.findByText(/Auto Pilot is PARTIAL — 1 of 8/),
+      await screen.findByText(/Auto Pilot is PARTIAL — 1 of 10/),
     ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Turn on all" }));
     await waitFor(() =>
       expect(saved.auto_approve_actions).toBe(true),
     );
-    expect(saved.auto_approve_features).toHaveLength(8);
+    expect(saved.auto_approve_features).toHaveLength(10);
     expect(await screen.findByText(/Auto Pilot is ON/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Turn off all" }));

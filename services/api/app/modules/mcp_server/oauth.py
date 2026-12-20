@@ -954,7 +954,7 @@ _DOCS_HTML = """<!doctype html>
   <h2>Permissions vs Workspace Auto Pilot</h2>
   <p>Settings → Connections has two different checkbox groups:</p>
   <ul>
-    <li><strong>Workspace MCP Auto Pilot</strong> (top list of 8 feature checkboxes plus Turn on all / Turn off all):
+    <li><strong>Workspace MCP Auto Pilot</strong> (top list of 10 feature checkboxes plus Turn on all / Turn off all):
     a workspace-wide policy that chooses which action areas may run without manual approval for every connection.
     Turn on all = Auto Pilot ON; Turn off all = Auto Pilot OFF. Partial selections auto-run only checked areas.</li>
     <li><strong>Permissions for this new connection</strong> (lower checkboxes in the create form): the scopes
@@ -1036,6 +1036,10 @@ _DOCS_HTML = """<!doctype html>
     <tr><td><code>sayvors_google_service_items</code></td><td>Live Google serviceItems published for one location</td><td>Read</td></tr>
     <tr><td><code>sayvors_competitor_report</code></td><td>Saved Google Places competitor peers, provenance, medians and deltas</td><td>Read</td></tr>
     <tr><td><code>sayvors_list_competitor_changes</code></td><td>Stored competitor field changes detected on approved Places refreshes</td><td>Read</td></tr>
+    <tr><td><code>sayvors_local_rank_latest</code></td><td>Latest stored local geo-grid rank scan with average rank, shares and compact grid</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_local_rank_runs</code></td><td>Recent local rank-grid runs for a location or workspace with filters</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_ai_visibility_runs</code></td><td>Stored AI-visibility research runs for a location with status filters</td><td>Read</td></tr>
+    <tr><td><code>sayvors_get_ai_visibility_run</code></td><td>One AI-visibility run: answer, claims, competitor mentions, sources, coverage and actions</td><td>Read</td></tr>
     <tr><td><code>sayvors_draft_review_reply</code></td><td>Draft an AI review reply into the existing Outbox (no posting)</td><td>Draft</td></tr>
     <tr><td><code>sayvors_draft_dm_reply</code></td><td>Draft an inbox conversation reply into the approval queue</td><td>Draft</td></tr>
     <tr><td><code>sayvors_draft_comment_reply</code></td><td>Draft a stored IG/FB comment reply for approval</td><td>Draft</td></tr>
@@ -1074,6 +1078,8 @@ _DOCS_HTML = """<!doctype html>
     <tr><td><code>sayvors_request_google_action_link_update</code></td><td>Request approval to update a Google place-action link</td><td>Publish request</td></tr>
     <tr><td><code>sayvors_request_google_action_link_delete</code></td><td>Request approval to delete a Google place-action link</td><td>Publish request</td></tr>
     <tr><td><code>sayvors_request_google_open_override</code></td><td>Request approval to temporarily/permanently close or reopen a Google location</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_local_rank_scan</code></td><td>Request approval to run a paid local geo-grid rank scan (monthly cap enforced)</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_ai_visibility_scan</code></td><td>Request approval to queue an AI-visibility research scan (credits/quota enforced)</td><td>Publish request</td></tr>
   </table>
   <p>No publish/send tool sends directly from an MCP call: <code>sayvors:draft</code> tools prepare drafts only,
   <code>sayvors:write</code> tools make routine internal ticket changes, and <code>sayvors:publish</code> tools create

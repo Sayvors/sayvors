@@ -113,7 +113,7 @@ revocation, privacy/security answers consistent with the policy.
   `sayvors_request_google_open_override`). Guard competitor change monitoring
   adds `sayvors_list_competitor_changes`; live posts/performance add
   `sayvors_list_google_posts_live` and `sayvors_google_performance_live`.
-  Current catalog: 94 tools (56 read + 7 draft + 7 write + 24 publish
+  Current catalog: 100 tools (60 read + 7 draft + 7 write + 26 publish
   requests); discovery advertises all four
   scopes (`docs/integrations/mcp.md`). Phases 4 packaging/hardening remain
   (`docs/plans/2026-12-17-mcp-tool-catalog-expansion.md`).

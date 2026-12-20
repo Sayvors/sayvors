@@ -70,7 +70,7 @@ The credential layer supports four scopes (`constants.py`):
 
 | Scope | Grants | Current use |
 |---|---|---|
-| `sayvors:read` | Read-only tools | Default; advertised in OAuth discovery; 56 read-only tools |
+| `sayvors:read` | Read-only tools | Default; advertised in OAuth discovery; 60 read-only tools |
 | `sayvors:draft` | Create drafts / approval requests inside Sayvors (no external effect) | Advertised in OAuth discovery; 7 draft tools (Phase 2) |
 | `sayvors:write` | Routine internal ticket writes + cancel own pending draft + Guard monitoring actions | Advertised in OAuth discovery; 7 write tools |
 | `sayvors:publish` | Request publish/send/moderation/report/profile-update actions (human approval required in Sayvors; approval executes through existing pipelines) | Advertised in OAuth discovery; 24 request-only tools |
@@ -120,10 +120,11 @@ Migrations `20261229120000_mcp_oauth.py`,
 
 Read tools cannot mutate data. Draft, write and approval-gated publish tools
 are separate scopes described below; no external publish/send runs from an MCP
-call without a human approval in Sayvors. There are **56 read-only tools** across eleven
+call without a human approval in Sayvors. There are **60 read-only tools** across thirteen
 modules under `mcp_server/tools/` (`overview.py`, `locations.py`,
 `reviews.py`, `inbox.py`, `social.py`, `insights.py`, `foodics.py`,
-`guard.py`, `google_live.py`, `competitors.py`, `google_place_actions.py`):
+`guard.py`, `google_live.py`, `competitors.py`, `google_place_actions.py`,
+`local_rank.py`, `ai_visibility.py`):
 
 **Overview**
 - `sayvors_business_facts` - profile, hours, contact, services, locations, team/owner (or one topic)
@@ -194,6 +195,14 @@ modules under `mcp_server/tools/` (`overview.py`, `locations.py`,
 - `sayvors_list_google_action_types` - live available place-action type metadata for a location or region (localized display names)
 - `sayvors_list_google_posts_live` - live Google localPosts table (name/type/state/summary/CTA/offer/event/dates) newest first
 - `sayvors_google_performance_live` - live Google Performance API trailing-window totals (map/search views, website clicks, calls, directions)
+
+**Local rank grid + AI visibility research (P1 visibility parity)**
+- `sayvors_local_rank_latest` - latest stored geo-grid rank scan for one location or workspace with average rank, top-3/found shares and compact rank grid; `sayvors://rank-grid/latest` resource is also available
+- `sayvors_list_local_rank_runs` - recent stored rank-grid runs with location/keyword/grid/status filters and monthly request usage
+- `sayvors_request_local_rank_scan` - approval-gated paid geo-grid scan request; owner/grid/keyword validated, monthly request cap checked at request and execution, Auto Pilot feature `local_rank_scans`
+- `sayvors_list_ai_visibility_runs` - stored AI-visibility research runs for a location with status/prompt filters and outcome flags
+- `sayvors_get_ai_visibility_run` - one run detail: answer excerpt, validation status, evidence coverage, competitor mentions, claims, suggested actions and bounded source table
+- `sayvors_request_ai_visibility_scan` - approval-gated AI-visibility research request (prompt text or prompt id, quick/deep); feature/entitlement, monthly research quota and AI credit balance are re-checked at execution; Auto Pilot feature `ai_visibility_scans`
 
 **Competitors (stored Google Places snapshots; no live Places call)**
 - `sayvors_competitor_report` - saved nearby external peers with source/category/radius/fetched/stale provenance, cohort medians/deltas and per-peer movement (including hours and photo counts); Pro `benchmark_external` gated and returns a clear dormant message when `GOOGLE_PLACES_API_KEY` is absent
@@ -432,7 +441,7 @@ original seven functions. Every registration passes through one guard:
 Settings → Connections intentionally has two different checkbox areas; users
 must not confuse them:
 
-1. **Workspace MCP Auto Pilot** (top list of 8 checkboxes + Turn on all / Turn
+1. **Workspace MCP Auto Pilot** (top list of 10 checkboxes + Turn on all / Turn
    off all): a **workspace-wide policy** stored in `users.mcp_settings`. Each
    area decides whether executable MCP action requests in that area may run
    without manual approval for **every** connection/token. Checked all =
@@ -532,13 +541,18 @@ The same explanation is shown to users in Help & guides → "AI connections
   confidential client auth; multi-scope subset validation in DCR, authorize
   info/consent/decision/token/refresh/connections and unknown-scope rejection
   while discovery advertises all four supported scopes.
+- `tests/test_mcp_visibility.py`: local-rank read/list/latest + pending scan
+  request, Auto Pilot local-rank scan execution (real run_grid with mocked
+  provider), AI-visibility run list/detail tenant isolation, Auto Pilot
+  AI-visibility scan request + credit failure, and executable-kind to
+  Auto-Pilot-feature coverage.
 - `tests/test_mcp_prompts_resources.py`: prompts catalog + rendering, static
   and template resource listing, read-scope refusal, tenant-scoped resource
   data (facts, locations, approvals, rank grid, Guard performance), public
   `llms.txt`/`/api/v1/mcp/docs`, HTTP JSON-RPC prompts/resources with a PAT,
   and smoke-script CLI sanity.
-- `tests/test_mcp_tooling.py`: annotations on the 94-tool catalog (56 read +
-  7 draft + 7 write + 24 publish request), audit row content/credential/args,
+- `tests/test_mcp_tooling.py`: annotations on the 100-tool catalog (60 read +
+  7 draft + 7 write + 26 publish request), audit row content/credential/args,
   scope denial (tool never runs, denied audit), granted draft scope runs,
   rate-limit refusal + fail-closed policy differs by scope class, output
   truncation note, audit failure never breaks reads, no-tenant RuntimeError,

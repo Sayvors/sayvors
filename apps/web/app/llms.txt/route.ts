@@ -32,7 +32,7 @@ function fallback(): string {
 - Documentation: ${API_BASE}/api/v1/mcp/docs
 - Authentication: OAuth 2.1 + PKCE (recommended) or Authorization: Bearer svm_... token from Sayvors Settings -> Connections.
 - Scopes: sayvors:read (default), sayvors:draft, sayvors:write, sayvors:publish (approval-gated).
-- Workspace MCP Auto Pilot (workspace-wide, 8 feature areas + Turn on all / off all) is separate from Permissions for this new connection (scopes on one token). "Grant all permissions + turn on Auto Pilot" selects all scopes for the new token and turns on every Auto Pilot area.
+- Workspace MCP Auto Pilot (workspace-wide, 10 feature areas + Turn on all / off all) is separate from Permissions for this new connection (scopes on one token). "Grant all permissions + turn on Auto Pilot" selects all scopes for the new token and turns on every Auto Pilot area.
 - Prompts include weekly_business_review, visibility_audit, review_triage, inbox_triage, gbp_update_plan, complaint_escalation, content_calendar, guard_restore_plan.
 - Resources include sayvors://facts, sayvors://locations, sayvors://today-brief, sayvors://approvals, sayvors://rank-grid/latest, sayvors://guard/changes, sayvors://links, sayvors://skills.
 

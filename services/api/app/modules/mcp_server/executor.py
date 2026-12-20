@@ -1907,6 +1907,123 @@ async def _handler_google_open_override(
     }
 
 
+async def _handler_local_rank_scan(db, *, row, target, payload, actor_user_id):
+    from ..channels.models import Channel
+    from ..local_rank import service as local_rank_service
+
+    channel = await db.get(Channel, str(target.get("channel_id") or ""))
+    if (
+        channel is None
+        or channel.user_id != row.tenant_id
+        or channel.platform != "google_reviews"
+    ):
+        raise ExecutionError("Google location not found for this workspace.")
+    keyword = str(payload.get("keyword") or "").strip()[:120]
+    try:
+        grid_size = int(payload.get("grid_size") or 5)
+    except (TypeError, ValueError):
+        grid_size = 5
+    try:
+        run = await local_rank_service.run_grid(
+            db,
+            row.tenant_id,
+            channel,
+            keyword,
+            grid_size=grid_size,
+        )
+    except ValueError as exc:
+        raise ExecutionError(str(exc)[:400]) from exc
+    month_requests = await local_rank_service.month_requests(db, row.tenant_id)
+    return {
+        "run_id": run.id,
+        "channel_id": channel.id,
+        "keyword": run.keyword,
+        "grid_size": run.grid_size,
+        "avg_rank": run.avg_rank,
+        "top3_share": run.top3_share,
+        "found_share": run.found_share,
+        "status": run.status,
+        "source": run.source,
+        "cost_requests": run.cost_requests,
+        "month_requests": month_requests,
+        "summary": (
+            f"Local rank scan completed: {run.keyword!r} {run.grid_size}x{run.grid_size} "
+            f"avg rank {run.avg_rank if run.avg_rank is not None else '-'} "
+            f"({run.status})."
+        ),
+    }
+
+
+async def _handler_ai_visibility_scan(db, *, row, target, payload, actor_user_id):
+    from ..ai_visibility import service as visibility_service
+    from ..channels.models import Channel
+    from ..users.models import User
+
+    channel = await db.get(Channel, str(target.get("channel_id") or ""))
+    if (
+        channel is None
+        or channel.user_id != row.tenant_id
+        or channel.platform != "google_reviews"
+    ):
+        raise ExecutionError("Google location not found for this workspace.")
+    actor = await db.get(User, actor_user_id) if actor_user_id else None
+    owner = actor or await db.get(User, row.tenant_id)
+    locale = "ar" if str(getattr(owner, "language", "") or "").lower() == "ar" else "en"
+    depth = str(payload.get("depth") or "quick").strip().lower()
+    prompt_id = str(payload.get("prompt_id") or "").strip() or None
+    prompt_text = payload.get("prompt")
+    try:
+        run, prompt = await visibility_service.start_mcp_scan(
+            db,
+            row.tenant_id,
+            channel.id,
+            prompt_id=prompt_id,
+            prompt_text=str(prompt_text) if prompt_text is not None else None,
+            depth=depth,
+            locale=locale,
+            created_by=str(actor_user_id or "mcp"),
+        )
+    except visibility_service.OwnedChannelRequired as exc:
+        raise ExecutionError("Google location not found for this workspace.") from exc
+    except visibility_service.PromptNotOwned as exc:
+        raise ExecutionError("Prompt was not found for this location.") from exc
+    except visibility_service.PromptInactive as exc:
+        raise ExecutionError("This visibility prompt is archived/inactive.") from exc
+    except visibility_service.ResearchQuotaExceeded as exc:
+        raise ExecutionError(str(exc)[:400]) from exc
+    except visibility_service.ResearchFeatureDisabled as exc:
+        raise ExecutionError(str(exc)[:400]) from exc
+    except visibility_service.ResearchCreditsUnavailable as exc:
+        raise ExecutionError(str(exc)[:400]) from exc
+    except visibility_service.InsufficientResearchCredits as exc:
+        raise ExecutionError(
+            "Insufficient AI credits for an AI visibility scan. Top up in Billing."
+        ) from exc
+    except visibility_service.RetryCooldown as exc:
+        raise ExecutionError(
+            "This prompt was scanned moments ago; wait a few seconds and try again."
+        ) from exc
+    except visibility_service.RetryLimitReached as exc:
+        raise ExecutionError(
+            "Hourly retry limit for this prompt reached; try again later."
+        ) from exc
+    except ValueError as exc:
+        raise ExecutionError(str(exc)[:400]) from exc
+    return {
+        "run_id": run.id,
+        "prompt_id": prompt.id,
+        "prompt_title": prompt.title,
+        "status": run.status,
+        "depth": run.research_depth,
+        "channel_id": channel.id,
+        "locale": run.locale,
+        "summary": (
+            f"AI visibility scan queued for prompt {prompt.title!r} "
+            f"({run.research_depth}); run id {run.id}."
+        ),
+    }
+
+
 _HANDLERS = {
     "review_reply_publish": _handler_review_reply_publish,
     "comment_reply_publish": _handler_comment_reply_publish,
@@ -1932,4 +2049,6 @@ _HANDLERS = {
     "google_action_link_update": _handler_google_action_link_update,
     "google_action_link_delete": _handler_google_action_link_delete,
     "google_open_override": _handler_google_open_override,
+    "local_rank_scan": _handler_local_rank_scan,
+    "ai_visibility_scan": _handler_ai_visibility_scan,
 }

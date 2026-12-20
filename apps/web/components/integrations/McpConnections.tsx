@@ -51,6 +51,8 @@ const AUTOPILOT_FEATURES = [
   { key: "action_links", labelKey: "featureActionLinks", hintKey: "featureActionLinksHint" },
   { key: "competitor_refresh", labelKey: "featureCompetitorRefresh", hintKey: "featureCompetitorRefreshHint" },
   { key: "reports", labelKey: "featureReports", hintKey: "featureReportsHint" },
+  { key: "local_rank_scans", labelKey: "featureLocalRankScans", hintKey: "featureLocalRankScansHint" },
+  { key: "ai_visibility_scans", labelKey: "featureAiVisibilityScans", hintKey: "featureAiVisibilityScansHint" },
 ] as const;
 
 const ALL_FEATURE_KEYS = AUTOPILOT_FEATURES.map((feature) => feature.key);
@@ -101,6 +103,10 @@ const COPY = {
     featureCompetitorRefreshHint: "Refresh saved Google Places competitor peers.",
     featureReports: "Reports",
     featureReportsHint: "Generate and send monthly reports.",
+    featureLocalRankScans: "Local rank scans",
+    featureLocalRankScansHint: "Run paid geo-grid rank scans for a location and keyword.",
+    featureAiVisibilityScans: "AI visibility scans",
+    featureAiVisibilityScansHint: "Run AI-visibility research for a location and prompt.",
     autoPilotLoadFail: "Could not load the MCP Auto Pilot setting.",
     autoPilotSaveFail: "Could not update MCP Auto Pilot.",
     create: "Create connection",
@@ -182,6 +188,10 @@ const COPY = {
     featureCompetitorRefreshHint: "تحديث المنافسين المحفوظين من Google Places.",
     featureReports: "التقارير",
     featureReportsHint: "إنشاء وإرسال التقارير الشهرية.",
+    featureLocalRankScans: "فحوصات الترتيب المحلي",
+    featureLocalRankScansHint: "تشغيل فحوصات شبكة الترتيب الجغرافي لموقع وكلمة مفتاحية.",
+    featureAiVisibilityScans: "فحوصات الظهور في AI",
+    featureAiVisibilityScansHint: "تشغيل بحث الظهور في AI لموقع ومطالبة محددة.",
     autoPilotLoadFail: "تعذّر تحميل إعداد الطيار الآلي لـ MCP.",
     autoPilotSaveFail: "تعذّر تحديث الطيار الآلي لـ MCP.",
     create: "إنشاء اتصال",

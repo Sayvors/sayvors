@@ -68,12 +68,15 @@ review reply was posted and never invent a review id.""",
 1. Call `sayvors_list_locations()` to resolve a location id, then
    `sayvors_google_performance(days=30)` and
    `sayvors_google_performance_live(location_id=...)` when live data is needed.
-2. Read the latest stored rank grid from `sayvors://rank-grid/latest` and the
-   structured links from `sayvors://links`.
+2. Call `sayvors_local_rank_latest()` and read `sayvors://rank-grid/latest`,
+   then read structured links from `sayvors://links`.
+   Related: `sayvors_list_ai_visibility_runs(location_id=...)` plus
+   `sayvors_get_ai_visibility_run(run_id=...)` for stored research detail.
 3. Call `sayvors_compare_benchmark(location_id=...)`,
    `sayvors_competitor_report()` and `sayvors_list_competitor_changes(days=30)`.
 4. Use `sayvors_ai_visibility(location_id=..., days=30)` for grounded public-web
-   research when available.
+   research overview when available; request a new scan only with
+   `sayvors_request_ai_visibility_scan(...)` (approval/credits apply).
 5. Use `sayvors_google_profile` and `sayvors_google_pending_edits` to explain
    what customers actually see.
 

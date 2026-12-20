@@ -1426,7 +1426,7 @@ async def test_mcp_auto_pilot_setting_auto_approves_new_actions(
     assert enabled.status_code == 200, enabled.text
     enabled_body = enabled.json()
     assert enabled_body["auto_approve_actions"] is True
-    assert len(enabled_body["auto_approve_features"]) == 8
+    assert len(enabled_body["auto_approve_features"]) == 10
     async with factory() as session:
         from app.modules.users.models import User
 
