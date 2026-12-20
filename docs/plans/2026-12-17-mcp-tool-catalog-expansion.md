@@ -13,8 +13,9 @@ tools and Muse test fixes; services list + approval-gated update tools shipped
 locally in `bb32a691`; MCP Auto Pilot settings + header approvals action
 button/shake + approvals scroll fix shipped locally in `ae66230f` (62 tools
 total: 40 read + 7 draft + 4 write + 11 request-only). Phase 4 is partly
-shipped (prompts/resources/skills, per-credential usage admin and the 4 MCP
-Apps HTML widgets); location-scoped tokens remain open.
+shipped (prompts/resources/skills, per-credential usage admin, 4 MCP Apps
+HTML widgets, per-credential location/channel scope); remaining open items
+are directory packaging and broader interactive action confirmation tokens.
 
 **Goal:** Make the Sayvors MCP connector the operational read/draft/request
 surface for reviews, inbox/social channels, Foodics/POS context, Google
@@ -505,9 +506,13 @@ link to it rather than duplicating it.
   MCP connections. Tenant export/purge and retention coverage already include
   `mcp_tool_calls`, `mcp_approval_requests` and `mcp_approval_events`.
   Remaining Phase 4 items below are still open.
-- **Location-scoped approval:** optional token scope restriction to selected
-  channels (store `channel_scope` JSON on PAT/OAuth connection; wrappers
-  intersect with tenant visibility) for agencies/Muse setups per branch.
+- **Location-scoped approval (shipped locally 2026-12-20):**
+  `channel_scope` JSON on PAT tokens, OAuth codes/connections plus
+  `requester_channel_scope` snapshot on approval requests (migration
+  `20261231280000_mcp_channel_scope.py`); auth context, fail-closed tool
+  wrapper allowlist, scope-aware SQL resources, OAuth consent/PAT branch
+  pickers EN/AR, and executor re-check. See
+  `docs/security/mcp-channel-scope.md` and `docs/integrations/mcp.md`.
 - **Directory packaging:** ChatGPT Apps, Gemini Enterprise/CLI, Alexa+ add-on,
   Siri App Intents/Shortcut using the same OAuth server; update Muse
   submission doc examples with the new read tools (submission itself remains

@@ -613,6 +613,7 @@ async def list_changes(
     tenant_id: str,
     *,
     channel_id: str | None = None,
+    channel_ids: list[str] | None = None,
     location_id: str | None = None,
     field: str | None = None,
     days: int = 30,
@@ -628,6 +629,11 @@ async def list_changes(
     where = [GuardChange.tenant_id == tenant_id, GuardChange.detected_at >= since]
     if channel_id:
         where.append(GuardChange.channel_id == str(channel_id))
+    if channel_ids is not None:
+        cleaned_ids = [str(cid) for cid in channel_ids if cid]
+        if not cleaned_ids:
+            return [], 0
+        where.append(GuardChange.channel_id.in_(cleaned_ids))
     if location_id:
         channel = await resolve_owned_channel(db, tenant_id, str(location_id))
         if channel is not None:

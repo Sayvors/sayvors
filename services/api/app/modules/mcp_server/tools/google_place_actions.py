@@ -13,6 +13,7 @@ import re
 
 from ...channels.google_place_actions import PLACE_ACTION_TYPES
 from ..auth import current_tenant
+from ..scope import apply_channel_scope
 from ..tooling import register_publish_request_tool, register_read_tool
 from .actions import _action_markdown, _create_action
 from .common import (
@@ -201,14 +202,17 @@ async def sayvors_list_google_action_types(
 
             channel = (
                 await db.execute(
-                    select(Channel)
-                    .where(
-                        Channel.user_id == tenant,
-                        Channel.platform == "google_reviews",
-                        Channel.status == "active",
+                    apply_channel_scope(
+                        select(Channel)
+                        .where(
+                            Channel.user_id == tenant,
+                            Channel.platform == "google_reviews",
+                            Channel.status == "active",
+                        )
+                        .order_by(Channel.created_at)
+                        .limit(1),
+                        Channel.id,
                     )
-                    .order_by(Channel.created_at)
-                    .limit(1)
                 )
             ).scalar_one_or_none()
             if channel is None:

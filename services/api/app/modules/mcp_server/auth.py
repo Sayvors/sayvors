@@ -22,6 +22,7 @@ from .constants import (
     ACCESS_TOKEN_PREFIX,
     PAT_PREFIX,
     READ_SCOPES,
+    parse_auth_channel_scope,
     parse_scope_string,
 )
 
@@ -51,6 +52,8 @@ class McpAuthIdentity:
     # Stable id of the credential for audit/rate limits: the PAT row id or
     # the OAuth connection id (stable across access-token refreshes).
     credential_id: str | None = None
+    # None = all locations; frozenset = restricted to these channel ids.
+    channel_scope: frozenset[str] | None = None
 
 
 @dataclass(frozen=True)
@@ -64,9 +67,17 @@ class McpCredential:
 # middleware, read by tools and the tool wrapper.
 _current_tenant: ContextVar[str | None] = ContextVar("mcp_tenant", default=None)
 _current_scopes: ContextVar[frozenset[str] | None] = ContextVar("mcp_scopes", default=None)
+_current_channel_scope: ContextVar[frozenset[str] | None] = ContextVar(
+    "mcp_channel_scope", default=None
+)
 _current_credential: ContextVar[McpCredential | None] = ContextVar(
     "mcp_credential", default=None
 )
+
+
+def current_channel_scope() -> frozenset[str] | None:
+    """Allowed channel ids for this credential, or None when unrestricted."""
+    return _current_channel_scope.get()
 
 
 def current_tenant() -> str:
@@ -135,6 +146,7 @@ async def _resolve_pat(raw: str) -> McpAuthIdentity | None:
                 scopes=scopes,
                 kind="pat",
                 credential_id=row.id,
+                channel_scope=parse_auth_channel_scope(row.channel_scope),
             )
     except Exception as e:  # noqa: BLE001 - an auth store failure is a 401, not a 500
         logger.warning("MCP token lookup failed: %s", e)
@@ -173,6 +185,7 @@ async def _resolve_oauth_access(raw: str) -> McpAuthIdentity | None:
                 await db.commit()
             # The access token row carries the granted scopes at issue time;
             # refresh rotation carries them forward onto new access tokens.
+            # Channel scope lives on the connection so edits apply at once.
             scopes = frozenset(parse_scope_string(row.scopes))
             return McpAuthIdentity(
                 tenant_id=row.tenant_id,
@@ -180,6 +193,7 @@ async def _resolve_oauth_access(raw: str) -> McpAuthIdentity | None:
                 kind="oauth",
                 client_id=row.client_id,
                 credential_id=connection.id,
+                channel_scope=parse_auth_channel_scope(connection.channel_scope),
             )
     except Exception as e:  # noqa: BLE001 - auth store failure is a 401
         logger.warning("MCP OAuth token lookup failed: %s", e)
@@ -255,6 +269,7 @@ class McpAuthMiddleware:
             return
         tenant_token = _current_tenant.set(identity.tenant_id)
         scopes_token = _current_scopes.set(identity.scopes)
+        channel_scope_token = _current_channel_scope.set(identity.channel_scope)
         credential_token = _current_credential.set(
             McpCredential(
                 kind=identity.kind,
@@ -266,5 +281,6 @@ class McpAuthMiddleware:
             await self.app(scope, receive, send)
         finally:
             _current_credential.reset(credential_token)
+            _current_channel_scope.reset(channel_scope_token)
             _current_scopes.reset(scopes_token)
             _current_tenant.reset(tenant_token)

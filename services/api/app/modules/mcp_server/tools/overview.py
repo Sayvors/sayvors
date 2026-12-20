@@ -13,6 +13,11 @@ from sqlalchemy import String, and_, case, cast, func, or_, select
 
 from ..auth import current_tenant
 from ..links import dashboard_url
+from ..scope import (
+    allowed_channel_ids,
+    apply_channel_scope,
+    filter_facts_for_scope,
+)
 from ..tooling import register_read_tool
 from ..widgets import widget_text
 from .common import (
@@ -67,6 +72,7 @@ async def sayvors_business_facts(topic: str | None = None) -> str:
     tenant = current_tenant()
     async with session() as db:
         facts = await get_facts(db, tenant)
+        facts = await filter_facts_for_scope(db, tenant, facts)
     if not facts:
         return (
             "No business facts are stored yet for this workspace. Complete "
@@ -125,7 +131,9 @@ async def sayvors_business_overview(period_days: int = 30) -> str:
     now = now_utc()
     since = now - timedelta(days=period_days)
     async with session() as db:
-        facts = await get_facts(db, tenant)
+        facts = await filter_facts_for_scope(
+            db, tenant, await get_facts(db, tenant)
+        )
         business_name = (
             ((facts.get("business") or {}).get("name") or "Your business")
             if facts
@@ -137,63 +145,78 @@ async def sayvors_business_overview(period_days: int = 30) -> str:
         )
         total, average, replied = (
             await db.execute(
-                select(
-                    func.count(ReviewInsight.id),
-                    func.coalesce(func.avg(ReviewInsight.rating), 0.0),
-                    func.coalesce(
-                        func.sum(
-                            case((ReviewInsight.replied.is_(True), 1), else_=0)
+                apply_channel_scope(
+                    select(
+                        func.count(ReviewInsight.id),
+                        func.coalesce(func.avg(ReviewInsight.rating), 0.0),
+                        func.coalesce(
+                            func.sum(
+                                case((ReviewInsight.replied.is_(True), 1), else_=0)
+                            ),
+                            0,
                         ),
-                        0,
-                    ),
-                ).where(*base_filters)
+                    ).where(*base_filters),
+                    ReviewInsight.channel_id,
+                )
             )
         ).one()
         recent, recent_average = (
             await db.execute(
-                select(
-                    func.count(ReviewInsight.id),
-                    func.coalesce(func.avg(ReviewInsight.rating), 0.0),
-                ).where(*base_filters, ReviewInsight.created_at >= since)
+                apply_channel_scope(
+                    select(
+                        func.count(ReviewInsight.id),
+                        func.coalesce(func.avg(ReviewInsight.rating), 0.0),
+                    ).where(*base_filters, ReviewInsight.created_at >= since),
+                    ReviewInsight.channel_id,
+                )
             )
         ).one()
         channels = list(
             (
                 await db.execute(
-                    select(Channel)
-                    .where(Channel.user_id == tenant, Channel.platform == "google_reviews")
-                    .order_by(Channel.created_at)
+                    apply_channel_scope(
+                        select(Channel)
+                        .where(Channel.user_id == tenant, Channel.platform == "google_reviews")
+                        .order_by(Channel.created_at),
+                        Channel.id,
+                    )
                 )
             ).scalars().all()
         )
         open_tickets, overdue = (
             await db.execute(
-                select(
-                    func.count(Ticket.id),
-                    func.coalesce(
-                        func.sum(case((Ticket.sla_due_at < now, 1), else_=0)), 0
+                apply_channel_scope(
+                    select(
+                        func.count(Ticket.id),
+                        func.coalesce(
+                            func.sum(case((Ticket.sla_due_at < now, 1), else_=0)), 0
+                        ),
+                    ).where(
+                        Ticket.tenant_id == tenant,
+                        Ticket.status.in_(("open", "acknowledged")),
                     ),
-                ).where(
-                    Ticket.tenant_id == tenant,
-                    Ticket.status.in_(("open", "acknowledged")),
+                    Ticket.channel_id,
                 )
             )
         ).one()
         per_location = (
             await db.execute(
-                select(
-                    ReviewInsight.channel_id,
-                    func.count(ReviewInsight.id),
-                    func.coalesce(func.avg(ReviewInsight.rating), 0.0),
-                    func.coalesce(
-                        func.sum(
-                            case((ReviewInsight.created_at >= since, 1), else_=0)
+                apply_channel_scope(
+                    select(
+                        ReviewInsight.channel_id,
+                        func.count(ReviewInsight.id),
+                        func.coalesce(func.avg(ReviewInsight.rating), 0.0),
+                        func.coalesce(
+                            func.sum(
+                                case((ReviewInsight.created_at >= since, 1), else_=0)
+                            ),
+                            0,
                         ),
-                        0,
-                    ),
+                    )
+                    .where(*base_filters)
+                    .group_by(ReviewInsight.channel_id),
+                    ReviewInsight.channel_id,
                 )
-                .where(*base_filters)
-                .group_by(ReviewInsight.channel_id)
             )
         ).all()
         names = {c.id: c.display_name or c.listing_key or c.id for c in channels}
@@ -264,10 +287,13 @@ async def sayvors_list_locations(
         rows = list(
             (
                 await db.execute(
-                    select(Channel)
-                    .where(Channel.user_id == tenant, Channel.platform == "google_reviews")
-                    .order_by(Channel.created_at)
-                    .limit(limit)
+                    apply_channel_scope(
+                        select(Channel)
+                        .where(Channel.user_id == tenant, Channel.platform == "google_reviews")
+                        .order_by(Channel.created_at)
+                        .limit(limit),
+                        Channel.id,
+                    )
                 )
             ).scalars().all()
         )
@@ -297,9 +323,12 @@ async def sayvors_list_locations(
             other_channels = list(
                 (
                     await db.execute(
-                        select(Channel).where(
-                            Channel.user_id == tenant,
-                            Channel.platform != "google_reviews",
+                        apply_channel_scope(
+                            select(Channel).where(
+                                Channel.user_id == tenant,
+                                Channel.platform != "google_reviews",
+                            ),
+                            Channel.id,
                         )
                     )
                 ).scalars().all()
@@ -382,9 +411,12 @@ async def sayvors_list_reviews(
             if channel is None:
                 return no_location_message(location_id)
             channel_id = channel.id
-        stmt = select(ReviewInsight).where(
-            ReviewInsight.user_id == tenant,
-            ReviewInsight.removed_at.is_(None),
+        stmt = apply_channel_scope(
+            select(ReviewInsight).where(
+                ReviewInsight.user_id == tenant,
+                ReviewInsight.removed_at.is_(None),
+            ),
+            ReviewInsight.channel_id,
         )
         if channel_id:
             stmt = stmt.where(ReviewInsight.channel_id == channel_id)
@@ -498,6 +530,9 @@ async def sayvors_reviews_summary(
             channel_id = channel.id
             location_name = location_label(channel)
         base = [ReviewInsight.user_id == tenant, ReviewInsight.removed_at.is_(None)]
+        allowed = allowed_channel_ids()
+        if allowed is not None:
+            base.append(ReviewInsight.channel_id.in_(sorted(allowed)))
         if channel_id:
             base.append(ReviewInsight.channel_id == channel_id)
         rows = list(
@@ -637,7 +672,9 @@ async def sayvors_list_tickets(
     except ValueError as exc:
         return str(exc)
     async with session() as db:
-        stmt = select(Ticket).where(Ticket.tenant_id == tenant)
+        stmt = apply_channel_scope(
+            select(Ticket).where(Ticket.tenant_id == tenant), Ticket.channel_id
+        )
         if status == "open":
             stmt = stmt.where(Ticket.status.in_(("open", "acknowledged")))
         elif status in ("resolved", "dismissed"):
@@ -668,7 +705,12 @@ async def sayvors_list_tickets(
         )
         channel_rows = list(
             (
-                await db.execute(select(Channel).where(Channel.user_id == tenant))
+                await db.execute(
+                    apply_channel_scope(
+                        select(Channel).where(Channel.user_id == tenant),
+                        Channel.id,
+                    )
+                )
             ).scalars().all()
         )
     has_more = len(rows) > limit
@@ -741,7 +783,10 @@ async def sayvors_list_reports(
             if channel is None:
                 return no_location_message(location_id)
             channel_id = channel.id
-        stmt = select(LocationReport).where(LocationReport.tenant_id == tenant)
+        stmt = apply_channel_scope(
+            select(LocationReport).where(LocationReport.tenant_id == tenant),
+            LocationReport.channel_id,
+        )
         if channel_id:
             stmt = stmt.where(LocationReport.channel_id == channel_id)
         if month_start is not None:

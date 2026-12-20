@@ -21,6 +21,7 @@ interface McpToken {
   name: string;
   prefix: string;
   scopes: string[];
+  channel_scope?: string[];
   created_at: string | null;
   last_used_at: string | null;
   revoked_at: string | null;
@@ -37,9 +38,17 @@ interface OAuthConnection {
   client_id: string;
   client_name: string;
   scopes: string[];
+  channel_scope?: string[];
   created_at: string | null;
   last_used_at: string | null;
   expires_at: string | null;
+}
+
+interface ScopeChannel {
+  id: string;
+  name: string;
+  platform: string;
+  status: string;
 }
 
 interface McpUsageCredential {
@@ -113,6 +122,13 @@ const COPY = {
     createAutoPilotHint:
       "Shortcut for this new connection: grants all four scopes (read, drafts, ticket actions, publish requests) and turns on every Workspace MCP Auto Pilot area. The feature list above applies to all connections.",
     scopesLabel: "Permissions for this new connection",
+    scopeLabel: "Locations this connection can access",
+    scopeHint:
+      "Leave all unchecked to allow every location. Select specific locations to restrict this connection to them — every MCP tool and card is then limited to those branches.",
+    scopeAll: "All locations",
+    scopeSelected: "{n} selected",
+    scopeLoadFail: "Could not load locations.",
+    tokenScopeLine: "Locations: {value}",
     autoPilotTitle: "Workspace MCP Auto Pilot",
     autoPilotHint:
       "Workspace-wide setting for every connection: choose which MCP action areas may run without manual approval. Unchecked areas still create approval requests in Sayvors; reads and drafts are unchanged.",
@@ -210,6 +226,13 @@ const COPY = {
     createAutoPilotHint:
       "اختصار لهذا الاتصال الجديد: يمنح الصلاحيات الأربع (القراءة والمسودات وإجراءات التذاكر وطلبات النشر) ويفعّل كل مناطق الطيار الآلي لـ MCP في مساحة العمل. قائمة المناطق أعلاه تنطبق على جميع الاتصالات.",
     scopesLabel: "صلاحيات هذا الاتصال الجديد",
+    scopeLabel: "المواقع التي يمكن لهذا الاتصال الوصول إليها",
+    scopeHint:
+      "اتركها كلها غير محددة للسماح بجميع المواقع. اختر مواقع محددة لحصر هذا الاتصال بها — ستُقيَّد جميع أدوات MCP والبطاقات بهذه الفروع.",
+    scopeAll: "جميع المواقع",
+    scopeSelected: "{n} محدد",
+    scopeLoadFail: "تعذّر تحميل المواقع.",
+    tokenScopeLine: "المواقع: {value}",
     autoPilotTitle: "الطيار الآلي لـ MCP لمساحة العمل",
     autoPilotHint:
       "إعداد على مستوى مساحة العمل لكل الاتصالات: اختر مناطق إجراءات MCP التي تعمل دون موافقة يدوية. المناطق غير المحددة تنشئ طلبات موافقة في Sayvors؛ القراءة والمسودات لا تتغير.",
@@ -331,6 +354,10 @@ export default function McpConnections() {
   const [usage, setUsage] = useState<McpUsage | null>(null);
   const [usageLoading, setUsageLoading] = useState(true);
   const [usageError, setUsageError] = useState<string | null>(null);
+  const [scopeOptions, setScopeOptions] = useState<ScopeChannel[]>([]);
+  const [scopeIds, setScopeIds] = useState<string[]>([]);
+  const [scopeLoading, setScopeLoading] = useState(true);
+  const [scopeError, setScopeError] = useState<string | null>(null);
   const autoApprove =
     ALL_FEATURE_KEYS.length > 0 && autoFeatures.length === ALL_FEATURE_KEYS.length;
   const autoPartial = autoFeatures.length > 0 && !autoApprove;
@@ -403,12 +430,37 @@ export default function McpConnections() {
     }
   }, [copy.usageLoadFail]);
 
+  const loadScopeOptions = useCallback(async () => {
+    setScopeLoading(true);
+    try {
+      const data = (await apiFetch("/api/v1/mcp/scope-options")) as {
+        channels?: ScopeChannel[];
+      };
+      setScopeOptions(Array.isArray(data.channels) ? data.channels : []);
+      setScopeError(null);
+    } catch (e) {
+      setScopeError(e instanceof Error ? e.message : copy.scopeLoadFail);
+      setScopeOptions([]);
+    } finally {
+      setScopeLoading(false);
+    }
+  }, [copy.scopeLoadFail]);
+
   useEffect(() => {
     void load();
     void loadConnections();
     void loadSettings();
     void loadUsage();
-  }, [load, loadConnections, loadSettings, loadUsage]);
+    void loadScopeOptions();
+  }, [load, loadConnections, loadSettings, loadUsage, loadScopeOptions]);
+
+  const channelLabel = (id: string): string =>
+    scopeOptions.find((channel) => channel.id === id)?.name || id;
+
+  const scopeText = (scope?: string[]): string =>
+    scope && scope.length
+      ? scope.map(channelLabel).join(", ")
+      : copy.scopeAll;
 
   const saveFeatures = async (next: string[]) => {
     if (settingsBusy) return;
@@ -481,8 +533,14 @@ export default function McpConnections() {
       if (allowDrafts || createAutoPilot) scopes.push("sayvors:draft");
       if (allowWrite || createAutoPilot) scopes.push("sayvors:write");
       if (allowPublish || createAutoPilot) scopes.push("sayvors:publish");
-      const payload: { name: string; scopes?: string[]; auto_pilot?: boolean } = { name: name.trim() };
+      const payload: {
+        name: string;
+        scopes?: string[];
+        channel_scope?: string[];
+        auto_pilot?: boolean;
+      } = { name: name.trim() };
       if (scopes.length > 1 || createAutoPilot) payload.scopes = scopes;
+      if (scopeIds.length > 0) payload.channel_scope = scopeIds;
       if (createAutoPilot) payload.auto_pilot = true;
       const out = (await apiFetch("/api/v1/mcp/tokens", {
         method: "POST",
@@ -495,6 +553,7 @@ export default function McpConnections() {
       setAllowWrite(false);
       setAllowPublish(false);
       setCreateAutoPilot(false);
+      setScopeIds([]);
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : copy.createFail);
@@ -657,6 +716,59 @@ export default function McpConnections() {
         </button>
       </div>
 
+      <div className="mt-3 max-w-2xl">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
+            {copy.scopeLabel}
+          </p>
+          <span className="rounded-full bg-ink/[0.05] px-2 py-0.5 text-[10px] font-semibold text-ink/55 dark:bg-fog/[0.08] dark:text-fog/60">
+            {scopeIds.length === 0
+              ? copy.scopeAll
+              : copy.scopeSelected.replace("{n}", String(scopeIds.length))}
+          </span>
+        </div>
+        <p className="mt-0.5 text-[10.5px] leading-relaxed text-ink/50 dark:text-fog/50">
+          {copy.scopeHint}
+        </p>
+        {scopeLoading ? (
+          <div className="mt-2 h-12 animate-pulse rounded-[8px] bg-[var(--ui-sunken)]" aria-hidden />
+        ) : scopeError ? (
+          <p className="mt-2 rounded-[8px] bg-red-50 px-3 py-2 text-[11px] font-medium text-red-700 ring-1 ring-red-200 dark:bg-red-950/30 dark:text-red-300 dark:ring-red-900/50">
+            {scopeError}
+          </p>
+        ) : scopeOptions.length > 0 ? (
+          <div className="mt-2 grid max-h-44 gap-1.5 overflow-y-auto pe-1 sm:grid-cols-2">
+            {scopeOptions.map((channel) => (
+              <label
+                key={channel.id}
+                className="flex cursor-pointer items-start gap-2 rounded-[8px] border border-ink/[0.08] bg-[var(--ui-sunken)] p-2 dark:border-fog/[0.1] dark:bg-fog/[0.04]"
+              >
+                <input
+                  type="checkbox"
+                  checked={scopeIds.includes(channel.id)}
+                  onChange={(event) =>
+                    setScopeIds((prev) =>
+                      event.target.checked
+                        ? [...new Set([...prev, channel.id])]
+                        : prev.filter((id) => id !== channel.id),
+                    )
+                  }
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-[#3D1D6E] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet/40"
+                />
+                <span className="min-w-0">
+                  <span className="block truncate text-[11.5px] font-semibold text-ink dark:text-fog">
+                    {channel.name}
+                  </span>
+                  <span className="block text-[9.5px] uppercase tracking-wide text-ink/40 dark:text-fog/40">
+                    {channel.platform.replace("_", " ")} · {channel.status}
+                  </span>
+                </span>
+              </label>
+            ))}
+          </div>
+        ) : null}
+      </div>
+
       <div className="mt-2 max-w-2xl">
         <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
           {copy.scopesLabel}
@@ -805,6 +917,9 @@ export default function McpConnections() {
                   {(row.scopes?.length ? row.scopes : ["sayvors:read"])
                     .map((scope) => scopeShortLabel(scope, locale === "ar" ? "ar" : "en"))
                     .join(", ")}
+                </span>
+                <span className="block text-[10.5px] text-ink/40 dark:text-fog/40">
+                  {copy.tokenScopeLine.replace("{value}", scopeText(row.channel_scope))}
                 </span>
               </span>
               <span

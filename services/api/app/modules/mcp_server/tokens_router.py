@@ -18,7 +18,13 @@ from ...core.deps import get_current_user, get_db
 from ..team.context import TenantContext, require_perm, tenant_id_of
 from ..users.models import User
 from .auth import new_token
-from .constants import SUPPORTED_SCOPES, join_scopes, parse_scope_string, validate_scope_list
+from .constants import (
+    SUPPORTED_SCOPES,
+    join_scopes,
+    parse_auth_channel_scope,
+    parse_scope_string,
+    validate_scope_list,
+)
 from .models import McpToken
 
 router = APIRouter(prefix="/api/v1/mcp", tags=["mcp"])
@@ -31,6 +37,9 @@ class TokenIn(BaseModel):
     # Optional additive field: omitted/empty keeps the read-only default so
     # existing clients and pre-scope tokens are unchanged.
     scopes: list[str] | None = Field(default=None, max_length=4)
+    # Optional list of owned channel/location ids. Omitted/empty keeps all
+    # locations (existing behaviour); non-empty restricts this token to them.
+    channel_scope: list[str] | None = Field(default=None, max_length=100)
     # Explicit create-time shortcut for the "Autopilot / everything" checkbox:
     # grants all four scopes and enables workspace MCP Auto Pilot atomically
     # with token creation. Off by default.
@@ -42,6 +51,7 @@ class TokenOut(BaseModel):
     name: str
     prefix: str
     scopes: list[str]
+    channel_scope: list[str] = []
     created_at: str | None
     last_used_at: str | None
     revoked_at: str | None
@@ -70,6 +80,7 @@ def _out(row: McpToken) -> TokenOut:
         name=row.name,
         prefix=row.prefix,
         scopes=list(parse_scope_string(row.scopes)),
+        channel_scope=sorted(parse_auth_channel_scope(row.channel_scope) or ()),
         created_at=row.created_at.isoformat() if row.created_at else None,
         last_used_at=row.last_used_at.isoformat() if row.last_used_at else None,
         revoked_at=row.revoked_at.isoformat() if row.revoked_at else None,
@@ -105,6 +116,14 @@ async def create_token(
         scopes = validate_scope_list(body.scopes)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from None
+    from .scope import validate_channel_scope
+
+    try:
+        channel_scope = await validate_channel_scope(
+            db, tenant, body.channel_scope
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
     if body.auto_pilot:
         # "Everything": all four scopes in canonical order.
         scopes = tuple(SUPPORTED_SCOPES)
@@ -128,6 +147,7 @@ async def create_token(
         token_hash=digest,
         created_by=user.id,
         scopes=join_scopes(scopes),
+        channel_scope=channel_scope,
     )
     db.add(row)
     if body.auto_pilot:
@@ -146,6 +166,18 @@ async def create_token(
         mcp_url=f"{settings.PUBLIC_API_URL.rstrip('/')}/api/v1/mcp",
         auto_pilot=bool(body.auto_pilot),
     )
+
+
+@router.get("/scope-options")
+async def get_mcp_scope_options(
+    ctx: TenantContext = Depends(require_perm("settings.view")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Owned locations/channels available for a location-scoped token picker."""
+    from .scope import channel_scope_options
+
+    return {"channels": await channel_scope_options(db, tenant_id_of(user))}
 
 
 @router.get("/usage")

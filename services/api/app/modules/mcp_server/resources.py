@@ -17,6 +17,12 @@ from .auth import current_scopes, current_tenant
 from .constants import READ_SCOPE
 from .instance import mcp
 from .links import dashboard_links, dashboard_url
+from .scope import (
+    allowed_channel_ids,
+    apply_channel_scope,
+    is_channel_allowed,
+    resolve_target_channel_id,
+)
 from .skills import SKILLS, skill_markdown, skills_index_markdown
 
 
@@ -141,6 +147,11 @@ async def resource_guard_changes() -> str:
 )
 async def resource_guard_performance() -> str:
     tenant = _require_read()
+    if allowed_channel_ids() is not None:
+        raise ResourceError(
+            "Location-restricted MCP connection cannot read workspace-wide Guard "
+            "performance. Use sayvors_guard_performance_history with an allowed location_id."
+        )
     from ..guard import service as guard_service
     from .tools.common import session
 
@@ -172,10 +183,24 @@ async def resource_pending_approvals() -> str:
                         McpApprovalRequest.status == "pending",
                     )
                     .order_by(McpApprovalRequest.created_at.desc())
-                    .limit(25)
+                    .limit(100)
                 )
             ).scalars().all()
         )
+        scoped = allowed_channel_ids() is not None
+        if scoped:
+            visible_rows = []
+            for row in rows:
+                channel_id = await resolve_target_channel_id(
+                    db, tenant, row.target or {}
+                )
+                if channel_id and is_channel_allowed(channel_id):
+                    visible_rows.append(row)
+                if len(visible_rows) >= 25:
+                    break
+            rows = visible_rows
+        else:
+            rows = rows[:25]
     items = []
     for row in rows:
         payload = decode_payload(row.payload_encrypted)
@@ -216,10 +241,13 @@ async def resource_latest_rank_grid() -> str:
         rows = list(
             (
                 await db.execute(
-                    select(LocalRankRun)
-                    .where(LocalRankRun.tenant_id == tenant)
-                    .order_by(LocalRankRun.created_at.desc())
-                    .limit(3)
+                    apply_channel_scope(
+                        select(LocalRankRun)
+                        .where(LocalRankRun.tenant_id == tenant)
+                        .order_by(LocalRankRun.created_at.desc())
+                        .limit(3),
+                        LocalRankRun.channel_id,
+                    )
                 )
             ).scalars().all()
         )

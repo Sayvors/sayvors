@@ -13,6 +13,7 @@ import re
 from sqlalchemy import select
 
 from ..auth import current_tenant
+from ..scope import is_channel_allowed
 from ..tooling import register_publish_request_tool
 from .actions import _action_markdown, _create_action
 from .common import (
@@ -353,10 +354,8 @@ async def sayvors_request_google_post_update(
         channel = await channel_for_listing(
             db, tenant, post.listing_id, statuses=("active", "expired")
         )
-        if channel is None:
-            return (
-                "Connect that Google location before editing its live post."
-            )
+        if channel is None or not is_channel_allowed(channel.id):
+            return f"Post '{ident}' not found in this workspace."
         label = location_label(channel)
         payload = {
             "title": f"Update Google post — {short(post.title or ident, 60)}",
@@ -429,8 +428,8 @@ async def sayvors_request_google_post_delete(
         channel = await channel_for_listing(
             db, tenant, post.listing_id, statuses=("active", "expired")
         )
-        if channel is None:
-            return "Connect that Google location before deleting its live post."
+        if channel is None or not is_channel_allowed(channel.id):
+            return f"Post '{ident}' not found in this workspace."
         label = location_label(channel)
         payload = {
             "title": f"Delete Google post — {short(post.title or ident, 60)}",

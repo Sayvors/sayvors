@@ -11,6 +11,23 @@ vi.mock("@/lib/i18n/I18nProvider", () => ({
 
 const mockedFetch = vi.mocked(apiFetch);
 
+const SCOPE_OPTIONS = {
+  channels: [
+    {
+      id: "loc-malaz",
+      name: "Malaz Branch",
+      platform: "google_reviews",
+      status: "active",
+    },
+    {
+      id: "loc-olaya",
+      name: "Olaya Branch",
+      platform: "google_reviews",
+      status: "active",
+    },
+  ],
+};
+
 const CREATED = {
   id: "tok-1",
   name: "Muse",
@@ -36,6 +53,7 @@ beforeEach(() => {
     }
     if (path === "/api/v1/mcp/tokens") return [] as never;
     if (path === "/api/v1/mcp/oauth/connections") return [] as never;
+    if (path === "/api/v1/mcp/scope-options") return SCOPE_OPTIONS as never;
     if (path.startsWith("/api/v1/mcp/usage")) {
       return {
         window_days: 30,
@@ -69,6 +87,7 @@ describe("MCP Auto Pilot features", () => {
     mockedFetch.mockImplementation(async (path) => {
       if (path === "/api/v1/mcp/tokens") return [] as never;
       if (path === "/api/v1/mcp/oauth/connections") return [] as never;
+      if (path === "/api/v1/mcp/scope-options") return SCOPE_OPTIONS as never;
       if (path === "/api/v1/mcp/settings") {
         return { auto_approve_actions: false, auto_approve_features: [] } as never;
       }
@@ -130,6 +149,7 @@ describe("MCP Auto Pilot features", () => {
     mockedFetch.mockImplementation(async (path, init) => {
       if (path === "/api/v1/mcp/tokens") return [] as never;
       if (path === "/api/v1/mcp/oauth/connections") return [] as never;
+      if (path === "/api/v1/mcp/scope-options") return SCOPE_OPTIONS as never;
       if (path.startsWith("/api/v1/mcp/usage")) {
         return {
           window_days: 30,
@@ -246,6 +266,31 @@ describe("MCP connections create form", () => {
     expect(
       await screen.findByText(/Auto Pilot is ON/),
     ).toBeInTheDocument();
+  });
+
+  it("creates a branch-scoped token when a location is selected", async () => {
+    render(<McpConnections />);
+    const nameInput = await screen.findByPlaceholderText("e.g. ChatGPT");
+    fireEvent.change(nameInput, { target: { value: "Malaz Muse" } });
+    const branch = await screen.findByRole("checkbox", {
+      name: /Malaz Branch/,
+    });
+    fireEvent.click(branch);
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Create connection" }));
+
+    await waitFor(() => {
+      const post = mockedFetch.mock.calls.find(
+        ([path, init]) =>
+          path === "/api/v1/mcp/tokens" && init?.method === "POST",
+      );
+      expect(post).toBeTruthy();
+      expect(JSON.parse(String(post?.[1]?.body))).toEqual({
+        name: "Malaz Muse",
+        channel_scope: ["loc-malaz"],
+      });
+    });
   });
 
   it("unchecking autopilot restores the manual scope selection", async () => {

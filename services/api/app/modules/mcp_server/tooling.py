@@ -42,6 +42,7 @@ from .constants import (
     WRITE_SCOPE,
 )
 from .instance import mcp
+from .scope import scoped_tool_allowed, location_scope_denial
 from .widgets import WIDGET_RESOURCE_BY_TOOL, StructuredText
 
 logger = logging.getLogger(__name__)
@@ -270,6 +271,20 @@ def guarded(
                 error_code="scope_denied",
             )
             raise ToolError(_scope_denial(required_scope, scopes))
+
+        if not scoped_tool_allowed(tool_name):
+            await _audit(
+                tenant_id=tenant,
+                credential=credential,
+                tool_name=tool_name,
+                scope_used=required_scope,
+                arguments=arguments,
+                status="denied",
+                duration_ms=elapsed_ms(),
+                result_chars=0,
+                error_code="location_scope_denied",
+            )
+            raise ToolError(location_scope_denial(tool_name))
 
         if not await _within_rate_limits(tenant, credential, required_scope):
             await _audit(

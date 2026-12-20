@@ -17,6 +17,11 @@ const COPY = {
     subtitle: "Review the access below before connecting.",
     signedIn: "Signed in as {workspace}",
     scopeIntro: "This app will be able to:",
+    locationsTitle: "Locations this app can access",
+    locationsHint:
+      "Leave all unchecked to allow every location, or select specific locations below.",
+    locationsAll: "All locations",
+    locationsSelected: "{n} selected",
     deny: "Deny",
     working: "Connecting…",
     denyWorking: "Denying…",
@@ -35,6 +40,11 @@ const COPY = {
     subtitle: "راجع الصلاحيات أدناه قبل الموافقة.",
     signedIn: "مسجّل الدخول باسم {workspace}",
     scopeIntro: "سيتمكن هذا التطبيق من:",
+    locationsTitle: "المواقع التي يمكن لهذا التطبيق الوصول إليها",
+    locationsHint:
+      "اتركها كلها غير محددة للسماح بجميع المواقع، أو اختر مواقع محددة أدناه.",
+    locationsAll: "جميع المواقع",
+    locationsSelected: "{n} محدد",
     deny: "رفض",
     working: "جارٍ الربط…",
     denyWorking: "جارٍ الرفض…",
@@ -52,12 +62,20 @@ function fillText(template: string, values: Record<string, string>): string {
   return template.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? "");
 }
 
+interface ScopeChannel {
+  id: string;
+  name: string;
+  platform: string;
+  status: string;
+}
+
 interface AuthorizeInfo {
   client_name: string;
   scopes: string[];
   resource: string;
   issuer: string;
   workspace_name: string;
+  channels?: ScopeChannel[];
 }
 
 
@@ -77,6 +95,7 @@ export default function McpAuthorize() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<"allow" | "deny" | null>(null);
   const [redirecting, setRedirecting] = useState(false);
+  const [selectedChannels, setSelectedChannels] = useState<string[]>([]);
   const requestStarted = useRef(false);
 
   const queryString = params.toString();
@@ -139,7 +158,13 @@ export default function McpAuthorize() {
         "/api/v1/mcp/oauth/authorize/decision",
         {
           method: "POST",
-          body: JSON.stringify({ ...oauthPayload, decision }),
+          body: JSON.stringify({
+            ...oauthPayload,
+            decision,
+            ...(decision === "allow" && selectedChannels.length
+              ? { channel_scope: selectedChannels }
+              : {}),
+          }),
         },
       )) as { redirect_to?: string };
       if (!result.redirect_to) {
@@ -242,6 +267,55 @@ export default function McpAuthorize() {
                   {scopeCopy.note}
                 </p>
               </div>
+
+              {(info.channels?.length ?? 0) > 0 && (
+                <div className="mt-4 rounded-[8px] border border-ink/[0.07] bg-[var(--ui-sunken)] p-3.5 dark:border-fog/[0.1] dark:bg-fog/[0.04]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink/55 dark:text-fog/55">
+                      {copy.locationsTitle}
+                    </p>
+                    <span className="rounded-full bg-ink/[0.05] px-2 py-0.5 text-[10px] font-semibold text-ink/55 dark:bg-fog/[0.08] dark:text-fog/60">
+                      {selectedChannels.length
+                        ? fillText(copy.locationsSelected, {
+                            n: String(selectedChannels.length),
+                          })
+                        : copy.locationsAll}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[11px] leading-relaxed text-ink/50 dark:text-fog/50">
+                    {copy.locationsHint}
+                  </p>
+                  <div className="mt-2 grid max-h-40 gap-1.5 overflow-y-auto pe-1 sm:grid-cols-2">
+                    {info.channels?.map((channel) => (
+                      <label
+                        key={channel.id}
+                        className="flex cursor-pointer items-start gap-2 rounded-[8px] border border-ink/[0.08] bg-white p-2 dark:border-fog/[0.1] dark:bg-ink"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selectedChannels.includes(channel.id)}
+                          onChange={(event) =>
+                            setSelectedChannels((prev) =>
+                              event.target.checked
+                                ? [...new Set([...prev, channel.id])]
+                                : prev.filter((id) => id !== channel.id),
+                            )
+                          }
+                          className="mt-0.5 h-4 w-4 shrink-0 accent-[#3D1D6E] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet/40"
+                        />
+                        <span className="min-w-0">
+                          <span className="block truncate text-[11.5px] font-semibold text-ink dark:text-fog">
+                            {channel.name}
+                          </span>
+                          <span className="block text-[9.5px] uppercase tracking-wide text-ink/40 dark:text-fog/40">
+                            {channel.platform.replace("_", " ")} · {channel.status}
+                          </span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {error && (
                 <p

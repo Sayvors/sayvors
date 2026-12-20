@@ -83,6 +83,19 @@ async def execute_approved_request(db, *, request_id: str, actor_user_id: str | 
     try:
         if kind not in EXECUTABLE_KINDS or handler is None:
             raise ExecutionError(f"Unsupported execution kind: {kind or 'none'}")
+        from .constants import parse_auth_channel_scope
+        from .scope import resolve_target_channel_id
+
+        requester_scope = parse_auth_channel_scope(row.requester_channel_scope)
+        if requester_scope is not None:
+            target_channel = await resolve_target_channel_id(
+                db, tenant_id, target
+            )
+            if not target_channel or target_channel not in requester_scope:
+                raise ExecutionError(
+                    "This request targets a location outside the creating "
+                    "connection's location scope."
+                )
         result = await handler(
             db,
             row=row,

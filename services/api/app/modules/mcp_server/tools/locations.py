@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 
 from ..auth import current_tenant
 from ..links import dashboard_url
+from ..scope import allowed_channel_ids, apply_channel_scope, filter_facts_for_scope
 from ..tooling import register_read_tool
 from ..widgets import widget_text
 from .common import (
@@ -71,7 +72,9 @@ async def sayvors_list_integrations(
         wanted = "google_reviews"
 
     async with session() as db:
-        stmt = select(Channel).where(Channel.user_id == tenant)
+        stmt = apply_channel_scope(
+            select(Channel).where(Channel.user_id == tenant), Channel.id
+        )
         if wanted and wanted != "foodics":
             stmt = stmt.where(Channel.platform == wanted)
         channels = list(
@@ -147,8 +150,11 @@ async def sayvors_list_integrations(
         if len(channels) > limit:
             lines.append(f"- showing {limit} channels; narrow with platform")
 
+    scoped = allowed_channel_ids() is not None
     lines.extend(["", "## Meta connections"])
-    if wanted in ("", "whatsapp", "facebook", "instagram"):
+    if scoped:
+        lines.append("- hidden for a location-scoped MCP connection")
+    elif wanted in ("", "whatsapp", "facebook", "instagram"):
         by_connection: dict[str, list] = {}
         for asset in assets:
             by_connection.setdefault(asset.connection_id, []).append(asset)
@@ -192,7 +198,9 @@ async def sayvors_list_integrations(
 
     if wanted in ("", "foodics"):
         lines.extend(["", "## Foodics POS"])
-        if pos_conn is None:
+        if scoped:
+            lines.append("- hidden for a location-scoped MCP connection")
+        elif pos_conn is None:
             lines.append("- not connected")
         else:
             mapped = sum(1 for link in pos_links if link.channel_id)
@@ -239,7 +247,9 @@ async def sayvors_get_location_context(location_id: str) -> str:
         channel = await resolve_google_channel(db, tenant, location_id)
         if channel is None:
             return no_location_message(location_id)
-        facts = await get_facts(db, tenant)
+        facts = await filter_facts_for_scope(
+            db, tenant, await get_facts(db, tenant)
+        )
         verification = (
             await db.execute(
                 select(VerificationRecord).where(
@@ -249,7 +259,9 @@ async def sayvors_get_location_context(location_id: str) -> str:
         ).scalar_one_or_none()
         all_channels = (
             await db.execute(
-                select(Channel).where(Channel.user_id == tenant)
+                apply_channel_scope(
+                    select(Channel).where(Channel.user_id == tenant), Channel.id
+                )
             )
         ).scalars().all()
         services = (
@@ -548,13 +560,16 @@ async def sayvors_location_health(location_id: str | None = None) -> str:
             channels = list(
                 (
                     await db.execute(
-                        select(Channel)
-                        .where(
-                            Channel.user_id == tenant,
-                            Channel.platform == "google_reviews",
+                        apply_channel_scope(
+                            select(Channel)
+                            .where(
+                                Channel.user_id == tenant,
+                                Channel.platform == "google_reviews",
+                            )
+                            .order_by(Channel.created_at)
+                            .limit(25),
+                            Channel.id,
                         )
-                        .order_by(Channel.created_at)
-                        .limit(25)
                     )
                 ).scalars().all()
             )
@@ -1039,64 +1054,80 @@ async def sayvors_today_brief(since_hours: int = 24) -> str:
     hours = clamp_int(since_hours, 24, 1, 168)
     since = now_utc() - timedelta(hours=hours)
     now = now_utc()
+    allowed = allowed_channel_ids()
     async with session() as db:
         new_reviews, new_avg = (
             await db.execute(
-                select(
-                    func.count(ReviewInsight.id),
-                    func.coalesce(func.avg(ReviewInsight.rating), 0.0),
-                ).where(
-                    ReviewInsight.user_id == tenant,
-                    ReviewInsight.removed_at.is_(None),
-                    ReviewInsight.created_at >= since,
+                apply_channel_scope(
+                    select(
+                        func.count(ReviewInsight.id),
+                        func.coalesce(func.avg(ReviewInsight.rating), 0.0),
+                    ).where(
+                        ReviewInsight.user_id == tenant,
+                        ReviewInsight.removed_at.is_(None),
+                        ReviewInsight.created_at >= since,
+                    ),
+                    ReviewInsight.channel_id,
                 )
             )
         ).one()
         low_unreplied_total = (
             await db.execute(
-                select(func.count(ReviewInsight.id)).where(
-                    ReviewInsight.user_id == tenant,
-                    ReviewInsight.removed_at.is_(None),
-                    ReviewInsight.replied.is_(False),
-                    ReviewInsight.rating <= 3,
+                apply_channel_scope(
+                    select(func.count(ReviewInsight.id)).where(
+                        ReviewInsight.user_id == tenant,
+                        ReviewInsight.removed_at.is_(None),
+                        ReviewInsight.replied.is_(False),
+                        ReviewInsight.rating <= 3,
+                    ),
+                    ReviewInsight.channel_id,
                 )
             )
         ).scalar_one()
         low_unreplied = list(
             (
                 await db.execute(
-                    select(ReviewInsight)
-                    .where(
-                        ReviewInsight.user_id == tenant,
-                        ReviewInsight.removed_at.is_(None),
-                        ReviewInsight.replied.is_(False),
-                        ReviewInsight.rating <= 3,
+                    apply_channel_scope(
+                        select(ReviewInsight)
+                        .where(
+                            ReviewInsight.user_id == tenant,
+                            ReviewInsight.removed_at.is_(None),
+                            ReviewInsight.replied.is_(False),
+                            ReviewInsight.rating <= 3,
+                        )
+                        .order_by(ReviewInsight.created_at.desc())
+                        .limit(5),
+                        ReviewInsight.channel_id,
                     )
-                    .order_by(ReviewInsight.created_at.desc())
-                    .limit(5)
                 )
             ).scalars().all()
         )
         reply_rows = list(
             (
                 await db.execute(
-                    select(ReviewReply, Channel)
-                    .join(Channel, Channel.id == ReviewReply.channel_id)
-                    .where(
-                        Channel.user_id == tenant,
-                        ReviewReply.status.in_(("pending_approval", "failed")),
+                    apply_channel_scope(
+                        select(ReviewReply, Channel)
+                        .join(Channel, Channel.id == ReviewReply.channel_id)
+                        .where(
+                            Channel.user_id == tenant,
+                            ReviewReply.status.in_(("pending_approval", "failed")),
+                        )
+                        .order_by(ReviewReply.created_at.desc())
+                        .limit(10),
+                        Channel.id,
                     )
-                    .order_by(ReviewReply.created_at.desc())
-                    .limit(10)
                 )
             ).all()
         )
         open_tickets = int(
             (
                 await db.execute(
-                    select(func.count(Ticket.id)).where(
-                        Ticket.tenant_id == tenant,
-                        Ticket.status.in_(("open", "acknowledged")),
+                    apply_channel_scope(
+                        select(func.count(Ticket.id)).where(
+                            Ticket.tenant_id == tenant,
+                            Ticket.status.in_(("open", "acknowledged")),
+                        ),
+                        Ticket.channel_id,
                     )
                 )
             ).scalar_one()
@@ -1105,10 +1136,13 @@ async def sayvors_today_brief(since_hours: int = 24) -> str:
         overdue_tickets = int(
             (
                 await db.execute(
-                    select(func.count(Ticket.id)).where(
-                        Ticket.tenant_id == tenant,
-                        Ticket.status.in_(("open", "acknowledged")),
-                        Ticket.sla_due_at < now,
+                    apply_channel_scope(
+                        select(func.count(Ticket.id)).where(
+                            Ticket.tenant_id == tenant,
+                            Ticket.status.in_(("open", "acknowledged")),
+                            Ticket.sla_due_at < now,
+                        ),
+                        Ticket.channel_id,
                     )
                 )
             ).scalar_one()
@@ -1117,23 +1151,29 @@ async def sayvors_today_brief(since_hours: int = 24) -> str:
         ticket_rows = list(
             (
                 await db.execute(
-                    select(Ticket)
-                    .where(
-                        Ticket.tenant_id == tenant,
-                        Ticket.status.in_(("open", "acknowledged")),
+                    apply_channel_scope(
+                        select(Ticket)
+                        .where(
+                            Ticket.tenant_id == tenant,
+                            Ticket.status.in_(("open", "acknowledged")),
+                        )
+                        .order_by(Ticket.sla_due_at.asc())
+                        .limit(5),
+                        Ticket.channel_id,
                     )
-                    .order_by(Ticket.sla_due_at.asc())
-                    .limit(5)
                 )
             ).scalars().all()
         )
         review_issue_count = int(
             (
                 await db.execute(
-                    select(func.count(ReviewIssue.id)).where(
-                        ReviewIssue.tenant_id == tenant,
-                        ReviewIssue.status.in_(("new", "open", "in_progress")),
-                        ReviewIssue.needs_attention.is_(True),
+                    apply_channel_scope(
+                        select(func.count(ReviewIssue.id)).where(
+                            ReviewIssue.tenant_id == tenant,
+                            ReviewIssue.status.in_(("new", "open", "in_progress")),
+                            ReviewIssue.needs_attention.is_(True),
+                        ),
+                        ReviewIssue.channel_id,
                     )
                 )
             ).scalar_one()
@@ -1142,27 +1182,33 @@ async def sayvors_today_brief(since_hours: int = 24) -> str:
         review_issue_rows = list(
             (
                 await db.execute(
-                    select(ReviewIssue)
-                    .where(
-                        ReviewIssue.tenant_id == tenant,
-                        ReviewIssue.status.in_(("new", "open", "in_progress")),
-                        ReviewIssue.needs_attention.is_(True),
+                    apply_channel_scope(
+                        select(ReviewIssue)
+                        .where(
+                            ReviewIssue.tenant_id == tenant,
+                            ReviewIssue.status.in_(("new", "open", "in_progress")),
+                            ReviewIssue.needs_attention.is_(True),
+                        )
+                        .order_by(ReviewIssue.created_at.desc())
+                        .limit(5),
+                        ReviewIssue.channel_id,
                     )
-                    .order_by(ReviewIssue.created_at.desc())
-                    .limit(5)
                 )
             ).scalars().all()
         )
         unanswered_count = int(
             (
                 await db.execute(
-                    select(func.count(ChannelThread.id))
-                    .join(Channel, Channel.id == ChannelThread.channel_id)
-                    .where(
-                        Channel.user_id == tenant,
-                        ChannelThread.archived_at.is_(None),
-                        ChannelThread.unread_count > 0,
-                        ChannelThread.last_direction == "inbound",
+                    apply_channel_scope(
+                        select(func.count(ChannelThread.id))
+                        .join(Channel, Channel.id == ChannelThread.channel_id)
+                        .where(
+                            Channel.user_id == tenant,
+                            ChannelThread.archived_at.is_(None),
+                            ChannelThread.unread_count > 0,
+                            ChannelThread.last_direction == "inbound",
+                        ),
+                        Channel.id,
                     )
                 )
             ).scalar_one()
@@ -1171,53 +1217,64 @@ async def sayvors_today_brief(since_hours: int = 24) -> str:
         thread_rows = list(
             (
                 await db.execute(
-                    select(ChannelThread, Channel)
-                    .join(Channel, Channel.id == ChannelThread.channel_id)
-                    .where(
-                        Channel.user_id == tenant,
-                        ChannelThread.archived_at.is_(None),
-                        ChannelThread.unread_count > 0,
-                        ChannelThread.last_direction == "inbound",
+                    apply_channel_scope(
+                        select(ChannelThread, Channel)
+                        .join(Channel, Channel.id == ChannelThread.channel_id)
+                        .where(
+                            Channel.user_id == tenant,
+                            ChannelThread.archived_at.is_(None),
+                            ChannelThread.unread_count > 0,
+                            ChannelThread.last_direction == "inbound",
+                        )
+                        .order_by(ChannelThread.last_message_at.desc())
+                        .limit(5),
+                        Channel.id,
                     )
-                    .order_by(ChannelThread.last_message_at.desc())
-                    .limit(5)
                 )
             ).all()
         )
         failed_sends = int(
             (
                 await db.execute(
-                    select(func.count(ChannelMessage.id))
-                    .join(Channel, Channel.id == ChannelMessage.channel_id)
-                    .where(
-                        Channel.user_id == tenant,
-                        ChannelMessage.direction == "outbound",
-                        ChannelMessage.status == "failed",
-                        ChannelMessage.created_at >= since,
+                    apply_channel_scope(
+                        select(func.count(ChannelMessage.id))
+                        .join(Channel, Channel.id == ChannelMessage.channel_id)
+                        .where(
+                            Channel.user_id == tenant,
+                            ChannelMessage.direction == "outbound",
+                            ChannelMessage.status == "failed",
+                            ChannelMessage.created_at >= since,
+                        ),
+                        Channel.id,
                     )
                 )
             ).scalar_one()
             or 0
         )
-        user_ids = await _tenant_user_ids(db, tenant)
-        unread_alerts = int(
-            (
-                await db.execute(
-                    select(func.count(Notification.id)).where(
-                        Notification.user_id.in_(user_ids),
-                        Notification.read_at.is_(None),
+        unread_alerts = 0
+        if allowed is None:
+            user_ids = await _tenant_user_ids(db, tenant)
+            unread_alerts = int(
+                (
+                    await db.execute(
+                        select(func.count(Notification.id)).where(
+                            Notification.user_id.in_(user_ids),
+                            Notification.read_at.is_(None),
+                        )
                     )
-                )
-            ).scalar_one()
-            or 0
-        )
+                ).scalar_one()
+                or 0
+            )
         failed_requests = int(
             (
                 await db.execute(
-                    select(func.count(ReviewRequest.id)).where(
-                        ReviewRequest.user_id == tenant,
-                        ReviewRequest.status == "failed",
-                        ReviewRequest.created_at >= since,
+                    apply_channel_scope(
+                        select(func.count(ReviewRequest.id)).where(
+                            ReviewRequest.user_id == tenant,
+                            ReviewRequest.status == "failed",
+                            ReviewRequest.created_at >= since,
+                        ),
+                        ReviewRequest.channel_id,
                     )
                 )
             ).scalar_one()

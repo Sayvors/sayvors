@@ -34,6 +34,10 @@ class McpToken(Base):
     scopes: Mapped[str] = mapped_column(
         String(200), default="sayvors:read", server_default="sayvors:read"
     )
+    # Optional channel/location restriction. NULL = all locations (legacy
+    # behaviour); a non-empty list of owned channel ids limits every MCP tool
+    # and resource for this token to those branches/channels.
+    channel_scope: Mapped[list | None] = mapped_column(JSON, nullable=True)
     created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -84,6 +88,7 @@ class McpOAuthCode(Base):
     redirect_uri: Mapped[str] = mapped_column(Text)
     code_challenge: Mapped[str] = mapped_column(String(128))
     scopes: Mapped[str] = mapped_column(String(200), default="sayvors:read")
+    channel_scope: Mapped[list | None] = mapped_column(JSON, nullable=True)
     resource: Mapped[str] = mapped_column(String(500))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -106,6 +111,7 @@ class McpOAuthConnection(Base):
     tenant_id: Mapped[str] = mapped_column(String(36), index=True)
     user_id: Mapped[str] = mapped_column(String(36))
     scopes: Mapped[str] = mapped_column(String(200), default="sayvors:read")
+    channel_scope: Mapped[list | None] = mapped_column(JSON, nullable=True)
     resource: Mapped[str] = mapped_column(String(500))
     refresh_token_hash: Mapped[str] = mapped_column(String(64))
     refresh_expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
@@ -198,6 +204,9 @@ class McpApprovalRequest(Base):
     created_by_kind: Mapped[str] = mapped_column(String(16), default="direct")
     created_by_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     created_by_client_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    # Snapshot of the creating credential's location scope (NULL = unrestricted)
+    # so execution policy is preserved even after a token scope changes/revokes.
+    requester_channel_scope: Mapped[list | None] = mapped_column(JSON, nullable=True)
     # Non-null only for Phase 3 action requests (request-only tools). Legacy
     # Phase 2 drafts keep this NULL so approval can never auto-execute them.
     execution_kind: Mapped[str | None] = mapped_column(String(32), nullable=True)

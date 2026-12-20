@@ -6,6 +6,11 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import and_, func, or_, select
 
 from ..auth import current_tenant
+from ..scope import (
+    allowed_channel_ids,
+    allowed_listing_identifiers,
+    apply_channel_scope,
+)
 from ..tooling import register_read_tool
 from .common import (
     as_of_line,
@@ -62,7 +67,9 @@ async def sayvors_social_overview(
     start_date = today - timedelta(days=days - 1)
     since_dt = datetime.combine(start_date, datetime.min.time(), tzinfo=timezone.utc)
     async with session() as db:
-        stmt = select(Channel).where(Channel.user_id == tenant)
+        stmt = apply_channel_scope(
+            select(Channel).where(Channel.user_id == tenant), Channel.id
+        )
         if channel_id:
             stmt = stmt.where(Channel.id == channel_id)
         if platform:
@@ -292,6 +299,7 @@ async def sayvors_list_posts(
 
         async with session() as db:
             stmt = select(LocationPost).where(LocationPost.user_id == tenant)
+            listing_ids: list[str] = []
             if location_id:
                 channel = await resolve_google_channel(db, tenant, location_id)
                 if channel is None:
@@ -302,6 +310,13 @@ async def sayvors_list_posts(
                 ]
                 if listing_ids:
                     stmt = stmt.where(LocationPost.listing_id.in_([str(v) for v in listing_ids]))
+            elif allowed_channel_ids() is not None:
+                scoped_ids = await allowed_listing_identifiers(db, tenant)
+                if not scoped_ids:
+                    return "\n".join(lines + ["No Google posts match this filter."])
+                stmt = stmt.where(
+                    LocationPost.listing_id.in_(sorted(str(v) for v in scoped_ids))
+                )
             if status:
                 stmt = stmt.where(LocationPost.status == status.strip().lower())
             if days is not None:
@@ -371,13 +386,16 @@ async def sayvors_list_posts(
         else:
             channel = (
                 await db.execute(
-                    select(Channel)
-                    .where(
-                        Channel.user_id == tenant,
-                        Channel.platform == plat,
+                    apply_channel_scope(
+                        select(Channel)
+                        .where(
+                            Channel.user_id == tenant,
+                            Channel.platform == plat,
+                        )
+                        .order_by(Channel.created_at)
+                        .limit(1),
+                        Channel.id,
                     )
-                    .order_by(Channel.created_at)
-                    .limit(1)
                 )
             ).scalar_one_or_none()
             if channel is None:
@@ -540,10 +558,11 @@ async def sayvors_list_comments(
     except ValueError as exc:
         return str(exc)
     async with session() as db:
-        stmt = (
+        stmt = apply_channel_scope(
             select(ChannelComment, Channel)
             .join(Channel, Channel.id == ChannelComment.channel_id)
-            .where(Channel.user_id == tenant, ChannelComment.deleted_at.is_(None))
+            .where(Channel.user_id == tenant, ChannelComment.deleted_at.is_(None)),
+            Channel.id,
         )
         if channel_id:
             stmt = stmt.where(ChannelComment.channel_id == channel_id)
@@ -651,10 +670,11 @@ async def sayvors_list_mentions(
     except ValueError as exc:
         return str(exc)
     async with session() as db:
-        stmt = (
+        stmt = apply_channel_scope(
             select(XMention, Channel)
             .join(Channel, Channel.id == XMention.channel_id)
-            .where(Channel.user_id == tenant)
+            .where(Channel.user_id == tenant),
+            Channel.id,
         )
         if channel_id:
             stmt = stmt.where(XMention.channel_id == channel_id)

@@ -334,6 +334,9 @@ async def create_request(
                 )
             return existing, False
 
+    from .auth import current_channel_scope
+
+    scope = current_channel_scope()
     row = McpApprovalRequest(
         tenant_id=tenant_id,
         kind=kind,
@@ -346,6 +349,7 @@ async def create_request(
         created_by_kind=(actor_kind or "mcp")[:16],
         created_by_id=actor_id,
         created_by_client_id=actor_client_id,
+        requester_channel_scope=sorted(scope) if scope is not None else None,
     )
     db.add(row)
     try:

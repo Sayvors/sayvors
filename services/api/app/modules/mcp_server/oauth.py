@@ -53,6 +53,7 @@ from .constants import (
     READ_SCOPE,
     REFRESH_TOKEN_PREFIX,
     join_scopes,
+    parse_auth_channel_scope,
     validate_scope_string,
 )
 from .models import (
@@ -459,6 +460,7 @@ class AuthorizeDecisionIn(BaseModel):
     code_challenge: str = Field(min_length=1, max_length=128)
     code_challenge_method: str = Field(default="S256", max_length=16)
     scope: str = Field(default=READ_SCOPE, max_length=200)
+    channel_scope: list[str] | None = Field(default=None, max_length=100)
     resource: str | None = Field(default=None, max_length=500)
     state: str | None = Field(default=None, max_length=512)
 
@@ -480,6 +482,8 @@ async def authorize_info(
         or getattr(user, "email", "")
         or "Sayvors workspace"
     )
+    from .scope import channel_scope_options
+
     return {
         "client_id": auth.client_id,
         "client_name": auth.client.client_name,
@@ -488,6 +492,7 @@ async def authorize_info(
         "resource": auth.resource,
         "issuer": base,
         "workspace_name": workspace_name,
+        "channels": await channel_scope_options(db, ctx.tenant_id),
     }
 
 
@@ -516,6 +521,14 @@ async def authorize_decision(
             },
         )
         return {"redirect_to": target}
+    from .scope import validate_channel_scope
+
+    try:
+        channel_scope = await validate_channel_scope(
+            db, ctx.tenant_id, body.channel_scope
+        )
+    except ValueError as exc:
+        return _oauth_error("invalid_request", str(exc), 400)
     now = datetime.now(timezone.utc)
     code_raw = _new_token(CODE_PREFIX)
     db.add(
@@ -527,6 +540,7 @@ async def authorize_decision(
             redirect_uri=auth.redirect_uri,
             code_challenge=auth.code_challenge,
             scopes=join_scopes(auth.scopes),
+            channel_scope=channel_scope,
             resource=auth.resource,
             expires_at=now + timedelta(seconds=CODE_TTL_SECONDS),
         )
@@ -652,6 +666,7 @@ def _issue_tokens(
     user_id: str,
     scopes: str,
     resource: str,
+    channel_scope: list[str] | None = None,
     connection_id: str | None = None,
     refresh_raw: str | None = None,
     now: datetime | None = None,
@@ -671,6 +686,7 @@ def _issue_tokens(
             tenant_id=tenant_id,
             user_id=user_id,
             scopes=scopes,
+            channel_scope=channel_scope,
             resource=resource,
             refresh_token_hash=_hash(refresh_raw),
             refresh_expires_at=now + timedelta(seconds=REFRESH_TTL_SECONDS),
@@ -742,6 +758,7 @@ async def token_endpoint(request: Request, db: AsyncSession = Depends(get_db)):
             user_id=code.user_id,
             scopes=code.scopes,
             resource=code.resource,
+            channel_scope=code.channel_scope,
             now=now,
         )
         await db.commit()
@@ -863,6 +880,7 @@ async def list_connections(
             "client_id": row.client_id,
             "client_name": client_name or row.client_id,
             "scopes": row.scopes.split(),
+            "channel_scope": sorted(parse_auth_channel_scope(row.channel_scope) or ()),
             "created_at": row.created_at.isoformat() if row.created_at else None,
             "last_used_at": (
                 row.last_used_at.isoformat() if row.last_used_at else None
@@ -948,7 +966,10 @@ _DOCS_HTML = """<!doctype html>
   requests), <code>sayvors:write</code> (routine ticket writes) and <code>sayvors:publish</code>
   (create publish/send/moderation requests that execute only after a human approves in Sayvors).</p>
   <p><strong>Personal access token (custom connectors / CLI):</strong> create one in Sayvors under
-  Settings → Connections and send <code>Authorization: Bearer svm_...</code>.</p>
+  Settings → Connections and send <code>Authorization: Bearer svm_...</code>.
+  Token creation and the OAuth consent screen can optionally restrict the credential to selected
+  locations/channels (<code>channel_scope</code>); omitted/empty means all locations. Restricted
+  credentials only see/act on those branches across tools, resources, approvals and execution.</p>
   <p>Machine-readable overview for AI clients: <a href="__API__/llms.txt"><code>__API__/llms.txt</code></a>.</p>
 
   <h2>Permissions vs Workspace Auto Pilot</h2>

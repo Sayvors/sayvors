@@ -118,7 +118,10 @@ revocation, privacy/security answers consistent with the policy.
   (`sayvors_today_brief`, `sayvors_local_rank_latest`,
   `sayvors_reviews_summary`, `sayvors_get_report`) also ship MCP Apps HTML
   widgets (`ui://sayvors/...`) with the same Markdown fallback for hosts
-  without MCP Apps (`docs/integrations/mcp.md`). Phases 4 packaging/hardening remain
+  without MCP Apps. Credentials can optionally be restricted to selected
+  owned locations/channels with `channel_scope` (Settings token picker or
+  OAuth consent); tools, resources, approvals and executor enforce the scope
+  fail-closed. Phases 4 packaging/hardening remain
   (`docs/plans/2026-12-17-mcp-tool-catalog-expansion.md`).
 - ChatGPT Apps directory, Gemini Enterprise/CLI docs, Alexa+ MCP add-on, Siri
   App Intents/Shortcut packaging (reuse the same OAuth MCP server).

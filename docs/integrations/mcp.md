@@ -48,21 +48,26 @@ Flow (`/api/v1/mcp/oauth/*`):
    direct 400; later errors redirect back to the registered URI with `error`
    and `iss`.
 3. Consent page (`apps/web/app/mcp/authorize`) - requires a logged-in Sayvors
-   user with `settings.edit`; shows the client name and the requested scope
-   list (EN/AR copy from `lib/mcp-scopes.ts`). `GET /oauth/authorize/info`
-   returns the validated consent details including `scopes`;
-   `POST /oauth/authorize/decision` records allow/deny (cookie + CSRF). Allow
+   user with `settings.edit`; shows the client name, requested scopes (EN/AR
+   copy from `lib/mcp-scopes.ts`) and the owned channels/locations picker.
+   `GET /oauth/authorize/info` returns the validated consent details including
+   `scopes` and owned `channels`; `POST /oauth/authorize/decision` records
+   allow/deny (cookie + CSRF). Allow accepts optional `channel_scope` (owned
+   channel ids; omitted/empty = all locations; unknown ids are rejected) and
    creates a 5-minute single-use code bound to `client_id`, exact
-   `redirect_uri`, PKCE challenge, tenant/user, resource and granted scopes;
-   redirect carries `code`, `state`, `iss`.
+   `redirect_uri`, PKCE challenge, tenant/user, resource, granted scopes and
+   `channel_scope`; redirect carries `code`, `state`, `iss`.
 4. `POST /oauth/token` (CSRF-exempt; client auth + PKCE) - exchanges a code for
    an opaque `svo_at_...` access token (1 hour) and rotating `svo_rt_...`
-   refresh token (30 days). Refresh rotates the hash; old refresh tokens fail.
-   Responses are `Cache-Control: no-store`.
+   refresh token (30 days). The connection stores `channel_scope`; refresh
+   keeps it and auth resolves it from the connection on every request. Refresh
+   rotates the hash; old refresh tokens fail. Responses are `Cache-Control:
+   no-store`.
 5. `POST /oauth/revoke` - RFC 7009 (always 200); client must authenticate.
 6. Browser management (cookie + CSRF): `GET /oauth/connections` lists active
-   OAuth grants; `DELETE /oauth/connections/{id}` revokes the connection and
-   its access tokens immediately. Shown in Settings -> Connections.
+   OAuth grants (including `channel_scope`); `DELETE /oauth/connections/{id}`
+   revokes the connection and its access tokens immediately. Shown in
+   Settings -> Connections.
 
 ### Scopes
 
@@ -73,7 +78,7 @@ The credential layer supports four scopes (`constants.py`):
 | `sayvors:read` | Read-only tools | Default; advertised in OAuth discovery; 60 read-only tools |
 | `sayvors:draft` | Create drafts / approval requests inside Sayvors (no external effect) | Advertised in OAuth discovery; 7 draft tools (Phase 2) |
 | `sayvors:write` | Routine internal ticket writes + cancel own pending draft + Guard monitoring actions | Advertised in OAuth discovery; 7 write tools |
-| `sayvors:publish` | Request publish/send/moderation/report/profile-update actions (human approval required in Sayvors; approval executes through existing pipelines) | Advertised in OAuth discovery; 24 request-only tools |
+| `sayvors:publish` | Request publish/send/moderation/report/profile-update actions (human approval required in Sayvors; approval executes through existing pipelines) | Advertised in OAuth discovery; 26 request-only tools |
 
 - OAuth discovery (`scopes_supported`) advertises all four scopes. The
   authorize/token endpoints accept any subset of the four supported scopes,
@@ -89,20 +94,76 @@ The credential layer supports four scopes (`constants.py`):
 - Missing scope is refused at the tool wrapper with an MCP tool error before
   any data is read. `sayvors:read` is the only implicitly available scope for
   direct in-process tool callers; broader scopes must be explicitly granted.
+
+### Location-scoped tokens (agencies / per-branch setups)
+
+An optional `channel_scope` list of owned channel ids restricts one PAT or
+OAuth connection to those locations/channels. `NULL`/empty means all locations
+(legacy and default behaviour: existing tokens are unchanged).
+
+- **Models:** `channel_scope` JSON lives on `mcp_tokens`,
+  `mcp_oauth_codes` (carried from consent to token exchange) and
+  `mcp_oauth_connections`; `mcp_approval_requests` snapshots the creator's
+  scope in `requester_channel_scope`. Migration
+  `20261231280000_mcp_channel_scope.py` adds the nullable columns idempotently.
+- **Validation:** `POST /api/v1/mcp/tokens` accepts `channel_scope` (max 100
+  unique ids); every id must belong to the caller's workspace or the request
+  is rejected with 400. `GET /api/v1/mcp/scope-options` returns owned channels
+  for the Settings → Connections token form (EN/AR branch picker). OAuth
+  `authorize/info` returns owned `channels`; the consent page posts the
+  selection as `channel_scope` and invalid/cross-tenant ids return 400.
+- **Auth:** `McpAuthMiddleware` resolves the PAT row / OAuth connection scope
+  into a context variable (`channel_scope=None` = unrestricted, otherwise a
+  frozenset). Corrupt stored scope fails closed (empty set = no access).
+- **Wrapper policy:** the guarded tool wrapper denies any tool not in the
+  explicit `SCOPED_TOOL_NAMES` allowlist with `location_scope_denied` when the
+  credential is restricted (audited in `mcp_tool_calls`). Allowlisted tools
+  filter SQL and explicit location/channel arguments through the shared
+  scope helpers (`resolve_google_channel`/`resolve_channel` return None for
+  out-of-scope ids; facts/team/locations/exports are filtered).
+- **Scope-aware surface:** locations, integrations (Meta/Foodics hidden),
+  location context/health, services, today brief, business overview/facts,
+  reviews/read models, tickets, inbox/conversations/leads, social
+  comments/mentions/posts, local rank, Guard status/changes/actions, Google
+  live posts/profile/media/attributes/verification/service items/action
+  links/performance, AI-visibility runs/scan requests, reports list/detail,
+  review-activity drafts/requests, ticket writes, report trigger and all
+  approval-gated Google/review/social/post request tools. Workspace-wide
+  tools (team, alerts, automations, Foodics, competitor bench, benchmark
+  compare, AI visibility overview, message templates, category search) are
+  denied for restricted tokens rather than leaking cross-branch data. Global
+  read tools that cannot be reasonably filtered reject or require an allowed
+  `location_id` (e.g. Guard performance history).
+- **Resources:** `sayvors://facts`, locations, today-brief, reviews, social
+  inbox, reports, Guard changes, rank-grid/latest and approvals are filtered;
+  workspace-wide `sayvors://guard/performance` is refused for restricted
+  tokens; skills/links/help remain static.
+- **Approvals/executor:** requests created by a scoped tool snapshot the
+  requester scope; the executor refuses execution if the target channel is
+  outside that snapshot (even if the row target or credential later
+  changes). Cancellation and Guard/review/branch actions re-check scope too.
+- **Pipelines unaffected:** Google OAuth/connection, location sync, review
+  ingestion/reply pipelines and posting pipelines still run at workspace
+  level; only what this MCP credential can read/request is narrowed.
+
 - Planned draft/write/publish tools and approval queue:
   `docs/plans/2026-12-17-mcp-tool-catalog-expansion.md`.
 
 Every access code and token is stored as a SHA-256 hash, never plaintext.
 Migrations `20261229120000_mcp_oauth.py`,
 `20261231120000_mcp_scopes_and_audit.py`,
-`20261231180000_mcp_approvals.py` and
-`20261231200000_mcp_action_execution.py`.
+`20261231180000_mcp_approvals.py`,
+`20261231200000_mcp_action_execution.py` and
+`20261231280000_mcp_channel_scope.py`.
 
 ### Personal access tokens (custom connectors / CLI / Siri shortcuts)
 
 - Per-tenant tokens created in Settings -> Connections
   (`/api/v1/mcp/tokens`): one per connector, named by the tenant. Tokens
   default to `sayvors:read`; `scopes` is optional and additive.
+  `channel_scope` optionally selects owned locations/channels; leaving it
+  omitted keeps all locations. Settings shows an EN/AR location picker per
+  new token and displays each token's scope.
 - Raw `svm_...` value shown once; only SHA-256 hash + prefix stored. Revoking
   takes effect on the next request. Max 20 active tokens per tenant.
 - `Authorization: Bearer svm_...` works with every MCP client that lets you
@@ -588,6 +649,13 @@ The same explanation is shown to users in Help & guides → "AI connections
   report health/blocks/next steps/missing state), JSON serializability, and
   HTTP wire shape (tools/list metadata, resources/read, tools/call
   `structuredContent`).
+- `tests/test_mcp_scope.py`: PAT `channel_scope` validation/normalization and
+  `/scope-options`, scoped auth identity + middleware context, OAuth consent
+  `channel_scope` flow (code → connection → access/refresh → connections
+  list, cross-tenant rejection), and branch isolation across locations,
+  reviews, tickets, brief, local rank, Guard, reports, Google performance,
+  facts/overview, inbox/leads, resources, wrapper denial audit, approval
+  snapshot and executor re-check.
 - `tests/test_mcp_tooling.py`: annotations on the 100-tool catalog (60 read +
   7 draft + 7 write + 26 publish request), audit row content/credential/args,
   scope denial (tool never runs, denied audit), granted draft scope runs,

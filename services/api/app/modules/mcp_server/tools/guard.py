@@ -8,7 +8,14 @@ explicitly enabled and auto-approves it).
 """
 from __future__ import annotations
 
+from sqlalchemy import select
+
 from ..auth import current_credential, current_tenant
+from ..scope import (
+    allowed_channel_ids,
+    channel_out_of_scope_message,
+    is_channel_allowed,
+)
 from ..tooling import (
     register_publish_request_tool,
     register_read_tool,
@@ -68,8 +75,12 @@ async def sayvors_guard_status(
             channel = await guard_service.resolve_owned_channel(
                 db, tenant, location_id
             )
-            if channel is None:
-                return no_location_message(location_id)
+            if channel is None or not is_channel_allowed(channel.id):
+                return (
+                    channel_out_of_scope_message(location_id)
+                    if channel is not None
+                    else no_location_message(location_id)
+                )
             summary = await guard_service.location_summary(db, tenant, channel)
             changes, total = await guard_service.list_changes(
                 db,
@@ -123,9 +134,21 @@ async def sayvors_guard_status(
                 lines.extend(["", "No Guard changes recorded yet."])
             return "\n".join(lines)
 
-        items, total = await guard_service.list_locations(
-            db, tenant, limit=limit, offset=0
-        )
+        allowed = allowed_channel_ids()
+        if allowed is not None:
+            all_items, _ = await guard_service.list_locations(
+                db, tenant, limit=200, offset=0
+            )
+            items = [
+                item
+                for item in all_items
+                if is_channel_allowed(item["channel_id"])
+            ][:limit]
+            total = len(items)
+        else:
+            items, total = await guard_service.list_locations(
+                db, tenant, limit=limit, offset=0
+            )
         if not items:
             return "No Google locations are connected in this workspace yet."
         rows = [
@@ -185,10 +208,20 @@ async def sayvors_guard_performance_history(
             channel = await guard_service.resolve_owned_channel(
                 db, tenant, location_id
             )
-            if channel is None:
-                return no_location_message(location_id)
+            if channel is None or not is_channel_allowed(channel.id):
+                return (
+                    channel_out_of_scope_message(location_id)
+                    if channel is not None
+                    else no_location_message(location_id)
+                )
             scope_channel_id = channel.id
             label = channel.display_name or channel.id
+        elif allowed_channel_ids() is not None:
+            return (
+                "This MCP connection is restricted to selected locations: pass "
+                "location_id (use sayvors_list_locations) to read Guard performance "
+                "history for an allowed location."
+            )
         history = await guard_service.performance_history(
             db, tenant, channel_id=scope_channel_id, days=days
         )
@@ -262,17 +295,43 @@ async def sayvors_list_guard_changes(
     days = clamp_int(days, 30, 1, 365)
     limit = clamp_int(limit, 30, 1, 100)
     async with session() as db:
-        rows, total = await guard_service.list_changes(
-            db,
-            tenant,
-            location_id=location_id,
-            field=field,
-            days=days,
-            include_acknowledged=True,
-            include_restored=bool(include_restored),
-            limit=limit,
-            offset=0,
-        )
+        allowed = allowed_channel_ids()
+        resolved_channel_id = None
+        if location_id:
+            channel = await guard_service.resolve_owned_channel(
+                db, tenant, location_id
+            )
+            if channel is None or not is_channel_allowed(channel.id):
+                return (
+                    channel_out_of_scope_message(location_id)
+                    if channel is not None
+                    else no_location_message(location_id)
+                )
+            resolved_channel_id = channel.id
+        if allowed is not None and resolved_channel_id is None:
+            rows, total = await guard_service.list_changes(
+                db,
+                tenant,
+                channel_ids=sorted(allowed),
+                field=field,
+                days=days,
+                include_acknowledged=True,
+                include_restored=bool(include_restored),
+                limit=limit,
+                offset=0,
+            )
+        else:
+            rows, total = await guard_service.list_changes(
+                db,
+                tenant,
+                location_id=location_id,
+                field=field,
+                days=days,
+                include_acknowledged=True,
+                include_restored=bool(include_restored),
+                limit=limit,
+                offset=0,
+            )
         if not rows:
             return (
                 f"No Guard changes found in the last {days} days"
@@ -331,17 +390,17 @@ async def sayvors_monitor_location(
 
     tenant = current_tenant()
     async with session() as db:
+        channel = await guard_service.resolve_owned_channel(db, tenant, location_id)
+        if channel is None:
+            return no_location_message(location_id)
+        if not is_channel_allowed(channel.id):
+            return channel_out_of_scope_message(location_id)
         state = await guard_service.set_monitoring(
-            db, tenant, location_id, bool(enabled)
+            db, tenant, channel.id, bool(enabled)
         )
         if state is None:
             return no_location_message(location_id)
-        channel = await guard_service.resolve_owned_channel(db, tenant, location_id)
-        summary = (
-            await guard_service.location_summary(db, tenant, channel)
-            if channel is not None
-            else None
-        )
+        summary = await guard_service.location_summary(db, tenant, channel)
     name = summary["name"] if summary else location_id
     return (
         f"Sayvors Guard monitoring is now {'ON' if enabled else 'PAUSED'} "
@@ -386,6 +445,8 @@ async def sayvors_check_guard_now(
         )
         if channel is None:
             return no_location_message(location_id)
+        if not is_channel_allowed(channel.id):
+            return channel_out_of_scope_message(location_id)
         name = channel.display_name or channel.listing_key or channel.id
         if channel.status != "active":
             return (
@@ -459,6 +520,20 @@ async def sayvors_acknowledge_guard_changes(
     if len(ids) > 100:
         return "At most 100 Guard changes can be acknowledged at once."
     async with session() as db:
+        if allowed_channel_ids() is not None:
+            from ...guard.models import GuardChange
+
+            rows = (
+                await db.execute(
+                    select(GuardChange).where(
+                        GuardChange.tenant_id == tenant,
+                        GuardChange.id.in_(ids),
+                    )
+                )
+            ).scalars().all()
+            ids = [row.id for row in rows if is_channel_allowed(row.channel_id)]
+            if not ids:
+                return "No unacknowledged Guard changes matched the provided ids."
         try:
             count = await guard_service.acknowledge_changes(
                 db, tenant, ids, None
@@ -512,6 +587,22 @@ async def sayvors_request_guard_restore(
             cred.client_id,
         )
     async with session() as db:
+        if allowed_channel_ids() is not None:
+            from ...guard.models import GuardChange
+
+            rows = (
+                await db.execute(
+                    select(GuardChange).where(
+                        GuardChange.tenant_id == tenant,
+                        GuardChange.id.in_(ids),
+                    )
+                )
+            ).scalars().all()
+            if any(not is_channel_allowed(row.channel_id) for row in rows):
+                return (
+                    "Some selected Guard changes are outside this MCP "
+                    "connection's location scope."
+                )
         try:
             row, created = await guard_service.create_restore_request(
                 db,

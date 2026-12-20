@@ -10,6 +10,7 @@ from __future__ import annotations
 from sqlalchemy import select
 
 from ..auth import current_tenant
+from ..scope import apply_channel_scope
 from ..tooling import register_publish_request_tool
 from .actions import _action_markdown, _create_action
 from .common import location_label, session, short
@@ -21,13 +22,14 @@ _MAX_REPLY_CHARS = 4000
 def _owned_reply_query(tenant: str, reply_ids: list[str]):
     from ...channels.models import Channel, ReviewReply
 
-    return (
+    return apply_channel_scope(
         select(ReviewReply, Channel)
         .join(Channel, Channel.id == ReviewReply.channel_id)
         .where(
             Channel.user_id == tenant,
             ReviewReply.id.in_(reply_ids),
-        )
+        ),
+        Channel.id,
     )
 
 

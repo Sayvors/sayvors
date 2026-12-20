@@ -11,6 +11,7 @@ import json
 
 from ..auth import current_tenant
 from ..links import dashboard_url
+from ..scope import is_channel_allowed
 from ..tooling import register_publish_request_tool, register_read_tool
 from .actions import _action_markdown, _create_action
 from .common import (
@@ -165,7 +166,7 @@ async def sayvors_get_ai_visibility_run(run_id: str) -> str:
         return "Provide an AI visibility run id from sayvors_list_ai_visibility_runs."
     async with session() as db:
         run, sources = await visibility_service.get_run(db, tenant, ident)
-        if run is None:
+        if run is None or not is_channel_allowed(run.channel_id):
             return f"No AI visibility run '{short(ident, 60)}' in this workspace."
         channel = await resolve_google_channel(db, tenant, run.channel_id)
         name = location_label(channel) if channel is not None else run.channel_id

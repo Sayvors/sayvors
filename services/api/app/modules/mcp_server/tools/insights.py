@@ -8,6 +8,7 @@ from sqlalchemy import case, func, select
 
 from ..auth import current_tenant
 from ..links import dashboard_url
+from ..scope import apply_channel_scope, is_channel_allowed
 from ..tooling import register_read_tool
 from ..widgets import widget_text
 from .common import (
@@ -87,13 +88,16 @@ async def sayvors_google_performance(
             channels = list(
                 (
                     await db.execute(
-                        select(Channel)
-                        .where(
-                            Channel.user_id == tenant,
-                            Channel.platform == "google_reviews",
+                        apply_channel_scope(
+                            select(Channel)
+                            .where(
+                                Channel.user_id == tenant,
+                                Channel.platform == "google_reviews",
+                            )
+                            .order_by(Channel.created_at)
+                            .limit(25),
+                            Channel.id,
                         )
-                        .order_by(Channel.created_at)
-                        .limit(25)
                     )
                 ).scalars().all()
             )
@@ -549,6 +553,17 @@ async def sayvors_get_report(report_id: str) -> str:
             )
         ).scalar_one_or_none()
     if report is None:
+        message = f"Report '{ident}' not found in this workspace. Use sayvors_list_reports."
+        return widget_text(
+            message,
+            {
+                "empty": True,
+                "reason": "not_found",
+                "message": message,
+                "links": links,
+            },
+        )
+    if not is_channel_allowed(report.channel_id or ""):
         message = f"Report '{ident}' not found in this workspace. Use sayvors_list_reports."
         return widget_text(
             message,

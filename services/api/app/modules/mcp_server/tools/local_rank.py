@@ -12,6 +12,7 @@ import json
 from ....config import settings
 from ..auth import current_tenant
 from ..links import dashboard_url
+from ..scope import apply_channel_scope
 from ..tooling import register_publish_request_tool, register_read_tool
 from ..widgets import widget_text
 from .actions import _action_markdown, _create_action
@@ -195,7 +196,10 @@ async def sayvors_local_rank_latest(
             run = runs[0] if runs else None
             name = location_label(channel)
         else:
-            stmt = select(LocalRankRun).where(LocalRankRun.tenant_id == tenant)
+            stmt = apply_channel_scope(
+                select(LocalRankRun).where(LocalRankRun.tenant_id == tenant),
+                LocalRankRun.channel_id,
+            )
             if clean_keyword:
                 stmt = stmt.where(LocalRankRun.keyword == clean_keyword)
             run = (
@@ -263,7 +267,10 @@ async def sayvors_list_local_rank_runs(
             )
             names = {channel.id: location_label(channel)}
         else:
-            stmt = select(LocalRankRun).where(LocalRankRun.tenant_id == tenant)
+            stmt = apply_channel_scope(
+                select(LocalRankRun).where(LocalRankRun.tenant_id == tenant),
+                LocalRankRun.channel_id,
+            )
             if clean_keyword:
                 stmt = stmt.where(LocalRankRun.keyword == clean_keyword)
             runs = list(

@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import and_, func, or_, select
 
 from ..auth import current_tenant
+from ..scope import allowed_channel_ids, apply_channel_scope
 from ..tooling import register_read_tool
 from .common import (
     as_of_line,
@@ -62,11 +63,14 @@ async def sayvors_inbox_summary(
     plat = (platform or "").strip().lower() or None
 
     async with session() as db:
-        channels_stmt = select(Channel).where(
-            Channel.user_id == tenant,
-            Channel.platform.in_(
-                ("whatsapp", "instagram", "facebook", "x", "telegram", "linkedin")
+        channels_stmt = apply_channel_scope(
+            select(Channel).where(
+                Channel.user_id == tenant,
+                Channel.platform.in_(
+                    ("whatsapp", "instagram", "facebook", "x", "telegram", "linkedin")
+                ),
             ),
+            Channel.id,
         )
         if channel_id:
             channels_stmt = channels_stmt.where(Channel.id == channel_id)
@@ -157,9 +161,12 @@ async def sayvors_inbox_summary(
         waiting_by_channel = {cid: int(count or 0) for cid, count in thread_rows}
         lead_rows = (
             await db.execute(
-                select(Lead.stage, func.count(Lead.id))
-                .where(Lead.tenant_id == tenant)
-                .group_by(Lead.stage)
+                apply_channel_scope(
+                    select(Lead.stage, func.count(Lead.id)).where(
+                        Lead.tenant_id == tenant
+                    ),
+                    Lead.channel_id,
+                ).group_by(Lead.stage)
             )
         ).all()
 
@@ -292,10 +299,11 @@ async def sayvors_list_conversations(
     except ValueError as exc:
         return str(exc)
     async with session() as db:
-        stmt = (
+        stmt = apply_channel_scope(
             select(ChannelThread, Channel)
             .join(Channel, Channel.id == ChannelThread.channel_id)
-            .where(Channel.user_id == tenant, ChannelThread.archived_at.is_(None))
+            .where(Channel.user_id == tenant, ChannelThread.archived_at.is_(None)),
+            Channel.id,
         )
         if channel_id:
             stmt = stmt.where(ChannelThread.channel_id == channel_id)
@@ -409,11 +417,14 @@ async def sayvors_get_conversation(
         if thread_id:
             row = (
                 await db.execute(
-                    select(ChannelThread, Channel)
-                    .join(Channel, Channel.id == ChannelThread.channel_id)
-                    .where(
-                        ChannelThread.id == thread_id,
-                        Channel.user_id == tenant,
+                    apply_channel_scope(
+                        select(ChannelThread, Channel)
+                        .join(Channel, Channel.id == ChannelThread.channel_id)
+                        .where(
+                            ChannelThread.id == thread_id,
+                            Channel.user_id == tenant,
+                        ),
+                        Channel.id,
                     )
                 )
             ).first()
@@ -628,7 +639,9 @@ async def sayvors_list_leads(
     except ValueError as exc:
         return str(exc)
     async with session() as db:
-        stmt = select(Lead).where(Lead.tenant_id == tenant)
+        stmt = apply_channel_scope(
+            select(Lead).where(Lead.tenant_id == tenant), Lead.channel_id
+        )
         if stage:
             stmt = stmt.where(Lead.stage == stage.strip().lower())
         if category:
@@ -783,8 +796,11 @@ async def sayvors_get_ticket(ticket_id: str) -> str:
     async with session() as db:
         ticket = (
             await db.execute(
-                select(Ticket).where(
-                    Ticket.id == ident, Ticket.tenant_id == tenant
+                apply_channel_scope(
+                    select(Ticket).where(
+                        Ticket.id == ident, Ticket.tenant_id == tenant
+                    ),
+                    Ticket.channel_id,
                 )
             )
         ).scalar_one_or_none()
