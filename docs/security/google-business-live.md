@@ -45,6 +45,9 @@ MCP Auto Pilot when explicitly enabled) triggers the executor.
 | `google_post_update` | `posts.create` | Post must be tenant-owned and carry `google_post_id`; executor calls `posts.service.update_google_post` (Google `localPosts.patch` + local mirror update). |
 | `google_post_delete` | `posts.publish` | Post must be tenant-owned and carry `google_post_id`; executor calls `posts.service.delete_google_post` (Google delete + local mirror removal). |
 | `competitor_refresh` | `analytics.view` | Re-checks Pro `benchmark_external` entitlement, `GOOGLE_PLACES_API_KEY` and an owned active Google channel at execution, then calls `analytics.competitors.refresh_external_peers` (paid Places lookup; upserts current peers + monthly history). |
+| `review_reply_edit` | `reviews.publish` | Reply must be tenant/branch-owned and pending/failed/posted; execution calls `reply_to_review` + `read_reply_state`, marks Google rejection `failed` visibly, updates the reply text/status, clears insight edited flag, mirrors outbound message and clears duplicate drafts. |
+| `review_reply_delete` | `reviews.publish` | Reply must be tenant/branch-owned and posted; execution calls `delete_reply` (404 treated as already gone), marks reply `rejected`, clears reply external id/state/time and marks `ReviewInsight.replied=False`; failures leave the row posted and the request failed visibly. |
+| `review_reply_batch_publish` | `reviews.publish` | 1-10 tenant/branch-owned pending replies from one location; execution re-checks each is still pending, posts sequentially through the same Google pipeline, reports per-item published/failed/skipped results with `partial`, and fails the request when nothing was published. |
 
 Execution failures are recorded on the approval row (`status=failed`, bounded
 `error`) with an append-only event so partial/refused provider operations stay
@@ -53,6 +56,6 @@ generic message to avoid turning the executor into an internal-network oracle.
 
 ## Not Yet Covered
 
-Action links, review reply edit/delete, bounded batch review replies,
-open/closed override, rank-grid competitor overlay, historical performance
-metric series, and continuous competitor change monitoring remain P2 work.
+Action links, open/closed override, rank-grid competitor overlay, historical
+performance continuity beyond the existing LocationDailyMetric sync, and
+continuous competitor change monitoring remain P2 work.

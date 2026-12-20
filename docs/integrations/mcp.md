@@ -73,7 +73,7 @@ The credential layer supports four scopes (`constants.py`):
 | `sayvors:read` | Read-only tools | Default; advertised in OAuth discovery; 50 read-only tools |
 | `sayvors:draft` | Create drafts / approval requests inside Sayvors (no external effect) | Advertised in OAuth discovery; 7 draft tools (Phase 2) |
 | `sayvors:write` | Routine internal ticket writes + cancel own pending draft + Guard monitoring actions | Advertised in OAuth discovery; 7 write tools |
-| `sayvors:publish` | Request publish/send/moderation/report/profile-update actions (human approval required in Sayvors; approval executes through existing pipelines) | Advertised in OAuth discovery; 17 request-only tools |
+| `sayvors:publish` | Request publish/send/moderation/report/profile-update actions (human approval required in Sayvors; approval executes through existing pipelines) | Advertised in OAuth discovery; 20 request-only tools |
 
 - OAuth discovery (`scopes_supported`) advertises all four scopes. The
   authorize/token endpoints accept any subset of the four supported scopes,
@@ -330,6 +330,9 @@ original seven functions. Every registration passes through one guard:
 | `sayvors_request_google_post_update` | Creates a `google_post_update` request (`posts.create` + branch edit) for a post carrying `google_post_id`; executor calls `posts.service.update_google_post` (Google `localPosts.patch` + local mirror update) and reports provider refusals. |
 | `sayvors_request_google_post_delete` | Creates a `google_post_delete` request (`posts.publish` + branch edit) for a post carrying `google_post_id`; executor calls `posts.service.delete_google_post` (Google delete + local mirror removal). |
 | `sayvors_request_competitor_refresh` | Creates a `competitor_refresh` request (`analytics.view` + branch edit). Re-checks `benchmark_external` entitlement, `GOOGLE_PLACES_API_KEY` and the owned active Google channel at execution, then calls `analytics.competitors.refresh_external_peers` (paid Places lookup; upserts current peers + monthly history). |
+| `sayvors_request_review_reply_edit` | Creates a `review_reply_edit` request (`reviews.publish` + branch edit) for a pending, failed or posted reply; executor calls `reply_to_review` + `read_reply_state`, marks Google rejection visibly, clears siblings, updates ReviewInsight and mirrors the outbound message. |
+| `sayvors_request_review_reply_delete` | Creates a `review_reply_delete` request (`reviews.publish` + branch edit) for a posted reply; executor calls `delete_reply` (404 treated as already gone), marks the reply rejected, clears reply state/external id/replied time and marks ReviewInsight not replied. |
+| `sayvors_request_batch_review_replies` | Creates a `review_reply_batch_publish` request (`reviews.publish` + branch edit) for 1-10 pending replies from one location; executor re-checks each is still pending, publishes sequentially through `reply_to_review`/`read_reply_state`, reports per-item published/failed/skipped results, a partial summary, and fails the request when nothing was published. |
 
 **Execution model (`executor.py`):**
 - Requests store `execution_kind` (NULL for legacy Phase 2 drafts). The
@@ -449,8 +452,8 @@ original seven functions. Every registration passes through one guard:
   confidential client auth; multi-scope subset validation in DCR, authorize
   info/consent/decision/token/refresh/connections and unknown-scope rejection
   while discovery advertises all four supported scopes.
-- `tests/test_mcp_tooling.py`: annotations on the 81-tool catalog (50 read +
-  7 draft + 7 write + 17 publish request), audit row content/credential/args,
+- `tests/test_mcp_tooling.py`: annotations on the 84-tool catalog (50 read +
+  7 draft + 7 write + 20 publish request), audit row content/credential/args,
   scope denial (tool never runs, denied audit), granted draft scope runs,
   rate-limit refusal + fail-closed policy differs by scope class, output
   truncation note, audit failure never breaks reads, no-tenant RuntimeError,
@@ -477,6 +480,11 @@ original seven functions. Every registration passes through one guard:
 - `tests/test_mcp_competitors.py`: Pro-gated stored competitor report,
   missing Places key handling, refresh request validation/idempotency/executor
   and fail-closed missing-key execution.
+- `tests/test_mcp_review_actions.py`: approval-gated review reply edit
+  (validation, idempotency, executor success/Google rejection), reply delete
+  (posted-only validation + executor), and bounded batch publish (dedupe,
+  same-location/pending validation, partial execution reporting and all-failed
+  request failure).
 - `tests/test_mcp_read_tools.py`: Phase 1 seeded coverage for every new tool
   and upgraded list tool: locations/integrations/health/brief/alerts/team/
   automations, review filters/cursor/detail/topics/replies/growth words,

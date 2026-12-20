@@ -131,6 +131,9 @@ async def test_oauth_discovery_and_docs_are_public(client):
     assert "sayvors_request_google_post_update" in r.text
     assert "sayvors_request_google_post_delete" in r.text
     assert "sayvors_request_competitor_refresh" in r.text
+    assert "sayvors_request_review_reply_edit" in r.text
+    assert "sayvors_request_review_reply_delete" in r.text
+    assert "sayvors_request_batch_review_replies" in r.text
 
 
 async def test_401_advertises_oauth_resource_metadata(client):

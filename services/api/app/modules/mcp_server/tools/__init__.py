@@ -13,3 +13,4 @@ from . import guard as _guard  # noqa: F401 - registers Sayvors Guard tools
 from . import google_live as _google_live  # noqa: F401 - registers live GBP read tools
 from . import google_actions as _google_actions  # noqa: F401 - registers GBP action requests
 from . import competitors as _competitors  # noqa: F401 - registers competitor tools
+from . import review_actions as _review_actions  # noqa: F401 - registers review reply actions

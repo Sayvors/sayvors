@@ -46,6 +46,9 @@ KINDS: tuple[str, ...] = (
     "google_post_update",
     "google_post_delete",
     "competitor_refresh",
+    "review_reply_edit",
+    "review_reply_delete",
+    "review_reply_batch_publish",
 )
 
 EXECUTABLE_KINDS: frozenset[str] = frozenset(
@@ -67,6 +70,9 @@ EXECUTABLE_KINDS: frozenset[str] = frozenset(
         "google_post_update",
         "google_post_delete",
         "competitor_refresh",
+        "review_reply_edit",
+        "review_reply_delete",
+        "review_reply_batch_publish",
     }
 )
 
@@ -94,6 +100,9 @@ KIND_LABELS = {
     "google_post_update": "Update Google post",
     "google_post_delete": "Delete Google post",
     "competitor_refresh": "Refresh competitor peers",
+    "review_reply_edit": "Edit Google review reply",
+    "review_reply_delete": "Delete Google review reply",
+    "review_reply_batch_publish": "Publish review replies (batch)",
 }
 
 PERMISSION_BY_KIND = {
@@ -120,6 +129,9 @@ PERMISSION_BY_KIND = {
     "google_post_update": "posts.create",
     "google_post_delete": "posts.publish",
     "competitor_refresh": "analytics.view",
+    "review_reply_edit": "reviews.publish",
+    "review_reply_delete": "reviews.publish",
+    "review_reply_batch_publish": "reviews.publish",
 }
 
 # Only single-text drafts can be edited in the approvals UI before approval.

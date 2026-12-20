@@ -1028,6 +1028,9 @@ _DOCS_HTML = """<!doctype html>
     <tr><td><code>sayvors_request_google_post_update</code></td><td>Request approval to edit a Google post already live on Google</td><td>Publish request</td></tr>
     <tr><td><code>sayvors_request_google_post_delete</code></td><td>Request approval to delete a Google post live on Google</td><td>Publish request</td></tr>
     <tr><td><code>sayvors_request_competitor_refresh</code></td><td>Request approval for a paid Google Places refresh of nearby competitor peers</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_review_reply_edit</code></td><td>Request approval to edit and publish a Google review reply</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_review_reply_delete</code></td><td>Request approval to delete a posted Google review reply</td><td>Publish request</td></tr>
+    <tr><td><code>sayvors_request_batch_review_replies</code></td><td>Request approval to publish up to 10 pending review replies for one location</td><td>Publish request</td></tr>
   </table>
   <p>No publish/send tool sends directly from an MCP call: <code>sayvors:draft</code> tools prepare drafts only,
   <code>sayvors:write</code> tools make routine internal ticket changes, and <code>sayvors:publish</code> tools create

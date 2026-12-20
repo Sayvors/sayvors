@@ -100,9 +100,12 @@ async def test_read_tools_are_annotated_read_only():
         "sayvors_request_google_post_update",
         "sayvors_request_google_post_delete",
         "sayvors_request_competitor_refresh",
+        "sayvors_request_review_reply_edit",
+        "sayvors_request_review_reply_delete",
+        "sayvors_request_batch_review_replies",
     }
     assert draft_names <= names and write_names <= names and publish_names <= names
-    assert len(names) == 81
+    assert len(names) == 84
     for tool in tools:
         annotations = getattr(tool, "annotations", None)
         assert annotations is not None, tool.name

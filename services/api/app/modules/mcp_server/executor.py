@@ -269,6 +269,389 @@ async def _handler_review_reply_publish(db, *, row, target, payload, actor_user_
             pass
 
 
+async def _owned_review_reply(db, row, target: dict):
+    from ..channels.models import Channel, ReviewReply
+
+    reply_id = str(target.get("reply_id") or "")
+    channel = await db.get(Channel, str(target.get("channel_id") or ""))
+    if channel is None or channel.user_id != row.tenant_id:
+        raise ExecutionError("Review location not found for this workspace.")
+    reply = (
+        await db.execute(
+            select(ReviewReply).where(
+                ReviewReply.id == reply_id,
+                ReviewReply.channel_id == channel.id,
+            )
+        )
+    ).scalar_one_or_none()
+    if reply is None:
+        raise ExecutionError("Review reply not found.")
+    return channel, reply
+
+
+def _review_reply_client(channel):
+    from ...config import settings
+    from ..channels.google_reviews import GoogleReviewsClient
+    from ..channels.service import decrypt_token
+
+    if settings.GOOGLE_REVIEWS_MOCK:
+        raise ExecutionError("Mock mode: connect a real Google Business Profile first.")
+    access_token = decrypt_token(channel.access_token) if channel.access_token else None
+    refresh_token = decrypt_token(channel.refresh_token) if channel.refresh_token else None
+    if not access_token and not refresh_token:
+        raise ExecutionError("Google account is not connected; reconnect Google first.")
+    client = GoogleReviewsClient(access_token or "", refresh_token)
+    return client, access_token
+
+
+async def _finalize_published_review_reply(
+    db,
+    *,
+    tenant_id: str,
+    channel,
+    reply,
+    state: dict,
+    withdraw_siblings: bool = True,
+) -> None:
+    from ..analytics.models import ReviewInsight
+    from ..channels.models import ReviewReply
+    from ..channels.reviews_worker import _store_reply_message
+
+    reply.google_reply_state = state.get("state")
+    reply.status = "posted"
+    reply.error = None
+    if state.get("updated_at") is not None:
+        reply.replied_at = state["updated_at"]
+        reply.reply_external_id = f"google:{state['updated_at'].isoformat()}"
+    await _store_reply_message(
+        db,
+        channel,
+        reply.review_id,
+        reply.reviewer_name,
+        reply,
+        status="sent",
+        handled_by="ai",
+    )
+    if withdraw_siblings:
+        siblings = (
+            await db.execute(
+                select(ReviewReply).where(
+                    ReviewReply.channel_id == channel.id,
+                    ReviewReply.review_id == reply.review_id,
+                    ReviewReply.status.in_(("pending_approval", "failed")),
+                    ReviewReply.id != reply.id,
+                )
+            )
+        ).scalars().all()
+        for sibling in siblings:
+            sibling.status = "rejected"
+            sibling.error = None
+    await db.commit()
+    try:
+        insight = (
+            await db.execute(
+                select(ReviewInsight).where(
+                    ReviewInsight.channel_id == channel.id,
+                    ReviewInsight.review_id == reply.review_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if insight is not None:
+            insight.replied = True
+            insight.replied_at = datetime.now(timezone.utc)
+            if insight.edited:
+                insight.edited = False
+                insight.edited_at = None
+            db.add(insight)
+            await db.commit()
+    except Exception as exc:  # noqa: BLE001 - reply publish already committed
+        await db.rollback()
+        logger.warning("Review reply insight update failed: %s", exc)
+    try:
+        from ..outbox.service import enqueue_event_in
+
+        await enqueue_event_in(
+            db,
+            "review.replied",
+            {
+                "user_id": tenant_id,
+                "channel_id": channel.id,
+                "review_id": reply.review_id,
+                "status": "posted",
+                "replied_at": datetime.now(timezone.utc).isoformat(),
+            },
+            topic="review-events",
+        )
+        await db.commit()
+    except Exception as exc:  # noqa: BLE001 - broker failure must not fail publish
+        logger.warning("MCP review.replied enqueue failed: %s", exc)
+
+
+async def _handler_review_reply_edit(db, *, row, target, payload, actor_user_id):
+    from ..channels.google_reviews import GoogleReviewsError
+
+    channel, reply = await _owned_review_reply(db, row, target)
+    if reply.status not in ("pending_approval", "failed", "posted"):
+        raise ExecutionError(
+            f"Reply cannot be edited in status '{reply.status}'."
+        )
+    new_text = str(payload.get("reply_text") or "").strip()
+    if not new_text:
+        raise ExecutionError("No new reply_text is stored on this request.")
+    if len(new_text) > 4000:
+        raise ExecutionError("reply_text must be at most 4000 characters.")
+    old_status = reply.status
+    client, access_token = _review_reply_client(channel)
+    try:
+        if not access_token:
+            await client.refresh_access_token()
+        await client.reply_to_review(reply.review_id, new_text)
+        state = await client.read_reply_state(reply.review_id)
+        if state.get("state") == "rejected":
+            reason = "Google rejected the reply"
+            if state.get("policy_violation"):
+                reason += f": {state['policy_violation']}"
+            reply.reply_text = new_text
+            reply.status = "failed"
+            reply.error = reason[:2000]
+            reply.google_reply_state = state.get("state")
+            await db.commit()
+            raise ExecutionError(reason)
+        reply.reply_text = new_text
+        if old_status == "posted":
+            reply.generation_attempt = (reply.generation_attempt or 1) + 1
+        await _finalize_published_review_reply(
+            db,
+            tenant_id=row.tenant_id,
+            channel=channel,
+            reply=reply,
+            state=state,
+            withdraw_siblings=False,
+        )
+        return {
+            "review_reply_id": reply.id,
+            "channel_id": channel.id,
+            "edited": True,
+            "google_reply_state": reply.google_reply_state,
+            "summary": f"Updated reply to {reply.rating}★ review on Google.",
+        }
+    except ExecutionError:
+        raise
+    except GoogleReviewsError as exc:
+        reply.reply_text = new_text
+        reply.status = "failed"
+        reply.error = str(exc)[:2000]
+        await db.commit()
+        raise ExecutionError(
+            f"Google rejected editing the reply: {str(exc)[:300]}"
+        ) from exc
+    finally:
+        try:
+            await client.close()
+        except Exception as exc:  # noqa: BLE001 - close is best effort
+            logger.debug("Review reply client close failed: %s", exc)
+
+
+async def _handler_review_reply_delete(db, *, row, target, payload, actor_user_id):
+    from ..channels.google_reviews import GoogleReviewsError
+
+    channel, reply = await _owned_review_reply(db, row, target)
+    if reply.status != "posted":
+        raise ExecutionError(
+            f"Only a reply posted on Google can be deleted (status={reply.status})."
+        )
+    already_gone = False
+    client, access_token = _review_reply_client(channel)
+    try:
+        if not access_token:
+            await client.refresh_access_token()
+        try:
+            await client.delete_reply(reply.review_id)
+        except GoogleReviewsError as exc:
+            if getattr(exc, "status_code", None) == 404:
+                already_gone = True
+            else:
+                raise ExecutionError(
+                    f"Google could not delete the reply: {str(exc)[:400]}"
+                ) from exc
+        reply.status = "rejected"
+        reply.error = None
+        reply.google_reply_state = None
+        reply.reply_external_id = None
+        reply.replied_at = None
+        await db.commit()
+        try:
+            from ..analytics.models import ReviewInsight
+
+            insight = (
+                await db.execute(
+                    select(ReviewInsight).where(
+                        ReviewInsight.channel_id == channel.id,
+                        ReviewInsight.review_id == reply.review_id,
+                    )
+                )
+            ).scalar_one_or_none()
+            if insight is not None:
+                insight.replied = False
+                insight.replied_at = None
+                db.add(insight)
+                await db.commit()
+        except Exception as exc:  # noqa: BLE001 - delete already committed
+            await db.rollback()
+            logger.warning("Review insight update after delete failed: %s", exc)
+        return {
+            "review_reply_id": reply.id,
+            "channel_id": channel.id,
+            "deleted": True,
+            "already_gone": already_gone,
+            "summary": (
+                "Deleted the public Google review reply."
+                + (" It was already absent on Google." if already_gone else "")
+            ),
+        }
+    except ExecutionError:
+        raise
+    except GoogleReviewsError as exc:
+        raise ExecutionError(
+            f"Google could not delete the reply: {str(exc)[:400]}"
+        ) from exc
+    finally:
+        try:
+            await client.close()
+        except Exception as exc:  # noqa: BLE001 - close is best effort
+            logger.debug("Review reply client close failed: %s", exc)
+
+
+async def _handler_review_reply_batch_publish(
+    db, *, row, target, payload, actor_user_id
+):
+    from ..channels.google_reviews import GoogleReviewsError
+    from ..channels.models import Channel, ReviewReply
+
+    channel = await db.get(Channel, str(target.get("channel_id") or ""))
+    if channel is None or channel.user_id != row.tenant_id:
+        raise ExecutionError("Review location not found for this workspace.")
+    raw_ids = payload.get("reply_ids") or target.get("reply_ids") or []
+    ids = list(
+        dict.fromkeys(str(rid).strip() for rid in raw_ids if str(rid).strip())
+    )
+    if not ids or len(ids) > 10:
+        raise ExecutionError("Batch requests must contain 1-10 reply ids.")
+    client, access_token = _review_reply_client(channel)
+    results: list[dict] = []
+    published = failed = skipped = 0
+    try:
+        if not access_token:
+            await client.refresh_access_token()
+        for rid in ids:
+            reply = (
+                await db.execute(
+                    select(ReviewReply).where(
+                        ReviewReply.id == rid,
+                        ReviewReply.channel_id == channel.id,
+                    )
+                )
+            ).scalar_one_or_none()
+            if reply is None:
+                skipped += 1
+                results.append(
+                    {"reply_id": rid, "status": "skipped", "reason": "not found"}
+                )
+                continue
+            if reply.status != "pending_approval":
+                skipped += 1
+                results.append(
+                    {
+                        "reply_id": rid,
+                        "status": "skipped",
+                        "reason": f"not pending approval (status={reply.status})",
+                    }
+                )
+                continue
+            if not (reply.reply_text or "").strip():
+                skipped += 1
+                results.append(
+                    {
+                        "reply_id": rid,
+                        "status": "skipped",
+                        "reason": "empty reply text",
+                    }
+                )
+                continue
+            try:
+                await client.reply_to_review(reply.review_id, reply.reply_text)
+                state = await client.read_reply_state(reply.review_id)
+                if state.get("state") == "rejected":
+                    reason = "Google rejected the reply"
+                    if state.get("policy_violation"):
+                        reason += f": {state['policy_violation']}"
+                    reply.status = "failed"
+                    reply.error = reason[:2000]
+                    reply.google_reply_state = state.get("state")
+                    await db.commit()
+                    failed += 1
+                    results.append(
+                        {"reply_id": rid, "status": "failed", "reason": reason}
+                    )
+                    continue
+                await _finalize_published_review_reply(
+                    db,
+                    tenant_id=row.tenant_id,
+                    channel=channel,
+                    reply=reply,
+                    state=state,
+                    withdraw_siblings=True,
+                )
+                published += 1
+                results.append(
+                    {
+                        "reply_id": rid,
+                        "review_id": reply.review_id,
+                        "status": "published",
+                    }
+                )
+            except GoogleReviewsError as exc:
+                reply.status = "failed"
+                reply.error = str(exc)[:2000]
+                await db.commit()
+                failed += 1
+                results.append(
+                    {
+                        "reply_id": rid,
+                        "review_id": reply.review_id,
+                        "status": "failed",
+                        "reason": str(exc)[:300],
+                    }
+                )
+    finally:
+        try:
+            await client.close()
+        except Exception as exc:  # noqa: BLE001 - close is best effort
+            logger.debug("Review reply client close failed: %s", exc)
+    total = len(ids)
+    if published == 0:
+        detail = "; ".join(
+            f"{item.get('reply_id')}: {item.get('reason') or item.get('status')}"
+            for item in results[:5]
+        )
+        raise ExecutionError(
+            f"No review replies were published ({failed} failed, {skipped} skipped). "
+            f"{detail}"[:900]
+        )
+    partial = failed > 0 or skipped > 0
+    summary = f"Published {published} of {total} review replies."
+    if failed or skipped:
+        summary += f" Failed: {failed}; skipped: {skipped}."
+    return {
+        "published": published,
+        "failed": failed,
+        "skipped": skipped,
+        "partial": partial,
+        "results": results,
+        "summary": summary,
+    }
+
+
 async def _meta_token(db, tenant_id: str, channel):
     from ..channels.meta.credentials import decrypt_connection_token
     from ..channels.meta.models import MetaAsset, MetaConnection
@@ -1364,4 +1747,7 @@ _HANDLERS = {
     "google_post_update": _handler_google_post_update,
     "google_post_delete": _handler_google_post_delete,
     "competitor_refresh": _handler_competitor_refresh,
+    "review_reply_edit": _handler_review_reply_edit,
+    "review_reply_delete": _handler_review_reply_delete,
+    "review_reply_batch_publish": _handler_review_reply_batch_publish,
 }
