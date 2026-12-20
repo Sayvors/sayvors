@@ -32,6 +32,8 @@ const COPY = {
     invalid:
       "This authorization request is invalid or expired. Return to the app and try connecting again.",
     permissionDenied: "Only the workspace owner can connect apps.",
+    planInactive:
+      "This workspace's Sayvors plan is expired or its free trial has ended. MCP access is paused until the workspace owner renews.",
     back: "Back to Sayvors",
   },
   ar: {
@@ -53,6 +55,8 @@ const COPY = {
     errorTitle: "تعذّر المتابعة",
     invalid: "طلب التفويض غير صالح أو منتهي. ارجع إلى التطبيق وحاول الربط مجدداً.",
     permissionDenied: "فقط مالك مساحة العمل يمكنه ربط التطبيقات.",
+    planInactive:
+      "انتهت خطة Sayvors لمساحة العمل هذه أو انتهت فترتها التجريبية المجانية. الوصول إلى MCP متوقف مؤقتاً حتى يجدد مالك مساحة العمل الاشتراك.",
     back: "العودة إلى Sayvors",
   },
 };
@@ -135,7 +139,11 @@ export default function McpAuthorize() {
         message.includes("Missing permission") ||
         message.toLowerCase().includes("workspace owner");
       setError(
-        ownerDenied ? copy.permissionDenied : message || copy.invalid,
+        message.toLowerCase().includes("plan_inactive")
+          ? copy.planInactive
+          : ownerDenied
+            ? copy.permissionDenied
+            : message || copy.invalid,
       );
     } finally {
       setLoading(false);
@@ -174,7 +182,12 @@ export default function McpAuthorize() {
       }
       window.location.assign(result.redirect_to);
     } catch (e) {
-      setError(e instanceof Error ? e.message : copy.invalid);
+      const message = e instanceof Error ? e.message : "";
+      setError(
+        message.toLowerCase().includes("plan_inactive")
+          ? copy.planInactive
+          : message || copy.invalid,
+      );
       setBusy(null);
     }
   };

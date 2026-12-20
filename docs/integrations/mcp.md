@@ -87,6 +87,36 @@ and Settings hides the Connections tab for non-owners. Team members can still
 use the normal approvals queue for MCP action requests according to their
 inbox/branch permissions.
 
+### Plan access and expiry (all active plans included)
+
+MCP is included on **every active plan** — Free Trial, Starter, Pro, Growth,
+Enterprise and custom/promo plans — with no plan-tier upsell. Per-tool limits
+still apply (AI credits, AI-visibility quick/deep research quotas, Pro
+`benchmark_external` competitor tools, local-rank monthly cap, rate limits).
+
+`McpAuthMiddleware` checks `mcp_server/access.check_mcp_access()` after token
+resolution using one DB session; OAuth consent/token/refresh, PAT creation and
+MCP approval execution check the same live state. Lapsed paid terms (after the
+configured grace), ended free trials, expired subscriptions and inactive plans
+receive **403 `plan_inactive`** (503 if verification fails, fail closed) before
+any tool runs. The response includes `error`, `reason` and a readable
+`message`, and no `WWW-Authenticate` challenge so OAuth clients do not loop.
+
+- Free trials now store explicit `period_start`/`period_end` (`FREE_TRIAL_DAYS`,
+  default 14) at signup; migration `20261231290000_mcp_plan_access.py` backfills
+  existing trial rows from `users.created_at`. Trials have no paid grace.
+- Legacy paid subscriptions without `period_end` remain grandfathered active.
+- Existing PAT/OAuth credentials are not revoked on expiry; the owner can still
+  list/revoke them and inspect `GET /api/v1/mcp/access`. Renewal restores access
+  immediately. New token creation and consent/token exchange are blocked while
+  inactive.
+- Settings → Connections shows an EN/AR inactive-plan banner and disables
+  creating connections; the OAuth consent screen shows a localized plan-inactive
+  message.
+- Other pipelines (Google/review ingestion/reply, posting, general AI features)
+  retain their existing entitlement/fallback behavior; only MCP surfaces are
+  gated by this access state.
+
 ### Scopes
 
 The credential layer supports four scopes (`constants.py`):
@@ -171,8 +201,9 @@ Every access code and token is stored as a SHA-256 hash, never plaintext.
 Migrations `20261229120000_mcp_oauth.py`,
 `20261231120000_mcp_scopes_and_audit.py`,
 `20261231180000_mcp_approvals.py`,
-`20261231200000_mcp_action_execution.py` and
-`20261231280000_mcp_channel_scope.py`.
+`20261231200000_mcp_action_execution.py`,
+`20261231280000_mcp_channel_scope.py` and
+`20261231290000_mcp_plan_access.py`.
 
 ### Personal access tokens (custom connectors / CLI / Siri shortcuts)
 
@@ -597,8 +628,9 @@ The same explanation is shown to users in Help & guides → "AI connections
   machine-readable context layer.
 - **Public docs and llms.txt:** `GET /llms.txt` and
   `GET /api/v1/mcp/llms.txt` serve `mcp_server/public_content.py` (product
-  overview, endpoint, OAuth metadata, scopes, two checkbox groups, prompts,
-  resources, skills, setup guides, deep links, safety). `GET /api/v1/mcp/docs`
+  overview, endpoint, OAuth metadata, scopes, two checkbox groups, all-active-
+  plans MCP access/expiry note, prompts, resources, skills, setup guides, deep
+  links, safety). `GET /api/v1/mcp/docs`
   now includes prompts/resources/skills, the two-checkbox explanation and
   setup snippets. The web app also serves `/llms.txt` (proxying the API with a
   static fallback).
@@ -667,10 +699,16 @@ The same explanation is shown to users in Help & guides → "AI connections
   report health/blocks/next steps/missing state), JSON serializability, and
   HTTP wire shape (tools/list metadata, resources/read, tools/call
   `structuredContent`).
+- `tests/test_mcp_plan_access.py`: active-plan matrix (free-trial, starter,
+  pro, growth, enterprise, custom), trial end boundary, paid grace/expiry,
+  canceled/expired/promo/legacy/no-subscription states, signup trial period,
+  middleware 403 + token creation block + list/revoke still available + renewal
+  restore, OAuth consent/info/token/refresh denial and code/refresh preservation
+  across renewal, and executor refusal before any handler/provider call.
 - `tests/test_team_rbac.py`: role catalog/templates and permission gating,
   including MCP connection management owner-only (a team member on the Admin
-  role with `settings.edit` gets 403 on token, scope, usage, settings and
-  OAuth consent/connection endpoints; the owner still gets 200).
+  role with `settings.edit` gets 403 on token, scope, access, usage, settings
+  and OAuth consent/connection endpoints; the owner still gets 200).
 - `tests/test_mcp_scope.py`: PAT `channel_scope` validation/normalization and
   `/scope-options`, scoped auth identity + middleware context, OAuth consent
   `channel_scope` flow (code → connection → access/refresh → connections
@@ -752,10 +790,12 @@ The same explanation is shown to users in Help & guides → "AI connections
   platform admin `/api/v1/admin/mcp/usage` (totals, per-tenant rows with email,
   per-credential labels including direct calls, top tools with avg latency).
 - Frontend: consent page `apps/web/app/mcp/authorize/page.tsx` +
-  `components/integrations/McpAuthorize.tsx`; connection management in
-  `McpConnections.tsx` (opt-in draft/write/publish scopes plus the create-time
-  "Grant all permissions + turn on Auto Pilot" shortcut, the workspace
-  Auto Pilot feature checklist, and the MCP usage section); Admin Usage page
+  `components/integrations/McpAuthorize.tsx` (owner-only + plan-inactive
+  messages EN/AR); connection management in `McpConnections.tsx` (opt-in
+  draft/write/publish scopes plus the create-time "Grant all permissions + turn
+  on Auto Pilot" shortcut, the workspace Auto Pilot feature checklist, the MCP
+  usage section, and the plan-inactive banner/disabled creation state);
+  `McpConnections.test.tsx` covers the inactive-plan UI. Admin Usage page
   `apps/admin/app/(dashboard)/usage/page.tsx` renders the MCP connections
   panel; approvals page
   `apps/web/app/dashboard/approvals/page.tsx` (execution states/errors/result);

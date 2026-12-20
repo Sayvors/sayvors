@@ -13,6 +13,21 @@ This document describes how the guard is implemented now.
    MCP credentials. Settings hides the Connections tab for non-owners. Team
    members can still decide MCP approval requests through their normal
    inbox/branch permissions.
+
+   **Active plan required; all active plans included.** MCP is available on
+   every active plan (free trial, paid tiers, enterprise, custom plans and
+   active promos) with no plan-tier upsell. `McpAuthMiddleware`, OAuth consent
+   (`authorize/info` and `authorize/decision`), OAuth token/refresh,
+   `POST /api/v1/mcp/tokens`, and MCP approval execution call
+   `mcp_server/access.check_mcp_access()`. Lapsed paid terms (after the
+   configured grace), ended free trials, expired subscriptions and missing
+   active plans return `403 plan_inactive` with a clear message before any tool
+   or provider call; verification failures fail closed (503). No existing
+   credentials are deleted: list/revoke stay available and renewal restores
+   access immediately. Free trials carry an explicit 14-day `period_end`
+   (backfilled by migration `20261231290000_mcp_plan_access.py`) and have no
+   paid grace; legacy paid rows with no term remain grandfathered. Other
+   pipelines keep their existing entitlement behavior.
 1. **Tenant first, scope second.** The MCP auth middleware resolves a PAT or
    OAuth access token to `tenant_id`, scopes and an optional `channel_scope`
    set. Tools never take the tenant from arguments.

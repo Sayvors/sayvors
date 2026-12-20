@@ -51,6 +51,12 @@ interface ScopeChannel {
   status: string;
 }
 
+interface McpAccessState {
+  active: boolean;
+  reason: string;
+  message: string;
+}
+
 interface McpUsageCredential {
   kind: string;
   credential_id: string | null;
@@ -192,6 +198,14 @@ const COPY = {
     loadFail: "Could not load the connections.",
     createFail: "Could not create the connection.",
     revokeFail: "Could not revoke it.",
+    accessInactiveTitle: "MCP is paused while your plan is inactive",
+    accessTrialEnded:
+      "The free trial for this workspace has ended. MCP connections are paused until you choose a plan.",
+    accessExpired:
+      "The Sayvors plan for this workspace has expired. MCP connections are paused until you renew.",
+    accessInactive:
+      "This workspace has no active Sayvors plan. MCP connections are paused until you renew.",
+    accessInactiveLink: "View plans",
     howTitle: "How to connect",
     how1: "Create a connection and copy its token.",
     how2: "In your AI client, add an MCP server with the URL above and the token as the bearer credential.",
@@ -296,6 +310,14 @@ const COPY = {
     loadFail: "تعذّر تحميل الاتصالات.",
     createFail: "تعذّر إنشاء الاتصال.",
     revokeFail: "تعذّر إبطاله.",
+    accessInactiveTitle: "MCP متوقف مؤقتاً لأن خطة مساحة العمل غير نشطة",
+    accessTrialEnded:
+      "انتهت الفترة التجريبية المجانية لمساحة العمل هذه. اتصالات MCP متوقفة مؤقتاً حتى تختار خطة.",
+    accessExpired:
+      "انتهت خطة Sayvors لمساحة العمل هذه. اتصالات MCP متوقفة مؤقتاً حتى تجدد الاشتراك.",
+    accessInactive:
+      "لا توجد خطة Sayvors نشطة لمساحة العمل هذه. اتصالات MCP متوقفة مؤقتاً حتى تجدد الاشتراك.",
+    accessInactiveLink: "عرض الخطط",
     howTitle: "كيف تربط",
     how1: "أنشئ اتصالاً وانسخ رمزه.",
     how2: "في تطبيق الذكاء الاصطناعي أضف خادم MCP بالعنوان أعلاه والرمز كاعتماد Bearer.",
@@ -358,9 +380,17 @@ export default function McpConnections() {
   const [scopeIds, setScopeIds] = useState<string[]>([]);
   const [scopeLoading, setScopeLoading] = useState(true);
   const [scopeError, setScopeError] = useState<string | null>(null);
+  const [access, setAccess] = useState<McpAccessState | null>(null);
   const autoApprove =
     ALL_FEATURE_KEYS.length > 0 && autoFeatures.length === ALL_FEATURE_KEYS.length;
   const autoPartial = autoFeatures.length > 0 && !autoApprove;
+  const planInactive = access?.active === false;
+  const inactiveMessage =
+    access?.reason === "trial_ended"
+      ? copy.accessTrialEnded
+      : access?.reason === "plan_expired" || access?.reason === "canceled"
+        ? copy.accessExpired
+        : copy.accessInactive;
 
   const load = useCallback(async () => {
     try {
@@ -446,13 +476,24 @@ export default function McpConnections() {
     }
   }, [copy.scopeLoadFail]);
 
+  const loadAccess = useCallback(async () => {
+    try {
+      const data = (await apiFetch("/api/v1/mcp/access")) as McpAccessState;
+      setAccess(data);
+    } catch {
+      // Display-only hint; every MCP endpoint enforces plan access server-side.
+      setAccess(null);
+    }
+  }, []);
+
   useEffect(() => {
     void load();
     void loadConnections();
     void loadSettings();
     void loadUsage();
     void loadScopeOptions();
-  }, [load, loadConnections, loadSettings, loadUsage, loadScopeOptions]);
+    void loadAccess();
+  }, [load, loadConnections, loadSettings, loadUsage, loadScopeOptions, loadAccess]);
 
   const channelLabel = (id: string): string =>
     scopeOptions.find((channel) => channel.id === id)?.name || id;
@@ -525,7 +566,7 @@ export default function McpConnections() {
   };
 
   const create = async () => {
-    if (!name.trim() || busy) return;
+    if (!name.trim() || busy || planInactive) return;
     setBusy(true);
     setError(null);
     try {
@@ -595,6 +636,22 @@ export default function McpConnections() {
       <p className="mt-0.5 max-w-2xl text-[11.5px] leading-relaxed text-ink/45 dark:text-fog/45">
         {copy.sub}
       </p>
+
+      {planInactive && (
+        <div
+          role="status"
+          className="mt-3 max-w-2xl rounded-[8px] border border-amber-300 bg-amber-50 px-3 py-2 text-[12px] leading-relaxed text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/25 dark:text-amber-100"
+        >
+          <p className="font-semibold">{copy.accessInactiveTitle}</p>
+          <p className="mt-0.5">{inactiveMessage}</p>
+          <a
+            href="/dashboard/plans"
+            className="mt-1 inline-block font-semibold underline underline-offset-2"
+          >
+            {copy.accessInactiveLink}
+          </a>
+        </div>
+      )}
 
       {error && (
         <p role="alert" className="mt-3 rounded-[8px] bg-red-50 px-3 py-2 text-[12px] font-semibold text-red-700 ring-1 ring-red-200">
@@ -703,13 +760,14 @@ export default function McpConnections() {
             }}
             placeholder={copy.namePh}
             maxLength={80}
-            className="h-9 w-[220px] rounded-[8px] border border-ink/10 bg-white px-3 text-[12.5px] text-ink outline-none focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-ink/20 dark:border-fog/10 dark:bg-ink dark:text-fog"
+            disabled={planInactive}
+            className="h-9 w-[220px] rounded-[8px] border border-ink/10 bg-white px-3 text-[12.5px] text-ink outline-none focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-ink/20 disabled:opacity-50 dark:border-fog/10 dark:bg-ink dark:text-fog"
           />
         </label>
         <button
           type="button"
           onClick={() => void create()}
-          disabled={busy || !name.trim()}
+          disabled={busy || !name.trim() || planInactive}
           className="h-9 rounded-[8px] bg-deep-violet px-4 text-[12px] font-semibold text-white transition hover:bg-deep-violet/90 disabled:opacity-40"
         >
           {busy ? copy.creating : copy.create}

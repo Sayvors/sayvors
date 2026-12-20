@@ -15,8 +15,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...config import settings
 from ...core.deps import get_current_user, get_db
+from ..billing.entitlements import ENTITLEMENT_DENIED_HEADER
 from ..team.context import TenantContext, require_owner, tenant_id_of
 from ..users.models import User
+from .access import check_mcp_access, plan_error_detail
 from .auth import new_token
 from .constants import (
     SUPPORTED_SCOPES,
@@ -74,6 +76,12 @@ class McpSettingsOut(BaseModel):
     auto_approve_features: list[str]
 
 
+class McpAccessOut(BaseModel):
+    active: bool
+    reason: str
+    message: str
+
+
 def _out(row: McpToken) -> TokenOut:
     return TokenOut(
         id=row.id,
@@ -112,6 +120,13 @@ async def create_token(
 ):
     """Create a connector token. The value is returned once and never again."""
     tenant = tenant_id_of(user)
+    access = await check_mcp_access(db, tenant)
+    if not access.allowed:
+        raise HTTPException(
+            403,
+            detail=plan_error_detail(access),
+            headers={ENTITLEMENT_DENIED_HEADER: "plan"},
+        )
     try:
         scopes = validate_scope_list(body.scopes)
     except ValueError as exc:
@@ -178,6 +193,21 @@ async def get_mcp_scope_options(
     from .scope import channel_scope_options
 
     return {"channels": await channel_scope_options(db, tenant_id_of(user))}
+
+
+@router.get("/access", response_model=McpAccessOut)
+async def get_mcp_access(
+    ctx: TenantContext = Depends(require_owner()),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Live plan-access state shown in Settings -> Connections."""
+    access = await check_mcp_access(db, tenant_id_of(user))
+    return McpAccessOut(
+        active=access.allowed,
+        reason=access.reason,
+        message=access.message,
+    )
 
 
 @router.get("/usage")

@@ -892,6 +892,7 @@ async def test_mcp_connection_management_is_owner_only(client, db):
         ("GET", "/api/v1/mcp/tokens", {}),
         ("POST", "/api/v1/mcp/tokens", {"json": {"name": "Probe"}}),
         ("GET", "/api/v1/mcp/scope-options", {}),
+        ("GET", "/api/v1/mcp/access", {}),
         ("GET", "/api/v1/mcp/usage", {}),
         ("GET", "/api/v1/mcp/settings", {}),
         ("PUT", "/api/v1/mcp/settings", {"json": {"auto_approve_actions": True}}),

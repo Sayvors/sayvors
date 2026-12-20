@@ -223,6 +223,57 @@ describe("MCP Auto Pilot features", () => {
 });
 
 describe("MCP connections create form", () => {
+  it("shows a plan-inactive banner and disables creation while lapsed", async () => {
+    mockedFetch.mockImplementation(async (path) => {
+      if (path === "/api/v1/mcp/access") {
+        return {
+          active: false,
+          reason: "trial_ended",
+          message: "The free trial ended.",
+        } as never;
+      }
+      if (path === "/api/v1/mcp/tokens") return [] as never;
+      if (path === "/api/v1/mcp/oauth/connections") return [] as never;
+      if (path === "/api/v1/mcp/scope-options") return SCOPE_OPTIONS as never;
+      if (path === "/api/v1/mcp/settings") {
+        return { auto_approve_actions: false, auto_approve_features: [] } as never;
+      }
+      if (path.startsWith("/api/v1/mcp/usage")) {
+        return {
+          window_days: 30,
+          summary: {
+            calls: 0,
+            ok: 0,
+            denied: 0,
+            errors: 0,
+            avg_duration_ms: 0,
+            last_call_at: null,
+          },
+          credentials: [],
+          by_tool: [],
+          recent_errors: [],
+        } as never;
+      }
+      throw new Error(`unexpected apiFetch ${path}`);
+    });
+
+    render(<McpConnections />);
+    expect(
+      await screen.findByText("MCP is paused while your plan is inactive"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/The free trial for this workspace has ended/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "View plans" })).toHaveAttribute(
+      "href",
+      "/dashboard/plans",
+    );
+    expect(screen.getByPlaceholderText("e.g. ChatGPT")).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Create connection" }),
+    ).toBeDisabled();
+  });
+
   it("autopilot grants every scope and turns on Auto Pilot with one click", async () => {
     render(<McpConnections />);
     const nameInput = await screen.findByPlaceholderText("e.g. ChatGPT");

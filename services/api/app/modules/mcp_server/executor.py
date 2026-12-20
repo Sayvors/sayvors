@@ -83,9 +83,13 @@ async def execute_approved_request(db, *, request_id: str, actor_user_id: str | 
     try:
         if kind not in EXECUTABLE_KINDS or handler is None:
             raise ExecutionError(f"Unsupported execution kind: {kind or 'none'}")
+        from .access import check_mcp_access
         from .constants import parse_auth_channel_scope
         from .scope import resolve_target_channel_id
 
+        access = await check_mcp_access(db, tenant_id)
+        if not access.allowed:
+            raise ExecutionError(access.message)
         requester_scope = parse_auth_channel_scope(row.requester_channel_scope)
         if requester_scope is not None:
             target_channel = await resolve_target_channel_id(

@@ -31,7 +31,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Mapping
 from urllib.parse import parse_qsl, unquote, urlencode, urlsplit, urlunsplit
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import (
     HTMLResponse,
     JSONResponse,
@@ -45,7 +45,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...config import settings
 from ...core.deps import get_db
+from ..billing.entitlements import ENTITLEMENT_DENIED_HEADER
 from ..team.context import TenantContext, require_owner
+from .access import check_mcp_access, plan_error_detail
 from .constants import (
     ACCESS_TOKEN_PREFIX,
     ADVERTISED_SCOPES,
@@ -148,6 +150,16 @@ def _oauth_error(
     response.headers["Cache-Control"] = "no-store"
     response.headers["Pragma"] = "no-cache"
     return response
+
+
+def _oauth_plan_error(access) -> JSONResponse:
+    """OAuth error for a workspace whose plan/trial has lapsed."""
+    return _oauth_error(
+        "access_denied",
+        plan_error_detail(access),
+        403,
+        headers={ENTITLEMENT_DENIED_HEADER: "plan"},
+    )
 
 
 @dataclass
@@ -476,6 +488,13 @@ async def authorize_info(
         auth = await _validate_authorize(db, request.query_params, base)
     except AuthorizeError as exc:
         return _oauth_error(exc.error, exc.description, 400)
+    access = await check_mcp_access(db, ctx.tenant_id)
+    if not access.allowed:
+        raise HTTPException(
+            403,
+            detail=plan_error_detail(access),
+            headers={ENTITLEMENT_DENIED_HEADER: "plan"},
+        )
     user = ctx.user
     workspace_name = (
         f"{getattr(user, 'first_name', '') or ''} {getattr(user, 'last_name', '') or ''}".strip()
@@ -509,6 +528,13 @@ async def authorize_decision(
         auth = await _validate_authorize(db, params, base)
     except AuthorizeError as exc:
         return _oauth_error(exc.error, exc.description, 400)
+    access = await check_mcp_access(db, ctx.tenant_id)
+    if not access.allowed:
+        raise HTTPException(
+            403,
+            detail=plan_error_detail(access),
+            headers={ENTITLEMENT_DENIED_HEADER: "plan"},
+        )
     user = ctx.user
     if body.decision == "deny":
         target = _with_query(
@@ -743,6 +769,9 @@ async def token_endpoint(request: Request, db: AsyncSession = Depends(get_db)):
             _pkce_s256(verifier), code.code_challenge
         ):
             return _oauth_error("invalid_grant", "Invalid code_verifier.")
+        access = await check_mcp_access(db, code.tenant_id)
+        if not access.allowed:
+            return _oauth_plan_error(access)
         consumed = await db.execute(
             update(McpOAuthCode)
             .where(McpOAuthCode.id == code.id, McpOAuthCode.used_at.is_(None))
@@ -782,6 +811,9 @@ async def token_endpoint(request: Request, db: AsyncSession = Depends(get_db)):
             or _utc(connection.refresh_expires_at) <= now
         ):
             return _oauth_error("invalid_grant", "Invalid or expired refresh token.")
+        access = await check_mcp_access(db, connection.tenant_id)
+        if not access.allowed:
+            return _oauth_plan_error(access)
         new_refresh = _new_token(REFRESH_TOKEN_PREFIX, 40)
         connection.refresh_token_hash = _hash(new_refresh)
         connection.refresh_expires_at = now + timedelta(seconds=REFRESH_TTL_SECONDS)
@@ -967,7 +999,9 @@ _DOCS_HTML = """<!doctype html>
   (create publish/send/moderation requests that execute only after a human approves in Sayvors).</p>
   <p><strong>Personal access token (custom connectors / CLI):</strong> the workspace owner creates one in Sayvors under
   Settings → Connections and sends <code>Authorization: Bearer svm_...</code>. Only the workspace owner can manage
-  MCP connections or approve OAuth consent.
+  MCP connections or approve OAuth consent. MCP is included on all active plans (Free Trial, Starter, Pro, Growth,
+  Enterprise/custom/promo); access pauses when the plan expires or the free trial ends and resumes after renewal.
+  AI-backed tools spend the workspace's Sayvors AI credits; the connector brings its own AI model tokens.</p>
   Token creation and the OAuth consent screen can optionally restrict the credential to selected
   locations/channels (<code>channel_scope</code>); omitted/empty means all locations. Restricted
   credentials only see/act on those branches across tools, resources, approvals and execution.</p>

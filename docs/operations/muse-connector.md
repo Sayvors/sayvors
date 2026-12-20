@@ -11,7 +11,10 @@ temporary `dev-api.sayvors.com` tunnel for review.
 - Consent page `<FRONTEND_URL>/mcp/authorize` with allow/deny, English +
   Arabic.
 - Settings -> Connections (workspace owner only) shows OAuth-connected apps and lets the owner
-  disconnect them; PAT tokens remain for custom connectors.
+  disconnect them; PAT tokens remain for custom connectors. MCP is included on
+  every active plan and pauses automatically when the workspace plan/trial
+  lapses (existing tokens resume after renewal). Migration
+  `20261231290000_mcp_plan_access.py` backfills explicit trial end dates.
 - New `sayvors_business_overview` tool answers "How many reviews do I have?"
   with all-time + recent totals, average rating, reply rate, locations and
   tickets.
