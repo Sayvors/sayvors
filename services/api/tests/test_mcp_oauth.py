@@ -127,6 +127,8 @@ async def test_oauth_discovery_and_docs_are_public(client):
     assert "sayvors_google_service_items" in r.text
     assert "sayvors_competitor_report" in r.text
     assert "sayvors_list_competitor_changes" in r.text
+    assert "sayvors_list_google_posts_live" in r.text
+    assert "sayvors_google_performance_live" in r.text
     assert "sayvors_request_google_media_add" in r.text
     assert "sayvors_request_google_media_delete" in r.text
     assert "sayvors_request_google_post_update" in r.text

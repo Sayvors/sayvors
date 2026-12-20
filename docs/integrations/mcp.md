@@ -70,7 +70,7 @@ The credential layer supports four scopes (`constants.py`):
 
 | Scope | Grants | Current use |
 |---|---|---|
-| `sayvors:read` | Read-only tools | Default; advertised in OAuth discovery; 53 read-only tools |
+| `sayvors:read` | Read-only tools | Default; advertised in OAuth discovery; 55 read-only tools |
 | `sayvors:draft` | Create drafts / approval requests inside Sayvors (no external effect) | Advertised in OAuth discovery; 7 draft tools (Phase 2) |
 | `sayvors:write` | Routine internal ticket writes + cancel own pending draft + Guard monitoring actions | Advertised in OAuth discovery; 7 write tools |
 | `sayvors:publish` | Request publish/send/moderation/report/profile-update actions (human approval required in Sayvors; approval executes through existing pipelines) | Advertised in OAuth discovery; 24 request-only tools |
@@ -116,11 +116,11 @@ Migrations `20261229120000_mcp_oauth.py`,
   cookies. `/api/v1/mcp/tokens`, `/oauth/connections` and `/oauth/authorize/decision`
   remain cookie APIs with CSRF protection.
 
-## Read tools (`sayvors:read`, 53 tools)
+## Read tools (`sayvors:read`, 55 tools)
 
 Read tools cannot mutate data. Draft, write and approval-gated publish tools
 are separate scopes described below; no external publish/send runs from an MCP
-call without a human approval in Sayvors. There are **53 read-only tools** across eleven
+call without a human approval in Sayvors. There are **55 read-only tools** across eleven
 modules under `mcp_server/tools/` (`overview.py`, `locations.py`,
 `reviews.py`, `inbox.py`, `social.py`, `insights.py`, `foodics.py`,
 `guard.py`, `google_live.py`, `competitors.py`, `google_place_actions.py`):
@@ -191,6 +191,8 @@ modules under `mcp_server/tools/` (`overview.py`, `locations.py`,
 - `sayvors_google_service_items` - live Google `serviceItems` published for one location
 - `sayvors_list_google_action_links` - live My Business Place Actions links (type/URI/preferred/disabled/editable/provider/updated) with optional action-type filter
 - `sayvors_list_google_action_types` - live available place-action type metadata for a location or region (localized display names)
+- `sayvors_list_google_posts_live` - live Google localPosts table (name/type/state/summary/CTA/offer/event/dates) newest first
+- `sayvors_google_performance_live` - live Google Performance API trailing-window totals (map/search views, website clicks, calls, directions)
 
 **Competitors (stored Google Places snapshots; no live Places call)**
 - `sayvors_competitor_report` - saved nearby external peers with source/category/radius/fetched/stale provenance, cohort medians/deltas and per-peer movement; Pro `benchmark_external` gated and returns a clear dormant message when `GOOGLE_PLACES_API_KEY` is absent
@@ -459,7 +461,7 @@ original seven functions. Every registration passes through one guard:
   confidential client auth; multi-scope subset validation in DCR, authorize
   info/consent/decision/token/refresh/connections and unknown-scope rejection
   while discovery advertises all four supported scopes.
-- `tests/test_mcp_tooling.py`: annotations on the 91-tool catalog (53 read +
+- `tests/test_mcp_tooling.py`: annotations on the 93-tool catalog (55 read +
   7 draft + 7 write + 24 publish request), audit row content/credential/args,
   scope denial (tool never runs, denied audit), granted draft scope runs,
   rate-limit refusal + fail-closed policy differs by scope class, output
@@ -478,8 +480,9 @@ original seven functions. Every registration passes through one guard:
 - `tests/test_mcp_google_live.py`: live profile extraction/mask, live
   attributes + available metadata, verification state/options, live media,
   pending edits through the budgeted snapshot (including unavailable budget),
-  category search with location country, live service items, tenant isolation,
-  inactive connection refusal and visible Google errors.
+  category search with location country, live service items, live posts and
+  live performance totals, tenant isolation, inactive connection refusal and
+  visible Google errors.
 - `tests/test_mcp_google_actions.py`: approval-gated Google media add/delete
   (validation, idempotency, executor upload/delete, SSRF-fetch failure
   visibility without a Google call) and Google post update/delete (validation,

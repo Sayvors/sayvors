@@ -110,8 +110,10 @@ revocation, privacy/security answers consistent with the policy.
   `sayvors_request_google_action_link_update`,
   `sayvors_request_google_action_link_delete`,
   `sayvors_request_google_open_override`). Guard competitor change monitoring
-  adds `sayvors_list_competitor_changes`. Current catalog: 91 tools (53 read +
-  7 draft + 7 write + 24 publish requests); discovery advertises all four
+  adds `sayvors_list_competitor_changes`; live posts/performance add
+  `sayvors_list_google_posts_live` and `sayvors_google_performance_live`.
+  Current catalog: 93 tools (55 read + 7 draft + 7 write + 24 publish
+  requests); discovery advertises all four
   scopes (`docs/integrations/mcp.md`). Phases 4 packaging/hardening remain
   (`docs/plans/2026-12-17-mcp-tool-catalog-expansion.md`).
 - ChatGPT Apps directory, Gemini Enterprise/CLI docs, Alexa+ MCP add-on, Siri

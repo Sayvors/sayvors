@@ -168,6 +168,48 @@ class FakeGoogleClient:
             {"freeFormServiceItem": {"label": {"displayName": "Onboarding"}}},
         ]
 
+    async def list_local_posts(self, account_id, location_id):
+        self.calls.append(("list_local_posts", (account_id, location_id), {}))
+        return [
+            {
+                "name": "accounts/account-1/locations/loc-live/localPosts/p1",
+                "topicType": "STANDARD",
+                "state": "LIVE",
+                "summary": "Weekend offer live",
+                "callToAction": {
+                    "actionType": "ORDER",
+                    "url": "https://order.example.com",
+                },
+                "createTime": "2026-12-19T08:00:00Z",
+            },
+            {
+                "name": "accounts/account-1/locations/loc-live/localPosts/p2",
+                "topicType": "OFFER",
+                "state": "LIVE",
+                "summary": "Holiday menu",
+                "offer": {
+                    "couponCode": "HOLIDAY",
+                    "redeemOnlineUrl": "https://order.example.com/holiday",
+                },
+                "createTime": "2026-12-20T08:00:00Z",
+            },
+        ]
+
+    async def fetch_performance_timeseries(self, location_id, start, end):
+        self.calls.append(
+            ("fetch_performance_timeseries", (location_id, start, end), {})
+        )
+        from datetime import date
+
+        return {
+            "BUSINESS_IMPRESSIONS_DESKTOP_MAPS": [(date(2026, 12, 18), 10)],
+            "BUSINESS_IMPRESSIONS_MOBILE_MAPS": [(date(2026, 12, 18), 20)],
+            "BUSINESS_IMPRESSIONS_DESKTOP_SEARCH": [(date(2026, 12, 18), 5)],
+            "WEBSITE_CLICKS": [(date(2026, 12, 18), 3)],
+            "CALL_CLICKS": [(date(2026, 12, 18), 2)],
+            "BUSINESS_DIRECTION_REQUESTS": [(date(2026, 12, 18), 4)],
+        }
+
 
 async def _channel(db, user_id: str, *, channel_id: str = "live-ch") -> Channel:
     channel = Channel(
@@ -404,6 +446,35 @@ async def test_live_google_media_and_pending_edits(db, user_id, monkeypatch):
         unavailable = await sayvors_google_pending_edits(channel.id)
         assert "Source: unavailable" in unavailable
         assert "No pending state is inferred" in unavailable
+
+
+async def test_live_google_posts_and_performance_reads(db, user_id, monkeypatch):
+    channel = await _channel(db, user_id)
+    fake = FakeGoogleClient()
+    _wire(db, monkeypatch, fake)
+    from app.modules.mcp_server.tools.google_live import (
+        sayvors_google_performance_live,
+        sayvors_list_google_posts_live,
+    )
+
+    with _mcp_context(user_id):
+        posts = await sayvors_list_google_posts_live(channel.id, limit=1)
+        assert "Live Google posts" in posts
+        assert "Shown: 1 of 2 live post(s)" in posts
+        assert "Holiday menu" in posts
+        assert "HOLIDAY" in posts
+        assert "Weekend offer live" not in posts
+        assert "1 more live post(s) not shown" in posts
+
+        perf = await sayvors_google_performance_live(channel.id, days=7)
+        assert "Live Google performance" in perf
+        assert "Days with data: 1" in perf
+        assert "Map views" in perf
+        assert "30" in perf
+        assert "Search views" in perf
+        assert "Website clicks" in perf
+        assert "Calls" in perf
+        assert "Directions" in perf
 
 
 async def test_category_search_tenant_isolation_and_visible_errors(

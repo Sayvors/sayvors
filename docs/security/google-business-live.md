@@ -28,6 +28,13 @@ actions (`mcp_server/tools/google_actions.py`,
 - `sayvors_search_google_categories` uses
   `locations.service.list_google_categories` (channel resolution, category
   catalog authority, bounded results).
+- Live action-link reads (`sayvors_list_google_action_links`,
+  `sayvors_list_google_action_types`) use
+  `channels.google_place_actions.GooglePlaceActionsClient` with the same
+  owned-channel/token persistence guard; live local posts
+  (`sayvors_list_google_posts_live`) and live performance
+  (`sayvors_google_performance_live`) use the resolved location's Google
+  client with bounded windows/display limits.
 - Read tools require `sayvors:read` and pass through the shared MCP wrapper
   (scope check, per-credential rate limits, audit row, output cap).
 

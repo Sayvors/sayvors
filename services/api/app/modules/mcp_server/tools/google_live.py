@@ -706,3 +706,223 @@ async def sayvors_google_service_items(location_id: str) -> str:
         "sayvors_request_services_update to request a replacement list."
     )
     return "\n".join(lines)
+
+
+def _format_post_window(block: dict | None) -> str:
+    if not isinstance(block, dict):
+        return "-"
+    schedule = block.get("schedule") or {}
+    if not isinstance(schedule, dict):
+        return "-"
+    start = schedule.get("startDate") or {}
+    end = schedule.get("endDate") or {}
+    try:
+        start_text = (
+            f"{int(start.get('year')):04d}-{int(start.get('month')):02d}-"
+            f"{int(start.get('day')):02d}"
+        )
+    except (TypeError, ValueError):
+        start_text = "-"
+    try:
+        end_text = (
+            f"{int(end.get('year')):04d}-{int(end.get('month')):02d}-"
+            f"{int(end.get('day')):02d}"
+        )
+    except (TypeError, ValueError):
+        end_text = "-"
+    return f"{start_text} → {end_text}"
+
+
+@register_read_tool
+async def sayvors_list_google_posts_live(
+    location_id: str,
+    limit: int = 20,
+) -> str:
+    """List live Google Business Profile local posts for one location.
+
+    Live read from the Google Business Profile v4 localPosts endpoint (the
+    stored read is ``sayvors_list_posts``). Useful for verifying exactly what
+    Google currently serves, including posts edited directly in Google.
+
+    Args:
+        location_id: Google location id, channel id or listing key from
+            ``sayvors_list_locations``.
+        limit: maximum posts to show (1-50; newest first by createTime).
+
+    Returns:
+        Markdown table of live posts with resource name, type, state, summary,
+        CTA/offer details, dates and timestamps.
+    """
+    tenant = current_tenant()
+    limit = clamp_int(limit, 20, 1, 50)
+    async with session() as db:
+        channel, client, listing_id, error = await _live_context(
+            db, tenant, location_id
+        )
+        if error:
+            return error
+        try:
+            posts = await client.list_local_posts(
+                channel.platform_user_id or "", listing_id
+            )
+        except Exception as exc:  # noqa: BLE001 - provider failure stays visible
+            return _failure("posts", exc)
+        finally:
+            await client.close()
+
+    items = [p for p in (posts or []) if isinstance(p, dict)]
+
+    def _created_key(post: dict) -> str:
+        return str(post.get("createTime") or post.get("updateTime") or "")
+
+    items.sort(key=_created_key, reverse=True)
+    shown = items[:limit]
+    rows = []
+    for post in shown:
+        cta = post.get("callToAction") if isinstance(post.get("callToAction"), dict) else {}
+        cta_text = ""
+        if cta:
+            cta_text = str(cta.get("actionType") or "")
+            if cta.get("url"):
+                cta_text += f" → {short(str(cta['url']), 70)}"
+        extra = ""
+        if isinstance(post.get("offer"), dict):
+            offer = post["offer"]
+            extra = (
+                (" · coupon=" + short(str(offer.get("couponCode") or "-"), 40))
+                + (" · redeem=" + short(str(offer.get("redeemOnlineUrl") or "-"), 70))
+            )
+        if isinstance(post.get("event"), dict):
+            extra = " · event " + _format_post_window(post["event"])
+        rows.append(
+            [
+                short(str(post.get("name") or "-"), 120),
+                str(post.get("topicType") or "-"),
+                str(post.get("state") or "-"),
+                short(str(post.get("summary") or "-"), 160),
+                short(cta_text or "-", 100),
+                _time_text(post.get("createTime")),
+                short(extra or "-", 120),
+            ]
+        )
+    lines = [
+        f"# Live Google posts — {escape_cell(location_label(channel))}",
+        as_of_line(),
+        (
+            f"- Channel id: {channel.id} · Google location id: {listing_id} · "
+            f"Shown: {len(shown)} of {len(items)} live post(s)"
+        ),
+        "",
+        *table(
+            ["Resource name", "Type", "State", "Summary", "CTA", "Created", "Offer/Event"],
+            rows,
+        ),
+    ]
+    if len(items) > len(shown):
+        lines.append(f"- {len(items) - len(shown)} more live post(s) not shown.")
+    lines.append(
+        "- Live read from Google Business Profile localPosts; use sayvors_list_posts "
+        "for Sayvors stored posts and sayvors_request_google_post_update/delete for changes."
+    )
+    return "\n".join(lines)
+
+
+@register_read_tool
+async def sayvors_google_performance_live(
+    location_id: str,
+    days: int = 30,
+) -> str:
+    """Live Google Business Profile performance totals for a date window.
+
+    Calls the Business Profile Performance API daily metrics directly for one
+    owned location (the stored read is ``sayvors_google_performance``).
+
+    Args:
+        location_id: Google location id, channel id or listing key from
+            ``sayvors_list_locations``.
+        days: number of trailing complete days to read (1-180; Google lags
+            about one day).
+
+    Returns:
+        Markdown totals table for map/search impressions, website clicks,
+        call clicks and direction requests over the live window.
+    """
+    from datetime import UTC, datetime, timedelta
+
+    tenant = current_tenant()
+    days = clamp_int(days, 30, 1, 180)
+    end = datetime.now(UTC).date() - timedelta(days=1)
+    start = end - timedelta(days=days - 1)
+    async with session() as db:
+        channel, client, listing_id, error = await _live_context(
+            db, tenant, location_id
+        )
+        if error:
+            return error
+        try:
+            series = await client.fetch_performance_timeseries(
+                listing_id,
+                datetime(start.year, start.month, start.day, tzinfo=UTC),
+                datetime(end.year, end.month, end.day, tzinfo=UTC),
+            )
+        except Exception as exc:  # noqa: BLE001 - provider failure stays visible
+            return _failure("performance", exc)
+        finally:
+            await client.close()
+
+    series = series if isinstance(series, dict) else {}
+
+    def _total(*metrics: str) -> int:
+        total = 0
+        for metric in metrics:
+            for _day, value in series.get(metric, []) or []:
+                try:
+                    total += int(value or 0)
+                except (TypeError, ValueError):
+                    continue
+        return total
+
+    active_days: set = set()
+    for metric in (
+        "BUSINESS_IMPRESSIONS_DESKTOP_MAPS",
+        "BUSINESS_IMPRESSIONS_MOBILE_MAPS",
+        "BUSINESS_IMPRESSIONS_DESKTOP_SEARCH",
+        "BUSINESS_IMPRESSIONS_MOBILE_SEARCH",
+        "WEBSITE_CLICKS",
+        "CALL_CLICKS",
+        "BUSINESS_DIRECTION_REQUESTS",
+    ):
+        for day, _value in series.get(metric, []) or []:
+            if day is not None:
+                active_days.add(day)
+    totals = {
+        "Map views": _total(
+            "BUSINESS_IMPRESSIONS_DESKTOP_MAPS",
+            "BUSINESS_IMPRESSIONS_MOBILE_MAPS",
+        ),
+        "Search views": _total(
+            "BUSINESS_IMPRESSIONS_DESKTOP_SEARCH",
+            "BUSINESS_IMPRESSIONS_MOBILE_SEARCH",
+        ),
+        "Website clicks": _total("WEBSITE_CLICKS"),
+        "Calls": _total("CALL_CLICKS"),
+        "Directions": _total("BUSINESS_DIRECTION_REQUESTS"),
+    }
+    lines = [
+        f"# Live Google performance — {escape_cell(location_label(channel))}",
+        as_of_line(),
+        f"- Channel id: {channel.id} · Google location id: {listing_id}",
+        (
+            f"- Window: {start.isoformat()} → {end.isoformat()} ({days} day(s)) · "
+            f"Days with data: {len(active_days)}"
+        ),
+        "",
+        *table(
+            ["Metric", "Total"],
+            [[label, value] for label, value in totals.items()],
+        ),
+        "",
+        "- Live read from Google Business Profile Performance API; no stored metrics were used.",
+        "- Zero can mean no activity or no metrics returned for the window; values are never fabricated.",
+    ]
+    return "\n".join(lines)

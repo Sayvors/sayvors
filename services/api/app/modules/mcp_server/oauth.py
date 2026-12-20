@@ -997,6 +997,8 @@ _DOCS_HTML = """<!doctype html>
     <tr><td><code>sayvors_list_google_media</code></td><td>Live gallery media items (resource name, category, format, created)</td><td>Read</td></tr>
     <tr><td><code>sayvors_list_google_action_links</code></td><td>Live Google place-action links (order/reserve/book/shop) for one location</td><td>Read</td></tr>
     <tr><td><code>sayvors_list_google_action_types</code></td><td>Available Google place-action types for a location or region</td><td>Read</td></tr>
+    <tr><td><code>sayvors_list_google_posts_live</code></td><td>Live Google localPosts for one location (newest first)</td><td>Read</td></tr>
+    <tr><td><code>sayvors_google_performance_live</code></td><td>Live trailing-window Google performance totals for one location</td><td>Read</td></tr>
     <tr><td><code>sayvors_google_service_items</code></td><td>Live Google serviceItems published for one location</td><td>Read</td></tr>
     <tr><td><code>sayvors_competitor_report</code></td><td>Saved Google Places competitor peers, provenance, medians and deltas</td><td>Read</td></tr>
     <tr><td><code>sayvors_list_competitor_changes</code></td><td>Stored competitor field changes detected on approved Places refreshes</td><td>Read</td></tr>
