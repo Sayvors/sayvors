@@ -174,14 +174,17 @@ OAuth connection to those locations/channels. `NULL`/empty means all locations
   reviews/read models, tickets, inbox/conversations/leads, social
   comments/mentions/posts, local rank, Guard status/changes/actions, Google
   live posts/profile/media/attributes/verification/service items/action
-  links/performance, AI-visibility runs/scan requests, reports list/detail,
+  links/performance, AI-visibility overview/runs/scan requests,
+  benchmark compare, competitor report/changes/refresh, reports list/detail,
   review-activity drafts/requests, ticket writes, report trigger and all
   approval-gated Google/review/social/post request tools. Workspace-wide
-  tools (team, alerts, automations, Foodics, competitor bench, benchmark
-  compare, AI visibility overview, message templates, category search) are
-  denied for restricted tokens rather than leaking cross-branch data. Global
-  read tools that cannot be reasonably filtered reject or require an allowed
-  `location_id` (e.g. Guard performance history).
+  tools (team, alerts, automations, Foodics, message templates, category
+  search) are denied for restricted tokens rather than leaking cross-branch
+  data. Global read tools that cannot be reasonably filtered reject or
+  require an allowed `location_id` (e.g. Guard performance history).
+  Competitor/bench tables have no channel column: saved peer/bench rows are
+  shown only when the scope includes at least one Google location, and
+  explicit location arguments still resolve through the scope allowlist.
 - **Resources:** `sayvors://facts`, locations, today-brief, reviews, social
   inbox, reports, Guard changes, rank-grid/latest and approvals are filtered;
   workspace-wide `sayvors://guard/performance` is refused for restricted

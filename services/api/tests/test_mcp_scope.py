@@ -888,3 +888,119 @@ async def test_scoped_context_filters_reads_and_blocks_wide_tools(
         with _scope_ctx(user_id, scoped):
             assert await resolve_google_channel(db, user_id, "ch-b") is None
             assert (await resolve_google_channel(db, user_id, "ch-a")).id == "ch-a"
+
+
+async def test_scoped_connection_benchmarks_allowed_locations(
+    db, user_id, other_user_id, monkeypatch
+):
+    """A location-scoped token can benchmark its allowed Google branch only."""
+    from sqlalchemy import select
+
+    from app.modules.analytics import competitors
+    from app.modules.analytics.models import CompetitorChange, CompetitorSnapshot
+    from app.modules.benchmark.models import BenchmarkPlace
+    from app.modules.mcp_server.models import McpApprovalRequest
+    from app.modules.mcp_server.tools.competitors import (
+        sayvors_competitor_report,
+        sayvors_list_competitor_changes,
+        sayvors_request_competitor_refresh,
+    )
+    from app.modules.mcp_server.tools.insights import (
+        sayvors_ai_visibility,
+        sayvors_compare_benchmark,
+    )
+
+    factory = _factory(db, monkeypatch)
+    _allow_rate_limit(monkeypatch)
+    await _seed_scope_data(db, user_id, other_user_id)
+    now = datetime.now(UTC)
+    db.add_all(
+        [
+            BenchmarkPlace(
+                id="bp-scope",
+                tenant_id=user_id,
+                place_id="google-peer-scope",
+                name="Saved Peer",
+                rating=4.4,
+                review_count=50,
+                in_bench_set=True,
+            ),
+            CompetitorSnapshot(
+                id="cs-scope",
+                user_id=user_id,
+                place_id="nearby-rival",
+                name="Nearby Rival",
+                category="Cafe",
+                rating=4.5,
+                review_count=100,
+                query_radius_m=5000,
+                query_category="Cafe",
+                fetched_at=now,
+                source="google_places",
+            ),
+            CompetitorChange(
+                id="cc-scope",
+                tenant_id=user_id,
+                place_id="nearby-rival",
+                competitor_name="Nearby Rival",
+                field="rating",
+                label="Rating",
+                old_value=4.4,
+                new_value=4.5,
+                source="google_places",
+                detected_at=now,
+            ),
+        ]
+    )
+    await db.commit()
+    monkeypatch.setattr(competitors, "places_configured", lambda: True)
+
+    with _scope_ctx(user_id, {"ch-a"}):
+        bench = await sayvors_compare_benchmark()
+        assert "Branch A" in bench and "Branch B" not in bench
+        assert "Saved Peer" in bench
+        assert "No location" in await sayvors_compare_benchmark("ch-b")
+
+        report = await sayvors_competitor_report()
+        assert "Nearby Rival" in report and "Pro feature" not in report
+
+        changes = await sayvors_list_competitor_changes()
+        assert "Nearby Rival" in changes and "Rating" in changes
+
+        ai = await sayvors_ai_visibility("ch-a", days=30)
+        assert "Branch A" in ai
+        assert "No location" in await sayvors_ai_visibility("ch-b", days=30)
+
+        refresh = await sayvors_request_competitor_refresh(
+            idempotency_key="scope-refresh-a"
+        )
+        assert "Action request" in refresh
+
+    # A token scoped to ch-b must not default to the older ch-a channel.
+    with _scope_ctx(user_id, {"ch-b"}):
+        refresh_b = await sayvors_request_competitor_refresh(
+            idempotency_key="scope-refresh-b"
+        )
+        assert "Action request" in refresh_b
+        assert "Branch A" not in await sayvors_compare_benchmark()
+
+    # A social-only scope must not inherit workspace competitor datasets.
+    with _scope_ctx(user_id, {"ch-wa-a"}):
+        for message in (
+            await sayvors_compare_benchmark(),
+            await sayvors_competitor_report(),
+            await sayvors_list_competitor_changes(),
+        ):
+            assert "No Google location is available in this connection's location scope." in message
+        assert "No location" in await sayvors_ai_visibility("ch-a", days=30)
+
+    async with factory() as check_db:
+        rows = (
+            await check_db.execute(
+                select(McpApprovalRequest).where(
+                    McpApprovalRequest.tenant_id == user_id,
+                    McpApprovalRequest.kind == "competitor_refresh",
+                )
+            )
+        ).scalars().all()
+        assert {row.target["channel_id"] for row in rows} == {"ch-a", "ch-b"}

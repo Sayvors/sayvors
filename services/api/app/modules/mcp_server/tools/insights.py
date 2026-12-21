@@ -8,7 +8,7 @@ from sqlalchemy import case, func, select
 
 from ..auth import current_tenant
 from ..links import dashboard_url
-from ..scope import apply_channel_scope, is_channel_allowed
+from ..scope import apply_channel_scope, has_allowed_google_channel, is_channel_allowed
 from ..tooling import register_read_tool
 from ..widgets import widget_text
 from .common import (
@@ -246,6 +246,8 @@ async def sayvors_compare_benchmark(location_id: str | None = None) -> str:
 
     tenant = current_tenant()
     async with session() as db:
+        if not await has_allowed_google_channel(db, tenant):
+            return "No Google location is available in this connection's location scope."
         config = await db.get(BenchmarkConfig, "default")
         window = (
             max(7, min(int(config.review_window_days or 90), 365))
@@ -262,13 +264,16 @@ async def sayvors_compare_benchmark(location_id: str | None = None) -> str:
             own_channels = list(
                 (
                     await db.execute(
-                        select(Channel)
-                        .where(
-                            Channel.user_id == tenant,
-                            Channel.platform == "google_reviews",
+                        apply_channel_scope(
+                            select(Channel)
+                            .where(
+                                Channel.user_id == tenant,
+                                Channel.platform == "google_reviews",
+                            )
+                            .order_by(Channel.created_at)
+                            .limit(5),
+                            Channel.id,
                         )
-                        .order_by(Channel.created_at)
-                        .limit(5)
                     )
                 ).scalars().all()
             )
