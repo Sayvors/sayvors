@@ -7,17 +7,23 @@ Usage:
 
     # Restore from S3 to a local scratch database
     DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/sayvors_test \
-    S3_DOCS_BUCKET=my-backups-bucket \
+    S3_BACKUP_BUCKET=my-backups-bucket \
     BACKUP_KEY=backups/sayvors-db-2026-10-21T02-00-00.sql.gz \
+    RESTORE_CONFIRM=drop-and-restore \
     python scripts/db_restore.py
 
 Environment variables:
 
-    DATABASE_URL        Target PostgreSQL connection string (required)
-    S3_DOCS_BUCKET      S3 bucket (falls back to AWS_S3_BUCKET)
-    BACKUP_KEY          S3 key of the backup to restore (required)
-    AWS_REGION          AWS region (default eu-north-1)
-    AWS_S3_ENDPOINT_URL Optional S3-compatible endpoint override
+    DATABASE_URL          Target PostgreSQL connection string (required;
+                          SQLAlchemy/asyncpg URLs are normalised for libpq)
+    S3_BACKUP_BUCKET      Private backup bucket (preferred)
+    S3_DOCS_BUCKET        Legacy fallback bucket
+    AWS_S3_BUCKET         Final fallback bucket
+    BACKUP_KEY            S3 key of the backup to restore (required)
+    RESTORE_CONFIRM       Must be exactly ``drop-and-restore`` (required;
+                          refuses to drop anything otherwise)
+    AWS_REGION            AWS region (default eu-north-1)
+    AWS_S3_ENDPOINT_URL   Optional S3-compatible endpoint override
 
 Exit codes:
 
@@ -25,16 +31,19 @@ Exit codes:
     1   Restore failed
 
 The restore drops and recreates the target database first, so use a scratch
-database, never production.
+database, never production. The explicit confirmation token and database-name
+allowlist are guards against accidentally pointing this at a live database.
 """
 from __future__ import annotations
 
 import asyncio
 import os
+import re
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 
 def _env(name: str, default: str | None = None) -> str | None:
@@ -47,6 +56,68 @@ def _require_env(name: str) -> str:
         print(f"ERROR: {name} environment variable is required", file=sys.stderr)
         sys.exit(1)
     return value
+
+
+_SAFE_DB_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,62}$")
+_FORBIDDEN_DB_NAMES = {"postgres", "template0", "template1"}
+
+
+def libpq_database_url(database_url: str) -> str:
+    """Normalise a SQLAlchemy/asyncpg URL into one libpq tools accept."""
+    for prefix in ("postgresql+asyncpg://", "postgresql+psycopg://"):
+        if database_url.startswith(prefix):
+            database_url = "postgresql://" + database_url[len(prefix):]
+            break
+    base, sep, query = database_url.partition("?")
+    if sep:
+        pairs: list[tuple[str, str]] = []
+        for key, value in parse_qsl(query, keep_blank_values=True):
+            if key == "ssl":
+                key = "sslmode"
+                low = value.lower()
+                if low in {"true", "1", "yes"}:
+                    value = "require"
+                elif low in {"false", "0", "no"}:
+                    value = "disable"
+            pairs.append((key, value))
+        return f"{base}?{urlencode(pairs)}" if pairs else base
+    return base
+
+
+def _require_restore_confirmation() -> None:
+    """A destructive restore must be explicitly armed by the operator."""
+    confirm = (_env("RESTORE_CONFIRM") or "").strip()
+    if confirm != "drop-and-restore":
+        raise RuntimeError(
+            "Refusing to DROP and recreate a database without "
+            "RESTORE_CONFIRM=drop-and-restore"
+        )
+
+
+def _validated_db_name(libpq_url: str) -> str:
+    """Return a safe database name from the URL or raise ValueError."""
+    parsed = urlsplit(libpq_url)
+    db_name = parsed.path.lstrip("/")
+    if not db_name or "/" in db_name:
+        raise ValueError("DATABASE_URL must include a database name")
+    if not _SAFE_DB_NAME.match(db_name):
+        raise ValueError(
+            "DATABASE_URL database name must match [A-Za-z_][A-Za-z0-9_]{0,62}"
+        )
+    if db_name.lower() in _FORBIDDEN_DB_NAMES:
+        raise ValueError(f"Refusing to restore over system database {db_name!r}")
+    return db_name
+
+
+def _url_with_database(libpq_url: str, db_name: str) -> str:
+    parsed = urlsplit(libpq_url)
+    return urlunsplit((
+        parsed.scheme,
+        parsed.netloc,
+        f"/{db_name}",
+        parsed.query,
+        parsed.fragment,
+    ))
 
 
 async def _download_from_s3(
@@ -84,61 +155,86 @@ async def _gunzip(path: Path) -> Path:
     return sql_path
 
 
-async def _pg_restore(database_url: str, sql_path: Path) -> None:
+async def _pg_restore(libpq_url: str, db_name: str, sql_path: Path) -> None:
     """Restore a pg_dump custom-format dump into the target database.
 
-    Drops and recreates the target database first.
+    The caller must already have validated ``db_name`` and armed restore
+    confirmation; this function quotes the identifier and checks every exit
+    code so a failed DROP cannot be followed by a misleading "success".
     """
-    import urllib.parse
-
-    parsed = urllib.parse.urlparse(database_url)
-    db_name = parsed.path.lstrip("/")
-    if not db_name:
-        raise ValueError("DATABASE_URL must include a database name")
-
-    # Drop and recreate the target database
-    # Connect to postgres database to drop/recreate target
-    admin_url = database_url.rsplit("/", 1)[0] + "/postgres"
+    quoted = f'"{db_name}"'
+    admin_url = _url_with_database(libpq_url, "postgres")
 
     drop_proc = await asyncio.create_subprocess_exec(
         "psql",
         admin_url,
-        "-c",
-        f"DROP DATABASE IF EXISTS {db_name};",
+        "-v", "ON_ERROR_STOP=1",
+        "-c", f"DROP DATABASE IF EXISTS {quoted};",
+        stdout=asyncio.subprocess.DEVNULL,
+        stderr=asyncio.subprocess.PIPE,
     )
-    await drop_proc.communicate()
+    _, drop_err = await drop_proc.communicate()
+    if drop_proc.returncode != 0:
+        raise RuntimeError(
+            "Failed to drop target database: "
+            + drop_err.decode(errors="ignore")[:500]
+        )
 
     create_proc = await asyncio.create_subprocess_exec(
         "psql",
         admin_url,
-        "-c",
-        f"CREATE DATABASE {db_name};",
+        "-v", "ON_ERROR_STOP=1",
+        "-c", f"CREATE DATABASE {quoted};",
+        stdout=asyncio.subprocess.DEVNULL,
+        stderr=asyncio.subprocess.PIPE,
     )
-    await create_proc.communicate()
+    _, create_err = await create_proc.communicate()
     if create_proc.returncode != 0:
-        raise RuntimeError("Failed to create target database")
+        raise RuntimeError(
+            "Failed to create target database: "
+            + create_err.decode(errors="ignore")[:500]
+        )
 
-    # Restore into the target database
     restore_proc = await asyncio.create_subprocess_exec(
         "pg_restore",
         "--no-owner",
         "--no-privileges",
-        "-d",
-        database_url,
+        "-d", libpq_url,
         str(sql_path),
+        stdout=asyncio.subprocess.DEVNULL,
+        stderr=asyncio.subprocess.PIPE,
     )
-    await restore_proc.communicate()
+    _, restore_err = await restore_proc.communicate()
     if restore_proc.returncode != 0:
-        raise RuntimeError("pg_restore failed")
+        raise RuntimeError(
+            "pg_restore failed: "
+            + restore_err.decode(errors="ignore")[:500]
+        )
 
 
 async def restore_once() -> int:
     """Download a backup from S3 and restore it. Returns exit code."""
-    database_url = _require_env("DATABASE_URL")
-    bucket = _env("S3_DOCS_BUCKET") or _env("AWS_S3_BUCKET") or ""
+    try:
+        _require_restore_confirmation()
+    except RuntimeError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return 1
+    database_url = libpq_database_url(_require_env("DATABASE_URL"))
+    try:
+        db_name = _validated_db_name(database_url)
+    except ValueError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return 1
+    bucket = (
+        _env("S3_BACKUP_BUCKET")
+        or _env("S3_DOCS_BUCKET")
+        or _env("AWS_S3_BUCKET")
+        or ""
+    )
     if not bucket:
         print(
-            "ERROR: S3_DOCS_BUCKET (or AWS_S3_BUCKET) environment variable is required",
+            "ERROR: S3_BACKUP_BUCKET, S3_DOCS_BUCKET or AWS_S3_BUCKET "
+            "environment variable is required",
             file=sys.stderr,
         )
         return 1
@@ -163,10 +259,10 @@ async def restore_once() -> int:
             print(f"{e}", file=sys.stderr)
             return 1
 
-        print(f"Restoring into {database_url.rsplit('/', 1)[-1]} ...")
+        print(f"Restoring into {db_name} ...")
         try:
-            await _pg_restore(database_url, sql_path)
-        except RuntimeError as e:
+            await _pg_restore(database_url, db_name, sql_path)
+        except (RuntimeError, ValueError) as e:
             print(f"{e}", file=sys.stderr)
             return 1
 

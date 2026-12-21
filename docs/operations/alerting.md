@@ -47,7 +47,16 @@ OPS_ALERT_EMAIL=ops@sayvors.com           # optional; bell always works
 ```
 
 Empty `ALERT_WEBHOOK_SECRET` makes the webhook answer 503 rather than accept
-anonymous alerts.
+anonymous alerts. The compose files load this value from `.env.prod` /
+`.env.production` into Alertmanager via `env_file` — Compose `${...}`
+interpolation would read the host shell and silently write an empty file.
+
+Check the shared secret actually reached Alertmanager after deploying:
+
+```bash
+docker compose --env-file .env.production -f docker-compose.production.yml \
+  exec -T alertmanager sh -c 'test -s /tmp/am/webhook-secret && echo secret-present || echo secret-empty'
+```
 
 ### Verify after deploy
 

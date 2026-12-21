@@ -11,10 +11,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import tempfile
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import parse_qsl, urlencode
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -65,7 +67,7 @@ async def get_config(db: AsyncSession) -> dict:
     return {
         "enabled": bool(cfg.enabled),
         "interval_hours": cfg.interval_hours,
-        "bucket": cfg.bucket or settings.S3_DOCS_BUCKET or "",
+        "bucket": _backup_bucket(cfg),
         "region": cfg.region or "eu-north-1",
         "last_run_at": cfg.last_run_at.isoformat() if cfg.last_run_at else None,
         "next_run_at": cfg.next_run_at.isoformat() if cfg.next_run_at else None,
@@ -102,10 +104,30 @@ def _s3_client(region: str):
     return boto3.client("s3", region_name=region, config=Config(retries={"max_attempts": 3}))
 
 
+def _backup_bucket(cfg: AdminBackupConfig | None = None) -> str:
+    """Resolve the private backup bucket.
+
+    ``S3_BACKUP_BUCKET`` is preferred over ``S3_DOCS_BUCKET`` so database
+    dumps can live in a dedicated bucket (separate IAM/lifecycle/retention
+    from tenant documents). The old fallback stays for existing deployments
+    that have not set the new variable yet.
+    """
+    explicit = (cfg.bucket if cfg is not None else None) or ""
+    return (
+        explicit.strip()
+        or os.environ.get("S3_BACKUP_BUCKET", "").strip()
+        or settings.S3_DOCS_BUCKET
+        or ""
+    )
+
+
 def _resolve_bucket_region(cfg: AdminBackupConfig) -> tuple[str, str]:
-    bucket = cfg.bucket or settings.S3_DOCS_BUCKET or ""
+    bucket = _backup_bucket(cfg)
     if not bucket:
-        raise ValueError("No S3 backup bucket configured (set S3_DOCS_BUCKET or admin config)")
+        raise ValueError(
+            "No S3 backup bucket configured "
+            "(set S3_BACKUP_BUCKET, S3_DOCS_BUCKET or admin config)"
+        )
     region = cfg.region or settings.AWS_REGION or "eu-north-1"
     return bucket, region
 
@@ -114,31 +136,56 @@ def _resolve_bucket_region(cfg: AdminBackupConfig) -> tuple[str, str]:
 # Backup execution
 # ---------------------------------------------------------------------------
 
-def _libpq_database_url() -> str:
-    """Convert the asyncpg URL to a plain postgresql:// URL pg_dump accepts."""
-    url = settings.DATABASE_URL
-    if url.startswith("postgresql+asyncpg://"):
-        url = "postgresql://" + url[len("postgresql+asyncpg://"):]
-    elif url.startswith("postgresql+psycopg://"):
-        url = "postgresql://" + url[len("postgresql+psycopg://"):]
+def libpq_database_url(url: str) -> str:
+    """Translate a SQLAlchemy/asyncpg URL into one libpq tools accept.
+
+    ``pg_dump``/``psql``/``pg_restore`` reject the ``+asyncpg``/``+psycopg``
+    driver suffix and asyncpg's ``ssl=require`` query parameter (libpq uses
+    ``sslmode``). Deployed ``DATABASE_URL`` values carry both, so normalise
+    them here and preserve every other query parameter.
+    """
+    for prefix in ("postgresql+asyncpg://", "postgresql+psycopg://"):
+        if url.startswith(prefix):
+            url = "postgresql://" + url[len(prefix):]
+            break
+    base, sep, query = url.partition("?")
+    if sep:
+        pairs: list[tuple[str, str]] = []
+        for key, value in parse_qsl(query, keep_blank_values=True):
+            if key == "ssl":
+                key = "sslmode"
+                low = value.lower()
+                if low in {"true", "1", "yes"}:
+                    value = "require"
+                elif low in {"false", "0", "no"}:
+                    value = "disable"
+            pairs.append((key, value))
+        url = f"{base}?{urlencode(pairs)}" if pairs else base
     return url
+
+
+def _libpq_database_url() -> str:
+    """Convert the configured URL to a plain postgresql:// URL pg_dump accepts."""
+    return libpq_database_url(settings.DATABASE_URL)
 
 
 async def _pg_dump(tmpdir: Path) -> Path:
     dump_path = tmpdir / "dump.sql"
-    proc = await asyncio.create_subprocess_exec(
-        "pg_dump",
-        _libpq_database_url(),
-        "--no-owner",
-        "--no-privileges",
-        "--format=custom",
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
-    stdout, stderr = await proc.communicate()
+    # Write directly to the file instead of buffering the whole custom-format
+    # dump in memory (communicate() + write_bytes doubled peak RAM for large DBs).
+    with dump_path.open("wb") as dump_file:
+        proc = await asyncio.create_subprocess_exec(
+            "pg_dump",
+            _libpq_database_url(),
+            "--no-owner",
+            "--no-privileges",
+            "--format=custom",
+            stdout=dump_file,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        _, stderr = await proc.communicate()
     if proc.returncode != 0:
         raise RuntimeError(f"pg_dump failed: {stderr.decode(errors='ignore')[:500]}")
-    dump_path.write_bytes(stdout)
     return dump_path
 
 

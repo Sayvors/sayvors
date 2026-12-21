@@ -35,7 +35,7 @@ async def test_backup_config_default(client, admin_csrf):
     r = client.get("/api/v1/admin/backups/config", headers=admin_csrf)
     assert r.status_code == 200
     body = r.json()
-    assert body["enabled"] is False
+    assert body["enabled"] is True
     assert body["interval_hours"] == 24
     assert "region" in body
 

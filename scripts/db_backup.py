@@ -14,8 +14,13 @@ Usage:
 
 Environment variables:
 
-    DATABASE_URL        PostgreSQL connection string (required)
-    S3_DOCS_BUCKET      S3 bucket for backups (falls back to AWS_S3_BUCKET)
+    DATABASE_URL        PostgreSQL connection string (required; SQLAlchemy
+                        asyncpg/psycopg URLs and ``ssl=require`` are
+                        normalised to a libpq URL for pg_dump)
+    S3_BACKUP_BUCKET    Private S3 bucket for backups (preferred; never the
+                        public media bucket)
+    S3_DOCS_BUCKET      Legacy fallback bucket if S3_BACKUP_BUCKET is unset
+    AWS_S3_BUCKET       Final fallback bucket if both above are unset
     AWS_REGION          AWS region (default eu-north-1)
     AWS_S3_ENDPOINT_URL Optional S3-compatible endpoint override
 
@@ -36,6 +41,7 @@ import sys
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import parse_qsl, urlencode
 
 
 def _env(name: str, default: str | None = None) -> str | None:
@@ -50,27 +56,56 @@ def _require_env(name: str) -> str:
     return value
 
 
+def libpq_database_url(database_url: str) -> str:
+    """Normalise a SQLAlchemy/asyncpg URL into one libpq tools accept.
+
+    pg_dump rejects PostgreSQL driver suffixes (``+asyncpg``/``+psycopg``) and
+    asyncpg's ``ssl=require`` parameter (libpq uses ``sslmode``), so a deployed
+    DATABASE_URL must be translated before it is passed to pg_dump.
+    """
+    for prefix in ("postgresql+asyncpg://", "postgresql+psycopg://"):
+        if database_url.startswith(prefix):
+            database_url = "postgresql://" + database_url[len(prefix):]
+            break
+    base, sep, query = database_url.partition("?")
+    if sep:
+        pairs: list[tuple[str, str]] = []
+        for key, value in parse_qsl(query, keep_blank_values=True):
+            if key == "ssl":
+                key = "sslmode"
+                low = value.lower()
+                if low in {"true", "1", "yes"}:
+                    value = "require"
+                elif low in {"false", "0", "no"}:
+                    value = "disable"
+            pairs.append((key, value))
+        return f"{base}?{urlencode(pairs)}" if pairs else base
+    return base
+
+
 async def _pg_dump(tmpdir: Path) -> Path:
     """Run pg_dump into tmpdir. Returns the path to the dump file."""
-    database_url = _require_env("DATABASE_URL")
+    database_url = libpq_database_url(_require_env("DATABASE_URL"))
     dump_path = tmpdir / "dump.sql"
 
-    proc = await asyncio.create_subprocess_exec(
-        "pg_dump",
-        database_url,
-        "--no-owner",
-        "--no-privileges",
-        "--format=custom",
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
-    stdout, stderr = await proc.communicate()
+    # Stream pg_dump directly to disk instead of buffering the full dump in
+    # memory through asyncio.PIPE + communicate().
+    with dump_path.open("wb") as dump_file:
+        proc = await asyncio.create_subprocess_exec(
+            "pg_dump",
+            database_url,
+            "--no-owner",
+            "--no-privileges",
+            "--format=custom",
+            stdout=dump_file,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        _, stderr = await proc.communicate()
     if proc.returncode != 0:
-        err = stderr.decode() if stderr else ""
+        err = stderr.decode(errors="ignore") if stderr else ""
         print(f"pg_dump failed: {err}", file=sys.stderr)
         raise RuntimeError("pg_dump failed")
 
-    dump_path.write_bytes(stdout)
     return dump_path
 
 
@@ -115,12 +150,18 @@ async def _upload_to_s3(
 
 
 async def backup_once() -> int:
-    """Run one pg_dump → S3 backup cycle. Returns exit code."""
-    database_url = _require_env("DATABASE_URL")
-    bucket = _env("S3_DOCS_BUCKET") or _env("AWS_S3_BUCKET") or ""
+    """Run one pg_dump -> S3 backup cycle. Returns exit code."""
+    _require_env("DATABASE_URL")
+    bucket = (
+        _env("S3_BACKUP_BUCKET")
+        or _env("S3_DOCS_BUCKET")
+        or _env("AWS_S3_BUCKET")
+        or ""
+    )
     if not bucket:
         print(
-            "ERROR: S3_DOCS_BUCKET (or AWS_S3_BUCKET) environment variable is required",
+            "ERROR: S3_BACKUP_BUCKET, S3_DOCS_BUCKET or AWS_S3_BUCKET "
+            "environment variable is required",
             file=sys.stderr,
         )
         return 1
