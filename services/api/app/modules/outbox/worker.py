@@ -10,6 +10,9 @@ POLL_INTERVAL = 3
 KAFKA_RETRY_INTERVAL = 30
 # How often to run cleanup (seconds)
 CLEANUP_INTERVAL = 3600  # 1 hour
+# How often to re-drive meta events stuck in published with no consumer
+# outcome (lost Kafka message / dead consumer) (seconds).
+STALE_PUBLISHED_CHECK_INTERVAL = 30
 
 
 class OutboxWorker:
@@ -43,10 +46,25 @@ class OutboxWorker:
     async def _loop(self):
         last_cleanup = 0
         last_kafka_check = 0
+        last_published_replay = -1.0
 
         while self._running:
             try:
                 now = asyncio.get_event_loop().time()
+
+                # Re-drive meta events stuck in `published` with no consumer
+                # outcome (lost Kafka message / consumer died before writing
+                # the result). This is the safety net that keeps a published
+                # row from sitting forever when the broker loses the message.
+                if (
+                    last_published_replay < 0
+                    or now - last_published_replay > STALE_PUBLISHED_CHECK_INTERVAL
+                ):
+                    last_published_replay = now
+                    try:
+                        await self.replay_stale_meta_events()
+                    except Exception:
+                        logger.exception("Stale published meta replay sweep failed")
 
                 # Periodic cleanup of old sent events + retention for growing tables
                 if now - last_cleanup > CLEANUP_INTERVAL:
@@ -110,6 +128,15 @@ class OutboxWorker:
                 logger.exception("Outbox worker error")
 
             await asyncio.sleep(POLL_INTERVAL)
+
+    async def replay_stale_meta_events(self) -> dict:
+        """One bounded sweep of published meta events that lost their outcome."""
+        from .service import requeue_stale_published_meta_events
+
+        stats = await requeue_stale_published_meta_events()
+        if stats["scanned"] or stats["dead"]:
+            logger.warning("Meta published replay sweep: %s", stats)
+        return stats
 
     async def _drain(self):
         from .service import fetch_pending_events, mark_sent, mark_failed

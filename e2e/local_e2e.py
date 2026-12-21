@@ -123,6 +123,8 @@ async def _seed_fixtures(env: dict, run_id: str) -> dict:
     # .test/.invalid/.example, and login validates the email format.
     user_email = f"e2e.smoke+{run_id}@sayvors.com"
     user_password = f"E2e!User-{run_id}-Pass1"
+    new_user_email = f"e2e.new+{run_id}@sayvors.com"
+    new_user_password = f"E2e!New-{run_id}-Pass1"
     admin_username = f"e2e_admin_{run_id}"
     admin_password = f"E2e!Admin-{run_id}-Pass1"
 
@@ -136,21 +138,37 @@ async def _seed_fixtures(env: dict, run_id: str) -> dict:
             onboarded=True,
             newsletter=False,
         )
+        new_user = User(
+            first_name="New",
+            last_name="User",
+            email=new_user_email,
+            password_hash=hash_password(new_user_password),
+            email_verified=True,
+            onboarded=False,
+            newsletter=False,
+        )
         operator = PlatformOperator(
             username=admin_username,
             password_hash=hash_password(admin_password),
-            role="operator",
+            role="superadmin",
             is_active=True,
         )
         db.add(user)
-        await db.flush()  # assign id before the trial ledger/subscription rows
+        db.add(new_user)
+        await db.flush()  # assign ids before the trial ledger/subscription rows
         await env["grant_trial_credit"](user, db)
+        await env["grant_trial_credit"](new_user, db)
         db.add(operator)
         await db.commit()
         return {
             "user_id": user.id,
             "user_email": user_email,
             "user_password": user_password,
+            "new_user_id": new_user.id,
+            "new_user_email": new_user_email,
+            "new_user_password": new_user_password,
+            "user_ids": [user.id, new_user.id],
+            "emails": [user_email, new_user_email],
             "admin_username": admin_username,
             "admin_password": admin_password,
             "admin_id": operator.id,
@@ -169,30 +187,34 @@ async def _cleanup_fixtures(env: dict, fixtures: dict) -> None:
     BillingEvent = env["BillingEvent"]
     TenantSubscription = env["TenantSubscription"]
 
+    user_ids = fixtures.get("user_ids") or [fixtures["user_id"]]
+    emails = fixtures.get("emails") or [fixtures["user_email"]]
+
     async with db_mod() as db:
-        await db.execute(
-            delete(RefreshToken).where(RefreshToken.user_id == fixtures["user_id"])
-        )
-        await db.execute(
-            delete(LoginAttempt).where(LoginAttempt.email == fixtures["user_email"])
-        )
+        for uid in user_ids:
+            await db.execute(
+                delete(RefreshToken).where(RefreshToken.user_id == uid)
+            )
+            await db.execute(
+                delete(BillingEvent).where(BillingEvent.tenant_id == uid)
+            )
+            await db.execute(
+                delete(TenantSubscription).where(TenantSubscription.tenant_id == uid)
+            )
+        for email in emails:
+            await db.execute(
+                delete(LoginAttempt).where(LoginAttempt.email == email)
+            )
         await db.execute(
             delete(AdminAuditLog).where(
                 AdminAuditLog.operator_username == fixtures["admin_username"]
             )
         )
         await db.execute(
-            delete(BillingEvent).where(BillingEvent.tenant_id == fixtures["user_id"])
-        )
-        await db.execute(
-            delete(TenantSubscription).where(
-                TenantSubscription.tenant_id == fixtures["user_id"]
-            )
-        )
-        await db.execute(
             delete(PlatformOperator).where(PlatformOperator.id == fixtures["admin_id"])
         )
-        await db.execute(delete(User).where(User.id == fixtures["user_id"]))
+        for uid in user_ids:
+            await db.execute(delete(User).where(User.id == uid))
         await db.commit()
 
 
@@ -245,7 +267,7 @@ def _start_admin_server(admin_url: str, artifacts_dir: Path) -> tuple[subprocess
         stderr=subprocess.STDOUT,
         creationflags=creationflags,
     )
-    if not _wait_for_http(f"{admin_url.rstrip('/')}/login", timeout=150):
+    if not _wait_for_http(f"{admin_url.rstrip('/')}/login", timeout=240):
         _stop_process_tree(proc)
         log_file.flush()
         tail = log_path.read_text(encoding="utf-8", errors="replace")[-2000:]
@@ -297,7 +319,8 @@ def _attach_error_collectors(page, errors: list[str], allowed_console: list[str]
 
 
 def _check_api_ready(api_url: str) -> None:
-    status, body = _http_get(f"{api_url.rstrip('/')}/readyz", timeout=10)
+    base = api_url.rstrip("/")
+    status, body = _http_get(f"{base}/readyz", timeout=10)
     if status != 200:
         raise AssertionError(f"GET /readyz returned {status}: {body[:200]!r}")
     data = json.loads(body)
@@ -307,6 +330,217 @@ def _check_api_ready(api_url: str) -> None:
     for dep in ("database", "redis"):
         if checks.get(dep) != "ok":
             raise AssertionError(f"/readyz dependency {dep} is {checks.get(dep)!r}")
+
+    # Public MCP/OAuth surface: discovery + docs must be available and the
+    # protected MCP endpoint must reject unauthenticated requests.
+    for path, expected in (
+        ("/.well-known/oauth-protected-resource", 200),
+        ("/.well-known/oauth-authorization-server", 200),
+        ("/api/v1/mcp/docs", 200),
+        ("/api/v1/mcp", 401),
+    ):
+        status, body = _http_get(f"{base}{path}", timeout=10)
+        if status != expected:
+            raise AssertionError(
+                f"GET {path} returned {status}, expected {expected}: {body[:200]!r}"
+            )
+    discovery_status, discovery_body = _http_get(
+        f"{base}/.well-known/oauth-protected-resource", timeout=10
+    )
+    discovery = json.loads(discovery_body)
+    if not discovery.get("resource"):
+        raise AssertionError(f"OAuth protected-resource metadata lacks resource: {discovery}")
+
+
+WEB_LOGIN_CONSOLE_ALLOWED = [
+    "status of 401",
+    "Failed to load resource: the server responded with a status of 401",
+    # The Next.js dev proxy does not upgrade /api/v1/inbox/ws; this is a known
+    # local-dev transport limitation, not an app exception.
+    "WebSocket connection to 'wss://",
+]
+
+
+def _wait_for_react_hydration(page) -> None:
+    """Wait until the login form is hydrated before clicking submit.
+
+    A click before React attaches turns the form into a native GET submit
+    (email/password land in the query string) under dev-server load.
+    """
+    page.wait_for_function(
+        """() => {
+            const el = document.querySelector('#email') || document.querySelector('input');
+            if (!el) return false;
+            return Object.keys(el).some(
+                (k) => k.startsWith('__reactFiber$') || k.startsWith('__reactProps$')
+            );
+        }""",
+        timeout=30000,
+    )
+
+
+def _login_web(page, web_url: str, email: str, password: str, expected_url: str) -> None:
+    page.goto(f"{web_url.rstrip('/')}/login", wait_until="networkidle", timeout=60000)
+    _wait_for_react_hydration(page)
+    page.locator("#email").fill(email)
+    page.locator("#password").fill(password)
+    page.get_by_role("button", name="Sign in").click()
+    page.wait_for_url(re.compile(expected_url), timeout=60000)
+    page.wait_for_load_state("networkidle")
+
+
+def _dismiss_first_visit_tour(page) -> None:
+    skip_tour = page.get_by_role("dialog", name="Welcome to Sayvors").get_by_role(
+        "button", name="Skip & exit"
+    )
+    try:
+        skip_tour.wait_for(state="visible", timeout=3000)
+        skip_tour.click()
+    except Exception:
+        pass
+
+
+def _check_web_feature_surfaces(
+    browser,
+    web_url: str,
+    fixtures: dict,
+    artifacts_dir: Path,
+) -> None:
+    """Logged-in contract + route smoke across the main tenant surfaces."""
+    context = browser.new_context(viewport={"width": 1440, "height": 900})
+    page = context.new_page()
+    errors: list[str] = []
+    server_errors: list[str] = []
+    _attach_error_collectors(page, errors, allowed_console=WEB_LOGIN_CONSOLE_ALLOWED)
+    page.on(
+        "response",
+        lambda r: server_errors.append(f"{r.status} {r.request.method} {r.url}")
+        if r.status >= 500
+        else None,
+    )
+    try:
+        _login_web(
+            page, web_url, fixtures["user_email"], fixtures["user_password"], r"/dashboard"
+        )
+        _dismiss_first_visit_tour(page)
+        base = web_url.rstrip("/")
+
+        # Authenticated API contract checks through the browser's real cookie jar.
+        api_paths = [
+            "/api/v1/auth/me",
+            "/api/v1/channels?limit=100",
+            "/api/v1/billing/budget",
+            "/api/v1/billing/entitlements",
+            "/api/v1/team/context",
+            "/api/v1/onboarding",
+            "/api/v1/mcp/approvals/pending-count",
+            "/api/v1/notifications/unread-count",
+        ]
+        api_results = page.evaluate(
+            """async (paths) => {
+                const out = {};
+                for (const path of paths) {
+                    try {
+                        const res = await fetch(path, {credentials: "include"});
+                        let body = null;
+                        try { body = await res.json(); } catch (_) {}
+                        out[path] = {status: res.status, body};
+                    } catch (err) {
+                        out[path] = {status: 0, error: String(err)};
+                    }
+                }
+                return out;
+            }""",
+            api_paths,
+        )
+        for path in api_paths:
+            result = api_results.get(path) or {}
+            if result.get("status") != 200:
+                raise AssertionError(
+                    f"Authenticated API {path} failed: {result}"
+                )
+        me = api_results["/api/v1/auth/me"]["body"] or {}
+        if me.get("email") != fixtures["user_email"]:
+            raise AssertionError(f"/auth/me returned wrong user: {me}")
+        team = api_results["/api/v1/team/context"]["body"] or {}
+        if team.get("is_owner") is not True:
+            raise AssertionError(f"/team/context did not mark owner: {team}")
+        budget = api_results["/api/v1/billing/budget"]["body"] or {}
+        if not any(key in budget for key in ("balance_cents", "plan", "plan_slug")):
+            raise AssertionError(f"/billing/budget returned unexpected shape: {budget}")
+
+        # Main tenant surfaces: every page renders inside the authenticated
+        # shell and performs no 5xx API calls or uncaught JS errors.
+        web_routes = [
+            "/dashboard/channels",
+            "/dashboard/reviews",
+            "/dashboard/locations",
+            "/dashboard/databank",
+            "/dashboard/approvals",
+            "/dashboard/billing",
+            "/dashboard/usage",
+            "/dashboard/settings",
+            "/dashboard/analytics",
+            "/dashboard/reports",
+        ]
+        for route in web_routes:
+            server_errors.clear()
+            page.goto(f"{base}{route}", wait_until="networkidle", timeout=90000)
+            page.locator("#dashboard-sidebar").wait_for(state="visible", timeout=30000)
+            if "/login" in page.url or "/onboarding" in page.url:
+                raise AssertionError(f"{route} redirected unexpectedly to {page.url}")
+            body_text = page.locator("body").inner_text()
+            if "Application error" in body_text or "Unhandled Runtime Error" in body_text:
+                raise AssertionError(f"{route} rendered a Next.js error boundary")
+            if server_errors:
+                raise AssertionError(
+                    f"{route} triggered server errors: {server_errors[:5]}"
+                )
+        if errors:
+            raise AssertionError(
+                "Browser errors during tenant feature route smoke:\n"
+                + "\n".join(errors[:10])
+            )
+    except Exception:
+        _save_failure_screenshot(page, artifacts_dir, "web-feature-surfaces")
+        raise
+    finally:
+        context.close()
+
+
+def _check_web_onboarding_flow(
+    browser,
+    web_url: str,
+    fixtures: dict,
+    artifacts_dir: Path,
+) -> None:
+    """A newly verified, not-yet-onboarded user lands in the onboarding flow."""
+    context = browser.new_context(viewport={"width": 1440, "height": 900})
+    page = context.new_page()
+    errors: list[str] = []
+    _attach_error_collectors(page, errors, allowed_console=WEB_LOGIN_CONSOLE_ALLOWED)
+    try:
+        _login_web(
+            page,
+            web_url,
+            fixtures["new_user_email"],
+            fixtures["new_user_password"],
+            r"/onboarding",
+        )
+        page.get_by_role("heading", name="Welcome to Sayvors").wait_for(
+            state="visible", timeout=30000
+        )
+        if "/onboarding" not in page.url:
+            raise AssertionError(f"New user did not stay on onboarding: {page.url}")
+        if errors:
+            raise AssertionError(
+                "Browser errors during onboarding flow:\n" + "\n".join(errors[:10])
+            )
+    except Exception:
+        _save_failure_screenshot(page, artifacts_dir, "web-onboarding-flow")
+        raise
+    finally:
+        context.close()
 
 
 def _check_web_auth_flow(
@@ -318,22 +552,20 @@ def _check_web_auth_flow(
     context = browser.new_context(viewport={"width": 1440, "height": 900})
     page = context.new_page()
     errors: list[str] = []
-    _attach_error_collectors(
-        page,
-        errors,
-        allowed_console=[
-            "status of 401",
-            "Failed to load resource: the server responded with a status of 401",
-            # The Next.js dev proxy does not upgrade /api/v1/inbox/ws; this is
-            # a known local-dev transport limitation, not an app exception.
-            "WebSocket connection to 'wss://",
-        ],
+    server_errors: list[str] = []
+    _attach_error_collectors(page, errors, allowed_console=WEB_LOGIN_CONSOLE_ALLOWED)
+    page.on(
+        "response",
+        lambda r: server_errors.append(f"{r.status} {r.request.method} {r.url}")
+        if r.status >= 500
+        else None,
     )
     try:
         # 1) Unauthenticated protected route redirects to /login.
         page.goto(f"{web_url.rstrip('/')}/dashboard", wait_until="domcontentloaded", timeout=60000)
         page.wait_for_url(re.compile(r"/login"), timeout=30000)
         page.wait_for_load_state("networkidle")
+        _wait_for_react_hydration(page)
         if page.get_by_role("heading", name="Sign in").count() == 0:
             raise AssertionError("Login heading did not render after protected-route redirect.")
         if page.locator("#email").count() == 0 or page.locator("#password").count() == 0:
@@ -400,7 +632,14 @@ def _check_admin_login_flow(
     context = browser.new_context(viewport={"width": 1440, "height": 900})
     page = context.new_page()
     errors: list[str] = []
+    server_errors: list[str] = []
     _attach_error_collectors(page, errors, allowed_console=[])
+    page.on(
+        "response",
+        lambda r: server_errors.append(f"{r.status} {r.request.method} {r.url}")
+        if r.status >= 500
+        else None,
+    )
     try:
         page.goto(f"{admin_url.rstrip('/')}/login", wait_until="networkidle", timeout=120000)
         page.get_by_role("heading", name="Sayvors Admin").wait_for(state="visible", timeout=30000)
@@ -421,6 +660,50 @@ def _check_admin_login_flow(
         bad = page.get_by_text("Couldn't load overview.")
         if bad.count() > 0:
             raise AssertionError("Admin overview loaded its error state.")
+
+        admin_routes = [
+            "/tenants",
+            "/revenue",
+            "/plans-pricing",
+            "/usage",
+            "/jobs",
+            "/logs",
+            "/backups",
+            "/meta-events",
+            "/llms",
+            "/voice",
+            "/asr",
+            "/embeddings",
+            "/operators",
+            "/audit-log",
+        ]
+        for route in admin_routes:
+            server_errors.clear()
+            page.goto(
+                f"{admin_url.rstrip('/')}{route}",
+                wait_until="networkidle",
+                timeout=120000,
+            )
+            if "/login" in page.url:
+                raise AssertionError(f"Admin {route} redirected to login")
+            page.get_by_role("button", name="Sign out").wait_for(
+                state="visible", timeout=30000
+            )
+            if "Couldn't load" in page.locator("body").inner_text():
+                raise AssertionError(f"Admin {route} rendered an error state")
+            if route == "/tenants":
+                tenants_text = page.locator("body").inner_text()
+                if fixtures["user_email"] not in tenants_text:
+                    raise AssertionError(
+                        "Seeded tenant email was not visible on the admin Tenants page"
+                    )
+            if server_errors:
+                raise AssertionError(
+                    f"Admin {route} triggered server errors: {server_errors[:5]}"
+                )
+
+        sign_out = page.get_by_role("button", name="Sign out")
+        sign_out.wait_for(state="visible", timeout=10000)
         sign_out.click()
         page.wait_for_url(re.compile(r"/login"), timeout=30000)
         page.get_by_role("heading", name="Sayvors Admin").wait_for(state="visible", timeout=20000)
@@ -450,8 +733,8 @@ def _save_failure_screenshot(page, artifacts_dir: Path, name: str) -> None:
 
 def main() -> int:
     try:
-        sys.stdout.reconfigure(line_buffering=True)
-        sys.stderr.reconfigure(line_buffering=True)
+        sys.stdout.reconfigure(line_buffering=True, errors="replace")
+        sys.stderr.reconfigure(line_buffering=True, errors="replace")
     except Exception:
         pass
     parser = argparse.ArgumentParser(description="Local-only Playwright E2E smoke tests")
@@ -535,7 +818,19 @@ def main() -> int:
                     lambda: _check_web_auth_flow(browser, args.web_url, fixtures, artifacts_dir),
                 ),
                 (
-                    "admin-login-flow",
+                    "web-feature-surfaces",
+                    lambda: _check_web_feature_surfaces(
+                        browser, args.web_url, fixtures, artifacts_dir
+                    ),
+                ),
+                (
+                    "web-onboarding-flow",
+                    lambda: _check_web_onboarding_flow(
+                        browser, args.web_url, fixtures, artifacts_dir
+                    ),
+                ),
+                (
+                    "admin-console-flow",
                     lambda: _check_admin_login_flow(browser, args.admin_url, fixtures, artifacts_dir),
                 ),
             ]

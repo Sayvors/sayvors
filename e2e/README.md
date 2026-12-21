@@ -53,17 +53,22 @@ $env:E2E_NO_START_ADMIN = "1"   # require admin already running
 
 | Check | Flow |
 |---|---|
-| `api-readyz` | `GET /readyz` is 200 and database/redis are `ok` |
+| `api-readyz` | `GET /readyz` is 200 and database/redis are `ok`; public OAuth/MCP discovery metadata + `/api/v1/mcp/docs` return 200; unauthenticated `/api/v1/mcp` returns 401 |
 | `web-auth-flow` | unauthenticated `/dashboard` → `/login`; invalid login inline error; seeded user login → dashboard with sidebar and user name; reload keeps session; profile menu Sign out → `/login` |
-| `admin-login-flow` | seeded operator login → `/overview` loads without error state → Sign out → `/login` |
+| `web-feature-surfaces` | authenticated API contracts (`/auth/me`, `/channels`, `/billing/budget`, `/billing/entitlements`, `/team/context`, `/onboarding`, MCP pending count, unread count) and route smoke across `/dashboard` channels, reviews, locations, databank, approvals, billing, usage, settings, analytics, reports |
+| `web-onboarding-flow` | newly verified non-onboarded user logs in → lands on `/onboarding` and renders “Welcome to Sayvors” |
+| `admin-console-flow` | superadmin login → `/overview` loads without error state; route smoke across tenants (sees seeded tenant), revenue, plans-pricing, usage, jobs, logs, backups, meta-events, llms, voice, asr, embeddings, operators, audit-log; Sign out → `/login` |
 
-App-level browser errors (uncaught `pageerror` / unexpected console errors)
-fail the run. Artifacts are saved on failure.
+App-level browser errors (uncaught `pageerror` / unexpected console errors) and
+5xx API responses during route smoke fail the run. Artifacts are saved on
+failure.
 
 ## Not covered yet
 
 - Signup + email/OTP verification and password reset.
-- Onboarding wizard, channel connection callbacks, inbox/webhook reply path,
-  billing/pricing flows, MCP approval/execution, tenant isolation.
+- Multi-step onboarding saves, channel connection callbacks, live inbox send,
+  billing plan-request mutations, MCP approval/execute actions, tenant team
+  invites/roles.
+- Data-rich seeded review/databank/report flows.
 - Live external providers (Google/Meta/X/Resend/LLM) — keep those mocked or
   deferred to staging smoke checks.

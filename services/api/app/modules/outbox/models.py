@@ -24,6 +24,13 @@ class EventOutbox(Base):
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), index=True
     )
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # When the relay handed the row to Kafka. ``published`` is not a terminal
+    # outcome (the consumer still owns sent/failed/dead/ambiguous); the stale
+    # published sweep re-queues rows whose Kafka message was lost or whose
+    # consumer never recorded an outcome before the timeout.
+    published_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     lease_owner: Mapped[str | None] = mapped_column(String(64), nullable=True)
     lease_expires_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
@@ -40,6 +47,9 @@ class EventOutbox(Base):
         # Cleanup deletes by status + age. Without it every hourly sweep
         # scans the full dispatch log.
         Index("ix_event_outbox_status_created", "status", "created_at"),
+        # Stale published-row replay sweep: status='published' older than the
+        # replay timeout (meta-events only, still bounded by the index).
+        Index("ix_event_outbox_status_published", "status", "published_at"),
         # Lease expiry reaper. Name matches the migration's raw CREATE INDEX.
         Index("ix_event_outbox_lease_expires", "lease_expires_at"),
     )

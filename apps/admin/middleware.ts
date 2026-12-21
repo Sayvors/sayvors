@@ -32,6 +32,9 @@ export function middleware(request: NextRequest) {
     "https://storage.googleapis.com",
     "https://*.googleusercontent.com",
     "https://*.ggpht.com",
+    // Provider logo icons on the LLMs and Embeddings admin pages are served
+    // from jsDelivr's simple-icons package.
+    "https://cdn.jsdelivr.net",
   ].join(" ");
 
   const connectSrc = [

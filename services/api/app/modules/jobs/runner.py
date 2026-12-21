@@ -15,9 +15,17 @@ from ..kafka.client import create_consumer, get_kafka_producer, mark_kafka_unava
 from ..outbox.service import enqueue_event_in
 from .handlers import HANDLERS
 from .models import Job, JobStatus
-from .service import block_job, complete_job, claim_due_jobs, fail_job, retry_job
+from .service import (
+    block_job,
+    claim_due_jobs,
+    complete_job,
+    fail_job,
+    renew_job_lease,
+    retry_job,
+)
 from ...config import settings
 from ...database import async_session
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
@@ -34,6 +42,10 @@ LANE_CONCURRENCY: dict[str, int] = {
 
 # How long a claimed job's lease holds before the reaper can reclaim it.
 LEASE_SECONDS = 300
+# Renew active leases well before expiry while the handler is still running.
+# A slow handler must never let the reaper hand the same job to a second
+# worker in parallel. Tests may lower both constants to exercise renewal.
+LEASE_HEARTBEAT_SECONDS = max(1, LEASE_SECONDS // 3)
 
 # How many jobs of one tenant may run at the same time in one lane.
 #
@@ -162,7 +174,11 @@ class JobRunner:
         handler = HANDLERS.get(job.job_type)
         if not handler:
             async with async_session() as db:
-                db_job = await self._get_job_for_update(db, job.id, job.tenant_id)
+                db_job = await self._get_job_for_update(
+                    db, job.id, job.tenant_id,
+                    lease_owner=self.worker_id,
+                    status=JobStatus.running.value,
+                )
                 if db_job:
                     await fail_job(db, job=db_job, error_code="no_handler", error=f"no handler for {job.job_type}")
                     await db.commit()
@@ -184,7 +200,11 @@ class JobRunner:
             cooldown = await is_cooled_down(provider)
             if cooldown > 0:
                 async with async_session() as db:
-                    db_job = await self._get_job_for_update(db, job.id, job.tenant_id)
+                    db_job = await self._get_job_for_update(
+                        db, job.id, job.tenant_id,
+                        lease_owner=self.worker_id,
+                        status=JobStatus.running.value,
+                    )
                     if db_job:
                         await block_job(db, job=db_job, release_at=datetime.now(timezone.utc) + timedelta(seconds=cooldown))
                         await db.commit()
@@ -196,9 +216,13 @@ class JobRunner:
         #    mid-call, the intent is on disk and the lease expires, so
         #    the reaper returns the job to the queue.
         async with async_session() as db:
-            db_job = await self._get_job_for_update(db, job.id, job.tenant_id)
+            db_job = await self._get_job_for_update(
+                db, job.id, job.tenant_id,
+                lease_owner=self.worker_id,
+                status=JobStatus.running.value,
+            )
             if not db_job:
-                return  # claimed by another worker or cancelled
+                return  # lease lost / claimed by another worker or cancelled
 
             # Idempotency: if already terminal, skip.
             if db_job.status in (JobStatus.succeeded.value, JobStatus.failed.value, JobStatus.dead.value, JobStatus.cancelled.value):
@@ -242,29 +266,126 @@ class JobRunner:
             await db.commit()
 
         # 2. Run the handler in its own session so a slow external call
-        #    does not hold a transaction (and a connection) open.
+        #    does not hold a transaction (and a connection) open, while a
+        #    heartbeat keeps extending this worker's lease.
+        lease_lost = asyncio.Event()
+        heartbeat_task: asyncio.Task | None = None
         admitted = False
         try:
+            heartbeat_task = asyncio.create_task(
+                self._heartbeat_job_lease(job, lease_lost),
+                name=f"job-lease-{job.id}",
+            )
             if not await self._admit_tenant(db_job.tenant_id):
                 # The tenant is already at its in-flight cap. Defer the job
                 # instead of running it: the work is durable, so a two second
                 # wait costs the merchant nothing and dropping it would.
+                await self._stop_heartbeat(heartbeat_task)
+                heartbeat_task = None
                 await self._defer(job)
                 return
             admitted = True
             async with async_session() as db:
-                fresh = await self._get_job_for_update(db, job.id, job.tenant_id)
+                # Do NOT take a FOR UPDATE row lock across the handler: a slow
+                # external call would hold that lock for its full duration and
+                # block the lease heartbeat (and the reaper) from touching the
+                # row. Ownership is re-checked under a fresh lock before the
+                # outcome is recorded below.
+                fresh = await self._get_job_for_update(
+                    db, job.id, job.tenant_id,
+                    lease_owner=self.worker_id,
+                    status=JobStatus.running.value,
+                    for_update=False,
+                )
                 if not fresh:
+                    logger.warning(
+                        "Job %s lost its lease before handler start; skipping",
+                        job.id,
+                    )
                     return
                 result = await handler(fresh, db)
+                # Stop renewing before recording the terminal outcome so the
+                # heartbeat cannot race the completion commit.
+                await self._stop_heartbeat(heartbeat_task)
+                heartbeat_task = None
+                if lease_lost.is_set():
+                    logger.warning(
+                        "Job %s lost its lease while handler ran; discarding result",
+                        job.id,
+                    )
+                    await db.rollback()
+                    return
+                # Re-check ownership under a fresh row lock before recording
+                # the outcome: a late result from a reclaimed worker must never
+                # overwrite the new owner's execution.
+                locked = await db.execute(
+                    select(Job.id)
+                    .where(
+                        Job.id == job.id,
+                        Job.tenant_id == job.tenant_id,
+                        Job.status == JobStatus.running.value,
+                        Job.lease_owner == self.worker_id,
+                    )
+                    .with_for_update()
+                )
+                if locked.scalar_one_or_none() is None:
+                    logger.warning(
+                        "Job %s lost its lease before completion; discarding result",
+                        job.id,
+                    )
+                    await db.rollback()
+                    return
                 # The handler's own writes (including the result it
                 # records) are committed with the outcome below.
                 await self._complete_in(db, fresh, result)
         except Exception as e:
-            await self._fail(job, e)
+            if lease_lost.is_set():
+                logger.warning(
+                    "Job %s failed after losing its lease; ignoring error: %s",
+                    job.id, e,
+                )
+            else:
+                await self._fail(job, e)
         finally:
+            if heartbeat_task is not None:
+                await self._stop_heartbeat(heartbeat_task)
             if admitted:
                 await self._release_tenant(job.tenant_id)
+
+    async def _heartbeat_job_lease(self, job: Job, lease_lost: asyncio.Event) -> None:
+        """Renew the job lease until cancelled or ownership is lost."""
+        while True:
+            await asyncio.sleep(LEASE_HEARTBEAT_SECONDS)
+            try:
+                async with async_session() as db:
+                    still_owner = await renew_job_lease(
+                        db,
+                        job_id=job.id,
+                        tenant_id=job.tenant_id,
+                        worker_id=self.worker_id,
+                        lease_seconds=LEASE_SECONDS,
+                    )
+                    await db.commit()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception(
+                    "Job %s lease heartbeat failed; will retry", job.id
+                )
+                continue
+            if not still_owner:
+                lease_lost.set()
+                logger.warning(
+                    "Job %s lost its lease while running (worker=%s)",
+                    job.id, self.worker_id,
+                )
+                return
+
+    async def _stop_heartbeat(self, task: asyncio.Task) -> None:
+        if task.done():
+            return
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
 
     async def _admit_tenant(self, tenant_id: str) -> bool:
         """Check the per-tenant in-flight cap.
@@ -314,8 +435,15 @@ class JobRunner:
     async def _defer(self, job: Job) -> None:
         """Put the job back on the queue, a couple of seconds out."""
         async with async_session() as db:
-            fresh = await self._get_job_for_update(db, job.id, job.tenant_id)
+            fresh = await self._get_job_for_update(
+                db, job.id, job.tenant_id,
+                lease_owner=self.worker_id,
+                status=JobStatus.running.value,
+            )
             if not fresh:
+                logger.warning(
+                    "Job %s lost its lease before defer; ignoring", job.id
+                )
                 return
             fresh.status = JobStatus.queued.value
             fresh.next_run_at = datetime.now(timezone.utc) + timedelta(
@@ -332,15 +460,37 @@ class JobRunner:
             self.lane,
         )
 
-    async def _get_job_for_update(self, db: AsyncSession, job_id: str, tenant_id: str) -> Job | None:
-        from sqlalchemy import select
-        result = await db.execute(
-            select(Job).where(Job.id == job_id, Job.tenant_id == tenant_id).with_for_update()
-        )
+    async def _get_job_for_update(
+        self,
+        db: AsyncSession,
+        job_id: str,
+        tenant_id: str,
+        *,
+        lease_owner: str | None = None,
+        status: str | None = None,
+        for_update: bool = True,
+    ) -> Job | None:
+        query = select(Job).where(Job.id == job_id, Job.tenant_id == tenant_id)
+        if lease_owner is not None:
+            query = query.where(Job.lease_owner == lease_owner)
+        if status is not None:
+            query = query.where(Job.status == status)
+        if for_update:
+            query = query.with_for_update()
+        result = await db.execute(query)
         return result.scalar_one_or_none()
 
     async def _complete_in(self, db: AsyncSession, db_job: Job, result: dict | None) -> None:
         """Record a terminal success on the caller's session and commit it."""
+        if (
+            db_job.lease_owner != self.worker_id
+            or db_job.status != JobStatus.running.value
+        ):
+            logger.warning(
+                "Job %s completion ignored: lease owner=%r status=%r",
+                db_job.id, db_job.lease_owner, db_job.status,
+            )
+            return
         await complete_job(db, job=db_job, result=result)
         # Emit job.succeeded event to outbox (atomic with the job commit).
         await enqueue_event_in(
@@ -353,7 +503,11 @@ class JobRunner:
 
     async def _complete(self, db_job: Job, result: dict | None) -> None:
         async with async_session() as db:
-            fresh = await self._get_job_for_update(db, db_job.id, db_job.tenant_id)
+            fresh = await self._get_job_for_update(
+                db, db_job.id, db_job.tenant_id,
+                lease_owner=self.worker_id,
+                status=JobStatus.running.value,
+            )
             if not fresh:
                 return
             await self._complete_in(db, fresh, result)
@@ -363,8 +517,17 @@ class JobRunner:
         error_code = type(error).__name__
 
         async with async_session() as db:
-            fresh = await self._get_job_for_update(db, db_job.id, db_job.tenant_id)
+            fresh = await self._get_job_for_update(
+                db, db_job.id, db_job.tenant_id,
+                lease_owner=self.worker_id,
+                status=JobStatus.running.value,
+            )
             if not fresh:
+                logger.warning(
+                    "Job %s lost its lease before failure could be recorded; "
+                    "ignoring %s",
+                    db_job.id, error_code,
+                )
                 return
 
             # Reconciliation: if external_intent is set and no external_result,
