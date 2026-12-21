@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import JSON, Boolean, DateTime, Integer, String, Text, Index
+from sqlalchemy import BigInteger, JSON, Boolean, DateTime, Integer, String, Text, Index
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ...database import Base
@@ -123,9 +123,13 @@ class User(Base):
     # Account-wide country (ISO code) — display/defaults only, never listings.
     country: Mapped[str | None] = mapped_column(String(8), nullable=True)
     # Plan + AI credit balance (P0 billing gate): plan ∈ {free, pro};
-    # ai_credit_cents is a USD-cent balance spent by every AI task.
+    # ai_credit_micro_usd is the authoritative wallet in micro-USD (1 cent =
+    # 10,000). ai_credit_cents is the whole-cent display/compatibility snapshot
+    # derived from it. Nullable for rows created before the micro migration;
+    # billing.units.wallet_micro_usd derives from cents when NULL.
     plan: Mapped[str] = mapped_column(String(40), default="free")
     ai_credit_cents: Mapped[int] = mapped_column(Integer, default=0)
+    ai_credit_micro_usd: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     # Access-token generation: bumped on password change / logout-all so
     # previously issued access tokens are rejected (G1 revocation).
     token_version: Mapped[int] = mapped_column(Integer, default=0)

@@ -111,6 +111,8 @@ class LLMUsageEvent(Base):
         # paths avoid scanning the whole tenant history.
         Index("ix_llm_usage_events_tenant_created", "tenant_id", "created_at"),
         Index("ix_llm_usage_events_purpose_created", "purpose", "created_at"),
+        # Pending-row crash recovery sweeps status + age.
+        Index("ix_llm_usage_events_status_created", "status", "created_at"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))

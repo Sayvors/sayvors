@@ -3357,6 +3357,44 @@ class PricingRateIn(BaseModel):
     unit_price_cents: float = Field(ge=0, le=1_000_000)
 
 
+@router.post("/pricing/official/sync")
+async def admin_sync_official_pricing(
+    refresh: bool = Query(False),
+    db: AsyncSession = Depends(get_db),
+    _admin=Depends(require_admin),
+    _rate_limit: None = Depends(admin_rate_limit),
+):
+    """Apply official OpenRouter prices to configured OpenRouter models.
+
+    Exact per-model overrides are saved in one transaction; unconfigured
+    models are not created. Models missing from the official list are
+    returned so the operator can price them manually.
+    """
+    from ..billing.official_prices import sync_configured_openrouter_rates
+
+    result = await sync_configured_openrouter_rates(db, refresh=refresh)
+    if result.get("updated"):
+        try:
+            from .models import AdminAuditLog
+
+            db.add(AdminAuditLog(
+                operator_id=_admin.get("operator_id"),
+                operator_username=_admin.get("username"),
+                action="pricing.official_sync",
+                method="POST",
+                path="/api/v1/admin/pricing/official/sync",
+                status_code=200,
+                detail=(
+                    f"Synced {result['updated']} OpenRouter model(s) from "
+                    f"official prices; missing={len(result.get('missing') or [])}"
+                )[:500],
+            ))
+            await db.commit()
+        except Exception as e:  # noqa: BLE001 - audit failure must not undo sync
+            logger.warning("Official pricing sync audit failed: %s", e)
+    return result
+
+
 @router.put("/pricing")
 async def admin_save_pricing(
     body: PricingRateIn,
@@ -3371,18 +3409,26 @@ async def admin_save_pricing(
     family key sets the fallback for every model in the family.
     """
     from ..billing.pricing import (
+        ASR_MINUTE_COST,
         EMBED_INPUT,
         LLM_INPUT,
         LLM_OUTPUT,
+        TTS_KCHAR_COST,
         model_rate,
         rate,
         save_rate,
     )
 
-    if body.kind in (LLM_INPUT, LLM_OUTPUT, EMBED_INPUT) and ":" in body.key:
-        previous = model_rate(body.kind, body.key)
-    else:
-        previous = rate(body.kind, body.key)
+    previous = (
+        model_rate(body.kind, body.key)
+        if (
+            body.kind in (
+                LLM_INPUT, LLM_OUTPUT, EMBED_INPUT,
+                ASR_MINUTE_COST, TTS_KCHAR_COST,
+            )
+        ) and ":" in body.key
+        else rate(body.kind, body.key)
+    )
     try:
         saved = await save_rate(db, body.kind, body.key, body.unit_price_cents)
     except ValueError as e:
@@ -3756,10 +3802,12 @@ async def admin_update_subscription_allowance(
         # The Redis mirror is a cache of the wallet; refresh it after the commit
         # so a budget check cannot read the pre-grant balance.
         from ..billing.budget import sync_balance
+        from ..billing.units import cents_to_micro, micro_to_cents_floor, wallet_micro_usd
         from ..users.models import User
 
         user = await db.get(User, tenant_id)
-        await sync_balance(tenant_id, int(user.ai_credit_cents or 0) if user else granted)
+        balance_micro = wallet_micro_usd(user) if user else cents_to_micro(granted)
+        await sync_balance(tenant_id, micro_to_cents_floor(balance_micro))
     return _subscription_out(sub, plan, granted_credit_cents=granted)
 
 

@@ -748,7 +748,9 @@ async def record_embedding_usage(
     status: str = "ok",
     error: str | None = None,
     cost_cents: int = 0,
+    cost_micro_usd: int | None = None,
     ledger_id: str | None = None,
+    existing_id: str | None = None,
 ) -> bool:
     """Persist one embedding batch under ``rag.embed``.
 
@@ -761,6 +763,7 @@ async def record_embedding_usage(
     from types import SimpleNamespace
 
     from ..billing import pricing
+    from ..billing.units import micro_to_cents_ceil
     from ..llm.usage import await_maybe, record_usage_event
 
     provider_name, model_name, model_id = _embedding_identity(provider)
@@ -788,15 +791,26 @@ async def record_embedding_usage(
             total_tokens=tokens,
         ),
     )
+    legacy_cost_cents = (
+        max(0, int(cost_cents))
+        if cost_cents
+        else (
+            micro_to_cents_ceil(max(0, int(cost_micro_usd)))
+            if cost_micro_usd is not None and cost_micro_usd > 0
+            else 0
+        )
+    )
     return await await_maybe(record_usage_event(
         req,
         resp,
         0,
         status=status,
         error=error,
-        cost_cents=cost_cents,
+        cost_cents=legacy_cost_cents,
+        cost_micro_usd=cost_micro_usd,
         ledger_id=ledger_id,
         pricing_kind=pricing.EMBED_INPUT,
+        existing_id=existing_id,
     ))
 
 
@@ -818,7 +832,7 @@ async def metered_embed_texts(
     zero-cost error event before re-raising.
     """
     from ..billing import pricing
-    from ..llm.usage import await_maybe
+    from ..llm.usage import await_maybe, start_usage_event
 
     provider_name, model_name, model_id = _embedding_identity(provider)
     estimated_tokens = _estimate_embedding_tokens(texts)
@@ -827,14 +841,23 @@ async def metered_embed_texts(
         from ..billing.budget import reserve, settle
 
         await pricing.ensure_fresh()
-        hold_cents = pricing.embedding_cost_cents(model_id, estimated_tokens)
-        if hold_cents > 0:
+        hold_micro = pricing.embedding_charge_micro_usd(model_id, estimated_tokens)
+        if hold_micro > 0:
             reservation = await reserve(
                 tenant_id,
-                hold_cents,
+                0,
+                amount_micro_usd=hold_micro,
                 model_id=model_id or None,
                 purpose=purpose,
             )
+    start = await start_usage_event(
+        tenant_id=tenant_id,
+        provider=provider_name,
+        model_id=model_id or None,
+        api_model=model_name,
+        purpose="rag.embed",
+        ledger_id=reservation.id if reservation is not None else None,
+    )
 
     try:
         vectors, token_usage = await embed_texts_with_usage(
@@ -845,13 +868,14 @@ async def metered_embed_texts(
             from ..billing.budget import settle
 
             await settle(
-                reservation, 0, tenant_id=tenant_id,
+                reservation, 0, actual_micro_usd=0, tenant_id=tenant_id,
                 prompt_tokens=0, completion_tokens=0,
             )
         await await_maybe(record_embedding_usage(
             tenant_id, provider, texts, [], None,
-            status="error", error=str(e)[:300], cost_cents=0,
+            status="error", error=str(e)[:300], cost_micro_usd=0,
             ledger_id=reservation.id if reservation is not None else None,
+            existing_id=start.event_id,
         ))
         raise
 
@@ -860,15 +884,17 @@ async def metered_embed_texts(
         if token_usage is not None and int(token_usage) > 0
         else estimated_tokens
     )
-    actual_cents = (
-        pricing.embedding_cost_cents(model_id, actual_tokens) if vectors else 0
+    actual_micro = (
+        pricing.embedding_charge_micro_usd(model_id, actual_tokens)
+        if vectors else 0
     )
     if reservation is not None:
         from ..billing.budget import settle
 
         await settle(
             reservation,
-            actual_cents,
+            0,
+            actual_micro_usd=actual_micro,
             tenant_id=tenant_id,
             prompt_tokens=actual_tokens,
             completion_tokens=0,
@@ -880,8 +906,9 @@ async def metered_embed_texts(
         vectors,
         token_usage,
         status="ok" if vectors else "error",
-        cost_cents=actual_cents,
+        cost_micro_usd=actual_micro,
         ledger_id=reservation.id if reservation is not None else None,
+        existing_id=start.event_id,
     ))
     return vectors, token_usage
 

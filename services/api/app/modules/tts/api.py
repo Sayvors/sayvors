@@ -93,40 +93,53 @@ async def _meter(
     error: str | None = None,
     *,
     db=None,
+    start=None,
 ) -> None:
-    """Charge + persist one voice synthesis usage row. Never breaks synthesis.
+    """Charge + finalize the pre-created voice synthesis usage row.
 
-    The TTS rate is a retail price per 1k characters, so the wallet is debited
-    the configured charge post-paid (provider already rendered the audio). The
-    resulting row carries the same cost/ledger fields as an LLM call so voice
-    spend appears in tenant finance totals. Replayed jobs reuse
-    ``req.idempotency_key`` so the wallet and event row are never doubled.
+    Retail TTS is charged from ``tts_kchar`` in exact micro-USD; provider cost
+    comes from the separate ``tts_kchar_cost`` wholesale card. Replays with the
+    same idempotency key reuse the deterministic row/ledger key and skip
+    rewriting a terminal event. Never breaks synthesis.
     """
     from ..billing import pricing
+    from ..billing.units import micro_to_cents_ceil
     from ..llm.usage import await_maybe, record_voice_event
 
     quantity = max(0, int(chars or 0))
-    cost_cents = 0
+    charged_micro = 0
     ledger_id: str | None = None
-    cost_fields: dict[str, int] | None = None
+    cost_fields: dict[str, int] = {}
     try:
+        if start is not None and not start.active:
+            return
         billable = status == "ok" and quantity > 0
         if billable:
             await pricing.ensure_fresh(db)
-            rate_cents = pricing.tts_cost_cents(quantity)
-            if rate_cents > 0:
-                cost_fields = pricing.voice_cost_fields(rate_cents)
-                if req.tenant_id:
-                    cost_cents, ledger_id = await pricing.charge_voice_ledger(
-                        req.tenant_id,
-                        rate_cents,
-                        purpose=f"tts {quantity} chars",
-                        idempotency_key=req.idempotency_key,
-                    )
-                else:
-                    cost_cents = rate_cents
+            retail_micro = pricing.tts_charge_micro_usd(quantity)
+            provider_micro = pricing.tts_provider_cost_micro_usd(
+                engine.provider,
+                engine.api_model or voice,
+                quantity,
+            )
+            if retail_micro > 0 and req.tenant_id:
+                charged_micro, ledger_id = await pricing.charge_voice_micro_ledger(
+                    req.tenant_id,
+                    retail_micro,
+                    purpose=f"tts {quantity} chars",
+                    idempotency_key=req.idempotency_key,
+                )
+            elif not req.tenant_id:
+                charged_micro = retail_micro
+            cost_fields = pricing.voice_cost_fields(
+                retail_charge_micro_usd=charged_micro,
+                provider_cost_micro_usd=provider_micro,
+            )
         else:
-            cost_fields = pricing.voice_cost_fields(0)
+            cost_fields = pricing.voice_cost_fields(
+                retail_charge_micro_usd=0,
+                provider_cost_micro_usd=0,
+            )
         await await_maybe(record_voice_event(
             req.tenant_id,
             engine.provider,
@@ -137,10 +150,12 @@ async def _meter(
             status=status,
             error=error,
             purpose="voice.tts",
-            cost_cents=cost_cents,
+            cost_cents=micro_to_cents_ceil(charged_micro) if billable else 0,
+            cost_micro_usd=charged_micro if billable else 0,
             ledger_id=ledger_id,
             idempotency_key=req.idempotency_key,
-            **(cost_fields or {}),
+            existing_id=start.event_id if start is not None else None,
+            **cost_fields,
         ))
     except Exception as e:  # metering is diagnostics, not the product
         logger.warning("Voice metering failed: %s", e)
@@ -154,6 +169,26 @@ async def _render(req: SynthesisRequest, db) -> SynthesisResult | None:
         return None
 
     text = req.text
+    if engine.provider not in ("edge", "fish"):
+        logger.info(
+            "Voice provider %r has no client wired — degrading to text (tier=%s)",
+            engine.provider,
+            req.voice.tier,
+        )
+        return None
+
+    from ..llm.usage import start_usage_event
+
+    start = await start_usage_event(
+        tenant_id=req.tenant_id,
+        provider=engine.provider,
+        model_id=f"voice:{engine.provider}:{engine.tier}",
+        api_model=voice_name(engine, req.language),
+        purpose="voice.tts",
+        completion_tokens=len(text),
+        total_tokens=len(text),
+        idempotency_key=req.idempotency_key,
+    )
     started = time.perf_counter()
 
     try:
@@ -173,13 +208,6 @@ async def _render(req: SynthesisRequest, db) -> SynthesisResult | None:
                 if _FISH_FORMAT.get(req.format, "opus") == "opus"
                 else req.format
             )
-        else:
-            logger.info(
-                "Voice provider %r has no client wired — degrading to text (tier=%s)",
-                engine.provider,
-                req.voice.tier,
-            )
-            return None
     except Exception as e:
         # Provider failures (network, quota, malformed response) degrade to
         # text; a voice problem may never eat the reply.
@@ -191,7 +219,7 @@ async def _render(req: SynthesisRequest, db) -> SynthesisResult | None:
         await _meter(
             req, engine, voice_name(engine, req.language), len(text),
             latency_ms, "failed", f"{type(e).__name__}: {str(e)[:120]}",
-            db=db,
+            db=db, start=start,
         )
         return None
 
@@ -199,7 +227,7 @@ async def _render(req: SynthesisRequest, db) -> SynthesisResult | None:
     if rendered is None:
         await _meter(
             req, engine, voice_name(engine, req.language), len(text),
-            latency_ms, "failed", "no audio", db=db,
+            latency_ms, "failed", "no audio", db=db, start=start,
         )
         return None
 
@@ -241,7 +269,7 @@ async def _render(req: SynthesisRequest, db) -> SynthesisResult | None:
     )
     await _meter(
         req, engine, voice_name(engine, req.language), len(text),
-        latency_ms, "ok", db=db,
+        latency_ms, "ok", db=db, start=start,
     )
     return SynthesisResult(
         audio=audio,

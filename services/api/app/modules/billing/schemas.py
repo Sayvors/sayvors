@@ -88,6 +88,7 @@ class PaymentMethodOut(BaseModel):
 class BudgetOut(BaseModel):
     plan: str
     balance_cents: int
+    balance_micro_usd: int = 0
     balance_dollars: float
     currency: str = "usd"
     # Sayvors Credits display: 1 SC = 1/credits_per_usd dollar.

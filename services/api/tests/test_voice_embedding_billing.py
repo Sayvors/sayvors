@@ -62,6 +62,15 @@ async def _wallet(tenant_id: str) -> int:
         return int(user.ai_credit_cents or 0)
 
 
+async def _wallet_micro(tenant_id: str) -> int:
+    from app.modules.billing.units import wallet_micro_usd
+
+    async with TEST_SESSION() as session:
+        user = await session.get(User, tenant_id)
+        assert user is not None
+        return wallet_micro_usd(user)
+
+
 async def _events(*, tenant_id: str | None = None, purpose: str | None = None):
     async with TEST_SESSION() as session:
         stmt = select(LLMUsageEvent)
@@ -121,7 +130,7 @@ async def test_model_override_beats_family_rate_and_family_stays_fallback(db):
 async def test_embedding_rate_card_is_separate_and_supports_model_overrides(db):
     # Defaults are non-zero for paid families and separate from chat tokens.
     assert pricing.model_rate(pricing.EMBED_INPUT, "openai:text-embedding-3-small") == 2.0
-    assert pricing.model_rate(pricing.LLM_INPUT, "openai:gpt-4o") == 150.0
+    assert pricing.model_rate(pricing.LLM_INPUT, "openai:gpt-4o") == 250.0
     assert pricing.model_rate(pricing.EMBED_INPUT, "ollama:nomic") == 0.0
 
     await pricing.save_rate(
@@ -191,10 +200,24 @@ async def test_tts_charges_wallet_and_records_cost_event_idempotently(
     db, edge_engine, monkeypatch
 ):
     await pricing.save_rate(db, pricing.TTS_KCHAR, "default", 3.0)
+    await pricing.save_rate(db, pricing.TTS_KCHAR_COST, "edge", 1.0)
     tenant = "tts-tenant-1"
     await _seed_wallet(db, tenant, 500)
+    expected_provider = pricing.tts_provider_cost_micro_usd(
+        "edge", "en-US-JennyNeural", len(("hello world " * 100).strip())
+    )
+
+    observed_tts_status: list[str] = []
 
     async def _fake_edge(api_model, language, text):
+        async with TEST_SESSION() as session:
+            rows = (await session.execute(
+                select(LLMUsageEvent).where(
+                    LLMUsageEvent.tenant_id == tenant,
+                    LLMUsageEvent.purpose == "voice.tts",
+                )
+            )).scalars().all()
+            observed_tts_status.extend(r.status for r in rows)
         return b"MP3DATA", "audio/mpeg"
 
     monkeypatch.setattr(
@@ -205,7 +228,12 @@ async def test_tts_charges_wallet_and_records_cost_event_idempotently(
     text = "hello world " * 100
     expected_chars = len(text.strip())
     expected_cents = pricing.tts_cost_cents(expected_chars)
+    expected_micro = pricing.tts_charge_micro_usd(expected_chars)
     assert expected_cents > 0
+    assert expected_micro > 0
+    assert expected_micro < expected_cents * 10_000, (
+        "exact micro charge must not round up to whole cents per call"
+    )
     req = SynthesisRequest(
         text=text,
         language="en",
@@ -217,7 +245,11 @@ async def test_tts_charges_wallet_and_records_cost_event_idempotently(
 
     result = await synthesize(req, db=db)
     assert result is not None and result.audio == b"MP3DATA"
+    assert observed_tts_status == ["pending"], (
+        "TTS usage row must exist before the provider renders audio"
+    )
     assert await _wallet(tenant) == 500 - expected_cents
+    assert await _wallet_micro(tenant) == 500 * 10_000 - expected_micro
 
     events = await _events(tenant_id=tenant, purpose="voice.tts")
     assert len(events) == 1
@@ -228,18 +260,19 @@ async def test_tts_charges_wallet_and_records_cost_event_idempotently(
     assert event.total_tokens == expected_chars
     assert event.cost_cents == expected_cents
     assert event.ledger_id is not None
+    assert event.provider_cost_micro_usd == expected_provider
     assert event.provider_cost_micro_usd > 0
     assert event.delivery_cost_micro_usd == (
         event.provider_cost_micro_usd + event.infrastructure_cost_micro_usd
     )
-    assert event.charge_micro_usd == expected_cents * 10_000
+    assert event.charge_micro_usd == expected_micro
     assert event.credits_micro == event.charge_micro_usd * pricing.sc_per_usd()
 
     # A retried job with the same idempotency key must not double-charge or
     # duplicate the usage row.
     again = await synthesize(req, db=db)
     assert again is not None
-    assert await _wallet(tenant) == 500 - expected_cents
+    assert await _wallet_micro(tenant) == 500 * 10_000 - expected_micro
     assert len(await _events(tenant_id=tenant, purpose="voice.tts")) == 1
 
 
@@ -285,6 +318,7 @@ async def test_asr_charges_wallet_and_records_cost_event_idempotently(
     from app.modules.stt import provider as stt_provider
 
     await pricing.save_rate(db, pricing.ASR_MINUTE, "default", 10.0)
+    await pricing.save_rate(db, pricing.ASR_MINUTE_COST, "elevenlabs", 3.0)
     tenant = "asr-tenant-1"
     await _seed_wallet(db, tenant, 500)
 
@@ -332,9 +366,14 @@ async def test_asr_charges_wallet_and_records_cost_event_idempotently(
     assert event.model_id == "elevenlabs:scribe_v1"
     assert event.total_tokens == 60_000, "ASR quantity is audio milliseconds"
     assert event.cost_cents == 10
+    assert event.charge_micro_usd == 100_000
     assert event.ledger_id is not None
-    assert event.provider_cost_micro_usd > 0
-    assert event.delivery_cost_micro_usd > 0
+    # Wholesale cost is independent of retail × margin: configured 3¢/min,
+    # not 40% of the 10¢ retail charge.
+    assert event.provider_cost_micro_usd == 30_000
+    assert event.delivery_cost_micro_usd == (
+        30_000 + event.infrastructure_cost_micro_usd
+    )
 
     # Webhook/job replay with the same key is a no-op for billing + events.
     await stt_provider.transcribe_bytes(
@@ -426,11 +465,18 @@ async def test_embedding_charges_wallet_and_records_cost_event(db):
         provider, ["hello world"], input_type="query", tenant_id=tenant
     )
     assert len(vectors) == 1 and reported == 2000
+    expected_micro = pricing.embedding_charge_micro_usd(
+        "openai:text-embedding-3-large", 2000
+    )
     expected_cents = pricing.embedding_cost_cents(
         "openai:text-embedding-3-large", 2000
     )
-    assert expected_cents > 0
-    assert await _wallet(tenant) == 500 - expected_cents
+    assert expected_micro > 0
+    assert expected_micro < expected_cents * 10_000, (
+        "wallet debits exact micro-USD, not a per-call rounded cent"
+    )
+    assert await _wallet_micro(tenant) == 500 * 10_000 - expected_micro
+    assert await _wallet(tenant) == (500 * 10_000 - expected_micro) // 10_000
 
     events = await _events(tenant_id=tenant, purpose="rag.embed")
     assert len(events) == 1
@@ -441,6 +487,7 @@ async def test_embedding_charges_wallet_and_records_cost_event(db):
     assert event.prompt_tokens == 2000
     assert event.total_tokens == 2000
     assert event.cost_cents == expected_cents
+    assert event.charge_micro_usd == expected_micro
     assert event.ledger_id is not None
     expected_provider = pricing.embedding_provider_cost_micro_usd(
         "openai:text-embedding-3-large", 2000

@@ -107,11 +107,12 @@ class LLMProvider(ABC):
     async def complete(self, req: LLMRequest) -> LLMResponse:
         """Timed template: runs _complete, records metering, re-raises errors.
 
-        A tenant request takes a durable hold BEFORE the provider is called
-        (402 when the wallet is empty, 503 when the ledger is unavailable) and
-        settles it exactly once to the real token cost afterwards. Metering
-        never blocks or breaks generation — recording is fire-and-forget with
-        its own session.
+        A tenant request takes a durable micro-USD hold BEFORE the provider is
+        called (402 when the wallet is empty, 503 when the ledger is
+        unavailable). A pending usage row is pre-written before the provider
+        call and finalized afterwards (crash-safe), and the hold is settled
+        exactly once to the exact micro-USD cost. Metering never breaks
+        generation.
         """
         import time
 
@@ -133,6 +134,27 @@ class LLMProvider(ABC):
                 ))
                 raise ProviderError("budget", str(e), e.status_code) from e
 
+        from ..usage import (
+            await_maybe,
+            finish_usage_event,
+            record_usage_event,
+            start_usage_event,
+        )
+
+        def _provider_family() -> str:
+            model_id = getattr(req, "model_id", None) or getattr(req, "model", "")
+            return model_id.split(":", 1)[0] if ":" in model_id else "unknown"
+
+        start = await start_usage_event(
+            tenant_id=getattr(req, "tenant_id", None),
+            provider=_provider_family(),
+            model_id=getattr(req, "model_id", None),
+            api_model=getattr(req, "model", None),
+            purpose=getattr(req, "purpose", None),
+            channel_id=getattr(req, "channel_id", None),
+            ledger_id=reservation.id if reservation is not None else None,
+        )
+
         t0 = time.monotonic()
         try:
             resp = await self._complete(req)
@@ -140,36 +162,45 @@ class LLMProvider(ABC):
             if reservation is not None:
                 from ...billing.budget import settle
 
-                await settle(reservation, 0)
-            from ..usage import await_maybe, record_usage_event
-
-            await await_maybe(record_usage_event(
-                req, None, int((time.monotonic() - t0) * 1000),
-                status="error", error=str(e)[:300],
+                await settle(reservation, 0, actual_micro_usd=0)
+            await await_maybe(finish_usage_event(
+                start,
+                req,
+                None,
+                int((time.monotonic() - t0) * 1000),
+                status="error",
+                error=str(e)[:300],
+                cost_micro_usd=0,
                 ledger_id=reservation.id if reservation is not None else None,
             ))
             raise
-        from ..usage import await_maybe, record_usage_event
 
+        from ..usage import await_maybe
         from ...billing import pricing as _pricing
-        from ...billing.budget import cost_cents
 
         await _pricing.ensure_fresh()
         usage = resp.usage or LLMUsage()
-        actual = cost_cents(req.model_id or req.model,
-                            usage.prompt_tokens, usage.completion_tokens)
+        actual_micro = _pricing.llm_charge_micro_usd(
+            req.model_id or req.model,
+            usage.prompt_tokens,
+            usage.completion_tokens,
+        )
         if reservation is not None:
             from ...billing.budget import settle
 
             await settle(
                 reservation,
-                actual,
+                0,
+                actual_micro_usd=actual_micro,
                 prompt_tokens=usage.prompt_tokens,
                 completion_tokens=usage.completion_tokens,
             )
-        await await_maybe(record_usage_event(
-            req, resp, int((time.monotonic() - t0) * 1000),
-            cost_cents=actual,
+        await await_maybe(finish_usage_event(
+            start,
+            req,
+            resp,
+            int((time.monotonic() - t0) * 1000),
+            cost_micro_usd=actual_micro,
             ledger_id=reservation.id if reservation is not None else None,
         ))
         return resp

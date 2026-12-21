@@ -94,6 +94,12 @@ router reserved and settled around the same `provider.complete` call, which
 charged the real cost twice. The router now performs a read-only balance check
 for the friendly HTTP 402 and leaves the charge to the gateway.
 
+Wallet holdings and settlement are exact micro-USD integers (1 cent = 10,000
+micro-USD), so small calls are never rounded up to whole cents. Every call also
+pre-writes a `pending` usage row before the provider request and finalizes
+that same row afterwards; a process death leaves a durable pending row that the
+reaper marks abandoned instead of losing metering completely.
+
 Streaming providers report usage in their final chunk when asked: the
 OpenAI-compatible provider requests `stream_options={"include_usage": true}`
 (with a one-shot fallback for servers that reject it), and Gemini exposes
@@ -140,6 +146,10 @@ can become its own service:
 - [x] No feature module imports provider internals (enforced by test).
 - [x] Budget and metering happen inside the boundary for `complete` and
       `stream` (provider usage chunk exact; 4 chars/token fallback only).
-- [x] Per-model rate overrides (`provider:model`) and embedding-specific rate
-      card; family defaults remain the fallback until reconciled/overridden.
+- [x] Exact micro-USD wallet/ledger accounting (no per-call cent rounding),
+      raw-card prewritten usage events with abandoned-row reaper, and separate
+      wholesale voice cost cards.
+- [x] Per-model rate overrides (`provider:model`), curated catalog defaults,
+      embedding-specific rate card and official OpenRouter bulk sync; family
+      defaults remain the fallback until reconciled/overridden.
 - [ ] Metering table owned by a platform module instead of `llm.usage`.

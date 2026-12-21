@@ -175,6 +175,8 @@ async def get_overview(db: AsyncSession) -> dict:
 async def list_tenants(
     db: AsyncSession, search: str | None = None, limit: int = 50, offset: int = 0
 ) -> tuple[list[dict], int]:
+    from ..billing.units import micro_to_cents_floor, wallet_micro_usd
+
     # One row per WORKSPACE. Team members (users.tenant_id -> owner) are
     # members, not tenants: the console used to list every user row, so an
     # owner and their whole team appeared as separate "tenants", each with
@@ -255,7 +257,7 @@ async def list_tenants(
             "posts": post_counts.get(u.id, 0),
             "databanks": bank_counts.get(u.id, 0),
             "plan": u.plan or "free",
-            "ai_credit_cents": u.ai_credit_cents or 0,
+            "ai_credit_cents": micro_to_cents_floor(wallet_micro_usd(u)),
             "team_members": int(team_counts.get(u.id, 0)),
             "suspended_at": u.suspended_at.isoformat() if u.suspended_at else None,
             "suspension_reason": u.suspension_reason,
@@ -264,6 +266,8 @@ async def list_tenants(
 
 
 async def get_tenant(db: AsyncSession, user_id: str) -> dict | None:
+    from ..billing.units import micro_to_cents_floor, wallet_micro_usd
+
     user = await db.get(User, user_id)
     if user is None:
         return None
@@ -305,7 +309,7 @@ async def get_tenant(db: AsyncSession, user_id: str) -> dict | None:
         "posts": post_counts.get(user.id, 0),
         "databanks": bank_counts.get(user.id, 0),
         "plan": user.plan or "free",
-        "ai_credit_cents": user.ai_credit_cents or 0,
+        "ai_credit_cents": micro_to_cents_floor(wallet_micro_usd(user)),
         "suspended_at": user.suspended_at.isoformat() if user.suspended_at else None,
         "suspension_reason": user.suspension_reason,
     }
@@ -357,14 +361,27 @@ async def get_tenant(db: AsyncSession, user_id: str) -> dict | None:
         from sqlalchemy import func as _func
         from sqlalchemy import select as _select
 
+        from ..billing.units import micro_to_cents_ceil
         from ..llm.models import LLMUsageEvent
+        from sqlalchemy import case as _case
 
         since = datetime.now(timezone.utc) - timedelta(days=30)
-        spent = int(
+        spent_micro = int(
             (
                 await db.execute(
                     _select(
-                        _func.coalesce(_func.sum(LLMUsageEvent.cost_cents), 0)
+                        _func.coalesce(
+                            _func.sum(
+                                _case(
+                                    (
+                                        LLMUsageEvent.charge_micro_usd > 0,
+                                        LLMUsageEvent.charge_micro_usd,
+                                    ),
+                                    else_=LLMUsageEvent.cost_cents * 10_000,
+                                )
+                            ),
+                            0,
+                        )
                     ).where(
                         LLMUsageEvent.tenant_id == user_id,
                         LLMUsageEvent.created_at >= since,
@@ -374,9 +391,11 @@ async def get_tenant(db: AsyncSession, user_id: str) -> dict | None:
             ).scalar_one()
             or 0
         )
-        base["ai_spent_30d_cents"] = spent
+        base["ai_spent_30d_micro_usd"] = spent_micro
+        base["ai_spent_30d_cents"] = micro_to_cents_ceil(spent_micro)
     except Exception:
         base["ai_spent_30d_cents"] = 0
+        base["ai_spent_30d_micro_usd"] = 0
     return base
 
 
@@ -616,12 +635,25 @@ async def list_budget_alarms(
     from sqlalchemy import func, select as _select
 
     from ..billing.models import BillingEvent, Plan, TenantSubscription
+    from ..billing.units import (
+        micro_to_cents_ceil,
+        micro_to_cents_floor,
+    )
     from ..users.models import User
 
+    held_micro_expr = func.coalesce(
+        func.sum(
+            func.coalesce(
+                BillingEvent.reserved_micro_usd,
+                BillingEvent.reserved_cents * 10_000,
+            )
+        ),
+        0,
+    )
     held_sub = (
         _select(
             BillingEvent.tenant_id,
-            func.coalesce(func.sum(BillingEvent.reserved_cents), 0).label("held"),
+            held_micro_expr.label("held_micro"),
         )
         .where(BillingEvent.kind == "ai_usage", BillingEvent.status == "pending")
         .group_by(BillingEvent.tenant_id)
@@ -641,24 +673,39 @@ async def list_budget_alarms(
             User.id,
             User.email,
             User.ai_credit_cents,
-            func.coalesce(held_sub.c.held, 0).label("held_cents"),
+            User.ai_credit_micro_usd,
+            func.coalesce(held_sub.c.held_micro, 0).label("held_micro"),
             func.coalesce(plan_sub.c.plan_slug, "free-trial").label("plan_slug"),
             func.coalesce(plan_sub.c.plan_name, "Free Trial").label("plan_name"),
         )
         .outerjoin(held_sub, held_sub.c.tenant_id == User.id)
         .outerjoin(plan_sub, plan_sub.c.tenant_id == User.id)
     )
-    rows = (await db.execute(base.order_by(User.ai_credit_cents.asc(), User.email))).all()
+    rows = (
+        await db.execute(
+            base.order_by(
+                func.coalesce(
+                    User.ai_credit_micro_usd, User.ai_credit_cents * 10_000
+                ).asc(),
+                User.email,
+            )
+        )
+    ).all()
 
     items = []
-    for uid, email, balance, held, plan_slug, plan_name in rows:
-        balance = int(balance or 0)
-        held = int(held or 0)
-        if balance < 0:
+    for uid, email, cents_col, micro_col, held_micro, plan_slug, plan_name in rows:
+        if micro_col is not None:
+            balance_micro = int(micro_col)
+        else:
+            balance_micro = int(cents_col or 0) * 10_000
+        balance = micro_to_cents_floor(balance_micro)
+        held_micro = int(held_micro or 0)
+        held = micro_to_cents_ceil(held_micro)
+        if balance_micro < 0:
             s = "debt"
-        elif balance == 0:
+        elif balance_micro == 0:
             s = "empty"
-        elif balance < 100:
+        elif balance_micro < 100 * 10_000:
             s = "low"
         else:
             continue
@@ -670,8 +717,11 @@ async def list_budget_alarms(
             "plan_slug": plan_slug,
             "plan_name": plan_name,
             "balance_cents": balance,
+            "balance_micro_usd": balance_micro,
             "held_cents": held,
-            "total_cents": balance + held,
+            "held_micro_usd": held_micro,
+            "total_cents": micro_to_cents_floor(balance_micro + held_micro),
+            "total_micro_usd": balance_micro + held_micro,
             "status": s,
         })
 
@@ -864,12 +914,21 @@ async def get_billing_overview(db: AsyncSession) -> list[dict]:
     from sqlalchemy import func, select as _select
 
     from ..billing.models import BillingEvent, TenantSubscription
+    from ..billing.units import micro_to_cents_ceil, micro_to_cents_floor
     from ..users.models import User
 
     held_sub = (
         _select(
             BillingEvent.tenant_id,
-            func.coalesce(func.sum(BillingEvent.reserved_cents), 0).label("held"),
+            func.coalesce(
+                func.sum(
+                    func.coalesce(
+                        BillingEvent.reserved_micro_usd,
+                        BillingEvent.reserved_cents * 10_000,
+                    )
+                ),
+                0,
+            ).label("held_micro"),
         )
         .where(BillingEvent.kind == "ai_usage", BillingEvent.status == "pending")
         .group_by(BillingEvent.tenant_id)
@@ -882,7 +941,8 @@ async def get_billing_overview(db: AsyncSession) -> list[dict]:
                 User.email,
                 User.plan,
                 User.ai_credit_cents,
-                func.coalesce(held_sub.c.held, 0).label("held_cents"),
+                User.ai_credit_micro_usd,
+                func.coalesce(held_sub.c.held_micro, 0).label("held_micro"),
                 TenantSubscription.plan_id,
                 TenantSubscription.status,
                 TenantSubscription.interval_months,
@@ -892,7 +952,12 @@ async def get_billing_overview(db: AsyncSession) -> list[dict]:
             )
             .outerjoin(TenantSubscription, TenantSubscription.tenant_id == User.id)
             .outerjoin(held_sub, held_sub.c.tenant_id == User.id)
-            .order_by(User.ai_credit_cents.asc(), User.email)
+            .order_by(
+                func.coalesce(
+                    User.ai_credit_micro_usd, User.ai_credit_cents * 10_000
+                ).asc(),
+                User.email,
+            )
         )
     ).all()
     out = []
@@ -900,8 +965,9 @@ async def get_billing_overview(db: AsyncSession) -> list[dict]:
         uid,
         email,
         plan,
-        balance,
-        held,
+        cents_col,
+        micro_col,
+        held_micro,
         sub_plan_id,
         sub_status,
         interval_months,
@@ -909,13 +975,19 @@ async def get_billing_overview(db: AsyncSession) -> list[dict]:
         paid_amount_cents,
         payment_method,
     ) in rows:
-        balance = int(balance or 0)
-        held = int(held or 0)
-        if balance < 0:
+        balance_micro = (
+            int(micro_col)
+            if micro_col is not None
+            else int(cents_col or 0) * 10_000
+        )
+        balance = micro_to_cents_floor(balance_micro)
+        held_micro = int(held_micro or 0)
+        held = micro_to_cents_ceil(held_micro)
+        if balance_micro < 0:
             status = "debt"
-        elif balance == 0:
+        elif balance_micro == 0:
             status = "empty"
-        elif balance < 100:
+        elif balance_micro < 100 * 10_000:
             status = "low"
         else:
             status = "ok"
@@ -924,8 +996,11 @@ async def get_billing_overview(db: AsyncSession) -> list[dict]:
             "email": email,
             "plan": plan or "free",
             "balance_cents": balance,
+            "balance_micro_usd": balance_micro,
             "held_cents": held,
-            "total_cents": balance + held,
+            "held_micro_usd": held_micro,
+            "total_cents": micro_to_cents_floor(balance_micro + held_micro),
+            "total_micro_usd": balance_micro + held_micro,
             "status": status,
             **({"subscription": {
                 "plan_id": sub_plan_id,
@@ -949,6 +1024,7 @@ async def ensure_finance_rows(db: AsyncSession, month: str) -> int:
     """
     from datetime import date as _date
 
+    from sqlalchemy import case as _case
     from sqlalchemy import func as _func
     from sqlalchemy import select as _select
     from sqlalchemy.dialects.postgresql import insert as _pg_insert
@@ -961,6 +1037,7 @@ async def ensure_finance_rows(db: AsyncSession, month: str) -> int:
         TenantSubscription,
         TenantSubscriptionTerm,
     )
+    from ..billing.units import micro_to_cents_ceil
     from ..llm.models import LLMUsageEvent
     from ..users.models import User
 
@@ -1058,11 +1135,23 @@ async def ensure_finance_rows(db: AsyncSession, month: str) -> int:
                 .limit(1)
             )
         ).scalar_one_or_none()
+        charge_micro_expr = _func.coalesce(
+            _func.sum(
+                _case(
+                    (
+                        LLMUsageEvent.charge_micro_usd > 0,
+                        LLMUsageEvent.charge_micro_usd,
+                    ),
+                    else_=LLMUsageEvent.cost_cents * 10_000,
+                )
+            ),
+            0,
+        )
         cost_row = (
             await db.execute(
                 _select(
                     _func.coalesce(_func.sum(LLMUsageEvent.delivery_cost_micro_usd), 0),
-                    _func.coalesce(_func.sum(LLMUsageEvent.cost_cents), 0),
+                    charge_micro_expr,
                 )
                 .where(
                     LLMUsageEvent.tenant_id == tid,
@@ -1072,7 +1161,8 @@ async def ensure_finance_rows(db: AsyncSession, month: str) -> int:
             )
         ).first()
         actual_micro = int(cost_row[0] or 0)
-        credits_cents = int(cost_row[1] or 0)
+        credits_micro = int(cost_row[1] or 0)
+        credits_cents = micro_to_cents_ceil(credits_micro)
         price_cents = int(plan.price_cents or 0) if plan else 0
 
         stmt = _pg_insert(TenantFinanceMonth).values(
@@ -1083,6 +1173,7 @@ async def ensure_finance_rows(db: AsyncSession, month: str) -> int:
             plan_name=plan.name if plan else None,
             plan_price_cents=price_cents,
             credits_used_cents=credits_cents,
+            credits_used_micro_usd=credits_micro,
             actual_cost_micro=actual_micro,
             payments_cents=payments_by_tenant.get(tid, 0),
             recognized_cents=recognized_by_tenant.get(tid, 0),
@@ -1094,6 +1185,7 @@ async def ensure_finance_rows(db: AsyncSession, month: str) -> int:
                 "plan_name": stmt.excluded.plan_name,
                 "plan_price_cents": stmt.excluded.plan_price_cents,
                 "credits_used_cents": stmt.excluded.credits_used_cents,
+                "credits_used_micro_usd": stmt.excluded.credits_used_micro_usd,
                 "actual_cost_micro": stmt.excluded.actual_cost_micro,
                 "payments_cents": stmt.excluded.payments_cents,
                 "recognized_cents": stmt.excluded.recognized_cents,
@@ -1146,6 +1238,13 @@ async def list_financials(
                 _func.coalesce(_func.sum(TenantFinanceMonth.actual_cost_micro), 0),
                 _func.coalesce(_func.sum(TenantFinanceMonth.payments_cents), 0),
                 _func.coalesce(_func.sum(TenantFinanceMonth.recognized_cents), 0),
+                _func.coalesce(_func.sum(TenantFinanceMonth.credits_used_cents), 0),
+                _func.coalesce(
+                    _func.sum(
+                        _func.coalesce(TenantFinanceMonth.credits_used_micro_usd, 0)
+                    ),
+                    0,
+                ),
             ).where(TenantFinanceMonth.month == start)
         )
     ).first()
@@ -1164,6 +1263,7 @@ async def list_financials(
             "extra_cost_cents": extra,
             "billed_cents": billed_cents,
             "credits_used_cents": row.credits_used_cents,
+            "credits_used_micro_usd": int(row.credits_used_micro_usd or 0),
             "actual_cost_micro": row.actual_cost_micro,
             "payments_cents": row.payments_cents,
             "recognized_cents": row.recognized_cents,
@@ -1178,6 +1278,8 @@ async def list_financials(
     infra_cost_micro = int(totals[2] or 0)
     payments_cents = int(totals[3] or 0)
     recognized_cents = int(totals[4] or 0)
+    credits_used_cents = int(totals[5] or 0)
+    credits_used_micro = int(totals[6] or 0)
     return {
         "month": month,
         "items": items,
@@ -1188,6 +1290,8 @@ async def list_financials(
             "payments_cents": payments_cents,
             "recognized_cents": recognized_cents,
             "infra_cost_micro": infra_cost_micro,
+            "credits_used_cents": credits_used_cents,
+            "credits_used_micro_usd": credits_used_micro,
             # column (cents → micro) minus real delivered cost.
             "margin_micro": expected_cents * 10_000 - infra_cost_micro,
             "unpaid_count": 0,
@@ -1428,6 +1532,12 @@ async def get_tenant_billing(
     from sqlalchemy import case, select as _select
 
     from ..billing.models import BillingEvent
+    from ..billing.units import (
+        event_reserved_micro,
+        micro_to_cents_ceil,
+        micro_to_cents_floor,
+        wallet_micro_usd,
+    )
     from ..llm.models import LLMUsageEvent
     from ..users.models import User
 
@@ -1446,7 +1556,8 @@ async def get_tenant_billing(
             .order_by(BillingEvent.created_at.desc())
         )
     ).scalars().all()
-    held_cents = int(sum(h.reserved_cents or 0 for h in held_rows))
+    held_micro = sum(event_reserved_micro(h) for h in held_rows)
+    held_cents = micro_to_cents_ceil(held_micro)
 
     limit = max(1, min(int(limit), MAX_LEDGER_LIMIT))
     offset = max(0, int(offset))
@@ -1521,6 +1632,9 @@ async def get_tenant_billing(
             "amount_cents": int(e.amount_cents or 0),
             "reserved_cents": int(e.reserved_cents or 0),
             "balance_after_cents": e.balance_after_cents,
+            "amount_micro_usd": int(e.amount_micro_usd or 0),
+            "reserved_micro_usd": event_reserved_micro(e),
+            "balance_after_micro_usd": e.balance_after_micro_usd,
             "purpose": usage_purposes.get(e.id),
             "prompt_tokens": int(e.prompt_tokens or 0),
             "completion_tokens": int(e.completion_tokens or 0),
@@ -1534,15 +1648,26 @@ async def get_tenant_billing(
             row["model_id"] = e.model_id
         return row
 
-    balance = int(user.ai_credit_cents or 0)
-    status = "debt" if balance < 0 else "empty" if balance == 0 else "low" if balance < 100 else "ok"
+    balance_micro = wallet_micro_usd(user)
+    balance = micro_to_cents_floor(balance_micro)
+    low_threshold_micro = 100 * 10_000
+    status = (
+        "debt" if balance_micro < 0
+        else "empty" if balance_micro == 0
+        else "low" if balance_micro < low_threshold_micro
+        else "ok"
+    )
+    total_micro = balance_micro + held_micro
     return {
         "tenant_id": user_id,
         "email": user.email,
         "plan": user.plan or "free",
         "balance_cents": balance,
+        "balance_micro_usd": balance_micro,
         "held_cents": held_cents,
-        "total_cents": balance + held_cents,
+        "held_micro_usd": held_micro,
+        "total_cents": micro_to_cents_floor(total_micro),
+        "total_micro_usd": total_micro,
         "status": status,
         "total": total,
         "holds": [_row(h) for h in held_rows],

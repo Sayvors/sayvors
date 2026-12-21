@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ...config import settings
 from ...core.deps import get_db
 from ..auth.rate_limit import rate_limit
-from ..billing.budget import get_balance
+from ..billing.budget import get_balance_micro as _get_balance_micro
 from ..billing.entitlements import check_feature, get_entitlements
 from ..team.context import (
     CHANNEL_LEVEL_EDIT,
@@ -31,6 +31,12 @@ from .schemas import (
     RunOut,
     SourceOut,
 )
+
+
+async def get_balance(tenant_id: str) -> int | None:
+    """Micro-USD wallet pre-check (kept patchable for tests)."""
+    return await _get_balance_micro(tenant_id)
+
 
 router = APIRouter(prefix="/api/v1/ai-visibility", tags=["ai-visibility"])
 

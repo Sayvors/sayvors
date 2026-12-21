@@ -14,6 +14,7 @@ import asyncio
 import inspect
 import logging
 import uuid
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import case, func, or_, select
@@ -30,6 +31,8 @@ VOICE_PURPOSE_PREFIX = "voice."
 # holding up the reply path for long.
 USAGE_WRITE_ATTEMPTS = 3
 USAGE_WRITE_RETRY_DELAY_SECONDS = 0.05
+# Pending rows older than this are treated as abandoned by a dead process.
+USAGE_PENDING_STALE_SECONDS = 20 * 60
 
 _PRICING_VERSION = "v1.0"
 _VOICE_TTS_PURPOSE = "voice.tts"
@@ -81,6 +84,43 @@ def _event_id(tenant_id: str | None, idempotency_key: str | None) -> str | None:
     ))
 
 
+@dataclass(frozen=True)
+class UsageHandle:
+    """Handle to a pre-created usage event.
+
+    ``active=True`` means finish should update the row (newly started or
+    reusing a crashed pending attempt). ``active=False`` means the idempotent
+    deterministic event already reached a terminal state and must not be
+    rewritten or duplicated; ``event_id=None`` means the pre-write failed and
+    finish should fall back to a final insert.
+    """
+
+    event_id: str | None = None
+    active: bool = True
+
+
+async def _update_usage_fields(fields: dict) -> None:
+    """Update a pre-created pending row in its own transaction.
+
+    If the row disappeared (retention/test reset), insert it under the same id
+    so the final event is still durable.
+    """
+    from .models import LLMUsageEvent
+
+    async with _get_session_factory()() as db:
+        row = await db.get(LLMUsageEvent, fields["id"])
+        if row is None:
+            db.add(LLMUsageEvent(**fields))
+            await db.commit()
+            return
+        for key, value in fields.items():
+            if key in ("id", "created_at"):
+                continue
+            if hasattr(row, key):
+                setattr(row, key, value)
+        await db.commit()
+
+
 async def _insert_usage_fields(fields: dict) -> None:
     """Insert one event in its own session/transaction.
 
@@ -108,19 +148,92 @@ async def _insert_usage_fields(fields: dict) -> None:
             raise
 
 
-async def _write_usage_event(fields: dict) -> bool:
-    """Persist one usage event with bounded retry. Never raises."""
+async def _write_usage_event(
+    fields: dict, *, existing_id: str | None = None
+) -> bool:
+    """Persist (insert or finalize) one usage event with bounded retry."""
+    from ..billing.units import micro_to_cents_ceil
+
     last_error: Exception | None = None
     for attempt in range(1, USAGE_WRITE_ATTEMPTS + 1):
         try:
-            await _insert_usage_fields(fields)
+            if existing_id:
+                fields = {**fields, "id": existing_id}
+                await _update_usage_fields(fields)
+            else:
+                await _insert_usage_fields(fields)
             return True
         except Exception as e:  # noqa: BLE001 - metering must never break the reply
             last_error = e
             if attempt < USAGE_WRITE_ATTEMPTS:
                 logger.warning(
                     "Usage event write failed attempt %d/%d tenant=%s model=%s "
-                    "purpose=%s: %s",
+                    "purpose=%s existing=%s: %s",
+                    attempt, USAGE_WRITE_ATTEMPTS,
+                    fields.get("tenant_id"), fields.get("model_id"),
+                    fields.get("purpose"), bool(existing_id), e,
+                )
+                await asyncio.sleep(
+                    USAGE_WRITE_RETRY_DELAY_SECONDS * attempt
+                )
+    logger.error(
+        "Usage event write failed permanently after %d attempts: tenant=%s "
+        "provider=%s model=%s purpose=%s tokens=%s/%s cost_cents=%s "
+        "charge_micro_usd=%s ledger_id=%s error=%s",
+        USAGE_WRITE_ATTEMPTS,
+        fields.get("tenant_id"), fields.get("provider"),
+        fields.get("model_id"), fields.get("purpose"),
+        fields.get("prompt_tokens"), fields.get("completion_tokens"),
+        fields.get("cost_cents"), fields.get("charge_micro_usd"),
+        fields.get("ledger_id"), last_error,
+    )
+    return False
+
+
+async def _start_usage_fields(
+    fields: dict, *, deterministic: bool
+) -> UsageHandle:
+    """Pre-insert a pending event before the provider call; never raises."""
+    from sqlalchemy.exc import IntegrityError
+
+    from .models import LLMUsageEvent
+
+    last_error: Exception | None = None
+    for attempt in range(1, USAGE_WRITE_ATTEMPTS + 1):
+        try:
+            async with _get_session_factory()() as db:
+                event_id = fields["id"]
+                existing = (
+                    await db.get(LLMUsageEvent, event_id)
+                    if deterministic
+                    else None
+                )
+                if existing is not None:
+                    return UsageHandle(
+                        event_id=event_id,
+                        active=existing.status == "pending",
+                    )
+                db.add(LLMUsageEvent(**fields))
+                try:
+                    await db.commit()
+                except IntegrityError:
+                    await db.rollback()
+                    if deterministic:
+                        async with _get_session_factory()() as check_db:
+                            existing = await check_db.get(LLMUsageEvent, event_id)
+                        if existing is not None:
+                            return UsageHandle(
+                                event_id=event_id,
+                                active=existing.status == "pending",
+                            )
+                    raise
+                return UsageHandle(event_id=event_id, active=True)
+        except Exception as e:  # noqa: BLE001 - metering never breaks a reply
+            last_error = e
+            if attempt < USAGE_WRITE_ATTEMPTS:
+                logger.warning(
+                    "Usage event pre-write failed attempt %d/%d tenant=%s "
+                    "model=%s purpose=%s: %s",
                     attempt, USAGE_WRITE_ATTEMPTS,
                     fields.get("tenant_id"), fields.get("model_id"),
                     fields.get("purpose"), e,
@@ -129,16 +242,67 @@ async def _write_usage_event(fields: dict) -> bool:
                     USAGE_WRITE_RETRY_DELAY_SECONDS * attempt
                 )
     logger.error(
-        "Usage event write failed permanently after %d attempts: tenant=%s "
-        "provider=%s model=%s purpose=%s tokens=%s/%s cost_cents=%s "
-        "ledger_id=%s error=%s",
+        "Usage event pre-write failed after %d attempts (final write will be "
+        "attempted): tenant=%s provider=%s model=%s purpose=%s error=%s",
         USAGE_WRITE_ATTEMPTS,
         fields.get("tenant_id"), fields.get("provider"),
-        fields.get("model_id"), fields.get("purpose"),
-        fields.get("prompt_tokens"), fields.get("completion_tokens"),
-        fields.get("cost_cents"), fields.get("ledger_id"), last_error,
+        fields.get("model_id"), fields.get("purpose"), last_error,
     )
-    return False
+    return UsageHandle(event_id=None, active=True)
+
+
+async def start_usage_event(
+    *,
+    tenant_id: str | None,
+    provider: str | None,
+    model_id: str | None,
+    api_model: str | None,
+    purpose: str | None,
+    channel_id: str | None = None,
+    prompt_tokens: int = 0,
+    completion_tokens: int = 0,
+    total_tokens: int = 0,
+    ledger_id: str | None = None,
+    idempotency_key: str | None = None,
+) -> UsageHandle:
+    """Durably pre-create a pending usage row before calling a provider.
+
+    This closes the crash-loss window: if the process dies after the provider
+    replies but before final usage is committed, the pending row still exists
+    and the reaper marks it abandoned instead of losing the call entirely.
+    """
+    from ..billing import pricing
+
+    deterministic_id = _event_id(tenant_id, idempotency_key)
+    event_id = deterministic_id or str(uuid.uuid4())
+    fields = {
+        "id": event_id,
+        "tenant_id": tenant_id,
+        "provider": provider or "unknown",
+        "model_id": model_id,
+        "api_model": api_model or "",
+        "purpose": purpose,
+        "channel_id": channel_id,
+        "prompt_tokens": max(0, int(prompt_tokens or 0)),
+        "completion_tokens": max(0, int(completion_tokens or 0)),
+        "total_tokens": max(0, int(total_tokens or 0)),
+        "latency_ms": 0,
+        "status": "pending",
+        "error": None,
+        "cost_cents": 0,
+        "provider_cost_micro_usd": 0,
+        "infrastructure_cost_micro_usd": 0,
+        "delivery_cost_micro_usd": 0,
+        "charge_micro_usd": 0,
+        "credits_micro": 0,
+        "margin_bp": pricing.margin_bp(),
+        "sc_per_usd": pricing.sc_per_usd(),
+        "pricing_version": _PRICING_VERSION,
+        "ledger_id": ledger_id,
+    }
+    return await _start_usage_fields(
+        fields, deterministic=bool(deterministic_id)
+    )
 
 
 def _llm_usage_fields(
@@ -150,8 +314,12 @@ def _llm_usage_fields(
     cost_cents: int,
     ledger_id: str | None,
     pricing_kind: str | None,
+    *,
+    cost_micro_usd: int | None = None,
+    event_id: str | None = None,
 ) -> dict:
     from ..billing import pricing
+    from ..billing.units import cents_to_micro, micro_to_cents_ceil
 
     usage = resp.usage if resp is not None else None
     prompt_tokens = getattr(usage, "prompt_tokens", 0) or 0
@@ -172,17 +340,31 @@ def _llm_usage_fields(
             )
         infra_micro = pricing.infra_cost_micro_usd()
         delivery_micro = provider_micro + infra_micro
-        charge_micro = pricing.charge_micro_usd(delivery_micro)
+        computed_charge_micro = pricing.charge_micro_usd(delivery_micro)
     else:
         provider_micro = 0
         infra_micro = 0
         delivery_micro = 0
-        charge_micro = 0
-    recorded_cost_cents = (
-        max(0, int(cost_cents or 0)) if status in ("ok", "cancelled") else 0
-    )
+        computed_charge_micro = 0
+    success_status = status in ("ok", "cancelled")
+    if not success_status:
+        recorded_charge_micro = 0
+        recorded_cost_cents = 0
+    elif cost_micro_usd is not None:
+        recorded_charge_micro = max(0, int(cost_micro_usd))
+        recorded_cost_cents = micro_to_cents_ceil(recorded_charge_micro)
+    elif cost_cents:
+        # Legacy callers pass whole cents (old rounded display value).
+        recorded_cost_cents = max(0, int(cost_cents))
+        recorded_charge_micro = cents_to_micro(recorded_cost_cents)
+    else:
+        recorded_charge_micro = computed_charge_micro
+        recorded_cost_cents = (
+            micro_to_cents_ceil(recorded_charge_micro)
+            if recorded_charge_micro > 0 else 0
+        )
     return {
-        "id": str(uuid.uuid4()),
+        "id": event_id or str(uuid.uuid4()),
         "tenant_id": getattr(req, "tenant_id", None),
         "provider": (
             (resp.provider if resp is not None else None)
@@ -202,8 +384,8 @@ def _llm_usage_fields(
         "provider_cost_micro_usd": provider_micro,
         "infrastructure_cost_micro_usd": infra_micro,
         "delivery_cost_micro_usd": delivery_micro,
-        "charge_micro_usd": charge_micro,
-        "credits_micro": charge_micro * pricing.sc_per_usd(),
+        "charge_micro_usd": recorded_charge_micro,
+        "credits_micro": recorded_charge_micro * pricing.sc_per_usd(),
         "margin_bp": pricing.margin_bp(),
         "sc_per_usd": pricing.sc_per_usd(),
         "pricing_version": _PRICING_VERSION,
@@ -219,22 +401,114 @@ async def record_usage_event(
     error: str | None = None,
     *,
     cost_cents: int = 0,
+    cost_micro_usd: int | None = None,
     ledger_id: str | None = None,
     pricing_kind: str | None = None,
+    existing_id: str | None = None,
+    event_id: str | None = None,
 ) -> bool:
-    """Persist one LLM/embedding usage event. Never raises.
+    """Persist/finalize one LLM/embedding usage event. Never raises.
 
-    ``cost_cents`` and ``ledger_id`` link the metering row to the durable
-    billing hold. The reaper uses that link to recover a charge when the
-    process died after the provider returned but before ``settle`` ran.
-    ``pricing_kind=EMBED_INPUT`` prices embedding tokens off the embedding
-    rate card instead of chat token rates.
+    ``cost_micro_usd`` is the authoritative exact charge and ``ledger_id``
+    links the metering row to the durable hold. ``existing_id`` updates a row
+    pre-created by :func:`start_usage_event`; without it a new row is inserted
+    (legacy/tests/recovery fallback). ``pricing_kind=EMBED_INPUT`` prices the
+    computed provider fields from the embedding rate card.
     """
     fields = _llm_usage_fields(
         req, resp, latency_ms, status, error,
         cost_cents, ledger_id, pricing_kind,
+        cost_micro_usd=cost_micro_usd,
+        event_id=existing_id or event_id,
     )
-    return await _write_usage_event(fields)
+    return await _write_usage_event(
+        fields, existing_id=existing_id
+    )
+
+
+async def finish_usage_event(
+    handle: UsageHandle | None,
+    req,
+    resp,
+    latency_ms: int,
+    status: str = "ok",
+    error: str | None = None,
+    *,
+    cost_cents: int = 0,
+    cost_micro_usd: int | None = None,
+    ledger_id: str | None = None,
+    pricing_kind: str | None = None,
+) -> bool:
+    """Finalize a pre-created usage row, or insert if pre-write failed."""
+    if handle is not None and not handle.active:
+        return True
+    return await await_maybe(record_usage_event(
+        req,
+        resp,
+        latency_ms,
+        status=status,
+        error=error,
+        cost_cents=cost_cents,
+        cost_micro_usd=cost_micro_usd,
+        ledger_id=ledger_id,
+        pricing_kind=pricing_kind,
+        existing_id=handle.event_id if handle is not None else None,
+    ))
+
+
+async def abandon_stale_usage_events(
+    *, limit: int = 100, max_age_seconds: int = USAGE_PENDING_STALE_SECONDS
+) -> int:
+    """Mark pending rows abandoned by a process that died mid-provider-call.
+
+    The row itself is already durable (the metering-loss fix); this sweep
+    closes it with an honest error marker so it is not left in-flight forever
+    and is excluded from active holds/status checks. Cost stays zero because
+    the provider's final usage was never committed.
+    """
+    from sqlalchemy import update
+
+    from .models import LLMUsageEvent
+
+    cutoff = datetime.now(timezone.utc) - timedelta(
+        seconds=max(1, int(max_age_seconds))
+    )
+    try:
+        async with _get_session_factory()() as db:
+            ids = (
+                await db.execute(
+                    select(LLMUsageEvent.id)
+                    .where(
+                        LLMUsageEvent.status == "pending",
+                        LLMUsageEvent.created_at <= cutoff,
+                    )
+                    .order_by(LLMUsageEvent.created_at.asc())
+                    .limit(max(1, int(limit)))
+                )
+            ).scalars().all()
+            if not ids:
+                return 0
+            await db.execute(
+                update(LLMUsageEvent)
+                .where(
+                    LLMUsageEvent.id.in_(ids),
+                    LLMUsageEvent.status == "pending",
+                )
+                .values(
+                    status="error",
+                    error="process exited before usage was finalized (abandoned)",
+                    latency_ms=0,
+                )
+            )
+            await db.commit()
+        logger.warning(
+            "Usage reaper abandoned %d stale pending event(s) older than %ss",
+            len(ids), max_age_seconds,
+        )
+        return len(ids)
+    except Exception as e:  # noqa: BLE001 - reaper must keep running
+        logger.error("Usage stale-event sweep failed: %s", e)
+        return 0
 
 
 def _provider_from_model(model_id: str | None) -> str:
@@ -393,8 +667,10 @@ async def record_voice_event(
     *,
     purpose: str = _VOICE_TTS_PURPOSE,
     cost_cents: int = 0,
+    cost_micro_usd: int | None = None,
     ledger_id: str | None = None,
     idempotency_key: str | None = None,
+    existing_id: str | None = None,
     provider_cost_micro_usd: int | None = None,
     infrastructure_cost_micro_usd: int | None = None,
     delivery_cost_micro_usd: int | None = None,
@@ -403,22 +679,32 @@ async def record_voice_event(
     margin_bp: int | None = None,
     sc_per_usd: int | None = None,
 ) -> bool:
-    """Persist one voice event (TTS characters or ASR milliseconds).
+    """Persist/update one voice event (TTS characters or ASR milliseconds).
 
     ``chars`` is the metered quantity: characters spoken for ``voice.tts`` or
     audio duration in milliseconds for ``voice.asr``. It lands in
     completion/total so the existing per-engine bars work, while token
     overviews exclude the ``voice.*`` purpose prefix.
 
-    Cost fields are derived from the retail charge unless the caller passes
-    the explicit voice pricing snapshot (``pricing.voice_cost_fields``).
+    Production TTS/ASR passes the explicit pricing snapshot from
+    ``pricing.voice_cost_fields`` plus the exact micro-USD charge; ``existing_id``
+    finalizes a row pre-created by :func:`start_usage_event` (crash-safe).
     """
     from ..billing import pricing
+    from ..billing.units import cents_to_micro, micro_to_cents_ceil
 
     quantity = max(0, int(chars or 0))
     billable = status in ("ok", "cancelled")
     if billable and provider_cost_micro_usd is None:
-        derived = pricing.voice_cost_fields(max(0, int(cost_cents or 0)))
+        retail_micro = (
+            int(cost_micro_usd)
+            if cost_micro_usd is not None
+            else cents_to_micro(cost_cents)
+        )
+        derived = pricing.voice_cost_fields(
+            retail_charge_micro_usd=retail_micro,
+            provider_cost_micro_usd=0,
+        )
         provider_cost_micro_usd = derived["provider_cost_micro_usd"]
         infrastructure_cost_micro_usd = derived["infrastructure_cost_micro_usd"]
         delivery_cost_micro_usd = derived["delivery_cost_micro_usd"]
@@ -427,7 +713,22 @@ async def record_voice_event(
         margin_bp = derived["margin_bp"]
         sc_per_usd = derived["sc_per_usd"]
     zero_micro = 0
-    event_id = _event_id(tenant_id, idempotency_key) or str(uuid.uuid4())
+    event_id = (
+        existing_id
+        or _event_id(tenant_id, idempotency_key)
+        or str(uuid.uuid4())
+    )
+    if billable:
+        if cost_micro_usd is not None:
+            recorded_cost_cents = micro_to_cents_ceil(max(0, int(cost_micro_usd)))
+        elif cost_cents:
+            recorded_cost_cents = max(0, int(cost_cents))
+        elif charge_micro_usd:
+            recorded_cost_cents = micro_to_cents_ceil(max(0, int(charge_micro_usd)))
+        else:
+            recorded_cost_cents = 0
+    else:
+        recorded_cost_cents = 0
     fields = {
         "id": event_id,
         "tenant_id": tenant_id,
@@ -442,7 +743,7 @@ async def record_voice_event(
         "latency_ms": max(0, int(latency_ms or 0)),
         "status": status,
         "error": (error or "")[:300] or None,
-        "cost_cents": max(0, int(cost_cents or 0)) if billable else 0,
+        "cost_cents": recorded_cost_cents if billable else 0,
         "provider_cost_micro_usd": (
             max(0, int(provider_cost_micro_usd or 0)) if billable else zero_micro
         ),
@@ -462,7 +763,7 @@ async def record_voice_event(
         "pricing_version": _PRICING_VERSION,
         "ledger_id": ledger_id,
     }
-    return await _write_usage_event(fields)
+    return await _write_usage_event(fields, existing_id=existing_id)
 
 
 async def get_voice_overview(db, days: int = 30) -> dict:

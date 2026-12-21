@@ -459,10 +459,14 @@ async def decide_request(
             await db.refresh(committed)
             from ..users.models import User
             from .budget import sync_balance
+            from .units import micro_to_cents_floor, wallet_micro_usd
 
             owner = await db.get(User, request.tenant_id)
             if owner is not None:
-                await sync_balance(request.tenant_id, int(owner.ai_credit_cents or 0))
+                await sync_balance(
+                    request.tenant_id,
+                    micro_to_cents_floor(wallet_micro_usd(owner)),
+                )
             return committed
         raise
 

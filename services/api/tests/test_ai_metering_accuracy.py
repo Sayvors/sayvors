@@ -120,8 +120,11 @@ async def test_query_embedding_records_usage_with_tenant(monkeypatch):
     assert captured["req"].model_id == "openai:text-embedding-3-small"
     assert captured["resp"].usage.prompt_tokens == 17
     assert captured["cost_cents"] > 0
+    assert captured["cost_micro_usd"] > 0
     assert captured["ledger_id"] == "hold-emb-1"
     assert captured["pricing_kind"] == "embed_input"
-    assert holds and holds[0][0] == "tenant-9" and holds[0][1] >= 1
+    assert holds and holds[0][0] == "tenant-9" and holds[0][1] == 0
+    assert holds[0][2]["amount_micro_usd"] > 0
     assert captured["settled"][0] == "hold-emb-1"
-    assert captured["settled"][1] == captured["cost_cents"]
+    assert captured["settled"][1] == 0
+    assert captured["settled"][2]["actual_micro_usd"] == captured["cost_micro_usd"]

@@ -30,7 +30,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..billing.budget import (
     BudgetExhausted,
     BudgetUnavailable,
-    cost_cents,
     reserve,
     settle,
 )
@@ -46,7 +45,7 @@ from .providers.base import (
     ToolParameter,
     merge_consecutive,
 )
-from .usage import await_maybe, record_usage_event
+from .usage import await_maybe, record_usage_event, start_usage_event
 
 __all__ = [
     "LLMMessage",
@@ -301,6 +300,16 @@ async def stream(
         + sum(len(m.content or "") for m in messages)
     ) // _STREAM_CHARS_PER_TOKEN
 
+    start = await start_usage_event(
+        tenant_id=tenant_id,
+        provider=resolved.provider,
+        model_id=model,
+        api_model=resolved.api_model,
+        purpose=purpose,
+        channel_id=channel_id,
+        ledger_id=reservation.id if reservation is not None else None,
+    )
+
     parts: list[str] = []
     started = time.monotonic()
     completed = False
@@ -352,45 +361,51 @@ async def stream(
         from ..billing import pricing as _pricing
 
         await _pricing.ensure_fresh()
-        actual = (
+        actual_micro = (
             0
             if failure is not None
-            else cost_cents(model, prompt_tokens, completion_tokens)
+            else _pricing.llm_charge_micro_usd(
+                model, prompt_tokens, completion_tokens
+            )
         )
         if reservation is not None:
             await settle(
                 reservation,
-                actual,
+                0,
+                actual_micro_usd=actual_micro,
                 prompt_tokens=prompt_tokens,
                 completion_tokens=completion_tokens,
             )
         ledger_id = reservation.id if reservation is not None else None
-        if failure is not None:
-            await await_maybe(record_usage_event(
-                req,
-                None,
-                latency_ms,
-                status="error",
-                error=str(failure)[:300],
-                cost_cents=0,
-                ledger_id=ledger_id,
-            ))
-        elif completed or text:
-            await await_maybe(record_usage_event(
-                req,
-                LLMResponse(
-                    content=text,
-                    provider=resolved.provider,
-                    model=resolved.api_model,
-                    usage=LLMUsage(
-                        prompt_tokens=prompt_tokens,
-                        completion_tokens=completion_tokens,
-                        total_tokens=prompt_tokens + completion_tokens,
+        if start.active:
+            if failure is not None:
+                await await_maybe(record_usage_event(
+                    req,
+                    None,
+                    latency_ms,
+                    status="error",
+                    error=str(failure)[:300],
+                    cost_micro_usd=0,
+                    ledger_id=ledger_id,
+                    existing_id=start.event_id,
+                ))
+            elif completed or text:
+                await await_maybe(record_usage_event(
+                    req,
+                    LLMResponse(
+                        content=text,
+                        provider=resolved.provider,
+                        model=resolved.api_model,
+                        usage=LLMUsage(
+                            prompt_tokens=prompt_tokens,
+                            completion_tokens=completion_tokens,
+                            total_tokens=prompt_tokens + completion_tokens,
+                        ),
+                        finish_reason="stop" if completed else "cancelled",
                     ),
-                    finish_reason="stop" if completed else "cancelled",
-                ),
-                latency_ms,
-                status="ok" if completed else "cancelled",
-                cost_cents=actual,
-                ledger_id=ledger_id,
-            ))
+                    latency_ms,
+                    status="ok" if completed else "cancelled",
+                    cost_micro_usd=actual_micro,
+                    ledger_id=ledger_id,
+                    existing_id=start.event_id,
+                ))

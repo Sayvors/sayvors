@@ -5,6 +5,7 @@ import {
   fetchOfficialPrices,
   fetchPricing,
   savePricing,
+  syncOfficialPricing,
   type OfficialPricesResponse,
   type PricingKind,
   type PricingRateRow,
@@ -15,13 +16,20 @@ const FOCUS_RING =
 const INPUT =
   "w-full rounded-[2px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-3 py-2 text-[12px] tabular-nums text-ink outline-none transition focus:border-deep-violet";
 
-const VOICE_KINDS: PricingKind[] = ["asr_minute", "tts_kchar"];
+const VOICE_KINDS: PricingKind[] = [
+  "asr_minute",
+  "asr_minute_cost",
+  "tts_kchar",
+  "tts_kchar_cost",
+];
 const KIND_HELP: Record<PricingKind, string> = {
   llm_input: "Cost of 1M input (prompt) tokens. The tenant pays this × the margin multiplier.",
   llm_output: "Cost of 1M output (completion) tokens. The tenant pays this × the margin multiplier.",
   embed_input: "Cost of 1M embedding input tokens. Embeddings are charged × the margin multiplier on this rate, separate from chat tokens.",
   asr_minute: "Charged per started minute of audio. 0 = voice transcription is free.",
+  asr_minute_cost: "Wholesale provider cost per audio minute, booked to finance actual cost. Independent of the retail ASR rate (never derived from it). Keyed by provider or provider:model.",
   tts_kchar: "Charged per 1,000 characters spoken. 0 = voice replies are free.",
+  tts_kchar_cost: "Wholesale provider cost per 1,000 characters spoken, booked to finance actual cost. Independent of the retail TTS rate.",
   sc_per_usd: "Sayvors Credits per US dollar. 1,000 means 1 SC = $0.001.",
   margin_bp: "Target gross margin in basis points. 6,000 = 60% (2.5x cost).",
   infra_cost_micro_usd: "Attributable infrastructure cost added to every billable call, in micro-USD.",
@@ -75,7 +83,13 @@ function explain(kind: PricingKind, cents: number): string {
       ? `${(tokensPerDollar / 1_000_000).toFixed(2)}M`
       : `${Math.round(tokensPerDollar / 1000)}k`} tokens per $1`;
   }
-  if (kind === "asr_minute") return `$${(cents / 100).toFixed(2)} per minute · ${usd(cents * 60)} per audio hour`;
+  if (kind === "asr_minute" || kind === "asr_minute_cost") {
+    const suffix = kind === "asr_minute_cost" ? " provider" : "";
+    return `$${(cents / 100).toFixed(2)} per minute${suffix} · ${usd(cents * 60)} per audio hour`;
+  }
+  if (kind === "tts_kchar_cost") {
+    return `${usd(cents)} per 1k chars provider · ${usd(cents * 1000)} per 1M chars`;
+  }
   return `${usd(cents)} per 1k chars · ${usd(cents * 1000)} per 1M chars`;
 }
 
@@ -94,6 +108,7 @@ export default function AdminPricingPage() {
   const [officialBusy, setOfficialBusy] = useState(false);
   const [officialQuery, setOfficialQuery] = useState("");
   const [applyingOfficial, setApplyingOfficial] = useState<string | null>(null);
+  const [syncingOfficial, setSyncingOfficial] = useState(false);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -179,7 +194,9 @@ export default function AdminPricingPage() {
           (r) =>
             (r.kind === "llm_input" ||
               r.kind === "llm_output" ||
-              r.kind === "embed_input") &&
+              r.kind === "embed_input" ||
+              r.kind === "asr_minute_cost" ||
+              r.kind === "tts_kchar_cost") &&
             r.key.includes(":"),
         )
         .sort((a, b) =>
@@ -272,6 +289,27 @@ export default function AdminPricingPage() {
     },
     [load],
   );
+  const syncOfficial = useCallback(async () => {
+    setSyncingOfficial(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const result = await syncOfficialPricing(false);
+      if (result.source !== "openrouter") {
+        throw new Error(result.error || "Official price list is unavailable.");
+      }
+      const missing = (result.missing || []).length;
+      setNotice(
+        `Synced exact rates for ${result.updated} configured OpenRouter model(s)` +
+          (missing ? ` · ${missing} missing from the official list` : ""),
+      );
+      load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Official pricing sync failed.");
+    } finally {
+      setSyncingOfficial(false);
+    }
+  }, [load]);
   // Worst of input/output: a model is only "healthy" if neither side sells
   // below what the provider charges.
   const priceVerdict = (
@@ -785,7 +823,11 @@ export default function AdminPricingPage() {
                           ? "LLM input"
                           : row.kind === "llm_output"
                             ? "LLM output"
-                            : "Embedding"}
+                            : row.kind === "embed_input"
+                              ? "Embedding"
+                              : row.kind === "asr_minute_cost"
+                                ? "ASR provider cost"
+                                : "TTS provider cost"}
                       </p>
                       <input
                         type="number"
@@ -821,9 +863,10 @@ export default function AdminPricingPage() {
                 </h2>
                 <p className="mt-1 max-w-2xl text-[11px] leading-relaxed text-ink/50">
                   What OpenRouter publishes for each model ($ per 1M tokens), next to what we
-                  charge the tenant. Reference data only — use “Apply” to save an exact
+                  charge the tenant. Reference data only — use “Apply” for one model or “Sync
+                  configured” to save exact
                   <code className="mx-1 rounded bg-ink/[0.05] px-1">openrouter:model</code>
-                  override; nothing is applied automatically.
+                  overrides; nothing is applied automatically.
                   {official?.fetched_at ? ` Updated ${new Date(official.fetched_at).toLocaleString()}.` : ""}
                 </p>
               </div>
@@ -843,6 +886,15 @@ export default function AdminPricingPage() {
                       ? "unavailable"
                       : "loading…"}
                 </span>
+                <button
+                  type="button"
+                  onClick={() => void syncOfficial()}
+                  disabled={syncingOfficial || officialBusy}
+                  className={`rounded-[2px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-3 py-1.5 text-[11px] font-semibold text-ink/60 transition hover:border-deep-violet hover:text-deep-violet disabled:opacity-50 ${FOCUS_RING}`}
+                  title="Save exact provider:model overrides from official prices for configured OpenRouter models"
+                >
+                  {syncingOfficial ? "Syncing…" : "Sync configured"}
+                </button>
                 <button
                   type="button"
                   onClick={() => loadOfficial(true)}
@@ -983,7 +1035,11 @@ export default function AdminPricingPage() {
               <div className="mt-3 overflow-hidden rounded-[2px] border border-[var(--ui-line)]">
                 <div className="hidden grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.4fr)_auto] gap-3 border-b border-[var(--ui-line)] bg-ink/[0.02] px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-ink/40 sm:grid">
                   <span>Key</span>
-                  <span>Rate ({group.kind === "asr_minute" ? "US $/min" : "US $/1k chars"})</span>
+                  <span>Rate ({
+                    group.kind === "asr_minute" || group.kind === "asr_minute_cost"
+                      ? "US $/min"
+                      : "US $/1k chars"
+                  })</span>
                   <span>Means</span>
                   <span className="sr-only">Save</span>
                 </div>
@@ -1032,8 +1088,9 @@ export default function AdminPricingPage() {
 
       <p className="pb-2 text-center text-[11px] text-ink/25">
         LLM/embedding rates are provider-cost inputs; the tenant pays them × the margin multiplier.
-        Voice rates are retail cents (ASR per started minute, TTS per 1k characters) debited
-        post-paid. Reconcile the rate card against provider invoices for month one.
+        Voice retail rates (ASR per started minute, TTS per 1k characters) are charged post-paid in
+        exact micro-USD (1 cent = 10,000 micro-USD; no per-call cent rounding). Voice provider-cost
+        rates (separate cards) are booked to finance actual cost. Keep both reconciled with invoices.
       </p>
     </div>
   );

@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...core.deps import get_db, get_current_user
 from ...modules.auth.rate_limit import rate_limit
-from ...modules.billing.budget import get_balance
+from ..billing.budget import get_balance_micro as _get_balance_micro
 from ..team.context import require_perm, tenant_id_of
 from ..users.models import User
 from .providers.base import ProviderError
@@ -32,6 +32,12 @@ from .service import (
     send_message,
     stream_message,
 )
+
+
+async def get_balance(tenant_id: str) -> int | None:
+    """Module-level wallet pre-check in micro-USD (patchable in tests)."""
+    return await _get_balance_micro(tenant_id)
+
 
 router = APIRouter(
     prefix="/api/v1/llm",

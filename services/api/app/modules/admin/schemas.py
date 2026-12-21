@@ -51,6 +51,7 @@ class AdminTenantDetail(AdminTenant):
     recent_posts: list[dict] = []
     ai_balance_cents: int | None = None
     ai_spent_30d_cents: int = 0
+    ai_spent_30d_micro_usd: int = 0
 
 
 class UsageTenantRow(BaseModel):
