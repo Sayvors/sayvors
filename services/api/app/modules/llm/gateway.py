@@ -322,6 +322,7 @@ async def stream(
             await registry.reset_provider(resolved.provider)
             try:
                 retry_provider = registry.get_provider_for_model(model)
+                req.stream_usage = None
                 async for chunk in retry_provider.stream(req):
                     if not chunk:
                         continue
@@ -337,9 +338,9 @@ async def stream(
     finally:
         latency_ms = int((time.monotonic() - started) * 1000)
         text = "".join(parts)
-        # Prefer the provider's exact stream usage (last chunk) when present;
-        # fall back to the char estimate for providers/clients that omit it.
-        stream_usage = getattr(provider, "_last_stream_usage", None)
+        # Prefer the exact usage chunk captured on THIS request by the provider;
+        # fall back to the char estimate when the provider sends no usage.
+        stream_usage = getattr(req, "stream_usage", None)
         if stream_usage is not None and (stream_usage.prompt_tokens or stream_usage.completion_tokens):
             prompt_tokens = stream_usage.prompt_tokens
             completion_tokens = stream_usage.completion_tokens

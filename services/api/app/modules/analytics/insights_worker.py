@@ -166,7 +166,7 @@ async def mine_tenant(db, tenant_id: str) -> dict:
             ),
             temperature=0.1,
             max_tokens=2048,
-            tenant_id=None,
+            tenant_id=tenant_id,
             purpose="analytics.mine_conversations",
         )
         raw = (resp.content or "").strip()

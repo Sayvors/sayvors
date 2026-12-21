@@ -94,9 +94,19 @@ def tool_definitions() -> list[ToolDefinition]:
 class ToolContext:
     """Per-request state shared by all tools (request-scoped DB session)."""
 
-    def __init__(self, databank_id: str, user_id: str, db: AsyncSession):
+    def __init__(
+        self,
+        databank_id: str,
+        user_id: str,
+        db: AsyncSession,
+        *,
+        tenant_id: str | None = None,
+    ):
         self.databank_id = databank_id
         self.user_id = user_id
+        # Tenant attribution for usage billing; defaults to user_id for
+        # owner-only callers and direct tests.
+        self.tenant_id = tenant_id or user_id
         self.db = db
         self._doc_names: dict[str, str] | None = None
 
@@ -125,7 +135,7 @@ async def vector_search(ctx: ToolContext, query: str, top_k: int = 5) -> dict:
     query_model: str | None = None
     if settings.embeddings_enabled:
         try:
-            query_vector, query_model = await embed_query(query)
+            query_vector, query_model = await embed_query(query, tenant_id=ctx.tenant_id)
         except Exception:
             return {"passages": [], "notice": "vector_unavailable"}
 

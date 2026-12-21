@@ -84,12 +84,25 @@ async def _insert_event(
         prompt_tokens = getattr(usage, "prompt_tokens", 0) or 0
         completion_tokens = getattr(usage, "completion_tokens", 0) or 0
         model_id = getattr(req, "model_id", None) or getattr(req, "model", "") or ""
-        provider_micro = pricing.llm_provider_cost_micro_usd(
-            model_id, prompt_tokens, completion_tokens
+        billable = (
+            status in ("ok", "cancelled")
+            and (prompt_tokens > 0 or completion_tokens > 0)
         )
-        infra_micro = pricing.infra_cost_micro_usd()
-        delivery_micro = provider_micro + infra_micro
-        charge_micro = pricing.charge_micro_usd(delivery_micro)
+        if billable:
+            provider_micro = pricing.llm_provider_cost_micro_usd(
+                model_id, prompt_tokens, completion_tokens
+            )
+            infra_micro = pricing.infra_cost_micro_usd()
+            delivery_micro = provider_micro + infra_micro
+            charge_micro = pricing.charge_micro_usd(delivery_micro)
+        else:
+            provider_micro = 0
+            infra_micro = 0
+            delivery_micro = 0
+            charge_micro = 0
+        recorded_cost_cents = (
+            max(0, int(cost_cents or 0)) if status in ("ok", "cancelled") else 0
+        )
         async with _get_session_factory()() as db:
             db.add(LLMUsageEvent(
                 tenant_id=getattr(req, "tenant_id", None),
@@ -105,7 +118,7 @@ async def _insert_event(
                 latency_ms=latency_ms,
                 status=status,
                 error=error,
-                cost_cents=max(0, int(cost_cents or 0)),
+                cost_cents=recorded_cost_cents,
                 provider_cost_micro_usd=provider_micro,
                 infrastructure_cost_micro_usd=infra_micro,
                 delivery_cost_micro_usd=delivery_micro,

@@ -1,4 +1,4 @@
-"""AI credit budget — pricing, durable reserve/settle, provider gate, grants."""
+﻿"""AI credit budget — pricing, durable reserve/settle, provider gate, grants."""
 import pytest
 from sqlalchemy import select
 
@@ -86,8 +86,8 @@ def test_cost_cents_math():
     assert cost_cents("groq:oss-120b", 3000, 500) == 1  # ceil(0.045 + 0.03)
     assert cost_cents("mock:anything", 1_000_000, 1_000_000) == 0
     assert cost_cents("openai:gpt-4o", 0, 0) == 0
-    assert cost_cents(None, 100, 100) == 0
-    assert cost_cents("weirdmodel", 2_000_000, 0) == 0  # unknown family → free
+    assert cost_cents(None, 100, 100) > 0
+    assert cost_cents("weirdmodel", 2_000_000, 0) > 0  # unknown family is never free
     # OpenRouter resells other families; it must not fall through to "free".
     assert cost_cents("openrouter:openai/gpt-4o-mini", 1_000_000, 0) == 375
 

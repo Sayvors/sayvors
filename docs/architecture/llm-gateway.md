@@ -86,20 +86,23 @@ model id and raises `ValueError` when the admin has enabled none.
 
 | Path | Pre-authorization | Settlement | Usage event |
 |---|---|---|---|
-| `complete()` | reserves `RESERVE_CENTS` inside `provider.complete` | refunds `reserve − actual` using the provider's token counts | yes, with real usage |
-| `stream()` | reserves `RESERVE_CENTS` before the first chunk | refunds `reserve − estimated cost` in `finally` | yes, prompt + completion **estimated** at 4 chars/token |
+| `complete()` | reserves `RESERVE_CENTS` inside `provider.complete` | refunds `reserve - actual` using the provider's token counts | yes, with provider-reported usage |
+| `stream()` | reserves `RESERVE_CENTS` before the first chunk | refunds `reserve - actual` in `finally`; exact usage chunk when supplied, else 4 chars/token estimate | yes, with prompt + completion tokens |
 
 The authoritative budget gate is the gateway. Before it existed, the LLM chat
 router reserved and settled around the same `provider.complete` call, which
 charged the real cost twice. The router now performs a read-only balance check
 for the friendly HTTP 402 and leaves the charge to the gateway.
 
-Streamed responses do not carry token usage from any provider, so the gateway
-estimates both sides from characters and settles once. A provider failure
-refunds the reservation; a client disconnect still charges for the text that
-was delivered and records the event as `cancelled`. When the upstreams start
-reporting stream usage (`stream_options={"include_usage": true}` for
-OpenAI-compatible providers), only this estimator needs to change.
+Streaming providers report usage in their final chunk when asked: the
+OpenAI-compatible provider requests `stream_options={"include_usage": true}`
+(with a one-shot fallback for servers that reject it), and Gemini exposes
+`usage_metadata`. The provider attaches that usage to the **request object**
+(`LLMRequest.stream_usage`), never shared provider state, so concurrent streams
+for different tenants cannot mix token counts. If the provider sends no usage
+chunk, the gateway falls back to the 4-characters-per-token estimate and still
+settles once. A provider failure refunds the reservation; a client disconnect
+still charges for the text delivered and records `cancelled`.
 
 ## What stays in the feature module
 
@@ -136,7 +139,7 @@ can become its own service:
 - [x] Plain-data request/response types re-exported across the boundary.
 - [x] No feature module imports provider internals (enforced by test).
 - [x] Budget and metering happen inside the boundary for `complete` and
-      `stream` (streamed costs estimated at 4 chars/token).
-- [ ] Exact streamed settlement (needs upstream usage reporting; the estimator
-      is the only code to replace).
+      `stream` (provider usage chunk exact; 4 chars/token fallback only).
+- [ ] Per-model / official provider pricing (today cost uses editable family
+      rate-card defaults, not the provider invoice).
 - [ ] Metering table owned by a platform module instead of `llm.usage`.

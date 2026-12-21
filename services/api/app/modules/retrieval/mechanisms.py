@@ -176,7 +176,7 @@ async def structured_lookup(db, tenant_id: str, bank_ids: list[str],
 
 
 async def hybrid_lookup(db, bank_ids: list[str], query: str,
-                        top_k: int = 5) -> list[tuple[str, float]]:
+                        top_k: int = 5, *, tenant_id: str | None = None) -> list[tuple[str, float]]:
     """Vector + keyword (RRF) search over embedded chunks, all banks merged."""
     if not bank_ids or not (query or "").strip():
         return []
@@ -188,7 +188,9 @@ async def hybrid_lookup(db, bank_ids: list[str], query: str,
         query_vector = None
         if settings.embeddings_enabled:
             try:
-                query_vector, query_model = await embed_query(query[:500])
+                query_vector, query_model = await embed_query(
+                    query[:500], tenant_id=tenant_id
+                )
             except Exception:
                 query_vector = None
         seen: dict[str, tuple[str, float]] = {}

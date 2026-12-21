@@ -87,6 +87,10 @@ class LLMRequest:
     model_id: str | None = None  # catalog id e.g. "groq:oss-120b"
     purpose: str | None = None  # e.g. "review_engine.generate"
     channel_id: str | None = None
+    # Set by a streaming provider's final usage chunk on THIS request object.
+    # Never stored on the provider: provider instances are shared across
+    # concurrent tenants, so provider-level state can mix token counts.
+    stream_usage: LLMUsage | None = field(default=None, repr=False)
 
 
 @dataclass

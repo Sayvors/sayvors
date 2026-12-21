@@ -342,9 +342,9 @@ async def get_tenant(db: AsyncSession, user_id: str) -> dict | None:
         }
         for p in recent_posts
     ]
-    # AI wallet: durable DB balance + estimated 30d spend (upper bound —
-    # by_model rows carry totals only, priced at the completion rate).
-    from ..billing.budget import TOKEN_PRICES, get_balance
+    # AI wallet: durable DB balance + actual metered 30d spend from
+    # llm_usage_events.cost_cents (voice rows have their own ledger charges).
+    from ..billing.budget import get_balance
 
     base["ai_balance_cents"] = await get_balance(user_id)
     # Keep the detail payload consistent with the authoritative wallet even
@@ -352,17 +352,29 @@ async def get_tenant(db: AsyncSession, user_id: str) -> dict | None:
     if base["ai_balance_cents"] is not None:
         base["ai_credit_cents"] = base["ai_balance_cents"]
     try:
-        from ..llm.usage import get_tenant_summary
+        from datetime import datetime, timedelta, timezone
 
-        summary = await get_tenant_summary(db, user_id, 30)
-        spent = 0
-        for row in summary.get("by_model", []):
-            fam = (row.get("model") or "").split(":", 1)[0].lower() or "unknown"
-            _, completion_p = TOKEN_PRICES.get(fam, TOKEN_PRICES["unknown"])
-            spent += (row.get("total_tokens", 0) / 1_000_000) * completion_p
-        import math
+        from sqlalchemy import func as _func
+        from sqlalchemy import select as _select
 
-        base["ai_spent_30d_cents"] = math.ceil(spent)
+        from ..llm.models import LLMUsageEvent
+
+        since = datetime.now(timezone.utc) - timedelta(days=30)
+        spent = int(
+            (
+                await db.execute(
+                    _select(
+                        _func.coalesce(_func.sum(LLMUsageEvent.cost_cents), 0)
+                    ).where(
+                        LLMUsageEvent.tenant_id == user_id,
+                        LLMUsageEvent.created_at >= since,
+                        LLMUsageEvent.status.in_(("ok", "cancelled")),
+                    )
+                )
+            ).scalar_one()
+            or 0
+        )
+        base["ai_spent_30d_cents"] = spent
     except Exception:
         base["ai_spent_30d_cents"] = 0
     return base

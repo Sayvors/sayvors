@@ -137,8 +137,10 @@ DEFAULTS: dict[tuple[str, str], float] = {
     (LLM_OUTPUT, "local"): 0.0,
     (LLM_INPUT, "mock"): 0.0,
     (LLM_OUTPUT, "mock"): 0.0,
-    (LLM_INPUT, "unknown"): 0.0,
-    (LLM_OUTPUT, "unknown"): 0.0,
+    # An unknown family must never settle at zero: it is either a new paid
+    # provider or a malformed model id, and free is a silent loss either way.
+    (LLM_INPUT, "unknown"): _UNKNOWN_FAMILY_FALLBACK[LLM_INPUT],
+    (LLM_OUTPUT, "unknown"): _UNKNOWN_FAMILY_FALLBACK[LLM_OUTPUT],
     # Sayvors Credits v1.0: 1,000 SC = $1 and a 60% gross margin (2.5x).
     (SC_PER_USD, "rate"): 1000.0,
     (MARGIN_BP, "default"): 6000.0,

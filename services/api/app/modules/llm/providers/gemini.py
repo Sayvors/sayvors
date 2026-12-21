@@ -121,7 +121,9 @@ class GeminiProvider(LLMProvider):
             raise ProviderError("gemini", str(e), status)
 
     async def stream(self, req: LLMRequest) -> AsyncIterator[str]:
-        # Capture Gemini's final usage_metadata chunk for exact token metering.
+        # Capture Gemini's final usage_metadata chunk on the request object for
+        # exact token metering; provider-level state would race across tenants.
+        req.stream_usage = None
         self._last_stream_usage = None
         try:
             async for chunk in await self._client.aio.models.generate_content_stream(
@@ -131,11 +133,13 @@ class GeminiProvider(LLMProvider):
             ):
                 usage_meta = getattr(chunk, "usage_metadata", None)
                 if usage_meta is not None:
-                    self._last_stream_usage = LLMUsage(
+                    value = LLMUsage(
                         prompt_tokens=getattr(usage_meta, "prompt_token_count", 0) or 0,
                         completion_tokens=getattr(usage_meta, "candidates_token_count", 0) or 0,
                         total_tokens=getattr(usage_meta, "total_token_count", 0) or 0,
                     )
+                    req.stream_usage = value
+                    self._last_stream_usage = value
                 if chunk.text:
                     yield chunk.text
         except Exception as e:
