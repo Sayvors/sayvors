@@ -95,8 +95,11 @@ def test_explicitly_closed_days_count_as_configured_hours():
 
 
 @pytest.mark.asyncio
-async def test_health_reads_saved_profile_over_connect_snapshot(client, db, user_id):
+async def test_health_reads_saved_profile_and_live_google_attributes(
+    client, db, user_id, monkeypatch
+):
     from app.modules.channels.models import Channel
+    from app.modules.locations import google_status
     from app.modules.locations.models import LocationProfile
 
     db.add(Channel(
@@ -123,12 +126,23 @@ async def test_health_reads_saved_profile_over_connect_snapshot(client, db, user
                 for day in health._DAYS
             }
         },
-        attributes={
-            "has_wheelchair_accessible_entrance": "yes",
-            "wi_fi": "free_wi_fi",
-            "pay_credit_card": "yes",
-        },
+        attributes={},
     ))
+
+    async def _snap(channel, listing_id, *, force=False):
+        return {
+            "source": "cache",
+            "current": {
+                "attributes": {
+                    "url_twitter": "http://x.com/sayvors",
+                    "url_linkedin": "https://linkedin.com/company/sayvors",
+                    "url_facebook": "https://facebook.com/sayvors",
+                    "url_instagram": "https://instagram.com/sayvors",
+                }
+            },
+        }
+
+    monkeypatch.setattr(google_status, "snapshot", _snap)
     await db.commit()
 
     res = client.get("/api/v1/locations/loc-1/health")
@@ -139,6 +153,48 @@ async def test_health_reads_saved_profile_over_connect_snapshot(client, db, user
     assert checks["hours"]["status"] == "ok"
     assert checks["categories"]["status"] == "ok"
     assert checks["description"]["status"] == "ok"
+
+
+@pytest.mark.asyncio
+async def test_health_attributes_follow_google_not_local_fallback(
+    client, db, user_id, monkeypatch
+):
+    """Local saved attributes never stand in for what Google actually shows."""
+    from app.modules.channels.models import Channel
+    from app.modules.locations import google_status
+    from app.modules.locations.models import LocationProfile
+
+    db.add(Channel(
+        id="ch-health-attr-source", user_id=user_id, platform="google_reviews",
+        platform_user_id="acc-1", listing_key="loc-1", status="active",
+        display_name="Attribute Branch",
+        metadata_json='{"location_id": "loc-1"}',
+    ))
+    db.add(LocationProfile(
+        user_id=user_id,
+        listing_id="loc-1",
+        attributes={
+            "has_wheelchair_accessible_entrance": "yes",
+            "wi_fi": "free_wi_fi",
+            "pay_credit_card": "yes",
+        },
+    ))
+
+    async def _snap(channel, listing_id, *, force=False):
+        return {
+            "source": "cache",
+            "current": {"attributes": {"url_twitter": "http://x.com/sayvors"}},
+        }
+
+    monkeypatch.setattr(google_status, "snapshot", _snap)
+    await db.commit()
+
+    res = client.get("/api/v1/locations/loc-1/health")
+    assert res.status_code == 200, res.text
+    check = _by_key(res.json())["attributes"]
+    assert check["status"] == "warn"
+    assert check["points"] == 4
+    assert check["detail"] == "1 set"
 
 
 def test_grade_bands():
