@@ -7,14 +7,19 @@ it on your machine against the local dev stack:
     # prerequisites: local API on :8000 with local Postgres/Redis, web dev on :3000
     .venv\\Scripts\\python.exe e2e\\local_e2e.py
 
-What it covers right now (smoke lane):
-  1. API /readyz is healthy (database, redis, kafka).
-  2. Unauthenticated /dashboard redirects to /login.
-  3. Invalid web login shows the real error state.
-  4. Seeded verified user can log in through the UI -> dashboard loads ->
-     session survives a reload -> Sign out returns to /login.
-  5. Seeded admin operator can log in through the admin UI -> overview loads
-     without an error -> Sign out returns to /login.
+What it covers right now:
+  1. API /readyz + public OAuth/MCP discovery + docs + unauth MCP 401.
+  2. Unauthenticated dashboard redirect, invalid login error, seeded user
+     login -> dashboard -> reload session -> Sign out.
+  3. Authenticated API contracts + route smoke across tenant surfaces.
+  4. New-user onboarding UI completion (onboarded=true persisted).
+  5. Signup UI -> OTP verify -> forgot/reset password -> login with new password.
+  6. Tenant feature mutations: onboarding checklist + business intake saves,
+     billing request create/dedupe/list, MCP draft + executable approval
+     (queues durable job), team invite preview/accept UI, inbox send failure
+     path + thread history.
+  7. Channel OAuth callback safety redirects (Google/Meta/X).
+  8. Admin overview + admin route smoke across platform/money/operations.
 
 Fixtures are created in the local development database and removed in a
 finally block. The runner refuses to run against a non-development/test
@@ -35,6 +40,8 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
+import hmac
 import json
 import os
 import re
@@ -42,11 +49,12 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -64,6 +72,44 @@ class FixtureError(RuntimeError):
     pass
 
 
+class _AsyncRuntime:
+    """Background asyncio loop for DB/Redis helpers.
+
+    Playwright's sync API owns an event loop in the main thread while the
+    browser is running, so ``asyncio.run`` / ``loop.run_until_complete`` inside
+    a browser check raises 'Cannot run the event loop while another loop is
+    running'. Keeping one dedicated loop thread lets fixture helpers run while
+    Playwright is active.
+    """
+
+    def __init__(self) -> None:
+        self.loop = asyncio.new_event_loop()
+        ready = threading.Event()
+
+        def _run() -> None:
+            asyncio.set_event_loop(self.loop)
+            ready.set()
+            self.loop.run_forever()
+
+        self.thread = threading.Thread(target=_run, name="e2e-async-runtime", daemon=True)
+        self.thread.start()
+        ready.wait(timeout=5)
+
+    def run(self, coro, timeout: float = 60.0):
+        future = asyncio.run_coroutine_threadsafe(coro, self.loop)
+        return future.result(timeout=timeout)
+
+    def stop(self) -> None:
+        try:
+            self.loop.call_soon_threadsafe(self.loop.stop)
+            self.thread.join(timeout=5)
+        finally:
+            try:
+                self.loop.close()
+            except Exception:
+                pass
+
+
 def _load_api_environment():
     """Import services/api app settings + DB and enforce local-dev safety."""
     original_cwd = os.getcwd()
@@ -73,12 +119,37 @@ def _load_api_environment():
     try:
         from app.config import settings  # noqa: WPS433 (dynamic import)
         from app.database import async_session, engine
-        from app.modules.admin.models import AdminAuditLog, PlatformOperator
-        from app.modules.auth.models import LoginAttempt, RefreshToken
-        from app.modules.billing.models import BillingEvent, TenantSubscription
+        from app.modules.admin.models import (
+            AdminAuditLog,
+            AdminNotification,
+            PlatformOperator,
+        )
+        from app.modules.auth.models import (
+            EmailVerification,
+            LoginAttempt,
+            PasswordReset,
+            RefreshToken,
+        )
+        from app.modules.billing.models import (
+            BillingEvent,
+            BillingRequest,
+            TenantSubscription,
+        )
         from app.modules.billing.service import grant_trial_credit
+        from app.modules.channels.models import Channel, ChannelMessage, ChannelThread
+        from app.modules.email.models import EmailOutbox
+        from app.modules.jobs.models import Job
+        from app.modules.mcp_server import approvals as mcp_approvals
+        from app.modules.mcp_server.models import McpApprovalEvent, McpApprovalRequest
+        from app.modules.profile.models import TenantIntakeAnswer
+        from app.modules.redis.client import get_redis
+        from app.modules.team.models import TeamMember, TeamMemberChannel, TeamRole
         from app.modules.users.models import User
-        from app.security import hash_password
+        from app.security import (
+            create_password_reset_token,
+            hash_password,
+            hash_token,
+        )
     except Exception:
         os.chdir(original_cwd)
         raise
@@ -103,12 +174,31 @@ def _load_api_environment():
         "User": User,
         "PlatformOperator": PlatformOperator,
         "AdminAuditLog": AdminAuditLog,
+        "AdminNotification": AdminNotification,
         "LoginAttempt": LoginAttempt,
         "RefreshToken": RefreshToken,
+        "EmailVerification": EmailVerification,
+        "PasswordReset": PasswordReset,
         "BillingEvent": BillingEvent,
+        "BillingRequest": BillingRequest,
         "TenantSubscription": TenantSubscription,
+        "TenantIntakeAnswer": TenantIntakeAnswer,
+        "Channel": Channel,
+        "ChannelMessage": ChannelMessage,
+        "ChannelThread": ChannelThread,
+        "EmailOutbox": EmailOutbox,
+        "Job": Job,
+        "McpApprovalEvent": McpApprovalEvent,
+        "McpApprovalRequest": McpApprovalRequest,
+        "mcp_approvals": mcp_approvals,
+        "TeamMember": TeamMember,
+        "TeamMemberChannel": TeamMemberChannel,
+        "TeamRole": TeamRole,
+        "get_redis": get_redis,
         "grant_trial_credit": grant_trial_credit,
+        "create_password_reset_token": create_password_reset_token,
         "hash_password": hash_password,
+        "hash_token": hash_token,
         "original_cwd": original_cwd,
     }
 
@@ -125,8 +215,14 @@ async def _seed_fixtures(env: dict, run_id: str) -> dict:
     user_password = f"E2e!User-{run_id}-Pass1"
     new_user_email = f"e2e.new+{run_id}@sayvors.com"
     new_user_password = f"E2e!New-{run_id}-Pass1"
+    signup_email = f"e2e.signup+{run_id}@sayvors.com"
+    signup_password = f"E2e!Signup-{run_id}-Pass1"
+    signup_new_password = f"E2e!Reset-{run_id}-Pass1"
+    invite_email = f"e2e.member+{run_id}@sayvors.com"
+    invite_password = f"E2e!Member-{run_id}-Pass1"
     admin_username = f"e2e_admin_{run_id}"
     admin_password = f"E2e!Admin-{run_id}-Pass1"
+    inbox_channel_id = str(uuid.uuid4())
 
     async with db_mod() as db:
         user = User(
@@ -137,6 +233,7 @@ async def _seed_fixtures(env: dict, run_id: str) -> dict:
             email_verified=True,
             onboarded=True,
             newsletter=False,
+            business_name="E2E Smoke Business",
         )
         new_user = User(
             first_name="New",
@@ -153,12 +250,22 @@ async def _seed_fixtures(env: dict, run_id: str) -> dict:
             role="superadmin",
             is_active=True,
         )
+        inbox_channel = env["Channel"](
+            id=inbox_channel_id,
+            user_id=user.id if getattr(user, "id", None) else "",
+            platform="whatsapp",
+            platform_user_id="e2e-pn-1",
+            display_name="E2E WhatsApp",
+            status="active",
+        )
         db.add(user)
         db.add(new_user)
         await db.flush()  # assign ids before the trial ledger/subscription rows
+        inbox_channel.user_id = user.id
         await env["grant_trial_credit"](user, db)
         await env["grant_trial_credit"](new_user, db)
         db.add(operator)
+        db.add(inbox_channel)
         await db.commit()
         return {
             "user_id": user.id,
@@ -167,8 +274,19 @@ async def _seed_fixtures(env: dict, run_id: str) -> dict:
             "new_user_id": new_user.id,
             "new_user_email": new_user_email,
             "new_user_password": new_user_password,
+            "signup_email": signup_email,
+            "signup_password": signup_password,
+            "signup_new_password": signup_new_password,
+            "invite_email": invite_email,
+            "invite_password": invite_password,
+            "inbox_channel_id": inbox_channel_id,
             "user_ids": [user.id, new_user.id],
-            "emails": [user_email, new_user_email],
+            "emails": [
+                user_email,
+                new_user_email,
+                signup_email,
+                invite_email,
+            ],
             "admin_username": admin_username,
             "admin_password": admin_password,
             "admin_id": operator.id,
@@ -176,34 +294,128 @@ async def _seed_fixtures(env: dict, run_id: str) -> dict:
 
 
 async def _cleanup_fixtures(env: dict, fixtures: dict) -> None:
-    from sqlalchemy import delete
+    from sqlalchemy import delete, or_, select
 
     db_mod = env["async_session"]
     User = env["User"]
     PlatformOperator = env["PlatformOperator"]
     AdminAuditLog = env["AdminAuditLog"]
+    AdminNotification = env["AdminNotification"]
     LoginAttempt = env["LoginAttempt"]
     RefreshToken = env["RefreshToken"]
+    EmailVerification = env["EmailVerification"]
+    PasswordReset = env["PasswordReset"]
     BillingEvent = env["BillingEvent"]
+    BillingRequest = env["BillingRequest"]
     TenantSubscription = env["TenantSubscription"]
+    TenantIntakeAnswer = env["TenantIntakeAnswer"]
+    Channel = env["Channel"]
+    ChannelMessage = env["ChannelMessage"]
+    ChannelThread = env["ChannelThread"]
+    EmailOutbox = env["EmailOutbox"]
+    Job = env["Job"]
+    McpApprovalEvent = env["McpApprovalEvent"]
+    McpApprovalRequest = env["McpApprovalRequest"]
+    TeamMember = env["TeamMember"]
+    TeamMemberChannel = env["TeamMemberChannel"]
+    TeamRole = env["TeamRole"]
 
-    user_ids = fixtures.get("user_ids") or [fixtures["user_id"]]
-    emails = fixtures.get("emails") or [fixtures["user_email"]]
+    emails = list(dict.fromkeys(fixtures.get("emails") or [fixtures["user_email"]]))
+    user_rows = list(
+        (await _query(db_mod, select(User).where(User.email.in_(emails))))
+    )
+    user_ids = list(
+        dict.fromkeys(
+            [*fixtures.get("user_ids", []), *fixtures.get("user_ids", [fixtures["user_id"]]), *[u.id for u in user_rows]]
+        )
+    )
 
     async with db_mod() as db:
+        await db.execute(
+            delete(McpApprovalEvent).where(McpApprovalEvent.tenant_id.in_(user_ids))
+        )
+        await db.execute(
+            delete(McpApprovalRequest).where(
+                McpApprovalRequest.tenant_id.in_(user_ids)
+            )
+        )
+        await db.execute(delete(Job).where(Job.tenant_id.in_(user_ids)))
+        member_rows = list(
+            (
+                await db.execute(
+                    select(TeamMember.id).where(
+                        or_(
+                            TeamMember.tenant_id.in_(user_ids),
+                            TeamMember.user_id.in_(user_ids),
+                            TeamMember.email.in_(emails),
+                        )
+                    )
+                )
+            ).scalars().all()
+        )
+        if member_rows:
+            await db.execute(
+                delete(TeamMemberChannel).where(
+                    TeamMemberChannel.member_id.in_(member_rows)
+                )
+            )
+            await db.execute(delete(TeamMember).where(TeamMember.id.in_(member_rows)))
+        await db.execute(delete(TeamRole).where(TeamRole.tenant_id.in_(user_ids)))
+        channel_ids = list(
+            (
+                await db.execute(
+                    select(Channel.id).where(
+                        or_(
+                            Channel.id == fixtures.get("inbox_channel_id", ""),
+                            Channel.user_id.in_(user_ids),
+                        )
+                    )
+                )
+            ).scalars().all()
+        )
+        if channel_ids:
+            await db.execute(
+                delete(ChannelMessage).where(
+                    ChannelMessage.channel_id.in_(channel_ids)
+                )
+            )
+            await db.execute(
+                delete(ChannelThread).where(ChannelThread.channel_id.in_(channel_ids))
+            )
+            await db.execute(delete(Channel).where(Channel.id.in_(channel_ids)))
         for uid in user_ids:
             await db.execute(
                 delete(RefreshToken).where(RefreshToken.user_id == uid)
             )
             await db.execute(
+                delete(EmailVerification).where(EmailVerification.user_id == uid)
+            )
+            await db.execute(
+                delete(PasswordReset).where(PasswordReset.user_id == uid)
+            )
+            await db.execute(
                 delete(BillingEvent).where(BillingEvent.tenant_id == uid)
+            )
+            await db.execute(
+                delete(BillingRequest).where(BillingRequest.tenant_id == uid)
             )
             await db.execute(
                 delete(TenantSubscription).where(TenantSubscription.tenant_id == uid)
             )
+            await db.execute(
+                delete(TenantIntakeAnswer).where(TenantIntakeAnswer.tenant_id == uid)
+            )
         for email in emails:
             await db.execute(
                 delete(LoginAttempt).where(LoginAttempt.email == email)
+            )
+            await db.execute(
+                delete(EmailOutbox).where(EmailOutbox.to_email == email)
+            )
+            await db.execute(
+                delete(AdminNotification).where(
+                    AdminNotification.body.contains(email)
+                )
             )
         await db.execute(
             delete(AdminAuditLog).where(
@@ -216,6 +428,31 @@ async def _cleanup_fixtures(env: dict, fixtures: dict) -> None:
         for uid in user_ids:
             await db.execute(delete(User).where(User.id == uid))
         await db.commit()
+
+    try:
+        redis = await env["get_redis"]()
+        keys: list[str] = []
+        for email in emails:
+            lowered = email.strip().lower()
+            keys.extend(
+                [
+                    f"otp:{lowered}",
+                    f"otp:attempts:{lowered}",
+                    f"otp:cooldown:{lowered}",
+                    f"otp:daily:{lowered}",
+                    f"forgot:cooldown:{lowered}",
+                    f"forgot:daily:{lowered}",
+                ]
+            )
+        if keys:
+            await redis.delete(*keys)
+    except Exception:
+        pass
+
+
+async def _query(db_mod, stmt):
+    async with db_mod() as db:
+        return (await db.execute(stmt)).scalars().all()
 
 
 # ---------------------------------------------------------------------------
@@ -369,7 +606,10 @@ def _wait_for_react_hydration(page) -> None:
     """
     page.wait_for_function(
         """() => {
-            const el = document.querySelector('#email') || document.querySelector('input');
+            const el = document.querySelector('#email')
+                || document.querySelector('form input')
+                || document.querySelector('button')
+                || document.querySelector('input');
             if (!el) return false;
             return Object.keys(el).some(
                 (k) => k.startsWith('__reactFiber$') || k.startsWith('__reactProps$')
@@ -398,6 +638,172 @@ def _dismiss_first_visit_tour(page) -> None:
         skip_tour.click()
     except Exception:
         pass
+
+
+def _browser_fetch(page, method: str, path: str, body: dict | None = None) -> dict:
+    """Call the local API from a logged-in page with the CSRF double-submit."""
+    return page.evaluate(
+        """async ({method, path, body}) => {
+            const parseCsrf = () => {
+                const parts = document.cookie.split(';')
+                    .map((c) => c.trim())
+                    .filter((c) => c.startsWith('csrf_token='));
+                if (!parts.length) return '';
+                return decodeURIComponent(parts[parts.length - 1].slice('csrf_token='.length));
+            };
+            let token = parseCsrf();
+            if (!token && method !== 'GET') {
+                const res = await fetch('/api/v1/auth/csrf-token', {
+                    method: 'POST', credentials: 'include',
+                });
+                if (res.ok) {
+                    const data = await res.json().catch(() => ({}));
+                    token = data.csrf_token || parseCsrf();
+                }
+            }
+            const headers = {};
+            if (body !== null && body !== undefined) headers['Content-Type'] = 'application/json';
+            if (method !== 'GET' && method !== 'HEAD') headers['X-CSRF-Token'] = token;
+            let res;
+            try {
+                res = await fetch(path, {
+                    method,
+                    credentials: 'include',
+                    headers,
+                    body: body !== null && body !== undefined ? JSON.stringify(body) : undefined,
+                });
+            } catch (err) {
+                return {status: 0, data: null, error: String(err)};
+            }
+            let data = null;
+            try { data = await res.json(); } catch (_) {}
+            return {status: res.status, data};
+        }""",
+        {"method": method, "path": path, "body": body},
+    )
+
+
+def _prepare_otp(runtime: dict, email: str, code: str = "424242") -> None:
+    """Block real OTP email delivery and install a known code in local Redis."""
+    env = runtime["env"]
+
+    async def _go():
+        redis = await env["get_redis"]()
+        lowered = email.strip().lower()
+        digest = hmac.new(
+            env["settings"].JWT_SECRET.encode(),
+            f"{lowered}:{code}".encode(),
+            hashlib.sha256,
+        ).hexdigest()
+        # Cooldown key makes send_otp_email return False before it would queue
+        # a real email; our known digest remains in the OTP key.
+        await redis.set(f"otp:cooldown:{lowered}", "1", ex=600)
+        await redis.set(f"otp:{lowered}", digest, ex=600)
+
+    runtime["run"](_go())
+
+
+def _seed_reset_token(runtime: dict, email: str) -> str:
+    """Create a known password-reset JWT + DB row for the signup user."""
+    env = runtime["env"]
+    from sqlalchemy import delete, select
+
+    async def _go():
+        async with env["async_session"]() as db:
+            user = (
+                await db.execute(select(env["User"]).where(env["User"].email == email.strip().lower()))
+            ).scalar_one_or_none()
+            if user is None:
+                raise RuntimeError(f"Cannot seed reset token: user {email} not found")
+            await db.execute(
+                delete(env["PasswordReset"]).where(env["PasswordReset"].user_id == user.id)
+            )
+            raw = env["create_password_reset_token"](user.id)
+            db.add(
+                env["PasswordReset"](
+                    user_id=user.id,
+                    token_hash=env["hash_token"](raw),
+                    expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+                )
+            )
+            await db.commit()
+            return raw
+
+    return runtime["run"](_go())
+
+
+def _seed_invite_token(runtime: dict, email: str, raw_token: str) -> None:
+    """Point a pending invite row at a known raw token for the UI accept flow."""
+    env = runtime["env"]
+    from sqlalchemy import select
+
+    async def _go():
+        async with env["async_session"]() as db:
+            member = (
+                await db.execute(
+                    select(env["TeamMember"]).where(
+                        env["TeamMember"].email == email.strip().lower(),
+                        env["TeamMember"].status == "invited",
+                    )
+                )
+            ).scalar_one_or_none()
+            if member is None:
+                raise RuntimeError(f"Cannot seed invite token: invite for {email} missing")
+            member.invite_token_hash = env["hash_token"](raw_token)
+            member.invite_expires_at = datetime.now(timezone.utc) + timedelta(hours=1)
+            await db.commit()
+
+    runtime["run"](_go())
+
+
+def _create_mcp_approval_fixtures(runtime: dict, tenant_id: str, actor_id: str) -> tuple[str, str]:
+    env = runtime["env"]
+
+    async def _go():
+        async with env["async_session"]() as db:
+            draft, _ = await env["mcp_approvals"].create_request(
+                db,
+                tenant_id=tenant_id,
+                kind="content_calendar",
+                target={},
+                payload={"title": "E2E draft calendar", "text": "Draft text"},
+                idempotency_key=f"e2e-draft-{uuid.uuid4().hex[:12]}",
+                actor_kind="direct",
+                actor_id=actor_id,
+            )
+            executable, _ = await env["mcp_approvals"].create_request(
+                db,
+                tenant_id=tenant_id,
+                kind="report_generate",
+                target={"channel_id": "e2e-channel"},
+                payload={"month": "2026-12"},
+                idempotency_key=f"e2e-exec-{uuid.uuid4().hex[:12]}",
+                execution_kind="report_generate",
+                actor_kind="direct",
+                actor_id=actor_id,
+            )
+            return draft.id, executable.id
+
+    return runtime["run"](_go())
+
+
+def _mcp_job_exists(runtime: dict, tenant_id: str, request_id: str) -> bool:
+    env = runtime["env"]
+    from sqlalchemy import select
+
+    async def _go():
+        async with env["async_session"]() as db:
+            row = (
+                await db.execute(
+                    select(env["Job"].id).where(
+                        env["Job"].tenant_id == tenant_id,
+                        env["Job"].idempotency_key == f"mcp-exec:{request_id}",
+                    )
+                )
+            ).scalar_one_or_none()
+            return row is not None
+
+    return runtime["run"](_go())
 
 
 def _check_web_feature_surfaces(
@@ -473,11 +879,15 @@ def _check_web_feature_surfaces(
         # shell and performs no 5xx API calls or uncaught JS errors.
         web_routes = [
             "/dashboard/channels",
+            "/dashboard/channels/inbox",
             "/dashboard/reviews",
             "/dashboard/locations",
             "/dashboard/databank",
             "/dashboard/approvals",
             "/dashboard/billing",
+            "/dashboard/plans",
+            "/dashboard/team",
+            "/dashboard/business-intake",
             "/dashboard/usage",
             "/dashboard/settings",
             "/dashboard/analytics",
@@ -532,6 +942,22 @@ def _check_web_onboarding_flow(
         )
         if "/onboarding" not in page.url:
             raise AssertionError(f"New user did not stay on onboarding: {page.url}")
+        _wait_for_react_hydration(page)
+
+        # Multi-step onboarding: advance past the welcome step, then finish
+        # via Skip so the app PATCHes onboarded=true and enters the dashboard.
+        page.get_by_role("button", name="Let's go").click()
+        page.get_by_role("button", name="Skip for now").wait_for(
+            state="visible", timeout=15000
+        )
+        page.get_by_role("button", name="Skip for now").click()
+        page.wait_for_url(re.compile(r"/dashboard"), timeout=30000)
+        page.wait_for_load_state("networkidle")
+        page.locator("#dashboard-sidebar").wait_for(state="visible", timeout=30000)
+        me = _browser_fetch(page, "GET", "/api/v1/auth/me")
+        if me.get("status") != 200 or not (me.get("data") or {}).get("onboarded"):
+            raise AssertionError(f"Onboarding did not persist onboarded=true: {me}")
+
         if errors:
             raise AssertionError(
                 "Browser errors during onboarding flow:\n" + "\n".join(errors[:10])
@@ -716,6 +1142,408 @@ def _check_admin_login_flow(
         context.close()
 
 
+def _check_auth_lifecycle(
+    browser,
+    web_url: str,
+    runtime: dict,
+    fixtures: dict,
+    artifacts_dir: Path,
+) -> None:
+    """Signup UI -> OTP verify -> forgot/reset password -> login with new password."""
+    context = browser.new_context(viewport={"width": 1440, "height": 900})
+    page = context.new_page()
+    errors: list[str] = []
+    _attach_error_collectors(page, errors, allowed_console=WEB_LOGIN_CONSOLE_ALLOWED)
+    otp_code = "424242"
+    try:
+        base = web_url.rstrip("/")
+        _prepare_otp(runtime, fixtures["signup_email"], otp_code)
+
+        page.goto(f"{base}/signup", wait_until="networkidle", timeout=60000)
+        _wait_for_react_hydration(page)
+        page.locator("#firstName").fill("Signup")
+        page.locator("#lastName").fill("E2E")
+        page.locator("#email").fill(fixtures["signup_email"])
+        page.get_by_role("button", name="Continue", exact=True).click()
+        page.locator("#password").wait_for(state="visible", timeout=15000)
+        page.locator("#password").fill(fixtures["signup_password"])
+        page.locator("#confirm").fill(fixtures["signup_password"])
+        page.get_by_role("button", name="Continue", exact=True).click()
+        page.get_by_role("button", name="Create account", exact=True).click()
+        page.wait_for_url(re.compile(r"/verify-otp"), timeout=60000)
+        page.get_by_role("heading", name="Check your email").wait_for(
+            state="visible", timeout=20000
+        )
+        page.locator("#otp-code").fill(otp_code)
+        page.get_by_role("button", name="Verify email").click()
+        page.wait_for_url(re.compile(r"/onboarding"), timeout=60000)
+        page.get_by_role("heading", name="Welcome to Sayvors").wait_for(
+            state="visible", timeout=30000
+        )
+
+        # Forgot-password endpoint via the real UI, then install a known reset
+        # token row and complete the reset UI with a new password.
+        page.goto(f"{base}/forgot-password", wait_until="networkidle", timeout=60000)
+        _wait_for_react_hydration(page)
+        page.locator('input[type="email"]').fill(fixtures["signup_email"])
+        with page.expect_response(
+            lambda r: "/api/v1/auth/forgot-password" in r.url
+        ) as forgot_info:
+            page.get_by_role("button", name="Send Reset Link").click()
+        if forgot_info.value.status != 200:
+            raise AssertionError(
+                f"forgot-password returned {forgot_info.value.status}"
+            )
+        raw_reset = _seed_reset_token(runtime, fixtures["signup_email"])
+        page.goto(
+            f"{base}/reset-password?token={raw_reset}",
+            wait_until="networkidle",
+            timeout=60000,
+        )
+        _wait_for_react_hydration(page)
+        password_inputs = page.locator('input[type="password"]')
+        password_inputs.first.wait_for(state="visible", timeout=15000)
+        password_inputs.nth(0).fill(fixtures["signup_new_password"])
+        password_inputs.nth(1).fill(fixtures["signup_new_password"])
+        page.get_by_role("button", name="Reset Password").click()
+        page.get_by_text("Password reset successfully!").wait_for(
+            state="visible", timeout=30000
+        )
+        if errors:
+            raise AssertionError(
+                "Browser errors during signup/OTP/reset flow:\n"
+                + "\n".join(errors[:10])
+            )
+    except Exception:
+        _save_failure_screenshot(page, artifacts_dir, "auth-lifecycle-flow")
+        raise
+    finally:
+        context.close()
+
+    # Fresh context: the reset password is the one that now logs in.
+    login_context = browser.new_context(viewport={"width": 1440, "height": 900})
+    login_page = login_context.new_page()
+    login_errors: list[str] = []
+    _attach_error_collectors(
+        login_page, login_errors, allowed_console=WEB_LOGIN_CONSOLE_ALLOWED
+    )
+    try:
+        _login_web(
+            login_page,
+            web_url,
+            fixtures["signup_email"],
+            fixtures["signup_new_password"],
+            r"/onboarding",
+        )
+        login_page.get_by_role("heading", name="Welcome to Sayvors").wait_for(
+            state="visible", timeout=30000
+        )
+        if login_errors:
+            raise AssertionError(
+                "Browser errors after password reset login:\n"
+                + "\n".join(login_errors[:10])
+            )
+    except Exception:
+        _save_failure_screenshot(login_page, artifacts_dir, "auth-reset-login")
+        raise
+    finally:
+        login_context.close()
+
+
+def _check_tenant_feature_mutations(
+    browser,
+    web_url: str,
+    runtime: dict,
+    fixtures: dict,
+    artifacts_dir: Path,
+) -> None:
+    """Onboarding/intake saves, billing request, team invite, MCP decisions, inbox send."""
+    context = browser.new_context(viewport={"width": 1440, "height": 900})
+    page = context.new_page()
+    errors: list[str] = []
+    server_errors: list[str] = []
+    _attach_error_collectors(page, errors, allowed_console=WEB_LOGIN_CONSOLE_ALLOWED)
+    page.on(
+        "response",
+        lambda r: server_errors.append(f"{r.status} {r.request.method} {r.url}")
+        if r.status >= 500
+        else None,
+    )
+    try:
+        _login_web(
+            page,
+            web_url,
+            fixtures["user_email"],
+            fixtures["user_password"],
+            r"/dashboard",
+        )
+        _dismiss_first_visit_tour(page)
+
+        # 1) Onboarding checklist state persists and merges updates.
+        r = _browser_fetch(
+            page,
+            "PUT",
+            "/api/v1/onboarding",
+            {"dismissed": True, "steps": {"channel": True}},
+        )
+        if r["status"] != 200 or not (r["data"] or {}).get("dismissed"):
+            raise AssertionError(f"onboarding PUT failed: {r}")
+        r = _browser_fetch(
+            page, "PUT", "/api/v1/onboarding", {"steps": {"databank": True}}
+        )
+        if r["status"] != 200:
+            raise AssertionError(f"onboarding PUT merge failed: {r}")
+        state = _browser_fetch(page, "GET", "/api/v1/onboarding")
+        steps = (state.get("data") or {}).get("steps") or {}
+        if not steps.get("channel") or not steps.get("databank"):
+            raise AssertionError(f"onboarding state did not merge: {state}")
+
+        # 2) Business intake answers persist outside the facts cache.
+        intake_payload = {
+            "vertical_key": "restaurant",
+            "sub_focus": "dine_in",
+            "answers": [
+                {"question_key": "dietary", "answer": ["Halal", "Vegan"], "skipped": False},
+                {"question_key": "reservations", "answer": ["By phone"], "skipped": False},
+                {"question_key": "price_range", "skipped": True},
+            ],
+        }
+        r = _browser_fetch(page, "PUT", "/api/v1/profile/intake", intake_payload)
+        if r["status"] != 200:
+            raise AssertionError(f"profile intake PUT failed: {r}")
+        intake_read = _browser_fetch(page, "GET", "/api/v1/profile/intake")
+        if intake_read["status"] != 200:
+            raise AssertionError(f"profile intake GET failed: {intake_read}")
+        qmap = {
+            q.get("key"): q
+            for q in (intake_read.get("data") or {}).get("questions", [])
+        }
+        if (qmap.get("dietary") or {}).get("answer") != ["Halal", "Vegan"]:
+            raise AssertionError(f"intake dietary answer did not persist: {qmap.get('dietary')}")
+        if (qmap.get("price_range") or {}).get("skipped") is not True:
+            raise AssertionError(f"intake skipped answer did not persist: {qmap.get('price_range')}")
+
+        # 3) Billing request create/dedupe/list.
+        billing_body = {
+            "kind": "messages",
+            "amount": 500,
+            "note": "E2E local billing request",
+        }
+        r = _browser_fetch(page, "POST", "/api/v1/billing/requests", billing_body)
+        if r["status"] != 200 or not (r["data"] or {}).get("id"):
+            raise AssertionError(f"billing request create failed: {r}")
+        request_id = r["data"]["id"]
+        if r["data"].get("status") != "pending":
+            raise AssertionError(f"billing request not pending: {r}")
+        dup = _browser_fetch(page, "POST", "/api/v1/billing/requests", billing_body)
+        if dup["status"] != 200 or not (dup["data"] or {}).get("duplicate"):
+            raise AssertionError(f"billing request dedupe failed: {dup}")
+        if dup["data"]["id"] != request_id:
+            raise AssertionError(f"billing dedupe returned a different id: {dup}")
+        listing = _browser_fetch(page, "GET", "/api/v1/billing/requests")
+        ids = [item.get("id") for item in (listing.get("data") or {}).get("items", [])]
+        if listing["status"] != 200 or request_id not in ids:
+            raise AssertionError(f"billing request not listed: {listing}")
+
+        # 4) MCP approvals: draft decision + executable approval queues a job.
+        draft_id, exec_id = _create_mcp_approval_fixtures(
+            runtime, fixtures["user_id"], fixtures["user_id"]
+        )
+        draft_decision = _browser_fetch(
+            page,
+            "POST",
+            f"/api/v1/mcp/approvals/{draft_id}/decision",
+            {"decision": "approve", "note": "E2E approve draft"},
+        )
+        if (
+            draft_decision["status"] != 200
+            or (draft_decision.get("data") or {}).get("request", {}).get("status")
+            != "approved"
+        ):
+            raise AssertionError(f"MCP draft approval failed: {draft_decision}")
+        exec_decision = _browser_fetch(
+            page,
+            "POST",
+            f"/api/v1/mcp/approvals/{exec_id}/decision",
+            {"decision": "approve", "note": "E2E approve executable"},
+        )
+        if (
+            exec_decision["status"] != 200
+            or not (exec_decision.get("data") or {}).get("queued")
+            or (exec_decision.get("data") or {}).get("request", {}).get("status")
+            != "queued"
+        ):
+            raise AssertionError(f"MCP executable approval failed: {exec_decision}")
+        if not _mcp_job_exists(runtime, fixtures["user_id"], exec_id):
+            raise AssertionError("MCP executable approval did not create its durable job")
+
+        # 5) Team invite: create via owner API, accept via public UI.
+        roles_resp = _browser_fetch(page, "GET", "/api/v1/team/roles")
+        roles = (roles_resp.get("data") or {}).get("roles", [])
+        if roles_resp["status"] != 200 or not roles:
+            raise AssertionError(f"team roles failed: {roles_resp}")
+        agent = next((r for r in roles if r.get("name") == "Agent"), roles[0])
+        invite = _browser_fetch(
+            page,
+            "POST",
+            "/api/v1/team/invites",
+            {"email": fixtures["invite_email"], "role_id": agent["id"]},
+        )
+        if invite["status"] != 201 or (invite.get("data") or {}).get("status") != "invited":
+            raise AssertionError(f"team invite create failed: {invite}")
+        raw_invite = f"e2e-invite-{uuid.uuid4().hex[:24]}"
+        _seed_invite_token(runtime, fixtures["invite_email"], raw_invite)
+
+        invite_ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+        invite_page = invite_ctx.new_page()
+        invite_errors: list[str] = []
+        _attach_error_collectors(
+            invite_page, invite_errors, allowed_console=WEB_LOGIN_CONSOLE_ALLOWED
+        )
+        try:
+            invite_page.goto(
+                f"{web_url.rstrip('/')}/invite/{raw_invite}",
+                wait_until="networkidle",
+                timeout=60000,
+            )
+            invite_page.get_by_role("heading", name="Team invite").wait_for(
+                state="visible", timeout=20000
+            )
+            body_text = invite_page.locator("body").inner_text()
+            if fixtures["invite_email"] not in body_text:
+                raise AssertionError("Invite preview did not show the invited email")
+            if "E2E Smoke Business" not in body_text:
+                raise AssertionError("Invite preview did not show the workspace name")
+            invite_page.get_by_role("button", name="Accept invite").click()
+            invite_page.get_by_role("button", name="Create account & join").wait_for(
+                state="visible", timeout=15000
+            )
+            optional_inputs = invite_page.locator('input[placeholder="Optional"]')
+            optional_inputs.nth(0).fill("Invited")
+            optional_inputs.nth(1).fill("Member")
+            invite_page.locator('input[type="password"]').fill(
+                fixtures["invite_password"]
+            )
+            invite_page.get_by_role("button", name="Create account & join").click()
+            invite_page.get_by_text("Welcome to the team!").wait_for(
+                state="visible", timeout=30000
+            )
+            if invite_errors:
+                raise AssertionError(
+                    "Browser errors during team invite accept:\n"
+                    + "\n".join(invite_errors[:10])
+                )
+        except Exception:
+            _save_failure_screenshot(invite_page, artifacts_dir, "team-invite-accept")
+            raise
+        finally:
+            invite_ctx.close()
+
+        members = _browser_fetch(page, "GET", "/api/v1/team/members")
+        member_row = next(
+            (
+                m
+                for m in (members.get("data") or {}).get("members", [])
+                if (m.get("email") or "").lower() == fixtures["invite_email"].lower()
+            ),
+            None,
+        )
+        if members["status"] != 200 or member_row is None or member_row.get("status") != "active":
+            raise AssertionError(f"Team invite was not accepted: {members}")
+
+        # 6) Inbox send: a seeded channel with no provider connection records
+        # a truthful failed outbound row (HTTP 200, sent=false) and thread.
+        send = _browser_fetch(
+            page,
+            "POST",
+            "/api/v1/inbox/send",
+            {
+                "channel_id": fixtures["inbox_channel_id"],
+                "contact_phone": "966500000001",
+                "content": "E2E inbox send",
+            },
+        )
+        send_data = send.get("data") or {}
+        if (
+            send["status"] != 200
+            or send_data.get("sent") is not False
+            or "No WhatsApp account is connected" not in (send_data.get("error") or "")
+            or (send_data.get("message") or {}).get("status") != "failed"
+        ):
+            raise AssertionError(f"Inbox send failure path unexpected: {send}")
+        thread = _browser_fetch(
+            page,
+            "GET",
+            f"/api/v1/inbox/threads/{fixtures['inbox_channel_id']}/966500000001",
+        )
+        thread_messages = (thread.get("data") or {}).get("messages", [])
+        if (
+            thread["status"] != 200
+            or not any(m.get("content") == "E2E inbox send" for m in thread_messages)
+        ):
+            raise AssertionError(f"Inbox thread did not record failed send: {thread}")
+
+        if server_errors:
+            raise AssertionError(
+                f"Server errors during feature mutations: {server_errors[:5]}"
+            )
+        if errors:
+            raise AssertionError(
+                "Browser errors during feature mutations:\n" + "\n".join(errors[:10])
+            )
+    except Exception:
+        _save_failure_screenshot(page, artifacts_dir, "tenant-feature-mutations")
+        raise
+    finally:
+        context.close()
+
+
+def _check_oauth_callbacks(browser, api_url: str, artifacts_dir: Path) -> None:
+    """Channel OAuth callback endpoints reject bad/foreign state without leaking details."""
+    context = browser.new_context()
+    try:
+        base = api_url.rstrip("/")
+        cases = [
+            ("/api/v1/channels/google/callback", "google_error=missing_code"),
+            (
+                "/api/v1/channels/google/callback?code=x&state=bad",
+                "google_error=invalid_state",
+            ),
+            ("/api/v1/channels/google/callback?error=access_denied", "google_error=access_denied"),
+            ("/api/v1/channels/x/callback", "x_error=missing_code"),
+            (
+                "/api/v1/channels/x/callback?code=x&state=bad",
+                "x_error=invalid_state",
+            ),
+            (
+                "/api/v1/meta/facebook/callback?code=x&state=bad",
+                "meta_error=invalid_state",
+            ),
+            ("/api/v1/meta/bogus/callback", "meta_error=unknown_provider"),
+            (
+                "/api/v1/meta/facebook/callback?error=access_denied",
+                "meta_error=access_denied",
+            ),
+        ]
+        for path, expected_query in cases:
+            response = context.request.get(f"{base}{path}", max_redirects=0)
+            location = response.headers.get("location", "")
+            if response.status not in (302, 303, 307, 308):
+                raise AssertionError(
+                    f"{path} returned {response.status}, expected redirect"
+                )
+            if expected_query not in location:
+                raise AssertionError(
+                    f"{path} redirect {location!r} missing {expected_query!r}"
+                )
+            if "Traceback" in location or "token_exchange" in location:
+                raise AssertionError(f"{path} leaked raw error in redirect: {location}")
+    except Exception:
+        raise
+    finally:
+        context.close()
+
+
 def _save_failure_screenshot(page, artifacts_dir: Path, name: str) -> None:
     try:
         artifacts_dir.mkdir(parents=True, exist_ok=True)
@@ -761,7 +1589,8 @@ def main() -> int:
     env = None
     fixtures = None
     cleanup_ok = False
-    loop = None
+    runtime = None
+    runtime_loop = None
     results: list[tuple[str, bool, str]] = []
 
     try:
@@ -782,12 +1611,12 @@ def main() -> int:
         print(f"Admin: {args.admin_url}")
         print(f"DB fixture environment: {env['settings'].ENVIRONMENT} ({urlsplit(env['settings'].DATABASE_URL).hostname})")
 
-        # Keep one event loop for seed + cleanup so asyncpg's pool is never
-        # reused across closed loops (which made cleanup fail after a test).
-        loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(loop)
+        # Dedicated background event loop for DB/Redis helpers so they can run
+        # while Playwright's sync API owns its own loop in the main thread.
+        runtime_loop = _AsyncRuntime()
+        runtime = {"env": env, "run": runtime_loop.run}
         run_id = uuid.uuid4().hex[:10]
-        fixtures = loop.run_until_complete(_seed_fixtures(env, run_id))
+        fixtures = runtime["run"](_seed_fixtures(env, run_id))
         print(f"Created temporary user {fixtures['user_email']} and admin {fixtures['admin_username']}")
 
         # Admin dev server: reuse if already up, otherwise start and clean up.
@@ -830,6 +1659,24 @@ def main() -> int:
                     ),
                 ),
                 (
+                    "auth-lifecycle-flow",
+                    lambda: _check_auth_lifecycle(
+                        browser, args.web_url, runtime, fixtures, artifacts_dir
+                    ),
+                ),
+                (
+                    "tenant-feature-mutations",
+                    lambda: _check_tenant_feature_mutations(
+                        browser, args.web_url, runtime, fixtures, artifacts_dir
+                    ),
+                ),
+                (
+                    "oauth-callbacks",
+                    lambda: _check_oauth_callbacks(
+                        browser, args.api_url, artifacts_dir
+                    ),
+                ),
+                (
                     "admin-console-flow",
                     lambda: _check_admin_login_flow(browser, args.admin_url, fixtures, artifacts_dir),
                 ),
@@ -854,16 +1701,16 @@ def main() -> int:
     finally:
         if env is not None and fixtures is not None:
             try:
-                assert loop is not None
-                loop.run_until_complete(_cleanup_fixtures(env, fixtures))
-                loop.run_until_complete(env["engine"].dispose())
+                assert runtime is not None and runtime_loop is not None
+                runtime_loop.run(_cleanup_fixtures(env, fixtures))
+                runtime_loop.run(env["engine"].dispose())
                 print("Removed temporary E2E fixtures.")
                 cleanup_ok = True
             except Exception as exc:  # noqa: BLE001
                 print(f"[WARN] Fixture cleanup failed: {exc}", file=sys.stderr)
-        if loop is not None:
+        if runtime_loop is not None:
             try:
-                loop.close()
+                runtime_loop.stop()
             except Exception:
                 pass
         if env is not None:

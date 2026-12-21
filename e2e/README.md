@@ -55,8 +55,11 @@ $env:E2E_NO_START_ADMIN = "1"   # require admin already running
 |---|---|
 | `api-readyz` | `GET /readyz` is 200 and database/redis are `ok`; public OAuth/MCP discovery metadata + `/api/v1/mcp/docs` return 200; unauthenticated `/api/v1/mcp` returns 401 |
 | `web-auth-flow` | unauthenticated `/dashboard` → `/login`; invalid login inline error; seeded user login → dashboard with sidebar and user name; reload keeps session; profile menu Sign out → `/login` |
-| `web-feature-surfaces` | authenticated API contracts (`/auth/me`, `/channels`, `/billing/budget`, `/billing/entitlements`, `/team/context`, `/onboarding`, MCP pending count, unread count) and route smoke across `/dashboard` channels, reviews, locations, databank, approvals, billing, usage, settings, analytics, reports |
-| `web-onboarding-flow` | newly verified non-onboarded user logs in → lands on `/onboarding` and renders “Welcome to Sayvors” |
+| `web-feature-surfaces` | authenticated API contracts (`/auth/me`, `/channels`, `/billing/budget`, `/billing/entitlements`, `/team/context`, `/onboarding`, MCP pending count, unread count) and route smoke across channels, inbox, reviews, locations, databank, approvals, billing, plans, team, business-intake, usage, settings, analytics, reports |
+| `web-onboarding-flow` | newly verified non-onboarded user logs in → `/onboarding`; clicks “Let’s go” then “Skip for now” → `/dashboard`; verifies `/auth/me.onboarded == true` |
+| `auth-lifecycle-flow` | multi-step signup UI → verify-otp UI (known local Redis OTP, real email suppressed) → onboarding; forgot-password UI endpoint; seeded reset token → reset-password UI → login in a fresh context with the new password |
+| `tenant-feature-mutations` | onboarding checklist PUT/GET merge; profile/intake PUT + GET persistence; billing request create/dedupe/list; MCP draft approval + executable approval queuing a durable `mcp.execute_action` job; team roles/invite create → invite preview UI → accept/create-account UI → active member check; inbox `/send` failure-row path + thread history |
+| `oauth-callbacks` | Google/X/Meta callback endpoints reject missing/invalid/denied state with safe allowlisted redirect errors (missing-code, invalid-state, access-denied, unknown-provider) |
 | `admin-console-flow` | superadmin login → `/overview` loads without error state; route smoke across tenants (sees seeded tenant), revenue, plans-pricing, usage, jobs, logs, backups, meta-events, llms, voice, asr, embeddings, operators, audit-log; Sign out → `/login` |
 
 App-level browser errors (uncaught `pageerror` / unexpected console errors) and
@@ -65,10 +68,14 @@ failure.
 
 ## Not covered yet
 
-- Signup + email/OTP verification and password reset.
-- Multi-step onboarding saves, channel connection callbacks, live inbox send,
-  billing plan-request mutations, MCP approval/execute actions, tenant team
-  invites/roles.
-- Data-rich seeded review/databank/report flows.
-- Live external providers (Google/Meta/X/Resend/LLM) — keep those mocked or
-  deferred to staging smoke checks.
+- Real provider OAuth consent/token exchange (callbacks are tested for safe
+  rejection; successful Google/Meta/X linking needs provider accounts/creds).
+- Real Resend email delivery (local runner suppresses OTP email and installs a
+  known code in local Redis; forgot-password still calls the real endpoint).
+- Successful outbound provider send in the inbox (local runner tests the
+  persisted failed-send path with no connected WhatsApp account; success needs
+  a provider adapter mock/live account).
+- Actual background worker execution of the MCP-approved job (approval is
+  verified to queue the durable job; worker handlers are covered by backend
+  tests).
+- Data-rich seeded review/databank/report dashboards and multi-language UI.
