@@ -521,12 +521,23 @@ original seven functions. Every registration passes through one guard:
   approval row.
 - Executor claim is an atomic conditional `UPDATE` from `approved` (legacy /
   tests) or `queued` to `executing` (+ `execution_attempts`,
-  `execution_started_at`), so concurrent workers cannot send twice. A stale
-  `executing` claim older than `STALE_EXECUTION_SECONDS` (240s, under the
-  300s job lease) is re-claimable while attempts remain. The jobs reaper calls
-  `recover_stale_executions`: it skips a job that still holds a live lease,
-  requeues the approval/job (`requeued` event) when attempts remain, and marks
-  the request `failed` after `MAX_EXECUTION_ATTEMPTS` (3) stale claims.
+  `execution_started_at`, `execution_heartbeat_at`), so concurrent workers
+  cannot send twice. While a handler runs, the executor heartbeats
+  `execution_heartbeat_at` every `EXECUTION_HEARTBEAT_SECONDS` (80s, a third of
+  `STALE_EXECUTION_SECONDS` = 240s) fenced by the exact attempt number, so a
+  slow provider call is not mistaken for a dead worker. Terminal success/failure
+  updates are also fenced to the same attempt: a late result after the claim
+  changed is discarded instead of overwriting the new owner.
+- A durable one-row-per-request `mcp_execution_effects` record is committed
+  BEFORE any handler runs. On recovery (jobs reaper → `recover_stale_executions`),
+  a stale claim with `status='succeeded'` is finalized from the stored result
+  without re-running the handler; a claim with `status='started'` fails closed
+  with an outcome-unknown error and its job is cancelled, because replaying a
+  non-idempotent provider send (Meta comment reply, DM send, review-request
+  send) could double-apply. Requests with no effect record (crash before the
+  provider step) are requeued while attempts remain and marked failed after
+  `MAX_EXECUTION_ATTEMPTS` (3). The reaper skips claims whose job lease is still
+  live and claims with a fresh heartbeat.
 - Successful runs append `executing` + `executed` events, set `executed_at`
   and `result_ref`; failures record `failed` + sanitized `error` on the request
   and an event, and the approvals UI shows it. Approving a failed request again
@@ -601,10 +612,11 @@ original seven functions. Every registration passes through one guard:
   Settings token creation offers opt-in draft/write/publish scope checkboxes;
   default stays read-only.
 - Migrations `20261231200000_mcp_action_execution.py`,
-  `20261231210000_mcp_auto_pilot.py` and
-  `20261231300000_mcp_async_execution.py` add execution markers,
-  `users.mcp_settings`, the stale-claim index and the
-  `mcp.execute_action` job enum value.
+  `20261231210000_mcp_auto_pilot.py`,
+  `20261231300000_mcp_async_execution.py` and
+  `20261231310400_mcp_execution_effects.py` add execution markers,
+  `execution_heartbeat_at`, the durable effect ledger, `users.mcp_settings`,
+  the stale-claim index and the `mcp.execute_action` job enum value.
 
 ### Permissions vs Workspace Auto Pilot (two checkbox groups)
 

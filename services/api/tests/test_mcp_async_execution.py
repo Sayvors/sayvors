@@ -1,11 +1,13 @@
 """MCP approved-action async execution: durable jobs, worker, stale recovery."""
 from __future__ import annotations
 
+import asyncio
+import time
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.modules.jobs.models import Job
 from app.modules.jobs.service import claim_due_jobs
@@ -15,8 +17,13 @@ from app.modules.mcp_server.execution import (
     STALE_EXECUTION_SECONDS,
     execution_idempotency_key,
     recover_stale_executions,
+    touch_execution_claim,
 )
-from app.modules.mcp_server.models import McpApprovalEvent, McpApprovalRequest
+from app.modules.mcp_server.models import (
+    McpApprovalEvent,
+    McpApprovalRequest,
+    McpExecutionEffect,
+)
 from app.modules.users.models import User
 
 pytestmark = pytest.mark.asyncio
@@ -60,15 +67,23 @@ async def _owner(db, user_id: str) -> None:
     await db.commit()
 
 
-async def _make_request(db, user_id: str, *, request_id: str) -> McpApprovalRequest:
+async def _make_request(
+    db,
+    user_id: str,
+    *,
+    request_id: str,
+    kind: str = "report_generate",
+    target: dict | None = None,
+    payload: dict | None = None,
+) -> McpApprovalRequest:
     row, _created = await approvals.create_request(
         db,
         tenant_id=user_id,
-        kind="report_generate",
-        target={"channel_id": "ch-async"},
-        payload={"month": "2026-12"},
+        kind=kind,
+        target=target if target is not None else {"channel_id": "ch-async"},
+        payload=payload if payload is not None else {"month": "2026-12"},
         idempotency_key=f"req-{request_id}",
-        execution_kind="report_generate",
+        execution_kind=kind,
         actor_kind="pat",
         actor_id="tok-async",
     )
@@ -370,3 +385,351 @@ async def test_executor_job_handler_is_tenant_scoped(db, user_id, monkeypatch):
     assert result["skipped"] is True
     await db.refresh(row)
     assert row.status == "pending"
+
+
+# ---------------------------------------------------------------------------
+# DUR-3: execution heartbeat, attempt fencing, durable external-effect guard
+# ---------------------------------------------------------------------------
+
+
+async def test_execution_heartbeat_keeps_live_slow_handler_from_being_recovered(
+    db, user_id, monkeypatch
+):
+    factory = _factory(db, monkeypatch)
+    await _owner(db, user_id)
+    row = await _make_request(db, user_id, request_id="async-heartbeat")
+    row.status = "approved"
+    await db.commit()
+
+    monkeypatch.setattr(executor, "EXECUTION_HEARTBEAT_SECONDS", 0.02)
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def _slow_handler(handler_db, *, row, target, payload, actor_user_id):
+        # Simulate a long provider call whose original start time is now well
+        # past the stale window: only the heartbeat keeps it alive.
+        old = datetime.now(timezone.utc) - timedelta(
+            seconds=STALE_EXECUTION_SECONDS + 60
+        )
+        await handler_db.execute(
+            update(McpApprovalRequest)
+            .where(McpApprovalRequest.id == row.id)
+            .values(execution_started_at=old)
+        )
+        await handler_db.commit()
+        started.set()
+        await release.wait()
+        return {"summary": "slow completed"}
+
+    monkeypatch.setitem(executor._HANDLERS, "report_generate", _slow_handler)
+    worker_db = factory()
+    task = asyncio.create_task(
+        executor.execute_approved_request(
+            worker_db, request_id=row.id, tenant_id=user_id
+        )
+    )
+    try:
+        await asyncio.wait_for(started.wait(), timeout=3)
+        deadline = time.monotonic() + 3
+        fresh = None
+        while time.monotonic() < deadline:
+            async with factory() as check_db:
+                fresh = (
+                    await check_db.execute(
+                        select(McpApprovalRequest).where(
+                            McpApprovalRequest.id == row.id
+                        )
+                    )
+                ).scalar_one()
+                hb = fresh.execution_heartbeat_at
+                started_at = fresh.execution_started_at
+                if hb is not None and started_at is not None:
+                    hb = hb if hb.tzinfo else hb.replace(tzinfo=timezone.utc)
+                    started_at = (
+                        started_at
+                        if started_at.tzinfo
+                        else started_at.replace(tzinfo=timezone.utc)
+                    )
+                    if hb > started_at:
+                        break
+            await asyncio.sleep(0.02)
+        assert fresh is not None
+        assert fresh.execution_heartbeat_at is not None
+        assert fresh.execution_started_at is not None
+        hb = fresh.execution_heartbeat_at
+        started_at = fresh.execution_started_at
+        hb = hb if hb.tzinfo else hb.replace(tzinfo=timezone.utc)
+        started_at = started_at if started_at.tzinfo else started_at.replace(tzinfo=timezone.utc)
+        assert hb > started_at
+
+        async with factory() as reaper_db:
+            assert (
+                await recover_stale_executions(
+                    reaper_db, now=datetime.now(timezone.utc)
+                )
+                == 0
+            )
+        release.set()
+        result = await asyncio.wait_for(task, timeout=5)
+        assert result.status == "executed", result.error
+        assert result.execution_attempts == 1
+    finally:
+        release.set()
+        if not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+        await worker_db.close()
+
+
+async def test_touch_execution_claim_is_fenced_by_attempt(db, user_id, monkeypatch):
+    factory = _factory(db, monkeypatch)
+    await _owner(db, user_id)
+    row = await _make_request(db, user_id, request_id="async-touch-fence")
+    row.status = "executing"
+    row.execution_attempts = 2
+    row.execution_started_at = datetime.now(timezone.utc)
+    await db.commit()
+
+    async with factory() as check_db:
+        assert await touch_execution_claim(
+            check_db,
+            request_id=row.id,
+            tenant_id=user_id,
+            attempt=1,
+        ) is False
+        await check_db.rollback()
+        assert await touch_execution_claim(
+            check_db,
+            request_id=row.id,
+            tenant_id=user_id,
+            attempt=2,
+        ) is True
+        await check_db.commit()
+
+
+async def test_recovered_non_idempotent_send_fails_closed_without_provider_replay(
+    db, user_id, monkeypatch
+):
+    """A stale comment-reply attempt with a started effect must not re-send."""
+    factory = _factory(db, monkeypatch)
+    await _owner(db, user_id)
+    row = await _make_request(
+        db,
+        user_id,
+        request_id="async-comment-unknown",
+        kind="comment_reply_publish",
+        target={"channel_id": "ch-comment", "comment_id": "c-1"},
+        payload={"text": "Thanks!"},
+    )
+    decided = await approvals.decide_request(
+        db, ctx=_Ctx(user_id, user_id), request_id=row.id, decision="approve"
+    )
+    assert decided.status == "queued"
+    now = datetime.now(timezone.utc)
+    row.status = "executing"
+    row.execution_attempts = 1
+    row.execution_started_at = now - timedelta(
+        seconds=STALE_EXECUTION_SECONDS + 60
+    )
+    row.execution_heartbeat_at = None
+    db.add(
+        McpExecutionEffect(
+            request_id=row.id,
+            tenant_id=user_id,
+            attempt=1,
+            kind="comment_reply_publish",
+            status="started",
+        )
+    )
+    await db.commit()
+
+    recovered = await recover_stale_executions(db, now=now)
+    await db.commit()
+    assert recovered == 1
+    await db.refresh(row)
+    assert row.status == "failed"
+    assert "outcome is unknown" in (row.error or "")
+    events = (
+        await db.execute(
+            select(McpApprovalEvent).where(McpApprovalEvent.request_id == row.id)
+        )
+    ).scalars().all()
+    assert any(
+        event.action == "failed" and "outcome is unknown" in (event.note or "")
+        for event in events
+    )
+    job = (
+        await db.execute(
+            select(Job).where(
+                Job.tenant_id == user_id,
+                Job.idempotency_key == execution_idempotency_key(row.id),
+            )
+        )
+    ).scalar_one()
+    assert job.status == "cancelled"
+    assert job.error_code == "mcp_effect_outcome_unknown"
+
+    calls: list[str] = []
+
+    async def _must_not_run(*args, **kwargs):
+        calls.append("provider-called")
+        return {"summary": "should not happen"}
+
+    monkeypatch.setitem(
+        executor._HANDLERS, "comment_reply_publish", _must_not_run
+    )
+    async with factory() as retry_db:
+        after = await executor.execute_approved_request(
+            retry_db, request_id=row.id, tenant_id=user_id
+        )
+    assert after is not None and after.status == "failed"
+    assert calls == []
+
+
+async def test_executor_refuses_unknown_effect_even_from_queued_row(
+    db, user_id, monkeypatch
+):
+    factory = _factory(db, monkeypatch)
+    await _owner(db, user_id)
+    row = await _make_request(
+        db,
+        user_id,
+        request_id="async-dm-unknown",
+        kind="dm_reply_publish",
+        target={"channel_id": "ch-dm", "thread_id": "th-dm"},
+        payload={"text": "Your order is on the way."},
+    )
+    row.status = "queued"
+    db.add(
+        McpExecutionEffect(
+            request_id=row.id,
+            tenant_id=user_id,
+            attempt=1,
+            kind="dm_reply_publish",
+            status="started",
+        )
+    )
+    await db.commit()
+    calls: list[str] = []
+
+    async def _must_not_run(*args, **kwargs):
+        calls.append("provider-called")
+        return {"summary": "should not happen"}
+
+    monkeypatch.setitem(executor._HANDLERS, "dm_reply_publish", _must_not_run)
+    async with factory() as worker_db:
+        result = await executor.execute_approved_request(
+            worker_db, request_id=row.id, tenant_id=user_id
+        )
+    assert result is not None
+    assert result.status == "failed"
+    assert "outcome is unknown" in (result.error or "")
+    assert calls == []
+
+
+async def test_stale_claim_with_succeeded_effect_finalizes_without_rerunning(
+    db, user_id, monkeypatch
+):
+    factory = _factory(db, monkeypatch)
+    await _owner(db, user_id)
+    row = await _make_request(db, user_id, request_id="async-effect-done")
+    now = datetime.now(timezone.utc)
+    row.status = "executing"
+    row.execution_attempts = 1
+    row.execution_started_at = now - timedelta(
+        seconds=STALE_EXECUTION_SECONDS + 60
+    )
+    row.execution_heartbeat_at = None
+    db.add(
+        McpExecutionEffect(
+            request_id=row.id,
+            tenant_id=user_id,
+            attempt=1,
+            kind="report_generate",
+            status="succeeded",
+            result={"summary": "already applied"},
+        )
+    )
+    await db.commit()
+    calls: list[str] = []
+
+    async def _must_not_run(*args, **kwargs):
+        calls.append("rerun")
+        return {"summary": "rerun"}
+
+    monkeypatch.setitem(executor._HANDLERS, "report_generate", _must_not_run)
+    recovered = await recover_stale_executions(db, now=now)
+    await db.commit()
+    assert recovered == 1
+    await db.refresh(row)
+    assert row.status == "executed"
+    assert row.result_ref == {"summary": "already applied"}
+    assert row.execution_heartbeat_at is None
+    assert calls == []
+    events = (
+        await db.execute(
+            select(McpApprovalEvent).where(McpApprovalEvent.request_id == row.id)
+        )
+    ).scalars().all()
+    assert [event.action for event in events].count("executed") == 1
+
+
+async def test_late_attempt_cannot_overwrite_new_claim_and_effect_replays_once(
+    db, user_id, monkeypatch
+):
+    factory = _factory(db, monkeypatch)
+    await _owner(db, user_id)
+    row = await _make_request(db, user_id, request_id="async-fencing")
+    row.status = "approved"
+    await db.commit()
+    calls: list[str] = []
+
+    async def _handler(handler_db, *, row, target, payload, actor_user_id):
+        calls.append("first")
+        # Simulate the claim being requeued while the handler was still alive.
+        async with factory() as other:
+            await other.execute(
+                update(McpApprovalRequest)
+                .where(McpApprovalRequest.id == row.id)
+                .values(
+                    status="queued",
+                    execution_started_at=None,
+                    execution_heartbeat_at=None,
+                )
+            )
+            await other.commit()
+        return {"summary": "first result"}
+
+    monkeypatch.setitem(executor._HANDLERS, "report_generate", _handler)
+    async with factory() as first_db:
+        stale = await executor.execute_approved_request(
+            first_db, request_id=row.id, tenant_id=user_id
+        )
+    assert stale is not None
+    assert stale.status == "queued"  # late result discarded, claim not overwritten
+    assert calls == ["first"]
+
+    # The effect result was recorded, so the next claim replays it without
+    # calling the handler again.
+    async with factory() as second_db:
+        final = await executor.execute_approved_request(
+            second_db, request_id=row.id, tenant_id=user_id
+        )
+    assert final is not None
+    assert final.status == "executed", final.error
+    assert final.execution_attempts == 2
+    assert final.result_ref == {"summary": "first result"}
+    assert calls == ["first"]
+    async with factory() as check_db:
+        events = (
+            await check_db.execute(
+                select(McpApprovalEvent).where(
+                    McpApprovalEvent.request_id == row.id
+                )
+            )
+        ).scalars().all()
+    assert [event.action for event in events].count("executed") == 1
+    async with factory() as check_db:
+        effect = await check_db.get(McpExecutionEffect, row.id)
+        assert effect is not None and effect.status == "succeeded"
+        assert effect.attempt == 1

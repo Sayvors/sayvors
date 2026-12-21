@@ -254,7 +254,11 @@ async def cleanup_mcp_approval_requests() -> int:
     removed explicitly before their parent rows so SQLite (foreign keys off in
     tests) and PostgreSQL behave identically.
     """
-    from .mcp_server.models import McpApprovalEvent, McpApprovalRequest
+    from .mcp_server.models import (
+        McpApprovalEvent,
+        McpApprovalRequest,
+        McpExecutionEffect,
+    )
 
     cutoff = datetime.now(timezone.utc) - timedelta(days=MCP_APPROVAL_RETENTION_DAYS)
     terminal = ("approved", "executed", "rejected", "cancelled", "failed")
@@ -265,6 +269,11 @@ async def cleanup_mcp_approval_requests() -> int:
                 McpApprovalRequest.status.in_(terminal),
                 McpApprovalRequest.created_at < cutoff,
             ).limit(DELETE_BATCH_SIZE)
+            await db.execute(
+                delete(McpExecutionEffect).where(
+                    McpExecutionEffect.request_id.in_(batch_ids)
+                )
+            )
             await db.execute(
                 delete(McpApprovalEvent).where(
                     McpApprovalEvent.request_id.in_(batch_ids)

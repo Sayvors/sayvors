@@ -12,18 +12,96 @@ is silently dropped.
 """
 from __future__ import annotations
 
+import asyncio
+import json
 import logging
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import and_, or_, select, update
+from sqlalchemy import and_, func, or_, select, update
 
-from .execution import MAX_EXECUTION_ATTEMPTS, STALE_EXECUTION_SECONDS
+from .execution import (
+    EXECUTION_HEARTBEAT_SECONDS,
+    MAX_EXECUTION_ATTEMPTS,
+    STALE_EXECUTION_SECONDS,
+    claim_or_replay_execution_effect,
+    finalize_execution_failed,
+    finalize_execution_succeeded,
+    mark_execution_effect_succeeded,
+    touch_execution_claim,
+)
 
 logger = logging.getLogger(__name__)
 
 
 class ExecutionError(RuntimeError):
     """A safe, user-visible execution failure recorded on the request."""
+
+
+def _json_safe_result(value) -> dict:
+    data = value if isinstance(value, dict) else {"result": value}
+    try:
+        return json.loads(json.dumps(data, default=str))
+    except Exception:  # noqa: BLE001 - never fail a completed action on JSON shape
+        return {"result": str(data)[:2000]}
+
+
+async def _heartbeat_execution_claim(
+    *,
+    request_id: str,
+    tenant_id: str,
+    attempt: int,
+    claim_lost: asyncio.Event,
+) -> None:
+    """Keep the approval claim fresh while a slow handler is still running."""
+    while True:
+        await asyncio.sleep(EXECUTION_HEARTBEAT_SECONDS)
+        try:
+            from ...database import async_session
+
+            async with async_session() as heartbeat_db:
+                still_owned = await touch_execution_claim(
+                    heartbeat_db,
+                    request_id=request_id,
+                    tenant_id=tenant_id,
+                    attempt=attempt,
+                )
+                await heartbeat_db.commit()
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001 - transient DB failure, retry next tick
+            logger.exception(
+                "MCP execution heartbeat failed request=%s attempt=%s",
+                request_id,
+                attempt,
+            )
+            continue
+        if not still_owned:
+            claim_lost.set()
+            logger.warning(
+                "MCP execution claim lost while running request=%s attempt=%s",
+                request_id,
+                attempt,
+            )
+            return
+
+
+async def _reload_request(db, request_id: str):
+    from .models import McpApprovalRequest
+
+    return (
+        await db.execute(
+            select(McpApprovalRequest)
+            .where(McpApprovalRequest.id == request_id)
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+
+
+async def _stop_execution_heartbeat(task: asyncio.Task | None) -> None:
+    if task is None or task.done():
+        return
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
 
 
 async def execute_approved_request(
@@ -37,15 +115,22 @@ async def execute_approved_request(
 
     Claims ``approved`` (direct tests/legacy), ``queued`` (normal async path),
     or a stale ``executing`` claim older than ``STALE_EXECUTION_SECONDS`` while
-    attempts remain. If the row is not claimable it is returned unchanged
-    (never executed). When ``tenant_id`` is given the lookup is tenant-scoped;
-    the jobs worker always passes the job's tenant.
+    attempts remain. A live handler heartbeats the claim, terminal updates are
+    fenced to the exact attempt number, and a durable effect row prevents a
+    recovered attempt from re-sending a non-idempotent provider action. If the
+    row is not claimable it is returned unchanged (never executed). When
+    ``tenant_id`` is given the lookup is tenant-scoped; the jobs worker always
+    passes the job's tenant.
     """
     from .approvals import EXECUTABLE_KINDS, decode_payload
     from .models import McpApprovalEvent, McpApprovalRequest
 
     now = datetime.now(timezone.utc)
     stale_cutoff = now - timedelta(seconds=STALE_EXECUTION_SECONDS)
+    activity = func.coalesce(
+        McpApprovalRequest.execution_heartbeat_at,
+        McpApprovalRequest.execution_started_at,
+    )
     conditions = [
         McpApprovalRequest.id == str(request_id),
         McpApprovalRequest.execution_kind.isnot(None),
@@ -54,7 +139,7 @@ async def execute_approved_request(
             and_(
                 McpApprovalRequest.status == "executing",
                 McpApprovalRequest.execution_started_at.isnot(None),
-                McpApprovalRequest.execution_started_at <= stale_cutoff,
+                activity <= stale_cutoff,
                 McpApprovalRequest.execution_attempts < MAX_EXECUTION_ATTEMPTS,
             ),
         ),
@@ -67,7 +152,9 @@ async def execute_approved_request(
         .values(
             status="executing",
             execution_started_at=now,
+            execution_heartbeat_at=now,
             execution_attempts=McpApprovalRequest.execution_attempts + 1,
+            updated_at=now,
         )
     )
     if (claim.rowcount or 0) != 1:
@@ -112,8 +199,21 @@ async def execute_approved_request(
     )
     await db.commit()
     row = await db.get(McpApprovalRequest, row_id)
-    handler = _HANDLERS.get(kind)
+    if row is None:
+        raise ExecutionError("Approval request disappeared during execution.")
+
+    claim_lost = asyncio.Event()
+    heartbeat_task = asyncio.create_task(
+        _heartbeat_execution_claim(
+            request_id=row_id,
+            tenant_id=tenant_id,
+            attempt=attempt,
+            claim_lost=claim_lost,
+        ),
+        name=f"mcp-exec-lease-{row_id}",
+    )
     try:
+        handler = _HANDLERS.get(kind)
         if kind not in EXECUTABLE_KINDS or handler is None:
             raise ExecutionError(f"Unsupported execution kind: {kind or 'none'}")
         from .access import check_mcp_access
@@ -133,20 +233,73 @@ async def execute_approved_request(
                     "This request targets a location outside the creating "
                     "connection's location scope."
                 )
-        result = await handler(
+        mode, stored_result = await claim_or_replay_execution_effect(
             db,
-            row=row,
-            target=target,
-            payload=payload,
-            actor_user_id=actor_user_id,
+            request_id=row_id,
+            tenant_id=tenant_id,
+            attempt=attempt,
+            kind=kind,
         )
-        row = await db.get(McpApprovalRequest, row_id)
-        if row is None:
-            raise ExecutionError("Approval request disappeared during execution.")
-        row.status = "executed"
-        row.executed_at = datetime.now(timezone.utc)
-        row.error = None
-        row.result_ref = result if isinstance(result, dict) else {"result": result}
+        if mode == "replay":
+            result = (
+                stored_result
+                if isinstance(stored_result, dict)
+                else {"result": stored_result}
+            )
+            logger.info(
+                "Replaying recorded MCP action result request=%s attempt=%s",
+                row_id,
+                attempt,
+            )
+        else:
+            result = await handler(
+                db,
+                row=row,
+                target=target,
+                payload=payload,
+                actor_user_id=actor_user_id,
+            )
+            result = _json_safe_result(result)
+            await mark_execution_effect_succeeded(
+                db,
+                request_id=row_id,
+                tenant_id=tenant_id,
+                attempt=attempt,
+                result=result,
+            )
+        await _stop_execution_heartbeat(heartbeat_task)
+        heartbeat_task = None
+        if claim_lost.is_set():
+            logger.warning(
+                "MCP action claim lost while handler ran; discarding result "
+                "request=%s attempt=%s",
+                row_id,
+                attempt,
+            )
+            try:
+                await db.rollback()
+            except Exception:  # noqa: BLE001
+                pass
+            return await _reload_request(db, row_id)
+        finalized = await finalize_execution_succeeded(
+            db,
+            request_id=row_id,
+            tenant_id=tenant_id,
+            attempt=attempt,
+            result=result,
+        )
+        if not finalized:
+            logger.warning(
+                "MCP action claim changed before completion; discarding result "
+                "request=%s attempt=%s",
+                row_id,
+                attempt,
+            )
+            try:
+                await db.rollback()
+            except Exception:  # noqa: BLE001
+                pass
+            return await _reload_request(db, row_id)
         db.add(
             McpApprovalEvent(
                 request_id=row_id,
@@ -158,9 +311,13 @@ async def execute_approved_request(
             )
         )
         await db.commit()
-        await db.refresh(row)
+        row = await _reload_request(db, row_id)
+        if row is None:
+            raise ExecutionError("Approval request disappeared during execution.")
         return row
     except Exception as exc:  # noqa: BLE001 - failure is recorded on the row
+        await _stop_execution_heartbeat(heartbeat_task)
+        heartbeat_task = None
         message = str(exc) if isinstance(exc, ExecutionError) else (
             f"{type(exc).__name__}: {str(exc)[:400]}"
         )
@@ -175,11 +332,33 @@ async def execute_approved_request(
             await db.rollback()
         except Exception:  # noqa: BLE001
             pass
-        row = await db.get(McpApprovalRequest, row_id)
-        if row is None:
-            raise
-        row.status = "failed"
-        row.error = (message or "Execution failed")[:1000]
+        if claim_lost.is_set():
+            logger.warning(
+                "MCP action failed after losing its claim; discarding error "
+                "request=%s attempt=%s",
+                row_id,
+                attempt,
+            )
+            return await _reload_request(db, row_id)
+        finalized = await finalize_execution_failed(
+            db,
+            request_id=row_id,
+            tenant_id=tenant_id,
+            attempt=attempt,
+            error=message or "Execution failed",
+        )
+        if not finalized:
+            logger.warning(
+                "MCP action failure arrived after claim changed; discarding error "
+                "request=%s attempt=%s",
+                row_id,
+                attempt,
+            )
+            try:
+                await db.rollback()
+            except Exception:  # noqa: BLE001
+                pass
+            return await _reload_request(db, row_id)
         db.add(
             McpApprovalEvent(
                 request_id=row_id,
@@ -187,11 +366,13 @@ async def execute_approved_request(
                 action="failed",
                 actor_kind="system",
                 actor_id=actor_user_id,
-                note=row.error,
+                note=(message or "Execution failed")[:1000],
             )
         )
         await db.commit()
-        await db.refresh(row)
+        row = await _reload_request(db, row_id)
+        if row is None:
+            raise RuntimeError("Approval request disappeared during execution.")
         return row
 
 

@@ -217,11 +217,53 @@ class McpApprovalRequest(Base):
     execution_kind: Mapped[str | None] = mapped_column(String(32), nullable=True)
     execution_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     execution_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Last heartbeat from the executor running this claim. ``execution_started_at``
+    # stays the original claim time; stale recovery uses whichever is later so
+    # a live but slow provider call is not mistaken for a dead worker.
+    execution_heartbeat_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     decided_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     decision_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     executed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     result_ref: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+
+class McpExecutionEffect(Base):
+    """Durable marker for one approved MCP action's external effect.
+
+    The row is inserted and committed BEFORE the executor invokes the action
+    handler. A recovered stale claim that finds ``succeeded`` replays the
+    stored result without calling the provider again; one that finds
+    ``started`` fails closed with an outcome-unknown error instead of
+    double-sending to a provider that has no idempotency key. ``request_id``
+    is the primary key, so two concurrent attempts can never both claim the
+    effect.
+    """
+
+    __tablename__ = "mcp_execution_effects"
+
+    request_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("mcp_approval_requests.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    tenant_id: Mapped[str] = mapped_column(String(36), index=True)
+    attempt: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    kind: Mapped[str] = mapped_column(String(32))
+    # started | succeeded
+    status: Mapped[str] = mapped_column(String(12), default="started", server_default="started")
+    result: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)

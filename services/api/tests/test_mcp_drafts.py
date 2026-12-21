@@ -824,6 +824,7 @@ async def test_old_terminal_approval_requests_are_pruned_with_events(
     from app.modules.mcp_server.models import (
         McpApprovalEvent,
         McpApprovalRequest,
+        McpExecutionEffect,
     )
 
     factory = _factory(db, monkeypatch)
@@ -862,6 +863,25 @@ async def test_old_terminal_approval_requests_are_pruned_with_events(
         )
         old_rejected.status = "rejected"
         old_rejected.created_at = now - timedelta(days=500)
+        session.add_all(
+            [
+                McpExecutionEffect(
+                    request_id=old_approved.id,
+                    tenant_id=user_id,
+                    attempt=1,
+                    kind="dm_reply",
+                    status="succeeded",
+                    result={"ok": True},
+                ),
+                McpExecutionEffect(
+                    request_id=old_pending.id,
+                    tenant_id=user_id,
+                    attempt=1,
+                    kind="dm_reply",
+                    status="started",
+                ),
+            ]
+        )
         await session.commit()
         old_approved_id = old_approved.id
         old_pending_id = old_pending.id
@@ -876,7 +896,11 @@ async def test_old_terminal_approval_requests_are_pruned_with_events(
         remaining_events = list(
             (await session.execute(select(McpApprovalEvent))).scalars().all()
         )
+        remaining_effects = list(
+            (await session.execute(select(McpExecutionEffect))).scalars().all()
+        )
     assert [row.id for row in remaining] == [old_pending_id]
     assert all(event.request_id == old_pending_id for event in remaining_events)
+    assert [effect.request_id for effect in remaining_effects] == [old_pending_id]
     assert old_approved_id not in {row.id for row in remaining}
     assert old_rejected_id not in {row.id for row in remaining}
