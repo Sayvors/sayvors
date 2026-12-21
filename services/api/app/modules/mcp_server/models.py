@@ -181,6 +181,11 @@ class McpApprovalRequest(Base):
         Index("ix_mcp_approval_requests_tenant_status", "tenant_id", "status", "created_at"),
         Index("ix_mcp_approval_requests_tenant_kind", "tenant_id", "kind", "created_at"),
         Index(
+            "ix_mcp_approval_requests_status_started",
+            "status",
+            "execution_started_at",
+        ),
+        Index(
             "uq_mcp_approval_requests_idempotency",
             "tenant_id",
             "idempotency_key",
@@ -197,7 +202,7 @@ class McpApprovalRequest(Base):
     kind: Mapped[str] = mapped_column(String(32))
     target: Mapped[dict] = mapped_column(JSON, default=dict)
     payload_encrypted: Mapped[str] = mapped_column(Text)
-    # pending | approved | rejected | executing | executed | failed | cancelled
+    # pending | approved | queued | rejected | executing | executed | failed | cancelled
     status: Mapped[str] = mapped_column(String(16), default="pending")
     scope_required: Mapped[str] = mapped_column(String(40), default="sayvors:draft")
     idempotency_key: Mapped[str | None] = mapped_column(String(80), nullable=True)
@@ -242,7 +247,7 @@ class McpApprovalEvent(Base):
         String(36), ForeignKey("mcp_approval_requests.id", ondelete="CASCADE"), index=True
     )
     tenant_id: Mapped[str] = mapped_column(String(36), index=True)
-    # created | edited | approved | auto_approved | rejected | cancelled | executed | failed
+    # created | edited | approved | queued | auto_approved | rejected | cancelled | executing | requeued | executed | failed
     action: Mapped[str] = mapped_column(String(24))
     # mcp | user | system | autopilot
     actor_kind: Mapped[str] = mapped_column(String(16), default="system")

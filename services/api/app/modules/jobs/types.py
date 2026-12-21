@@ -25,6 +25,7 @@ class JobType(str, Enum):
     post_delete = "post.delete"              # take a published post down on schedule
     post_remove = "post.remove"              # remove published posts from platforms now
     media_publish = "media.publish"          # Google media upload
+    mcp_execute_action = "mcp.execute_action"  # approved MCP action request via executor
 
     # ── media lane ── memory-bound image processing
     media_process = "media.process"          # image resize / convert
@@ -56,6 +57,7 @@ _LANE_MAP: dict[JobType, JobLane] = {
     JobType.post_delete: JobLane.publishing,
     JobType.post_remove: JobLane.publishing,
     JobType.media_publish: JobLane.publishing,
+    JobType.mcp_execute_action: JobLane.publishing,
     JobType.media_process: JobLane.media,
     JobType.review_request_send: JobLane.bulk,
     JobType.rag_ingest: JobLane.bulk,

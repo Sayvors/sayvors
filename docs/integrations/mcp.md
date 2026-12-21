@@ -387,7 +387,8 @@ Storage and security:
   citations, warnings, reviewer note) encrypted via the existing content
   encryption helper; `target` holds only non-sensitive ids/keys. Append-only
   `mcp_approval_events` records `created`, `edited`, `approved`, `rejected`
-  transitions with actor kind/id.
+  transitions with actor kind/id; queued/running lifecycle events are appended
+  by the async worker.
 - All draft tools require `sayvors:draft` (audited like read tools; rate
   limit 20/min per credential, fail closed). Every approval request accepts an
   optional `idempotency_key` (max 80 chars, unique per tenant; replays return
@@ -397,6 +398,10 @@ Storage and security:
   call it):
   - `GET /api/v1/mcp/approvals?status=&kind=&limit=&cursor=` - tenant-scoped
     decrypted drafts visible to the member's branches (`inbox.view`).
+    `status` accepts exact states (`pending`, `approved`, `queued`,
+    `executing`, `executed`, `failed`, `rejected`, `cancelled`) plus
+    `decided` for the Approved tab's post-approval lifecycle
+    (`approved`/`queued`/`executing`/`executed`/`failed`).
   - `POST /api/v1/mcp/approvals/{id}/decision` - body
     `{decision: "approve"|"reject", note?, text?}`. Per-kind permission and
     branch edit access are enforced: DM reply `inbox.reply`; comment/mention
@@ -404,17 +409,24 @@ Storage and security:
     campaign pack `posts.publish`. Single-text drafts may be edited on
     approval; packs cannot. Repeated identical decisions are idempotent;
     conflicting ones return 409. Phase 2 drafts have `execution_kind` NULL and
-    never execute (`executed: false` in the response) - only Phase 3 action
-    requests with `execution_kind` set execute after fresh approval.
-  - `GET /api/v1/mcp/approvals/{id}/events` - bounded transition trail.
+    never execute (`executed: false` in the response). Phase 3 action requests
+    with `execution_kind` set become `queued` and return immediately
+    (`queued: true, executed: false`) while the durable `mcp.execute_action`
+    job runs on the unified jobs worker.
+  - `GET /api/v1/mcp/approvals/{id}/events` - bounded transition trail
+    (`created`, `edited`, `approved`, `queued`, `auto_approved`, `executing`,
+    `requeued`, `executed`, `failed`, `rejected`, `cancelled`).
 - UI: `/dashboard/approvals` (sidebar -> Advanced -> Approvals) lists
   pending/approved/rejected/all drafts, edits single-text drafts, records
   decisions with an optional note, marks executable requests "Approve & execute"
-  and shows execution result/error. Review reply drafts stay in `/dashboard/outbox`.
-- Retention: terminal approval requests (approved/executed/rejected/cancelled/failed)
-  older than 365 days are pruned with their events
-  (`retention.cleanup_mcp_approval_requests`); pending drafts are never
-  pruned by retention.
+  and shows queued/running/completed statuses. The Approved tab includes the
+  full post-approval lifecycle and polls every 2s while a request is
+  `queued` or `executing`; completed results and failures stay visible.
+  Review reply drafts stay in `/dashboard/outbox`.
+- Retention: terminal approval requests
+  (approved/executed/rejected/cancelled/failed) older than 365 days are pruned
+  with their events (`retention.cleanup_mcp_approval_requests`); pending,
+  queued and executing requests are never pruned by retention.
 - Settings -> Connections token creation has opt-in "Allow preparing drafts",
   "Allow ticket actions" and "Allow publish requests" checkboxes
   (`sayvors:draft`, `sayvors:write`, `sayvors:publish`); default tokens stay
@@ -498,12 +510,23 @@ original seven functions. Every registration passes through one guard:
 | `sayvors_request_google_open_override` | Creates a `google_open_override` request (`locations.manage` + branch edit) for `OPEN`, `CLOSED_TEMPORARILY` or `CLOSED_PERMANENTLY`; permanent closure is refused unless `confirm_permanent=true`; executor patches only `openInfo.status`, clears the Google status cache and updates the Guard snapshot's `open_status` so Guard does not alert on our own approved change. |
 
 **Execution model (`executor.py`):**
-- Requests store `execution_kind` (NULL for legacy Phase 2 drafts). The
-  approval endpoint only calls the executor when `execution_kind` is set, so
+- Requests store `execution_kind` (NULL for legacy Phase 2 drafts), so
   **Phase 2 drafts approved before Phase 3 can never auto-execute**.
-- Claim is an atomic conditional `UPDATE ... WHERE status='approved' AND
-  execution_kind IS NOT NULL` to `executing` (+ `execution_attempts`,
-  `execution_started_at`); a second approval/retry cannot send twice.
+- Approval decisions enqueue a durable `mcp.execute_action` job on the
+  `publishing` lane with idempotency key `mcp-exec:<request_id>` in the same
+  transaction as the approval decision (`mcp_server/execution.py`). The HTTP
+  approval endpoint and Auto Pilot tool call return immediately; the unified
+  jobs worker claims the job and calls `executor.execute_approved_request`.
+  `execution_kind`/`execution_attempts`/`execution_started_at` remain on the
+  approval row.
+- Executor claim is an atomic conditional `UPDATE` from `approved` (legacy /
+  tests) or `queued` to `executing` (+ `execution_attempts`,
+  `execution_started_at`), so concurrent workers cannot send twice. A stale
+  `executing` claim older than `STALE_EXECUTION_SECONDS` (240s, under the
+  300s job lease) is re-claimable while attempts remain. The jobs reaper calls
+  `recover_stale_executions`: it skips a job that still holds a live lease,
+  requeues the approval/job (`requeued` event) when attempts remain, and marks
+  the request `failed` after `MAX_EXECUTION_ATTEMPTS` (3) stale claims.
 - Successful runs append `executing` + `executed` events, set `executed_at`
   and `result_ref`; failures record `failed` + sanitized `error` on the request
   and an event, and the approvals UI shows it. Approving a failed request again
@@ -563,22 +586,25 @@ original seven functions. Every registration passes through one guard:
   replies & moderation, review requests, posts & media, Google profile & Guard,
   action links, competitor monitoring, reports). When enabled for an area, NEW
   executable action requests in that area are approved by the workspace Auto
-  Pilot actor (`auto_approved` event) and run immediately through the same
-  `executor` and policy re-checks without a click; the tool reply returns the
-  executed/failed result. Draft-only Phase 2 rows never execute, existing
-  pending requests stay pending, and turning Auto Pilot off restores
-  approval-required behavior. The call still needs the `sayvors:publish` scope;
-  `sayvors:draft` tools stay decision-only.
-- UI: executable requests are marked "Approve & execute", show the execution
-  warning/result/error; status labels include executing/executed/failed.
-  The dashboard header shows an Approvals action button beside notifications
-  with a pending-count badge that shakes while approvals wait (disabled under
-  prefers-reduced-motion); `GET /api/v1/mcp/approvals/pending-count` returns the
-  visible pending count. Settings token creation offers opt-in
-  draft/write/publish scope checkboxes; default stays read-only.
-- Migration `20261231200000_mcp_action_execution.py` adds nullable
-  `execution_kind`, `execution_attempts`, `execution_started_at`;
-  `20261231210000_mcp_auto_pilot.py` adds nullable `users.mcp_settings`.
+  Pilot actor (`auto_approved` event), a durable `mcp.execute_action` job is
+  queued, and the tool reply returns `Status: queued` immediately; the worker
+  runs the same `executor` and policy re-checks in the background. Draft-only
+  Phase 2 rows never execute, existing pending requests stay pending, and
+  turning Auto Pilot off restores approval-required behavior. The call still
+  needs the `sayvors:publish` scope; `sayvors:draft` tools stay decision-only.
+- UI: executable requests are marked "Approve & execute", show the queued /
+  running / completed lifecycle plus execution result/error, and refresh
+  automatically while queued or executing. The dashboard header shows an
+  Approvals action button beside notifications with a pending-count badge that
+  shakes while approvals wait (disabled under prefers-reduced-motion);
+  `GET /api/v1/mcp/approvals/pending-count` returns the visible pending count.
+  Settings token creation offers opt-in draft/write/publish scope checkboxes;
+  default stays read-only.
+- Migrations `20261231200000_mcp_action_execution.py`,
+  `20261231210000_mcp_auto_pilot.py` and
+  `20261231300000_mcp_async_execution.py` add execution markers,
+  `users.mcp_settings`, the stale-claim index and the
+  `mcp.execute_action` job enum value.
 
 ### Permissions vs Workspace Auto Pilot (two checkbox groups)
 

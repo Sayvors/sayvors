@@ -19,6 +19,7 @@ from .banner_check_run import handle_banner_check_run
 from .benchmark_theme_extract import handle as handle_benchmark_theme_extract
 from .ai_visibility_research import handle as handle_ai_visibility_research
 from .ai_visibility_query_set import handle as handle_ai_visibility_query_set
+from .mcp_execute_action import handle_mcp_execute_action
 
 # Closed registry: job_type -> handler coroutine(job, db) -> dict | None
 HANDLERS: dict[str, Callable[[Any, Any], Any]] = {
@@ -33,4 +34,5 @@ HANDLERS: dict[str, Callable[[Any, Any], Any]] = {
     "benchmark.theme_extract": handle_benchmark_theme_extract,
     "ai_visibility.research": handle_ai_visibility_research,
     "ai_visibility.query_set": handle_ai_visibility_query_set,
+    "mcp.execute_action": handle_mcp_execute_action,
 }

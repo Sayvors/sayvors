@@ -54,6 +54,26 @@ async def _allow_rate_limit(monkeypatch):
     monkeypatch.setattr("app.modules.mcp_server.tooling.rate_limit", _allow)
 
 
+async def _run_mcp_execution_job(factory, tenant_id: str, request_id: str):
+    from app.modules.jobs.handlers.mcp_execute_action import (
+        handle_mcp_execute_action,
+    )
+    from app.modules.jobs.models import Job
+
+    async with factory() as session:
+        job = (
+            await session.execute(
+                select(Job).where(
+                    Job.tenant_id == tenant_id,
+                    Job.idempotency_key == f"mcp-exec:{request_id}",
+                )
+            )
+        ).scalar_one()
+        result = await handle_mcp_execute_action(job, session)
+        await session.commit()
+        return result
+
+
 async def _owner(db, user_id: str, *, settings: dict | None = None):
     row = await db.get(User, user_id)
     if row is None:
@@ -186,7 +206,7 @@ async def test_local_rank_scan_autopilot_executes_grid(
         sayvors_request_local_rank_scan,
     )
 
-    _patch_factory(db, monkeypatch)
+    factory = _patch_factory(db, monkeypatch)
     await _allow_rate_limit(monkeypatch)
     await _owner(
         db,
@@ -208,9 +228,10 @@ async def test_local_rank_scan_autopilot_executes_grid(
         out = await sayvors_request_local_rank_scan(
             "rank-ch", "coffee", grid_size=3
         )
-    assert "Status: executed" in out
-    assert "Executed via workspace MCP Auto Pilot" in out
-    assert "Local rank scan completed" in out
+    assert "Status: queued" in out
+    assert "queued for background execution" in out
+    request_id = out.split("Request id: ")[1].split(" ")[0]
+    await _run_mcp_execution_job(factory, user_id, request_id)
     runs = (
         await db.execute(
             select(LocalRankRun).where(LocalRankRun.tenant_id == user_id)
@@ -242,7 +263,7 @@ async def test_ai_visibility_reads_and_autopilot_scan_request(
         sayvors_request_ai_visibility_scan,
     )
 
-    _patch_factory(db, monkeypatch)
+    factory = _patch_factory(db, monkeypatch)
     await _allow_rate_limit(monkeypatch)
     await _owner(
         db,
@@ -403,9 +424,10 @@ async def test_ai_visibility_reads_and_autopilot_scan_request(
         out = await sayvors_request_ai_visibility_scan(
             "rank-ch", prompt_id="vis-prompt-1", depth="quick"
         )
-    assert "Status: executed" in out
-    assert "Executed via workspace MCP Auto Pilot" in out
-    assert "AI visibility scan queued" in out
+    assert "Status: queued" in out
+    assert "queued for background execution" in out
+    request_id = out.split("Request id: ")[1].split(" ")[0]
+    await _run_mcp_execution_job(factory, user_id, request_id)
     req = (
         await db.execute(
             select(McpApprovalRequest).where(

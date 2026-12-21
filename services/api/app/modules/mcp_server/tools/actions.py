@@ -82,11 +82,11 @@ async def _create_action(
         from .. import autopilot
 
         if await autopilot.auto_approve_enabled(db, tenant, kind):
-            executed = await autopilot.auto_approve_and_execute(
+            queued_row = await autopilot.auto_approve_and_execute(
                 db, tenant_id=tenant, request_id=row.id
             )
-            if executed is not None:
-                row = executed
+            if queued_row is not None:
+                row = queued_row
     return row, created
 
 
@@ -134,6 +134,21 @@ def _action_markdown(row, created: bool) -> str:
                 "## Result",
                 f"- Auto Pilot execution failed: {short(row.error or 'unknown error', 500)}",
                 "- The request is recorded as failed; fix the cause and create a new request.",
+            ]
+        )
+    elif row.status in ("queued", "executing"):
+        auto = "Auto Pilot " in str(row.decision_note or "")
+        lines.extend(
+            [
+                "",
+                "## Result",
+                (
+                    "- Approved via workspace MCP Auto Pilot and queued for background execution."
+                    if auto
+                    else "- Approved and queued for background execution."
+                ),
+                "- The unified jobs worker runs it with the same permission and policy checks; "
+                f"track status at /dashboard/approvals/{row.id}.",
             ]
         )
     else:

@@ -52,6 +52,30 @@ def _action_context(tenant: str, *, scopes=None, credential=None):
         auth._current_tenant.reset(tenant_token)
 
 
+async def _run_mcp_execution_job(factory, tenant_id: str, request_id: str):
+    """Run the queued mcp.execute_action job handler like the lane worker."""
+    from sqlalchemy import select
+
+    from app.modules.jobs.handlers.mcp_execute_action import (
+        handle_mcp_execute_action,
+    )
+    from app.modules.jobs.models import Job
+
+    async with factory() as session:
+        job = (
+            await session.execute(
+                select(Job).where(
+                    Job.tenant_id == tenant_id,
+                    Job.idempotency_key == f"mcp-exec:{request_id}",
+                )
+            )
+        ).scalar_one()
+        assert job.job_type == "mcp.execute_action"
+        result = await handle_mcp_execute_action(job, session)
+        await session.commit()
+        return result
+
+
 class _Ctx:
     def __init__(self, tenant, user_id):
         self.tenant_id = tenant
@@ -701,7 +725,7 @@ async def test_executor_runs_all_action_kinds_and_rechecks_policy(
             decided = await approvals.decide_request(
                 session, ctx=ctx, request_id=request_id, decision="approve"
             )
-            assert decided.status == "approved"
+            assert decided.status == "queued"
         async with factory() as session:
             return await executor.execute_approved_request(
                 session, request_id=request_id, actor_user_id=user_id
@@ -1295,7 +1319,7 @@ async def test_services_list_update_request_executor_and_failure(
             decided = await approvals.decide_request(
                 session, ctx=ctx, request_id=target_id, decision="approve"
             )
-            assert decided.status == "approved"
+            assert decided.status == "queued"
         async with factory() as session:
             return await executor.execute_approved_request(
                 session, request_id=target_id, actor_user_id=user_id
@@ -1442,13 +1466,13 @@ async def test_mcp_auto_pilot_setting_auto_approves_new_actions(
     assert "idempotent replay" in replay
     assert "Status: pending" in replay
 
-    # New request executes immediately through the same executor + policy checks.
+    # New request is auto-approved and queued for the background worker.
     with _action_context(user_id):
         auto = await sayvors_request_services_update("loc-1", ["AI Review Management"])
-    assert "Status: executed" in auto
-    assert "Executed via workspace MCP Auto Pilot" in auto
-    assert "pending on Google review" in auto
+    assert "Status: queued" in auto
+    assert "queued for background execution" in auto
     auto_id = auto.split("Request id: ")[1].split(" ")[0]
+    await _run_mcp_execution_job(factory, user_id, auto_id)
 
     async with factory() as session:
         row = await session.get(McpApprovalRequest, auto_id)
@@ -1468,6 +1492,7 @@ async def test_mcp_auto_pilot_setting_auto_approves_new_actions(
         actions = [e.action for e in events]
         assert "created" in actions
         assert "auto_approved" in actions
+        assert "queued" in actions
         assert "executing" in actions
         assert "executed" in actions
         assert next(e for e in events if e.action == "auto_approved").actor_kind == "autopilot"
@@ -1483,15 +1508,20 @@ async def test_mcp_auto_pilot_setting_auto_approves_new_actions(
         old_row = await session.get(McpApprovalRequest, old_id)
         assert old_row is not None and old_row.status == "pending"
 
-    # A failed auto execution is visible in the tool reply and marked failed.
+    # A failed background execution is visible on the approval row as failed.
     push_result.update(
         {"pushed": False, "error": "Google refused serviceItems", "skipped": []}
     )
     with _action_context(user_id):
         failed = await sayvors_request_services_update("loc-1", ["Broken Service"])
-    assert "Status: failed" in failed
-    assert "Auto Pilot execution failed" in failed
-    assert "Google refused serviceItems" in failed
+    assert "Status: queued" in failed
+    assert "queued for background execution" in failed
+    failed_id = failed.split("Request id: ")[1].split(" ")[0]
+    await _run_mcp_execution_job(factory, user_id, failed_id)
+    async with factory() as session:
+        failed_row = await session.get(McpApprovalRequest, failed_id)
+        assert failed_row is not None and failed_row.status == "failed"
+        assert "Google refused serviceItems" in (failed_row.error or "")
 
     # Turning Auto Pilot off restores approval-required behavior.
     off = client.put(
@@ -1532,8 +1562,8 @@ async def test_mcp_auto_pilot_setting_auto_approves_new_actions(
     assert profile_on.status_code == 200
     with _action_context(user_id):
         allowed = await sayvors_request_services_update("loc-1", ["Allowed Service"])
-    assert "Status: executed" in allowed
-    assert "Executed via workspace MCP Auto Pilot" in allowed
+    assert "Status: queued" in allowed
+    assert "queued for background execution" in allowed
     bad = client.put(
         "/api/v1/mcp/settings",
         json={"auto_approve_actions": False, "auto_approve_features": ["nope"]},
@@ -1562,7 +1592,11 @@ async def test_pending_approval_count_endpoint(
 async def test_approval_endpoint_executes_action_and_reports_result(
     seeded, user_id, monkeypatch, client
 ):
+    from sqlalchemy import select
+
     from app.modules.channels.meta.providers.base import MetaAPIError
+    from app.modules.jobs.models import Job
+    from app.modules.mcp_server.models import McpApprovalRequest
     from app.modules.mcp_server.tools.actions import (
         sayvors_request_comment_reply_publish,
     )
@@ -1597,18 +1631,65 @@ async def test_approval_endpoint_executes_action_and_reports_result(
     )
     assert decided.status_code == 200, decided.text
     body = decided.json()
-    assert body["executed"] is True
-    assert body["request"]["status"] == "executed"
-    assert body["request"]["result_ref"]["platform_comment_id"] == "provider-c-9"
-    assert "executed" in body["message"].lower()
+    assert body["executed"] is False
+    assert body["queued"] is True
+    assert body["request"]["status"] == "queued"
+    assert "queued" in body["message"].lower()
 
-    # Repeated approve is idempotent and does not execute twice.
+    # The Approved tab includes the full post-approval lifecycle, and the
+    # explicit queued filter finds the fresh job waiting for the worker.
+    queued_list = client.get(
+        "/api/v1/mcp/approvals", params={"status": "queued"}
+    )
+    assert queued_list.status_code == 200, queued_list.text
+    assert request_id in {i["id"] for i in queued_list.json()["items"]}
+    decided_list = client.get(
+        "/api/v1/mcp/approvals", params={"status": "decided"}
+    )
+    assert decided_list.status_code == 200, decided_list.text
+    decided_item = next(
+        i for i in decided_list.json()["items"] if i["id"] == request_id
+    )
+    assert decided_item["status"] == "queued"
+
+    async with factory() as session:
+        jobs = (
+            await session.execute(
+                select(Job).where(
+                    Job.tenant_id == user_id,
+                    Job.idempotency_key == f"mcp-exec:{request_id}",
+                )
+            )
+        ).scalars().all()
+        assert len(jobs) == 1
+        assert jobs[0].job_type == "mcp.execute_action"
+        assert jobs[0].status == "queued"
+        assert jobs[0].payload["request_id"] == request_id
+
+    # Repeated approve is idempotent, returns the queued request, and does not
+    # enqueue a second job.
     again = client.post(
         f"/api/v1/mcp/approvals/{request_id}/decision",
         json={"decision": "approve"},
     )
     assert again.status_code == 200
-    assert again.json()["request"]["execution_attempts"] == 1
+    assert again.json()["request"]["status"] == "queued"
+    assert again.json()["request"]["execution_attempts"] == 0
+
+    # The jobs worker handler executes and records the result.
+    await _run_mcp_execution_job(factory, user_id, request_id)
+    async with factory() as session:
+        done = await session.get(McpApprovalRequest, request_id)
+        assert done is not None and done.status == "executed"
+        assert done.result_ref["platform_comment_id"] == "provider-c-9"
+        assert done.execution_attempts == 1
+    after = client.post(
+        f"/api/v1/mcp/approvals/{request_id}/decision",
+        json={"decision": "approve"},
+    )
+    assert after.status_code == 200
+    assert after.json()["executed"] is True
+    assert after.json()["request"]["status"] == "executed"
 
     # A failing executor reports status failed with visible error, not a 500.
     class _FailAdapter:
@@ -1631,9 +1712,14 @@ async def test_approval_endpoint_executes_action_and_reports_result(
     assert failed.status_code == 200, failed.text
     failed_body = failed.json()
     assert failed_body["executed"] is False
-    assert failed_body["request"]["status"] == "failed"
-    assert "execution failed" in failed_body["message"].lower()
-    assert failed_body["request"]["error"]
+    assert failed_body["queued"] is True
+    assert failed_body["request"]["status"] == "queued"
+    await _run_mcp_execution_job(factory, user_id, fail_id)
+    async with factory() as session:
+        failed_row = await session.get(McpApprovalRequest, fail_id)
+        assert failed_row is not None
+        assert failed_row.status == "failed"
+        assert "Meta refused" in (failed_row.error or "")
 
 
 async def test_approval_endpoint_reports_google_pending_status(
@@ -1697,11 +1783,22 @@ async def test_approval_endpoint_reports_google_pending_status(
     )
     assert decided.status_code == 200, decided.text
     body = decided.json()
-    assert body["executed"] is True
-    assert body["request"]["status"] == "executed"
+    assert body["executed"] is False
+    assert body["queued"] is True
+    assert body["request"]["status"] == "queued"
     assert body["request"]["execution_kind"] == "hours_update"
-    assert body["request"]["result_ref"]["pending_google_review"] == [
+
+    await _run_mcp_execution_job(factory, user_id, request_id)
+    after = client.post(
+        f"/api/v1/mcp/approvals/{request_id}/decision",
+        json={"decision": "approve"},
+    )
+    assert after.status_code == 200, after.text
+    completed = after.json()
+    assert completed["executed"] is True
+    assert completed["request"]["status"] == "executed"
+    assert completed["request"]["result_ref"]["pending_google_review"] == [
         "hours.regular"
     ]
-    assert "pending on Google review" in body["message"]
-    assert "hours.regular" in body["message"]
+    assert "pending on Google review" in completed["message"]
+    assert "hours.regular" in completed["message"]

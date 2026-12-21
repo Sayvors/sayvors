@@ -2,16 +2,22 @@
 
 Only rows with ``execution_kind`` set (created by Phase 3 request tools) can
 execute. Phase 2 drafts have NULL execution_kind and approve as decision-only
-forever. Claiming is an atomic conditional UPDATE (approved -> executing), so
-two concurrent approvals/retries can never send twice. Failures are recorded
-on the request and an append-only event; nothing is silently dropped.
+forever. Execution runs on the unified jobs worker (``mcp.execute_action``);
+this module is called by that handler, or directly by tests/legacy callers.
+
+Claiming is an atomic conditional UPDATE (queued/approved or a stale
+``executing`` claim -> executing), so two concurrent workers can never send
+twice. Failures are recorded on the request and an append-only event; nothing
+is silently dropped.
 """
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select, update
+from sqlalchemy import and_, or_, select, update
+
+from .execution import MAX_EXECUTION_ATTEMPTS, STALE_EXECUTION_SECONDS
 
 logger = logging.getLogger(__name__)
 
@@ -20,24 +26,44 @@ class ExecutionError(RuntimeError):
     """A safe, user-visible execution failure recorded on the request."""
 
 
-async def execute_approved_request(db, *, request_id: str, actor_user_id: str | None = None):
+async def execute_approved_request(
+    db,
+    *,
+    request_id: str,
+    actor_user_id: str | None = None,
+    tenant_id: str | None = None,
+):
     """Claim and execute one approved action request. Returns the updated row.
 
-    The caller must have already recorded the human approval. If the row is
-    not in ``approved`` state or has no ``execution_kind``, it is returned
-    unchanged (never executed).
+    Claims ``approved`` (direct tests/legacy), ``queued`` (normal async path),
+    or a stale ``executing`` claim older than ``STALE_EXECUTION_SECONDS`` while
+    attempts remain. If the row is not claimable it is returned unchanged
+    (never executed). When ``tenant_id`` is given the lookup is tenant-scoped;
+    the jobs worker always passes the job's tenant.
     """
     from .approvals import EXECUTABLE_KINDS, decode_payload
     from .models import McpApprovalEvent, McpApprovalRequest
 
     now = datetime.now(timezone.utc)
+    stale_cutoff = now - timedelta(seconds=STALE_EXECUTION_SECONDS)
+    conditions = [
+        McpApprovalRequest.id == str(request_id),
+        McpApprovalRequest.execution_kind.isnot(None),
+        or_(
+            McpApprovalRequest.status.in_(("approved", "queued")),
+            and_(
+                McpApprovalRequest.status == "executing",
+                McpApprovalRequest.execution_started_at.isnot(None),
+                McpApprovalRequest.execution_started_at <= stale_cutoff,
+                McpApprovalRequest.execution_attempts < MAX_EXECUTION_ATTEMPTS,
+            ),
+        ),
+    ]
+    if tenant_id is not None:
+        conditions.append(McpApprovalRequest.tenant_id == str(tenant_id))
     claim = await db.execute(
         update(McpApprovalRequest)
-        .where(
-            McpApprovalRequest.id == str(request_id),
-            McpApprovalRequest.status == "approved",
-            McpApprovalRequest.execution_kind.isnot(None),
-        )
+        .where(*conditions)
         .values(
             status="executing",
             execution_started_at=now,
@@ -46,20 +72,22 @@ async def execute_approved_request(db, *, request_id: str, actor_user_id: str | 
     )
     if (claim.rowcount or 0) != 1:
         await db.rollback()
+        select_conditions = [McpApprovalRequest.id == str(request_id)]
+        if tenant_id is not None:
+            select_conditions.append(McpApprovalRequest.tenant_id == str(tenant_id))
         row = (
             await db.execute(
-                select(McpApprovalRequest).where(
-                    McpApprovalRequest.id == str(request_id)
-                )
+                select(McpApprovalRequest).where(*select_conditions)
             )
         ).scalar_one_or_none()
         return row
 
+    select_conditions = [McpApprovalRequest.id == str(request_id)]
+    if tenant_id is not None:
+        select_conditions.append(McpApprovalRequest.tenant_id == str(tenant_id))
     row = (
         await db.execute(
-            select(McpApprovalRequest).where(
-                McpApprovalRequest.id == str(request_id)
-            )
+            select(McpApprovalRequest).where(*select_conditions)
         )
     ).scalar_one()
     tenant_id = row.tenant_id
@@ -67,6 +95,7 @@ async def execute_approved_request(db, *, request_id: str, actor_user_id: str | 
     kind = row.execution_kind or ""
     target = row.target or {}
     payload = decode_payload(row.payload_encrypted)
+    attempt = int(row.execution_attempts or 0)
     db.add(
         McpApprovalEvent(
             request_id=row_id,
@@ -74,7 +103,11 @@ async def execute_approved_request(db, *, request_id: str, actor_user_id: str | 
             action="executing",
             actor_kind="system",
             actor_id=actor_user_id,
-            note=None,
+            note=(
+                f"Attempt {attempt} of {MAX_EXECUTION_ATTEMPTS}"
+                if attempt > 1
+                else None
+            ),
         )
     )
     await db.commit()

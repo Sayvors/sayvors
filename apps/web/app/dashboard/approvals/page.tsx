@@ -48,6 +48,7 @@ interface ApprovalListResponse {
 interface DecisionResponse {
   request: ApprovalItem;
   executed: boolean;
+  queued?: boolean;
   message: string;
 }
 
@@ -86,6 +87,10 @@ const COPY = {
     executedLabel: "Execution result",
     executionDetails: "Execution details",
     executionFailed: "Execution failed",
+    queuedNote:
+      "Queued for background execution. This page refreshes automatically until it finishes.",
+    runningNote:
+      "Running in the background. This page refreshes automatically until it finishes.",
     reject: "Reject",
     approving: "Approving…",
     rejecting: "Rejecting…",
@@ -99,11 +104,12 @@ const COPY = {
     statusLabels: {
       pending: "Pending",
       approved: "Approved",
+      queued: "Queued",
       rejected: "Rejected",
-      executed: "Executed",
+      executed: "Completed",
       failed: "Failed",
       cancelled: "Cancelled",
-      executing: "Executing",
+      executing: "Running",
     } as Record<string, string>,
   },
   ar: {
@@ -140,6 +146,10 @@ const COPY = {
     executedLabel: "نتيجة التنفيذ",
     executionDetails: "تفاصيل التنفيذ",
     executionFailed: "فشل التنفيذ",
+    queuedNote:
+      "في قائمة الانتظار للتنفيذ في الخلفية. تُحدَّث هذه الصفحة تلقائياً حتى الانتهاء.",
+    runningNote:
+      "قيد التشغيل في الخلفية. تُحدَّث هذه الصفحة تلقائياً حتى الانتهاء.",
     reject: "رفض",
     approving: "جارٍ الموافقة…",
     rejecting: "جارٍ الرفض…",
@@ -153,18 +163,22 @@ const COPY = {
     statusLabels: {
       pending: "قيد الانتظار",
       approved: "موافق عليها",
+      queued: "في قائمة الانتظار",
       rejected: "مرفوضة",
-      executed: "منفّذة",
+      executed: "مكتملة",
       failed: "فشلت",
       cancelled: "ملغاة",
-      executing: "قيد التنفيذ",
+      executing: "قيد التشغيل",
     } as Record<string, string>,
   },
 };
 
 function statusClass(status: string): string {
-  if (status === "pending") {
+  if (status === "pending" || status === "queued") {
     return "bg-amber-500/15 text-amber-800 dark:text-amber-300";
+  }
+  if (status === "executing") {
+    return "bg-sky-500/15 text-sky-700 dark:text-sky-300";
   }
   if (status === "approved" || status === "executed") {
     return "bg-emerald-600/15 text-emerald-700 dark:text-emerald-300";
@@ -215,18 +229,28 @@ export default function ApprovalsPage() {
   const requestSeq = useRef(0);
 
   const loadPage = useCallback(
-    async (wanted: ApprovalStatus, cursor: string | null, append: boolean) => {
+    async (
+      wanted: ApprovalStatus,
+      cursor: string | null,
+      append: boolean,
+      options?: { silent?: boolean },
+    ) => {
+      const silent = options?.silent === true;
       const seq = ++requestSeq.current;
-      if (append) {
-        setLoadingMore(true);
-      } else {
-        setLoading(true);
-        setItems(null);
+      if (!silent) {
+        setError(null);
+        if (append) {
+          setLoadingMore(true);
+        } else {
+          setLoading(true);
+          setItems(null);
+        }
       }
-      setError(null);
       try {
         const params = new URLSearchParams();
-        if (wanted !== "all") params.set("status", wanted);
+        if (wanted !== "all") {
+          params.set("status", wanted === "approved" ? "decided" : wanted);
+        }
         params.set("limit", "50");
         if (cursor) params.set("cursor", cursor);
         const data = (await apiFetch(
@@ -241,10 +265,11 @@ export default function ApprovalsPage() {
         setNextCursor(data.next_cursor ?? null);
       } catch (e) {
         if (seq !== requestSeq.current) return;
+        if (silent) return;
         setError(e instanceof Error ? e.message : copy.loadFail);
         if (!append) setItems([]);
       } finally {
-        if (seq === requestSeq.current) {
+        if (!silent && seq === requestSeq.current) {
           setLoading(false);
           setLoadingMore(false);
         }
@@ -254,11 +279,21 @@ export default function ApprovalsPage() {
   );
 
   useEffect(() => {
-    setNotice(null);
     setEdits({});
     setNotes({});
     void loadPage(status, null, false);
   }, [status, loadPage]);
+
+  const hasInFlight = (items || []).some(
+    (item) => item.status === "queued" || item.status === "executing",
+  );
+  useEffect(() => {
+    if (!hasInFlight) return;
+    const timer = window.setInterval(() => {
+      void loadPage(status, null, false, { silent: true });
+    }, 2000);
+    return () => window.clearInterval(timer);
+  }, [hasInFlight, status, loadPage]);
 
   const decide = async (item: ApprovalItem, decision: "approve" | "reject") => {
     if (busyId) return;
@@ -292,6 +327,9 @@ export default function ApprovalsPage() {
       });
       if (item.executable) {
         setNotice(result.message);
+        if (decision === "approve" && status === "pending") {
+          setStatus("approved");
+        }
       } else {
         setNotice(
           decision === "approve" ? copy.approvedNotice : copy.rejectedNotice,
@@ -329,7 +367,11 @@ export default function ApprovalsPage() {
                 key={tab}
                 type="button"
                 aria-pressed={status === tab}
-                onClick={() => setStatus(tab)}
+                onClick={() => {
+                  setNotice(null);
+                  setError(null);
+                  setStatus(tab);
+                }}
                 className={`rounded-[8px] px-3 py-1.5 text-[12px] font-semibold transition focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet/40 ${
                   status === tab
                     ? "bg-deep-violet text-white"
@@ -550,6 +592,17 @@ export default function ApprovalsPage() {
                 {item.status === "pending" && item.will_execute && (
                   <p className="mt-3 rounded-[8px] border border-amber-200 bg-amber-50 px-3 py-2 text-[11.5px] leading-relaxed text-amber-900/80 dark:border-amber-900/50 dark:bg-amber-950/25 dark:text-amber-200/80">
                     {copy.willExecute}
+                  </p>
+                )}
+
+                {item.status === "queued" && (
+                  <p className="mt-3 rounded-[8px] border border-amber-200 bg-amber-50 px-3 py-2 text-[11.5px] leading-relaxed text-amber-900/80 dark:border-amber-900/50 dark:bg-amber-950/25 dark:text-amber-200/80">
+                    {copy.queuedNote}
+                  </p>
+                )}
+                {item.status === "executing" && (
+                  <p className="mt-3 rounded-[8px] border border-sky-200 bg-sky-50 px-3 py-2 text-[11.5px] leading-relaxed text-sky-900/80 dark:border-sky-900/50 dark:bg-sky-950/25 dark:text-sky-200/80">
+                    {copy.runningNote}
                   </p>
                 )}
 

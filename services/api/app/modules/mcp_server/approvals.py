@@ -403,33 +403,70 @@ async def decide_request(
 ):
     """Record a human approve/reject decision. Returns the updated row.
 
-    Raises ``LookupError`` when not found in the caller's tenant, and
-    ``PermissionError`` when the caller lacks the kind permission or branch
-    access. Repeating the same decision is idempotent; a conflicting decision
-    raises ``ValueError``.
+    Executable requests approved here become ``queued`` and a durable
+    ``mcp-exec:<request_id>`` job is inserted in the same transaction; the
+    HTTP handler returns immediately and the jobs worker executes later.
+    Draft-only requests stay decision-only (``approved``/``rejected``).
+    Repeating the same decision is idempotent; a conflicting decision raises
+    ``ValueError``.
     """
+    from .execution import enqueue_execution
     from .models import McpApprovalEvent, McpApprovalRequest
 
     if decision not in ("approve", "reject"):
         raise ValueError("decision must be approve or reject.")
-    row = (
-        await db.execute(
-            select(McpApprovalRequest).where(
-                McpApprovalRequest.id == str(request_id or ""),
-                McpApprovalRequest.tenant_id == ctx.tenant_id,
-            )
-        )
-    ).scalar_one_or_none()
+    query = select(McpApprovalRequest).where(
+        McpApprovalRequest.id == str(request_id or ""),
+        McpApprovalRequest.tenant_id == ctx.tenant_id,
+    )
+    bind = getattr(db, "bind", None)
+    if bind is not None and getattr(getattr(bind, "dialect", None), "name", "") == "postgresql":
+        query = query.with_for_update()
+    row = (await db.execute(query)).scalar_one_or_none()
     if row is None:
         raise LookupError("Draft not found")
     if not can_decide(ctx, row.kind, row.target):
         raise PermissionError("Missing permission or branch access for this draft.")
-    desired = "approved" if decision == "approve" else "rejected"
+
+    executable = row.execution_kind is not None
+    desired = (
+        "queued"
+        if decision == "approve" and executable
+        else "approved"
+        if decision == "approve"
+        else "rejected"
+    )
     if row.status != "pending":
         if row.status == desired:
             return row
-        if decision == "approve" and row.status == "executed":
-            return row
+        if decision == "approve":
+            if row.status == "executed":
+                return row
+            if executable and row.status in ("approved", "queued", "executing"):
+                if row.status == "approved":
+                    # Legacy approved row without a durable job: queue it now.
+                    row.status = "queued"
+                    row.updated_at = datetime.now(timezone.utc)
+                    db.add(row)
+                    await enqueue_execution(
+                        db,
+                        tenant_id=row.tenant_id,
+                        request_id=row.id,
+                        actor_user_id=getattr(ctx.user, "id", None),
+                    )
+                    db.add(
+                        McpApprovalEvent(
+                            request_id=row.id,
+                            tenant_id=row.tenant_id,
+                            action="queued",
+                            actor_kind="system",
+                            actor_id=getattr(ctx.user, "id", None),
+                            note="Queued for background execution",
+                        )
+                    )
+                    await db.commit()
+                    await db.refresh(row)
+                return row
         raise ValueError("This draft has already been decided.")
 
     now = datetime.now(timezone.utc)
@@ -450,6 +487,7 @@ async def decide_request(
     row.decided_by = getattr(ctx.user, "id", None)
     row.decided_at = now
     row.decision_note = note_text
+    row.updated_at = now
     if edited:
         db.add(
             McpApprovalEvent(
@@ -465,12 +503,29 @@ async def decide_request(
         McpApprovalEvent(
             request_id=row.id,
             tenant_id=row.tenant_id,
-            action=desired,
+            action="approved" if decision == "approve" else "rejected",
             actor_kind="user",
             actor_id=getattr(ctx.user, "id", None),
             note=note_text,
         )
     )
+    if decision == "approve" and executable:
+        await enqueue_execution(
+            db,
+            tenant_id=row.tenant_id,
+            request_id=row.id,
+            actor_user_id=getattr(ctx.user, "id", None),
+        )
+        db.add(
+            McpApprovalEvent(
+                request_id=row.id,
+                tenant_id=row.tenant_id,
+                action="queued",
+                actor_kind="system",
+                actor_id=getattr(ctx.user, "id", None),
+                note="Queued for background execution",
+            )
+        )
     await db.commit()
     await db.refresh(row)
     return row

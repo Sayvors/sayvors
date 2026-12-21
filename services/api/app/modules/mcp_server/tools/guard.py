@@ -620,11 +620,11 @@ async def sayvors_request_guard_restore(
             and row.execution_kind is not None
             and await autopilot.auto_approve_enabled(db, tenant, "guard_restore")
         ):
-            executed = await autopilot.auto_approve_and_execute(
+            queued_row = await autopilot.auto_approve_and_execute(
                 db, tenant_id=tenant, request_id=row.id
             )
-            if executed is not None:
-                row = executed
+            if queued_row is not None:
+                row = queued_row
         payload = decode_payload(row.payload_encrypted)
 
     lines = [
@@ -659,6 +659,20 @@ async def sayvors_request_guard_restore(
                 "",
                 "## Result",
                 f"- Execution failed: {short(row.error or 'unknown error', 500)}",
+            ]
+        )
+    elif row.status in ("queued", "executing"):
+        auto = "Auto Pilot" in str(row.decision_note or "")
+        lines.extend(
+            [
+                "",
+                "## Result",
+                (
+                    "- Approved via workspace MCP Auto Pilot and queued for background execution."
+                    if auto
+                    else "- Approved and queued for background execution."
+                ),
+                f"- The unified jobs worker runs it with the same policy checks; track status at /dashboard/approvals/{row.id}.",
             ]
         )
     else:
