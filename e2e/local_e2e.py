@@ -25,6 +25,14 @@ Fixtures are created in the local development database and removed in a
 finally block. The runner refuses to run against a non-development/test
 environment or a non-local database host.
 
+Logging:
+    Every run writes a timestamped step-by-step log to
+    e2e/artifacts/local-e2e-<UTC>.log (including the admin dev server log path,
+    each check/route step, and full tracebacks on failure). Pass --verbose (-v)
+    to also echo those step lines to stdout. The local API/web server logs stay
+    in whatever terminals started them; the runner only controls the admin dev
+    server log.
+
 Environment overrides:
     E2E_WEB_URL       default https://dev-web.sayvors.com when the API uses
                       shared COOKIE_DOMAIN=.sayvors.com (this repo's local
@@ -51,6 +59,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 import urllib.error
 import urllib.request
 import uuid
@@ -62,6 +71,42 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent
 API_DIR = REPO_ROOT / "services" / "api"
 ADMIN_DIR = REPO_ROOT / "apps" / "admin"
+
+_LOG_PATH: Path | None = None
+_LOG_HANDLE = None
+_VERBOSE = False
+
+
+def _log(message: str) -> None:
+    """Write a timestamped step line to the run log (and stdout with -v)."""
+    stamp = datetime.now(timezone.utc).strftime("%H:%M:%S")
+    if _VERBOSE:
+        print(f"[log] {message}")
+    if _LOG_HANDLE is not None:
+        try:
+            _LOG_HANDLE.write(f"{stamp} {message}\n")
+            _LOG_HANDLE.flush()
+        except Exception:
+            pass
+
+
+def _open_run_log(artifacts_dir: Path) -> Path:
+    global _LOG_PATH, _LOG_HANDLE
+    artifacts_dir.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    _LOG_PATH = artifacts_dir / f"local-e2e-{stamp}.log"
+    _LOG_HANDLE = _LOG_PATH.open("w", encoding="utf-8", errors="replace")
+    return _LOG_PATH
+
+
+def _close_run_log() -> None:
+    global _LOG_HANDLE
+    if _LOG_HANDLE is not None:
+        try:
+            _LOG_HANDLE.close()
+        except Exception:
+            pass
+        _LOG_HANDLE = None
 
 
 # ---------------------------------------------------------------------------
@@ -491,6 +536,7 @@ def _start_admin_server(admin_url: str, artifacts_dir: Path) -> tuple[subprocess
     artifacts_dir.mkdir(parents=True, exist_ok=True)
     log_path = artifacts_dir / "admin-dev.log"
     log_file = log_path.open("w", encoding="utf-8", errors="replace")
+    _log(f"starting admin dev server on port {port}; server log: {log_path}")
     env = os.environ.copy()
     env.setdefault("NEXT_PUBLIC_API_URL", "http://localhost:8000")
     creationflags = 0
@@ -567,6 +613,7 @@ def _check_api_ready(api_url: str) -> None:
     for dep in ("database", "redis"):
         if checks.get(dep) != "ok":
             raise AssertionError(f"/readyz dependency {dep} is {checks.get(dep)!r}")
+    _log(f"readyz ok: checks={checks}")
 
     # Public MCP/OAuth surface: discovery + docs must be available and the
     # protected MCP endpoint must reject unauthenticated requests.
@@ -581,6 +628,7 @@ def _check_api_ready(api_url: str) -> None:
             raise AssertionError(
                 f"GET {path} returned {status}, expected {expected}: {body[:200]!r}"
             )
+        _log(f"GET {path} -> {status} (expected {expected})")
     discovery_status, discovery_body = _http_get(
         f"{base}/.well-known/oauth-protected-resource", timeout=10
     )
@@ -825,11 +873,13 @@ def _check_web_feature_surfaces(
         else None,
     )
     try:
+        _log(f"login as {fixtures['user_email']} -> /dashboard")
         _login_web(
             page, web_url, fixtures["user_email"], fixtures["user_password"], r"/dashboard"
         )
         _dismiss_first_visit_tour(page)
         base = web_url.rstrip("/")
+        _log("session established; checking authenticated API contracts")
 
         # Authenticated API contract checks through the browser's real cookie jar.
         api_paths = [
@@ -865,6 +915,7 @@ def _check_web_feature_surfaces(
                 raise AssertionError(
                     f"Authenticated API {path} failed: {result}"
                 )
+            _log(f"API {path} -> 200")
         me = api_results["/api/v1/auth/me"]["body"] or {}
         if me.get("email") != fixtures["user_email"]:
             raise AssertionError(f"/auth/me returned wrong user: {me}")
@@ -906,6 +957,7 @@ def _check_web_feature_surfaces(
                 raise AssertionError(
                     f"{route} triggered server errors: {server_errors[:5]}"
                 )
+            _log(f"route {route} rendered cleanly")
         if errors:
             raise AssertionError(
                 "Browser errors during tenant feature route smoke:\n"
@@ -930,6 +982,7 @@ def _check_web_onboarding_flow(
     errors: list[str] = []
     _attach_error_collectors(page, errors, allowed_console=WEB_LOGIN_CONSOLE_ALLOWED)
     try:
+        _log(f"login new user {fixtures['new_user_email']} -> /onboarding")
         _login_web(
             page,
             web_url,
@@ -957,6 +1010,7 @@ def _check_web_onboarding_flow(
         me = _browser_fetch(page, "GET", "/api/v1/auth/me")
         if me.get("status") != 200 or not (me.get("data") or {}).get("onboarded"):
             raise AssertionError(f"Onboarding did not persist onboarded=true: {me}")
+        _log("onboarding skipped; /auth/me.onboarded=true and dashboard rendered")
 
         if errors:
             raise AssertionError(
@@ -996,6 +1050,7 @@ def _check_web_auth_flow(
             raise AssertionError("Login heading did not render after protected-route redirect.")
         if page.locator("#email").count() == 0 or page.locator("#password").count() == 0:
             raise AssertionError("Login email/password inputs are missing.")
+        _log("unauthenticated /dashboard redirected to /login with form rendered")
 
         # 2) Invalid credentials show a real inline error, not a silent failure.
         page.locator("#email").fill(fixtures["user_email"])
@@ -1003,6 +1058,7 @@ def _check_web_auth_flow(
         page.get_by_role("button", name="Sign in").click()
         error_locator = page.get_by_text("Invalid email or password", exact=True)
         error_locator.wait_for(state="visible", timeout=20000)
+        _log("invalid login showed inline 'Invalid email or password'")
 
         # 3) Correct credentials log in and land on the dashboard.
         page.locator("#password").fill(fixtures["user_password"])
@@ -1013,6 +1069,7 @@ def _check_web_auth_flow(
         sidebar.wait_for(state="visible", timeout=30000)
         if "E2E" not in page.locator("body").inner_text():
             raise AssertionError("Seeded user name did not appear on the dashboard.")
+        _log("valid login landed on /dashboard with sidebar and user name")
 
         # First-visit product tour modal: dismiss it so it cannot intercept the
         # account menu on the next interaction.
@@ -1030,6 +1087,7 @@ def _check_web_auth_flow(
         if "/dashboard" not in page.url:
             raise AssertionError(f"Reload lost session, ended at {page.url}")
         sidebar.wait_for(state="visible", timeout=30000)
+        _log("reload kept session on /dashboard")
 
         # 5) Sign out from the profile menu returns to /login.
         page.get_by_role("button", name="Account menu").click()
@@ -1038,6 +1096,7 @@ def _check_web_auth_flow(
         sign_out.click()
         page.wait_for_url(re.compile(r"/login"), timeout=30000)
         page.get_by_role("heading", name="Sign in").wait_for(state="visible", timeout=20000)
+        _log("sign out returned to /login")
 
         # App code should not throw uncaught JS/console errors during the flow.
         if errors:
@@ -1076,6 +1135,7 @@ def _check_admin_login_flow(
         page.get_by_role("button", name="Sign in").click()
         page.wait_for_url(re.compile(r"/overview"), timeout=60000)
         page.wait_for_load_state("networkidle")
+        _log(f"admin {fixtures['admin_username']} logged in -> /overview")
         sign_out = page.get_by_role("button", name="Sign out")
         sign_out.wait_for(state="visible", timeout=30000)
         # Wait for the initial overview fetch skeleton to detach, then verify
@@ -1127,12 +1187,14 @@ def _check_admin_login_flow(
                 raise AssertionError(
                     f"Admin {route} triggered server errors: {server_errors[:5]}"
                 )
+            _log(f"admin route {route} rendered cleanly")
 
         sign_out = page.get_by_role("button", name="Sign out")
         sign_out.wait_for(state="visible", timeout=10000)
         sign_out.click()
         page.wait_for_url(re.compile(r"/login"), timeout=30000)
         page.get_by_role("heading", name="Sayvors Admin").wait_for(state="visible", timeout=20000)
+        _log("admin sign out returned to /login")
         if errors:
             raise AssertionError("Browser errors during admin flow:\n" + "\n".join(errors[:10]))
     except Exception:
@@ -1158,6 +1220,7 @@ def _check_auth_lifecycle(
     try:
         base = web_url.rstrip("/")
         _prepare_otp(runtime, fixtures["signup_email"], otp_code)
+        _log(f"prepared Redis OTP for {fixtures['signup_email']} (email delivery suppressed)")
 
         page.goto(f"{base}/signup", wait_until="networkidle", timeout=60000)
         _wait_for_react_hydration(page)
@@ -1174,12 +1237,14 @@ def _check_auth_lifecycle(
         page.get_by_role("heading", name="Check your email").wait_for(
             state="visible", timeout=20000
         )
+        _log("signup submitted; verify-otp page rendered")
         page.locator("#otp-code").fill(otp_code)
         page.get_by_role("button", name="Verify email").click()
         page.wait_for_url(re.compile(r"/onboarding"), timeout=60000)
         page.get_by_role("heading", name="Welcome to Sayvors").wait_for(
             state="visible", timeout=30000
         )
+        _log("OTP verified; user landed on /onboarding")
 
         # Forgot-password endpoint via the real UI, then install a known reset
         # token row and complete the reset UI with a new password.
@@ -1194,7 +1259,9 @@ def _check_auth_lifecycle(
             raise AssertionError(
                 f"forgot-password returned {forgot_info.value.status}"
             )
+        _log(f"forgot-password UI -> HTTP {forgot_info.value.status}")
         raw_reset = _seed_reset_token(runtime, fixtures["signup_email"])
+        _log("seeded password-reset token row")
         page.goto(
             f"{base}/reset-password?token={raw_reset}",
             wait_until="networkidle",
@@ -1209,6 +1276,7 @@ def _check_auth_lifecycle(
         page.get_by_text("Password reset successfully!").wait_for(
             state="visible", timeout=30000
         )
+        _log("reset-password UI completed with success message")
         if errors:
             raise AssertionError(
                 "Browser errors during signup/OTP/reset flow:\n"
@@ -1238,6 +1306,7 @@ def _check_auth_lifecycle(
         login_page.get_by_role("heading", name="Welcome to Sayvors").wait_for(
             state="visible", timeout=30000
         )
+        _log("fresh login with reset password succeeded")
         if login_errors:
             raise AssertionError(
                 "Browser errors after password reset login:\n"
@@ -1270,6 +1339,7 @@ def _check_tenant_feature_mutations(
         else None,
     )
     try:
+        _log(f"login as {fixtures['user_email']} -> /dashboard (feature mutations)")
         _login_web(
             page,
             web_url,
@@ -1297,6 +1367,7 @@ def _check_tenant_feature_mutations(
         steps = (state.get("data") or {}).get("steps") or {}
         if not steps.get("channel") or not steps.get("databank"):
             raise AssertionError(f"onboarding state did not merge: {state}")
+        _log("onboarding checklist PUT/GET merge verified")
 
         # 2) Business intake answers persist outside the facts cache.
         intake_payload = {
@@ -1322,6 +1393,7 @@ def _check_tenant_feature_mutations(
             raise AssertionError(f"intake dietary answer did not persist: {qmap.get('dietary')}")
         if (qmap.get("price_range") or {}).get("skipped") is not True:
             raise AssertionError(f"intake skipped answer did not persist: {qmap.get('price_range')}")
+        _log("profile intake PUT/GET persistence verified")
 
         # 3) Billing request create/dedupe/list.
         billing_body = {
@@ -1344,6 +1416,7 @@ def _check_tenant_feature_mutations(
         ids = [item.get("id") for item in (listing.get("data") or {}).get("items", [])]
         if listing["status"] != 200 or request_id not in ids:
             raise AssertionError(f"billing request not listed: {listing}")
+        _log(f"billing request create/dedupe/list verified (id={request_id})")
 
         # 4) MCP approvals: draft decision + executable approval queues a job.
         draft_id, exec_id = _create_mcp_approval_fixtures(
@@ -1376,6 +1449,7 @@ def _check_tenant_feature_mutations(
             raise AssertionError(f"MCP executable approval failed: {exec_decision}")
         if not _mcp_job_exists(runtime, fixtures["user_id"], exec_id):
             raise AssertionError("MCP executable approval did not create its durable job")
+        _log("MCP draft approval + executable approval (queued durable job) verified")
 
         # 5) Team invite: create via owner API, accept via public UI.
         roles_resp = _browser_fetch(page, "GET", "/api/v1/team/roles")
@@ -1450,6 +1524,7 @@ def _check_tenant_feature_mutations(
         )
         if members["status"] != 200 or member_row is None or member_row.get("status") != "active":
             raise AssertionError(f"Team invite was not accepted: {members}")
+        _log("team invite preview/accept UI -> active member verified")
 
         # 6) Inbox send: a seeded channel with no provider connection records
         # a truthful failed outbound row (HTTP 200, sent=false) and thread.
@@ -1482,6 +1557,7 @@ def _check_tenant_feature_mutations(
             or not any(m.get("content") == "E2E inbox send" for m in thread_messages)
         ):
             raise AssertionError(f"Inbox thread did not record failed send: {thread}")
+        _log("inbox send failure row + thread history verified")
 
         if server_errors:
             raise AssertionError(
@@ -1538,6 +1614,7 @@ def _check_oauth_callbacks(browser, api_url: str, artifacts_dir: Path) -> None:
                 )
             if "Traceback" in location or "token_exchange" in location:
                 raise AssertionError(f"{path} leaked raw error in redirect: {location}")
+            _log(f"OAuth callback {path} -> {response.status} location={location}")
     except Exception:
         raise
     finally:
@@ -1551,8 +1628,10 @@ def _save_failure_screenshot(page, artifacts_dir: Path, name: str) -> None:
         path = artifacts_dir / f"{stamp}-{name}.png"
         page.screenshot(path=str(path), full_page=True)
         print(f"[artifact] failure screenshot: {path}")
+        _log(f"saved failure screenshot: {path}")
     except Exception as exc:  # never mask the real failure
         print(f"[artifact] could not save screenshot: {exc}")
+        _log(f"could not save failure screenshot: {exc}")
 
 
 # ---------------------------------------------------------------------------
@@ -1560,6 +1639,7 @@ def _save_failure_screenshot(page, artifacts_dir: Path, name: str) -> None:
 # ---------------------------------------------------------------------------
 
 def main() -> int:
+    global _VERBOSE
     try:
         sys.stdout.reconfigure(line_buffering=True, errors="replace")
         sys.stderr.reconfigure(line_buffering=True, errors="replace")
@@ -1576,6 +1656,12 @@ def main() -> int:
     parser.add_argument("--admin-url", default=os.environ.get("E2E_ADMIN_URL", "http://localhost:3001"))
     parser.add_argument("--headed", action="store_true")
     parser.add_argument(
+        "--verbose",
+        "-v",
+        action="store_true",
+        help="Also print step-by-step log lines to stdout (full run log is always written)",
+    )
+    parser.add_argument(
         "--artifacts-dir",
         default=os.environ.get("E2E_ARTIFACTS_DIR", str(SCRIPT_DIR / "artifacts")),
     )
@@ -1583,6 +1669,8 @@ def main() -> int:
     artifacts_dir = Path(args.artifacts_dir)
     if not artifacts_dir.is_absolute():
         artifacts_dir = REPO_ROOT / artifacts_dir
+    _VERBOSE = args.verbose
+    log_path = _open_run_log(artifacts_dir)
 
     started_admin = None
     admin_log_file = None
@@ -1594,6 +1682,8 @@ def main() -> int:
     results: list[tuple[str, bool, str]] = []
 
     try:
+        print(f"Run log: {log_path}")
+        _log(f"local E2E run started; artifacts={artifacts_dir}")
         # Preflight: API readiness (direct local API).
         env = _load_api_environment()
         if not args.web_url:
@@ -1610,6 +1700,10 @@ def main() -> int:
         print(f"Web:   {args.web_url}")
         print(f"Admin: {args.admin_url}")
         print(f"DB fixture environment: {env['settings'].ENVIRONMENT} ({urlsplit(env['settings'].DATABASE_URL).hostname})")
+        _log(
+            f"config api={args.api_url} web={args.web_url} admin={args.admin_url} "
+            f"env={env['settings'].ENVIRONMENT} db_host={urlsplit(env['settings'].DATABASE_URL).hostname}"
+        )
 
         # Dedicated background event loop for DB/Redis helpers so they can run
         # while Playwright's sync API owns its own loop in the main thread.
@@ -1618,6 +1712,10 @@ def main() -> int:
         run_id = uuid.uuid4().hex[:10]
         fixtures = runtime["run"](_seed_fixtures(env, run_id))
         print(f"Created temporary user {fixtures['user_email']} and admin {fixtures['admin_username']}")
+        _log(
+            f"seeded fixtures run_id={run_id} user={fixtures['user_email']} "
+            f"admin={fixtures['admin_username']}"
+        )
 
         # Admin dev server: reuse if already up, otherwise start and clean up.
         admin_ready = False
@@ -1634,6 +1732,8 @@ def main() -> int:
                 )
             print("Starting admin dev server (temporary, stopped after run)...")
             started_admin, admin_log_file = _start_admin_server(args.admin_url, artifacts_dir)
+        else:
+            _log(f"reusing existing admin server at {args.admin_url}")
 
         from playwright.sync_api import sync_playwright
 
@@ -1683,20 +1783,27 @@ def main() -> int:
             ]
             for name, fn in checks:
                 started = time.time()
+                _log(f"START {name}")
                 try:
                     fn()
                     elapsed = time.time() - started
                     results.append((name, True, f"{elapsed:.1f}s"))
                     print(f"[PASS] {name} ({elapsed:.1f}s)")
+                    _log(f"PASS {name} ({elapsed:.1f}s)")
                 except Exception as exc:  # noqa: BLE001 - report every check result
                     elapsed = time.time() - started
                     results.append((name, False, f"{elapsed:.1f}s: {exc}"))
                     print(f"[FAIL] {name} ({elapsed:.1f}s): {exc}")
+                    _log(
+                        f"FAIL {name} ({elapsed:.1f}s): {exc}\n"
+                        + traceback.format_exc()
+                    )
             browser.close()
 
         cleanup_ok = True
     except Exception as exc:  # noqa: BLE001
         print(f"[ERROR] {exc}", file=sys.stderr)
+        _log(f"ERROR setup: {exc}\n" + traceback.format_exc())
         results.append(("setup", False, str(exc)))
     finally:
         if env is not None and fixtures is not None:
@@ -1705,9 +1812,11 @@ def main() -> int:
                 runtime_loop.run(_cleanup_fixtures(env, fixtures))
                 runtime_loop.run(env["engine"].dispose())
                 print("Removed temporary E2E fixtures.")
+                _log("removed temporary DB/Redis fixtures and disposed engine")
                 cleanup_ok = True
             except Exception as exc:  # noqa: BLE001
                 print(f"[WARN] Fixture cleanup failed: {exc}", file=sys.stderr)
+                _log(f"fixture cleanup failed: {exc}\n" + traceback.format_exc())
         if runtime_loop is not None:
             try:
                 runtime_loop.stop()
@@ -1721,6 +1830,7 @@ def main() -> int:
         if started_admin is not None:
             _stop_process_tree(started_admin)
             print("Stopped temporary admin dev server.")
+            _log("stopped temporary admin dev server")
         if admin_log_file is not None:
             try:
                 admin_log_file.close()
@@ -1733,6 +1843,12 @@ def main() -> int:
         print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
     if not cleanup_ok:
         print("Note: fixture cleanup did not complete cleanly.")
+    _log(
+        "summary: "
+        + ", ".join(f"{'PASS' if ok else 'FAIL'} {name} ({detail})" for name, ok, detail in results)
+    )
+    _close_run_log()
+    print(f"Log:   {log_path}")
     return 1 if failed else 0
 
 

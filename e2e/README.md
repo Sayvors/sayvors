@@ -39,7 +39,20 @@ $env:E2E_API_URL = "http://127.0.0.1:8000"
 $env:E2E_ADMIN_URL = "http://localhost:3001"
 $env:E2E_NO_START_ADMIN = "1"   # require admin already running
 .venv\Scripts\python.exe e2e\local_e2e.py --headed
+.venv\Scripts\python.exe e2e\local_e2e.py --verbose  # echo step log to stdout too
 ```
+
+## Logs and artifacts
+
+- Every run writes a timestamped step log to
+  `e2e/artifacts/local-e2e-<UTC>.log` (fixture ids, each check start/end, each
+  API/route/invite/OAuth step, cleanup status, and full tracebacks on failure).
+  The path is printed as `Run log:` at the start and `Log:` at the end.
+- Pass `--verbose` (`-v`) to also print those step lines to stdout.
+- The runner only controls the temporary admin dev server log
+  (`e2e/artifacts/admin-dev.log`). Local API and web server logs stay in the
+  terminals that started them.
+- Failure screenshots are written to `e2e/artifacts/` (gitignored).
 
 ## Safety
 
@@ -63,8 +76,8 @@ $env:E2E_NO_START_ADMIN = "1"   # require admin already running
 | `admin-console-flow` | superadmin login → `/overview` loads without error state; route smoke across tenants (sees seeded tenant), revenue, plans-pricing, usage, jobs, logs, backups, meta-events, llms, voice, asr, embeddings, operators, audit-log; Sign out → `/login` |
 
 App-level browser errors (uncaught `pageerror` / unexpected console errors) and
-5xx API responses during route smoke fail the run. Artifacts are saved on
-failure.
+5xx API responses during route smoke fail the run. Failure screenshots are
+saved as artifacts; the step log is saved on every run.
 
 ## Not covered yet
 
