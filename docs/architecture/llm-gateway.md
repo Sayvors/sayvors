@@ -140,6 +140,6 @@ can become its own service:
 - [x] No feature module imports provider internals (enforced by test).
 - [x] Budget and metering happen inside the boundary for `complete` and
       `stream` (provider usage chunk exact; 4 chars/token fallback only).
-- [ ] Per-model / official provider pricing (today cost uses editable family
-      rate-card defaults, not the provider invoice).
+- [x] Per-model rate overrides (`provider:model`) and embedding-specific rate
+      card; family defaults remain the fallback until reconciled/overridden.
 - [ ] Metering table owned by a platform module instead of `llm.usage`.

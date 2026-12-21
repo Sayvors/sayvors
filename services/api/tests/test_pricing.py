@@ -99,7 +99,7 @@ def test_admin_pricing_list_shape(client, admin_headers):
     rows = r.json()
     kinds = {row["kind"] for row in rows}
     assert kinds == {
-        "llm_input", "llm_output", "asr_minute", "tts_kchar",
+        "llm_input", "llm_output", "embed_input", "asr_minute", "tts_kchar",
         "sc_per_usd", "margin_bp", "infra_cost_micro_usd",
     }
     credits_rate = next(r for r in rows if r["kind"] == "sc_per_usd")

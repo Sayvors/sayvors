@@ -659,25 +659,6 @@ async def _parse_document(doc: Document) -> str:
         ) from exc
 
 
-def _record_embedding_usage(
-    doc: Document,
-    provider,
-    texts: list[str],
-    vectors: list,
-    token_usage: int | None = None,
-) -> None:
-    """Meter one embedding batch using the provider's reported tokens."""
-    from .embeddings import record_embedding_usage
-
-    record_embedding_usage(
-        getattr(doc, "user_id", None),
-        provider,
-        texts,
-        vectors,
-        token_usage,
-    )
-
-
 async def _embed_and_store(
     doc: Document, chunks: list[dict], job: IngestJob
 ) -> None:
@@ -693,22 +674,22 @@ async def _embed_and_store(
         embedding_model = "none"
         if settings.embeddings_enabled:
             try:
-                from .embeddings import embed_texts_with_usage
+                from .embeddings import metered_embed_texts
                 provider = await get_embedding_provider()
                 texts = [c["content"] for c in chunks]
                 batch_size = 64
                 idx = 0
                 for i in range(0, len(texts), batch_size):
                     batch = texts[i : i + batch_size]
-                    vectors, token_usage = await embed_texts_with_usage(
-                        provider, batch, input_type="passage"
+                    vectors, _token_usage = await metered_embed_texts(
+                        provider,
+                        batch,
+                        input_type="passage",
+                        tenant_id=getattr(doc, "user_id", None),
                     )
                     for v in vectors:
                         all_vectors[idx] = v
                         idx += 1
-                    _record_embedding_usage(
-                        doc, provider, batch, vectors, token_usage
-                    )
                 embedding_model = provider.model_tag
             except Exception as e:
                 logger.warning("Embedding failed for doc %s, storing without vectors: %s", doc.id, e)

@@ -6,8 +6,9 @@ Every model call in the product goes through this module. It owns:
 * **provider selection** — one shared provider instance per provider
 * **budget** — ``complete`` pre-authorizes through ``LLMProvider.complete``
   and settles the real token cost; ``stream`` reserves around the provider
-  iterator and settles an estimated cost (streams report no usage). A
-  ``tenant_id=None`` call is a system call and is never gated
+  iterator and settles the provider-reported usage chunk when available
+  (estimated fallback otherwise). A ``tenant_id=None`` call is a system call
+  and is never gated
 * **metering** — one ``llm_usage_events`` row per call, streamed ones included
 
 Feature modules must not import ``llm.providers`` directly. A hand-built
@@ -45,7 +46,7 @@ from .providers.base import (
     ToolParameter,
     merge_consecutive,
 )
-from .usage import record_usage_event
+from .usage import await_maybe, record_usage_event
 
 __all__ = [
     "LLMMessage",
@@ -130,9 +131,8 @@ async def resolve_fast_model(db: AsyncSession) -> str | None:
     ).scalars().all()
     best: tuple[float, str] | None = None
     for row in rows:
-        family = (row.provider or row.model_id.split(":", 1)[0]).lower()
-        score = pricing.rate(pricing.LLM_INPUT, family) + pricing.rate(
-            pricing.LLM_OUTPUT, family
+        score = pricing.model_rate(pricing.LLM_INPUT, row.model_id) + pricing.model_rate(
+            pricing.LLM_OUTPUT, row.model_id
         )
         if score <= 0:
             continue
@@ -261,11 +261,12 @@ async def stream(
 ) -> AsyncIterator[str]:
     """Yield a streamed completion through the budgeted, metered path.
 
-    Providers return token usage only for non-streamed completions, so this
-    path estimates: prompt tokens from the characters sent, completion tokens
-    from the characters streamed. The reservation is settled exactly once, in
-    ``finally``, so a provider failure refunds it and a client disconnect still
-    charges for what was delivered.
+    Providers report usage in their final chunk when asked (see
+    ``LLMRequest.stream_usage``); the gateway settles that exact usage when
+    present and otherwise estimates prompt tokens from the request and
+    completion tokens from the characters streamed. The reservation is settled
+    exactly once, in ``finally``, so a provider failure refunds it and a client
+    disconnect still charges for what was delivered.
     """
     await registry.ensure_provider_keys_fresh()
     # Plan entitlement: AI replies must be enabled for this tenant.
@@ -365,7 +366,7 @@ async def stream(
             )
         ledger_id = reservation.id if reservation is not None else None
         if failure is not None:
-            record_usage_event(
+            await await_maybe(record_usage_event(
                 req,
                 None,
                 latency_ms,
@@ -373,9 +374,9 @@ async def stream(
                 error=str(failure)[:300],
                 cost_cents=0,
                 ledger_id=ledger_id,
-            )
+            ))
         elif completed or text:
-            record_usage_event(
+            await await_maybe(record_usage_event(
                 req,
                 LLMResponse(
                     content=text,
@@ -392,4 +393,4 @@ async def stream(
                 status="ok" if completed else "cancelled",
                 cost_cents=actual,
                 ledger_id=ledger_id,
-            )
+            ))

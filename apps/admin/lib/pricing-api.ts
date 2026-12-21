@@ -5,6 +5,7 @@ import { adminFetch } from "@/lib/admin-api";
 export type PricingKind =
   | "llm_input"
   | "llm_output"
+  | "embed_input"
   | "asr_minute"
   | "tts_kchar"
   | "sc_per_usd"
@@ -19,6 +20,8 @@ export interface PricingRateRow {
   unit_price_cents: number;
   default_cents: number;
   overridden: boolean;
+  scope?: "family" | "model";
+  family?: string;
 }
 
 export async function fetchPricing(): Promise<PricingRateRow[]> {

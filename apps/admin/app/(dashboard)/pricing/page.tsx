@@ -19,6 +19,7 @@ const VOICE_KINDS: PricingKind[] = ["asr_minute", "tts_kchar"];
 const KIND_HELP: Record<PricingKind, string> = {
   llm_input: "Cost of 1M input (prompt) tokens. The tenant pays this × the margin multiplier.",
   llm_output: "Cost of 1M output (completion) tokens. The tenant pays this × the margin multiplier.",
+  embed_input: "Cost of 1M embedding input tokens. Embeddings are charged × the margin multiplier on this rate, separate from chat tokens.",
   asr_minute: "Charged per started minute of audio. 0 = voice transcription is free.",
   tts_kchar: "Charged per 1,000 characters spoken. 0 = voice replies are free.",
   sc_per_usd: "Sayvors Credits per US dollar. 1,000 means 1 SC = $0.001.",
@@ -26,7 +27,7 @@ const KIND_HELP: Record<PricingKind, string> = {
   infra_cost_micro_usd: "Attributable infrastructure cost added to every billable call, in micro-USD.",
 };
 const LLM_HELP =
-  "Input and output rates in one row. Input = the prompt we send; output = the completion the model writes. 0 turns a meter off.";
+  "Input and output rates in one row. Input = the prompt we send; output = the completion the model writes. 0 turns a meter off. A model-specific override (applied from the official table below) wins over its provider family.";
 
 type LlmProvider = {
   key: string;
@@ -67,7 +68,7 @@ function perDollar(cents: number): string {
 /** Human translation of a rate: dollars per 1M tokens, tokens per dollar. */
 function explain(kind: PricingKind, cents: number): string {
   if (cents <= 0) return "free — no wallet debit";
-  if (kind === "llm_input" || kind === "llm_output") {
+  if (kind === "llm_input" || kind === "llm_output" || kind === "embed_input") {
     const tokensPerDollar = (1_000_000 * 100) / cents;
     const perMillion = `$${(cents / 100).toFixed(cents % 1 === 0 ? 2 : 4)} per 1M`;
     return `${perMillion} · ≈ ${tokensPerDollar >= 1_000_000
@@ -92,6 +93,7 @@ export default function AdminPricingPage() {
   const [official, setOfficial] = useState<OfficialPricesResponse | null>(null);
   const [officialBusy, setOfficialBusy] = useState(false);
   const [officialQuery, setOfficialQuery] = useState("");
+  const [applyingOfficial, setApplyingOfficial] = useState<string | null>(null);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -132,6 +134,9 @@ export default function AdminPricingPage() {
     const byKey = new Map<string, LlmProvider>();
     for (const row of rows) {
       if (row.kind !== "llm_input" && row.kind !== "llm_output") continue;
+      // Exact provider:model overrides live in their own section, not as
+      // fake provider families in this table.
+      if (row.key.includes(":")) continue;
       const provider = byKey.get(row.key) ?? { key: row.key, label: row.label };
       if (row.kind === "llm_input") provider.input = row;
       else provider.output = row;
@@ -156,6 +161,30 @@ export default function AdminPricingPage() {
         label: rows.find((r) => r.kind === kind)?.label ?? kind,
         rows: rows.filter((r) => r.kind === kind),
       })),
+    [rows],
+  );
+
+  const embedRows = useMemo(
+    () =>
+      rows
+        .filter((r) => r.kind === "embed_input" && !r.key.includes(":"))
+        .sort((a, b) => a.key.localeCompare(b.key)),
+    [rows],
+  );
+
+  const modelOverrides = useMemo(
+    () =>
+      rows
+        .filter(
+          (r) =>
+            (r.kind === "llm_input" ||
+              r.kind === "llm_output" ||
+              r.kind === "embed_input") &&
+            r.key.includes(":"),
+        )
+        .sort((a, b) =>
+          `${a.key}:${a.kind}`.localeCompare(`${b.key}:${b.kind}`),
+        ),
     [rows],
   );
 
@@ -189,6 +218,19 @@ export default function AdminPricingPage() {
   };
   const ourChargeIn = openrouterRate("llm_input") * multiplier;
   const ourChargeOut = openrouterRate("llm_output") * multiplier;
+
+  /** Effective rate for one official OpenRouter model: exact override else family. */
+  const modelRateCents = (
+    modelId: string,
+    kind: "llm_input" | "llm_output",
+  ): number => {
+    const key = `openrouter:${modelId}`;
+    const override = rows.find((r) => r.kind === kind && r.key === key);
+    if (!override) return openrouterRate(kind);
+    const value = Number(draft[`${kind}:${key}`] ?? override.unit_price_cents);
+    return Number.isFinite(value) ? value : 0;
+  };
+
   const officialModels = useMemo(() => {
     const list = official?.models ?? [];
     const q = officialQuery.trim().toLowerCase();
@@ -199,12 +241,48 @@ export default function AdminPricingPage() {
       : list;
   }, [official, officialQuery]);
   const OFFICIAL_SHOWN = 25;
+  const applyOfficial = useCallback(
+    async (model: { id: string; input_cents_per_million: number; output_cents_per_million: number }) => {
+      const key = `openrouter:${model.id}`;
+      if (key.length > 120) {
+        setError("This model id is too long for an exact override key.");
+        return;
+      }
+      setApplyingOfficial(model.id);
+      setError(null);
+      setNotice(null);
+      try {
+        const results = await Promise.allSettled([
+          savePricing("llm_input", key, model.input_cents_per_million),
+          savePricing("llm_output", key, model.output_cents_per_million),
+        ]);
+        const failed = results.find(
+          (result): result is PromiseRejectedResult => result.status === "rejected",
+        );
+        if (failed) throw failed.reason;
+        setNotice(
+          `Model override saved for ${key} · $${(model.input_cents_per_million / 100).toFixed(4)} in / $${(model.output_cents_per_million / 100).toFixed(4)} out per 1M.`,
+        );
+        load();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Could not save official rate.");
+      } finally {
+        setApplyingOfficial(null);
+      }
+    },
+    [load],
+  );
   // Worst of input/output: a model is only "healthy" if neither side sells
   // below what the provider charges.
-  const priceVerdict = (officialIn: number, officialOut: number) => {
+  const priceVerdict = (
+    officialIn: number,
+    officialOut: number,
+    chargeIn: number,
+    chargeOut: number,
+  ) => {
     const pairs = [
-      [officialIn, ourChargeIn],
-      [officialOut, ourChargeOut],
+      [officialIn, chargeIn],
+      [officialOut, chargeOut],
     ].filter(([cost]) => cost > 0);
     if (pairs.length === 0) return null;
     const margins = pairs.map(([cost, price]) => (price > 0 ? 1 - cost / price : -1));
@@ -593,6 +671,148 @@ export default function AdminPricingPage() {
             </div>
           </section>
 
+          {/* Embeddings: separate rate card from chat tokens. */}
+          <section className="panel p-4 sm:p-5" aria-labelledby="kind-embed">
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <h2 id="kind-embed" className="text-[13px] font-bold text-ink">
+                  Embedding token rates
+                </h2>
+                <p className="mt-1 text-[11px] leading-relaxed text-ink/50">
+                  {KIND_HELP.embed_input}
+                </p>
+              </div>
+              <p className="text-[10px] font-medium text-ink/35">
+                $ per 1M tokens · charged through the wallet
+              </p>
+            </div>
+            <div className="mt-3 overflow-hidden rounded-[2px] border border-[var(--ui-line)]">
+              <div className="hidden grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.4fr)_auto] gap-3 border-b border-[var(--ui-line)] bg-ink/[0.02] px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-ink/40 sm:grid">
+                <span>Provider family</span>
+                <span>Input $/1M</span>
+                <span>Means</span>
+                <span className="sr-only">Save</span>
+              </div>
+              {embedRows.map((row) => {
+                const id = `embed_input:${row.key}`;
+                const value = Number(draft[id] ?? row.unit_price_cents);
+                return (
+                  <div
+                    key={id}
+                    className="grid gap-2 border-b border-[var(--ui-line)] px-3 py-2.5 last:border-b-0 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.4fr)_auto] sm:items-center sm:gap-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-[12px] font-bold text-ink">{row.key}</p>
+                      <p className="text-[10px] text-ink/35">
+                        default {usd(row.default_cents)} / 1M{row.overridden ? " · overridden" : ""}
+                      </p>
+                    </div>
+                    <input
+                      type="number"
+                      min={0}
+                      step="0.0001"
+                      value={dollarsInput(Number(draft[id] ?? row.unit_price_cents))}
+                      onChange={(e) =>
+                        setDraft((prev) => ({ ...prev, [id]: String(toCents(e.target.value)) }))
+                      }
+                      className={`${INPUT} ${FOCUS_RING}`}
+                      aria-label={`${row.key} embedding input rate in dollars per 1M tokens`}
+                    />
+                    <p className="text-[11px] text-ink/45">
+                      {explain(row.kind, Number.isFinite(value) ? value : 0)}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void save(row)}
+                      disabled={busy === id}
+                      className={`rounded-[2px] bg-deep-violet px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-deep-violet/90 disabled:opacity-50 ${FOCUS_RING}`}
+                    >
+                      {busy === id ? "Saving…" : "Save"}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Exact per-model overrides saved by the admin or official table. */}
+          <section className="panel p-4 sm:p-5" aria-labelledby="model-overrides">
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <h2 id="model-overrides" className="text-[13px] font-bold text-ink">
+                  Per-model overrides
+                </h2>
+                <p className="mt-1 max-w-2xl text-[11px] leading-relaxed text-ink/50">
+                  Exact <code className="rounded bg-ink/[0.05] px-1">provider:model</code> rates
+                  beat the family rate for that model only. Apply one from the official OpenRouter
+                  table below or edit any saved override here.
+                </p>
+              </div>
+              <p className="text-[10px] font-medium text-ink/35">
+                {modelOverrides.length} saved
+              </p>
+            </div>
+            {modelOverrides.length === 0 ? (
+              <p className="mt-3 rounded-[2px] bg-ink/[0.03] px-3 py-4 text-center text-[11px] text-ink/40">
+                No model-specific rates yet — every model uses its provider family rate.
+              </p>
+            ) : (
+              <div className="mt-3 overflow-hidden rounded-[2px] border border-[var(--ui-line)]">
+                <div className="hidden grid-cols-[minmax(0,1.7fr)_minmax(0,0.7fr)_minmax(0,0.9fr)_auto] gap-3 border-b border-[var(--ui-line)] bg-ink/[0.02] px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-ink/40 sm:grid">
+                  <span>Model key</span>
+                  <span>Meter</span>
+                  <span>Rate $/1M</span>
+                  <span className="sr-only">Save</span>
+                </div>
+                {modelOverrides.map((row) => {
+                  const id = `${row.kind}:${row.key}`;
+                  return (
+                    <div
+                      key={id}
+                      className="grid gap-2 border-b border-[var(--ui-line)] px-3 py-2.5 last:border-b-0 sm:grid-cols-[minmax(0,1.7fr)_minmax(0,0.7fr)_minmax(0,0.9fr)_auto] sm:items-center sm:gap-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-[12px] font-bold text-ink" title={row.key}>
+                          {row.key}
+                        </p>
+                        <p className="text-[10px] text-ink/35">
+                          family {row.family ?? row.key.split(":")[0]} default{" "}
+                          {usd(row.default_cents)} / 1M
+                        </p>
+                      </div>
+                      <p className="text-[11px] text-ink/55">
+                        {row.kind === "llm_input"
+                          ? "LLM input"
+                          : row.kind === "llm_output"
+                            ? "LLM output"
+                            : "Embedding"}
+                      </p>
+                      <input
+                        type="number"
+                        min={0}
+                        step="0.0001"
+                        value={dollarsInput(Number(draft[id] ?? row.unit_price_cents))}
+                        onChange={(e) =>
+                          setDraft((prev) => ({ ...prev, [id]: String(toCents(e.target.value)) }))
+                        }
+                        className={`${INPUT} ${FOCUS_RING}`}
+                        aria-label={`${row.key} ${row.kind} rate in dollars per 1M tokens`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void save(row)}
+                        disabled={busy === id}
+                        className={`rounded-[2px] bg-deep-violet px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-deep-violet/90 disabled:opacity-50 ${FOCUS_RING}`}
+                      >
+                        {busy === id ? "Saving…" : "Save"}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
           <section className="panel p-4 sm:p-5" aria-labelledby="official-prices">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
@@ -601,7 +821,9 @@ export default function AdminPricingPage() {
                 </h2>
                 <p className="mt-1 max-w-2xl text-[11px] leading-relaxed text-ink/50">
                   What OpenRouter publishes for each model ($ per 1M tokens), next to what we
-                  charge the tenant. Reference only: nothing here bills a tenant.
+                  charge the tenant. Reference data only — use “Apply” to save an exact
+                  <code className="mx-1 rounded bg-ink/[0.05] px-1">openrouter:model</code>
+                  override; nothing is applied automatically.
                   {official?.fetched_at ? ` Updated ${new Date(official.fetched_at).toLocaleString()}.` : ""}
                 </p>
               </div>
@@ -648,7 +870,7 @@ export default function AdminPricingPage() {
                   </p>
                 </div>
                 <div className="mt-3 overflow-x-auto rounded-[2px] border border-[var(--ui-line)]">
-                  <table className="w-full min-w-[640px] text-[12px]">
+                  <table className="w-full min-w-[760px] text-[12px]">
                     <thead>
                       <tr className="border-b border-[var(--ui-line)] bg-ink/[0.02] text-left text-[10px] font-bold uppercase tracking-[0.12em] text-ink/40">
                         <th className="px-3 py-2">Model</th>
@@ -657,14 +879,30 @@ export default function AdminPricingPage() {
                         <th className="px-3 py-2 text-right">You charge input</th>
                         <th className="px-3 py-2 text-right">You charge output</th>
                         <th className="px-3 py-2">Verdict</th>
+                        <th className="px-3 py-2">Rate</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[var(--ui-line)]">
                       {officialModels.slice(0, OFFICIAL_SHOWN).map((model) => {
+                        const overrideKey = `openrouter:${model.id}`;
+                        const chargeIn = modelRateCents(model.id, "llm_input") * multiplier;
+                        const chargeOut = modelRateCents(model.id, "llm_output") * multiplier;
                         const verdict = priceVerdict(
                           model.input_cents_per_million,
                           model.output_cents_per_million,
+                          chargeIn,
+                          chargeOut,
                         );
+                        const savedIn = rows.find(
+                          (r) => r.kind === "llm_input" && r.key === overrideKey,
+                        );
+                        const savedOut = rows.find(
+                          (r) => r.kind === "llm_output" && r.key === overrideKey,
+                        );
+                        const applied =
+                          Boolean(savedIn && savedOut) &&
+                          Math.abs((savedIn?.unit_price_cents ?? 0) - model.input_cents_per_million) < 0.01 &&
+                          Math.abs((savedOut?.unit_price_cents ?? 0) - model.output_cents_per_million) < 0.01;
                         return (
                           <tr key={model.id} className="hover:bg-ink/[0.02]">
                             <td className="max-w-[280px] px-3 py-2">
@@ -680,10 +918,12 @@ export default function AdminPricingPage() {
                               {usd(model.output_cents_per_million)}
                             </td>
                             <td className="px-3 py-2 text-right tabular-nums text-ink/50">
-                              {usd(ourChargeIn)}
+                              {usd(chargeIn)}
+                              {savedIn ? <span className="ml-1 text-[9px] font-bold text-deep-violet">exact</span> : null}
                             </td>
                             <td className="px-3 py-2 text-right tabular-nums text-ink/50">
-                              {usd(ourChargeOut)}
+                              {usd(chargeOut)}
+                              {savedOut ? <span className="ml-1 text-[9px] font-bold text-deep-violet">exact</span> : null}
                             </td>
                             <td className="px-3 py-2">
                               {verdict ? (
@@ -693,6 +933,25 @@ export default function AdminPricingPage() {
                               ) : (
                                 <span className="text-[10px] text-ink/30">free</span>
                               )}
+                            </td>
+                            <td className="px-3 py-2">
+                              <button
+                                type="button"
+                                onClick={() => void applyOfficial(model)}
+                                disabled={applied || applyingOfficial !== null || overrideKey.length > 120}
+                                className={`rounded-[2px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-2.5 py-1 text-[10.5px] font-bold text-ink/65 transition hover:border-deep-violet hover:text-deep-violet disabled:opacity-45 ${FOCUS_RING}`}
+                                title={
+                                  overrideKey.length > 120
+                                    ? "Model id is too long for an override key"
+                                    : `Save exact rates for ${overrideKey}`
+                                }
+                              >
+                                {applied
+                                  ? "Applied"
+                                  : applyingOfficial === model.id
+                                    ? "Saving…"
+                                    : "Apply"}
+                              </button>
                             </td>
                           </tr>
                         );
@@ -772,8 +1031,9 @@ export default function AdminPricingPage() {
       )}
 
       <p className="pb-2 text-center text-[11px] text-ink/25">
-        Rates are what the tenant is charged, not what the provider charges you. Use the margin you
-        want; the defaults are pass-through.
+        LLM/embedding rates are provider-cost inputs; the tenant pays them × the margin multiplier.
+        Voice rates are retail cents (ASR per started minute, TTS per 1k characters) debited
+        post-paid. Reconcile the rate card against provider invoices for month one.
       </p>
     </div>
   );

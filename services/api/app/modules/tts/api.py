@@ -68,6 +68,8 @@ class SynthesisRequest:
     format: AudioFormat = AudioFormat.NATIVE
     speed: float = 1.0
     purpose: str = "generic"
+    # Durable billing/usage dedupe key for retried jobs/webhooks.
+    idempotency_key: str | None = None
 
 
 @dataclass(frozen=True)
@@ -81,7 +83,7 @@ class SynthesisResult:
     latency_ms: int
 
 
-def _meter(
+async def _meter(
     req: SynthesisRequest,
     engine,
     voice: str,
@@ -89,21 +91,57 @@ def _meter(
     latency_ms: int,
     status: str,
     error: str | None = None,
+    *,
+    db=None,
 ) -> None:
-    """Fire-and-forget usage metering. Never breaks synthesis."""
-    try:
-        from ..llm.usage import record_voice_event
+    """Charge + persist one voice synthesis usage row. Never breaks synthesis.
 
-        record_voice_event(
+    The TTS rate is a retail price per 1k characters, so the wallet is debited
+    the configured charge post-paid (provider already rendered the audio). The
+    resulting row carries the same cost/ledger fields as an LLM call so voice
+    spend appears in tenant finance totals. Replayed jobs reuse
+    ``req.idempotency_key`` so the wallet and event row are never doubled.
+    """
+    from ..billing import pricing
+    from ..llm.usage import await_maybe, record_voice_event
+
+    quantity = max(0, int(chars or 0))
+    cost_cents = 0
+    ledger_id: str | None = None
+    cost_fields: dict[str, int] | None = None
+    try:
+        billable = status == "ok" and quantity > 0
+        if billable:
+            await pricing.ensure_fresh(db)
+            rate_cents = pricing.tts_cost_cents(quantity)
+            if rate_cents > 0:
+                cost_fields = pricing.voice_cost_fields(rate_cents)
+                if req.tenant_id:
+                    cost_cents, ledger_id = await pricing.charge_voice_ledger(
+                        req.tenant_id,
+                        rate_cents,
+                        purpose=f"tts {quantity} chars",
+                        idempotency_key=req.idempotency_key,
+                    )
+                else:
+                    cost_cents = rate_cents
+        else:
+            cost_fields = pricing.voice_cost_fields(0)
+        await await_maybe(record_voice_event(
             req.tenant_id,
             engine.provider,
             f"voice:{engine.provider}:{engine.tier}",
             voice,
-            chars,
+            quantity,
             latency_ms,
             status=status,
             error=error,
-        )
+            purpose="voice.tts",
+            cost_cents=cost_cents,
+            ledger_id=ledger_id,
+            idempotency_key=req.idempotency_key,
+            **(cost_fields or {}),
+        ))
     except Exception as e:  # metering is diagnostics, not the product
         logger.warning("Voice metering failed: %s", e)
 
@@ -150,17 +188,18 @@ async def _render(req: SynthesisRequest, db) -> SynthesisResult | None:
             "Voice synthesis failed provider=%s language=%s: %s: %s",
             engine.provider, req.language, type(e).__name__, str(e)[:150],
         )
-        _meter(
+        await _meter(
             req, engine, voice_name(engine, req.language), len(text),
             latency_ms, "failed", f"{type(e).__name__}: {str(e)[:120]}",
+            db=db,
         )
         return None
 
     latency_ms = int((time.perf_counter() - started) * 1000)
     if rendered is None:
-        _meter(
+        await _meter(
             req, engine, voice_name(engine, req.language), len(text),
-            latency_ms, "failed", "no audio",
+            latency_ms, "failed", "no audio", db=db,
         )
         return None
 
@@ -200,9 +239,9 @@ async def _render(req: SynthesisRequest, db) -> SynthesisResult | None:
         if engine.provider == "fish"
         else (engine.api_model or edge.voice_for(req.language))
     )
-    _meter(
+    await _meter(
         req, engine, voice_name(engine, req.language), len(text),
-        latency_ms, "ok",
+        latency_ms, "ok", db=db,
     )
     return SynthesisResult(
         audio=audio,
@@ -257,6 +296,7 @@ async def synthesize(
         format=req.format,
         speed=speed,
         purpose=req.purpose,
+        idempotency_key=req.idempotency_key,
     )
 
     if db is not None:

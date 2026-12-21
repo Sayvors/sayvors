@@ -142,6 +142,7 @@ async def compute_balance(tenant_id: str, db: AsyncSession) -> dict[str, Any]:
             LLMUsageEvent.model_id,
             LLMUsageEvent.prompt_tokens,
             LLMUsageEvent.completion_tokens,
+            LLMUsageEvent.purpose,
         )
         .where(*usage_filters)
         .order_by(LLMUsageEvent.created_at, LLMUsageEvent.id)
@@ -149,10 +150,18 @@ async def compute_balance(tenant_id: str, db: AsyncSession) -> dict[str, Any]:
     result = await db.stream(usage_query)
     try:
         async for row in result:
-            model_id, prompt_tokens, completion_tokens = row
-            spent_cents += cost_cents(
-                model_id, int(prompt_tokens or 0), int(completion_tokens or 0)
-            )
+            model_id, prompt_tokens, completion_tokens, purpose = row
+            if purpose == "rag.embed":
+                from . import pricing
+
+                spent_cents += pricing.embedding_cost_cents(
+                    model_id, int(prompt_tokens or 0)
+                )
+            else:
+                spent_cents += cost_cents(
+                    model_id, int(prompt_tokens or 0),
+                    int(completion_tokens or 0),
+                )
             calls += 1
     finally:
         await result.close()

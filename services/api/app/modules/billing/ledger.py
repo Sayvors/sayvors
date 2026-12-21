@@ -262,6 +262,41 @@ async def _mirror(tenant_id: str, balance: int) -> None:
     await sync_balance(tenant_id, balance)
 
 
+async def lookup_idempotent_hold(
+    tenant_id: str, idempotency_key: str
+) -> dict[str, Any] | None:
+    """Read a hold by idempotency key without changing it.
+
+    Used by post-paid voice metering: a provider call may be retried by a
+    worker after the charge was already settled, so the charge path needs to
+    return the recorded result instead of failing on the unique key.
+    """
+    try:
+        factory = _get_session_factory()
+        async with factory() as db:
+            row = (
+                await db.execute(
+                    select(BillingEvent).where(
+                        BillingEvent.tenant_id == tenant_id,
+                        BillingEvent.idempotency_key == idempotency_key,
+                    )
+                )
+            ).scalar_one_or_none()
+            if row is None:
+                return None
+            return {
+                "id": row.id,
+                "status": row.status,
+                "reserved_cents": int(row.reserved_cents or 0),
+                "actual_cents": max(0, -int(row.amount_cents or 0)),
+            }
+    except Exception as e:  # noqa: BLE001 - caller falls back to reserve
+        logger.warning(
+            "Credit idempotency lookup failed for tenant %s: %s", tenant_id, e
+        )
+        return None
+
+
 async def reserve(
     tenant_id: str,
     cents: int = RESERVE_CENTS,

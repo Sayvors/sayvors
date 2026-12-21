@@ -102,7 +102,13 @@ async def _store_dm_media(tenant_id: str, row: ChannelMessage, url: str) -> bool
     return True
 
 
-async def _transcribe_dm_audio(url: str, event_id: str) -> str:
+async def _transcribe_dm_audio(
+    url: str,
+    event_id: str,
+    *,
+    tenant_id: str | None = None,
+    idempotency_key: str | None = None,
+) -> str:
     """Transcribe one audio attachment; "" when unreadable (never guessed)."""
     from ...stt.provider import transcribe_bytes
 
@@ -118,6 +124,8 @@ async def _transcribe_dm_audio(url: str, event_id: str) -> str:
             content_type=mime or "audio/mp4",
             language=None,
             allow_local_fallback=False,
+            tenant_id=tenant_id,
+            idempotency_key=idempotency_key,
         )
     except Exception as e:  # noqa: BLE001 - honest skip beats invention
         logger.warning(
@@ -136,7 +144,9 @@ async def fetch_pinned_media_safe(url: str) -> tuple[bytes, str]:
     )
 
 
-async def _with_transcript(dm: InboundDm) -> InboundDm:
+async def _with_transcript(
+    dm: InboundDm, tenant_id: str | None = None
+) -> InboundDm:
     """Fill an attachment-only audio DM's text with its transcript.
 
     Frozen dataclass, so it returns a replaced copy. Non-audio or already-
@@ -147,7 +157,10 @@ async def _with_transcript(dm: InboundDm) -> InboundDm:
     kind, url = _attachment_media(dm.attachments[0])
     if kind != "audio" or not url:
         return dm
-    text = await _transcribe_dm_audio(url, dm.event_id)
+    text = await _transcribe_dm_audio(
+        url, dm.event_id, tenant_id=tenant_id,
+        idempotency_key=f"asr:x:{dm.event_id[:120]}",
+    )
     if not text:
         return dm
     from dataclasses import replace
@@ -300,7 +313,9 @@ async def process_envelope(db, envelope: dict) -> None:
         # newest message owns the reply") can see every message in it. Audio
         # attachments are transcribed first so the assistant reads words,
         # not a placeholder.
-        prepared = [await _with_transcript(dm) for dm in dms]
+        prepared = [
+            await _with_transcript(dm, channel.user_id) for dm in dms
+        ]
         for dm in prepared:
             await ingest_dm(db, channel, dm)
         for dm in prepared:

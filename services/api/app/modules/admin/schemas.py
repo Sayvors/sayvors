@@ -115,11 +115,35 @@ class VoiceUsageDayRow(BaseModel):
     chars: int = 0
 
 
+class VoiceAsrEngineRow(BaseModel):
+    engine: str
+    provider: str = ""
+    api_model: str = ""
+    calls: int = 0
+    duration_ms: int = 0
+    failures: int = 0
+    avg_latency_ms: int = 0
+
+
+class VoiceAsrTotals(BaseModel):
+    calls: int = 0
+    transcriptions: int = 0
+    duration_ms: int = 0
+    failed: int = 0
+    avg_latency_ms: int = 0
+
+
+class VoiceAsrUsage(BaseModel):
+    totals: VoiceAsrTotals
+    per_engine: list[VoiceAsrEngineRow] = []
+
+
 class AdminVoiceUsageOverview(BaseModel):
     days: int = 30
     totals: VoiceUsageTotals
     per_engine: list[VoiceEngineUsageRow] = []
     daily: list[VoiceUsageDayRow] = []
+    asr: VoiceAsrUsage | None = None
 
 
 class LlmProviderStatus(BaseModel):

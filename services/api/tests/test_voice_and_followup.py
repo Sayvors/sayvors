@@ -1014,7 +1014,7 @@ def _wire_voice_consumer(monkeypatch, adapter, *, reply, confused, language,
 
     monkeypatch.setattr(ts_mod, "classify_thread", _stats)
 
-    async def _synth(db, tier, language_, text, tenant_id=None):
+    async def _synth(db, tier, language_, text, tenant_id=None, **kwargs):
         return voice_result
 
     monkeypatch.setattr(vo_mod, "synthesize_voice_note", _synth)

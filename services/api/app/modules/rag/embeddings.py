@@ -712,25 +712,17 @@ async def embed_texts_with_usage(
     return await provider.embed(texts, input_type=input_type), None
 
 
-def record_embedding_usage(
-    tenant_id: str | None,
-    provider,
-    texts: list[str],
-    vectors: list,
-    token_usage: int | None = None,
-) -> None:
-    """Meter one embedding batch under ``rag.embed``.
+def _estimate_embedding_tokens(texts: list[str]) -> int:
+    """Conservative fallback when a provider returns no usage metadata."""
+    return max(1, sum((len(t or "") + 3) // 4 for t in texts))
 
-    Uses the provider-reported token count when available (OpenAI, compatible
-    APIs, Gemini, Ollama); otherwise falls back to a ~4-chars/token estimate
-    and records it as an estimate. ``model_id`` uses the provider family
-    (``openai:text-embedding-3-small``), not the Python class name, so the
-    pricing rate card resolves the right family.
+
+def _embedding_identity(provider) -> tuple[str, str, str]:
+    """(provider family, model name, model_id) for one embedding provider.
+
+    Model ids use the provider family (``openai:text-embedding-3-small``) so
+    pricing resolves the embedding rate card and usage rows group by family.
     """
-    from types import SimpleNamespace
-
-    from ..llm.usage import record_usage_event
-
     provider_name = str(
         getattr(provider, "provider", None)
         or getattr(provider, "name", lambda: "")()
@@ -743,14 +735,48 @@ def record_embedding_usage(
     if not model_name and ":" in model_tag:
         model_name = model_tag.split(":", 1)[1]
     model_id = f"{provider_name}:{model_name}" if model_name else model_tag
-    api_model = model_name or model_tag
-    reported = int(token_usage) if token_usage is not None and int(token_usage) > 0 else None
-    estimated = max(1, sum((len(t or "") + 3) // 4 for t in texts))
-    tokens = reported if reported is not None else estimated
+    return provider_name, model_name or model_tag, model_id
+
+
+async def record_embedding_usage(
+    tenant_id: str | None,
+    provider,
+    texts: list[str],
+    vectors: list,
+    token_usage: int | None = None,
+    *,
+    status: str = "ok",
+    error: str | None = None,
+    cost_cents: int = 0,
+    ledger_id: str | None = None,
+) -> bool:
+    """Persist one embedding batch under ``rag.embed``.
+
+    Uses the provider-reported token count when available (OpenAI, compatible
+    APIs, Gemini, Ollama); otherwise falls back to a ~4-chars/token estimate.
+    Pricing uses the embedding-specific rate card (``embed_input``), and the
+    event carries the same cost/ledger fields as an LLM call so finance rows
+    include embedding spend.
+    """
+    from types import SimpleNamespace
+
+    from ..billing import pricing
+    from ..llm.usage import await_maybe, record_usage_event
+
+    provider_name, model_name, model_id = _embedding_identity(provider)
+    if status == "ok" and not vectors:
+        status = "error"
+        error = error or "embedding provider returned no vectors"
+    reported = (
+        int(token_usage)
+        if token_usage is not None and int(token_usage) > 0
+        else None
+    )
+    tokens = reported if reported is not None else _estimate_embedding_tokens(texts)
     req = SimpleNamespace(
         tenant_id=tenant_id,
         model_id=model_id or None,
-        model=api_model,
+        model=model_name,
         purpose="rag.embed",
         channel_id=None,
     )
@@ -762,7 +788,102 @@ def record_embedding_usage(
             total_tokens=tokens,
         ),
     )
-    record_usage_event(req, resp, 0, status="ok" if vectors else "error")
+    return await await_maybe(record_usage_event(
+        req,
+        resp,
+        0,
+        status=status,
+        error=error,
+        cost_cents=cost_cents,
+        ledger_id=ledger_id,
+        pricing_kind=pricing.EMBED_INPUT,
+    ))
+
+
+async def metered_embed_texts(
+    provider: EmbeddingProvider,
+    texts: list[str],
+    *,
+    input_type: str = "query",
+    tenant_id: str | None = None,
+    purpose: str = "rag.embed",
+) -> tuple[list[list[float]], int | None]:
+    """Embed texts with a budget hold, exact settle and durable usage row.
+
+    The pre-flight hold uses the conservative character estimate so an empty
+    wallet blocks the provider call (the caller degrades to keyword search or
+    stores documents without vectors). After the provider responds, the hold
+    settles to the reported token cost. Budget errors propagate so callers can
+    mark the result degraded; provider failures refund the hold and record a
+    zero-cost error event before re-raising.
+    """
+    from ..billing import pricing
+    from ..llm.usage import await_maybe
+
+    provider_name, model_name, model_id = _embedding_identity(provider)
+    estimated_tokens = _estimate_embedding_tokens(texts)
+    reservation = None
+    if tenant_id:
+        from ..billing.budget import reserve, settle
+
+        await pricing.ensure_fresh()
+        hold_cents = pricing.embedding_cost_cents(model_id, estimated_tokens)
+        if hold_cents > 0:
+            reservation = await reserve(
+                tenant_id,
+                hold_cents,
+                model_id=model_id or None,
+                purpose=purpose,
+            )
+
+    try:
+        vectors, token_usage = await embed_texts_with_usage(
+            provider, texts, input_type=input_type
+        )
+    except Exception as e:  # noqa: BLE001 - refund then surface to caller
+        if reservation is not None:
+            from ..billing.budget import settle
+
+            await settle(
+                reservation, 0, tenant_id=tenant_id,
+                prompt_tokens=0, completion_tokens=0,
+            )
+        await await_maybe(record_embedding_usage(
+            tenant_id, provider, texts, [], None,
+            status="error", error=str(e)[:300], cost_cents=0,
+            ledger_id=reservation.id if reservation is not None else None,
+        ))
+        raise
+
+    actual_tokens = (
+        int(token_usage)
+        if token_usage is not None and int(token_usage) > 0
+        else estimated_tokens
+    )
+    actual_cents = (
+        pricing.embedding_cost_cents(model_id, actual_tokens) if vectors else 0
+    )
+    if reservation is not None:
+        from ..billing.budget import settle
+
+        await settle(
+            reservation,
+            actual_cents,
+            tenant_id=tenant_id,
+            prompt_tokens=actual_tokens,
+            completion_tokens=0,
+        )
+    await await_maybe(record_embedding_usage(
+        tenant_id,
+        provider,
+        texts,
+        vectors,
+        token_usage,
+        status="ok" if vectors else "error",
+        cost_cents=actual_cents,
+        ledger_id=reservation.id if reservation is not None else None,
+    ))
+    return vectors, token_usage
 
 
 async def embed_query(
@@ -774,8 +895,8 @@ async def embed_query(
     scale. The cache is shared across tenants — an embedding of identical text
     is identical for everyone — and keyed by model tag, so an admin switching
     providers cannot silently pair a stale vector with new-model chunks.
-    Returns ``(vector, model_tag)``; on provider failure the caller degrades to
-    keyword search exactly as before.
+    Returns ``(vector, model_tag)``; on provider/budget failure the caller
+    degrades to keyword search exactly as before.
     """
     from .cache import (
         get_cached_embedding,
@@ -790,10 +911,11 @@ async def embed_query(
         await note_embed_cache_result(hit=True)
         return cached, model
 
-    vectors, token_usage = await embed_texts_with_usage(provider, [text])
+    vectors, _token_usage = await metered_embed_texts(
+        provider, [text], input_type="query", tenant_id=tenant_id
+    )
     vector = vectors[0] if vectors else None
     await note_embed_cache_result(hit=False)
-    record_embedding_usage(tenant_id, provider, [text], vectors, token_usage)
     if vector is not None:
         await set_cached_embedding(text, vector, model=model)
     return vector, model

@@ -17,6 +17,7 @@ from __future__ import annotations
 import logging
 import os
 import tempfile
+import time
 from pathlib import Path
 
 import httpx
@@ -85,6 +86,9 @@ async def transcribe_audio(
     beam_size: int | None = None,
     vad_filter: bool | None = None,
     db=None,
+    *,
+    tenant_id: str | None = None,
+    idempotency_key: str | None = None,
 ) -> dict:
     """Transcribe audio from a public URL.
 
@@ -93,6 +97,10 @@ async def transcribe_audio(
     engine (or a misconfigured one) it falls back to the local faster-whisper
     model, so a bad key degrades quality rather than killing every voice note.
 
+    Passing ``tenant_id`` meters the completed transcription (duration,
+    provider identity, cost) and debits the configured ASR rate post-paid;
+    ``idempotency_key`` makes a retried job bill exactly once.
+
     Returns a dict with:
         text            — transcribed text
         language        — detected or requested language code
@@ -100,22 +108,37 @@ async def transcribe_audio(
         duration_ms     — audio duration in milliseconds
         segments        — per-segment transcription with timestamps
     """
+    started = time.perf_counter()
     hosted = await _active_hosted_engine(db, language)
     if hosted is not None:
+        hosted_result = None
         try:
-            return await _transcribe_hosted(hosted, audio_url, language, model)
+            hosted_result = await _transcribe_hosted(
+                hosted, audio_url, language, model
+            )
         except Exception as e:  # noqa: BLE001 - never lose the voice note
             logger.warning(
                 "ASR provider %s failed (%s: %s) - falling back to faster-whisper",
                 hosted.get("provider"), type(e).__name__, str(e)[:160],
             )
+        if hosted_result is not None:
+            return await _finalize_transcription(
+                hosted_result,
+                str(hosted.get("provider") or "hosted"),
+                str(model or hosted.get("model") or ""),
+                started, tenant_id, idempotency_key,
+            )
 
     # Download audio to a temp file (providers serve media over public URLs).
     audio_path = await _download_audio(audio_url)
     try:
-        return await _transcribe_path(audio_path, language, model, beam_size, vad_filter)
+        result = await _transcribe_path(audio_path, language, model, beam_size, vad_filter)
     finally:
         _cleanup(audio_path)
+    return await _finalize_transcription(
+        result, "faster_whisper", str(model or settings.STT_MODEL),
+        started, tenant_id, idempotency_key,
+    )
 
 
 async def transcribe_bytes(
@@ -126,6 +149,8 @@ async def transcribe_bytes(
     language: str | None = None,
     db=None,
     allow_local_fallback: bool = True,
+    tenant_id: str | None = None,
+    idempotency_key: str | None = None,
 ) -> dict:
     """Transcribe audio already in memory (an inbound voice note).
 
@@ -137,10 +162,12 @@ async def transcribe_bytes(
     prefers an honest "couldn't hear that" over an OOM that kills every
     conversation in flight.
     """
+    started = time.perf_counter()
     hosted = await _active_hosted_engine(db, language)
     if hosted is not None:
+        hosted_result = None
         try:
-            return await _transcribe_hosted_bytes(
+            hosted_result = await _transcribe_hosted_bytes(
                 hosted, audio, filename, content_type, language
             )
         except Exception as e:  # noqa: BLE001
@@ -150,6 +177,13 @@ async def transcribe_bytes(
             )
             if not allow_local_fallback:
                 raise
+        if hosted_result is not None:
+            return await _finalize_transcription(
+                hosted_result,
+                str(hosted.get("provider") or "hosted"),
+                str(hosted.get("model") or ""),
+                started, tenant_id, idempotency_key,
+            )
     elif not allow_local_fallback:
         raise RuntimeError("no hosted ASR engine is configured")
 
@@ -160,9 +194,86 @@ async def transcribe_bytes(
     tmp_path = Path(tempfile.gettempdir()) / f"stt_{os_urandom_hex(8)}{suffix}"
     tmp_path.write_bytes(audio)
     try:
-        return await _transcribe_path(tmp_path, language, None, None, None)
+        result = await _transcribe_path(tmp_path, language, None, None, None)
     finally:
         _cleanup(tmp_path)
+    return await _finalize_transcription(
+        result, "faster_whisper", str(settings.STT_MODEL),
+        started, tenant_id, idempotency_key,
+    )
+
+
+async def _finalize_transcription(
+    result: dict,
+    provider: str,
+    model: str,
+    started: float,
+    tenant_id: str | None,
+    idempotency_key: str | None,
+) -> dict:
+    """Attach provider identity and meter the completed transcription.
+
+    Metering failures are logged and never fail the transcript: the customer
+    still gets their voice note, and the wallet state remains authoritative.
+    """
+    if isinstance(result, dict):
+        result = dict(result)
+        result.setdefault("provider", provider)
+        result.setdefault("model", model)
+        result["provider"] = provider
+        result["model"] = model
+    duration_ms = int((result or {}).get("duration_ms") or 0)
+    if tenant_id:
+        latency_ms = int((time.perf_counter() - started) * 1000)
+        try:
+            await _record_asr_usage(
+                tenant_id, duration_ms, provider, model,
+                latency_ms, idempotency_key,
+            )
+        except Exception as e:  # noqa: BLE001 - metering is not the product
+            logger.warning("ASR metering failed tenant=%s: %s", tenant_id, e)
+    return result
+
+
+async def _record_asr_usage(
+    tenant_id: str,
+    duration_ms: int,
+    provider: str,
+    model: str,
+    latency_ms: int,
+    idempotency_key: str | None,
+) -> None:
+    """Charge and persist one ASR event (purpose ``voice.asr``)."""
+    from ..billing import pricing
+    from ..llm.usage import await_maybe, record_voice_event
+
+    await pricing.ensure_fresh()
+    rate_cents = pricing.asr_cost_cents(duration_ms)
+    cost_cents = 0
+    ledger_id: str | None = None
+    if rate_cents > 0:
+        cost_cents, ledger_id = await pricing.charge_voice_ledger(
+            tenant_id,
+            rate_cents,
+            purpose=f"asr {duration_ms}ms",
+            idempotency_key=idempotency_key,
+        )
+    fields = pricing.voice_cost_fields(rate_cents)
+    model_label = model or "default"
+    await await_maybe(record_voice_event(
+        tenant_id,
+        provider,
+        f"{provider}:{model_label}",
+        model_label,
+        max(0, int(duration_ms or 0)),
+        latency_ms,
+        status="ok",
+        purpose="voice.asr",
+        cost_cents=cost_cents,
+        ledger_id=ledger_id,
+        idempotency_key=idempotency_key,
+        **fields,
+    ))
 
 
 async def _transcribe_path(

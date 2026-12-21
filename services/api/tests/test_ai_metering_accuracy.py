@@ -9,7 +9,8 @@ from app.modules.llm import usage as usage_mod
 from app.modules.rag import embeddings
 
 
-def test_embedding_usage_uses_provider_family_and_reported_tokens(monkeypatch):
+@pytest.mark.asyncio
+async def test_embedding_usage_uses_provider_family_and_reported_tokens(monkeypatch):
     captured: dict = {}
 
     def _capture(req, resp, latency_ms, **kwargs):
@@ -22,8 +23,9 @@ def test_embedding_usage_uses_provider_family_and_reported_tokens(monkeypatch):
         model_tag="OpenAIEmbeddingProvider:text-embedding-3-small",
     )
 
-    embeddings.record_embedding_usage(
-        "tenant-1", provider, ["hello world"], [[0.1, 0.2]], token_usage=42
+    await embeddings.record_embedding_usage(
+        "tenant-1", provider, ["hello world"], [[0.1, 0.2]], token_usage=42,
+        cost_cents=3, ledger_id="hold-1",
     )
 
     req = captured["req"]
@@ -36,9 +38,13 @@ def test_embedding_usage_uses_provider_family_and_reported_tokens(monkeypatch):
     assert resp.usage.prompt_tokens == 42
     assert resp.usage.total_tokens == 42
     assert captured["status"] == "ok"
+    assert captured["cost_cents"] == 3
+    assert captured["ledger_id"] == "hold-1"
+    assert captured["pricing_kind"] == "embed_input"
 
 
-def test_embedding_usage_falls_back_to_character_estimate(monkeypatch):
+@pytest.mark.asyncio
+async def test_embedding_usage_falls_back_to_character_estimate(monkeypatch):
     captured: dict = {}
 
     def _capture(req, resp, latency_ms, **kwargs):
@@ -51,7 +57,7 @@ def test_embedding_usage_falls_back_to_character_estimate(monkeypatch):
         model_tag="GeminiEmbeddingProvider:gemini-embedding-001",
     )
 
-    embeddings.record_embedding_usage(
+    await embeddings.record_embedding_usage(
         "tenant-1", provider, ["abcdefgh", "ij"], [[0.1]], token_usage=None
     )
     # ceil(8/4) + ceil(2/4) = 2 + 1 = 3
@@ -63,6 +69,7 @@ def test_embedding_usage_falls_back_to_character_estimate(monkeypatch):
 @pytest.mark.asyncio
 async def test_query_embedding_records_usage_with_tenant(monkeypatch):
     captured: dict = {}
+    holds: list = []
 
     class _Provider:
         provider = "openai"
@@ -81,10 +88,23 @@ async def test_query_embedding_records_usage_with_tenant(monkeypatch):
     async def _noop(*args, **kwargs):
         return None
 
+    async def _reserve(tenant_id, cents, **kwargs):
+        holds.append((tenant_id, cents, kwargs))
+        return SimpleNamespace(id="hold-emb-1")
+
+    async def _settle(reservation, cents, **kwargs):
+        captured["settled"] = (reservation.id, cents, kwargs)
+
+    async def _ensure_fresh(*args, **kwargs):
+        return None
+
     monkeypatch.setattr(embeddings, "get_embedding_provider", _provider)
     monkeypatch.setattr("app.modules.rag.cache.get_cached_embedding", _cache)
     monkeypatch.setattr("app.modules.rag.cache.set_cached_embedding", _noop)
     monkeypatch.setattr("app.modules.rag.cache.note_embed_cache_result", _noop)
+    monkeypatch.setattr("app.modules.billing.budget.reserve", _reserve)
+    monkeypatch.setattr("app.modules.billing.budget.settle", _settle)
+    monkeypatch.setattr("app.modules.billing.pricing.ensure_fresh", _ensure_fresh)
     monkeypatch.setattr(
         usage_mod,
         "record_usage_event",
@@ -99,3 +119,9 @@ async def test_query_embedding_records_usage_with_tenant(monkeypatch):
     assert captured["req"].tenant_id == "tenant-9"
     assert captured["req"].model_id == "openai:text-embedding-3-small"
     assert captured["resp"].usage.prompt_tokens == 17
+    assert captured["cost_cents"] > 0
+    assert captured["ledger_id"] == "hold-emb-1"
+    assert captured["pricing_kind"] == "embed_input"
+    assert holds and holds[0][0] == "tenant-9" and holds[0][1] >= 1
+    assert captured["settled"][0] == "hold-emb-1"
+    assert captured["settled"][1] == captured["cost_cents"]

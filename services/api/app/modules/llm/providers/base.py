@@ -126,9 +126,11 @@ class LLMProvider(ABC):
                     purpose=req.purpose,
                 )
             except (BudgetExhausted, BudgetUnavailable) as e:
-                from ..usage import record_usage_event
+                from ..usage import await_maybe, record_usage_event
 
-                record_usage_event(req, None, 0, status="error", error=str(e)[:300])
+                await await_maybe(record_usage_event(
+                    req, None, 0, status="error", error=str(e)[:300]
+                ))
                 raise ProviderError("budget", str(e), e.status_code) from e
 
         t0 = time.monotonic()
@@ -139,15 +141,15 @@ class LLMProvider(ABC):
                 from ...billing.budget import settle
 
                 await settle(reservation, 0)
-            from ..usage import record_usage_event
+            from ..usage import await_maybe, record_usage_event
 
-            record_usage_event(
+            await await_maybe(record_usage_event(
                 req, None, int((time.monotonic() - t0) * 1000),
                 status="error", error=str(e)[:300],
                 ledger_id=reservation.id if reservation is not None else None,
-            )
+            ))
             raise
-        from ..usage import record_usage_event
+        from ..usage import await_maybe, record_usage_event
 
         from ...billing import pricing as _pricing
         from ...billing.budget import cost_cents
@@ -165,11 +167,11 @@ class LLMProvider(ABC):
                 prompt_tokens=usage.prompt_tokens,
                 completion_tokens=usage.completion_tokens,
             )
-        record_usage_event(
+        await await_maybe(record_usage_event(
             req, resp, int((time.monotonic() - t0) * 1000),
             cost_cents=actual,
             ledger_id=reservation.id if reservation is not None else None,
-        )
+        ))
         return resp
 
     @abstractmethod

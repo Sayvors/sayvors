@@ -168,7 +168,9 @@ class PricingRate(Base):
     __tablename__ = "pricing_rates"
 
     kind: Mapped[str] = mapped_column(String(24), primary_key=True)
-    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    # Family key or a provider:model exact override (catalog model ids can
+    # exceed 64 chars, so the column follows the model-id budget).
+    key: Mapped[str] = mapped_column(String(120), primary_key=True)
     unit_price_cents: Mapped[float] = mapped_column(Float, default=0.0)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

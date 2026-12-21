@@ -1369,6 +1369,8 @@ async def _transcribe_voice_note(
     wamid: str,
     audio: bytes | None = None,
     mime: str | None = None,
+    tenant_id: str | None = None,
+    idempotency_key: str | None = None,
 ) -> tuple[str, int]:
     """Transcribe one WhatsApp voice note.
 
@@ -1406,6 +1408,8 @@ async def _transcribe_voice_note(
             content_type=mime or "audio/ogg",
             language=None,
             allow_local_fallback=False,
+            tenant_id=tenant_id,
+            idempotency_key=idempotency_key,
         )
     except Exception as e:  # noqa: BLE001 - the caller sends the fallback line
         logger.warning(
@@ -1421,36 +1425,6 @@ async def _transcribe_voice_note(
         int((time.perf_counter() - started) * 1000),
     )
     return text, duration_ms
-
-
-async def _meter_asr(tenant_id: str, duration_ms: int, wamid: str) -> None:
-    """Charge the hosted minutes for one voice note. Never raises.
-
-    Post-paid: the provider call already happened. A 0 rate (the default)
-    means voice is not billed, so this exits immediately.
-    """
-    if duration_ms <= 0:
-        return
-    try:
-        from ...billing import pricing
-
-        await pricing.ensure_fresh()
-        cents = pricing.asr_cost_cents(duration_ms)
-        if cents <= 0:
-            return
-        charged = await pricing.charge_voice(
-            tenant_id,
-            cents,
-            purpose=f"voice note {duration_ms}ms",
-            idempotency_key=f"asr:wa:{wamid[:120]}",
-        )
-        if charged:
-            logger.info(
-                "Voice note billed %d cents tenant=%s wamid=%s",
-                charged, tenant_id, wamid[:32],
-            )
-    except Exception as e:  # noqa: BLE001 - billing never costs the reply
-        logger.warning("Voice note metering failed wamid=%s: %s", wamid[:32], e)
 
 
 async def _send_system_text(
@@ -2502,6 +2476,8 @@ async def _process_inbound_message(event: dict, data: dict) -> None:
                         wamid=wamid,
                         audio=stored_audio,
                         mime=stored_mime,
+                        tenant_id=tenant_id,
+                        idempotency_key=f"asr:wa:{wamid[:120]}",
                     )
                     if (media_id or stored_audio is not None)
                     else ("", 0)
@@ -2512,7 +2488,6 @@ async def _process_inbound_message(event: dict, data: dict) -> None:
                     row.content = encrypt_message_content(text)
                     row.category, row.priority = _categorize(text)
                     await db.commit()
-                    await _meter_asr(tenant_id, voice_duration_ms, wamid)
                 else:
                     voice_unreadable = True
                     logger.info(
@@ -3183,6 +3158,7 @@ async def _process_inbound_message(event: dict, data: dict) -> None:
             voice = await synthesize_voice_note(
                 db, voice_tier, stats.get("language") or "en", reply,
                 tenant_id=tenant_id,
+                idempotency_key=f"tts:wa:{wamid[:120]}",
             )
             if voice is not None:
                 audio_bytes, mime_type = voice
@@ -3868,9 +3844,6 @@ async def _handle_facebook_message(event: dict, data: dict) -> None:
         media_kind = "file" if first else ""
     media_url = str((first.get("payload") or {}).get("url") or "")
     voice_unreadable = False
-    if media_kind == "audio" and media_url and not text:
-        text, _duration_ms = await _transcribe_meta_voice(media_url, mid)
-        voice_unreadable = not text
 
     async with async_session() as db:
         asset = await _resolve_asset(db, page_id, provider="facebook")
@@ -3889,6 +3862,16 @@ async def _handle_facebook_message(event: dict, data: dict) -> None:
         ).scalar_one_or_none()
         if existing is not None:
             return  # Kafka redelivery: the row already exists
+
+        # A voice note is transcribed BEFORE the row is written, so the inbox
+        # shows what the customer said. Done after asset resolution so the
+        # hosted ASR minutes are attributed and billed to the owning tenant.
+        if media_kind == "audio" and media_url and not text:
+            text, _duration_ms = await _transcribe_meta_voice(
+                media_url, mid, tenant_id=tenant_id,
+                idempotency_key=f"asr:fb:{mid[:120]}",
+            )
+            voice_unreadable = not text
 
         channel = await _channel_for(
             db, tenant_id, page_id, asset.username, platform="facebook",
@@ -4528,8 +4511,14 @@ async def _store_meta_media(
     return True
 
 
-async def _transcribe_meta_voice(url: str, mid: str) -> tuple[str, int]:
-    """Download and transcribe one IG voice note; ("", 0) when unreadable.
+async def _transcribe_meta_voice(
+    url: str,
+    mid: str,
+    *,
+    tenant_id: str | None = None,
+    idempotency_key: str | None = None,
+) -> tuple[str, int]:
+    """Download and transcribe one IG/Messenger voice note; ("", 0) when unreadable.
 
     Same STT path as WhatsApp voice notes (provider-agnostic), but no local
     Whisper fallback in the API process. An unreadable note is never handed to
@@ -4551,6 +4540,8 @@ async def _transcribe_meta_voice(url: str, mid: str) -> tuple[str, int]:
             content_type=mime or "audio/mp4",
             language=None,
             allow_local_fallback=False,
+            tenant_id=tenant_id,
+            idempotency_key=idempotency_key,
         )
     except Exception as e:  # noqa: BLE001 - honest skip beats invention
         logger.warning(
@@ -4634,7 +4625,10 @@ async def _handle_instagram_message(event: dict, data: dict) -> None:
         # unreadable one is stored honestly and never answered.
         voice_unreadable = False
         if media_kind == "audio" and media_url and not text:
-            text, _duration_ms = await _transcribe_meta_voice(media_url, mid)
+            text, _duration_ms = await _transcribe_meta_voice(
+                media_url, mid, tenant_id=tenant_id,
+                idempotency_key=f"asr:ig:{mid[:120]}",
+            )
             voice_unreadable = not text
 
         channel = await _channel_for(

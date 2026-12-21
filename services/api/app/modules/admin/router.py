@@ -3352,7 +3352,8 @@ async def admin_list_pricing(db: AsyncSession = Depends(get_db), _admin=Depends(
 
 class PricingRateIn(BaseModel):
     kind: str = Field(min_length=1, max_length=24)
-    key: str = Field(default="default", max_length=64)
+    # A provider family or a ``provider:model`` exact override key.
+    key: str = Field(default="default", max_length=120)
     unit_price_cents: float = Field(ge=0, le=1_000_000)
 
 
@@ -3364,12 +3365,24 @@ async def admin_save_pricing(
 ):
     """Set one rate. Applies to the next metered call, no restart.
 
-    The unit is fixed by ``kind``: cents per 1M tokens for LLM input/output,
-    cents per audio minute for ASR, cents per 1k characters for TTS.
+    The unit is fixed by ``kind``: cents per 1M tokens for LLM/embedding
+    input and output, cents per audio minute for ASR, cents per 1k characters
+    for TTS. A ``provider:model`` key sets an exact per-model override; a
+    family key sets the fallback for every model in the family.
     """
-    from ..billing.pricing import rate, save_rate
+    from ..billing.pricing import (
+        EMBED_INPUT,
+        LLM_INPUT,
+        LLM_OUTPUT,
+        model_rate,
+        rate,
+        save_rate,
+    )
 
-    previous = rate(body.kind, body.key)
+    if body.kind in (LLM_INPUT, LLM_OUTPUT, EMBED_INPUT) and ":" in body.key:
+        previous = model_rate(body.kind, body.key)
+    else:
+        previous = rate(body.kind, body.key)
     try:
         saved = await save_rate(db, body.kind, body.key, body.unit_price_cents)
     except ValueError as e:
