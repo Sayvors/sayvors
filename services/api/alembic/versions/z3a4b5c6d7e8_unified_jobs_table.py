@@ -12,6 +12,7 @@ from typing import Sequence, Union
 
 from alembic import op
 import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
 revision: str = 'z3a4b5c6d7e8'
@@ -22,7 +23,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 def upgrade() -> None:
     # Create enum types first
-    job_type_enum = sa.Enum(
+    job_type_enum = postgresql.ENUM(
         "meta.send_reply", "meta.send_template",
         "post.publish", "media.publish",
         "media.process",
@@ -31,12 +32,12 @@ def upgrade() -> None:
         name="job_type",
         create_type=False,
     )
-    job_lane_enum = sa.Enum(
+    job_lane_enum = postgresql.ENUM(
         "realtime", "publishing", "media", "bulk",
         name="job_lane",
         create_type=False,
     )
-    job_status_enum = sa.Enum(
+    job_status_enum = postgresql.ENUM(
         "accepted", "queued", "running", "retrying",
         "blocked", "succeeded", "failed",
         "cancelled", "dead",

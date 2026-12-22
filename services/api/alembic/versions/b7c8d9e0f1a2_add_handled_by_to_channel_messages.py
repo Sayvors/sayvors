@@ -11,6 +11,7 @@ from typing import Sequence, Union
 
 from alembic import op
 import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql
 
 
 revision: str = "b7c8d9e0f1a2"
@@ -20,7 +21,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    handled_by_enum = sa.Enum(
+    handled_by_enum = postgresql.ENUM(
         "human", "ai", "unknown",
         name="message_handled_by",
         create_type=False,
