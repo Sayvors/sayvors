@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { fetchActiveUiJobs, type UiJob } from "@/lib/api-jobs";
+import { useAuth } from "@/lib/auth-context";
 
 const FOCUS = "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]";
 
@@ -44,10 +45,12 @@ function JobRow({ job }: { job: UiJob }) {
 }
 
 export default function JobProgressProvider({ children }: { children: React.ReactNode }) {
+  const { user, loading } = useAuth();
   const [open, setOpen] = useState(false);
   const [visible, setVisible] = useState(true);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const canPoll = Boolean(user) && !loading;
 
   useEffect(() => {
     const onVisibility = () => setVisible(document.visibilityState === "visible");
@@ -56,14 +59,20 @@ export default function JobProgressProvider({ children }: { children: React.Reac
     return () => document.removeEventListener("visibilitychange", onVisibility);
   }, []);
 
+  // This provider sits above AuthGuard in the root layout, so it also mounts
+  // on public pages (login, review landing, catalog, invites). Without the
+  // auth gate every anonymous visitor polled a protected endpoint every 3s,
+  // producing an endless 401 + /auth/refresh 401 loop.
   const jobsQuery = useQuery({
     queryKey: ["jobs", "active-ui"],
     queryFn: ({ signal }) => fetchActiveUiJobs(signal),
-    refetchInterval: visible ? 3000 : false,
+    enabled: canPoll && visible,
+    refetchInterval: canPoll && visible ? 3000 : false,
     refetchIntervalInBackground: false,
+    retry: false,
   });
 
-  const jobs = jobsQuery.data ?? [];
+  const jobs = canPoll ? (jobsQuery.data ?? []) : [];
   const inFlight = jobs.filter((j) => ["accepted", "queued", "running", "retrying", "blocked"].includes(j.status));
   const count = inFlight.length;
   const avg = useMemo(() => {
