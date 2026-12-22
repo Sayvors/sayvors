@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import uuid
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +26,9 @@ class OutboxWorker:
     def __init__(self):
         self._running = False
         self._task: asyncio.Task | None = None
+        # Stable per drainer so every claim, publish and failure is fenced to
+        # the worker instance that actually took the lease.
+        self.worker_id = f"outbox-{uuid.uuid4().hex[:12]}"
 
     async def start(self):
         if self._running:
@@ -139,9 +143,11 @@ class OutboxWorker:
         return stats
 
     async def _drain(self):
-        from .service import fetch_pending_events, mark_sent, mark_failed
+        from .service import fetch_pending_events
 
-        events = await fetch_pending_events(batch_size=100)
+        events = await fetch_pending_events(
+            batch_size=100, worker_id=self.worker_id
+        )
         if not events:
             return
 
@@ -154,14 +160,21 @@ class OutboxWorker:
             await self._send_batch(topic, batch)
 
     async def _send_batch(self, topic: str, events: list):
-        from .service import mark_sent, mark_failed
+        from .service import mark_failed, mark_published, mark_sent, release_event_leases
 
+        lease_owner = (
+            events[0].lease_owner
+            if events and getattr(events[0], "lease_owner", None)
+            else None
+        )
         # Try to get a Kafka producer
         try:
             from ..kafka.client import get_kafka_producer
             producer = await get_kafka_producer()
         except Exception:
-            # Kafka unavailable — events stay "pending", will retry next cycle
+            # Kafka unavailable — release the claim so the next poll (not the
+            # full lease window) retries instead of parking pending work.
+            await release_event_leases(events)
             return
 
         published_events = []
@@ -190,14 +203,18 @@ class OutboxWorker:
                     sent_ids.append(event.id)
             except Exception as e:
                 logger.warning("Failed to send event %s: %s", event.id, e)
-                await mark_failed(event.id, str(e))
+                if lease_owner is not None:
+                    await mark_failed(event.id, str(e), lease_owner=lease_owner)
+                else:
+                    await mark_failed(event.id, str(e))
 
         if published_events:
-            from .service import mark_published
-
             await mark_published(published_events)
         if sent_ids:
-            await mark_sent(sent_ids)
+            if lease_owner is not None:
+                await mark_sent(sent_ids, lease_owner=lease_owner)
+            else:
+                await mark_sent(sent_ids)
             logger.debug("Sent %d events to %s", len(sent_ids), topic)
         if published_events:
             logger.debug(

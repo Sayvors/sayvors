@@ -543,3 +543,67 @@ async def test_authorize_grants_supported_scope_subset_through_flow(
     assert r.status_code == 302
     qs = parse_qs(urlsplit(r.headers["location"]).query)
     assert qs["error"] == ["invalid_scope"]
+
+
+async def test_refresh_rotation_is_atomic_compare_and_set(db, user_id):
+    """A concurrent loser cannot overwrite the winner's rotated token."""
+    from datetime import datetime, timedelta, timezone
+
+    from app.modules.mcp_server import oauth
+    from app.modules.mcp_server.models import McpOAuthConnection
+
+    now = datetime.now(timezone.utc)
+    old_raw = "svo_rt_old-token-for-cas"
+    winner_raw = "svo_rt_winner-token-for-cas"
+    loser_raw = "svo_rt_loser-token-for-cas"
+    conn = McpOAuthConnection(
+        id="oauth-cas-conn",
+        client_id="cas-client",
+        tenant_id=user_id,
+        user_id=user_id,
+        scopes="sayvors:read",
+        resource=f"{_base()}/api/v1/mcp",
+        refresh_token_hash=oauth._hash(old_raw),
+        refresh_expires_at=now + timedelta(days=30),
+        created_at=now,
+    )
+    db.add(conn)
+    await db.commit()
+    conn_id = conn.id
+
+    # Both requests present the same old token. The winner's CAS succeeds.
+    assert await oauth._cas_rotate_refresh_token(
+        db,
+        connection_id=conn_id,
+        client_id="cas-client",
+        old_hash=oauth._hash(old_raw),
+        new_hash=oauth._hash(winner_raw),
+        now=now,
+    ) is True
+    await db.commit()
+
+    # The loser already read the old row; its CAS must match zero rows and
+    # must not overwrite the winner's stored token.
+    assert await oauth._cas_rotate_refresh_token(
+        db,
+        connection_id=conn_id,
+        client_id="cas-client",
+        old_hash=oauth._hash(old_raw),
+        new_hash=oauth._hash(loser_raw),
+        now=now,
+    ) is False
+    await db.rollback()
+    db.expire_all()
+    stored = await db.get(McpOAuthConnection, conn_id)
+    await db.refresh(stored)
+    assert stored.refresh_token_hash == oauth._hash(winner_raw)
+
+    # Revoked or wrong-client rows cannot rotate either.
+    assert await oauth._cas_rotate_refresh_token(
+        db,
+        connection_id=conn_id,
+        client_id="other-client",
+        old_hash=oauth._hash(winner_raw),
+        new_hash=oauth._hash(loser_raw),
+        now=now,
+    ) is False

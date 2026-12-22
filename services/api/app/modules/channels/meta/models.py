@@ -166,3 +166,47 @@ class MetaWebhookEvent(Base):
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     occurred_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class WhatsAppSendClaim(Base):
+    """Durable write-ahead claim for one customer-visible WhatsApp send.
+
+    Meta Cloud API has no idempotency key. The claim row is committed BEFORE
+    the provider request: success records the provider message id first, so a
+    crash after send but before the inbox row commit is reconciled without a
+    second send; a crash with the claim still in ``sending`` fails closed
+    (outcome unknown) instead of double-messaging the customer. Unique
+    (channel_id, part_key) is the race arbiter for concurrent retries.
+    """
+
+    __tablename__ = "whatsapp_send_claims"
+    __table_args__ = (
+        UniqueConstraint(
+            "channel_id", "part_key", name="uq_whatsapp_send_claims_channel_part"
+        ),
+        Index("ix_whatsapp_send_claims_tenant_created", "tenant_id", "created_at"),
+        Index("ix_whatsapp_send_claims_created", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    tenant_id: Mapped[str] = mapped_column(String(36))
+    channel_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("channels.id", ondelete="CASCADE")
+    )
+    # "{wamid}:{index}" for delivered reply parts, "{wamid}:short" for the
+    # handoff short-circuit reply, "{wamid}:voice" for the voice-note reply.
+    part_key: Mapped[str] = mapped_column(String(220))
+    content_type: Mapped[str] = mapped_column(
+        String(32), default="text", server_default="text"
+    )
+    # sending | sent | retryable | ambiguous | failed
+    status: Mapped[str] = mapped_column(
+        String(16), default="sending", server_default="sending"
+    )
+    provider_message_id: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    channel_message_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow
+    )

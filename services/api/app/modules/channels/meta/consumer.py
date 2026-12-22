@@ -34,6 +34,7 @@ from ...channels.service import (
 )
 from .models import MetaAsset
 from .quota import whatsapp_send_key
+from .send_claims import send_with_claim
 from .webhooks.parser import is_message_status_event
 
 logger = logging.getLogger(__name__)
@@ -1825,27 +1826,9 @@ async def _send_whatsapp_ai_parts(
         # Quote the inbound once, on the first bubble. Quoting every
         # part of a human-style split is noise.
         quote_id = wamid if index == 0 else None
-        try:
-            if use_buttons:
-                send_key = f"ai:{wamid}:{index}:interactive"
-                with whatsapp_send_key(send_key):
-                    provider_msg_id = await adapter.send_interactive_buttons(
-                        phone_number_id, token, from_wa, part, choices,
-                        context_message_id=quote_id,
-                    )
-            else:
-                send_key = f"ai:{wamid}:{index}:text"
-                with whatsapp_send_key(send_key):
-                    provider_msg_id = await adapter.send_text_message(
-                        phone_number_id, token, from_wa, part,
-                        context_message_id=quote_id,
-                    )
-        except MetaAmbiguousError as e:
-            # Mid-flight failure (timeout, broken response): the send
-            # may have landed, so this reply is neither retried nor
-            # fallen back — either could double-message. The row
-            # stays pending and the re-raise files the event
-            # ambiguous (terminal) in the worker.
+        sent_content_type = "interactive" if use_buttons else "text"
+
+        async def _mark_ambiguous(e: MetaAmbiguousError) -> None:
             logger.error(
                 "WhatsApp send ambiguous from=+%s: %s",
                 from_wa[-6:], str(e)[:200],
@@ -1857,6 +1840,44 @@ async def _send_whatsapp_ai_parts(
             inbound_row.ai_reply_error = str(e)[:300]
             db.add(inbound_row)
             await db.commit()
+
+        try:
+            if use_buttons:
+                send_key = f"ai:{wamid}:{index}:interactive"
+                with whatsapp_send_key(send_key):
+                    provider_msg_id, sent_content_type, _ = await send_with_claim(
+                        db,
+                        tenant_id=tenant_id,
+                        channel_id=channel.id,
+                        part_key=part_key,
+                        content_type="interactive",
+                        send=lambda: adapter.send_interactive_buttons(
+                            phone_number_id, token, from_wa, part, choices,
+                            context_message_id=quote_id,
+                        ),
+                        permanent_as_retryable=True,
+                    )
+            else:
+                send_key = f"ai:{wamid}:{index}:text"
+                with whatsapp_send_key(send_key):
+                    provider_msg_id, sent_content_type, _ = await send_with_claim(
+                        db,
+                        tenant_id=tenant_id,
+                        channel_id=channel.id,
+                        part_key=part_key,
+                        content_type="text",
+                        send=lambda: adapter.send_text_message(
+                            phone_number_id, token, from_wa, part,
+                            context_message_id=quote_id,
+                        ),
+                    )
+        except MetaAmbiguousError as e:
+            # Mid-flight failure (timeout, broken response, or a previous
+            # crashed attempt still marked sending): the send may have landed,
+            # so this reply is neither retried nor fallen back — either could
+            # double-message. The row stays pending and the re-raise files the
+            # event ambiguous (terminal) in the worker.
+            await _mark_ambiguous(e)
             raise
         except (MetaAPIError, ValueError) as e:
             # A rejected interactive payload must not cost the
@@ -1869,11 +1890,21 @@ async def _send_whatsapp_ai_parts(
                 )
                 try:
                     with whatsapp_send_key(f"ai:{wamid}:{index}:fallback-text"):
-                        provider_msg_id = await adapter.send_text_message(
-                            phone_number_id, token, from_wa, part,
-                            context_message_id=quote_id,
+                        provider_msg_id, sent_content_type, _ = await send_with_claim(
+                            db,
+                            tenant_id=tenant_id,
+                            channel_id=channel.id,
+                            part_key=part_key,
+                            content_type="text",
+                            send=lambda: adapter.send_text_message(
+                                phone_number_id, token, from_wa, part,
+                                context_message_id=quote_id,
+                            ),
                         )
-                except MetaAPIError as fallback_error:
+                except MetaAmbiguousError as ambiguous_error:
+                    await _mark_ambiguous(ambiguous_error)
+                    raise
+                except (MetaAPIError, ValueError) as fallback_error:
                     e = fallback_error
                 else:
                     use_buttons = False
@@ -1926,7 +1957,9 @@ async def _send_whatsapp_ai_parts(
                 await db.commit()
                 # Later parts would land without their context — stop.
                 return False, provider_msg_id
-        content_type = "interactive" if use_buttons else "text"
+        content_type = sent_content_type or ("interactive" if use_buttons else "text")
+        if content_type != "interactive":
+            use_buttons = False
         row = ChannelMessage(
             id=str(uuid.uuid4()),
             channel_id=channel.id,
@@ -2813,9 +2846,16 @@ async def _process_inbound_message(event: dict, data: dict) -> None:
                 # the agent staring at a conversation that looks unanswered.
                 try:
                     with whatsapp_send_key(f"ai:{wamid}:short"):
-                        provider_msg_id = await adapter.send_text_message(
-                            phone_number_id, token, from_wa, canned,
-                            context_message_id=wamid,
+                        provider_msg_id, _ctype, _ = await send_with_claim(
+                            db,
+                            tenant_id=tenant_id,
+                            channel_id=channel.id,
+                            part_key=f"{wamid}:short",
+                            content_type="text",
+                            send=lambda: adapter.send_text_message(
+                                phone_number_id, token, from_wa, canned,
+                                context_message_id=wamid,
+                            ),
                         )
                 except MetaAmbiguousError as e:
                     # The send may have landed; the outbox retry must not
@@ -3162,31 +3202,74 @@ async def _process_inbound_message(event: dict, data: dict) -> None:
             )
             if voice is not None:
                 audio_bytes, mime_type = voice
-                try:
+                voice_files = {"audio": audio_bytes, "mime": mime_type}
+
+                async def _send_voice_once() -> str:
                     # Meta renders only Ogg/Opus as a real voice note (mic
                     # bubble + waveform); other audio arrives as a media
                     # file. Convert when we can, send anyway when we can't.
-                    audio_bytes, mime_type, is_voice = await as_voice_note(
-                        audio_bytes, mime_type
-                    )
-                    media_id = await adapter.upload_media(
-                        phone_number_id, token, audio_bytes, mime_type
-                    )
+                    # Local conversion/upload failures are definite pre-send
+                    # failures (retryable/text fallback), not ambiguous sends.
+                    try:
+                        converted, converted_mime, is_voice = await as_voice_note(
+                            audio_bytes, mime_type
+                        )
+                        voice_files["audio"] = converted
+                        voice_files["mime"] = converted_mime
+                        media_id = await adapter.upload_media(
+                            phone_number_id, token, converted, converted_mime
+                        )
+                    except (MetaAmbiguousError, MetaAPIError):
+                        raise
+                    except Exception as exc:
+                        raise ValueError(
+                            f"Voice preparation failed: {type(exc).__name__}: {str(exc)[:200]}"
+                        ) from exc
                     with whatsapp_send_key(f"ai:{wamid}:voice"):
-                        provider_msg_id = await adapter.send_voice_note(
+                        return await adapter.send_voice_note(
                             phone_number_id, token, from_wa, media_id,
                             voice=is_voice,
                         )
+
+                try:
+                    provider_msg_id, _ctype, _ = await send_with_claim(
+                        db,
+                        tenant_id=tenant_id,
+                        channel_id=channel.id,
+                        part_key=f"{wamid}:voice",
+                        content_type="audio",
+                        send=_send_voice_once,
+                        permanent_as_retryable=True,
+                    )
+                except MetaAmbiguousError as e:
+                    # The earlier attempt may have landed; never fall back to
+                    # a text reply (or resend a voice note) on an unknown
+                    # outcome.
+                    logger.error(
+                        "WhatsApp voice send ambiguous from=+%s: %s",
+                        from_wa[-6:], str(e)[:200],
+                    )
+                    await _publish_typing(tenant_id, channel.id, from_wa, False)
+                    inbound_row.ai_reply_attempts = (
+                        inbound_row.ai_reply_attempts or 0
+                    ) + 1
+                    inbound_row.ai_reply_error = str(e)[:300]
+                    db.add(inbound_row)
+                    await db.commit()
+                    raise
                 except Exception as e:  # noqa: BLE001 — MetaAPIError, httpx, anything
                     # Network blips raise httpx.HTTPError, not MetaAPIError —
                     # catch everything: a voice problem may never cost the
-                    # customer their reply.
+                    # customer their reply (the claim makes definite failures
+                    # retryable so the text fallback can still send).
                     logger.error(
                         "WhatsApp voice send failed from=+%s: %s %s — "
                         "falling back to text",
                         from_wa[-6:], type(e).__name__, str(e)[:200],
                     )
                 else:
+                    audio_bytes = voice_files["audio"]
+                    mime_type = voice_files["mime"]
                     row_id = str(uuid.uuid4())
                     from ..attachments import storage_suffix
 

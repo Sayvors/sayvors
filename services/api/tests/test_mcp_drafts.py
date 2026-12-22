@@ -814,6 +814,86 @@ async def test_approvals_api_list_decide_edit_events_and_isolation(
     ) is True
 
 
+async def test_approval_requests_dedupe_without_client_idempotency_key(
+    db, user_id, other_user_id
+):
+    from sqlalchemy import select
+
+    from app.modules.mcp_server import approvals
+    from app.modules.mcp_server.models import McpApprovalEvent, McpApprovalRequest
+
+    target = {"channel_id": "ig-ch-1", "thread_id": "th-1"}
+    payload = {"text": "Same reply"}
+    first, created = await approvals.create_request(
+        db, tenant_id=user_id, kind="dm_reply", target=target, payload=payload
+    )
+    assert created is True
+    second, created_again = await approvals.create_request(
+        db, tenant_id=user_id, kind="dm_reply", target=target, payload=payload
+    )
+    assert created_again is False
+    assert second.id == first.id
+
+    # Different content/target remains a distinct request.
+    differing, created_diff = await approvals.create_request(
+        db,
+        tenant_id=user_id,
+        kind="dm_reply",
+        target=target,
+        payload={"text": "Different reply"},
+    )
+    assert created_diff is True and differing.id != first.id
+
+    # Explicit distinct idempotency keys are caller-controlled intents.
+    keyed1, _ = await approvals.create_request(
+        db,
+        tenant_id=user_id,
+        kind="dm_reply",
+        target=target,
+        payload={"text": "Keyed reply"},
+        idempotency_key="dedupe-k1",
+    )
+    keyed2, created_keyed2 = await approvals.create_request(
+        db,
+        tenant_id=user_id,
+        kind="dm_reply",
+        target=target,
+        payload={"text": "Keyed reply"},
+        idempotency_key="dedupe-k2",
+    )
+    assert created_keyed2 is True and keyed2.id != keyed1.id
+
+    # Same content in another tenant is isolated.
+    other, created_other = await approvals.create_request(
+        db, tenant_id=other_user_id, kind="dm_reply", target=target, payload=payload
+    )
+    assert created_other is True and other.id != first.id
+
+    events = (
+        await db.execute(
+            select(McpApprovalEvent).where(McpApprovalEvent.request_id == first.id)
+        )
+    ).scalars().all()
+    assert [event.action for event in events] == ["created"]
+
+    # Terminal rows leave the active partial index, allowing a later repeat.
+    first.status = "rejected"
+    await db.commit()
+    later, created_later = await approvals.create_request(
+        db, tenant_id=user_id, kind="dm_reply", target=target, payload=payload
+    )
+    assert created_later is True and later.id != first.id
+    rows = (
+        await db.execute(
+            select(McpApprovalRequest).where(
+                McpApprovalRequest.tenant_id == user_id,
+                McpApprovalRequest.kind == "dm_reply",
+            )
+        )
+    ).scalars().all()
+    assert len(rows) == 5  # first, differing, keyed1, keyed2, later
+
+
 async def test_old_terminal_approval_requests_are_pruned_with_events(
     db, user_id, other_user_id, monkeypatch
 ):

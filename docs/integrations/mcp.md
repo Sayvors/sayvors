@@ -61,8 +61,10 @@ Flow (`/api/v1/mcp/oauth/*`):
    an opaque `svo_at_...` access token (1 hour) and rotating `svo_rt_...`
    refresh token (30 days). The connection stores `channel_scope`; refresh
    keeps it and auth resolves it from the connection on every request. Refresh
-   rotates the hash; old refresh tokens fail. Responses are `Cache-Control:
-   no-store`.
+   rotation is an atomic compare-and-set on the old token hash: two concurrent
+   refreshes with the same token produce one winner, and the loser gets
+   `invalid_grant` without overwriting the stored token. Old refresh tokens
+   fail. Responses are `Cache-Control: no-store`.
 5. `POST /oauth/revoke` - RFC 7009 (always 200); client must authenticate.
 6. Browser management (cookie + CSRF, owner-only): `GET /oauth/connections`
    lists active OAuth grants (including `channel_scope`);
@@ -392,8 +394,14 @@ Storage and security:
 - All draft tools require `sayvors:draft` (audited like read tools; rate
   limit 20/min per credential, fail closed). Every approval request accepts an
   optional `idempotency_key` (max 80 chars, unique per tenant; replays return
-  the existing draft; reuse for a different kind/target is rejected). Review
-  replies are inherently idempotent: one pending reply per review.
+  the existing draft; reuse for a different kind/target is rejected).
+  Independently of the client key, server-side dedupe fingerprints
+  (kind/target/payload/execution kind/scope) return an existing **active**
+  (pending/approved/queued/executing) request for keyless calls instead of
+  inserting a duplicate approval row; terminal rows stop matching so a
+  legitimate later repeat still creates a fresh request. Explicit distinct
+  idempotency keys keep their caller-controlled behavior. Review replies are
+  inherently idempotent: one pending reply per review.
 - Browser API (`/api/v1/mcp/approvals`, cookie + CSRF; MCP credentials cannot
   call it):
   - `GET /api/v1/mcp/approvals?status=&kind=&limit=&cursor=` - tenant-scoped
@@ -613,10 +621,14 @@ original seven functions. Every registration passes through one guard:
   default stays read-only.
 - Migrations `20261231200000_mcp_action_execution.py`,
   `20261231210000_mcp_auto_pilot.py`,
-  `20261231300000_mcp_async_execution.py` and
-  `20261231310400_mcp_execution_effects.py` add execution markers,
+  `20261231300000_mcp_async_execution.py`,
+  `20261231310400_mcp_execution_effects.py` and
+  `20261231310600_mcp_approval_default_dedupe.py` add execution markers,
   `execution_heartbeat_at`, the durable effect ledger, `users.mcp_settings`,
-  the stale-claim index and the `mcp.execute_action` job enum value.
+  the stale-claim index, the `mcp.execute_action` job enum value and the
+  `dedupe_hash` partial unique index for keyless active requests.
+  `20261231310500_whatsapp_send_claims.py` (outside MCP) adds the durable
+  WhatsApp send-claim ledger.
 
 ### Permissions vs Workspace Auto Pilot (two checkbox groups)
 

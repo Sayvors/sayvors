@@ -409,3 +409,246 @@ async def test_late_failure_after_lease_loss_is_discarded(
         assert row.last_error is None
         events = (await session.execute(select(EventOutbox))).scalars().all()
         assert not [e for e in events if e.event_type == "job.failed"]
+
+
+# ---------------------------------------------------------------------------
+# DUR-4: durable outbox relay lease + fenced outcomes
+# ---------------------------------------------------------------------------
+
+
+def _pending_outbox(
+    event_id: str,
+    *,
+    event_type: str = "review.enriched",
+    topic: str = "review-events",
+) -> EventOutbox:
+    return EventOutbox(
+        id=event_id,
+        event_type=event_type,
+        payload={"tenant_id": "tenant-dur4"},
+        topic=topic,
+        status="pending",
+        attempts=0,
+        next_retry_at=datetime.now(timezone.utc),
+    )
+
+
+@pytest.mark.asyncio
+async def test_fetch_pending_events_claims_durable_lease(outbox_db):
+    db, factory = outbox_db
+    db.add(_pending_outbox("dur4-lease-1"))
+    await db.commit()
+
+    first = await outbox_service.fetch_pending_events(
+        batch_size=10, worker_id="drainer-a"
+    )
+    assert [e.id for e in first] == ["dur4-lease-1"]
+    assert first[0].lease_owner == "drainer-a"
+    assert _aware(first[0].lease_expires_at) > datetime.now(timezone.utc)
+
+    # A second drainer cannot pick the live-leased row.
+    assert (
+        await outbox_service.fetch_pending_events(
+            batch_size=10, worker_id="drainer-b"
+        )
+        == []
+    )
+    async with factory() as check:
+        row = (
+            await check.execute(
+                select(EventOutbox).where(EventOutbox.id == "dur4-lease-1")
+            )
+        ).scalar_one()
+        assert row.lease_owner == "drainer-a"
+        row.lease_expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+        await check.commit()
+
+    second = await outbox_service.fetch_pending_events(
+        batch_size=10, worker_id="drainer-b"
+    )
+    assert [e.id for e in second] == ["dur4-lease-1"]
+    assert second[0].lease_owner == "drainer-b"
+
+
+@pytest.mark.asyncio
+async def test_outbox_stale_owner_cannot_mark_published_sent_or_failed(outbox_db):
+    db, factory = outbox_db
+    now = datetime.now(timezone.utc)
+
+    # mark_published is fenced to the owner that claimed the row.
+    meta = _pending_outbox(
+        "dur4-pub-1", event_type="meta.message.received", topic="meta-events"
+    )
+    db.add(meta)
+    await db.commit()
+    claimed_a = await outbox_service.fetch_pending_events(
+        batch_size=10, worker_id="drainer-a"
+    )
+    async with factory() as check:
+        row = (
+            await check.execute(
+                select(EventOutbox).where(EventOutbox.id == "dur4-pub-1")
+            )
+        ).scalar_one()
+        row.lease_expires_at = now - timedelta(seconds=1)
+        await check.commit()
+    claimed_b = await outbox_service.fetch_pending_events(
+        batch_size=10, worker_id="drainer-b"
+    )
+    assert claimed_a[0].id == claimed_b[0].id == "dur4-pub-1"
+
+    await outbox_service.mark_published(claimed_a)
+    async with factory() as check:
+        row = (
+            await check.execute(
+                select(EventOutbox).where(EventOutbox.id == "dur4-pub-1")
+            )
+        ).scalar_one()
+        assert row.status == "pending"
+        assert row.lease_owner == "drainer-b"
+    await outbox_service.mark_published(claimed_b)
+    async with factory() as check:
+        row = (
+            await check.execute(
+                select(EventOutbox).where(EventOutbox.id == "dur4-pub-1")
+            )
+        ).scalar_one()
+        assert row.status == "published"
+        assert row.lease_owner is None
+        assert row.lease_expires_at is None
+
+    # mark_sent ignores a late owner and clears the lease for the real owner.
+    db.add(_pending_outbox("dur4-sent-1"))
+    await db.commit()
+    a = await outbox_service.fetch_pending_events(
+        batch_size=10, worker_id="drainer-a"
+    )
+    async with factory() as check:
+        row = (
+            await check.execute(
+                select(EventOutbox).where(EventOutbox.id == "dur4-sent-1")
+            )
+        ).scalar_one()
+        row.lease_expires_at = now - timedelta(seconds=1)
+        await check.commit()
+    b = await outbox_service.fetch_pending_events(
+        batch_size=10, worker_id="drainer-b"
+    )
+    assert a[0].id == b[0].id == "dur4-sent-1"
+    await outbox_service.mark_sent(["dur4-sent-1"], lease_owner="drainer-a")
+    async with factory() as check:
+        row = (
+            await check.execute(
+                select(EventOutbox).where(EventOutbox.id == "dur4-sent-1")
+            )
+        ).scalar_one()
+        assert row.status == "pending"
+        assert row.lease_owner == "drainer-b"
+    await outbox_service.mark_sent(["dur4-sent-1"], lease_owner="drainer-b")
+    async with factory() as check:
+        row = (
+            await check.execute(
+                select(EventOutbox).where(EventOutbox.id == "dur4-sent-1")
+            )
+        ).scalar_one()
+        assert row.status == "sent"
+        assert row.lease_owner is None
+
+    # mark_failed ignores a stale owner and increments only for the owner.
+    db.add(_pending_outbox("dur4-fail-1"))
+    await db.commit()
+    a = await outbox_service.fetch_pending_events(
+        batch_size=10, worker_id="drainer-a"
+    )
+    async with factory() as check:
+        row = (
+            await check.execute(
+                select(EventOutbox).where(EventOutbox.id == "dur4-fail-1")
+            )
+        ).scalar_one()
+        row.lease_expires_at = now - timedelta(seconds=1)
+        await check.commit()
+    b = await outbox_service.fetch_pending_events(
+        batch_size=10, worker_id="drainer-b"
+    )
+    assert a[0].id == b[0].id == "dur4-fail-1"
+    await outbox_service.mark_failed(
+        "dur4-fail-1", "stale boom", lease_owner="drainer-a"
+    )
+    async with factory() as check:
+        row = (
+            await check.execute(
+                select(EventOutbox).where(EventOutbox.id == "dur4-fail-1")
+            )
+        ).scalar_one()
+        assert row.status == "pending"
+        assert row.attempts == 0
+        assert row.lease_owner == "drainer-b"
+    await outbox_service.mark_failed(
+        "dur4-fail-1", "real boom", lease_owner="drainer-b"
+    )
+    async with factory() as check:
+        row = (
+            await check.execute(
+                select(EventOutbox).where(EventOutbox.id == "dur4-fail-1")
+            )
+        ).scalar_one()
+        assert row.status == "failed"
+        assert row.attempts == 1
+        assert "real boom" in (row.last_error or "")
+        assert row.lease_owner is None
+
+
+@pytest.mark.asyncio
+async def test_outbox_worker_releases_lease_when_kafka_unavailable(
+    outbox_db, monkeypatch
+):
+    db, factory = outbox_db
+    db.add(_pending_outbox("dur4-kafka-down"))
+    await db.commit()
+    worker = OutboxWorker()
+    events = await outbox_service.fetch_pending_events(
+        batch_size=10, worker_id=worker.worker_id
+    )
+
+    async def _no_kafka():
+        raise RuntimeError("kafka down")
+
+    monkeypatch.setattr(
+        "app.modules.kafka.client.get_kafka_producer", _no_kafka
+    )
+    await worker._send_batch("review-events", events)
+
+    async with factory() as check:
+        row = (
+            await check.execute(
+                select(EventOutbox).where(EventOutbox.id == "dur4-kafka-down")
+            )
+        ).scalar_one()
+        assert row.status == "pending"
+        assert row.lease_owner is None
+        assert row.lease_expires_at is None
+    # Immediately claimable by the next poll instead of waiting out the TTL.
+    again = await outbox_service.fetch_pending_events(
+        batch_size=10, worker_id="next-drainer"
+    )
+    assert [e.id for e in again] == ["dur4-kafka-down"]
+
+
+@pytest.mark.asyncio
+async def test_outbox_worker_uses_stable_worker_id(monkeypatch):
+    calls: list[dict] = []
+
+    async def _fetch(**kwargs):
+        calls.append(kwargs)
+        return []
+
+    monkeypatch.setattr(
+        outbox_service, "fetch_pending_events", _fetch
+    )
+    worker = OutboxWorker()
+    await worker._drain()
+    await worker._drain()
+    assert len(calls) == 2
+    assert calls[0]["worker_id"] == worker.worker_id
+    assert calls[1]["worker_id"] == worker.worker_id

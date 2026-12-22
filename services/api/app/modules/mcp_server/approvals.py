@@ -8,6 +8,7 @@ or publish happens in Phase 3 after a fresh approval.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 from datetime import datetime, timezone
@@ -285,6 +286,34 @@ def serialize_request(ctx, row) -> dict:
     }
 
 
+ACTIVE_DEDUPE_STATUSES = ("pending", "approved", "queued", "executing")
+
+
+def _request_dedupe_hash(
+    *,
+    kind: str,
+    target: dict,
+    payload: dict,
+    execution_kind: str | None,
+    scope: list[str] | None,
+) -> str:
+    """Stable fingerprint for default (keyless) active-request dedupe."""
+    canonical = json.dumps(
+        {
+            "kind": kind,
+            "target": target or {},
+            "payload": payload or {},
+            "execution_kind": execution_kind,
+            "scope": sorted(scope) if scope is not None else None,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        default=str,
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
 async def create_request(
     db,
     *,
@@ -302,8 +331,13 @@ async def create_request(
 
     An ``idempotency_key`` replays the same tenant-scoped draft (same kind and
     target) instead of creating a duplicate; reusing a key for a different
-    kind/target raises ``ValueError``. The unique partial index is the race
-    arbiter for concurrent retries.
+    kind/target raises ``ValueError``. Independently of the client key, an
+    identical request (same kind/target/payload/scope) that is still active
+    (pending/approved/queued/executing) is also returned instead of inserting
+    a second approval row, so an MCP client that omits the optional key cannot
+    flood the queue with duplicate sends. Terminal rows leave the partial
+    unique index, allowing a legitimate later repeat. The unique indexes are
+    the race arbiters for concurrent retries.
     """
     from .models import McpApprovalEvent, McpApprovalRequest
 
@@ -337,6 +371,34 @@ async def create_request(
     from .auth import current_channel_scope
 
     scope = current_channel_scope()
+    scope_list = sorted(scope) if scope is not None else None
+    # Explicit distinct idempotency keys are caller-controlled intents and
+    # keep their existing behaviour; the server fingerprint applies only to
+    # keyless calls so a double-submitted tool call cannot flood the queue.
+    dedupe_hash = (
+        _request_dedupe_hash(
+            kind=kind,
+            target=target or {},
+            payload=payload or {},
+            execution_kind=execution_kind,
+            scope=scope_list,
+        )
+        if key is None
+        else None
+    )
+    if dedupe_hash is not None:
+        existing_active = (
+            await db.execute(
+                select(McpApprovalRequest).where(
+                    McpApprovalRequest.tenant_id == tenant_id,
+                    McpApprovalRequest.dedupe_hash == dedupe_hash,
+                    McpApprovalRequest.status.in_(ACTIVE_DEDUPE_STATUSES),
+                )
+            )
+        ).scalar_one_or_none()
+        if existing_active is not None:
+            return existing_active, False
+
     row = McpApprovalRequest(
         tenant_id=tenant_id,
         kind=kind,
@@ -345,11 +407,12 @@ async def create_request(
         status="pending",
         scope_required=PUBLISH_SCOPE if execution_kind else DRAFT_SCOPE,
         idempotency_key=key,
+        dedupe_hash=dedupe_hash,
         execution_kind=execution_kind,
         created_by_kind=(actor_kind or "mcp")[:16],
         created_by_id=actor_id,
         created_by_client_id=actor_client_id,
-        requester_channel_scope=sorted(scope) if scope is not None else None,
+        requester_channel_scope=scope_list,
     )
     db.add(row)
     try:
@@ -369,27 +432,38 @@ async def create_request(
         return row, True
     except IntegrityError:
         await db.rollback()
-        if key is None:
-            raise
-        existing = (
-            await db.execute(
-                select(McpApprovalRequest).where(
-                    McpApprovalRequest.tenant_id == tenant_id,
-                    McpApprovalRequest.idempotency_key == key,
+        if key is not None:
+            existing = (
+                await db.execute(
+                    select(McpApprovalRequest).where(
+                        McpApprovalRequest.tenant_id == tenant_id,
+                        McpApprovalRequest.idempotency_key == key,
+                    )
                 )
-            )
-        ).scalar_one_or_none()
-        if existing is None:
-            raise
-        if (
-            existing.kind != kind
-            or (existing.target or {}) != (target or {})
-            or (existing.execution_kind or None) != (execution_kind or None)
-        ):
-            raise ValueError(
-                "idempotency_key was already used for a different draft."
-            )
-        return existing, False
+            ).scalar_one_or_none()
+            if existing is not None:
+                if (
+                    existing.kind != kind
+                    or (existing.target or {}) != (target or {})
+                    or (existing.execution_kind or None) != (execution_kind or None)
+                ):
+                    raise ValueError(
+                        "idempotency_key was already used for a different draft."
+                    )
+                return existing, False
+        if dedupe_hash is not None:
+            existing_active = (
+                await db.execute(
+                    select(McpApprovalRequest).where(
+                        McpApprovalRequest.tenant_id == tenant_id,
+                        McpApprovalRequest.dedupe_hash == dedupe_hash,
+                        McpApprovalRequest.status.in_(ACTIVE_DEDUPE_STATUSES),
+                    )
+                )
+            ).scalar_one_or_none()
+            if existing_active is not None:
+                return existing_active, False
+        raise
 
 
 async def decide_request(

@@ -734,6 +734,42 @@ def _issue_tokens(
     return connection_id, access_raw, refresh_raw
 
 
+async def _cas_rotate_refresh_token(
+    db: AsyncSession,
+    *,
+    connection_id: str,
+    client_id: str,
+    old_hash: str,
+    new_hash: str,
+    now: datetime,
+) -> bool:
+    """Rotate one refresh token only if the presented hash is still current.
+
+    Two concurrent refreshes with the same token both read the connection
+    before either commits in the old flow; the last write won and the loser
+    received a freshly minted token that was never stored. This compare-and-set
+    makes exactly one request win; the loser returns ``invalid_grant`` and its
+    access-token insert is rolled back with the request transaction.
+    """
+    result = await db.execute(
+        update(McpOAuthConnection)
+        .where(
+            McpOAuthConnection.id == connection_id,
+            McpOAuthConnection.client_id == client_id,
+            McpOAuthConnection.refresh_token_hash == old_hash,
+            McpOAuthConnection.revoked_at.is_(None),
+            McpOAuthConnection.refresh_expires_at > now,
+        )
+        .values(
+            refresh_token_hash=new_hash,
+            refresh_expires_at=now + timedelta(seconds=REFRESH_TTL_SECONDS),
+            last_used_at=now,
+        )
+        .execution_options(synchronize_session=False)
+    )
+    return (result.rowcount or 0) == 1
+
+
 @router.post("/api/v1/mcp/oauth/token")
 async def token_endpoint(request: Request, db: AsyncSession = Depends(get_db)):
     form = await request.form()
@@ -815,9 +851,19 @@ async def token_endpoint(request: Request, db: AsyncSession = Depends(get_db)):
         if not access.allowed:
             return _oauth_plan_error(access)
         new_refresh = _new_token(REFRESH_TOKEN_PREFIX, 40)
-        connection.refresh_token_hash = _hash(new_refresh)
-        connection.refresh_expires_at = now + timedelta(seconds=REFRESH_TTL_SECONDS)
-        connection.last_used_at = now
+        rotated = await _cas_rotate_refresh_token(
+            db,
+            connection_id=connection.id,
+            client_id=client.client_id,
+            old_hash=connection.refresh_token_hash,
+            new_hash=_hash(new_refresh),
+            now=now,
+        )
+        if not rotated:
+            await db.rollback()
+            return _oauth_error(
+                "invalid_grant", "Invalid or expired refresh token."
+            )
         _, access_raw, _ = _issue_tokens(
             db,
             client_id=connection.client_id,

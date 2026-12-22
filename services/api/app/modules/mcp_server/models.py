@@ -193,6 +193,24 @@ class McpApprovalRequest(Base):
             postgresql_where=text("idempotency_key IS NOT NULL"),
             sqlite_where=text("idempotency_key IS NOT NULL"),
         ),
+        # Server-side default dedupe for callers that omit idempotency_key:
+        # one active request per tenant/content fingerprint. Terminal rows
+        # leave the index so a legitimately repeated later action can create
+        # a fresh request.
+        Index(
+            "uq_mcp_approval_requests_active_dedupe",
+            "tenant_id",
+            "dedupe_hash",
+            unique=True,
+            postgresql_where=text(
+                "status IN ('pending', 'approved', 'queued', 'executing') "
+                "AND idempotency_key IS NULL AND dedupe_hash IS NOT NULL"
+            ),
+            sqlite_where=text(
+                "status IN ('pending', 'approved', 'queued', 'executing') "
+                "AND idempotency_key IS NULL AND dedupe_hash IS NOT NULL"
+            ),
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
@@ -206,6 +224,10 @@ class McpApprovalRequest(Base):
     status: Mapped[str] = mapped_column(String(16), default="pending")
     scope_required: Mapped[str] = mapped_column(String(40), default="sayvors:draft")
     idempotency_key: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    # SHA-256 fingerprint of (kind, target, payload, execution_kind, scope),
+    # used to dedupe identical active requests even when the caller sends no
+    # explicit idempotency key. NULL on rows created before this column existed.
+    dedupe_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_by_kind: Mapped[str] = mapped_column(String(16), default="direct")
     created_by_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     created_by_client_id: Mapped[str | None] = mapped_column(String(80), nullable=True)

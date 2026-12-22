@@ -50,6 +50,10 @@ MCP_TOOL_CALL_RETENTION_DAYS = 90
 # full year as decision evidence before pruning with their events; pending
 # drafts are never deleted by retention.
 MCP_APPROVAL_RETENTION_DAYS = 365
+# WhatsApp send claims are write-ahead dedupe records for customer-visible
+# messages. They only need to outlive event retries / operator investigation;
+# old rows are pruned on the normal retention cycle so the table stays bounded.
+WHATSAPP_SEND_CLAIM_RETENTION_DAYS = 30
 # The jobs table is the execution record and grows with every AI reply,
 # publish, transcription and media job. It needs a retention window like
 # every other unbounded table - without one it is the table that eventually
@@ -207,6 +211,19 @@ async def cleanup_guard_changes() -> int:
             GuardDailyCount.day < cutoff.date(),
         )
         return deleted
+
+
+async def cleanup_whatsapp_send_claims() -> int:
+    """Delete old WhatsApp send-claim rows in bounded batches."""
+    from .channels.meta.models import WhatsAppSendClaim
+
+    cutoff = datetime.now(timezone.utc) - timedelta(
+        days=WHATSAPP_SEND_CLAIM_RETENTION_DAYS
+    )
+    async with async_session() as db:
+        return await _batched_delete(
+            db, WhatsAppSendClaim, WhatsAppSendClaim.created_at < cutoff
+        )
 
 
 async def cleanup_mcp_chart_artifacts() -> int:
@@ -476,6 +493,7 @@ async def cleanup_all() -> dict[str, int]:
         ("guard_changes", cleanup_guard_changes),
         ("mcp_approval_requests", cleanup_mcp_approval_requests),
         ("mcp_chart_artifacts", cleanup_mcp_chart_artifacts),
+        ("whatsapp_send_claims", cleanup_whatsapp_send_claims),
         ("review_response_logs", cleanup_review_response_logs),
         ("connect_import_events", cleanup_connect_import_events),
     ]:
