@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from app.modules.analytics.review_requests import review_share_link
 from app.modules.channels.models import Channel, VerificationRecord
 
 
@@ -48,3 +49,9 @@ async def test_channel_list_includes_stored_verification(client, db, user_id):
     assert channels["channel-verified"]["verified"] is True
     assert channels["channel-unverified"]["verification_status"] == "pending"
     assert channels["channel-unverified"]["verified"] is False
+    # The dashboard copies this stable Sayvors-hosted URL, never a Maps URL.
+    expected_link = review_share_link(
+        "channel-verified", user_id, "Verified Branch"
+    )
+    assert channels["channel-verified"]["review_link"] == expected_link
+    assert "/review/" in channels["channel-verified"]["review_link"]

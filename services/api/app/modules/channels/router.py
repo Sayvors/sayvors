@@ -162,6 +162,11 @@ def _channel_response(
         meta = {}
     if not isinstance(meta, dict):
         meta = {}
+    review_link = None
+    if channel.platform == "google_reviews":
+        from ..analytics.review_requests import review_share_link_for_channel
+
+        review_link = review_share_link_for_channel(channel)
     return ChannelResponse(
         id=channel.id,
         platform=channel.platform,
@@ -182,6 +187,7 @@ def _channel_response(
             if meta.get("maps_url")
             else None
         ),
+        review_link=review_link,
         phone=(
             str(meta.get("phone")).strip()
             if meta.get("phone")

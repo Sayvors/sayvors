@@ -9,6 +9,7 @@ import {
   type ReviewRequestItem,
   type ReviewRequestList,
 } from "@/lib/api-analytics";
+import { copyToClipboard } from "@/lib/clipboard";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 function fill(s: string, vars: Record<string, string | number>): string {
@@ -42,6 +43,7 @@ export default function ReviewRequestLog() {
   const [offset, setOffset] = useState(0);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setBusy(true);
@@ -64,6 +66,16 @@ export default function ReviewRequestLog() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const copyRequestLink = async (id: string, link: string) => {
+    const ok = await copyToClipboard(link);
+    if (ok) {
+      setCopiedId(id);
+      window.setTimeout(() => setCopiedId(null), 1600);
+    } else {
+      setMessage(l.copyFailed);
+    }
+  };
 
   const retryOne = async (row: ReviewRequestItem) => {
     setMessage(null);
@@ -217,9 +229,18 @@ export default function ReviewRequestLog() {
                       </button>
                     )}
                     {r.link && (r.status === "sent" || r.status === "clicked") && (
-                      <a href={r.link} target="_blank" rel="noreferrer" className="ml-2 text-[10px] font-bold text-deep-violet hover:underline">
-                        {l.link}
-                      </a>
+                      <>
+                        <a href={r.link} target="_blank" rel="noreferrer" className="ml-2 text-[10px] font-bold text-deep-violet hover:underline">
+                          {l.link}
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => void copyRequestLink(r.id, r.link!)}
+                          className="ml-2 text-[10px] font-bold text-ink/50 hover:underline dark:text-fog/50"
+                        >
+                          {copiedId === r.id ? l.copied : l.copyLink}
+                        </button>
+                      </>
                     )}
                   </td>
                 </tr>
