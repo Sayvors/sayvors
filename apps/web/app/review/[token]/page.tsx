@@ -257,6 +257,7 @@ export default function PublicReviewLandingPage() {
   const [result, setResult] = useState<RatingResult | null>(null);
 
   const [selectedSuggestion, setSelectedSuggestion] = useState<number | null>(null);
+  const [visitorName, setVisitorName] = useState("");
   const [feedbackText, setFeedbackText] = useState("");
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [feedbackBusy, setFeedbackBusy] = useState(false);
@@ -274,6 +275,7 @@ export default function PublicReviewLandingPage() {
     setState("loading");
     setData(null);
     setSessionToken(null);
+    setVisitorName("");
     setImageFailed(false);
     setRating(0);
     setRatingBusy(false);
@@ -390,7 +392,10 @@ export default function PublicReviewLandingPage() {
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ rating: value }),
+          body: JSON.stringify({
+            rating: value,
+            name: visitorName.trim() || undefined,
+          }),
         },
       );
       if (!res.ok) throw new Error(String(res.status));
@@ -461,7 +466,11 @@ export default function PublicReviewLandingPage() {
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ rating, message }),
+          body: JSON.stringify({
+            rating,
+            message,
+            name: visitorName.trim() || undefined,
+          }),
         },
       );
       if (!res.ok) {
@@ -604,6 +613,19 @@ export default function PublicReviewLandingPage() {
                       <span className="rl-category">{data.category}</span>
                     ) : null}
                   </p>
+                ) : null}
+                {data.session_token ? (
+                  <label className="rl-name-field">
+                    <span>Your name (optional)</span>
+                    <input
+                      type="text"
+                      value={visitorName}
+                      onChange={(event) => setVisitorName(event.target.value)}
+                      maxLength={120}
+                      autoComplete="name"
+                      placeholder="e.g. Sara"
+                    />
+                  </label>
                 ) : null}
               </header>
 

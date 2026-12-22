@@ -143,6 +143,8 @@ export default function ReviewRequestLog() {
           <option value="">{l.allChannels}</option>
           <option value="email">{l.channels.email}</option>
           <option value="whatsapp">{l.channels.whatsapp}</option>
+          <option value="instagram">{l.channels.instagram}</option>
+          <option value="facebook">{l.channels.facebook}</option>
           <option value="in_person">{l.channels.in_person}</option>
         </select>
         <input

@@ -50,6 +50,91 @@ def _active_campaign(user_id: str) -> ReviewCampaign:
 
 
 @pytest.mark.asyncio
+async def test_contact_name_falls_back_to_foodics_then_inbox_thread(
+    db, user_id, channel_id
+):
+    from app.modules.channels.models import ChannelThread
+    from app.modules.channels.service import hash_contact_phone
+    from app.modules.integrations.foodics.models import PosConnection, PosCustomer
+
+    db.add(_active_campaign(user_id))
+    phone = "+966500000777"
+    phone_digits = "966500000777"
+    conn = PosConnection(
+        id="pos-review-names-1",
+        tenant_id=user_id,
+        provider="foodics",
+        business_name="Test POS",
+        access_token="encrypted",
+        status="active",
+    )
+    db.add(conn)
+    db.add(
+        PosCustomer(
+            id="pos-customer-name-1",
+            connection_id=conn.id,
+            foodics_customer_id="fc-1",
+            name="Noura",
+            phone_hash=hash_contact_phone(phone_digits),
+        )
+    )
+    await db.commit()
+
+    # Foodics matches by phone hash when the caller only supplied a phone.
+    row = await create_and_deliver(
+        db,
+        user_id,
+        channel_id=channel_id,
+        contact=phone,
+        contact_name=None,
+        channel="whatsapp",
+        trigger="manual",
+        deliver=False,
+    )
+    assert row.contact_name == "Noura"
+
+    # Another phone falls back to the latest named inbox thread.
+    other_phone = "+966500000888"
+    other_digits = "966500000888"
+    db.add(
+        ChannelThread(
+            id="thread-name-fallback",
+            channel_id=channel_id,
+            contact_phone_hash=hash_contact_phone(other_digits),
+            contact_name="Faisal",
+            contact_phone="encrypted",
+            last_message_at=datetime.now(timezone.utc),
+            total_count=1,
+        )
+    )
+    await db.commit()
+    thread_row = await create_and_deliver(
+        db,
+        user_id,
+        channel_id=channel_id,
+        contact=other_phone,
+        contact_name=None,
+        channel="instagram",
+        trigger="manual",
+        deliver=False,
+    )
+    assert thread_row.contact_name == "Faisal"
+
+    # An explicit caller-provided name wins over inferred names.
+    explicit = await create_and_deliver(
+        db,
+        user_id,
+        channel_id=channel_id,
+        contact=phone,
+        contact_name="  Sara  ",
+        channel="whatsapp",
+        trigger="manual",
+        deliver=False,
+    )
+    assert explicit.contact_name == "Sara"
+
+
+@pytest.mark.asyncio
 async def test_whatsapp_failure_is_visible_when_no_number_connected(db, user_id):
     db.add(_active_campaign(user_id))
     await db.commit()

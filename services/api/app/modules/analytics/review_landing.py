@@ -36,6 +36,7 @@ from ..media.models import LocationMedia
 from ..users.models import User
 from .models import ReviewRequest, ReviewResponse
 from .review_requests import (
+    clean_contact_name,
     create_share_session,
     resolve_review_channel,
     review_share_channel_id,
@@ -438,8 +439,24 @@ async def _upsert_response(
     await db.commit()
 
 
+def _attach_visitor_name(
+    row: ReviewRequest, visitor_name: str | None
+) -> None:
+    """Fill a missing recipient name from an optional public-page name field.
+
+    Never overwrites a name already attached by a tracked per-recipient send;
+    a public visitor cannot impersonate or rewrite a known contact.
+    """
+    name = clean_contact_name(visitor_name)
+    if name and not row.contact_name:
+        row.contact_name = name
+
+
 async def record_rating(
-    db: AsyncSession, token: str, rating: int
+    db: AsyncSession,
+    token: str,
+    rating: int,
+    visitor_name: str | None = None,
 ) -> dict | None:
     """Record the selected star rating and return the next-step payload."""
     if rating not in (1, 2, 3, 4, 5):
@@ -447,6 +464,7 @@ async def record_rating(
     row = await load_review_request(db, token)
     if row is None:
         return None
+    _attach_visitor_name(row, visitor_name)
     channel = await resolve_landing_channel(db, row)
     business_name, location_text, _ = await _location_identity(db, row, channel)
     now = datetime.now(timezone.utc)
@@ -482,7 +500,11 @@ def _clean_feedback_text(message: str) -> str:
 
 
 async def submit_feedback(
-    db: AsyncSession, token: str, rating: int, message: str
+    db: AsyncSession,
+    token: str,
+    rating: int,
+    message: str,
+    visitor_name: str | None = None,
 ) -> bool:
     """Store encrypted private feedback for a 1-2 star response."""
     if rating not in (1, 2):
@@ -495,6 +517,7 @@ async def submit_feedback(
     row = await load_review_request(db, token)
     if row is None:
         return False
+    _attach_visitor_name(row, visitor_name)
     channel = await resolve_landing_channel(db, row)
     now = datetime.now(timezone.utc)
     await _upsert_response(

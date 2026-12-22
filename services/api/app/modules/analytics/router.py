@@ -35,6 +35,7 @@ from .schemas import (
     GoogleQuestionDraftIn,
     ReviewRequestIn,
     ReviewRequestOut,
+    ReviewRequestFailIn,
     ReviewRequestBulkIn,
     ReviewRequestBulkOut,
     ReviewTemplateIn,
@@ -869,7 +870,9 @@ async def record_review_request(
         tracked_link,
     )
 
-    allowed_channels = {"whatsapp", "email", "in_person"}
+    allowed_channels = {
+        "whatsapp", "instagram", "facebook", "email", "in_person",
+    }
     allowed_triggers = {"manual", "qr", "after_visit", "campaign"}
     uid = tenant_id_of(user)
     if body.channel == "email" and body.deliver:
@@ -897,6 +900,51 @@ async def record_review_request(
         )
     except CampaignError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return ReviewRequestOut(
+        id=row.id,
+        status=row.status,
+        sent_at=row.sent_at,
+        channel=row.channel,
+        sent_via=row.sent_via,
+        link=tracked_link(row.token),
+        error=row.error,
+    )
+
+
+@router.post("/review-requests/{request_id}/failed", response_model=ReviewRequestOut)
+async def mark_review_request_failed(
+    request_id: str,
+    body: ReviewRequestFailIn,
+    user: User = Depends(get_current_user),
+    ctx: TenantContext = Depends(require_perm("reviews.reply")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Record an out-of-band channel send failure against a review request.
+
+    Sending an Instagram/Facebook DM happens through the inbox after the
+    per-recipient request token is minted (the message needs the link). If the
+    provider refuses that send, this flips the row from optimistic ``sent`` to
+    visible ``failed`` so the request log never claims a failed DM went out.
+    """
+    from .models import ReviewRequest
+    from .review_requests import tracked_link
+
+    uid = tenant_id_of(user)
+    row = (
+        await db.execute(
+            select(ReviewRequest).where(
+                ReviewRequest.id == request_id,
+                ReviewRequest.user_id == uid,
+            )
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Review request not found.")
+    if row.status in ("sent", "queued"):
+        row.status = "failed"
+        row.error = (body.error or "Channel send failed.")[:300]
+        await db.commit()
+        await db.refresh(row)
     return ReviewRequestOut(
         id=row.id,
         status=row.status,

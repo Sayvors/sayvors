@@ -119,6 +119,22 @@ async def _response_for(db, request_id: str) -> ReviewResponse | None:
 
 
 @pytest.mark.asyncio
+async def test_known_contact_name_is_never_overwritten_by_public_name(
+    client, db, user_id
+):
+    request_id, token, _ = await _seed_landing(db, tenant_id=user_id)
+
+    resp = client.post(
+        f"/api/v1/review-landing/{token}/rating",
+        json={"rating": 4, "name": "Someone Else"},
+    )
+    assert resp.status_code == 200, resp.text
+    db.expire_all()
+    row = await db.get(ReviewRequest, request_id)
+    assert row.contact_name == "Sara"
+
+
+@pytest.mark.asyncio
 async def test_public_landing_returns_location_details_and_marks_click(
     client, db, user_id
 ):
@@ -372,7 +388,8 @@ async def test_public_share_link_mints_per_visitor_sessions(
     session_one = first_body.get("session_token")
     assert session_one and session_one != token
     assert client.post(
-        f"/api/v1/review-landing/{session_one}/rating", json={"rating": 5}
+        f"/api/v1/review-landing/{session_one}/rating",
+        json={"rating": 5, "name": "Omar"},
     ).status_code == 200
 
     # A second friend opening the same shared URL gets their own response row.
@@ -416,6 +433,16 @@ async def test_public_share_link_mints_per_visitor_sessions(
         )
     ).scalar()
     assert response_count == 2
+    named_request = (
+        await db.execute(
+            select(ReviewRequest).where(ReviewRequest.token == session_one)
+        )
+    ).scalar_one()
+    assert named_request.contact_name == "Omar"
+
+    feedback = client.get("/api/v1/analytics/review-feedback?rating=5")
+    assert feedback.status_code == 200, feedback.text
+    assert feedback.json()["items"][0]["contact_name"] == "Omar"
 
     # A forged/tampered share token reveals nothing.
     forged = token[:-1] + ("A" if token[-1] != "A" else "B")
@@ -437,6 +464,91 @@ def test_share_token_is_readable_and_legacy_tokens_stay_decodable():
     legacy = _legacy_review_share_token(uuid_channel, "user-1")
     assert legacy and legacy.startswith("rs.")
     assert review_share_channel_id(legacy) == uuid_channel
+
+
+@pytest.mark.asyncio
+async def test_record_review_request_accepts_instagram_and_facebook_channels(
+    client, db, user_id
+):
+    from app.modules.analytics.models import ReviewCampaign
+
+    _, _, channel_id = await _seed_landing(db, tenant_id=user_id)
+    today = datetime.now(timezone.utc).date()
+    db.add(
+        ReviewCampaign(
+            tenant_id=user_id,
+            name="Social asks",
+            from_date=today,
+            to_date=today,
+            status="active",
+        )
+    )
+    await db.commit()
+
+    for channel, contact, name in (
+        ("instagram", "igsid-1", "Lina"),
+        ("facebook", "psid-1", "Omar"),
+    ):
+        resp = client.post(
+            "/api/v1/analytics/review-requests",
+            json={
+                "channel_id": channel_id,
+                "channel": channel,
+                "contact": contact,
+                "contact_name": name,
+                "trigger": "manual",
+                "deliver": False,
+            },
+        )
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["channel"] == channel
+        assert resp.json()["link"]
+
+
+@pytest.mark.asyncio
+async def test_failed_channel_send_endpoint_marks_request_and_is_tenant_scoped(
+    client, db, user_id, other_user_id
+):
+    now = datetime.now(timezone.utc)
+    db.add_all([
+        ReviewRequest(
+            id="req-fail-one",
+            user_id=user_id,
+            contact="ig-user-1",
+            channel="instagram",
+            trigger="manual",
+            status="sent",
+            token="tok-fail-one",
+            sent_at=now,
+        ),
+        ReviewRequest(
+            id="req-fail-other",
+            user_id=other_user_id,
+            contact="ig-user-2",
+            channel="instagram",
+            trigger="manual",
+            status="sent",
+            token="tok-fail-other",
+            sent_at=now,
+        ),
+    ])
+    await db.commit()
+
+    resp = client.post(
+        "/api/v1/analytics/review-requests/req-fail-one/failed",
+        json={"error": "Meta rejected the DM"},
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["status"] == "failed"
+    assert resp.json()["error"] == "Meta rejected the DM"
+    db.expire_all()
+    assert (await db.get(ReviewRequest, "req-fail-one")).status == "failed"
+
+    other = client.post(
+        "/api/v1/analytics/review-requests/req-fail-other/failed",
+        json={"error": "nope"},
+    )
+    assert other.status_code == 404
 
 
 @pytest.mark.asyncio

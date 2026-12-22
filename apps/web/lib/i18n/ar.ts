@@ -2043,6 +2043,8 @@ const ar: Dict = {
       sending: "جارٍ الإرسال…",
       sentOk: "أُرسل طلب البريد برابط تتبّع.",
       sendFailed: "تعذّر إرسال البريد.",
+      inboxSendOk: "أُرسل طلب التقييم عبر {platform}.",
+      inboxSendFailed: "تعذّر إرسال طلب التقييم عبر هذه القناة.",
     },
     bulk: {
       title: "طلبات التقييم بالجملة (CSV)",
@@ -2180,6 +2182,8 @@ const ar: Dict = {
       channels: {
         email: "البريد",
         whatsapp: "WhatsApp",
+        instagram: "Instagram",
+        facebook: "Messenger",
         in_person: "حضورياً",
         link: "رابط مشاركة",
       },

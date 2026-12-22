@@ -35,7 +35,11 @@ responses.
    - Image: preferred published `location_media` photo for the listing (cover
      → profile → oldest) → channel avatar → frontend illustrated fallback.
 3. `POST /api/v1/review-landing/{token}/rating` upserts one `review_responses`
-   row per request token:
+   row per request token. A share-link page also shows an optional visitor
+   name field; the backend stores it on the per-visitor `ReviewRequest` only
+   when no recipient name is already attached, so a public visitor can never
+   overwrite a known contact's name. The same optional `name` is accepted on
+   private feedback:
    - **3–5★**: returns three short review starter lines plus the verified
      Google review target. The `Continue to Google` button opens
      `GET /api/v1/review-landing/{token}/google`, which records the handoff
@@ -53,7 +57,14 @@ responses.
 6. MCP review-request drafts and send requests embed the public Sayvors review
    link; the executor swaps either the hosted link or a legacy Google link for
    `{link}` before delivery so each recipient gets a fresh tracked session
-   token.
+   token. Per-recipient sends from Ask for Review (WhatsApp browser handoff,
+   Instagram/Messenger inbox send, email, bulk, MCP) attach the contact name to
+   the request. When a caller supplies only a phone, the backend fills the name
+   from an active Foodics customer by phone hash, then from the latest named
+   inbox thread. Instagram/Facebook sends use the existing inbox provider; a
+   provider rejection flips the request to `failed` through
+   `POST /api/v1/analytics/review-requests/{id}/failed` so the log never claims
+   a rejected DM was sent.
 
 ## Implementation map
 
@@ -78,7 +89,9 @@ responses.
 - Public writes and Google redirects are IP rate-limited in production; write
   rate limiting fails closed if Redis is unavailable.
 - Feedback is encrypted at rest and decrypted only inside the tenant-scoped
-  dashboard query.
+  dashboard query. Contact names are bounded, control-character-stripped and
+  only ever returned to the owning tenant; public GET responses never expose
+  them.
 - Review page writes are exempt from cookie CSRF middleware because the path
   token is the credential and no cookie-authenticated state is accepted; the
   Next.js auth probe treats `/review/` as public.

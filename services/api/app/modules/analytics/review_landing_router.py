@@ -84,7 +84,9 @@ async def public_review_rating(
 ):
     """Record the star rating and tell the page which flow comes next."""
     await _rate_limit_ip(request, "write", _WRITE_RATE_MAX, fail_closed=True)
-    result = await service.record_rating(db, token, body.rating)
+    result = await service.record_rating(
+        db, token, body.rating, visitor_name=body.name
+    )
     if result is None:
         raise HTTPException(status_code=404, detail="This review link is not available.")
     return result
@@ -101,7 +103,7 @@ async def public_review_feedback(
     await _rate_limit_ip(request, "write", _WRITE_RATE_MAX, fail_closed=True)
     try:
         stored = await service.submit_feedback(
-            db, token, body.rating, body.message
+            db, token, body.rating, body.message, visitor_name=body.name
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

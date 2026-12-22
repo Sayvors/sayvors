@@ -83,6 +83,7 @@ describe("Sayvors public review landing page", () => {
     render(<PublicReviewLandingPage />);
 
     expect(await screen.findByText("Aster Coffee")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Your name (optional)")).not.toBeInTheDocument();
     expect(screen.getByText("Olaya St, Riyadh")).toBeInTheDocument();
     expect(screen.getByText("Coffee shop")).toBeInTheDocument();
     expect(screen.getByAltText("Aster Coffee location photo")).toHaveAttribute(
@@ -185,24 +186,29 @@ describe("Sayvors public review landing page", () => {
   });
 
   it("uses the per-visitor session token returned by a share link", async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.endsWith("/api/v1/review-landing/tok-public-123")) {
-        return jsonResponse({ ...LANDING, session_token: "tok-session-456" });
-      }
-      if (url.endsWith("/api/v1/review-landing/tok-session-456/rating")) {
-        return jsonResponse({
-          mode: "google",
-          suggestions: [{ tag: "Warm & personal", text: "Lovely visit to Aster Coffee." }],
-          google_review_url:
-            "https://search.google.com/local/writereview?placeid=ChIJaster",
-        });
-      }
-      return jsonResponse({ detail: "not found" }, 404);
-    });
+    const fetchMock = vi.fn(
+      async (input: RequestInfo | URL, _init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith("/api/v1/review-landing/tok-public-123")) {
+          return jsonResponse({ ...LANDING, session_token: "tok-session-456" });
+        }
+        if (url.endsWith("/api/v1/review-landing/tok-session-456/rating")) {
+          return jsonResponse({
+            mode: "google",
+            suggestions: [{ tag: "Warm & personal", text: "Lovely visit to Aster Coffee." }],
+            google_review_url:
+              "https://search.google.com/local/writereview?placeid=ChIJaster",
+          });
+        }
+        return jsonResponse({ detail: "not found" }, 404);
+      },
+    );
     vi.stubGlobal("fetch", fetchMock);
     render(<PublicReviewLandingPage />);
     await screen.findByText("Aster Coffee");
+
+    const nameInput = screen.getByLabelText("Your name (optional)");
+    fireEvent.change(nameInput, { target: { value: "  Sara  " } });
 
     fireEvent.click(screen.getByRole("radio", { name: "5 stars" }));
     const google = await screen.findByRole("link", {
@@ -211,11 +217,14 @@ describe("Sayvors public review landing page", () => {
     expect(google.getAttribute("href")).toContain(
       "/api/v1/review-landing/tok-session-456/google",
     );
-    expect(
-      fetchMock.mock.calls.some(([input]) =>
-        String(input).endsWith("/tok-session-456/rating"),
-      ),
-    ).toBe(true);
+    const ratingCall = fetchMock.mock.calls.find(([input]) =>
+      String(input).endsWith("/tok-session-456/rating"),
+    );
+    expect(ratingCall).toBeTruthy();
+    expect(JSON.parse(String(ratingCall?.[1]?.body))).toEqual({
+      rating: 5,
+      name: "Sara",
+    });
   });
 
   it("shows a calm unavailable state for unknown links", async () => {

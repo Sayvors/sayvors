@@ -869,7 +869,7 @@ class ReviewRequestIn(BaseModel):
     channel_id: str | None = None
     contact: str | None = None
     contact_name: str | None = None
-    # whatsapp | sms | email | in_person
+    # whatsapp | instagram | facebook | email | in_person
     channel: str = "whatsapp"
     # manual | qr | after_visit | campaign
     trigger: str = "manual"
@@ -888,6 +888,10 @@ class ReviewRequestOut(BaseModel):
     sent_via: str | None = None
     link: str | None = None
     error: str | None = None
+
+
+class ReviewRequestFailIn(BaseModel):
+    error: str | None = Field(default=None, max_length=300)
 
 
 class BulkContactIn(BaseModel):
@@ -972,6 +976,9 @@ class PublicReviewLandingOut(BaseModel):
 
 class PublicReviewRatingIn(BaseModel):
     rating: int = Field(ge=1, le=5)
+    # Optional visitor-provided name for share links; ignored when the
+    # per-recipient request already carries a named contact.
+    name: str | None = Field(default=None, max_length=120)
 
 
 class ReviewSuggestionOut(BaseModel):
@@ -990,6 +997,7 @@ class PublicReviewRatingOut(BaseModel):
 class PublicReviewFeedbackIn(BaseModel):
     rating: int = Field(ge=1, le=2)
     message: str = Field(min_length=4, max_length=2000)
+    name: str | None = Field(default=None, max_length=120)
 
     @field_validator("message", mode="before")
     @classmethod

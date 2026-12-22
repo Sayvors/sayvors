@@ -2040,6 +2040,8 @@ const en = {
       sending: "Sending…",
       sentOk: "Email request sent with a tracked review link.",
       sendFailed: "Email could not be sent.",
+      inboxSendOk: "Review request sent through {platform}.",
+      inboxSendFailed: "Could not send the review request through this channel.",
     },
     bulk: {
       title: "Bulk review requests (CSV)",
@@ -2177,6 +2179,8 @@ const en = {
       channels: {
         email: "Email",
         whatsapp: "WhatsApp",
+        instagram: "Instagram",
+        facebook: "Messenger",
         in_person: "In person",
         link: "Share link",
       },

@@ -115,7 +115,7 @@
       background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='4'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
     }
 
-    :where(.rl-root) button, :where(.rl-root) textarea { font: inherit; color: inherit; }
+    :where(.rl-root) button, :where(.rl-root) textarea, :where(.rl-root) input { font: inherit; color: inherit; }
     :where(.rl-root) button { -webkit-tap-highlight-color: transparent; }
 
     .rl-page {
@@ -670,6 +670,37 @@
 
     /* ── Private feedback form ──────────────────────────── */
     .rl-feedback-form { display: grid; gap: var(--space-2xs); }
+    .rl-name-field {
+      display: grid;
+      gap: var(--space-3xs);
+      margin-top: var(--space-s);
+      text-align: left;
+    }
+    .rl-name-field span {
+      font-size: var(--step--1);
+      font-weight: 700;
+      letter-spacing: .04em;
+      color: var(--ink-2);
+    }
+    .rl-name-field input {
+      width: 100%;
+      padding: var(--space-xs) var(--space-s);
+      background: var(--surface);
+      border: var(--border);
+      border-radius: var(--radius);
+      font-size: var(--step--1);
+      line-height: 1.4;
+      color: var(--ink);
+      transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+    }
+    .rl-name-field input::placeholder { color: var(--ink-3); opacity: 1; }
+    .rl-name-field input:hover { border-color: var(--brand); }
+    .rl-name-field input:focus-visible {
+      outline: 3px solid var(--brand);
+      outline-offset: 2px;
+      border-color: var(--brand);
+    }
+
     .rl-field label {
       display: block;
       margin-bottom: var(--space-2xs);

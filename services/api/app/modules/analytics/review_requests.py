@@ -36,13 +36,104 @@ from ..channels.meta.credentials import decrypt_connection_token
 from ..channels.meta.models import MetaAsset
 from ..channels.meta.service import get_adapter
 from ..channels.models import Channel
-from ..channels.service import parse_channel_metadata
+from ..channels.service import hash_contact_phone, parse_channel_metadata
 from ..email.service import send_email
 from .models import ReviewRequest
 
 logger = logging.getLogger(__name__)
 
 ATTRIBUTION_WINDOW_DAYS = 7
+_CONTACT_NAME_CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]+")
+_CONTACT_NAME_SPACE_RE = re.compile(r"\s+")
+
+
+def clean_contact_name(value: str | None) -> str | None:
+    """Normalise a customer name for attribution without trusting its shape.
+
+    Names are displayed in the tenant dashboard and stored on the request
+    row; they are bounded and stripped of control characters but never used
+    for auth or routing.
+    """
+    if not isinstance(value, str):
+        return None
+    cleaned = _CONTACT_NAME_CONTROL_RE.sub(" ", value).strip()
+    cleaned = _CONTACT_NAME_SPACE_RE.sub(" ", cleaned)
+    if not cleaned:
+        return None
+    return cleaned[:120].strip() or None
+
+
+async def resolve_contact_name(
+    db: AsyncSession,
+    user_id: str,
+    contact: str | None,
+    provided_name: str | None = None,
+) -> str | None:
+    """Best-effort name lookup when a caller only knows the contact handle.
+
+    Priority: explicit name from the send call -> Foodics customer (matched by
+    phone hash) -> the most recent inbox thread with a stored display name.
+    Failures are logged and ignored: a missing name must never block a send.
+    """
+    explicit = clean_contact_name(provided_name)
+    if explicit:
+        return explicit
+    raw_contact = str(contact or "").strip()
+    digits = "".join(ch for ch in raw_contact if ch.isdigit())
+    if len(digits) < 6:
+        return None
+    phone_hash = hash_contact_phone(digits)
+    try:
+        from ..channels.models import ChannelThread
+        from ..integrations.foodics.models import PosConnection, PosCustomer
+
+        connection = (
+            await db.execute(
+                select(PosConnection).where(
+                    PosConnection.tenant_id == user_id,
+                    PosConnection.provider == "foodics",
+                    PosConnection.status == "active",
+                )
+            )
+        ).scalar_one_or_none()
+        if connection is not None:
+            pos_name = (
+                await db.execute(
+                    select(PosCustomer.name)
+                    .where(
+                        PosCustomer.connection_id == connection.id,
+                        PosCustomer.phone_hash == phone_hash,
+                        PosCustomer.name.is_not(None),
+                    )
+                    .order_by(PosCustomer.updated_at.desc())
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+            cleaned = clean_contact_name(pos_name)
+            if cleaned:
+                return cleaned
+        thread_name = (
+            await db.execute(
+                select(ChannelThread.contact_name)
+                .join(Channel, Channel.id == ChannelThread.channel_id)
+                .where(
+                    Channel.user_id == user_id,
+                    ChannelThread.contact_phone_hash == phone_hash,
+                    ChannelThread.contact_name.is_not(None),
+                )
+                .order_by(ChannelThread.last_message_at.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        return clean_contact_name(thread_name)
+    except Exception as exc:  # noqa: BLE001 - optional attribution lookup
+        logger.warning(
+            "Review contact-name lookup skipped tenant=%s contact_suffix=%s: %s",
+            user_id,
+            digits[-4:],
+            exc,
+        )
+        return None
 
 
 def _review_url_from_place(place_id: str | None, maps_url: str | None) -> str | None:
@@ -475,12 +566,15 @@ async def create_and_deliver(
     token = secrets.token_urlsafe(24)
     review_channel = await resolve_review_channel(db, user_id, channel_id)
     review_url = review_url_for_channel(review_channel)
+    resolved_name = await resolve_contact_name(
+        db, user_id, contact, contact_name
+    )
     row = ReviewRequest(
         user_id=user_id,
         channel_id=review_channel.id if review_channel is not None else None,
         campaign_id=campaign.id,
         contact=(contact or "")[:255] or None,
-        contact_name=(contact_name or "")[:120] or None,
+        contact_name=resolved_name,
         channel=channel,
         trigger=trigger,
         status="queued",
@@ -547,12 +641,15 @@ async def create_queued(
     token = secrets.token_urlsafe(24)
     review_channel = await resolve_review_channel(db, user_id, channel_id)
     review_url = review_url_for_channel(review_channel)
+    resolved_name = await resolve_contact_name(
+        db, user_id, contact, contact_name
+    )
     row = ReviewRequest(
         user_id=user_id,
         channel_id=review_channel.id if review_channel is not None else None,
         campaign_id=campaign.id,
         contact=(contact or "")[:255] or None,
-        contact_name=(contact_name or "")[:120] or None,
+        contact_name=resolved_name,
         channel=channel,
         trigger=trigger,
         status="queued",
@@ -661,11 +758,14 @@ async def record_assistant_ask(
         None,
     )
     review_channel = await resolve_review_channel(db, user_id, None)
+    resolved_name = await resolve_contact_name(
+        db, user_id, contact, contact_name
+    )
     row = ReviewRequest(
         user_id=user_id,
         channel_id=review_channel.id if review_channel is not None else None,
         contact=contact_value,
-        contact_name=(contact_name or "")[:120] or None,
+        contact_name=resolved_name,
         channel="whatsapp",
         trigger="assistant",
         status="sent",

@@ -749,8 +749,9 @@ class ReviewRequest(Base):
     stages instead of inventing numbers.
 
     `trigger` is the how: manual, qr, after_visit, campaign, share, assistant.
-    `channel` is the medium: whatsapp, sms, email, in_person, link. Keeping them
-    separate lets the ask-timing card compare "QR 12%" with "SMS 2h 6%".
+    `channel` is the medium: whatsapp, instagram, facebook, sms, email,
+    in_person, link. Keeping them separate lets the ask-timing card compare
+    "QR 12%" with "SMS 2h 6%".
     """
 
     __tablename__ = "review_requests"
@@ -775,7 +776,7 @@ class ReviewRequest(Base):
     # Hash-safe contact identifier: phone (E.164-ish) or email. No message body.
     contact: Mapped[str | None] = mapped_column(String(255), nullable=True)
     contact_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
-    # whatsapp | sms | email | in_person | link
+    # whatsapp | instagram | facebook | sms | email | in_person | link
     channel: Mapped[str] = mapped_column(String(20), default="whatsapp", server_default="whatsapp")
     # manual | qr | after_visit | campaign | share | assistant
     trigger: Mapped[str] = mapped_column(String(30), default="manual", server_default="manual")

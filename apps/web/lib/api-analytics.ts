@@ -548,7 +548,7 @@ export async function recordReviewRequest(input: {
   channel_id?: string | null;
   contact?: string | null;
   contact_name?: string | null;
-  channel?: "whatsapp" | "sms" | "email" | "in_person";
+  channel?: "whatsapp" | "sms" | "email" | "in_person" | "instagram" | "facebook";
   trigger?: "manual" | "qr" | "after_visit" | "campaign";
   deliver?: boolean;
   campaign_id?: string | null;
@@ -557,6 +557,20 @@ export async function recordReviewRequest(input: {
     method: "POST",
     body: JSON.stringify(input),
   });
+}
+
+/** Mark a request failed when an out-of-band inbox send is rejected. */
+export async function markReviewRequestFailed(
+  id: string,
+  error?: string | null,
+): Promise<ReviewRequestResult> {
+  return apiFetch(
+    `/api/v1/analytics/review-requests/${encodeURIComponent(id)}/failed`,
+    {
+      method: "POST",
+      body: JSON.stringify({ error: error ?? null }),
+    },
+  );
 }
 
 export async function bulkReviewRequests(input: {
