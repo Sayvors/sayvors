@@ -11,6 +11,10 @@ from app.modules.analytics.review_landing import (
     build_review_suggestions,
     is_safe_google_url,
 )
+from app.modules.analytics.review_requests import (
+    review_share_link,
+    review_share_token,
+)
 from app.modules.channels.models import Channel
 from app.modules.channels.service import decrypt_message_content
 from app.modules.locations.models import LocationBusinessOverride
@@ -346,6 +350,75 @@ async def test_tenant_feedback_list_is_scoped_and_summarised(
     assert by_channel.status_code == 200
     assert by_channel.json()["total"] == 2
     assert {item["rating"] for item in by_channel.json()["items"]} == {2, 5}
+
+
+@pytest.mark.asyncio
+async def test_public_share_link_mints_per_visitor_sessions(
+    client, db, user_id
+):
+    from app.config import settings
+
+    _, _, channel_id = await _seed_landing(db, tenant_id=user_id)
+    token = review_share_token(channel_id, user_id)
+    assert token and len(token) <= 64
+    link = review_share_link(channel_id, user_id)
+    assert link == f"{settings.FRONTEND_URL.rstrip('/')}/review/{token}"
+
+    first = client.get(f"/api/v1/review-landing/{token}")
+    assert first.status_code == 200, first.text
+    first_body = first.json()
+    assert first_body["business_name"] == "Aster Coffee"
+    session_one = first_body.get("session_token")
+    assert session_one and session_one != token
+    assert client.post(
+        f"/api/v1/review-landing/{session_one}/rating", json={"rating": 5}
+    ).status_code == 200
+
+    # A second friend opening the same shared URL gets their own response row.
+    second = client.get(f"/api/v1/review-landing/{token}")
+    assert second.status_code == 200, second.text
+    session_two = second.json().get("session_token")
+    assert session_two and session_two != session_one
+    assert client.post(
+        f"/api/v1/review-landing/{session_two}/rating", json={"rating": 2}
+    ).status_code == 200
+    assert client.post(
+        f"/api/v1/review-landing/{session_two}/feedback",
+        json={"rating": 2, "message": "The queue took too long."},
+    ).status_code == 200
+
+    db.expire_all()
+    share_rows = list(
+        (
+            await db.execute(
+                select(ReviewRequest).where(
+                    ReviewRequest.user_id == user_id,
+                    ReviewRequest.trigger == "share",
+                )
+            )
+        ).scalars().all()
+    )
+    assert len(share_rows) == 2
+    assert {row.token for row in share_rows} == {session_one, session_two}
+    assert all(
+        row.channel == "link"
+        and row.channel_id == channel_id
+        and row.status == "clicked"
+        and row.clicked_at is not None
+        for row in share_rows
+    )
+    response_count = (
+        await db.execute(
+            select(func.count())
+            .select_from(ReviewResponse)
+            .where(ReviewResponse.user_id == user_id)
+        )
+    ).scalar()
+    assert response_count == 2
+
+    # A forged/tampered share token reveals nothing.
+    forged = token[:-1] + ("A" if token[-1] != "A" else "B")
+    assert client.get(f"/api/v1/review-landing/{forged}").status_code == 404
 
 
 @pytest.mark.asyncio

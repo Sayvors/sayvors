@@ -1108,9 +1108,10 @@ async def sayvors_request_review_request_send(
     Returns:
         Markdown with request id/approval link. Nothing is sent until a human
         with reviews.reply approves; execution requires an active campaign,
-        re-runs the compliance gate, and uses the tracked link.
+        re-runs the compliance gate, and uses the per-recipient hosted tracked
+        link rendered from the public Sayvors review page URL.
     """
-    from ...analytics.review_requests import resolve_review_url
+    from ...analytics.review_requests import resolve_review_url, review_share_link
 
     tenant = current_tenant()
     ask_channel = (channel or "whatsapp").strip().lower()
@@ -1162,9 +1163,13 @@ async def sayvors_request_review_request_send(
             ask_channel = draft_ask_channel
         if ask_channel not in ("whatsapp", "email", "sms"):
             return "channel must be whatsapp, email or sms."
-        review_url = await resolve_review_url(db, tenant, channel_row.id)
-        if not review_url:
+        google_review_url = await resolve_review_url(db, tenant, channel_row.id)
+        if not google_review_url:
             return "No Google review link is configured for this location."
+        review_url = (
+            review_share_link(channel_row.id, channel_row.user_id)
+            or google_review_url
+        )
         facts = await get_facts_safe(db, tenant)
         business = _business_name_from(facts)
         if business == "our business":
@@ -1206,7 +1211,7 @@ async def sayvors_request_review_request_send(
             "timing": (timing or "").strip()[:80] or None,
             "subject": "Would you leave us a quick review?",
             "citations": [
-                f"Google review link resolved from {location_label(channel_row)}",
+                f"Public Sayvors review page link for {location_label(channel_row)}",
                 f"Business name from stored facts: {business}",
             ],
             "warnings": [

@@ -40,6 +40,7 @@ const en = {
     media: "Media",
     posts: "Posts",
     reviews: "Reviews",
+    customerFeedback: "Customer feedback",
     tickets: "Tickets",
     localRank: "Rank grid",
     guard: "Guard",
@@ -2177,6 +2178,7 @@ const en = {
         email: "Email",
         whatsapp: "WhatsApp",
         in_person: "In person",
+        link: "Share link",
       },
     },
     qr: {
@@ -3675,6 +3677,7 @@ const en = {
       funnelAnalysis: "Sayvors funnel analysis",
       funnelAnalysisDetail: "derived from the numbers above, not a new measurement",
       trigManual: "Manual",
+      trigShare: "Share link",
       trigQr: "In-person QR",
       trigAfterVisit: "After visit",
       trigCampaign: "Campaign",

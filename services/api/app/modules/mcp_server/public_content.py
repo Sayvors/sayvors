@@ -17,7 +17,7 @@ PROMPT_SUMMARIES: dict[str, str] = {
 
 PUBLIC_RESOURCES: tuple[tuple[str, str], ...] = (
     ("sayvors://facts", "Business profile, services, locations and contact facts (Markdown)"),
-    ("sayvors://locations", "Google locations and channels with ids (Markdown)"),
+    ("sayvors://locations", "Google locations and channels with ids and public Sayvors review links (Markdown)"),
     ("sayvors://today-brief", "What needs attention today: reviews, tickets, inbox (Markdown)"),
     ("sayvors://reviews/recent", "Recent reviews with ratings and reply state (Markdown)"),
     ("sayvors://social/inbox", "Messaging, comments, mentions and leads summary (Markdown)"),
@@ -98,6 +98,11 @@ def build_llms_txt(base_url: str | None = None) -> str:
         "  credential to selected owned locations/channels (`channel_scope`); tools,",
         "  resources and approvals then stay inside those branches. Omitted = all locations.",
         "- The MCP server has 101 tools: 61 read, 7 draft, 7 write and 26 publish-request tools.",
+        "- Public review links: `sayvors_list_locations` (and review-request drafts)",
+        "  return the Sayvors-hosted `/review/<token>` URL for a location. Share that",
+        "  URL with customers or friends — anyone can open it without signing in —",
+        "  never a Google Maps URL. The page shows public location details, sends",
+        "  3-5 star visitors to Google reviews and stores 1-2 star private feedback.",
         "- Visualization: `sayvors_create_chart` renders a professional Sayvors chart PNG on",
         "  the server (line, bar, stacked bar, area, scatter, pie/donut, heatmap, KPI) from",
         "  curated datasets or bounded ad-hoc data. Call it automatically when an answer",

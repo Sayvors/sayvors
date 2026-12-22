@@ -41,6 +41,7 @@ const ar: Dict = {
     media: "الوسائط",
     posts: "المنشورات",
     reviews: "التقييمات",
+    customerFeedback: "آراء العملاء",
     tickets: "التذاكر",
     localRank: "شبكة الترتيب",
     guard: "الحارس",
@@ -2180,6 +2181,7 @@ const ar: Dict = {
         email: "البريد",
         whatsapp: "WhatsApp",
         in_person: "حضورياً",
+        link: "رابط مشاركة",
       },
     },
     qr: {
@@ -3678,6 +3680,7 @@ const ar: Dict = {
       funnelAnalysis: "تحليل قمع Sayvors",
       funnelAnalysisDetail: "مستمد من الأرقام أعلاه، وليس قياساً جديداً",
       trigManual: "يدوي",
+      trigShare: "رابط مشاركة",
       trigQr: "QR حضوري",
       trigAfterVisit: "بعد الزيارة",
       trigCampaign: "حملة",

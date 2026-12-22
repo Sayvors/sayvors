@@ -11,6 +11,8 @@ type LandingData = {
   location: string | null;
   category: string | null;
   image_url: string | null;
+  /** Present only when opened from a stable share link. */
+  session_token?: string | null;
 };
 
 type Suggestion = { tag: string; text: string };
@@ -232,6 +234,10 @@ export default function PublicReviewLandingPage() {
   const [state, setState] = useState<LoadState>("loading");
   const [reloadKey, setReloadKey] = useState(0);
   const [data, setData] = useState<LandingData | null>(null);
+  // A share link opens many visitors from one URL, so the API mints a
+  // per-visitor token for writes. Normal request links use their URL token.
+  const [sessionToken, setSessionToken] = useState<string | null>(null);
+  const activeToken = sessionToken ?? token;
   const [imageFailed, setImageFailed] = useState(false);
 
   const [rating, setRating] = useState(0);
@@ -256,6 +262,7 @@ export default function PublicReviewLandingPage() {
     const controller = new AbortController();
     setState("loading");
     setData(null);
+    setSessionToken(null);
     setImageFailed(false);
     setRating(0);
     setRatingBusy(false);
@@ -286,6 +293,7 @@ export default function PublicReviewLandingPage() {
         const body = (await res.json()) as LandingData;
         if (!cancelled) {
           setData(body);
+          setSessionToken(body.session_token ?? null);
           setState("ready");
         }
       } catch {
@@ -367,7 +375,7 @@ export default function PublicReviewLandingPage() {
     setFeedbackBusy(false);
     try {
       const res = await fetch(
-        `${API_BASE}/api/v1/review-landing/${encodeURIComponent(token)}/rating`,
+        `${API_BASE}/api/v1/review-landing/${encodeURIComponent(activeToken)}/rating`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -438,7 +446,7 @@ export default function PublicReviewLandingPage() {
     setFeedbackBusy(true);
     try {
       const res = await fetch(
-        `${API_BASE}/api/v1/review-landing/${encodeURIComponent(token)}/feedback`,
+        `${API_BASE}/api/v1/review-landing/${encodeURIComponent(activeToken)}/feedback`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -691,7 +699,7 @@ export default function PublicReviewLandingPage() {
                       {result.google_review_url ? (
                         <a
                           className="rl-btn rl-btn-primary"
-                          href={`${API_BASE}/api/v1/review-landing/${encodeURIComponent(token)}/google`}
+                          href={`${API_BASE}/api/v1/review-landing/${encodeURIComponent(activeToken)}/google`}
                           target="_blank"
                           rel="noopener noreferrer"
                         >

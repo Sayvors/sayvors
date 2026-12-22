@@ -27,6 +27,7 @@ export default function SearchPalette({ onClose }: { onClose: () => void }) {
       { label: t.nav.locations, hint: "", keywords: "business profile address hours working hours open closed", href: "/dashboard/locations", section: "pages" },
       { label: t.nav.postsMedia, hint: "", keywords: "posting publish post updates offers news photos videos pictures gallery media", href: "/dashboard/posts-media", section: "pages" },
       { label: t.nav.reviews, hint: "", keywords: "ratings replies comments stars feedback respond", href: "/dashboard/reviews", section: "pages" },
+      { label: t.nav.customerFeedback, hint: "", keywords: "feedback private notes ratings stars customer review page", href: "/dashboard/customer-feedback", section: "pages" },
       { label: t.nav.verification, hint: "", keywords: "verify business verification badge", href: "/dashboard/verification", section: "pages" },
       { label: t.nav.databank, hint: "", keywords: "knowledge docs documents upload brain faq", href: "/dashboard/databank", section: "pages" },
       { label: t.nav.memory, hint: "", keywords: "memory lessons learned resolved review approve queue facts cumulative", href: "/dashboard/memory", section: "pages" },

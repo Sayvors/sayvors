@@ -427,6 +427,7 @@ async def test_publish_request_tools_validate_and_create_pending_requests(
 ):
     from mcp.server.mcpserver.exceptions import ToolError
 
+    from app.modules.analytics.review_requests import review_share_link
     from app.modules.mcp_server.approvals import decode_payload
     from app.modules.mcp_server.tools.actions import (
         sayvors_request_comment_moderation,
@@ -559,11 +560,14 @@ async def test_publish_request_tools_validate_and_create_pending_requests(
             platform="google", location_id="loc-1", text=" "
         )
 
+        expected_review_link = review_share_link("loc-ch-1", user_id)
+        assert expected_review_link and "/review/" in expected_review_link
         review_send = await sayvors_request_review_request_send(
             location_id="loc-1", contact="+966500000001", contact_name="Nora"
         )
         assert "Send review request" in review_send
-        assert "ChIJ-place-1" in review_send
+        assert expected_review_link in review_send
+        assert "search.google.com/local/writereview" not in review_send
         assert "A recipient contact" in await sayvors_request_review_request_send(
             location_id="loc-1", contact=""
         )
@@ -929,7 +933,10 @@ async def test_executor_runs_all_action_kinds_and_rechecks_policy(
         "tracked": True,
     }
     assert sent_payloads[0][1]["contact"] == "+966500000001"
-    assert "{link}" in sent_payloads[0][1]["body"]
+    sent_body = sent_payloads[0][1]["body"]
+    assert "{link}" in sent_body
+    assert "search.google.com/local/writereview" not in sent_body
+    assert "/review/rs." not in sent_body
 
     # Report generate
     async def _fake_generate_report(db, tenant_id, channel_id, month, with_pdf=True):

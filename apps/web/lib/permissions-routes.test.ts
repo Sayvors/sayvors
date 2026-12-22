@@ -11,6 +11,7 @@ describe("permissionForPath", () => {
   it("maps top-level dashboard routes", () => {
     expect(permissionForPath("/dashboard/benchmark")).toBe("benchmark.view");
     expect(permissionForPath("/dashboard/reviews")).toBe("reviews.view");
+    expect(permissionForPath("/dashboard/customer-feedback")).toBe("reviews.view");
   });
 
   it("matches nested routes and ignores trailing slashes", () => {

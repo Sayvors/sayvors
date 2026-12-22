@@ -88,6 +88,9 @@ describe("Sidebar nav order", () => {
       "/dashboard/locations",
       "/dashboard/reviews",
     ]);
+    expect(
+      within(nav).getByRole("link", { name: "Customer feedback" }),
+    ).toHaveAttribute("href", "/dashboard/customer-feedback");
     expect(within(nav).getByRole("link", { name: "Channels" })).toBeInTheDocument();
 
     const groups = within(nav)

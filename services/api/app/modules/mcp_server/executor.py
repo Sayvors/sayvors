@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import and_, func, or_, select, update
@@ -1257,9 +1258,27 @@ async def _handler_review_request_send(db, *, row, target, payload, actor_user_i
     review_url = await rr.resolve_review_url(db, row.tenant_id, channel.id)
     if not review_url:
         raise ExecutionError("No Google review link configured for this location.")
-    body_template = text.replace(review_url, "{link}") if review_url in text else (
-        text + "\n{link}"
-    )
+    # Drafts/requests now show the public Sayvors share link, while older saved
+    # requests still carry the Google composer URL. Replace either with the
+    # per-recipient {link} placeholder so create_and_deliver renders a fresh
+    # tracked hosted URL for this send.
+    share_url = rr.review_share_link(channel.id, channel.user_id)
+    body_template = text
+    for candidate in (share_url, review_url):
+        if candidate and candidate in body_template:
+            body_template = body_template.replace(candidate, "{link}")
+    if "{link}" not in body_template:
+        from ...config import settings
+
+        base = (settings.FRONTEND_URL or "").rstrip("/")
+        if base:
+            body_template = re.sub(
+                re.escape(base) + r"/review/[A-Za-z0-9._~%-]+",
+                "{link}",
+                body_template,
+            )
+    if "{link}" not in body_template:
+        body_template = body_template + "\n{link}"
     try:
         sent = await rr.create_and_deliver(
             db,

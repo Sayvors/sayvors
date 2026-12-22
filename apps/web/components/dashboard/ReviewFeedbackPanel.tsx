@@ -10,7 +10,12 @@ import { useI18n } from "@/lib/i18n/I18nProvider";
 
 const PAGE = 25;
 
-export default function ReviewFeedbackPanel() {
+export default function ReviewFeedbackPanel({
+  showIntro = true,
+}: {
+  /** Hide the card title/body when the page already renders its own header. */
+  showIntro?: boolean;
+} = {}) {
   const { t, locale } = useI18n();
   const l = t.reviews.log;
   const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
@@ -51,14 +56,16 @@ export default function ReviewFeedbackPanel() {
   return (
     <section className="rounded-[8px] border border-ink/[0.06] bg-white p-5 dark:border-fog/[0.08] dark:bg-ink">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h3 className="text-[14px] font-bold text-ink dark:text-fog">
-            {l.feedbackTitle}
-          </h3>
-          <p className="mt-0.5 text-[11px] text-ink/50 dark:text-fog/50">
-            {l.feedbackBody}
-          </p>
-        </div>
+        {showIntro ? (
+          <div>
+            <h3 className="text-[14px] font-bold text-ink dark:text-fog">
+              {l.feedbackTitle}
+            </h3>
+            <p className="mt-0.5 text-[11px] text-ink/50 dark:text-fog/50">
+              {l.feedbackBody}
+            </p>
+          </div>
+        ) : null}
         <select
           value={rating}
           onChange={(e) => {
@@ -66,7 +73,9 @@ export default function ReviewFeedbackPanel() {
             setOffset(0);
           }}
           aria-label={l.feedbackFilter}
-          className="rounded-[8px] border border-ink/[0.08] bg-white px-3 py-2 text-[12px] text-ink dark:border-fog/[0.1] dark:bg-ink dark:text-fog"
+          className={`rounded-[8px] border border-ink/[0.08] bg-white px-3 py-2 text-[12px] text-ink dark:border-fog/[0.1] dark:bg-ink dark:text-fog ${
+            showIntro ? "" : "ms-auto"
+          }`}
         >
           <option value="">{l.feedbackAllRatings}</option>
           {[5, 4, 3, 2, 1].map((star) => (

@@ -411,6 +411,7 @@ async def test_dm_comment_and_mention_drafts_with_idempotency(
 ):
     from sqlalchemy import select
 
+    from app.modules.analytics.review_requests import review_share_link
     from app.modules.channels.models import ChannelComment, XMention
     from app.modules.mcp_server.approvals import decode_payload
     from app.modules.mcp_server.models import McpApprovalEvent, McpApprovalRequest
@@ -422,6 +423,8 @@ async def test_dm_comment_and_mention_drafts_with_idempotency(
 
     factory = _factory(seeded, monkeypatch)
     _allow_rate_limit(monkeypatch)
+    expected_review_link = review_share_link("loc-ch-1", user_id)
+    assert expected_review_link
     with _draft_context(user_id):
         dm = await sayvors_draft_dm_reply(
             thread_id="th-1",
@@ -455,8 +458,9 @@ async def test_dm_comment_and_mention_drafts_with_idempotency(
         assert "public speech" in comment
 
         link_draft = await sayvors_draft_comment_reply("cm-link")
-        assert "Here's the link: https://search.google.com/local/writereview?placeid=ChIJ-place-1" in link_draft
-        assert "Google review link" in link_draft
+        assert f"Here's the link: {expected_review_link}" in link_draft
+        assert "Sayvors public review page link" in link_draft
+        assert "search.google.com/local/writereview" not in link_draft
         assert "Verify it is the right link" in link_draft
 
         mention = await sayvors_draft_mention_reply("xm-1")
@@ -510,17 +514,21 @@ async def test_review_request_draft_compliance_and_templates(
     from sqlalchemy import select
 
     from app.modules.analytics.models import ReviewRequest
+    from app.modules.analytics.review_requests import review_share_link
     from app.modules.mcp_server.approvals import decode_payload
     from app.modules.mcp_server.models import McpApprovalRequest
     from app.modules.mcp_server.tools.drafts import sayvors_draft_review_request
 
     factory = _factory(seeded, monkeypatch)
     _allow_rate_limit(monkeypatch)
-    url = "https://search.google.com/local/writereview?placeid=ChIJ-place-1"
+    url = review_share_link("loc-ch-1", user_id)
+    assert url and "/review/" in url
+    google_url = "https://search.google.com/local/writereview?placeid=ChIJ-place-1"
     with _draft_context(user_id):
         draft = await sayvors_draft_review_request(location_id="loc-1")
         assert "Draft — Review request" in draft
         assert url in draft
+        assert google_url not in draft
         assert "thanks for visiting Test Burgers!" in draft
         assert "Nothing was sent" in draft
         assert "active review campaign" in draft

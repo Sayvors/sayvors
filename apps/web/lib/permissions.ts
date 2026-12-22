@@ -65,6 +65,7 @@ export const PATH_PERMISSIONS: Record<string, string> = {
   "/dashboard/locations": "locations.view",
   "/dashboard/guard": "locations.view",
   "/dashboard/reviews": "reviews.view",
+  "/dashboard/customer-feedback": "reviews.view",
   "/dashboard/team": "team.view",
 };
 

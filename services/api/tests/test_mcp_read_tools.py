@@ -891,9 +891,16 @@ async def test_locations_integrations_team_alerts_and_brief(
         assert "Test Insta" in only_ig and "Main Branch" not in only_ig
         assert "Foodics POS" not in only_ig
 
+        from app.modules.analytics.review_requests import review_share_link
+
+        expected_link = review_share_link("loc-ch-1", user_id)
+        assert expected_link and "/review/" in expected_link
+
         locations = await sayvors_list_locations()
         assert "Main Branch" in locations and "loc-1" in locations
         assert "br-1" in locations
+        assert "Public review link" in locations
+        assert expected_link in locations
         assert "Other Secret Branch" not in locations
         assert "## Connected channels" in locations
 
@@ -901,6 +908,7 @@ async def test_locations_integrations_team_alerts_and_brief(
         assert "Main Branch" in context
         assert "verified" in context.lower()
         assert "br-1" in context
+        assert expected_link in context
         assert "Recent review themes" in context
         assert "food" in context
         assert "Other Secret Branch" not in context

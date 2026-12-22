@@ -17,7 +17,11 @@ because the matcher walks clicks and reviews in time order.
 """
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import logging
+import re
 import secrets
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
@@ -106,6 +110,109 @@ def tracked_link(token: str | None) -> str | None:
         return None
     base = settings.FRONTEND_URL.rstrip("/")
     return f"{base}/review/{quote(token, safe='')}"
+
+
+# Public links shareable from MCP/QR/chat are deterministic per Google channel
+# so a read-only MCP tool can hand one out without writing a row. The token is
+# HMAC-signed; opening it creates a fresh single-visitor request row so two
+# friends using the same shared URL never overwrite each other's response.
+REVIEW_SHARE_TOKEN_PREFIX = "rs."
+REVIEW_SHARE_TOKEN_MAX_LENGTH = 64
+_SHARE_SIGNATURE_CHARS = 22  # 16 HMAC bytes, base64url without "=" padding
+_SHARE_CHANNEL_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,36}$")
+_SHARE_SIGNATURE_RE = re.compile(
+    r"^[A-Za-z0-9_-]{%d}$" % _SHARE_SIGNATURE_CHARS
+)
+
+
+def _review_share_key() -> bytes:
+    """Stable key for public review-share tokens.
+
+    CHANNEL_ENCRYPTION_KEY is mandatory outside local/test deployments and is
+    already the key used for stored channel secrets; JWT_SECRET is the local
+    fallback so tests and dev environments work without a second secret.
+    """
+    secret = settings.CHANNEL_ENCRYPTION_KEY or settings.JWT_SECRET or ""
+    return hashlib.sha256(secret.encode("utf-8")).digest()
+
+
+def _review_share_signature(channel_id: str, user_id: str) -> str:
+    message = f"sayvors:review-share:{user_id}:{channel_id}".encode("utf-8")
+    digest = hmac.new(_review_share_key(), message, hashlib.sha256).digest()[:16]
+    return base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
+
+
+def review_share_token(channel_id: str | None, user_id: str | None) -> str | None:
+    """Opaque, stable public share token for one Google location channel."""
+    cid = str(channel_id or "").strip()
+    uid = str(user_id or "").strip()
+    if not cid or not uid or not _SHARE_CHANNEL_ID_RE.fullmatch(cid):
+        return None
+    token = (
+        f"{REVIEW_SHARE_TOKEN_PREFIX}{cid}."
+        f"{_review_share_signature(cid, uid)}"
+    )
+    if len(token) > REVIEW_SHARE_TOKEN_MAX_LENGTH:
+        return None
+    return token
+
+
+def review_share_channel_id(token: str | None) -> str | None:
+    """Extract the channel id from a share token after format validation."""
+    if not isinstance(token, str) or len(token) > REVIEW_SHARE_TOKEN_MAX_LENGTH:
+        return None
+    if not token.startswith(REVIEW_SHARE_TOKEN_PREFIX):
+        return None
+    cid, sep, sig = token[len(REVIEW_SHARE_TOKEN_PREFIX):].rpartition(".")
+    if not sep or not _SHARE_CHANNEL_ID_RE.fullmatch(cid):
+        return None
+    if not _SHARE_SIGNATURE_RE.fullmatch(sig):
+        return None
+    return cid
+
+
+def verify_review_share_token(
+    token: str | None, channel_id: str, user_id: str
+) -> bool:
+    """Whether ``token`` is the signed share token for this channel/tenant."""
+    expected = review_share_token(channel_id, user_id)
+    return bool(expected) and bool(token) and hmac.compare_digest(
+        str(token), expected
+    )
+
+
+def review_share_link(
+    channel_id: str | None, user_id: str | None
+) -> str | None:
+    """Public Sayvors-hosted review page URL for sharing with anyone."""
+    return tracked_link(review_share_token(channel_id, user_id))
+
+
+async def create_share_session(
+    db: AsyncSession, channel: Channel
+) -> ReviewRequest:
+    """Create a single-visitor request row when a public share link opens.
+
+    Shared links intentionally map one stable URL to one location, but each
+    visitor needs their own token so ``review_responses`` stays one row per
+    person instead of overwriting previous ratings/feedback.
+    """
+    row = ReviewRequest(
+        user_id=channel.user_id,
+        channel_id=channel.id,
+        contact=None,
+        contact_name=None,
+        channel="link",
+        trigger="share",
+        status="sent",
+        token=secrets.token_urlsafe(24),
+        review_url=review_url_for_channel(channel),
+        sent_via="link",
+        sent_at=datetime.now(timezone.utc),
+    )
+    db.add(row)
+    await db.flush()
+    return row
 
 
 def _message(name: str | None, link: str | None) -> str:

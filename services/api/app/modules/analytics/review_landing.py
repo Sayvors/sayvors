@@ -36,8 +36,11 @@ from ..media.models import LocationMedia
 from ..users.models import User
 from .models import ReviewRequest, ReviewResponse
 from .review_requests import (
+    create_share_session,
     resolve_review_channel,
+    review_share_channel_id,
     review_url_for_channel,
+    verify_review_share_token,
 )
 
 logger = logging.getLogger(__name__)
@@ -57,13 +60,20 @@ _CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 @dataclass(frozen=True)
 class LandingLocation:
-    """Public location identity rendered by the hosted review page."""
+    """Public location identity rendered by the hosted review page.
+
+    ``session_token`` is present only when the page was opened from a stable
+    share link. The public URL stays shareable, while subsequent rating and
+    feedback calls use this per-visitor token so responses never overwrite
+    each other.
+    """
 
     business_name: str
     location: str | None
     category: str | None
     image_url: str | None
     channel: Channel | None
+    session_token: str | None = None
 
 
 def _as_aware(value: datetime | None) -> datetime | None:
@@ -238,7 +248,11 @@ async def _location_image_url(
 
 
 async def _resolve_location(
-    db: AsyncSession, row: ReviewRequest, channel: Channel | None
+    db: AsyncSession,
+    row: ReviewRequest,
+    channel: Channel | None,
+    *,
+    session_token: str | None = None,
 ) -> LandingLocation:
     name, location, category = await _location_identity(db, row, channel)
     image_url = await _location_image_url(db, row, channel)
@@ -248,7 +262,25 @@ async def _resolve_location(
         category=category,
         image_url=image_url,
         channel=channel,
+        session_token=session_token,
     )
+
+
+async def _resolve_share_channel(
+    db: AsyncSession, token: str
+) -> Channel | None:
+    """Resolve and verify a stable public-share token to its Google channel."""
+    channel_id = review_share_channel_id(token)
+    if not channel_id:
+        return None
+    channel = await db.get(Channel, channel_id)
+    if (
+        channel is None
+        or channel.platform != "google_reviews"
+        or not verify_review_share_token(token, channel.id, channel.user_id)
+    ):
+        return None
+    return channel
 
 
 def _mark_clicked(row: ReviewRequest, now: datetime) -> None:
@@ -261,12 +293,27 @@ def _mark_clicked(row: ReviewRequest, now: datetime) -> None:
 async def get_public_landing(
     db: AsyncSession, token: str
 ) -> LandingLocation | None:
-    """Public page payload; records the first click on the request token."""
+    """Public page payload; records the first click on the request token.
+
+    A normal request token works as before. A stable ``rs.`` share token
+    opens the location and mints a fresh single-visitor request row; the
+    returned ``session_token`` is what rating/feedback endpoints accept so
+    multiple people opening the same shared link get their own response.
+    """
     row = await load_review_request(db, token)
+    session_token: str | None = None
     if row is None:
-        return None
-    channel = await resolve_landing_channel(db, row)
-    location = await _resolve_location(db, row, channel)
+        share_channel = await _resolve_share_channel(db, token)
+        if share_channel is None:
+            return None
+        row = await create_share_session(db, share_channel)
+        channel = share_channel
+        session_token = row.token
+    else:
+        channel = await resolve_landing_channel(db, row)
+    location = await _resolve_location(
+        db, row, channel, session_token=session_token
+    )
     if row.clicked_at is None or row.status in ("sent", "delivered"):
         now = datetime.now(timezone.utc)
         _mark_clicked(row, now)

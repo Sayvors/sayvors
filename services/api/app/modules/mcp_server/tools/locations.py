@@ -225,11 +225,12 @@ async def sayvors_get_location_context(location_id: str) -> str:
             sayvors_list_locations.
 
     Returns:
-        Markdown sections with business facts, verification state, connected
-        channels, Foodics mapping, services, reply automation and recent
-        review themes.
+        Markdown sections with business facts, verification state, the public
+        Sayvors review link, connected channels, Foodics mapping, services,
+        reply automation and recent review themes.
     """
     from ...analytics.models import ReviewInsight
+    from ...analytics.review_requests import review_share_link
     from ...channels.models import (
         AutoReplyConfig,
         BusinessService,
@@ -333,11 +334,13 @@ async def sayvors_get_location_context(location_id: str) -> str:
         ).scalar_one()
 
     loc_id = metadata(channel).get("location_id") or channel.listing_key or "-"
+    public_review_link = review_share_link(channel.id, channel.user_id) or "-"
     lines = [
         f"# Location context — {location_label(channel)}",
         as_of_line(),
         f"- Channel id: {channel.id} · Google location id: {loc_id}",
         f"- Status: {channel.status} · Pending reply approvals: {int(pending_replies or 0)} · Open tickets: {int(open_tickets or 0)}",
+        f"- Public review link (shareable, no login): {public_review_link}",
         "",
         "## Business facts",
     ]

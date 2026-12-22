@@ -181,6 +181,7 @@ export default function Header() {
     ["/dashboard/analytics", navLabels.analytics],
     ["/dashboard/locations", navLabels.locations],
     ["/dashboard/customers", navLabels.customers],
+    ["/dashboard/customer-feedback", navLabels.customerFeedback],
     ["/dashboard/reviews", navLabels.reviews],
     ["/dashboard/databank", navLabels.databank],
     ["/dashboard/outbox", navLabels.outbox],

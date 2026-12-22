@@ -184,6 +184,40 @@ describe("Sayvors public review landing page", () => {
     });
   });
 
+  it("uses the per-visitor session token returned by a share link", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/review-landing/tok-public-123")) {
+        return jsonResponse({ ...LANDING, session_token: "tok-session-456" });
+      }
+      if (url.endsWith("/api/v1/review-landing/tok-session-456/rating")) {
+        return jsonResponse({
+          mode: "google",
+          suggestions: [{ tag: "Warm & personal", text: "Lovely visit to Aster Coffee." }],
+          google_review_url:
+            "https://search.google.com/local/writereview?placeid=ChIJaster",
+        });
+      }
+      return jsonResponse({ detail: "not found" }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<PublicReviewLandingPage />);
+    await screen.findByText("Aster Coffee");
+
+    fireEvent.click(screen.getByRole("radio", { name: "5 stars" }));
+    const google = await screen.findByRole("link", {
+      name: /continue to google/i,
+    });
+    expect(google.getAttribute("href")).toContain(
+      "/api/v1/review-landing/tok-session-456/google",
+    );
+    expect(
+      fetchMock.mock.calls.some(([input]) =>
+        String(input).endsWith("/tok-session-456/rating"),
+      ),
+    ).toBe(true);
+  });
+
   it("shows a calm unavailable state for unknown links", async () => {
     mockApi({ landingStatus: 404 });
     render(<PublicReviewLandingPage />);

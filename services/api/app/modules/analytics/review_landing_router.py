@@ -44,23 +44,35 @@ async def _rate_limit_ip(request: Request, scope: str, limit: int, *, fail_close
         raise HTTPException(status_code=429, detail="Too many requests. Please try again shortly.")
 
 
-@router.get("/{token}", response_model=PublicReviewLandingOut)
+@router.get(
+    "/{token}",
+    response_model=PublicReviewLandingOut,
+    response_model_exclude_unset=True,
+)
 async def public_review_landing(
     request: Request,
     token: str = Path(..., min_length=1, max_length=service.MAX_TOKEN_LENGTH),
     db: AsyncSession = Depends(get_db),
 ):
-    """Location identity for the review page, and first-click attribution."""
+    """Location identity for the review page, and first-click attribution.
+
+    When ``token`` is a stable public share link, the response also carries a
+    single-visitor ``session_token`` for the subsequent write calls. Normal
+    links keep the same payload keys as before (including explicit nulls).
+    """
     await _rate_limit_ip(request, "view", _VIEW_RATE_MAX, fail_closed=False)
     location = await service.get_public_landing(db, token)
     if location is None:
         raise HTTPException(status_code=404, detail="This review link is not available.")
-    return PublicReviewLandingOut(
-        business_name=location.business_name,
-        location=location.location,
-        category=location.category,
-        image_url=location.image_url,
-    )
+    payload = {
+        "business_name": location.business_name,
+        "location": location.location,
+        "category": location.category,
+        "image_url": location.image_url,
+    }
+    if location.session_token:
+        payload["session_token"] = location.session_token
+    return PublicReviewLandingOut(**payload)
 
 
 @router.post("/{token}/rating", response_model=PublicReviewRatingOut)

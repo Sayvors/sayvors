@@ -956,12 +956,18 @@ class ReviewRequestRetryOut(BaseModel):
 
 
 class PublicReviewLandingOut(BaseModel):
-    """Public location identity for the Sayvors-hosted review page."""
+    """Public location identity for the Sayvors-hosted review page.
+
+    ``session_token`` is only returned when the URL is a stable share link;
+    the frontend uses it for the rating/feedback/Google calls so each visitor
+    has an independent response row.
+    """
 
     business_name: str
     location: str | None = None
     category: str | None = None
     image_url: str | None = None
+    session_token: str | None = None
 
 
 class PublicReviewRatingIn(BaseModel):

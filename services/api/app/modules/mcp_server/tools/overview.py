@@ -267,7 +267,13 @@ async def sayvors_business_overview(period_days: int = 30) -> str:
 async def sayvors_list_locations(
     limit: int = 25, include_channels: bool = True
 ) -> str:
-    """Connected Google locations with ids, Foodics links and channel summary.
+    """Connected Google locations with ids, Foodics links, review links and channels.
+
+    When the user asks for a review link to share with a customer or friend,
+    return the public Sayvors-hosted link in this table (never a Google Maps
+    URL). Anyone can open it without signing in; it shows only public
+    location details and routes 3-5 stars to Google while collecting 1-2 star
+    private feedback in Sayvors.
 
     Args:
         limit: maximum location rows (1-100).
@@ -276,8 +282,10 @@ async def sayvors_list_locations(
 
     Returns:
         A markdown table: location name, channel id, Google location id,
-        status, Foodics branch; plus an optional connected-channels summary.
+        status, Foodics branch and public Sayvors review link; plus an
+        optional connected-channels summary.
     """
+    from ...analytics.review_requests import review_share_link
     from ...channels.models import Channel
     from ...integrations.foodics.models import PosBranchLink, PosConnection
 
@@ -335,8 +343,8 @@ async def sayvors_list_locations(
             )
 
     lines = [
-        "| Location | Channel id | Google location id | Status | Foodics branch |",
-        "|---|---|---|---|---|",
+        "| Location | Channel id | Google location id | Status | Foodics branch | Public review link |",
+        "|---|---|---|---|---|---|",
     ]
     for row in rows:
         links = links_by_channel.get(row.id, [])
@@ -344,10 +352,12 @@ async def sayvors_list_locations(
             f"{link.foodics_branch_name or link.foodics_branch_id} ({link.foodics_branch_id})"
             for link in links
         ) or "-"
+        share_link = review_share_link(row.id, row.user_id) or "-"
         lines.append(
             f"| {escape_cell(row.display_name or '-')} | {row.id} | "
             f"{escape_cell(metadata(row).get('location_id') or row.listing_key or '-')} | "
-            f"{row.status} | {escape_cell(branch_text)} |"
+            f"{row.status} | {escape_cell(branch_text)} | "
+            f"{escape_cell(share_link)} |"
         )
     if include_channels:
         lines.extend(["", "## Connected channels"])
