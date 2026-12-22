@@ -27,7 +27,7 @@ async def _set_free_trial_databank(db, enabled: bool) -> None:
     features = dict(plan.features or {})
     features["databank"] = enabled
     plan.features = features
-    await db.flush()
+    await db.commit()
 
 
 async def test_create_databank_denied_without_feature(client, db, monkeypatch):

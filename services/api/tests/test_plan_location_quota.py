@@ -29,7 +29,7 @@ async def _set_free_trial_locations(db, max_locations: int) -> Plan:
         await db.execute(select(Plan).where(Plan.slug == "free-trial"))
     ).scalar_one()
     plan.max_locations = max_locations
-    await db.flush()
+    await db.commit()
     return plan
 
 

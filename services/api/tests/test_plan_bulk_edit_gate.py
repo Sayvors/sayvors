@@ -25,7 +25,7 @@ async def _set_free_trial_bulk_edit(db, enabled: bool) -> None:
     features = dict(plan.features or {})
     features["bulk_edit_csv"] = enabled
     plan.features = features
-    await db.flush()
+    await db.commit()
 
 
 async def test_bulk_upload_denied_without_feature(client, db, monkeypatch):

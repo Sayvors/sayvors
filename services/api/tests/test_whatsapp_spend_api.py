@@ -45,6 +45,7 @@ async def _seed(db, uid, *, funding="direct_client", cost=Decimal("10.00")):
         "funding_mode": funding, "waba_timezone": "Asia/Riyadh",
         "messaging_account_id": "ma-1",
     })
+    await db.commit()
 
 
 @pytest.mark.asyncio

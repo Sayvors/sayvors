@@ -1,12 +1,13 @@
 """Pytest configuration for the Sayvors API test suite.
 
-Uses an in-memory SQLite database with the same SQLAlchemy models, so tests
-exercise the real endpoints and aggregation code without a live Postgres or
-Kafka. The app lifespan (Kafka/Redis workers) is replaced with a no-op so the
-test client starts instantly.
+Uses a temporary SQLite file per xdist worker with the same SQLAlchemy models,
+so tests exercise the real endpoints and aggregation code without a live
+Postgres or Kafka. The app lifespan (Kafka/Redis workers) is replaced with a
+no-op so the test client starts instantly.
 """
+import atexit
 import os
-import sqlite3
+import tempfile
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
@@ -26,8 +27,9 @@ os.environ.setdefault("COOKIE_SECURE", "false")
 
 import pytest
 import pytest_asyncio
+from sqlalchemy import event, text
+from sqlalchemy.engine import URL
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from sqlalchemy.pool import StaticPool
 
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.compiler import compiles
@@ -54,35 +56,56 @@ from app.modules.analytics.models import LocationDailyMetric, ReviewInsight
 from app.modules.outbox.models import EventOutbox
 from app.modules.admin import models as admin_models  # noqa: F401
 
-# In-memory SQLite shared across sessions/threads (StaticPool) so the test
-# client and the fixtures read the same rows. A named shared-cache URI plus a
-# keeper connection keeps the database alive if the StaticPool connection is
-# cancelled/reset during event-loop teardown; with plain ``:memory:`` that
-# reset silently opened a fresh empty database and caused flaky "no such table"
-# failures in the full xdist suite.
-_TEST_SQLITE_NAME = f"sayvors_test_{os.getpid()}"
-_TEST_SQLITE_URI = f"file:{_TEST_SQLITE_NAME}?mode=memory&cache=shared"
-_TEST_SQLITE_KEEPER = sqlite3.connect(
-    _TEST_SQLITE_URI,
-    uri=True,
-    check_same_thread=False,
+# Each xdist worker owns a temporary SQLite file. Using a real file (instead
+# of StaticPool + one in-memory connection) lets concurrent sessions open
+# separate connections to the same database, so a leaked/GC'd session can only
+# lose its own connection instead of killing every other session, and there is
+# no shared-cache table locking. WAL lets readers continue while one session
+# writes; busy_timeout covers short writer contention.
+_TEST_SQLITE_PATH = os.path.join(
+    tempfile.gettempdir(), f"sayvors_test_{os.getpid()}.sqlite3"
 )
+
+
+def _remove_test_sqlite_files() -> None:
+    for suffix in ("", "-journal", "-wal", "-shm"):
+        try:
+            os.remove(_TEST_SQLITE_PATH + suffix)
+        except FileNotFoundError:
+            pass
+        except OSError:
+            pass
+
+
+_remove_test_sqlite_files()
+atexit.register(_remove_test_sqlite_files)
 TEST_ENGINE = create_async_engine(
-    f"sqlite+aiosqlite:///{_TEST_SQLITE_URI}&uri=true",
-    poolclass=StaticPool,
-    connect_args={"check_same_thread": False},
+    URL.create("sqlite+aiosqlite", database=_TEST_SQLITE_PATH),
+    pool_size=5,
+    max_overflow=15,
+    connect_args={"check_same_thread": False, "timeout": 30},
     echo=False,
 )
-# aiosqlite 0.22 advertises has_terminate=True, so SQLAlchemy force-terminates
-# a pooled connection when a leaked _ConnectionFairy is garbage-collected.
-# With StaticPool every session shares that one physical connection, so GC of
-# an abandoned session from any test would stop the connection mid-flight and
-# the live test would fail with "no active connection"/"Connection closed".
-# Disable hard-terminate on the test dialect only: the per-test dispose below
-# closes the connection cleanly inside the async fixture, and the keeper keeps
-# a GC'd fairy from being able to tear down a live session.
-TEST_ENGINE.sync_engine.dialect.has_terminate = False
+
+
+@event.listens_for(TEST_ENGINE.sync_engine, "connect")
+def _sqlite_test_pragmas(dbapi_connection, _connection_record) -> None:
+    cursor = dbapi_connection.cursor()
+    try:
+        cursor.execute("PRAGMA journal_mode=WAL")
+        # Test database only: every commit is durable enough for assertions,
+        # and skipping fsync makes the per-test schema reset fast on CI disks.
+        cursor.execute("PRAGMA synchronous=OFF")
+        cursor.execute("PRAGMA busy_timeout=30000")
+    finally:
+        cursor.close()
+
+
 TEST_SESSION = async_sessionmaker(TEST_ENGINE, class_=AsyncSession, expire_on_commit=False)
+_schema_initialized = False
+
+_EXPECTED_SQLITE_TABLES = set(Base.metadata.tables)
+_SQLITE_INTERNAL_TABLES = {"sqlite_sequence", "sqlite_stat1"}
 
 
 @pytest.fixture(autouse=True)
@@ -108,6 +131,19 @@ def _test_billing_sessions(monkeypatch):
     # Per-review tasks in the Google Reviews worker open their own sessions
     # so the channel session is never shared across concurrent tasks. Point
     # that factory at the same in-memory engine as every other fixture.
+    # The MCP streamable-HTTP session manager is a process singleton whose
+    # SDK guard forbids entering run() twice. Tests get a fresh event loop per
+    # test and two modules enter the lifespan; after run() exits all runtime
+    # state is cleared, so reset the guard for the next test.
+    try:
+        from app.modules.mcp_server.instance import mcp as mcp_instance
+
+        mcp_manager = mcp_instance.session_manager
+        if getattr(mcp_manager, "_has_started", False):
+            mcp_manager._has_started = False
+    except Exception:  # noqa: BLE001 - manager may not be built yet
+        pass
+
     from app.modules.channels import reviews_worker
 
     monkeypatch.setattr(reviews_worker, "_session_factory", TEST_SESSION, raising=False)
@@ -157,19 +193,40 @@ _disable_lifespan(fastapi_app)
 
 @pytest_asyncio.fixture
 async def engine():
-    # StaticPool keeps one physical aiosqlite connection for the whole xdist
-    # worker. A session/task left over from the previous test can therefore
-    # terminate or invalidate the connection while the next test is running
-    # (surfacing as "no active connection"). Start each test with a fresh
-    # connection; the keeper connection above keeps the named shared-cache DB
-    # (and its schema) alive across the pool dispose.
+    global _schema_initialized
+    # Close every pooled connection before the next test's fresh event loop
+    # starts; nothing from the previous test can keep a transaction or a
+    # half-used aiosqlite connection alive across tests.
     await TEST_ENGINE.dispose()
     async with TEST_ENGINE.begin() as conn:
-        # Rebuild from a clean schema in case a prior failed teardown left rows
-        # behind. On a healthy teardown drop_all is already empty; this is
-        # idempotent and cheap compared with cross-test contamination.
-        await conn.run_sync(Base.metadata.drop_all)
-        await conn.run_sync(Base.metadata.create_all)
+        if not _schema_initialized:
+            await conn.run_sync(Base.metadata.create_all)
+            _schema_initialized = True
+        else:
+            def _reset_schema(sync_conn) -> None:
+                existing = set(
+                    sync_conn.execute(
+                        text(
+                            "SELECT name FROM sqlite_master "
+                            "WHERE type = 'table'"
+                        )
+                    ).scalars()
+                ) - _SQLITE_INTERNAL_TABLES
+                if existing != _EXPECTED_SQLITE_TABLES:
+                    # A test deliberately dropped/added a table (or a prior
+                    # failure corrupted the schema); rebuild it from scratch.
+                    Base.metadata.drop_all(sync_conn)
+                    Base.metadata.create_all(sync_conn)
+                    return
+                for table_name in _EXPECTED_SQLITE_TABLES:
+                    sync_conn.execute(
+                        text(f'DELETE FROM "{table_name}"')
+                    )
+                try:
+                    sync_conn.execute(text("DELETE FROM sqlite_sequence"))
+                except Exception:  # table absent when no AUTOINCREMENT exists
+                    pass
+            await conn.run_sync(_reset_schema)
     # Seed the launch plans so entitlements lookups (which fall back to the
     # free-trial plan when a tenant has no subscription) resolve in tests,
     # mirroring the migration seed in production.
@@ -225,14 +282,7 @@ async def engine():
     from app.modules.billing.pricing import invalidate as invalidate_pricing
 
     invalidate_pricing()
-    try:
-        async with TEST_ENGINE.begin() as conn:
-            await conn.run_sync(Base.metadata.drop_all)
-    finally:
-        # Close the shared StaticPool connection before the next test starts;
-        # otherwise a delayed finalizer/background task from this test can
-        # terminate it mid-flight in another test.
-        await TEST_ENGINE.dispose()
+    await TEST_ENGINE.dispose()
 
 
 @pytest_asyncio.fixture
