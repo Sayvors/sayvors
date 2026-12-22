@@ -285,9 +285,12 @@ def test_promote_workflow_shape_and_runbook():
 
 def test_ci_workflow_covers_regression_tests_builds_migrations_and_supply_chain():
     ci = _text(".github/workflows/ci.yml")
-    # PRs and integration branches run CI, not only staging pushes.
-    assert "pull_request:" in ci
-    assert "branches: [development, staging]" in ci
+    # CI gates PRs into staging and the post-merge staging push so the deploy
+    # gate can read checks for the actual merge SHA. Development pushes alone
+    # do not burn CI minutes.
+    assert "pull_request:\n    branches: [staging]" in ci
+    assert "push:\n    branches: [staging]" in ci
+    assert "branches: [development, staging]" not in ci
     assert "workflow_dispatch:" in ci
     # Python installs come from the lockfile, not loose >= ranges.
     assert "uv sync --frozen --package sayvors-api --extra dev" in ci

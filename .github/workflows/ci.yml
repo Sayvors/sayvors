@@ -1,11 +1,14 @@
 name: CI
 
 on:
-  # Gate every PR and every push to the integration branches. The staging
-  # deploy workflow waits for these checks by name before building an image.
+  # Gate PRs into staging (the deploy branch), and run again on the push
+  # commit created by merging into staging because deploy-staging.yml's
+  # ci-gate polls check-runs on that exact commit SHA. Development pushes do
+  # not run CI; open a PR to staging when the change is ready to validate.
   pull_request:
+    branches: [staging]
   push:
-    branches: [development, staging]
+    branches: [staging]
   workflow_dispatch:
 
 concurrency:
