@@ -684,7 +684,7 @@ def _token_response(
     return response
 
 
-def _issue_tokens(
+async def _issue_tokens(
     db: AsyncSession,
     *,
     client_id: str,
@@ -700,6 +700,11 @@ def _issue_tokens(
     """Create/rotate a connection and insert a fresh access token.
 
     Returns (connection_id, access_raw, refresh_raw). The caller commits.
+
+    The access token has a database FK to the connection but no ORM
+    relationship, so SQLAlchemy would otherwise be free to insert it first
+    (mapper sort order) and PostgreSQL rejects that. The explicit flush makes
+    the parent row exist first; SQLite tests don't enforce FKs and never saw it.
     """
     now = now or datetime.now(timezone.utc)
     access_raw = _new_token(ACCESS_TOKEN_PREFIX)
@@ -719,6 +724,7 @@ def _issue_tokens(
             last_used_at=now,
         )
         db.add(connection)
+        await db.flush()
     db.add(
         McpOAuthAccessToken(
             token_hash=_hash(access_raw),
@@ -816,7 +822,7 @@ async def token_endpoint(request: Request, db: AsyncSession = Depends(get_db)):
         if consumed.rowcount != 1:
             await db.rollback()
             return _oauth_error("invalid_grant", "Authorization code was already used.")
-        connection_id, access_raw, refresh_raw = _issue_tokens(
+        connection_id, access_raw, refresh_raw = await _issue_tokens(
             db,
             client_id=client.client_id,
             tenant_id=code.tenant_id,
@@ -864,7 +870,7 @@ async def token_endpoint(request: Request, db: AsyncSession = Depends(get_db)):
             return _oauth_error(
                 "invalid_grant", "Invalid or expired refresh token."
             )
-        _, access_raw, _ = _issue_tokens(
+        _, access_raw, _ = await _issue_tokens(
             db,
             client_id=connection.client_id,
             tenant_id=connection.tenant_id,

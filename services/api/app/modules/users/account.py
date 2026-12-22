@@ -26,11 +26,9 @@ async def _collect_tenant_data(db: AsyncSession, tenant_id: str, user: User) -> 
     """Collect all data for a tenant into a serializable dict for export."""
     from ..analytics.models import ReviewInsight
     from ..channels.leads import Lead
+    from ..channels.service import decrypt_message_content
     from ..channels.meta.models import MetaAsset, MetaWebhookEvent
     from ..channels.models import Channel, ChannelMessage, ContactProfile, ReviewIssue, ReviewReply
-    from ..channels.publish.router import (  # noqa: F401
-        _get_publish_job,
-    )
     from ..jobs.models import Job
     from ..llm.models import LLMUsageEvent
     from ..notifications.models import Notification
@@ -61,14 +59,16 @@ async def _collect_tenant_data(db: AsyncSession, tenant_id: str, user: User) -> 
 
     channel_ids = [c.id for c in channels]
 
-    # Messages
+    # Messages. Content is stored encrypted; a portability export must be
+    # readable, so decrypt it (legacy plaintext rows pass through unchanged).
     if channel_ids:
         msgs = (await db.execute(
             select(ChannelMessage).where(ChannelMessage.channel_id.in_(channel_ids))
         )).scalars().all()
         data["messages"] = [
             {"id": m.id, "channel_id": m.channel_id, "direction": m.direction,
-             "content": m.content, "created_at": m.created_at.isoformat() if m.created_at else None}
+             "content": decrypt_message_content(m.content),
+             "created_at": m.created_at.isoformat() if m.created_at else None}
             for m in msgs
         ]
 
@@ -113,9 +113,11 @@ async def _collect_tenant_data(db: AsyncSession, tenant_id: str, user: User) -> 
         for u in usage
     ]
 
-    # Analytics insights
+    # Analytics insights. ReviewInsight is keyed by user_id (it has no
+    # tenant_id column), so filtering by tenant_id raised AttributeError and
+    # made every export 500.
     insights = (await db.execute(
-        select(ReviewInsight).where(ReviewInsight.tenant_id == tenant_id)
+        select(ReviewInsight).where(ReviewInsight.user_id == tenant_id)
     )).scalars().all()
     data["review_insights"] = [
         {"id": i.id, "review_id": i.review_id, "rating": i.rating,

@@ -1,10 +1,12 @@
-"""Sayvors MCP server: the tenant's business data, read-only.
+"""Sayvors MCP server: the tenant's business data and approval-gated actions.
 
 One server for every MCP client (ChatGPT connectors, Claude, Gemini, Siri
 shortcuts, anything speaking MCP). The tenant comes from the bearer token
-resolved by McpAuthMiddleware - never from a tool argument - and every tool
-only READS: there is no write tool in this server by design, so a connected
-assistant can analyse a business but cannot change it.
+resolved by McpAuthMiddleware - never from a tool argument. Tools are scoped:
+read tools analyse a business; draft/write tools make internal changes; and
+request-only publish tools never act directly - external actions go through
+the human approval queue and executor. See ``tooling.py`` for the scope
+wrapper and ``docs/integrations/mcp.md`` for the catalog.
 
 Tools live in ``mcp_server/tools/`` and register through ``tooling.py``,
 which enforces scopes, per-credential rate limits, output bounds and the
