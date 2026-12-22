@@ -133,6 +133,12 @@ async def test_decision_queues_durable_job_and_worker_executes(
 
     from app.modules.jobs import runner as runner_module
 
+    # decide_request() refreshed the row, which autobegins a transaction on the
+    # fixture session. End it before worker sessions share the StaticPool
+    # connection; db.refresh() in the test body would otherwise leave two
+    # SQLAlchemy transaction states on one SQLite connection.
+    await db.commit()
+
     async with factory() as worker_db:
         claimed = await claim_due_jobs(
             worker_db, lane="publishing", worker_id="test-worker", limit=5
@@ -225,6 +231,10 @@ async def test_stale_executing_claim_is_recovered_and_requeued(
         return {"summary": "recovered and executed"}
 
     monkeypatch.setitem(executor._HANDLERS, "report_generate", _fake_handler)
+    # Release the fixture session's refresh/SELECT transaction before the
+    # executor claims and commits through a separate session on the shared
+    # StaticPool connection.
+    await db.commit()
     async with factory() as worker_db:
         await executor.execute_approved_request(
             worker_db, request_id=row.id, tenant_id=user_id
