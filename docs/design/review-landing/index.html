@@ -1,0 +1,1245 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light" />
+  <title>Aster Coffee · How was your visit?</title>
+  <style>
+    @font-face {
+      font-family: "Young Serif";
+      src: url("fonts/YoungSerif-Regular.ttf") format("truetype");
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "Instrument Sans";
+      src: url("fonts/InstrumentSans-Regular.ttf") format("truetype");
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "Instrument Sans";
+      src: url("fonts/InstrumentSans-Bold.ttf") format("truetype");
+      font-weight: 700;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    :root {
+      /* TYPE — perfect fourth (1.333), base 17px */
+      --font-display: "Young Serif", Georgia, "Times New Roman", serif;
+      --font-text: "Instrument Sans", "Segoe UI", ui-sans-serif, sans-serif;
+      --step--1: 0.8rem;
+      --step-0: 1.0625rem;
+      --step-1: 1.416rem;
+      --step-2: 1.888rem;
+      --step-3: 2.517rem;
+
+      /* SPACE — 4px base unit */
+      --space-3xs: 0.25rem;
+      --space-2xs: 0.5rem;
+      --space-xs: 0.75rem;
+      --space-s: 1rem;
+      --space-m: 1.5rem;
+      --space-l: 2rem;
+      --space-xl: 3rem;
+      --space-2xl: 4.5rem;
+      --space-3xl: 7rem;
+
+      /* COLOR — warm paper, charcoal-brown ink, one marigold accent */
+      --base: #f3ead8;
+      --surface: #fffaf0;
+      --surface-2: #f8efdf;
+      --ink: #2b2118;
+      --ink-2: #655445;
+      --ink-3: #806c5a;
+      --line: #e6d6bf;
+      --accent: #e9a21b;
+      --accent-soft: rgba(233, 162, 27, 0.22);
+      --error: #a4402f;
+
+      /* FORM */
+      --radius: 28px;
+      --border: 1px solid var(--line);
+      --shadow-near: 0 2px 0 rgba(43, 33, 24, 0.08);
+      --shadow-far: 0 28px 60px -30px rgba(69, 45, 20, 0.42);
+
+      /* MOTION */
+      --dur-fast: 120ms;
+      --dur: 220ms;
+      --dur-slow: 480ms;
+      --ease: cubic-bezier(0.2, 0, 0, 1);
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    * { box-sizing: border-box; }
+
+    html { background: var(--base); }
+
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      background: var(--base);
+      color: var(--ink);
+      font-family: var(--font-text);
+      font-size: var(--step-0);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+      position: relative;
+      overflow-x: hidden;
+    }
+
+    /* Subtle paper grain + dot texture, no colour gradients. */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26'%3E%3Ccircle cx='2' cy='2' r='1' fill='%232b2118' fill-opacity='.08'/%3E%3C/svg%3E");
+    }
+    body::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 50;
+      opacity: .035;
+      mix-blend-mode: multiply;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='4'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+
+    button, textarea { font: inherit; color: inherit; }
+    button { -webkit-tap-highlight-color: transparent; }
+
+    .page {
+      position: relative;
+      z-index: 1;
+      min-height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: var(--space-m) var(--space-s) var(--space-xl);
+    }
+
+    /* ── Background doodles ─────────────────────────────── */
+    .doodle {
+      position: absolute;
+      color: var(--ink);
+      opacity: .72;
+      pointer-events: none;
+      z-index: 0;
+    }
+    .doodle svg { display: block; width: 100%; height: auto; overflow: visible; }
+    .doodle--spiral { width: 82px; top: 9%; right: 12%; transform: rotate(8deg); }
+    .doodle--stars { width: 106px; top: 14%; left: 9%; transform: rotate(-7deg); }
+    .doodle--cup { width: 110px; bottom: 9%; right: 11%; transform: rotate(4deg); }
+    .doodle--squiggle { width: 150px; bottom: 14%; left: 12%; transform: rotate(-4deg); }
+    .doodle--dot { width: 68px; top: 47%; left: 4%; transform: rotate(14deg); opacity: .5; }
+    .doodle--spark { width: 44px; top: 6%; left: 37%; opacity: .62; }
+    .doodle--heart { width: 56px; right: 33%; bottom: 6%; transform: rotate(9deg); opacity: .55; }
+
+    .doodle .accent-fill { fill: var(--accent); }
+
+    @keyframes doodle-float {
+      0%, 100% { translate: 0 0; }
+      50% { translate: 0 -6px; }
+    }
+    .doodle--float { animation: doodle-float 7s ease-in-out infinite; }
+    .doodle--float-slow { animation: doodle-float 9s ease-in-out 1.2s infinite; }
+
+    /* ── Side notes / scrapbook slips ───────────────────── */
+    .side-note {
+      position: absolute;
+      width: 198px;
+      padding: var(--space-m) var(--space-s) var(--space-s);
+      background: var(--surface);
+      border: var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-near), var(--shadow-far);
+      z-index: 0;
+      pointer-events: none;
+    }
+    .side-note::before {
+      content: "";
+      position: absolute;
+      width: 78px;
+      height: 22px;
+      top: -11px;
+      left: 50%;
+      translate: -50% 0;
+      background: var(--accent-soft);
+      border: 1px solid rgba(43, 33, 24, .08);
+      rotate: -2deg;
+    }
+    .side-note p {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: var(--step-1);
+      line-height: 1.15;
+      text-wrap: balance;
+    }
+    .side-note span {
+      display: block;
+      margin-top: var(--space-xs);
+      font-size: var(--step--1);
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: var(--ink-3);
+    }
+    .side-note--left {
+      left: clamp(var(--space-m), 8vw, var(--space-3xl));
+      top: 33%;
+      rotate: -5deg;
+    }
+    .side-note--left .arrow {
+      width: 76px;
+      margin: var(--space-xs) 0 0 auto;
+      color: var(--ink-2);
+    }
+    .side-note--right {
+      right: clamp(var(--space-m), 8vw, var(--space-3xl));
+      top: 17%;
+      rotate: 5deg;
+      text-align: center;
+      padding-bottom: var(--space-m);
+    }
+    .side-note--right .badge-star {
+      width: 62px;
+      margin: 0 auto var(--space-2xs);
+      color: var(--accent);
+    }
+
+    /* ── Main review card ───────────────────────────────── */
+    .review-card {
+      position: relative;
+      z-index: 2;
+      width: min(100%, 430px);
+      background: var(--surface);
+      border: 1px solid rgba(43, 33, 24, .13);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-near), var(--shadow-far);
+      overflow: hidden;
+    }
+
+    .tape {
+      position: absolute;
+      top: -10px;
+      z-index: 4;
+      width: 86px;
+      height: 24px;
+      background: var(--accent-soft);
+      border: 1px solid rgba(43, 33, 24, .07);
+      pointer-events: none;
+    }
+    .tape--left { left: var(--space-m); rotate: -4deg; }
+    .tape--right { right: var(--space-m); rotate: 3deg; }
+
+    .cover {
+      position: relative;
+      height: 172px;
+      background: var(--surface-2);
+    }
+    .cover img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .cover-sticker {
+      position: absolute;
+      right: var(--space-s);
+      bottom: calc(var(--space-s) * -1);
+      width: 64px;
+      height: 64px;
+      display: grid;
+      place-items: center;
+      background: var(--accent);
+      color: var(--ink);
+      border: 2px solid var(--ink);
+      border-radius: var(--radius);
+      rotate: 6deg;
+      box-shadow: var(--shadow-near);
+      z-index: 3;
+    }
+    .cover-sticker svg { width: 38px; height: 38px; }
+
+    .card-body {
+      padding: var(--space-l) var(--space-m) var(--space-m);
+    }
+
+    .biz { text-align: center; }
+    .eyebrow {
+      margin: 0 0 var(--space-2xs);
+      font-size: var(--step--1);
+      font-weight: 700;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+      color: var(--ink-3);
+    }
+    h1 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-weight: 400;
+      font-size: var(--step-3);
+      line-height: 1.02;
+      letter-spacing: -0.02em;
+      text-wrap: balance;
+    }
+    .location {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: var(--space-3xs) var(--space-2xs);
+      margin: var(--space-xs) 0 0;
+      color: var(--ink-2);
+      font-size: var(--step--1);
+    }
+    .location svg { width: 15px; height: 15px; flex: none; }
+    .location .sep { color: var(--ink-3); }
+
+    .doodle-rule {
+      display: flex;
+      justify-content: center;
+      margin: var(--space-m) 0 var(--space-s);
+      color: var(--ink-3);
+    }
+    .doodle-rule svg { width: 168px; height: 14px; }
+
+    .rating-block { text-align: center; }
+    .rating-block h2 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-weight: 400;
+      font-size: var(--step-2);
+      line-height: 1.08;
+      letter-spacing: -0.015em;
+    }
+    .rating-hint {
+      margin: var(--space-2xs) 0 0;
+      color: var(--ink-2);
+      font-size: var(--step--1);
+    }
+
+    .stars {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: var(--space-2xs);
+      margin: var(--space-s) 0 var(--space-2xs);
+    }
+    .star {
+      position: relative;
+      width: 52px;
+      height: 52px;
+      padding: 3px;
+      border: 0;
+      background: transparent;
+      cursor: pointer;
+      color: var(--ink);
+      transition: transform var(--dur) var(--ease-out);
+    }
+    .star svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+    .star path {
+      fill: var(--surface);
+      stroke: currentColor;
+      stroke-width: 2.2;
+      stroke-linejoin: round;
+      transition: fill var(--dur) var(--ease), stroke var(--dur) var(--ease);
+    }
+    .star:hover { transform: translateY(-4px) rotate(-4deg); }
+    .star:hover path { fill: var(--accent-soft); }
+    .star:active { transform: translateY(1px) scale(.96); }
+    .star:focus-visible {
+      outline: 2px solid var(--ink);
+      outline-offset: 2px;
+      border-radius: var(--radius);
+    }
+    .star.is-lit { animation: star-pop var(--dur-slow) var(--ease-out) both; }
+    .star.is-lit path { fill: var(--accent); }
+    .star.is-selected path { stroke-width: 2.8; }
+    .star:disabled { opacity: .45; cursor: default; }
+
+    @keyframes star-pop {
+      0% { transform: scale(.82) rotate(-8deg); }
+      58% { transform: scale(1.16) rotate(4deg); }
+      100% { transform: scale(1) rotate(0); }
+    }
+
+    .rating-status {
+      min-height: 1.55em;
+      margin: 0;
+      color: var(--ink-3);
+      font-size: var(--step--1);
+    }
+
+    /* ── Dynamic panel ──────────────────────────────────── */
+    .panel {
+      margin-top: var(--space-m);
+      padding-top: var(--space-m);
+      border-top: 1px dashed var(--line);
+      animation: panel-rise var(--dur-slow) var(--ease-out) both;
+    }
+    .panel[hidden] { display: none; }
+
+    @keyframes panel-rise {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: var(--space-s);
+      margin-bottom: var(--space-s);
+    }
+    .panel-head h3 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-weight: 400;
+      font-size: var(--step-1);
+      line-height: 1.12;
+      letter-spacing: -0.01em;
+      text-wrap: balance;
+    }
+    .panel-head p {
+      margin: var(--space-2xs) 0 0;
+      color: var(--ink-2);
+      font-size: var(--step--1);
+      max-width: 30ch;
+      text-wrap: pretty;
+    }
+
+    .stamp {
+      flex: none;
+      width: 72px;
+      height: 72px;
+      border-radius: var(--radius);
+      border: 2px dashed var(--accent);
+      background: var(--accent-soft);
+      color: var(--ink);
+      display: grid;
+      place-items: center;
+      text-align: center;
+      rotate: 7deg;
+      animation: stamp-in var(--dur-slow) var(--ease-out) both;
+    }
+    .stamp strong {
+      display: block;
+      font-family: var(--font-display);
+      font-weight: 400;
+      font-size: var(--step-1);
+      line-height: 1;
+    }
+    .stamp span {
+      display: block;
+      margin-top: var(--space-3xs);
+      font-size: var(--step--1);
+      font-weight: 700;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: var(--ink-2);
+    }
+    .stamp .stamp-heart {
+      display: block;
+      width: 22px;
+      height: 20px;
+      margin: 0 auto var(--space-3xs);
+      color: var(--ink);
+    }
+    @keyframes stamp-in {
+      0% { opacity: 0; transform: scale(1.35) rotate(16deg); }
+      100% { opacity: 1; transform: scale(1) rotate(0); }
+    }
+
+    .suggestions {
+      display: grid;
+      gap: var(--space-2xs);
+      margin-bottom: var(--space-s);
+    }
+    .suggestion {
+      width: 100%;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: var(--space-3xs) var(--space-s);
+      padding: var(--space-s);
+      text-align: left;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      cursor: pointer;
+      transition:
+        transform var(--dur) var(--ease),
+        border-color var(--dur) var(--ease),
+        background var(--dur) var(--ease),
+        box-shadow var(--dur) var(--ease);
+    }
+    .suggestion:hover {
+      transform: translateY(-2px);
+      border-color: var(--ink-2);
+      box-shadow: var(--shadow-near);
+    }
+    .suggestion:active { transform: translateY(1px); box-shadow: none; }
+    .suggestion:focus-visible {
+      outline: 2px solid var(--ink);
+      outline-offset: 2px;
+    }
+    .suggestion[aria-pressed="true"] {
+      border-color: var(--ink);
+      background: var(--surface-2);
+      box-shadow: inset 0 0 0 1px var(--ink);
+    }
+    .suggestion-tag {
+      grid-column: 1 / -1;
+      font-size: var(--step--1);
+      font-weight: 700;
+      letter-spacing: .09em;
+      text-transform: uppercase;
+      color: var(--ink-3);
+    }
+    .suggestion[aria-pressed="true"] .suggestion-tag { color: var(--ink-2); }
+    .suggestion-text {
+      font-size: var(--step-0);
+      line-height: 1.45;
+      color: var(--ink);
+      text-wrap: pretty;
+    }
+    .suggestion-copy {
+      align-self: center;
+      width: 28px;
+      height: 28px;
+      color: var(--ink-3);
+    }
+    .suggestion[aria-pressed="true"] .suggestion-copy { color: var(--ink); }
+    .suggestion-copy svg { width: 100%; height: 100%; display: block; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: var(--space-2xs);
+      width: 100%;
+      min-height: 3rem;
+      padding: var(--space-xs) var(--space-m);
+      border: 1px solid transparent;
+      border-radius: var(--radius);
+      font-size: var(--step-0);
+      font-weight: 700;
+      line-height: 1.2;
+      text-decoration: none;
+      cursor: pointer;
+      transition:
+        transform var(--dur-fast) var(--ease),
+        background var(--dur) var(--ease),
+        border-color var(--dur) var(--ease),
+        box-shadow var(--dur) var(--ease),
+        opacity var(--dur) var(--ease);
+    }
+    .btn svg { width: 20px; height: 20px; flex: none; }
+    .btn-primary {
+      background: var(--ink);
+      color: var(--surface);
+      border-color: var(--ink);
+    }
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 0 rgba(43, 33, 24, .16);
+    }
+    .btn-primary:active {
+      transform: translateY(1px);
+      box-shadow: none;
+    }
+    .btn-primary:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+    }
+    .btn-primary:disabled,
+    .btn-primary[aria-busy="true"] {
+      opacity: .66;
+      cursor: progress;
+      transform: none;
+      box-shadow: none;
+    }
+    .btn-ghost {
+      background: transparent;
+      color: var(--ink);
+      border-color: var(--line);
+    }
+    .btn-ghost:hover { border-color: var(--ink); transform: translateY(-2px); }
+    .btn-ghost:active { transform: translateY(1px); }
+    .btn-ghost:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+
+    .btn-row {
+      display: grid;
+      gap: var(--space-2xs);
+    }
+    .micro-copy {
+      margin: var(--space-2xs) 0 0;
+      text-align: center;
+      color: var(--ink-3);
+      font-size: var(--step--1);
+      text-wrap: pretty;
+    }
+
+    .link-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      margin: var(--space-2xs) auto 0;
+      padding: var(--space-2xs) var(--space-xs);
+      border: 0;
+      background: transparent;
+      color: var(--ink-2);
+      font-size: var(--step--1);
+      font-weight: 700;
+      text-decoration: underline;
+      text-decoration-thickness: 1px;
+      text-underline-offset: 3px;
+      cursor: pointer;
+    }
+    .link-btn:hover { color: var(--ink); }
+    .link-btn:active { transform: translateY(1px); }
+    .link-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: var(--radius); }
+
+    /* ── Private feedback form ──────────────────────────── */
+    .feedback-form { display: grid; gap: var(--space-2xs); }
+    .field label {
+      display: block;
+      margin-bottom: var(--space-2xs);
+      font-size: var(--step--1);
+      font-weight: 700;
+      letter-spacing: .04em;
+      color: var(--ink-2);
+    }
+    .field textarea {
+      display: block;
+      width: 100%;
+      min-height: 7.5rem;
+      padding: var(--space-s);
+      resize: vertical;
+      background: var(--surface);
+      border: var(--border);
+      border-radius: var(--radius);
+      font-size: var(--step-0);
+      line-height: 1.45;
+      color: var(--ink);
+      transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+    }
+    .field textarea::placeholder { color: var(--ink-3); opacity: 1; }
+    .field textarea:hover { border-color: var(--ink-2); }
+    .field textarea:focus-visible {
+      outline: 2px solid var(--ink);
+      outline-offset: 2px;
+      border-color: var(--ink);
+    }
+    .field textarea[aria-invalid="true"] {
+      border-color: var(--error);
+      box-shadow: 0 0 0 1px var(--error);
+    }
+    .field textarea[aria-invalid="true"]:focus-visible {
+      outline-color: var(--error);
+    }
+    .field-error {
+      margin: var(--space-3xs) 0 0;
+      color: var(--error);
+      font-size: var(--step--1);
+      font-weight: 700;
+    }
+    .field-error[hidden] { display: none; }
+
+    .success {
+      text-align: center;
+      padding: var(--space-xs) 0 var(--space-2xs);
+    }
+    .success-mark {
+      width: 74px;
+      height: 74px;
+      margin: 0 auto var(--space-s);
+      color: var(--ink);
+    }
+    .success-mark svg { width: 100%; height: 100%; display: block; }
+    .success h3 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-weight: 400;
+      font-size: var(--step-2);
+      line-height: 1.08;
+      text-wrap: balance;
+    }
+    .success p {
+      margin: var(--space-2xs) auto 0;
+      max-width: 32ch;
+      color: var(--ink-2);
+      text-wrap: pretty;
+    }
+
+    .card-foot {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: var(--space-2xs) var(--space-s);
+      margin-top: var(--space-l);
+      padding-top: var(--space-s);
+      border-top: 1px solid var(--line);
+      color: var(--ink-3);
+      font-size: var(--step--1);
+    }
+    .powered {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-3xs);
+      color: var(--ink-2);
+    }
+    .powered strong {
+      font-family: var(--font-display);
+      font-weight: 400;
+      font-size: var(--step-0);
+      color: var(--ink);
+    }
+    .powered svg { width: 15px; height: 15px; color: var(--accent); }
+
+    /* ── Toast ──────────────────────────────────────────── */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: var(--space-m);
+      z-index: 60;
+      translate: -50% 0;
+      max-width: calc(100vw - var(--space-l));
+      padding: var(--space-xs) var(--space-s);
+      border-radius: var(--radius);
+      background: var(--ink);
+      color: var(--surface);
+      font-size: var(--step--1);
+      font-weight: 700;
+      text-align: center;
+      box-shadow: var(--shadow-far);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity var(--dur) var(--ease), translate var(--dur) var(--ease-out);
+    }
+    .toast.is-visible {
+      opacity: 1;
+      translate: -50% -4px;
+    }
+
+    /* ── Responsive ─────────────────────────────────────── */
+    @media (max-width: 1120px) {
+      .side-note { display: none; }
+      .doodle--stars { left: 3%; width: 78px; }
+      .doodle--spiral { right: 3%; width: 64px; }
+      .doodle--cup { right: 2%; width: 82px; }
+      .doodle--squiggle { left: 2%; width: 106px; }
+      .doodle--dot, .doodle--heart { display: none; }
+    }
+
+    @media (max-width: 520px) {
+      .page {
+        align-items: flex-start;
+        padding: var(--space-s) var(--space-xs) var(--space-xl);
+      }
+      .review-card { margin-top: var(--space-2xs); }
+      .card-body { padding: var(--space-l) var(--space-s) var(--space-s); }
+      .cover { height: 154px; }
+      .stars { gap: var(--space-3xs); }
+      .star { width: 50px; height: 50px; }
+      .doodle--stars { top: 4%; left: -10px; width: 64px; }
+      .doodle--spiral { top: 4%; right: -6px; width: 54px; }
+      .doodle--squiggle { bottom: 3%; left: -24px; width: 100px; opacity: .45; }
+      .doodle--cup { bottom: 2%; right: -16px; width: 84px; opacity: .5; }
+      .doodle--spark { left: auto; right: 4%; top: 48%; width: 34px; }
+      .card-foot { flex-direction: column; align-items: center; text-align: center; gap: var(--space-3xs); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 1ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 1ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Hand-drawn doodles scattered around the scrapbook card -->
+  <div class="doodle doodle--stars doodle--float" aria-hidden="true">
+    <svg viewBox="0 0 120 110" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M42 12c4 11 8 22 12 33 13 .2 26 .4 39 .7-10.5 7.6-21 15.2-31.5 22.7 3.8 12.2 7.5 24.4 11.2 36.6-10.5-7.6-21-15.2-31.5-22.8-10.5 7.6-21 15.2-31.5 22.8 3.7-12.2 7.4-24.4 11.2-36.6C10.4 61.4 9.5 53.7 8 46c13-.3 26-.5 39-.7 3.7-11.1 7.4-22.2 11.1-33.3z" transform="translate(13 2) scale(.86)" class="accent-fill" fill-opacity=".22"/>
+      <path d="M98 8l3 10 10 3-10 3-3 10-3-10-10-3 10-3z" class="accent-fill"/>
+      <path d="M18 92c8 5 17 6 26 2M94 76c8-2 15-7 18-15" stroke-width="2"/>
+      <circle cx="107" cy="41" r="2.5" fill="currentColor" stroke="none"/>
+      <circle cx="14" cy="58" r="2" fill="currentColor" stroke="none"/>
+    </svg>
+  </div>
+
+  <div class="doodle doodle--spiral doodle--float-slow" aria-hidden="true">
+    <svg viewBox="0 0 90 90" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+      <path d="M45 44c0-5-4-8-8-6-6 2-6 11 1 15 9 5 22-3 23-15 1-15-13-26-28-23C17 18 6 35 12 52c5 16 23 27 42 22"/>
+    </svg>
+  </div>
+
+  <div class="doodle doodle--cup doodle--float-slow" aria-hidden="true">
+    <svg viewBox="0 0 120 112" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M24 47h61v23c0 15-11 25-25 25H49c-14 0-25-10-25-25V47z"/>
+      <path d="M85 55c12-2 20 4 20 13 0 10-9 16-22 14"/>
+      <path d="M35 35c-5-8 7-11 2-20M53 35c-5-8 7-11 2-20M71 35c-5-8 7-11 2-20"/>
+      <path d="M32 96c12 4 28 4 42 0"/>
+      <path d="M95 17l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" class="accent-fill"/>
+    </svg>
+  </div>
+
+  <div class="doodle doodle--squiggle" aria-hidden="true">
+    <svg viewBox="0 0 170 34" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+      <path d="M4 21c12-13 22 8 34-2s21 10 33 1 21 7 34-1 20 5 31-4"/>
+      <path d="M10 29c15-2 28 1 42-1s28 1 42-1" stroke-width="1.6" opacity=".55"/>
+    </svg>
+  </div>
+
+  <div class="doodle doodle--spark" aria-hidden="true">
+    <svg viewBox="0 0 54 54" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+      <path d="M27 4v13M27 37v13M4 27h13M37 27h13M11 11l9 9M34 34l9 9M43 11l-9 9M20 34l-9 9"/>
+      <circle cx="27" cy="27" r="4" class="accent-fill"/>
+    </svg>
+  </div>
+
+  <div class="doodle doodle--dot" aria-hidden="true">
+    <svg viewBox="0 0 70 70" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+      <circle cx="35" cy="35" r="26" stroke-dasharray="2 9" class="accent-fill"/>
+      <path d="M23 37c8 5 17 5 25-1" stroke-width="2"/>
+    </svg>
+  </div>
+
+  <div class="doodle doodle--heart" aria-hidden="true">
+    <svg viewBox="0 0 60 56" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M30 49C17 39 8 31 8 20c0-8 6-13 13-13 5 0 8 3 9 7 2-4 5-7 10-7 8 0 13 6 13 13 0 11-9 19-23 29z"/>
+    </svg>
+  </div>
+
+  <!-- Side scrapbook slips — desktop atmosphere only -->
+  <aside class="side-note side-note--left" aria-hidden="true">
+    <p>Thanks for stopping by!</p>
+    <span>a little note from your friends</span>
+    <svg class="arrow" viewBox="0 0 86 66" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M7 8c18 3 34 13 46 28 5 6 9 12 12 19"/>
+      <path d="M47 49l18 8-6-19"/>
+      <path d="M61 9l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" class="accent-fill" stroke="none"/>
+    </svg>
+  </aside>
+
+  <aside class="side-note side-note--right" aria-hidden="true">
+    <svg class="badge-star" viewBox="0 0 60 60" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round">
+      <path d="M30 5c2.6 7.7 5 15.2 7.2 22.5 8.1.1 16.2.2 24.2.4-6.6 4.6-13.1 9.2-19.7 13.8 2.4 7.8 4.8 15.6 7.2 23.4-6.7-4.8-13.4-9.6-20.1-14.4-6.7 4.8-13.4 9.6-20.1 14.4 2.4-7.8 4.8-15.6 7.2-23.4-6.6-4.6-13.1-9.2-19.7-13.8 8-.2 16.1-.3 24.2-.4C24.4 20.2 26.8 12.7 29.4 5h.6z" fill="currentColor" stroke="currentColor"/>
+    </svg>
+    <p>Good cups.<br>Good company.</p>
+    <span>Olaya, Riyadh</span>
+  </aside>
+
+  <main class="page">
+    <section class="review-card" aria-labelledby="business-name">
+      <span class="tape tape--left" aria-hidden="true"></span>
+      <span class="tape tape--right" aria-hidden="true"></span>
+
+      <div class="cover">
+        <!-- In production this is the location image for the token's business. -->
+        <img
+          src="assets/aster-coffee.svg"
+          alt="Illustrated Aster Coffee storefront with a marigold awning and plants outside"
+          width="860"
+          height="344"
+        />
+        <span class="cover-sticker" aria-hidden="true">
+          <svg viewBox="0 0 60 60" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round">
+            <path d="M30 5c2.6 7.7 5 15.2 7.2 22.5 8.1.1 16.2.2 24.2.4-6.6 4.6-13.1 9.2-19.7 13.8 2.4 7.8 4.8 15.6 7.2 23.4-6.7-4.8-13.4-9.6-20.1-14.4-6.7 4.8-13.4 9.6-20.1 14.4 2.4-7.8 4.8-15.6 7.2-23.4-6.6-4.6-13.1-9.2-19.7-13.8 8-.2 16.1-.3 24.2-.4C24.4 20.2 26.8 12.7 29.4 5h.6z" fill="currentColor" stroke="currentColor"/>
+          </svg>
+        </span>
+      </div>
+
+      <div class="card-body">
+        <header class="biz">
+          <p class="eyebrow">A little note from</p>
+          <h1 id="business-name">Aster Coffee</h1>
+          <p class="location">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 21s7-6.1 7-11.4A7 7 0 0 0 5 9.6C5 14.9 12 21 12 21z"/>
+              <circle cx="12" cy="9.5" r="2.4"/>
+            </svg>
+            <span>Olaya St, Riyadh</span>
+            <span class="sep" aria-hidden="true">·</span>
+            <span>Specialty coffee</span>
+          </p>
+        </header>
+
+        <div class="doodle-rule" aria-hidden="true">
+          <svg viewBox="0 0 168 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <path d="M3 8c14-7 25 5 39-1s24 6 38 0 24 6 38 0 24 5 47-2" class="accent-fill" stroke="var(--accent)"/>
+            <circle cx="150" cy="4" r="2.2" fill="currentColor" stroke="none"/>
+          </svg>
+        </div>
+
+        <section class="rating-block" aria-labelledby="rating-prompt">
+          <h2 id="rating-prompt">How was your visit?</h2>
+          <p class="rating-hint">Tap a star — it takes ten seconds.</p>
+
+          <div class="stars" role="radiogroup" aria-labelledby="rating-prompt" id="stars">
+            <button class="star" type="button" role="radio" aria-checked="false" aria-label="1 star" data-value="1">
+              <svg viewBox="0 0 60 60" aria-hidden="true"><path d="M30 5c2.6 7.7 5 15.2 7.2 22.5 8.1.1 16.2.2 24.2.4-6.6 4.6-13.1 9.2-19.7 13.8 2.4 7.8 4.8 15.6 7.2 23.4-6.7-4.8-13.4-9.6-20.1-14.4-6.7 4.8-13.4 9.6-20.1 14.4 2.4-7.8 4.8-15.6 7.2-23.4-6.6-4.6-13.1-9.2-19.7-13.8 8-.2 16.1-.3 24.2-.4C24.4 20.2 26.8 12.7 29.4 5h.6z"/></svg>
+            </button>
+            <button class="star" type="button" role="radio" aria-checked="false" aria-label="2 stars" data-value="2">
+              <svg viewBox="0 0 60 60" aria-hidden="true"><path d="M30 5c2.6 7.7 5 15.2 7.2 22.5 8.1.1 16.2.2 24.2.4-6.6 4.6-13.1 9.2-19.7 13.8 2.4 7.8 4.8 15.6 7.2 23.4-6.7-4.8-13.4-9.6-20.1-14.4-6.7 4.8-13.4 9.6-20.1 14.4 2.4-7.8 4.8-15.6 7.2-23.4-6.6-4.6-13.1-9.2-19.7-13.8 8-.2 16.1-.3 24.2-.4C24.4 20.2 26.8 12.7 29.4 5h.6z"/></svg>
+            </button>
+            <button class="star" type="button" role="radio" aria-checked="false" aria-label="3 stars" data-value="3">
+              <svg viewBox="0 0 60 60" aria-hidden="true"><path d="M30 5c2.6 7.7 5 15.2 7.2 22.5 8.1.1 16.2.2 24.2.4-6.6 4.6-13.1 9.2-19.7 13.8 2.4 7.8 4.8 15.6 7.2 23.4-6.7-4.8-13.4-9.6-20.1-14.4-6.7 4.8-13.4 9.6-20.1 14.4 2.4-7.8 4.8-15.6 7.2-23.4-6.6-4.6-13.1-9.2-19.7-13.8 8-.2 16.1-.3 24.2-.4C24.4 20.2 26.8 12.7 29.4 5h.6z"/></svg>
+            </button>
+            <button class="star" type="button" role="radio" aria-checked="false" aria-label="4 stars" data-value="4">
+              <svg viewBox="0 0 60 60" aria-hidden="true"><path d="M30 5c2.6 7.7 5 15.2 7.2 22.5 8.1.1 16.2.2 24.2.4-6.6 4.6-13.1 9.2-19.7 13.8 2.4 7.8 4.8 15.6 7.2 23.4-6.7-4.8-13.4-9.6-20.1-14.4-6.7 4.8-13.4 9.6-20.1 14.4 2.4-7.8 4.8-15.6 7.2-23.4-6.6-4.6-13.1-9.2-19.7-13.8 8-.2 16.1-.3 24.2-.4C24.4 20.2 26.8 12.7 29.4 5h.6z"/></svg>
+            </button>
+            <button class="star" type="button" role="radio" aria-checked="false" aria-label="5 stars" data-value="5">
+              <svg viewBox="0 0 60 60" aria-hidden="true"><path d="M30 5c2.6 7.7 5 15.2 7.2 22.5 8.1.1 16.2.2 24.2.4-6.6 4.6-13.1 9.2-19.7 13.8 2.4 7.8 4.8 15.6 7.2 23.4-6.7-4.8-13.4-9.6-20.1-14.4-6.7 4.8-13.4 9.6-20.1 14.4 2.4-7.8 4.8-15.6 7.2-23.4-6.6-4.6-13.1-9.2-19.7-13.8 8-.2 16.1-.3 24.2-.4C24.4 20.2 26.8 12.7 29.4 5h.6z"/></svg>
+            </button>
+          </div>
+
+          <p class="rating-status" id="rating-status" role="status" aria-live="polite">No pressure, just honesty.</p>
+        </section>
+
+        <section class="panel" id="panel" aria-live="polite" hidden></section>
+
+        <footer class="card-foot">
+          <span>Your feedback goes straight to Aster Coffee.</span>
+          <span class="powered">
+            Powered by <strong>Sayvors</strong>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 2.8c1.1 3.2 2.1 6.2 3 9.2 3.3 0 6.6.1 9.9.2-2.7 1.9-5.4 3.8-8.1 5.7 1 3.2 2 6.4 3 9.6-2.8-2-5.5-4-8.2-5.9-2.8 2-5.5 4-8.2 5.9 1-3.2 2-6.4 3-9.6-2.7-1.9-5.4-3.8-8.1-5.7 3.3-.1 6.6-.2 9.9-.2.9-3 1.9-6 3-9.2z" fill="currentColor" stroke="currentColor"/>
+            </svg>
+          </span>
+        </footer>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      var BUSINESS_NAME = "Aster Coffee";
+      var GOOGLE_REVIEW_URL = "https://www.google.com/maps/search/?api=1&query=Aster+Coffee+Olaya+Riyadh";
+
+      var SUGGESTIONS = {
+        3: [
+          { tag: "Honest & kind", text: "Solid coffee and quick service. A nice neighbourhood spot — I'd come back." },
+          { tag: "Short & sweet", text: "Good coffee, friendly team. Worth a stop if you're in Olaya." },
+          { tag: "Room to grow", text: "Really liked the flat white. A little more seating would make it even better." }
+        ],
+        4: [
+          { tag: "Warm & personal", text: "Really good coffee and a warm welcome. I'd happily come back to Aster Coffee." },
+          { tag: "Short & sweet", text: "Great flat white, cozy space, friendly team. Recommended." },
+          { tag: "Highlight the service", text: "The team made us feel at home and the coffee was excellent. A lovely Olaya find." }
+        ],
+        5: [
+          { tag: "Warm & personal", text: "Lovely coffee and such a warm welcome. Aster Coffee is my new Olaya favourite." },
+          { tag: "Short & sweet", text: "Great coffee, cozy spot, friendly team. Highly recommend Aster Coffee." },
+          { tag: "Highlight the service", text: "The team remembered my order and made me feel at home. Excellent flat white too." }
+        ]
+      };
+
+      var STATUS = {
+        0: "No pressure, just honesty.",
+        1: "We're sorry to hear that.",
+        2: "Sorry it wasn't better.",
+        3: "Thanks for the honest feedback.",
+        4: "Glad you enjoyed it!",
+        5: "Five stars — that made our day!"
+      };
+
+      var starsEl = document.getElementById("stars");
+      var starButtons = Array.prototype.slice.call(starsEl.querySelectorAll(".star"));
+      var statusEl = document.getElementById("rating-status");
+      var panelEl = document.getElementById("panel");
+      var toastEl = document.getElementById("toast");
+      var toastTimer = null;
+      var currentRating = 0;
+      var selectedSuggestion = -1;
+
+      function esc(text) {
+        return String(text).replace(/[&<>"']/g, function (ch) {
+          return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch];
+        });
+      }
+
+      function hideToast() {
+        window.clearTimeout(toastTimer);
+        toastEl.classList.remove("is-visible");
+      }
+
+      function showToast(message) {
+        toastEl.textContent = message;
+        toastEl.classList.add("is-visible");
+        window.clearTimeout(toastTimer);
+        toastTimer = window.setTimeout(function () {
+          toastEl.classList.remove("is-visible");
+        }, 2600);
+      }
+
+      function paintStars(value) {
+        starButtons.forEach(function (btn) {
+          var starValue = Number(btn.getAttribute("data-value"));
+          var lit = value > 0 && starValue <= value;
+          var exact = starValue === value;
+          btn.classList.toggle("is-lit", lit);
+          btn.classList.toggle("is-selected", exact);
+          btn.setAttribute("aria-checked", exact ? "true" : "false");
+          btn.setAttribute(
+            "tabindex",
+            (value === 0 ? starValue === 1 : exact) ? "0" : "-1"
+          );
+          btn.style.animationDelay = lit ? ((starValue - 1) * 45) + "ms" : "";
+        });
+      }
+
+      function stampMarkup(rating) {
+        if (rating >= 3) {
+          return '<div class="stamp" aria-hidden="true"><div><strong>' + rating + '/5</strong><span>thank you</span></div></div>';
+        }
+        return '<div class="stamp" aria-hidden="true"><div>' +
+          '<svg class="stamp-heart" viewBox="0 0 60 56" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">' +
+            '<path d="M30 49C17 39 8 31 8 20c0-8 6-13 13-13 5 0 8 3 9 7 2-4 5-7 10-7 8 0 13 6 13 13 0 11-9 19-23 29z"/>' +
+          '</svg><span>listening</span></div></div>';
+      }
+
+      function goBackLink() {
+        return '<button class="link-btn" type="button" data-action="reset">Choose another rating</button>';
+      }
+
+      function renderSuggestions(rating, ratings) {
+        var list = ratings || [];
+        var headline = rating === 5
+          ? "Five stars! That made our day."
+          : rating === 4
+            ? "Four stars — glad you enjoyed it."
+            : "Good visit? Help others find us.";
+        var intro = list.length
+          ? "Pick a starter line to copy, edit it if you like, then continue to Google."
+          : "Your review helps neighbours find Aster Coffee.";
+
+        var cards = list.map(function (item, index) {
+          return (
+            '<button class="suggestion" type="button" aria-pressed="false" data-suggestion="' + index + '">' +
+              '<span class="suggestion-tag">' + esc(item.tag) + '</span>' +
+              '<span class="suggestion-text">' + esc(item.text) + '</span>' +
+              '<span class="suggestion-copy" aria-hidden="true">' +
+                '<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' +
+                  '<rect x="9" y="8" width="13" height="15" rx="4"/>' +
+                  '<path d="M6 18V7a3 3 0 0 1 3-3h8"/>' +
+                '</svg>' +
+              '</span>' +
+            '</button>'
+          );
+        }).join("");
+
+        panelEl.innerHTML =
+          '<div class="panel-head">' +
+            '<div>' +
+              '<h3>' + esc(headline) + '</h3>' +
+              '<p>' + esc(intro) + '</p>' +
+            '</div>' +
+            stampMarkup(rating) +
+          '</div>' +
+          (list.length ? '<div class="suggestions">' + cards + '</div>' : "") +
+          '<div class="btn-row">' +
+            '<a class="btn btn-primary" id="google-btn" href="' + esc(GOOGLE_REVIEW_URL) + '" target="_blank" rel="noopener noreferrer">' +
+              'Continue to Google' +
+              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+                '<path d="M5 12h14M13 6l6 6-6 6"/>' +
+              '</svg>' +
+            '</a>' +
+          '</div>' +
+          '<p class="micro-copy">' + (list.length ? "Copied lines are ready to paste into your review." : "Opens the official Google review page.") + '</p>' +
+          goBackLink();
+
+        panelEl.hidden = false;
+        selectedSuggestion = -1;
+
+        panelEl.querySelectorAll("[data-suggestion]").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            var index = Number(btn.getAttribute("data-suggestion"));
+            var item = list[index];
+            selectedSuggestion = index;
+            panelEl.querySelectorAll("[data-suggestion]").forEach(function (other) {
+              other.setAttribute("aria-pressed", other === btn ? "true" : "false");
+            });
+            if (item && navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(item.text).catch(function () {});
+            }
+            showToast("Copied — paste it into your Google review.");
+          });
+        });
+
+        bindReset();
+      }
+
+      function renderFeedback(rating) {
+        var headline = rating === 1
+          ? "That's not the visit we wanted."
+          : "Sorry it wasn't better.";
+        var intro = "Tell us what happened. Your note goes privately to the " + BUSINESS_NAME + " team — not publicly.";
+
+        panelEl.innerHTML =
+          '<div class="panel-head">' +
+            '<div>' +
+              '<h3>' + esc(headline) + '</h3>' +
+              '<p>' + esc(intro) + '</p>' +
+            '</div>' +
+            stampMarkup(rating) +
+          '</div>' +
+          '<form class="feedback-form" id="feedback-form" novalidate>' +
+            '<div class="field">' +
+              '<label for="feedback-text">What could we do better?</label>' +
+              '<textarea id="feedback-text" name="feedback" rows="4" placeholder="The coffee, the wait, the space — tell us what missed the mark." aria-describedby="feedback-error"></textarea>' +
+              '<p class="field-error" id="feedback-error" role="alert" hidden>Add a few words so the team knows what happened.</p>' +
+            '</div>' +
+            '<button class="btn btn-primary" type="submit" id="feedback-submit">' +
+              'Send private feedback' +
+              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+                '<path d="M5 12h14M13 6l6 6-6 6"/>' +
+              '</svg>' +
+            '</button>' +
+          '</form>' +
+          goBackLink();
+
+        panelEl.hidden = false;
+        bindReset();
+
+        var form = document.getElementById("feedback-form");
+        var textarea = document.getElementById("feedback-text");
+        var errorEl = document.getElementById("feedback-error");
+        var submitBtn = document.getElementById("feedback-submit");
+
+        function clearError() {
+          errorEl.hidden = true;
+          textarea.setAttribute("aria-invalid", "false");
+        }
+        textarea.addEventListener("input", function () {
+          if (!errorEl.hidden && textarea.value.trim().length >= 4) clearError();
+        });
+
+        form.addEventListener("submit", function (event) {
+          event.preventDefault();
+          if (textarea.value.trim().length < 4) {
+            errorEl.hidden = false;
+            textarea.setAttribute("aria-invalid", "true");
+            textarea.focus();
+            return;
+          }
+          clearError();
+          submitBtn.disabled = true;
+          submitBtn.setAttribute("aria-busy", "true");
+          submitBtn.textContent = "Sending…";
+          window.setTimeout(function () {
+            renderFeedbackSuccess(rating);
+          }, 650);
+        });
+      }
+
+      function renderFeedbackSuccess(rating) {
+        panelEl.innerHTML =
+          '<div class="success">' +
+            '<div class="success-mark" aria-hidden="true">' +
+              '<svg viewBox="0 0 74 74" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' +
+                '<circle cx="37" cy="37" r="30" stroke-dasharray="4 7" class="accent-fill"/>' +
+                '<path d="M22 38l10 10 21-23"/>' +
+              '</svg>' +
+            '</div>' +
+            '<h3 tabindex="-1" id="feedback-success-title">Thank you for being honest.</h3>' +
+            '<p>Your note is with ' + esc(BUSINESS_NAME) + '. If they need more detail, they\'ll reach out.</p>' +
+          '</div>' +
+          goBackLink();
+
+        panelEl.hidden = false;
+        bindReset();
+        var title = document.getElementById("feedback-success-title");
+        if (title) title.focus({ preventScroll: true });
+      }
+
+      function bindReset() {
+        var reset = panelEl.querySelector('[data-action="reset"]');
+        if (reset) {
+          reset.addEventListener("click", function () {
+            resetRating();
+          });
+        }
+      }
+
+      function resetRating() {
+        hideToast();
+        currentRating = 0;
+        selectedSuggestion = -1;
+        paintStars(0);
+        statusEl.textContent = STATUS[0];
+        panelEl.hidden = true;
+        panelEl.innerHTML = "";
+        var first = starButtons[0];
+        if (first) first.focus({ preventScroll: true });
+      }
+
+      function selectRating(value) {
+        if (value < 1 || value > 5) return;
+        hideToast();
+        currentRating = value;
+        paintStars(value);
+        statusEl.textContent = STATUS[value];
+        if (value <= 2) {
+          renderFeedback(value);
+        } else {
+          var noSuggestions = new URLSearchParams(window.location.search).get("nosuggest") === "1";
+          renderSuggestions(value, noSuggestions ? [] : SUGGESTIONS[value]);
+        }
+      }
+
+      starButtons.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          selectRating(Number(btn.getAttribute("data-value")));
+        });
+      });
+
+      // Arrow keys navigate the radiogroup like a native radio set.
+      starsEl.addEventListener("keydown", function (event) {
+        var key = event.key;
+        if (key !== "ArrowLeft" && key !== "ArrowRight" && key !== "Home" && key !== "End") return;
+        event.preventDefault();
+        var currentIndex = starButtons.findIndex(function (b) { return b === document.activeElement; });
+        if (currentIndex === -1) currentIndex = currentRating > 0 ? currentRating - 1 : 0;
+        var nextIndex = currentIndex;
+        if (key === "ArrowRight") nextIndex = (currentIndex + 1) % starButtons.length;
+        if (key === "ArrowLeft") nextIndex = (currentIndex - 1 + starButtons.length) % starButtons.length;
+        if (key === "Home") nextIndex = 0;
+        if (key === "End") nextIndex = starButtons.length - 1;
+        var next = starButtons[nextIndex];
+        next.focus();
+        selectRating(Number(next.getAttribute("data-value")));
+      });
+
+      // Optional preview entry: index.html?rating=4
+      var initial = Number(new URLSearchParams(window.location.search).get("rating") || 0);
+      if (initial >= 1 && initial <= 5) {
+        selectRating(initial);
+      } else {
+        paintStars(0);
+      }
+    })();
+  </script>
+</body>
+</html>
