@@ -394,6 +394,94 @@ async def test_ingress_duplicate_is_idempotent(client, engine, db):
 
 
 @pytest.mark.asyncio
+async def test_ingress_batch_duplicate_keeps_sibling_event_and_outbox(
+    client, engine, db
+):
+    """A duplicate mid-batch must not roll back the events already staged."""
+    await _seed_asset(db, "pn-batch")
+    payload = {
+        "object": "whatsapp_business_account",
+        "entry": [{
+            "id": "waba-1",
+            "changes": [{
+                "field": "messages",
+                "value": {
+                    "metadata": {"phone_number_id": "pn-batch"},
+                    "messages": [
+                        {
+                            "id": "wamid.batch.1", "from": "1555",
+                            "type": "text", "text": {"body": "first"},
+                            "timestamp": "1757721600",
+                        },
+                        {
+                            "id": "wamid.batch.1", "from": "1555",
+                            "type": "text", "text": {"body": "duplicate"},
+                            "timestamp": "1757721601",
+                        },
+                    ],
+                },
+            }],
+        }],
+    }
+    body = json.dumps(payload).encode()
+    resp = client.post(
+        "/api/v1/meta/webhooks", content=body,
+        headers={"host": "localhost", "x-hub-signature-256": _sign(body)},
+    )
+    assert resp.status_code == 200
+    assert resp.json()["events"] == 2
+
+    rows = (await db.execute(
+        select(MetaWebhookEvent).where(
+            MetaWebhookEvent.external_event_id == "wamid.batch.1"
+        )
+    )).scalars().all()
+    assert len(rows) == 1
+    outbox = (await db.execute(
+        select(EventOutbox).where(EventOutbox.topic == "meta-events")
+    )).scalars().all()
+    assert len(outbox) == 1
+    assert outbox[0].payload["payload"]["text"] == "first"
+
+
+@pytest.mark.asyncio
+async def test_store_event_stages_rows_until_one_batch_commit(db):
+    """_store_event must not commit per event; ingress owns the one commit."""
+    await _seed_asset(db, "pn-stage")
+    payload = json.loads(_wa_body("pn-stage", "wamid.stage.1", "hello"))
+    provider, raw_events = _parser.parse(payload)
+
+    class _CountingSession:
+        def __init__(self, real):
+            self._real = real
+            self.commits = 0
+
+        async def commit(self):
+            self.commits += 1
+            await self._real.commit()
+
+        def __getattr__(self, name):
+            return getattr(self._real, name)
+
+    counting = _CountingSession(db)
+    for raw in raw_events:
+        await _webhook_router._store_event(counting, provider, payload, raw)
+
+    assert counting.commits == 0
+    await db.commit()
+    rows = (await db.execute(
+        select(MetaWebhookEvent).where(
+            MetaWebhookEvent.external_event_id == "wamid.stage.1"
+        )
+    )).scalars().all()
+    assert len(rows) == 1
+    outbox = (await db.execute(
+        select(EventOutbox).where(EventOutbox.topic == "meta-events")
+    )).scalars().all()
+    assert len(outbox) == 1
+
+
+@pytest.mark.asyncio
 async def test_ingress_keeps_each_status_transition(client, engine, db):
     """Four statuses for one wamid must survive the webhook dedupe ledger."""
     await _seed_asset(db, "pn-status")

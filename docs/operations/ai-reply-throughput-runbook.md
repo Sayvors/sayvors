@@ -93,19 +93,18 @@ the `meta-events` partition count (96 after expansion). Conversation keying
 spreads one tenant/number across partitions; enable it after draining legacy
 backlog so old and new keys cannot interleave one conversation.
 
-## First batching candidate: ingress commits
+## Ingress commit batching (Phase 3)
 
-The webhook ingress commits per event (~4 round trips: begin, insert outbox,
-insert webhook row, commit). At 10k msg/min that's ~40k commit round trips/min
-just for ingress. Batching multiple webhook events into one Postgres
-transaction is the first throughput candidate:
+The webhook ingress previously committed per raw event (~4 round trips: begin,
+insert outbox, insert webhook row, commit). At 10k msg/min that was ~40k commit
+round trips/min just for ingress. `ingress` now stages all raw events from one
+Meta delivery on the request session and commits once; `_store_event` uses a
+SAVEPOINT for its insert so a duplicate mid-batch rolls back only that insert
+and never discards sibling events already staged. An unexpected failure rolls
+back the whole delivery and Meta's retry re-processes it idempotently.
 
-```python
-# Current: one transaction per webhook event
-# Future: N events in one transaction, one commit
-```
-
-This does not change the consumer path — only the ingress publisher.
+This does not change the consumer path — only the ingress publisher. Further
+Phase 3 work is per-message DB/context round-trip reduction in the consumer.
 
 ## Runbook: scaling up
 

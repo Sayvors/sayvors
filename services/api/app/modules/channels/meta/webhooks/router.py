@@ -98,8 +98,20 @@ async def ingress(request: Request, db: AsyncSession = Depends(get_db)):
             provider, payload.get("object"), _fields, json.dumps(payload, default=str),
         )
 
-    for raw in raw_events:
-        await _store_event(db, provider, payload, raw)
+    try:
+        for raw in raw_events:
+            await _store_event(db, provider, payload, raw)
+        if raw_events:
+            # One commit per webhook delivery instead of one per raw event.
+            # Meta batches messages and status transitions; staging them on the
+            # request session cuts the ingress commit round trips while the
+            # per-event savepoints below keep a duplicate from discarding its
+            # siblings. A failure rolls back the whole delivery so Meta's
+            # retry re-processes it idempotently.
+            await db.commit()
+    except Exception:
+        await db.rollback()
+        raise
     return {"status": "ok", "events": len(raw_events)}
 
 
@@ -132,39 +144,42 @@ async def _store_event(
         ).hexdigest()[:16]
         ledger_external_id = f"{external_id[:238]}#{fingerprint}"
 
+    event_type_value = str(raw.get("event_type") or "unknown")
     row = MetaWebhookEvent(
         id=str(uuid.uuid4()),
         provider=provider if provider != "unknown" else "unknown",
         external_event_id=ledger_external_id,
-        event_type=str(raw.get("event_type") or "unknown"),
+        event_type=event_type_value,
         tenant_id=tenant_id,
         connection_id=connection_id,
         raw_payload=payload,
         status=status,
         occurred_at=_parse_dt(raw.get("occurred_at")),
     )
-    db.add(row)
     try:
-        await db.flush()
+        async with db.begin_nested():
+            db.add(row)
+            await db.flush()
     except IntegrityError:
-        # Replay / duplicate delivery: same (provider, event, type).
-        await db.rollback()
+        # Replay / duplicate delivery: same (provider, event, type). The
+        # savepoint rolled back only this insert, so sibling events staged
+        # earlier in the same webhook batch stay in the caller's transaction.
         dup = (
             await db.execute(
                 select(MetaWebhookEvent).where(
-                    MetaWebhookEvent.provider == row.provider,
-                    MetaWebhookEvent.external_event_id == row.external_event_id,
-                    MetaWebhookEvent.event_type == row.event_type,
+                    MetaWebhookEvent.provider == provider,
+                    MetaWebhookEvent.external_event_id == ledger_external_id,
+                    MetaWebhookEvent.event_type == event_type_value,
                 )
             )
         ).scalar_one_or_none()
         if dup is not None and dup.status not in ("processed", "duplicate"):
             dup.status = "duplicate"
             db.add(dup)
-            await db.commit()
+            await db.flush()
         logger.info(
             "Meta webhook duplicate provider=%s event=%s",
-            provider, row.external_event_id,
+            provider, ledger_external_id,
         )
         return
 
@@ -196,7 +211,6 @@ async def _store_event(
             "Meta webhook unresolved asset provider=%s external=%s",
             provider, raw.get("external_asset_id"),
         )
-    await db.commit()
 
 
 def _parse_dt(value):
