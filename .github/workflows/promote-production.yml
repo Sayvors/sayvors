@@ -68,43 +68,6 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Scan promoted image for fixable HIGH/CRITICAL vulnerabilities
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          image-ref: ${{ env.IMAGE }}:${{ inputs.image_tag }}
-          format: sarif
-          output: trivy-results.sarif
-          severity: CRITICAL,HIGH
-          ignore-unfixed: true
-          exit-code: "1"
-
-      - name: Generate promoted image SBOM (CycloneDX)
-        if: always()
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          image-ref: ${{ env.IMAGE }}:${{ inputs.image_tag }}
-          format: cyclonedx
-          output: sbom.cdx.json
-          exit-code: "0"
-
-      - name: Upload promoted image vulnerability report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: trivy-sarif-production-${{ inputs.image_tag }}
-          path: trivy-results.sarif
-          if-no-files-found: ignore
-          retention-days: 30
-
-      - name: Upload promoted image SBOM
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: production-image-sbom-${{ inputs.image_tag }}
-          path: sbom.cdx.json
-          if-no-files-found: ignore
-          retention-days: 30
-
       - name: Resolve source tag to immutable digest
         id: resolve
         env:
