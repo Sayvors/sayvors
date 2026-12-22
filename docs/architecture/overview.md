@@ -197,17 +197,18 @@ analytics display only. See `docs/security/authorization.md`.
 
 | Signal | Implementation |
 |--------|----------------|
-| Logs | Structured JSON to stdout |
-| Metrics | None (Prometheus client not added) |
+| Logs | Structured JSON to stdout with request_id / tenant_id |
+| Metrics | Prometheus `/metrics` on the API; scrape config + alert rules in `deploy/` |
 | Traces | None (OpenTelemetry not added) |
-| Health | `/health` endpoint only |
-| Errors | Sentry (if DSN configured) |
+| Health | `/health`, `/readyz` (probes DB/Redis/Kafka), container HEALTHCHECKs |
+| Errors | GlitchTip/Sentry (if DSN configured) |
 
 ## Deployment (Current)
 
-- **Local**: Docker Compose (API, Postgres, Redis, Kafka, Zookeeper)
-- **Production**: Not defined (no Kubernetes manifests, no Terraform)
-- **CI/CD**: None configured
+- **Local**: Docker Compose (API, Postgres, Redis, Kafka in KRaft mode, PgBouncer sidecar)
+- **Staging**: single EC2 host running `docker-compose.prod.yml` (API + worker + Redis + Kafka + Caddy ingress), frontends on Vercel; manual SSH deploy of mutable `:staging` images. `deploy/Caddyfile` serves `api.staging.sayvors.com`.
+- **Production**: promotion path not defined yet (no production compose/Caddyfile, no digest-pinned rollout). See OPS-4 in `readiness-report.html`.
+- **CI/CD**: GitHub Actions — `ci.yml` (pytest on real Postgres+Redis, migration guard, tsc, ESLint) and `deploy-staging.yml` (CI gate → GHCR image build; deploy is operator-driven).
 
 ## Technical Debt / Known Gaps
 

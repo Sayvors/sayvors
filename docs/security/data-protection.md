@@ -26,37 +26,28 @@
 -- Column-level encryption for sensitive fields
 -- Using pgcrypto or application-level encryption
 
--- Channel tokens (AES-256-GCM)
-access_token BYTEA  -- Encrypted
-refresh_token BYTEA -- Encrypted
-webhook_secret BYTEA -- Encrypted
+-- Channel tokens, message content, contact phones, webhook secrets (Fernet)
+access_token TEXT  -- Encrypted (Fernet token string)
+refresh_token TEXT -- Encrypted
+webhook_secret TEXT -- Encrypted
 
 -- Encryption key from CHANNEL_ENCRYPTION_KEY env var
--- Falls back to JWT_SECRET if not set
+-- Falls back to JWT_SECRET if not set (with a startup warning)
 ```
 
 #### Application-Level Encryption
 
 ```python
-# AES-256-GCM for channel tokens
-def get_encryption_key() -> bytes:
-    key = settings.CHANNEL_ENCRYPTION_KEY or settings.JWT_SECRET
-    # Derive 32-byte key
-    return hashlib.sha256(key.encode()).digest()
+# Fernet = AES-128-CBC + HMAC-SHA256, random IV per value (core/crypto.py)
+def get_fernet():
+    key = hashlib.sha256(settings.CHANNEL_ENCRYPTION_KEY.encode()).digest()
+    return Fernet(base64.urlsafe_b64encode(key))
 
-def encrypt_token(token: str) -> str:
-    key = get_encryption_key()
-    nonce = secrets.token_bytes(12)
-    cipher = AES.new(key, AES.MODE_GCM, nonce=nonce)
-    ciphertext, tag = cipher.encrypt_and_digest(token.encode())
-    return base64.b64encode(nonce + ciphertext + tag).decode()
+def encrypt_secret(value: str) -> str:
+    return get_fernet().encrypt(value.encode()).decode()
 
-def decrypt_token(encrypted: str) -> str:
-    data = base64.b64decode(encrypted)
-    nonce, ciphertext, tag = data[:12], data[12:-16], data[-16:]
-    key = get_encryption_key()
-    cipher = AES.new(key, AES.MODE_GCM, nonce=nonce)
-    return cipher.decrypt_and_verify(ciphertext, tag).decode()
+def decrypt_secret(encrypted: str) -> str:
+    return get_fernet().decrypt(encrypted.encode()).decode()
 ```
 
 #### File Storage
@@ -381,7 +372,7 @@ trivy image sayvors-api:latest
 ## Data Protection Checklist
 
 - [ ] TLS 1.2+ enforced everywhere
-- [ ] Channel tokens encrypted at rest (AES-256-GCM)
+- [ ] Channel tokens and message content encrypted at rest (Fernet: AES-128-CBC + HMAC-SHA256)
 - [ ] Passwords hashed with bcrypt cost 12
 - [ ] JWT secrets rotated quarterly
 - [ ] No secrets in logs or git

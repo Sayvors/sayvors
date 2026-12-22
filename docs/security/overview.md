@@ -114,7 +114,7 @@ Multiple layers of security controls:
 
 ### Authentication
 - ✅ bcrypt (cost 12) for passwords
-- ✅ JWT RS256/HS256 with short TTL (15m)
+- ✅ JWT HS256 with 12h session TTL + rotating refresh
 - ✅ Refresh token rotation
 - ✅ HTTP-only, Secure, SameSite cookies
 - ✅ CSRF double-submit cookie
@@ -130,7 +130,7 @@ Multiple layers of security controls:
 
 ### Data Protection
 - ✅ TLS 1.2+ everywhere
-- ✅ AES-256-GCM for channel tokens
+- ✅ Fernet (AES-128-CBC + HMAC-SHA256) for channel tokens and message content
 - ✅ Field-level encryption for secrets
 - ✅ PII minimization
 - 🔄 Database encryption at rest (planned)

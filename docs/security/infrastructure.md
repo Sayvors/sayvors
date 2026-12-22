@@ -288,7 +288,7 @@ log_min_duration_statement = 1000
 - **At Rest**: 
   - Cloud: AWS RDS encryption (KMS)
   - Self-hosted: LUKS disk encryption
-- **Column-level**: Application-level for tokens (AES-256-GCM)
+- **Column-level**: Application-level for tokens and message content (Fernet: AES-128-CBC + HMAC-SHA256)
 
 ### Access Control
 

@@ -4,7 +4,7 @@
 
 ### Token Structure
 
-#### Access Token (15 min)
+#### Access Token (12 hours)
 ```json
 {
   "sub": "user-uuid",
@@ -14,7 +14,7 @@
 }
 ```
 
-#### Refresh Token (7 days)
+#### Refresh Token (12 hours)
 ```json
 {
   "sub": "user-uuid",
@@ -107,7 +107,7 @@ Signup returns the same `201 {"message": "Check your email to continue."}` wheth
 ```
 Login
   │
-  ├─▶ Access Token (15m) ──▶ Response body
+  ├─▶ Access Token (12h) ──▶ HTTP-only cookie
   │
   └─▶ Refresh Token (12h) ──▶ HTTP-only cookie
        │
@@ -118,9 +118,9 @@ Login
        │      ├─▶ Check not expired
        │      ├─▶ Invalidate old refresh token (blacklist)
        │      ├─▶ Generate new access + refresh tokens
-       │      ├─▶ Set new refresh cookie
+       │      ├─▶ Set new access + refresh cookies
        │      ├─▶ Set new CSRF cookie
-       │      └─▶ Return new access token
+       │      └─▶ Return success (tokens stay in httpOnly cookies)
        │
        └─▶ Logout / Revoke
               │
@@ -189,10 +189,11 @@ response.set_cookie(
     key=settings.CSRF_COOKIE_NAME,  # "csrf_token"
     value=csrf_token,
     httponly=False,   # JS needs to read it
-    secure=True,      # HTTPS only
-    samesite="lax",   # CSRF protection + top-level nav
-    max_age=settings.REFRESH_COOKIE_MAX_AGE,  # 7 days
-    path="/"
+    secure=settings.COOKIE_SECURE,           # HTTPS only in prod (default True)
+    samesite=settings.COOKIE_SAMESITE,       # default "none" (config allows lax/strict)
+    max_age=settings.REFRESH_COOKIE_MAX_AGE,  # matches the 12h session
+    path="/",
+    domain=settings.COOKIE_DOMAIN or None,
 )
 ```
 
@@ -211,13 +212,15 @@ No CSRF required for:
 
 | Endpoint | Limit | Window | Scope |
 |----------|-------|--------|-------|
-| Signup | 5 | 60s | IP |
-| Login | 10 | 60s | IP |
-| Login | 10 | 60s | User (email) |
-| Refresh | 30 | 60s | IP |
-| Forgot Password | 3 | 60s | IP |
-| Reset Password | 3 | 60s | IP |
-| Verify OTP | 10 | 60s | IP |
+| Signup | 60 | 60s | IP |
+| Login | 100 | 60s | IP |
+| Login | 100 | 60s | User (email) |
+| Refresh | 100 | 60s | IP |
+| Forgot Password | 10 | 60s | IP |
+| Reset Password | 10 | 60s | IP |
+| Verify OTP | 60 | 60s | IP |
+| Google OAuth | 30 | 60s | IP |
+| Facebook OAuth | 30 | 60s | IP |
 
 ### Implementation
 
@@ -419,7 +422,7 @@ EXPOSE_HEADERS = ["X-CSRF-Token"]
 |-----|---------------|------------|
 | CWE-287 | Improper Authentication | JWT with exp, jti, rotation |
 | CWE-384 | Session Fixation | New tokens on login/refresh |
-| CWE-613 | Insufficient Session Expiration | 15m access, 7d refresh, rotation |
+| CWE-613 | Insufficient Session Expiration | 12h access, 12h rotating refresh |
 | CWE-352 | CSRF | Double-submit cookie |
 | CWE-79 | XSS | HttpOnly cookies, CSP, encoding |
 | CWE-200 | Information Exposure | Generic error messages |
@@ -430,10 +433,10 @@ EXPOSE_HEADERS = ["X-CSRF-Token"]
 
 ## Testing Checklist
 
-- [ ] Access token expires in 15 minutes
+- [ ] Access token expires in 12 hours
 - [ ] Refresh token rotates on use
 - [ ] Old refresh token invalidated after rotation
-- [ ] Refresh token expires in 7 days
+- [ ] Refresh token expires in 12 hours
 - [ ] Logout revokes refresh token
 - [ ] All-devices logout revokes all sessions
 - [ ] CSRF required on POST/PUT/PATCH/DELETE
