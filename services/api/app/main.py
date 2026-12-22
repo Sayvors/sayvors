@@ -52,6 +52,7 @@ from .modules.kafka.router import router as kafka_router
 from .modules.rag.router import router as rag_router
 from .modules.memory.router import router as memory_router
 from .modules.analytics.router import router as analytics_router
+from .modules.analytics.review_landing_router import router as review_landing_router
 from .modules.ai_visibility.router import router as ai_visibility_router
 from .modules.benchmark.router import router as benchmark_router
 from .modules.analytics.qa_router import router as analytics_qa_router
@@ -367,6 +368,9 @@ class CSRFMiddleware(BaseHTTPMiddleware):
             # never by cookies (see integrations/foodics/webhooks.py).
             "/api/v1/integrations/foodics/webhook",
             "/api/v1/team/invites/accept",  # token-in-body is the proof; works pre-auth
+            # Public review-landing writes: the opaque request token in the
+            # path is the capability and no cookie auth is accepted.
+            "/api/v1/review-landing/",
             "/health",
         )
         if any(request.url.path.startswith(p) for p in skip_prefixes):
@@ -826,6 +830,7 @@ app.include_router(x_webhooks_router)
 app.include_router(analytics_router)
 app.include_router(analytics_qa_router)
 app.include_router(analytics_abuse_router)
+app.include_router(review_landing_router)
 app.include_router(staff_router)
 app.include_router(redis_router)
 app.include_router(kafka_router)

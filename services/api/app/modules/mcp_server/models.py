@@ -181,12 +181,35 @@ class McpApprovalRequest(Base):
         Index("ix_mcp_approval_requests_tenant_status", "tenant_id", "status", "created_at"),
         Index("ix_mcp_approval_requests_tenant_kind", "tenant_id", "kind", "created_at"),
         Index(
+            "ix_mcp_approval_requests_status_started",
+            "status",
+            "execution_started_at",
+        ),
+        Index(
             "uq_mcp_approval_requests_idempotency",
             "tenant_id",
             "idempotency_key",
             unique=True,
             postgresql_where=text("idempotency_key IS NOT NULL"),
             sqlite_where=text("idempotency_key IS NOT NULL"),
+        ),
+        # Server-side default dedupe for callers that omit idempotency_key:
+        # one active request per tenant/content fingerprint. Terminal rows
+        # leave the index so a legitimately repeated later action can create
+        # a fresh request.
+        Index(
+            "uq_mcp_approval_requests_active_dedupe",
+            "tenant_id",
+            "dedupe_hash",
+            unique=True,
+            postgresql_where=text(
+                "status IN ('pending', 'approved', 'queued', 'executing') "
+                "AND idempotency_key IS NULL AND dedupe_hash IS NOT NULL"
+            ),
+            sqlite_where=text(
+                "status IN ('pending', 'approved', 'queued', 'executing') "
+                "AND idempotency_key IS NULL AND dedupe_hash IS NOT NULL"
+            ),
         ),
     )
 
@@ -197,10 +220,14 @@ class McpApprovalRequest(Base):
     kind: Mapped[str] = mapped_column(String(32))
     target: Mapped[dict] = mapped_column(JSON, default=dict)
     payload_encrypted: Mapped[str] = mapped_column(Text)
-    # pending | approved | rejected | executing | executed | failed | cancelled
+    # pending | approved | queued | rejected | executing | executed | failed | cancelled
     status: Mapped[str] = mapped_column(String(16), default="pending")
     scope_required: Mapped[str] = mapped_column(String(40), default="sayvors:draft")
     idempotency_key: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    # SHA-256 fingerprint of (kind, target, payload, execution_kind, scope),
+    # used to dedupe identical active requests even when the caller sends no
+    # explicit idempotency key. NULL on rows created before this column existed.
+    dedupe_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_by_kind: Mapped[str] = mapped_column(String(16), default="direct")
     created_by_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     created_by_client_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
@@ -212,11 +239,53 @@ class McpApprovalRequest(Base):
     execution_kind: Mapped[str | None] = mapped_column(String(32), nullable=True)
     execution_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     execution_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Last heartbeat from the executor running this claim. ``execution_started_at``
+    # stays the original claim time; stale recovery uses whichever is later so
+    # a live but slow provider call is not mistaken for a dead worker.
+    execution_heartbeat_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     decided_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     decision_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     executed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     result_ref: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+
+class McpExecutionEffect(Base):
+    """Durable marker for one approved MCP action's external effect.
+
+    The row is inserted and committed BEFORE the executor invokes the action
+    handler. A recovered stale claim that finds ``succeeded`` replays the
+    stored result without calling the provider again; one that finds
+    ``started`` fails closed with an outcome-unknown error instead of
+    double-sending to a provider that has no idempotency key. ``request_id``
+    is the primary key, so two concurrent attempts can never both claim the
+    effect.
+    """
+
+    __tablename__ = "mcp_execution_effects"
+
+    request_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("mcp_approval_requests.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    tenant_id: Mapped[str] = mapped_column(String(36), index=True)
+    attempt: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    kind: Mapped[str] = mapped_column(String(32))
+    # started | succeeded
+    status: Mapped[str] = mapped_column(String(12), default="started", server_default="started")
+    result: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
@@ -242,7 +311,7 @@ class McpApprovalEvent(Base):
         String(36), ForeignKey("mcp_approval_requests.id", ondelete="CASCADE"), index=True
     )
     tenant_id: Mapped[str] = mapped_column(String(36), index=True)
-    # created | edited | approved | auto_approved | rejected | cancelled | executed | failed
+    # created | edited | approved | queued | auto_approved | rejected | cancelled | executing | requeued | executed | failed
     action: Mapped[str] = mapped_column(String(24))
     # mcp | user | system | autopilot
     actor_kind: Mapped[str] = mapped_column(String(16), default="system")

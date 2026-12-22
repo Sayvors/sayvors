@@ -128,9 +128,13 @@ async def test_complete_error_records_and_reraises(engine, db, usage_factory):
     assert rows[0].ledger_id is not None
 
 
-async def test_record_without_loop_is_silent():
-    # No running loop here (sync test) — must not raise.
-    usage_mod.record_usage_event(_req(), None, 5, status="error", error="x")
+async def test_record_error_event_persists(engine, db, usage_factory):
+    ok = await usage_mod.record_usage_event(
+        _req(), None, 5, status="error", error="x"
+    )
+    assert ok is True
+    rows = await _events(db)
+    assert len(rows) == 1 and rows[0].status == "error"
 
 
 async def test_tenant_summary_math(engine, db, usage_factory):
@@ -231,10 +235,9 @@ async def test_voice_overview_math(db, usage_factory):
     ])
     await db.commit()
 
-    # fire-and-forget recorder lands one more ok note
-    record_voice_event("t3", "fish", "voice:fish:advanced", "s2.1-pro",
-                       chars=150, latency_ms=700)
-    await _flush()
+    # A meter event lands one more ok note.
+    await record_voice_event("t3", "fish", "voice:fish:advanced", "s2.1-pro",
+                             chars=150, latency_ms=700)
 
     v = await get_voice_overview(db)
     assert v["totals"]["notes"] == 3

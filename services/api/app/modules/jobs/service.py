@@ -205,6 +205,37 @@ async def claim_due_jobs(
     return jobs
 
 
+async def renew_job_lease(
+    db: AsyncSession,
+    *,
+    job_id: str,
+    tenant_id: str,
+    worker_id: str,
+    lease_seconds: int = 300,
+) -> bool:
+    """Extend a running job's lease only while this worker still owns it.
+
+    A handler can outlive the initial 300s lease (slow provider, PDF/LLM
+    work). Without renewal the reaper requeues the still-running job and a
+    second worker runs it in parallel. The ownership + status predicates are
+    part of the UPDATE so a worker that lost its lease cannot silently take
+    it back or extend somebody else's execution; returning False tells the
+    heartbeat/runner to discard the late outcome.
+    """
+    now = datetime.now(timezone.utc)
+    result = await db.execute(
+        update(Job)
+        .where(
+            Job.id == job_id,
+            Job.tenant_id == tenant_id,
+            Job.status == JobStatus.running.value,
+            Job.lease_owner == worker_id,
+        )
+        .values(lease_expires_at=now + timedelta(seconds=lease_seconds))
+    )
+    return result.rowcount == 1
+
+
 async def record_lane_heartbeat(
     db: AsyncSession, *, lane: str, worker_id: str, claimed: int = 0
 ) -> None:

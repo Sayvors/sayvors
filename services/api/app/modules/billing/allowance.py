@@ -26,6 +26,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..users.models import User
 from .models import TenantSubscription, TenantSubscriptionSnapshot, TenantSubscriptionTerm
+from .units import (
+    cents_to_micro,
+    micro_to_cents_ceil,
+    micro_to_cents_floor,
+    set_wallet_micro,
+    wallet_micro_usd,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -74,7 +81,7 @@ async def first_allowance_grant(
     ).scalar_one_or_none()
     if user is None:
         raise ValueError("Tenant not found.")
-    user.ai_credit_cents = allowance
+    set_wallet_micro(user, cents_to_micro(allowance))
 
     start = _aware(term.period_start)
     end = _aware(term.period_end)
@@ -105,9 +112,19 @@ async def _spent_in_month(
     """Usage debited between month_start and month_end, from the ledger."""
     from .ledger import BillingEvent
 
-    spent = (
+    spent_micro = (
         await db.execute(
-            select(func.coalesce(func.sum(-BillingEvent.amount_cents), 0)).where(
+            select(
+                func.coalesce(
+                    func.sum(
+                        -func.coalesce(
+                            BillingEvent.amount_micro_usd,
+                            BillingEvent.amount_cents * 10_000,
+                        )
+                    ),
+                    0,
+                )
+            ).where(
                 BillingEvent.tenant_id == tenant_id,
                 BillingEvent.kind == "ai_usage",
                 BillingEvent.status == "settled",
@@ -116,7 +133,7 @@ async def _spent_in_month(
             )
         )
     ).scalar_one()
-    return max(0, int(spent))
+    return micro_to_cents_ceil(max(0, int(spent_micro or 0)))
 
 
 async def process_due_allowance_resets(
@@ -174,8 +191,8 @@ async def process_due_allowance_resets(
                 ).scalar_one_or_none()
                 if user is None:
                     continue
-                leftover = max(0, int(user.ai_credit_cents or 0))
-                user.ai_credit_cents = allowance
+                leftover = max(0, micro_to_cents_floor(wallet_micro_usd(user)))
+                set_wallet_micro(user, cents_to_micro(allowance))
                 db.add(
                     TenantSubscriptionSnapshot(
                         id=str(uuid4()),

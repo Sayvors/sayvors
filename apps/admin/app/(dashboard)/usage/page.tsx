@@ -35,11 +35,31 @@ interface VoiceEngineRow {
   failures: number;
   avg_latency_ms: number;
 }
+interface VoiceAsrEngineRow {
+  engine: string;
+  provider: string;
+  api_model: string;
+  calls: number;
+  duration_ms: number;
+  failures: number;
+  avg_latency_ms: number;
+}
+interface VoiceAsrUsage {
+  totals: {
+    calls: number;
+    transcriptions: number;
+    duration_ms: number;
+    failed: number;
+    avg_latency_ms: number;
+  };
+  per_engine: VoiceAsrEngineRow[];
+}
 interface VoiceUsageOverview {
   days: number;
   totals: { notes: number; calls: number; failed: number; chars: number; avg_latency_ms: number; active_engines: number };
   per_engine: VoiceEngineRow[];
   daily: { day: string; notes: number; chars: number }[];
+  asr?: VoiceAsrUsage | null;
 }
 interface McpUsageCredential {
   tenant_id: string;
@@ -527,6 +547,53 @@ export default function UsagePage() {
               </>
             ) : null}
           </div>
+
+          {/* speech-to-text: hosted/local transcription volume from voice.asr rows */}
+          {voice?.asr && voice.asr.totals.calls > 0 && (
+            <div className="panel p-3.5">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h2 className="text-[13px] font-bold leading-none text-ink">Speech-to-text</h2>
+                  <p className="mt-1 text-[11px] leading-none text-ink/45">
+                    Inbound voice notes transcribed — audio minutes &amp; failures per ASR engine
+                  </p>
+                </div>
+                <span className="shrink-0 rounded-full bg-ink/[0.04] px-2 py-1 text-[11px] font-semibold tabular-nums text-ink/50">
+                  {(voice.asr.totals.duration_ms / 60_000).toFixed(1)} min · {voice.asr.totals.calls.toLocaleString()} calls
+                </span>
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {[
+                  { label: "Transcribed", value: voice.asr.totals.transcriptions.toLocaleString(), sub: `${voice.asr.totals.calls} calls` },
+                  { label: "Audio minutes", value: (voice.asr.totals.duration_ms / 60_000).toFixed(1), sub: "billed duration" },
+                  { label: "Failed", value: voice.asr.totals.failed.toLocaleString(), sub: "no transcript" },
+                  { label: "Avg latency", value: fmtMs(voice.asr.totals.avg_latency_ms), sub: "per transcription" },
+                ].map((c) => (
+                  <div key={c.label} className="rounded-[2px] bg-ink/[0.02] px-3 py-2 ring-1 ring-ink/[0.04]">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/40">{c.label}</p>
+                    <p className="mt-0.5 text-[16px] font-bold leading-none tabular-nums text-ink">{c.value}</p>
+                    <p className="mt-1 text-[11px] leading-none text-ink/45">{c.sub}</p>
+                  </div>
+                ))}
+              </div>
+              {voice.asr.per_engine.length > 0 && (
+                <div className="mt-3 space-y-1.5">
+                  {voice.asr.per_engine.slice(0, 6).map((engine) => (
+                    <div key={`${engine.engine}:${engine.api_model}`} className="flex items-center justify-between gap-3 text-[11px]">
+                      <span className="min-w-0 truncate font-semibold text-ink">
+                        {engine.provider || engine.engine}
+                        <span className="ml-1 font-normal text-ink/40">{engine.api_model}</span>
+                      </span>
+                      <span className="shrink-0 tabular-nums text-ink/50">
+                        {(engine.duration_ms / 60_000).toFixed(1)} min · {engine.calls} calls
+                        {engine.failures > 0 && <span className="ml-1 font-bold text-red-500">{engine.failures} failed</span>}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* MCP connections — per-credential tool usage across tenants */}
           <div className="panel p-3.5">

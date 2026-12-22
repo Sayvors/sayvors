@@ -228,11 +228,12 @@ async def get_budget(tenant_id: str, db: AsyncSession) -> dict:
     from ..users.models import User
     from .ledger import OPENING_KEY_PREFIX, ensure_ledger_initialized
     from .models import BillingEvent
+    from .units import micro_to_cents_floor, wallet_micro_usd
 
     user = await db.get(User, tenant_id)
     if user is None:
         raise ValueError("Tenant not found.")
-    fallback = int(user.ai_credit_cents or 0)
+    fallback_micro = wallet_micro_usd(user)
     plan = user.plan or "free"
     try:
         from .entitlements import get_effective_plan
@@ -260,10 +261,11 @@ async def get_budget(tenant_id: str, db: AsyncSession) -> dict:
             )
         ).scalar_one_or_none()
         if opening is not None:
-            balance = fallback
+            balance_micro = fallback_micro
         else:
-            balance = int(await ensure_ledger_initialized(tenant_id, db))
+            await ensure_ledger_initialized(tenant_id, db)
             await db.commit()
+            balance_micro = wallet_micro_usd(user)
     except Exception as e:
         logger.exception(
             "Wallet read failed for %s; showing the last committed DB balance: %s",
@@ -271,20 +273,22 @@ async def get_budget(tenant_id: str, db: AsyncSession) -> dict:
             e,
         )
         await db.rollback()
-        balance = fallback
+        balance_micro = fallback_micro
     from . import pricing
 
     await pricing.ensure_fresh(db)
     per_usd = pricing.sc_per_usd()
+    balance = micro_to_cents_floor(balance_micro)
     return {
         "plan": plan,
         "balance_cents": balance,
-        "balance_dollars": round(balance / 100, 2),
+        "balance_micro_usd": balance_micro,
+        "balance_dollars": round(balance_micro / 1_000_000, 2),
         "currency": "usd",
-        # Credits are the customer-facing unit; cents remain the ledger's
-        # storage unit for compatibility with existing holds and grants.
+        # Credits are the customer-facing unit; micro-USD is the ledger's
+        # authoritative storage unit. Cents remain for compatibility.
         "credits_per_usd": per_usd,
-        "balance_credits": round((balance / 100) * per_usd, 2),
+        "balance_credits": round((balance_micro / 1_000_000) * per_usd, 2),
     }
 
 
@@ -298,6 +302,12 @@ async def grant_trial_credit(user, db: AsyncSession) -> bool:
     rolls the signup back instead of silently creating a zero-credit account.
     """
     from ...config import settings
+    from .units import (
+        cents_to_micro,
+        micro_to_cents_floor,
+        set_wallet_micro,
+        wallet_micro_usd,
+    )
 
     key = f"trial:{user.id}"
     existing = (
@@ -348,8 +358,8 @@ async def grant_trial_credit(user, db: AsyncSession) -> bool:
             sub.period_start = sub.period_start or now
             sub.period_end = sub.period_end or trial_end
 
-    balance = int(user.ai_credit_cents or 0) + amount
-    user.ai_credit_cents = balance
+    balance_micro = wallet_micro_usd(user) + cents_to_micro(amount)
+    set_wallet_micro(user, balance_micro)
     if (user.plan or "free") == "free":
         user.plan = "free-trial"
     db.add(
@@ -360,7 +370,10 @@ async def grant_trial_credit(user, db: AsyncSession) -> bool:
             status="posted",
             amount_cents=amount,
             reserved_cents=0,
-            balance_after_cents=balance,
+            amount_micro_usd=cents_to_micro(amount),
+            reserved_micro_usd=0,
+            balance_after_cents=micro_to_cents_floor(balance_micro),
+            balance_after_micro_usd=balance_micro,
             idempotency_key=key,
             note=f"Free trial credit (${amount / 100:.2f})",
             created_by="signup",
@@ -384,6 +397,12 @@ async def grant_plan(user_id: str, plan: str, add_credit_cents: int,
     from ..users.models import User
     from .budget import PLAN_INCLUDED_CENTS, sync_balance
     from .ledger import ensure_ledger_initialized
+    from .units import (
+        cents_to_micro,
+        micro_to_cents_floor,
+        set_wallet_micro,
+        wallet_micro_usd,
+    )
 
     if plan not in ("free", "pro"):
         raise ValueError("Unknown plan.")
@@ -432,10 +451,12 @@ async def grant_plan(user_id: str, plan: str, add_credit_cents: int,
             sub.granted_by = created_by or "admin"
             sub.granted_until = None
 
-    before = int(await ensure_ledger_initialized(user_id, db))
-    new_balance = before + total_add
+    await ensure_ledger_initialized(user_id, db)
+    before_micro = wallet_micro_usd(user)
+    new_micro = before_micro + cents_to_micro(total_add)
     user.plan = plan
-    user.ai_credit_cents = new_balance
+    set_wallet_micro(user, new_micro)
+    new_balance = micro_to_cents_floor(new_micro)
     db.add(BillingEvent(
         id=str(uuid.uuid4()),
         tenant_id=user_id,
@@ -443,7 +464,10 @@ async def grant_plan(user_id: str, plan: str, add_credit_cents: int,
         status="posted",
         amount_cents=total_add,
         reserved_cents=0,
+        amount_micro_usd=cents_to_micro(total_add),
+        reserved_micro_usd=0,
         balance_after_cents=new_balance,
+        balance_after_micro_usd=new_micro,
         note=note,
         created_by=created_by,
     ))
@@ -459,7 +483,8 @@ async def grant_plan(user_id: str, plan: str, add_credit_cents: int,
     return {
         "plan": plan,
         "balance_cents": new_balance,
-        "balance_dollars": round(new_balance / 100, 2),
+        "balance_micro_usd": new_micro,
+        "balance_dollars": round(new_micro / 1_000_000, 2),
         "currency": "usd",
     }
 
@@ -482,6 +507,12 @@ async def apply_plan_change(
     """
     from ..users.models import User
     from .ledger import ensure_ledger_initialized
+    from .units import (
+        cents_to_micro,
+        micro_to_cents_floor,
+        set_wallet_micro,
+        wallet_micro_usd,
+    )
 
     slug = (plan_slug or "").strip()
     if not slug or len(slug) > 40:
@@ -510,12 +541,14 @@ async def apply_plan_change(
         )
     ).scalar_one_or_none()
     if existing is not None:
-        balance = int(user.ai_credit_cents or 0)
+        balance_micro = wallet_micro_usd(user)
+        balance = micro_to_cents_floor(balance_micro)
         return {
             "plan_slug": user.plan or "free",
             "plan_name": plan.name,
             "balance_cents": balance,
-            "balance_dollars": round(balance / 100, 2),
+            "balance_micro_usd": balance_micro,
+            "balance_dollars": round(balance_micro / 1_000_000, 2),
             "granted_credit_cents": 0,
             "duplicate": True,
         }
@@ -548,15 +581,17 @@ async def apply_plan_change(
         sub.granted_until = granted_until
     user.plan = plan.slug
 
-    balance = int(user.ai_credit_cents or 0)
+    balance_micro = wallet_micro_usd(user)
     if plan_changed:
-        before = (
-            int(await ensure_ledger_initialized(user_id, db))
-            if included > 0
-            else balance
-        )
-        balance = before + included
-        user.ai_credit_cents = balance
+        if included > 0:
+            await ensure_ledger_initialized(user_id, db)
+            balance_micro = wallet_micro_usd(user)
+        added_micro = cents_to_micro(included)
+        if added_micro:
+            balance_micro += added_micro
+            set_wallet_micro(user, balance_micro)
+        # Record the plan-change grant row even when included credit is zero
+        # (idempotency/audit boundary, exactly like the legacy behavior).
         db.add(
             BillingEvent(
                 id=str(uuid.uuid4()),
@@ -565,18 +600,23 @@ async def apply_plan_change(
                 status="posted",
                 amount_cents=included,
                 reserved_cents=0,
-                balance_after_cents=balance,
+                amount_micro_usd=added_micro,
+                reserved_micro_usd=0,
+                balance_after_cents=micro_to_cents_floor(balance_micro),
+                balance_after_micro_usd=balance_micro,
                 idempotency_key=key,
                 note=(note or f"Included credit for {plan.name}")[:500],
                 created_by=(created_by or "admin")[:36],
             )
         )
+    balance = micro_to_cents_floor(balance_micro)
     await db.flush()
     return {
         "plan_slug": plan.slug,
         "plan_name": plan.name,
         "balance_cents": balance,
-        "balance_dollars": round(balance / 100, 2),
+        "balance_micro_usd": balance_micro,
+        "balance_dollars": round(balance_micro / 1_000_000, 2),
         "granted_credit_cents": included,
         "duplicate": False,
     }
@@ -650,6 +690,11 @@ async def assign_subscription_term(
                 "duplicate": True,
                 "granted_credit_cents": 0,
                 "balance_cents": int(user.ai_credit_cents or 0),
+                "balance_micro_usd": (
+                    int(user.ai_credit_micro_usd)
+                    if user.ai_credit_micro_usd is not None
+                    else int(user.ai_credit_cents or 0) * 10_000
+                ),
             }
 
     sub = (
@@ -814,6 +859,13 @@ async def _apply_allowance_to_current_month(
     from ..users.models import User
     from .ledger import BillingEvent
     from .models import TenantSubscriptionSnapshot
+    from .units import (
+        cents_to_micro,
+        micro_to_cents_ceil,
+        micro_to_cents_floor,
+        set_wallet_micro,
+        wallet_micro_usd,
+    )
 
     now = datetime.now(timezone.utc)
     snapshot = (
@@ -839,25 +891,34 @@ async def _apply_allowance_to_current_month(
     if user is None:
         return 0
 
-    granted = max(0, allowance_cents - int(user.ai_credit_cents or 0))
-    if granted:
-        user.ai_credit_cents = int(user.ai_credit_cents or 0) + granted
+    allowance_micro = cents_to_micro(allowance_cents)
+    current_micro = wallet_micro_usd(user)
+    granted_micro = max(0, allowance_micro - current_micro)
+    if granted_micro:
+        new_micro = current_micro + granted_micro
+        set_wallet_micro(user, new_micro)
+        granted_cents = micro_to_cents_ceil(granted_micro)
         db.add(
             BillingEvent(
                 id=str(uuid4()),
                 tenant_id=tenant_id,
                 kind="credit_adjust",
                 status="posted",
-                amount_cents=granted,
+                amount_cents=granted_cents,
                 reserved_cents=0,
-                balance_after_cents=int(user.ai_credit_cents),
+                amount_micro_usd=granted_micro,
+                reserved_micro_usd=0,
+                balance_after_cents=micro_to_cents_floor(new_micro),
+                balance_after_micro_usd=new_micro,
                 note=(note or "AI-credit allowance applied to the current month")[:500],
                 created_by=created_by,
             )
         )
+    else:
+        granted_cents = 0
     snapshot.allowance_cents = allowance_cents
-    snapshot.balance_after_cents = int(user.ai_credit_cents or 0)
-    return granted
+    snapshot.balance_after_cents = micro_to_cents_floor(wallet_micro_usd(user))
+    return granted_cents
 
 
 async def set_subscription_status(
@@ -911,6 +972,12 @@ async def grant_credit(
     from ..users.models import User
     from .budget import sync_balance
     from .ledger import ensure_ledger_initialized
+    from .units import (
+        cents_to_micro,
+        micro_to_cents_floor,
+        set_wallet_micro,
+        wallet_micro_usd,
+    )
 
     amount = int(amount_cents or 0)
     if amount <= 0:
@@ -931,10 +998,13 @@ async def grant_credit(
             user = await db.get(User, user_id)
             if user is None:
                 raise ValueError("Tenant not found.")
+            balance_micro = wallet_micro_usd(user)
+            balance = micro_to_cents_floor(balance_micro)
             return {
                 "plan": user.plan or "free",
-                "balance_cents": int(user.ai_credit_cents or 0),
-                "balance_dollars": round(int(user.ai_credit_cents or 0) / 100, 2),
+                "balance_cents": balance,
+                "balance_micro_usd": balance_micro,
+                "balance_dollars": round(balance_micro / 1_000_000, 2),
                 "currency": "usd",
                 "granted_cents": 0,
                 "duplicate": True,
@@ -948,9 +1018,11 @@ async def grant_credit(
     if user is None:
         raise ValueError("Tenant not found.")
 
-    before = int(await ensure_ledger_initialized(user_id, db))
-    new_balance = before + amount
-    user.ai_credit_cents = new_balance
+    await ensure_ledger_initialized(user_id, db)
+    before_micro = wallet_micro_usd(user)
+    new_micro = before_micro + cents_to_micro(amount)
+    set_wallet_micro(user, new_micro)
+    new_balance = micro_to_cents_floor(new_micro)
     db.add(
         BillingEvent(
             id=str(uuid.uuid4()),
@@ -959,7 +1031,10 @@ async def grant_credit(
             status="posted",
             amount_cents=amount,
             reserved_cents=0,
+            amount_micro_usd=cents_to_micro(amount),
+            reserved_micro_usd=0,
             balance_after_cents=new_balance,
+            balance_after_micro_usd=new_micro,
             note=note,
             created_by=created_by,
             idempotency_key=idempotency_key,
@@ -976,8 +1051,9 @@ async def grant_credit(
             raise ValueError("Tenant not found.")
         return {
             "plan": user.plan or "free",
-            "balance_cents": int(user.ai_credit_cents or 0),
-            "balance_dollars": round(int(user.ai_credit_cents or 0) / 100, 2),
+            "balance_cents": micro_to_cents_floor(wallet_micro_usd(user)),
+            "balance_micro_usd": wallet_micro_usd(user),
+            "balance_dollars": round(wallet_micro_usd(user) / 1_000_000, 2),
             "currency": "usd",
             "granted_cents": 0,
             "duplicate": True,
@@ -994,7 +1070,8 @@ async def grant_credit(
     return {
         "plan": user.plan or "free",
         "balance_cents": new_balance,
-        "balance_dollars": round(new_balance / 100, 2),
+        "balance_micro_usd": new_micro,
+        "balance_dollars": round(new_micro / 1_000_000, 2),
         "currency": "usd",
         "granted_cents": amount,
         "duplicate": False,

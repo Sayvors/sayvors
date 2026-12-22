@@ -82,11 +82,11 @@ async def _create_action(
         from .. import autopilot
 
         if await autopilot.auto_approve_enabled(db, tenant, kind):
-            executed = await autopilot.auto_approve_and_execute(
+            queued_row = await autopilot.auto_approve_and_execute(
                 db, tenant_id=tenant, request_id=row.id
             )
-            if executed is not None:
-                row = executed
+            if queued_row is not None:
+                row = queued_row
     return row, created
 
 
@@ -134,6 +134,21 @@ def _action_markdown(row, created: bool) -> str:
                 "## Result",
                 f"- Auto Pilot execution failed: {short(row.error or 'unknown error', 500)}",
                 "- The request is recorded as failed; fix the cause and create a new request.",
+            ]
+        )
+    elif row.status in ("queued", "executing"):
+        auto = "Auto Pilot " in str(row.decision_note or "")
+        lines.extend(
+            [
+                "",
+                "## Result",
+                (
+                    "- Approved via workspace MCP Auto Pilot and queued for background execution."
+                    if auto
+                    else "- Approved and queued for background execution."
+                ),
+                "- The unified jobs worker runs it with the same permission and policy checks; "
+                f"track status at /dashboard/approvals/{row.id}.",
             ]
         )
     else:
@@ -1093,9 +1108,13 @@ async def sayvors_request_review_request_send(
     Returns:
         Markdown with request id/approval link. Nothing is sent until a human
         with reviews.reply approves; execution requires an active campaign,
-        re-runs the compliance gate, and uses the tracked link.
+        re-runs the compliance gate, and uses the per-recipient hosted tracked
+        link rendered from the public Sayvors review page URL.
     """
-    from ...analytics.review_requests import resolve_review_url
+    from ...analytics.review_requests import (
+        resolve_review_url,
+        review_share_link_for_channel,
+    )
 
     tenant = current_tenant()
     ask_channel = (channel or "whatsapp").strip().lower()
@@ -1147,9 +1166,12 @@ async def sayvors_request_review_request_send(
             ask_channel = draft_ask_channel
         if ask_channel not in ("whatsapp", "email", "sms"):
             return "channel must be whatsapp, email or sms."
-        review_url = await resolve_review_url(db, tenant, channel_row.id)
-        if not review_url:
+        google_review_url = await resolve_review_url(db, tenant, channel_row.id)
+        if not google_review_url:
             return "No Google review link is configured for this location."
+        review_url = (
+            review_share_link_for_channel(channel_row) or google_review_url
+        )
         facts = await get_facts_safe(db, tenant)
         business = _business_name_from(facts)
         if business == "our business":
@@ -1191,7 +1213,7 @@ async def sayvors_request_review_request_send(
             "timing": (timing or "").strip()[:80] or None,
             "subject": "Would you leave us a quick review?",
             "citations": [
-                f"Google review link resolved from {location_label(channel_row)}",
+                f"Public Sayvors review page link for {location_label(channel_row)}",
                 f"Business name from stored facts: {business}",
             ],
             "warnings": [

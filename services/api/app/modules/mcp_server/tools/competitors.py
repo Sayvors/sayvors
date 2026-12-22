@@ -10,6 +10,11 @@ from __future__ import annotations
 from sqlalchemy import select
 
 from ..auth import current_tenant
+from ..scope import (
+    apply_channel_scope,
+    has_allowed_google_channel,
+    is_scope_restricted,
+)
 from ..tooling import register_publish_request_tool, register_read_tool
 from .actions import _action_markdown, _create_action
 from .common import (
@@ -70,6 +75,8 @@ async def sayvors_competitor_report(limit: int = 20) -> str:
                 "Competitor monitoring is dormant: GOOGLE_PLACES_API_KEY is not "
                 "configured on this deployment."
             )
+        if not await has_allowed_google_channel(db, tenant):
+            return "No Google location is available in this connection's location scope."
         data = await competitors.get_external_peer_set(db, tenant)
 
     lines = [
@@ -172,6 +179,8 @@ async def sayvors_list_competitor_changes(
     days = clamp_int(days, 30, 1, 365)
     limit = clamp_int(limit, 50, 1, 100)
     async with session() as db:
+        if not await has_allowed_google_channel(db, tenant):
+            return "No Google location is available in this connection's location scope."
         rows, total = await competitors.list_competitor_changes(
             db,
             tenant,
@@ -233,7 +242,7 @@ async def sayvors_request_competitor_refresh(
     Args:
         location_id: optional owned Google location id/channel id/listing key
             to derive the business name/address/category query from; omitted
-            uses the oldest active Google location in this workspace.
+            uses the oldest active Google location in this connection's scope.
         idempotency_key: optional request idempotency key.
 
     Returns:
@@ -260,6 +269,8 @@ async def sayvors_request_competitor_refresh(
                 "Competitor refresh is unavailable: GOOGLE_PLACES_API_KEY is "
                 "not configured on this deployment."
             )
+        if not await has_allowed_google_channel(db, tenant):
+            return "No Google location is available in this connection's location scope."
         if location_id:
             channel = await resolve_google_channel(db, tenant, location_id)
             if channel is None:
@@ -267,17 +278,22 @@ async def sayvors_request_competitor_refresh(
         else:
             channel = (
                 await db.execute(
-                    select(Channel)
-                    .where(
-                        Channel.user_id == tenant,
-                        Channel.platform == "google_reviews",
-                        Channel.status == "active",
+                    apply_channel_scope(
+                        select(Channel)
+                        .where(
+                            Channel.user_id == tenant,
+                            Channel.platform == "google_reviews",
+                            Channel.status == "active",
+                        )
+                        .order_by(Channel.created_at)
+                        .limit(1),
+                        Channel.id,
                     )
-                    .order_by(Channel.created_at)
-                    .limit(1)
                 )
             ).scalar_one_or_none()
             if channel is None:
+                if is_scope_restricted():
+                    return "No active Google location is available in this connection's location scope."
                 return "No active Google location connected; connect Google first."
         if channel.status != "active":
             return (

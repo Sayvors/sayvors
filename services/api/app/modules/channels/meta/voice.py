@@ -49,7 +49,12 @@ async def as_voice_note(audio: bytes, mime_type: str) -> tuple[bytes, str, bool]
 
 
 async def synthesize_voice_note(
-    db, tier: str, language: str, text: str, tenant_id: str | None = None
+    db,
+    tier: str,
+    language: str,
+    text: str,
+    tenant_id: str | None = None,
+    idempotency_key: str | None = None,
 ) -> tuple[bytes, str] | None:
     """(audio_bytes, mime_type) for this reply — None when voice is not
     possible. Never raises: a voice problem may never eat the reply.
@@ -66,6 +71,7 @@ async def synthesize_voice_note(
             voice=VoiceRef(tier=tier),
             format=AudioFormat.NATIVE,
             purpose="meta_voice_note",
+            idempotency_key=idempotency_key,
         ),
         db=db,
     )

@@ -61,9 +61,24 @@ _provider_loaded_at: float = 0.0
 
 
 class EmbeddingProvider(ABC):
+    # Provider family used as the pricing rate-card key and usage-event
+    # provider (never the Python class name). Subclasses override.
+    provider = "unknown"
+
     @abstractmethod
     async def embed(self, texts: list[str], input_type: str = "query") -> list[list[float]]:
         ...
+
+    async def embed_with_usage(
+        self, texts: list[str], input_type: str = "query"
+    ) -> tuple[list[list[float]], int | None]:
+        """Return vectors and the provider-reported token count when available.
+
+        Providers that return usage override this; the default estimates
+        nothing here and lets the metering layer record an approximate batch.
+        """
+        return await self.embed(texts, input_type=input_type), None
+
     @abstractmethod
     def dimensions(self) -> int:
         ...
@@ -80,6 +95,8 @@ class EmbeddingProvider(ABC):
 
 
 class OllamaEmbeddingProvider(EmbeddingProvider):
+    provider = "ollama"
+
     def __init__(
         self,
         api_key: str | None = None,
@@ -96,8 +113,16 @@ class OllamaEmbeddingProvider(EmbeddingProvider):
         return self._dims
 
     async def embed(self, texts: list[str], input_type: str = "query") -> list[list[float]]:
+        vectors, _ = await self.embed_with_usage(texts, input_type=input_type)
+        return vectors
+
+    async def embed_with_usage(
+        self, texts: list[str], input_type: str = "query"
+    ) -> tuple[list[list[float]], int | None]:
         batch_size = 32
         all_embeddings: list[list[float]] = []
+        total_tokens = 0
+        saw_usage = False
 
         async with httpx.AsyncClient(timeout=120) as client:
             for i in range(0, len(texts), batch_size):
@@ -109,11 +134,17 @@ class OllamaEmbeddingProvider(EmbeddingProvider):
                 resp.raise_for_status()
                 data = resp.json()
                 all_embeddings.extend(data["embeddings"])
+                count = data.get("prompt_eval_count")
+                if isinstance(count, int) and count >= 0:
+                    total_tokens += count
+                    saw_usage = True
 
-        return all_embeddings
+        return all_embeddings, total_tokens if saw_usage else None
 
 
 class OpenAIEmbeddingProvider(EmbeddingProvider):
+    provider = "openai"
+
     def __init__(self, api_key: str | None = None, model: str | None = None):
         self.model = model or ""
         self._dims = CANONICAL_DIMENSIONS
@@ -123,6 +154,12 @@ class OpenAIEmbeddingProvider(EmbeddingProvider):
         return self._dims
 
     async def embed(self, texts: list[str], input_type: str = "query") -> list[list[float]]:
+        vectors, _ = await self.embed_with_usage(texts, input_type=input_type)
+        return vectors
+
+    async def embed_with_usage(
+        self, texts: list[str], input_type: str = "query"
+    ) -> tuple[list[list[float]], int | None]:
         from openai import AsyncOpenAI
 
         from ..llm.providers.registry import resolve_provider_key
@@ -139,6 +176,8 @@ class OpenAIEmbeddingProvider(EmbeddingProvider):
         async with AsyncOpenAI(api_key=api_key) as client:
             batch_size = 2048
             all_embeddings: list[list[float]] = []
+            total_tokens = 0
+            saw_usage = False
 
             for i in range(0, len(texts), batch_size):
                 batch = texts[i : i + batch_size]
@@ -148,12 +187,22 @@ class OpenAIEmbeddingProvider(EmbeddingProvider):
                     dimensions=self._dims,
                 )
                 all_embeddings.extend([e.embedding for e in resp.data])
+                usage = getattr(resp, "usage", None)
+                if usage is not None:
+                    count = getattr(usage, "prompt_tokens", None)
+                    if count is None:
+                        count = getattr(usage, "total_tokens", None)
+                    if count is not None:
+                        total_tokens += int(count or 0)
+                        saw_usage = True
 
-        return all_embeddings
+        return all_embeddings, total_tokens if saw_usage else None
 
 
 class GeminiEmbeddingProvider(EmbeddingProvider):
     """Gemini embeddings (gemini-embedding-001, truncated to the canonical width)."""
+
+    provider = "gemini"
 
     def __init__(self, api_key: str | None = None, model: str | None = None):
         self.model = model or ""
@@ -164,6 +213,12 @@ class GeminiEmbeddingProvider(EmbeddingProvider):
         return self._dims
 
     async def embed(self, texts: list[str], input_type: str = "query") -> list[list[float]]:
+        vectors, _ = await self.embed_with_usage(texts, input_type=input_type)
+        return vectors
+
+    async def embed_with_usage(
+        self, texts: list[str], input_type: str = "query"
+    ) -> tuple[list[list[float]], int | None]:
         from google import genai
 
         from ..llm.providers.registry import resolve_provider_key
@@ -179,6 +234,8 @@ class GeminiEmbeddingProvider(EmbeddingProvider):
         async with genai.Client(api_key=api_key).aio as client:
             batch_size = 100
             all_embeddings: list[list[float]] = []
+            total_tokens = 0
+            saw_usage = False
             for i in range(0, len(texts), batch_size):
                 batch = texts[i : i + batch_size]
                 resp = await client.models.embed_content(
@@ -187,7 +244,15 @@ class GeminiEmbeddingProvider(EmbeddingProvider):
                     config={"output_dimensionality": self._dims},
                 )
                 all_embeddings.extend([list(e.values) for e in resp.embeddings])
-        return all_embeddings
+                usage_meta = getattr(resp, "usage_metadata", None)
+                if usage_meta is not None:
+                    count = getattr(usage_meta, "prompt_token_count", None)
+                    if count is None:
+                        count = getattr(usage_meta, "total_token_count", None)
+                    if count is not None:
+                        total_tokens += int(count or 0)
+                        saw_usage = True
+        return all_embeddings, total_tokens if saw_usage else None
 
 
 class OpenAICompatibleEmbeddingProvider(EmbeddingProvider):
@@ -196,6 +261,8 @@ class OpenAICompatibleEmbeddingProvider(EmbeddingProvider):
     Reuses the OpenAI SDK with a custom base URL. The API key is resolved
     from the admin config or the LLM provider registry.
     """
+
+    provider = "openai"
 
     def __init__(
         self,
@@ -214,6 +281,12 @@ class OpenAICompatibleEmbeddingProvider(EmbeddingProvider):
         return self._dims
 
     async def embed(self, texts: list[str], input_type: str = "query") -> list[list[float]]:
+        vectors, _ = await self.embed_with_usage(texts, input_type=input_type)
+        return vectors
+
+    async def embed_with_usage(
+        self, texts: list[str], input_type: str = "query"
+    ) -> tuple[list[list[float]], int | None]:
         from openai import AsyncOpenAI
 
         from ..llm.providers.registry import resolve_provider_key
@@ -239,6 +312,8 @@ class OpenAICompatibleEmbeddingProvider(EmbeddingProvider):
         async with AsyncOpenAI(api_key=api_key, base_url=self._base_url) as client:
             batch_size = 2048
             all_embeddings: list[list[float]] = []
+            total_tokens = 0
+            saw_usage = False
             for i in range(0, len(texts), batch_size):
                 batch = texts[i : i + batch_size]
                 kwargs: dict = {"model": self.model, "input": batch}
@@ -252,11 +327,21 @@ class OpenAICompatibleEmbeddingProvider(EmbeddingProvider):
                     # let canonical_vector drop non-canonical widths.
                     resp = await client.embeddings.create(**kwargs)
                 all_embeddings.extend([e.embedding for e in resp.data])
-        return all_embeddings
+                usage = getattr(resp, "usage", None)
+                if usage is not None:
+                    count = getattr(usage, "prompt_tokens", None)
+                    if count is None:
+                        count = getattr(usage, "total_tokens", None)
+                    if count is not None:
+                        total_tokens += int(count or 0)
+                        saw_usage = True
+        return all_embeddings, total_tokens if saw_usage else None
 
 
 class OpenRouterEmbeddingProvider(OpenAICompatibleEmbeddingProvider):
     """OpenRouter embeddings (OpenAI-compatible)."""
+
+    provider = "openrouter"
 
     def __init__(self, api_key: str | None = None, model: str | None = None, base_url: str | None = None):
         super().__init__(
@@ -270,6 +355,8 @@ class OpenRouterEmbeddingProvider(OpenAICompatibleEmbeddingProvider):
 
 class NvidiaEmbeddingProvider(OpenAICompatibleEmbeddingProvider):
     """NVIDIA Build embeddings (OpenAI-compatible, free tier available)."""
+
+    provider = "nvidia"
 
     def __init__(self, api_key: str | None = None, model: str | None = None, base_url: str | None = None):
         super().__init__(
@@ -612,15 +699,231 @@ async def get_embedding_provider() -> EmbeddingProvider:
     return _provider
 
 
-async def embed_query(text: str) -> tuple[list[float] | None, str | None]:
+async def embed_texts_with_usage(
+    provider: EmbeddingProvider,
+    texts: list[str],
+    *,
+    input_type: str = "query",
+) -> tuple[list[list[float]], int | None]:
+    """Call a provider and carry its reported tokens without shared state."""
+    method = getattr(provider, "embed_with_usage", None)
+    if callable(method):
+        return await method(texts, input_type=input_type)
+    return await provider.embed(texts, input_type=input_type), None
+
+
+def _estimate_embedding_tokens(texts: list[str]) -> int:
+    """Conservative fallback when a provider returns no usage metadata."""
+    return max(1, sum((len(t or "") + 3) // 4 for t in texts))
+
+
+def _embedding_identity(provider) -> tuple[str, str, str]:
+    """(provider family, model name, model_id) for one embedding provider.
+
+    Model ids use the provider family (``openai:text-embedding-3-small``) so
+    pricing resolves the embedding rate card and usage rows group by family.
+    """
+    provider_name = str(
+        getattr(provider, "provider", None)
+        or getattr(provider, "name", lambda: "")()
+        or "embedding"
+    )
+    model_name = str(getattr(provider, "model", None) or "")
+    model_tag = str(getattr(provider, "model_tag", None) or "")
+    if provider_name in ("unknown", "embedding") and ":" in model_tag:
+        provider_name = model_tag.split(":", 1)[0]
+    if not model_name and ":" in model_tag:
+        model_name = model_tag.split(":", 1)[1]
+    model_id = f"{provider_name}:{model_name}" if model_name else model_tag
+    return provider_name, model_name or model_tag, model_id
+
+
+async def record_embedding_usage(
+    tenant_id: str | None,
+    provider,
+    texts: list[str],
+    vectors: list,
+    token_usage: int | None = None,
+    *,
+    status: str = "ok",
+    error: str | None = None,
+    cost_cents: int = 0,
+    cost_micro_usd: int | None = None,
+    ledger_id: str | None = None,
+    existing_id: str | None = None,
+) -> bool:
+    """Persist one embedding batch under ``rag.embed``.
+
+    Uses the provider-reported token count when available (OpenAI, compatible
+    APIs, Gemini, Ollama); otherwise falls back to a ~4-chars/token estimate.
+    Pricing uses the embedding-specific rate card (``embed_input``), and the
+    event carries the same cost/ledger fields as an LLM call so finance rows
+    include embedding spend.
+    """
+    from types import SimpleNamespace
+
+    from ..billing import pricing
+    from ..billing.units import micro_to_cents_ceil
+    from ..llm.usage import await_maybe, record_usage_event
+
+    provider_name, model_name, model_id = _embedding_identity(provider)
+    if status == "ok" and not vectors:
+        status = "error"
+        error = error or "embedding provider returned no vectors"
+    reported = (
+        int(token_usage)
+        if token_usage is not None and int(token_usage) > 0
+        else None
+    )
+    tokens = reported if reported is not None else _estimate_embedding_tokens(texts)
+    req = SimpleNamespace(
+        tenant_id=tenant_id,
+        model_id=model_id or None,
+        model=model_name,
+        purpose="rag.embed",
+        channel_id=None,
+    )
+    resp = SimpleNamespace(
+        provider=provider_name,
+        usage=SimpleNamespace(
+            prompt_tokens=tokens,
+            completion_tokens=0,
+            total_tokens=tokens,
+        ),
+    )
+    legacy_cost_cents = (
+        max(0, int(cost_cents))
+        if cost_cents
+        else (
+            micro_to_cents_ceil(max(0, int(cost_micro_usd)))
+            if cost_micro_usd is not None and cost_micro_usd > 0
+            else 0
+        )
+    )
+    return await await_maybe(record_usage_event(
+        req,
+        resp,
+        0,
+        status=status,
+        error=error,
+        cost_cents=legacy_cost_cents,
+        cost_micro_usd=cost_micro_usd,
+        ledger_id=ledger_id,
+        pricing_kind=pricing.EMBED_INPUT,
+        existing_id=existing_id,
+    ))
+
+
+async def metered_embed_texts(
+    provider: EmbeddingProvider,
+    texts: list[str],
+    *,
+    input_type: str = "query",
+    tenant_id: str | None = None,
+    purpose: str = "rag.embed",
+) -> tuple[list[list[float]], int | None]:
+    """Embed texts with a budget hold, exact settle and durable usage row.
+
+    The pre-flight hold uses the conservative character estimate so an empty
+    wallet blocks the provider call (the caller degrades to keyword search or
+    stores documents without vectors). After the provider responds, the hold
+    settles to the reported token cost. Budget errors propagate so callers can
+    mark the result degraded; provider failures refund the hold and record a
+    zero-cost error event before re-raising.
+    """
+    from ..billing import pricing
+    from ..llm.usage import await_maybe, start_usage_event
+
+    provider_name, model_name, model_id = _embedding_identity(provider)
+    estimated_tokens = _estimate_embedding_tokens(texts)
+    reservation = None
+    if tenant_id:
+        from ..billing.budget import reserve, settle
+
+        await pricing.ensure_fresh()
+        hold_micro = pricing.embedding_charge_micro_usd(model_id, estimated_tokens)
+        if hold_micro > 0:
+            reservation = await reserve(
+                tenant_id,
+                0,
+                amount_micro_usd=hold_micro,
+                model_id=model_id or None,
+                purpose=purpose,
+            )
+    start = await start_usage_event(
+        tenant_id=tenant_id,
+        provider=provider_name,
+        model_id=model_id or None,
+        api_model=model_name,
+        purpose="rag.embed",
+        ledger_id=reservation.id if reservation is not None else None,
+    )
+
+    try:
+        vectors, token_usage = await embed_texts_with_usage(
+            provider, texts, input_type=input_type
+        )
+    except Exception as e:  # noqa: BLE001 - refund then surface to caller
+        if reservation is not None:
+            from ..billing.budget import settle
+
+            await settle(
+                reservation, 0, actual_micro_usd=0, tenant_id=tenant_id,
+                prompt_tokens=0, completion_tokens=0,
+            )
+        await await_maybe(record_embedding_usage(
+            tenant_id, provider, texts, [], None,
+            status="error", error=str(e)[:300], cost_micro_usd=0,
+            ledger_id=reservation.id if reservation is not None else None,
+            existing_id=start.event_id,
+        ))
+        raise
+
+    actual_tokens = (
+        int(token_usage)
+        if token_usage is not None and int(token_usage) > 0
+        else estimated_tokens
+    )
+    actual_micro = (
+        pricing.embedding_charge_micro_usd(model_id, actual_tokens)
+        if vectors else 0
+    )
+    if reservation is not None:
+        from ..billing.budget import settle
+
+        await settle(
+            reservation,
+            0,
+            actual_micro_usd=actual_micro,
+            tenant_id=tenant_id,
+            prompt_tokens=actual_tokens,
+            completion_tokens=0,
+        )
+    await await_maybe(record_embedding_usage(
+        tenant_id,
+        provider,
+        texts,
+        vectors,
+        token_usage,
+        status="ok" if vectors else "error",
+        cost_micro_usd=actual_micro,
+        ledger_id=reservation.id if reservation is not None else None,
+        existing_id=start.event_id,
+    ))
+    return vectors, token_usage
+
+
+async def embed_query(
+    text: str, *, tenant_id: str | None = None
+) -> tuple[list[float] | None, str | None]:
     """Embed one retrieval query, reusing the shared Redis cache.
 
     Every customer message re-embedding "price?" or "hours?" is pure waste at
     scale. The cache is shared across tenants — an embedding of identical text
     is identical for everyone — and keyed by model tag, so an admin switching
     providers cannot silently pair a stale vector with new-model chunks.
-    Returns ``(vector, model_tag)``; on provider failure the caller degrades to
-    keyword search exactly as before.
+    Returns ``(vector, model_tag)``; on provider/budget failure the caller
+    degrades to keyword search exactly as before.
     """
     from .cache import (
         get_cached_embedding,
@@ -635,7 +938,9 @@ async def embed_query(text: str) -> tuple[list[float] | None, str | None]:
         await note_embed_cache_result(hit=True)
         return cached, model
 
-    vectors = await provider.embed([text])
+    vectors, _token_usage = await metered_embed_texts(
+        provider, [text], input_type="query", tenant_id=tenant_id
+    )
     vector = vectors[0] if vectors else None
     await note_embed_cache_result(hit=False)
     if vector is not None:

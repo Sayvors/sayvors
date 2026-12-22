@@ -47,7 +47,17 @@ This document describes how the guard is implemented now.
    `resolve_google_channel`/`resolve_channel` return `None` for out-of-scope
    ids; SQL reads call `apply_channel_scope`; explicit cross-branch ids are
    reported as not found; tenant-wide identity/team facts are filtered
-   (`filter_facts_for_scope` hides team and other branches).
+   (`filter_facts_for_scope` hides team and other branches). Benchmark,
+   competitor and AI-visibility tools are scope-aware too:
+   `sayvors_compare_benchmark` selects only allowed Google channels when
+   `location_id` is omitted and resolves explicit ids through the scope
+   helper; `sayvors_ai_visibility` requires an allowed Google location;
+   `sayvors_request_competitor_refresh` defaults to the oldest active allowed
+   channel and its approval carries the requester scope. The stored Google
+   Places peer set and saved benchmark bench have no channel column, so
+   `sayvors_competitor_report`, `sayvors_list_competitor_changes` and the
+   saved-peer rows of `sayvors_compare_benchmark` are exposed only when the
+   credential's scope includes at least one owned Google location.
 6. **Resources follow the same scope.** `sayvors://facts`, locations,
    today-brief, reviews, social inbox, reports, Guard changes,
    rank-grid/latest and approvals are filtered; workspace-wide
@@ -90,9 +100,14 @@ All columns are `ADD COLUMN IF NOT EXISTS` and downgraded with
   posting pipelines remain workspace-level services; this guard narrows only
   what an MCP credential can read/request.
 - Tools that are workspace-wide by design (team, alerts, automations,
-  Foodics, competitor bench/compare, AI visibility overview, templates,
-  category search, benchmark, etc.) are denied to restricted credentials
-  instead of guessed filters; use an all-locations connection for those.
+  Foodics, templates, category search, etc.) are denied to restricted
+  credentials instead of guessed filters; use an all-locations connection for
+  those.
+- Competitor and benchmark reads are location-scope aware as described above,
+  but their stored peer/bench tables are tenant-level public Google Places
+  data with no branch column. They are allowed only when the scope contains at
+  least one Google location; they cannot identify which branch's peer set was
+  last refreshed.
 - `workspace Auto Pilot` stays workspace-level; a branch-scoped credential
   can only create/auto-run requests for its allowed branches and cannot use
   non-allowlisted tools.

@@ -51,6 +51,35 @@ def apply_channel_scope(stmt, column):
     return stmt.where(column.in_(sorted(allowed)))
 
 
+async def has_allowed_google_channel(db, tenant_id: str) -> bool:
+    """Whether this credential can access at least one owned Google branch.
+
+    Competitor peers and the saved benchmark bench are tenant-level datasets
+    with no channel column, so they stay available to a scoped connection only
+    when that connection includes a Google location; a social-only scope must
+    not inherit competitor data.
+    """
+    allowed = current_channel_scope()
+    if allowed is None:
+        return True
+    if not allowed:
+        return False
+    from ..channels.models import Channel
+
+    row = (
+        await db.execute(
+            select(Channel.id)
+            .where(
+                Channel.user_id == tenant_id,
+                Channel.platform == "google_reviews",
+                Channel.id.in_(sorted(allowed)),
+            )
+            .limit(1)
+        )
+    ).first()
+    return row is not None
+
+
 def location_scope_denial(tool_name: str | None = None) -> str:
     label = f" '{tool_name}'" if tool_name else ""
     return (
@@ -268,6 +297,10 @@ SCOPED_TOOL_NAMES: frozenset[str] = frozenset({
     "sayvors_reviews_summary",
     "sayvors_list_tickets",
     "sayvors_list_reports",
+    "sayvors_compare_benchmark",
+    "sayvors_ai_visibility",
+    "sayvors_competitor_report",
+    "sayvors_list_competitor_changes",
     "sayvors_local_rank_latest",
     "sayvors_list_local_rank_runs",
     "sayvors_guard_status",
@@ -304,6 +337,7 @@ SCOPED_TOOL_NAMES: frozenset[str] = frozenset({
     "sayvors_request_location_details_update",
     "sayvors_request_services_update",
     "sayvors_request_local_rank_scan",
+    "sayvors_request_competitor_refresh",
     "sayvors_request_google_media_add",
     "sayvors_request_google_media_delete",
     "sayvors_request_google_post_update",

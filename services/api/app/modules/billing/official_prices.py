@@ -94,3 +94,73 @@ async def openrouter_prices(*, refresh: bool = False) -> dict:
     except Exception:  # noqa: BLE001
         pass
     return result
+
+
+async def sync_configured_openrouter_rates(
+    db, *, refresh: bool = False
+) -> dict:
+    """Apply official OpenRouter prices to configured OpenRouter models.
+
+    Replaces family-level estimates with exact ``provider:model`` overrides
+    for models the admin has configured (catalog or custom ``ModelConfig``
+    rows whose provider is openrouter). Models missing from the official list
+    are reported, never guessed.
+    """
+    from sqlalchemy import select
+
+    from ..llm.models import ModelConfig
+    from ..llm.providers.catalog import MODELS
+    from . import pricing
+
+    prices = await openrouter_prices(refresh=refresh)
+    if prices.get("source") != "openrouter":
+        return {
+            "source": prices.get("source") or "unavailable",
+            "fetched_at": prices.get("fetched_at"),
+            "updated": 0,
+            "missing": [],
+            "error": prices.get("error"),
+        }
+    by_official_id = {
+        str(m["id"]): m for m in prices.get("models") or [] if m.get("id")
+    }
+    by_short_id: dict[str, dict] = {}
+    for official_id, model in by_official_id.items():
+        by_short_id.setdefault(official_id.rsplit("/", 1)[-1], model)
+    configured: dict[str, tuple[str, str]] = {}
+    for info in MODELS:
+        if info.provider == "openrouter":
+            configured[info.id] = (info.id, info.api_model)
+    rows = (await db.execute(select(ModelConfig))).scalars().all()
+    for row in rows:
+        model_id = str(row.model_id or "")
+        provider = (row.provider or model_id.split(":", 1)[0]).lower()
+        if provider == "openrouter" or model_id.startswith("openrouter:"):
+            suffix = model_id.split(":", 1)[1] if ":" in model_id else model_id
+            api_model = row.api_model or suffix
+            configured[model_id] = (model_id, api_model)
+    entries: list[tuple[str, str, float]] = []
+    missing: list[str] = []
+    for model_id in sorted(configured):
+        _id, api_model = configured[model_id]
+        official = by_official_id.get(api_model) or by_short_id.get(
+            api_model.rsplit("/", 1)[-1]
+        )
+        if official is None:
+            missing.append(api_model)
+            continue
+        entries.append((
+            pricing.LLM_INPUT, model_id,
+            float(official["input_cents_per_million"]),
+        ))
+        entries.append((
+            pricing.LLM_OUTPUT, model_id,
+            float(official["output_cents_per_million"]),
+        ))
+    saved = await pricing.save_rates_bulk(db, entries)
+    return {
+        "source": "openrouter",
+        "fetched_at": prices.get("fetched_at"),
+        "updated": saved // 2,
+        "missing": missing,
+    }

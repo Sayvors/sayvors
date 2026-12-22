@@ -19,6 +19,7 @@ import AskForReview from "@/components/dashboard/AskForReview";
 import BulkReviewRequests from "@/components/dashboard/BulkReviewRequests";
 import GoogleQuestionsCard from "@/components/dashboard/GoogleQuestionsCard";
 import ReviewRequestLog from "@/components/dashboard/ReviewRequestLog";
+import ReviewFeedbackPanel from "@/components/dashboard/ReviewFeedbackPanel";
 import QRCodeGenerator from "@/components/dashboard/QRCodeGenerator";
 import CampaignsSection from "@/components/analytics/CampaignsSection";
 import { ALL_BRANCHES, groupValue, parseGroupValue, useLocationGroups } from "@/lib/location-groups";
@@ -2165,6 +2166,9 @@ function ReviewsInner() {
               </div>
               <div className="mt-4">
                 <CampaignsSection />
+              </div>
+              <div className="mt-4">
+                <ReviewFeedbackPanel />
               </div>
               <div className="mt-4">
                 <ReviewRequestLog />

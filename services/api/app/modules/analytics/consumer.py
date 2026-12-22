@@ -444,24 +444,12 @@ async def _drain_outbox_events() -> int:
     Kafka running. Handlers are idempotent, so events that the outbox worker
     also delivers to Kafka later are safe to process twice. Returns count.
     """
-    from ..outbox.models import EventOutbox
-    from ..outbox.service import mark_failed, mark_sent
+    from ..outbox.service import fetch_pending_events, mark_failed, mark_sent
 
-    async with async_session() as db:
-        events = (
-            await db.execute(
-                select(EventOutbox)
-                .where(
-                    EventOutbox.topic == TOPIC,
-                    EventOutbox.status.in_(["pending", "failed"]),
-                    EventOutbox.attempts < 10,
-                )
-                .order_by(EventOutbox.created_at)
-                .limit(100)
-            )
-        ).scalars().all()
-        db.expunge_all()
-
+    worker_id = f"analytics-{uuid.uuid4().hex[:10]}"
+    events = await fetch_pending_events(
+        batch_size=100, topic=TOPIC, worker_id=worker_id
+    )
     sent_ids: list[str] = []
     for event in events:
         try:
@@ -471,9 +459,9 @@ async def _drain_outbox_events() -> int:
             sent_ids.append(event.id)
         except Exception as e:
             logger.warning("Outbox event %s failed: %s", event.id, e)
-            await mark_failed(event.id, str(e))
+            await mark_failed(event.id, str(e), lease_owner=worker_id)
     if sent_ids:
-        await mark_sent(sent_ids)
+        await mark_sent(sent_ids, lease_owner=worker_id)
     return len(sent_ids)
 
 

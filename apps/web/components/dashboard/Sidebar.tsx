@@ -34,6 +34,7 @@ const TOP_ITEMS: NavItem[] = [
   { key: "benchmark", icon: <BenchmarkIcon />, href: "/dashboard/benchmark" },
   { key: "locations", icon: <PinIcon />, href: "/dashboard/locations" },
   { key: "reviews", icon: <StarIcon />, href: "/dashboard/reviews" },
+  { key: "customerFeedback", icon: <FeedbackIcon />, href: "/dashboard/customer-feedback" },
 ];
 
 interface NavGroup {
@@ -873,6 +874,15 @@ function StarIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">
       <path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9L12 2.5Z" />
+    </svg>
+  );
+}
+
+function FeedbackIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">
+      <path d="M20 14.5a2.5 2.5 0 0 1-2.5 2.5H9l-4.5 3v-3.2A2.8 2.8 0 0 1 3 14.3V6.5A2.5 2.5 0 0 1 5.5 4h12A2.5 2.5 0 0 1 20 6.5v8Z" />
+      <path d="M12 8.1c.8 1.9 3.2 2.1 3.2 4.1 0 1.2-1 2.1-2.2 2.1-.4 0-.7-.1-1-.3-.3.2-.6.3-1 .3-1.2 0-2.2-.9-2.2-2.1 0-2 2.4-2.2 3.2-4.1Z" />
     </svg>
   );
 }

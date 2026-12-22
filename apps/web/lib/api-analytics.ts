@@ -548,7 +548,7 @@ export async function recordReviewRequest(input: {
   channel_id?: string | null;
   contact?: string | null;
   contact_name?: string | null;
-  channel?: "whatsapp" | "sms" | "email" | "in_person";
+  channel?: "whatsapp" | "sms" | "email" | "in_person" | "instagram" | "facebook";
   trigger?: "manual" | "qr" | "after_visit" | "campaign";
   deliver?: boolean;
   campaign_id?: string | null;
@@ -557,6 +557,20 @@ export async function recordReviewRequest(input: {
     method: "POST",
     body: JSON.stringify(input),
   });
+}
+
+/** Mark a request failed when an out-of-band inbox send is rejected. */
+export async function markReviewRequestFailed(
+  id: string,
+  error?: string | null,
+): Promise<ReviewRequestResult> {
+  return apiFetch(
+    `/api/v1/analytics/review-requests/${encodeURIComponent(id)}/failed`,
+    {
+      method: "POST",
+      body: JSON.stringify({ error: error ?? null }),
+    },
+  );
 }
 
 export async function bulkReviewRequests(input: {
@@ -647,6 +661,48 @@ export async function retryFailedReviewRequests(): Promise<{ retried: number }> 
 
 export async function cancelReviewRequest(id: string): Promise<{ retried: number }> {
   return apiFetch(`/api/v1/analytics/review-requests/${encodeURIComponent(id)}/cancel`, { method: "POST" });
+}
+
+export interface ReviewFeedbackItem {
+  id: string;
+  review_request_id: string;
+  rating: number;
+  feedback: string | null;
+  contact: string | null;
+  contact_name: string | null;
+  channel_id: string | null;
+  location_name: string | null;
+  created_at: string;
+  feedback_submitted_at: string | null;
+  google_clicked_at: string | null;
+}
+
+export interface ReviewFeedbackSummary {
+  total_responses: number;
+  feedback_count: number;
+  google_click_count: number;
+  average_rating: number | null;
+  rating_counts: Record<string, number>;
+}
+
+export interface ReviewFeedbackList {
+  items: ReviewFeedbackItem[];
+  total: number;
+  summary: ReviewFeedbackSummary;
+}
+
+export async function fetchReviewFeedback(params: {
+  rating?: number;
+  channel_id?: string;
+  limit?: number;
+  offset?: number;
+} = {}): Promise<ReviewFeedbackList> {
+  const qs = new URLSearchParams();
+  if (params.rating) qs.set("rating", String(params.rating));
+  if (params.channel_id) qs.set("channel_id", params.channel_id);
+  qs.set("limit", String(params.limit ?? 50));
+  qs.set("offset", String(params.offset ?? 0));
+  return apiFetch(`/api/v1/analytics/review-feedback?${qs.toString()}`);
 }
 
 export async function fetchTimeseries(

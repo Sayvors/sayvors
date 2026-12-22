@@ -9,15 +9,19 @@ Kafka is the streaming path. Postgres is the durable source and the retry
 ledger; it does not transport events more than one hop.
 
 Delivery rules:
-- one message per poll keeps offsets ordered per partition
+- one message per poll per consumer slot keeps offsets ordered per partition
 - offsets are committed after the DB outcome is durable
 - handler failures mark the outbox row failed and let the relay republish it
   after its backoff interval (handlers are idempotent by message id)
 - ambiguous sends stay ambiguous: never retried, so a retry cannot double-send
 
-Scale rule: run one or more replicas; Kafka's consumer group balances the 12
-partitions across them. Messages are not independently counted by the relay
-because the relay is not the consumer.
+Scale rule: each process runs META_EVENTS_CONSUMER_CONCURRENCY independent
+consumer slots in the same consumer group. Kafka assigns each partition to
+exactly one consumer in the group and each slot processes its messages
+sequentially, so per-partition ordering is preserved while different
+partitions run in parallel. A failed slot is recreated without touching its
+siblings. Messages are not independently counted by the relay because the
+relay is not the consumer.
 """
 
 import asyncio
@@ -65,6 +69,9 @@ RETRY_MAX_SECONDS = int(os.environ.get("META_EVENTS_RETRY_MAX_SECONDS", "7200"))
 # The outbox relay publishes to this topic; this consumer owns the queue.
 TOPIC = "meta-events"
 GROUP_ID = "meta-events-replier"
+# A typo in the env var must not open unbounded consumer sockets/DB sessions.
+MAX_CONSUMER_SLOTS = 32
+CONSUMER_RETRY_SECONDS = 5.0
 
 # Event types we handle
 HANDLED_EVENT_TYPES = {
@@ -313,79 +320,158 @@ def _decode_message(value):
     return decoded if isinstance(decoded, dict) else None
 
 
-async def run_meta_events_worker() -> None:
-    """Consume the meta events stream until cancelled."""
+def _consumer_slots() -> int:
+    """Effective number of independent consumer slots in this process."""
+    raw = getattr(settings, "META_EVENTS_CONSUMER_CONCURRENCY", 4)
+    try:
+        slots = int(raw)
+    except (TypeError, ValueError):
+        logger.warning(
+            "Invalid META_EVENTS_CONSUMER_CONCURRENCY=%r; using 1", raw
+        )
+        return 1
+    if slots < 1:
+        logger.warning(
+            "META_EVENTS_CONSUMER_CONCURRENCY=%r must be >= 1; using 1", raw
+        )
+        return 1
+    if slots > MAX_CONSUMER_SLOTS:
+        logger.warning(
+            "META_EVENTS_CONSUMER_CONCURRENCY=%r exceeds max %d; clamping",
+            raw,
+            MAX_CONSUMER_SLOTS,
+        )
+        return MAX_CONSUMER_SLOTS
+    return slots
+
+
+async def _handle_meta_kafka_message(consumer, msg) -> None:
+    """Process one Kafka message and commit only after the outcome is durable."""
+    envelope = _decode_message(msg.value)
+    if envelope is None:
+        logger.warning(
+            "Discarding malformed %s payload at offset=%s",
+            TOPIC,
+            msg.offset,
+        )
+        await consumer.commit()
+        return
+
+    event_id = envelope.get("event_id")
+    payload = envelope.get("payload")
+    event_type = envelope.get("event_type")
+    if (
+        not isinstance(event_id, str)
+        or not isinstance(event_type, str)
+        or not isinstance(payload, dict)
+    ):
+        logger.warning(
+            "Discarding malformed %s envelope at offset=%s",
+            TOPIC,
+            msg.offset,
+        )
+        await consumer.commit()
+        return
+
+    event_data = {
+        "id": event_id,
+        "event_type": event_type,
+        "topic": msg.topic,
+        "attempts": 0,
+        "next_retry_at": None,
+        "payload": payload,
+    }
+    async with async_session() as db:
+        await _process_event(db, event_data)
+    # The DB outcome is durable here. Handler failures are already staged on
+    # the outbox row for backed-off republish; committing stops Kafka from
+    # hot-looping the same failure.
+    await consumer.commit()
+
+
+async def _meta_events_consumer_slot(slot: int) -> None:
+    """Supervise one Kafka consumer slot until cancelled.
+
+    A failure stops and recreates only THIS slot's consumer. Sibling slots
+    keep draining their assigned partitions; marking the shared consumer group
+    unavailable here would pause every slot in the process for the re-arm
+    cooldown.
+    """
     from ...kafka import client as kafka_client
 
-    if not kafka_client.is_kafka_available(GROUP_ID):
-        logger.info("Kafka producer offline; meta events remain buffered in the outbox")
-
-    logger.info("Meta events Kafka consumer started (topic=%s, group=%s)", TOPIC, GROUP_ID)
+    consumer = None
     while True:
-        consumer = None
         try:
             if not kafka_client.is_kafka_available(GROUP_ID):
-                await asyncio.sleep(5)
+                await asyncio.sleep(CONSUMER_RETRY_SECONDS)
                 continue
 
             consumer = await kafka_client.create_consumer(
                 GROUP_ID,
                 [TOPIC],
                 max_poll_records=1,
+                client_id=f"sayvors-{GROUP_ID}-{os.getpid()}-{slot}",
             )
-            logger.info("Meta events consumer listening on %s", TOPIC)
+            logger.info(
+                "Meta events consumer slot=%d listening on %s", slot, TOPIC
+            )
             async for msg in consumer:
-                envelope = _decode_message(msg.value)
-                if envelope is None:
-                    logger.warning(
-                        "Discarding malformed %s payload at offset=%s",
-                        TOPIC,
-                        msg.offset,
-                    )
-                    await consumer.commit()
-                    continue
-
-                event_id = envelope.get("event_id")
-                payload = envelope.get("payload")
-                event_type = envelope.get("event_type")
-                if not isinstance(event_id, str) or not isinstance(event_type, str) or not isinstance(payload, dict):
-                    logger.warning(
-                        "Discarding malformed %s envelope at offset=%s",
-                        TOPIC,
-                        msg.offset,
-                    )
-                    await consumer.commit()
-                    continue
-
-                event_data = {
-                    "id": event_id,
-                    "event_type": event_type,
-                    "topic": msg.topic,
-                    "attempts": 0,
-                    "next_retry_at": None,
-                    "payload": payload,
-                }
-                async with async_session() as db:
-                    await _process_event(db, event_data)
-                # The DB outcome is durable here. Handler failures are already
-                # staged on the outbox row for backed-off republish; committing
-                # stops Kafka from hot-looping the same failure.
-                await consumer.commit()
+                await _handle_meta_kafka_message(consumer, msg)
         except asyncio.CancelledError:
-            if consumer is not None:
-                await consumer.stop()
-            raise
-        except Exception:
-            logger.exception(
-                "Meta events Kafka consumer failed — re-creating the consumer"
-            )
-            kafka_client.mark_kafka_unavailable(GROUP_ID)
             if consumer is not None:
                 try:
                     await consumer.stop()
                 except Exception:
                     pass
-            await asyncio.sleep(5)
+            raise
+        except Exception:
+            logger.exception(
+                "Meta events Kafka consumer slot=%d failed; re-creating",
+                slot,
+            )
+            if consumer is not None:
+                try:
+                    await consumer.stop()
+                except Exception:
+                    pass
+                consumer = None
+            await asyncio.sleep(CONSUMER_RETRY_SECONDS)
+
+
+async def run_meta_events_worker() -> None:
+    """Consume the meta events stream until cancelled.
+
+    Runs independent consumer slots in the same consumer group. Kafka assigns
+    each partition to exactly one consumer in the group, so per-partition
+    ordering is preserved while different partitions process concurrently.
+    """
+    from ...kafka import client as kafka_client
+
+    if not kafka_client.is_kafka_available(GROUP_ID):
+        logger.info("Kafka producer offline; meta events remain buffered in the outbox")
+
+    slots = _consumer_slots()
+    logger.info(
+        "Meta events Kafka consumer started (topic=%s, group=%s, consumers=%d)",
+        TOPIC,
+        GROUP_ID,
+        slots,
+    )
+    tasks = [
+        asyncio.create_task(
+            _meta_events_consumer_slot(slot),
+            name=f"meta-events-consumer-{slot}",
+        )
+        for slot in range(slots)
+    ]
+    try:
+        await asyncio.gather(*tasks)
+    except BaseException:
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        raise
 
 
 # Entry point for worker

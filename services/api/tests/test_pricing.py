@@ -99,7 +99,8 @@ def test_admin_pricing_list_shape(client, admin_headers):
     rows = r.json()
     kinds = {row["kind"] for row in rows}
     assert kinds == {
-        "llm_input", "llm_output", "asr_minute", "tts_kchar",
+        "llm_input", "llm_output", "embed_input", "asr_minute",
+        "asr_minute_cost", "tts_kchar", "tts_kchar_cost",
         "sc_per_usd", "margin_bp", "infra_cost_micro_usd",
     }
     credits_rate = next(r for r in rows if r["kind"] == "sc_per_usd")
@@ -141,6 +142,29 @@ def test_admin_rejects_an_unknown_kind(client, admin_headers):
         json={"kind": "carrier_pigeon", "key": "default", "unit_price_cents": 1},
     )
     assert r.status_code == 400
+
+
+def test_admin_official_sync_endpoint_handles_unavailable(
+    client, admin_headers, monkeypatch
+):
+    from app.modules.billing import official_prices
+
+    async def _down(*, refresh: bool = False):
+        return {
+            "source": "unavailable",
+            "fetched_at": None,
+            "models": [],
+            "error": "offline test",
+        }
+
+    monkeypatch.setattr(official_prices, "openrouter_prices", _down)
+    r = client.post(
+        "/api/v1/admin/pricing/official/sync", headers=admin_headers
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["source"] == "unavailable"
+    assert body["updated"] == 0
 
 
 @pytest.mark.asyncio

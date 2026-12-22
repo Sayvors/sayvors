@@ -3,7 +3,11 @@
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import { apiFetch } from "@/lib/api-rag";
-import { recordReviewRequest } from "@/lib/api-analytics";
+import {
+  markReviewRequestFailed,
+  recordReviewRequest,
+} from "@/lib/api-analytics";
+import { sendInboxMessage } from "@/lib/api-inbox";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 function fill(s: string, vars: Record<string, string | number>): string {
@@ -21,6 +25,8 @@ interface PlatformContact {
   platform: string;
   name: string;
   number: string;
+  handleKey: string;
+  channelId: string;
   avatarUrl: string | null;
 }
 
@@ -64,6 +70,9 @@ export default function AskForReview() {
   const [newGroupName, setNewGroupName] = useState("");
   const [activeChannel, setActiveChannel] = useState<ReviewChannel | null>(null);
   const [phoneNumber, setPhoneNumber] = useState("");
+  const [phoneName, setPhoneName] = useState("");
+  const [sendBusy, setSendBusy] = useState(false);
+  const [sendMsg, setSendMsg] = useState<string | null>(null);
   const [selectedContactIds, setSelectedContactIds] = useState<Set<string>>(new Set());
   const [selectedBusinessIds, setSelectedBusinessIds] = useState<Set<string>>(new Set());
   const [platformTab, setPlatformTab] = useState<PlatformTab>("all");
@@ -123,6 +132,7 @@ export default function AskForReview() {
           key: string;
           platform: string | null;
           contact_phone: string | null;
+          channel_id: string | null;
           display_name: string | null;
           avatar_url: string | null;
         }[]) {
@@ -136,6 +146,8 @@ export default function AskForReview() {
             platform,
             name: t.display_name || t.contact_phone || a.unknownContact,
             number: t.contact_phone ?? "",
+            handleKey: t.key,
+            channelId: t.channel_id ?? "",
             avatarUrl: t.avatar_url ?? null,
           });
         }
@@ -237,12 +249,22 @@ export default function AskForReview() {
     });
   };
 
-  const handleWhatsAppSend = async (number?: string) => {
+  const contactName = (contact: PlatformContact): string | null => {
+    const name = contact.name?.trim();
+    if (!name || name === a.unknownContact || name === contact.number) return null;
+    return name.slice(0, 120);
+  };
+
+  const contactHandle = (contact: PlatformContact): string =>
+    (contact.number || contact.handleKey || "").trim();
+
+  const handleWhatsAppSend = async (number?: string, name?: string | null) => {
     const cleaned = (number ?? phoneNumber).replace(/[^\d]/g, "");
     if (!cleaned) return;
     // Open the window synchronously so the browser does not treat the later
     // navigation as a popup. The recorded request carries the tracked review
-    // link, so a click on it is attributed back to this ask.
+    // link and the selected contact's name, so feedback attributes back to
+    // that person.
     const win = window.open("about:blank", "_blank");
     try {
       const req = await recordReviewRequest({
@@ -250,6 +272,7 @@ export default function AskForReview() {
         channel: "whatsapp",
         trigger: "manual",
         contact: cleaned,
+        contact_name: name?.trim().slice(0, 120) || null,
       });
       const text = req.link ? `${REVIEW_MESSAGE} ${req.link}` : REVIEW_MESSAGE;
       const url = `https://wa.me/${cleaned}?text=${encodeURIComponent(text)}`;
@@ -265,6 +288,80 @@ export default function AskForReview() {
       const url = `https://wa.me/${cleaned}?text=${encodeURIComponent(REVIEW_MESSAGE)}`;
       window.open(url, "_blank", "noopener,noreferrer");
     }
+  };
+
+  const sendInboxOne = async (
+    contact: PlatformContact,
+  ): Promise<{ ok: boolean; error?: string | null }> => {
+    const handle = contactHandle(contact);
+    if (!contact.channelId || !handle) {
+      return { ok: false, error: a.inboxSendFailed };
+    }
+    let requestId: string | null = null;
+    try {
+      const req = await recordReviewRequest({
+        channel_id: selectedBusiness?.id ?? null,
+        channel: contact.platform === "instagram" ? "instagram" : "facebook",
+        trigger: "manual",
+        contact: handle,
+        contact_name: contactName(contact),
+      });
+      requestId = req.id;
+      if (!req.link) {
+        await markReviewRequestFailed(req.id, a.inboxSendFailed);
+        return { ok: false, error: a.inboxSendFailed };
+      }
+      const sent = await sendInboxMessage({
+        channelId: contact.channelId,
+        contactPhone: handle,
+        contactName: contactName(contact),
+        content: `${REVIEW_MESSAGE} ${req.link}`,
+      });
+      if (!sent.sent) {
+        await markReviewRequestFailed(req.id, sent.error || a.inboxSendFailed);
+        return { ok: false, error: sent.error || a.inboxSendFailed };
+      }
+      return { ok: true };
+    } catch (error) {
+      if (requestId) {
+        try {
+          await markReviewRequestFailed(
+            requestId,
+            error instanceof Error ? error.message : a.inboxSendFailed,
+          );
+        } catch {
+          // The send failure remains visible in the UI even if bookkeeping fails.
+        }
+      }
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : a.inboxSendFailed,
+      };
+    }
+  };
+
+  const sendInboxBatch = async (list: PlatformContact[]) => {
+    if (list.length === 0 || sendBusy) return;
+    setSendBusy(true);
+    setSendMsg(null);
+    let ok = 0;
+    let lastError: string | null = null;
+    for (const contact of list) {
+      const result = await sendInboxOne(contact);
+      if (result.ok) ok += 1;
+      else lastError = result.error || null;
+    }
+    if (lastError) {
+      setSendMsg(`${a.inboxSendFailed} ${lastError.slice(0, 160)}`);
+    } else {
+      const platforms = Array.from(
+        new Set(
+          list.map((contact) => PLATFORM_META[contact.platform]?.label ?? contact.platform),
+        ),
+      );
+      setSendMsg(fill(a.inboxSendOk, { platform: platforms.join(", ") }));
+    }
+    setSendBusy(false);
   };
 
   const sendEmailRequest = async () => {
@@ -295,11 +392,13 @@ export default function AskForReview() {
 
   const handleSendSelected = () => {
     const selected = contacts.filter((c) => selectedContactIds.has(c.id));
+    const inbox = selected.filter((c) => c.platform !== "whatsapp");
     for (const c of selected) {
       if (c.platform === "whatsapp") {
-        handleWhatsAppSend(c.number);
+        void handleWhatsAppSend(contactHandle(c), contactName(c));
       }
     }
+    void sendInboxBatch(inbox);
   };
 
   const saveGroups = (next: ContactGroup[]) => {
@@ -321,10 +420,16 @@ export default function AskForReview() {
   const selectGroup = (g: ContactGroup) => setSelectedContactIds(new Set(g.contactIds));
 
   const sendGroup = (g: ContactGroup) => {
-    for (const id of g.contactIds) {
-      const c = contacts.find((c) => c.id === id);
-      if (c && c.platform === "whatsapp") handleWhatsAppSend(c.number);
+    const selected = g.contactIds
+      .map((id) => contacts.find((c) => c.id === id))
+      .filter((c): c is PlatformContact => Boolean(c));
+    const inbox = selected.filter((c) => c.platform !== "whatsapp");
+    for (const c of selected) {
+      if (c.platform === "whatsapp") {
+        void handleWhatsAppSend(contactHandle(c), contactName(c));
+      }
     }
+    void sendInboxBatch(inbox);
   };
 
   const contactList = (
@@ -523,9 +628,10 @@ export default function AskForReview() {
             {selectedContactIds.size > 0 && (
               <button
                 onClick={handleSendSelected}
-                className="mt-2 w-full rounded-[8px] bg-emerald px-3 py-2.5 text-[12px] font-bold text-white shadow-sm shadow-emerald/25 outline-none transition hover:bg-emerald/90 focus-visible:ring-2 focus-visible:ring-emerald/40 active:scale-[0.99]"
+                disabled={sendBusy}
+                className="mt-2 w-full rounded-[8px] bg-emerald px-3 py-2.5 text-[12px] font-bold text-white shadow-sm shadow-emerald/25 outline-none transition hover:bg-emerald/90 focus-visible:ring-2 focus-visible:ring-emerald/40 active:scale-[0.99] disabled:opacity-50"
               >
-                {selectedContactIds.size === 1 ? a.sendSelectedOne : fill(a.sendSelectedN, { n: fmt(selectedContactIds.size) })}
+                {sendBusy ? a.sending : selectedContactIds.size === 1 ? a.sendSelectedOne : fill(a.sendSelectedN, { n: fmt(selectedContactIds.size) })}
               </button>
             )}
           </div>
@@ -542,14 +648,23 @@ export default function AskForReview() {
                 onChange={(e) => setPhoneNumber(e.target.value)}
                 className="input-field flex-1"
               />
+              <input
+                type="text"
+                placeholder={a.namePh}
+                value={phoneName}
+                onChange={(e) => setPhoneName(e.target.value)}
+                maxLength={120}
+                className="input-field sm:w-36"
+              />
               <button
-                onClick={() => handleWhatsAppSend()}
+                onClick={() => void handleWhatsAppSend(undefined, phoneName)}
                 disabled={!phoneNumber.trim()}
                 className="rounded-lg bg-emerald px-3 py-1.5 text-[11px] font-bold text-white shadow-sm shadow-emerald/25 outline-none transition hover:bg-emerald/90 focus-visible:ring-2 focus-visible:ring-emerald/40 active:scale-[0.98] disabled:opacity-50"
               >
                 {a.send}
               </button>
             </div>
+            {sendMsg && <p className="mt-2 text-[11px] text-ink/60">{sendMsg}</p>}
           </div>
         </div>
       )}
@@ -651,11 +766,13 @@ export default function AskForReview() {
             {selectedContactIds.size > 0 && (
               <button
                 onClick={handleSendSelected}
-                className="mt-2 w-full rounded-[8px] bg-deep-violet px-3 py-2.5 text-[12px] font-bold text-white shadow-sm shadow-deep-violet/25 outline-none transition hover:bg-deep-violet/90 focus-visible:ring-2 focus-visible:ring-deep-violet/40 active:scale-[0.99]"
+                disabled={sendBusy}
+                className="mt-2 w-full rounded-[8px] bg-deep-violet px-3 py-2.5 text-[12px] font-bold text-white shadow-sm shadow-deep-violet/25 outline-none transition hover:bg-deep-violet/90 focus-visible:ring-2 focus-visible:ring-deep-violet/40 active:scale-[0.99] disabled:opacity-50"
               >
-                {selectedContactIds.size === 1 ? a.sendSelectedOne : fill(a.sendSelectedN, { n: fmt(selectedContactIds.size) })}
+                {sendBusy ? a.sending : selectedContactIds.size === 1 ? a.sendSelectedOne : fill(a.sendSelectedN, { n: fmt(selectedContactIds.size) })}
               </button>
             )}
+            {sendMsg && <p className="mt-2 text-[11px] text-ink/60">{sendMsg}</p>}
           </div>
         </div>
       )}

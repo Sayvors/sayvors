@@ -155,7 +155,7 @@ def _wire(monkeypatch, adapter, *, auto_reply=True):
 
     monkeypatch.setattr(consumer, "_auto_reply_enabled", _enabled)
 
-    async def _typing(_tenant_id):
+    async def _typing(*_args, **_kwargs):
         return False
 
     monkeypatch.setattr(consumer, "_typing_indicator_enabled", _typing)
@@ -291,6 +291,156 @@ async def test_a_reply_sent_before_the_crash_is_not_sent_again(
 
 
 @pytest.mark.asyncio
+async def test_crashed_whatsapp_send_claim_fails_closed_without_duplicate(
+    db, user_id, monkeypatch
+):
+    """A claim left ``sending`` means the outcome is unknown: never resend."""
+    from app.modules.channels.meta.models import WhatsAppSendClaim
+
+    channel = await _seed(db, user_id)
+    adapter = _Adapter()
+    _wire(monkeypatch, adapter)
+
+    async def _gen(*a, **k):
+        return "Should never be sent twice"
+
+    monkeypatch.setattr(consumer, "_generate_reply", _gen)
+    db.add(
+        WhatsAppSendClaim(
+            tenant_id=user_id,
+            channel_id=channel.id,
+            part_key=f"{WAMID}:0",
+            content_type="text",
+            status="sending",
+        )
+    )
+    await db.commit()
+
+    event, data = _event()
+    with pytest.raises(MetaAmbiguousError):
+        await consumer._handle_message_received(event, data)
+
+    assert adapter.sent == []
+    assert await _outbound() == []
+    row = await _stored_row()
+    assert row.ai_reply_status == "pending"
+    assert "unknown outcome" in (row.ai_reply_error or "")
+
+
+@pytest.mark.asyncio
+async def test_sent_whatsapp_send_claim_reconciles_without_provider_resend(
+    db, user_id, monkeypatch
+):
+    """Provider already accepted; a crash before inbox commit reconciles."""
+    from app.modules.channels.meta.models import WhatsAppSendClaim
+
+    channel = await _seed(db, user_id)
+    adapter = _Adapter()
+    _wire(monkeypatch, adapter)
+
+    async def _gen(*a, **k):
+        return "Already delivered before crash"
+
+    monkeypatch.setattr(consumer, "_generate_reply", _gen)
+    db.add(
+        WhatsAppSendClaim(
+            tenant_id=user_id,
+            channel_id=channel.id,
+            part_key=f"{WAMID}:0",
+            content_type="text",
+            status="sent",
+            provider_message_id="wamid.already.delivered",
+        )
+    )
+    await db.commit()
+
+    event, data = _event()
+    await consumer._handle_message_received(event, data)
+
+    assert adapter.sent == []
+    row = await _stored_row()
+    assert row.ai_reply_status == "sent"
+    outbound = await _outbound()
+    assert len(outbound) == 1
+    assert outbound[0].platform_message_id == "wamid.already.delivered"
+    assert outbound[0].status == "sent"
+
+
+@pytest.mark.asyncio
+async def test_old_whatsapp_send_claims_are_pruned(db, user_id, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    from app.modules import retention
+    from app.modules.channels.meta.models import WhatsAppSendClaim
+
+    channel = await _seed(db, user_id)
+    now = datetime.now(timezone.utc)
+    factory = _session_factory()
+    monkeypatch.setattr(retention, "async_session", factory)
+    db.add_all(
+        [
+            WhatsAppSendClaim(
+                tenant_id=user_id,
+                channel_id=channel.id,
+                part_key=f"{WAMID}:old",
+                status="sent",
+                created_at=now - timedelta(days=31),
+            ),
+            WhatsAppSendClaim(
+                tenant_id=user_id,
+                channel_id=channel.id,
+                part_key=f"{WAMID}:new",
+                status="sent",
+                created_at=now - timedelta(days=1),
+            ),
+        ]
+    )
+    await db.commit()
+
+    deleted = await retention.cleanup_whatsapp_send_claims()
+    assert deleted == 1
+    async with factory() as session:
+        remaining = (
+            await session.execute(select(WhatsAppSendClaim))
+        ).scalars().all()
+    assert [row.part_key for row in remaining] == [f"{WAMID}:new"]
+
+
+@pytest.mark.asyncio
+async def test_transport_unreachable_is_retried_by_claim(db, user_id, monkeypatch):
+    await _seed(db, user_id)
+    adapter = _Adapter()
+    _wire(monkeypatch, adapter)
+
+    async def _gen(*a, **k):
+        return "Recovered after transport failure"
+
+    monkeypatch.setattr(consumer, "_generate_reply", _gen)
+    adapter.fail_with = MetaTransportError("Meta unreachable", 503)
+    adapter.fail_times = 1
+    event, data = _event()
+    with pytest.raises(MetaAPIError):
+        await consumer._handle_message_received(event, data)
+
+    from app.modules.channels.meta.models import WhatsAppSendClaim
+
+    async with _session_factory()() as session:
+        claim = (
+            await session.execute(
+                select(WhatsAppSendClaim).where(
+                    WhatsAppSendClaim.part_key == f"{WAMID}:0"
+                )
+            )
+        ).scalar_one()
+        assert claim.status == "retryable"
+
+    await consumer._handle_message_received(event, data)
+    row = await _stored_row()
+    assert row.ai_reply_status == "sent"
+    assert adapter.sent == ["Recovered after transport failure"]
+
+
+@pytest.mark.asyncio
 async def test_transient_send_failure_is_retried(
     db, user_id, monkeypatch
 ):
@@ -383,13 +533,14 @@ async def test_mid_flight_send_failure_is_ambiguous_never_retried(
     assert "mid-flight" in (row.ai_reply_error or "")
     assert await _outbound() == []
 
-    # The re-drive must stay honest: the reply is still owed, and a resume
-    # with no delivered outbound may send — but the event itself is
-    # terminal in the worker (pinned in test_meta_events_worker.py), so in
-    # production nothing re-enters automatically.
-    await consumer._handle_message_received(event, data)
+    # A manual re-entry also fails closed: the durable send claim records
+    # the ambiguous attempt, so a retry never double-messages even if a
+    # caller re-enters the handler without the terminal event state.
+    with pytest.raises(MetaAmbiguousError):
+        await consumer._handle_message_received(event, data)
     row = await _stored_row()
-    assert adapter.sent == ["Maybe delivered, maybe not"]
+    assert row.ai_reply_status == "pending"
+    assert adapter.sent == []
 
 
 @pytest.mark.asyncio

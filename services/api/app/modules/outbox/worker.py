@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import uuid
 
 logger = logging.getLogger(__name__)
 
@@ -10,6 +11,35 @@ POLL_INTERVAL = 3
 KAFKA_RETRY_INTERVAL = 30
 # How often to run cleanup (seconds)
 CLEANUP_INTERVAL = 3600  # 1 hour
+# How often to re-drive meta events stuck in published with no consumer
+# outcome (lost Kafka message / dead consumer) (seconds).
+STALE_PUBLISHED_CHECK_INTERVAL = 30
+
+
+def _event_partition_key(event, payload: dict) -> bytes:
+    """Choose the Kafka partition key for one outbox row.
+
+    Meta events switch to conversation keying only when
+    OUTBOX_META_CONVERSATION_KEYING is enabled (after the old backlog drains),
+    so a rolling deploy cannot interleave one conversation across old and new
+    partition layouts. Every other event keeps the historical key.
+    """
+    event_type = getattr(event, "event_type", "") or ""
+    if event_type.startswith("meta."):
+        from ...config import settings
+
+        if getattr(settings, "OUTBOX_META_CONVERSATION_KEYING", False):
+            from ..channels.meta.partition_key import meta_event_partition_key
+
+            conversation_key = meta_event_partition_key(payload)
+            if conversation_key:
+                return conversation_key
+    key_source = (
+        payload.get("connection_id")
+        or payload.get("tenant_id")
+        or event_type
+    )
+    return str(key_source).encode("utf-8")
 
 
 class OutboxWorker:
@@ -22,6 +52,9 @@ class OutboxWorker:
     def __init__(self):
         self._running = False
         self._task: asyncio.Task | None = None
+        # Stable per drainer so every claim, publish and failure is fenced to
+        # the worker instance that actually took the lease.
+        self.worker_id = f"outbox-{uuid.uuid4().hex[:12]}"
 
     async def start(self):
         if self._running:
@@ -43,10 +76,25 @@ class OutboxWorker:
     async def _loop(self):
         last_cleanup = 0
         last_kafka_check = 0
+        last_published_replay = -1.0
 
         while self._running:
             try:
                 now = asyncio.get_event_loop().time()
+
+                # Re-drive meta events stuck in `published` with no consumer
+                # outcome (lost Kafka message / consumer died before writing
+                # the result). This is the safety net that keeps a published
+                # row from sitting forever when the broker loses the message.
+                if (
+                    last_published_replay < 0
+                    or now - last_published_replay > STALE_PUBLISHED_CHECK_INTERVAL
+                ):
+                    last_published_replay = now
+                    try:
+                        await self.replay_stale_meta_events()
+                    except Exception:
+                        logger.exception("Stale published meta replay sweep failed")
 
                 # Periodic cleanup of old sent events + retention for growing tables
                 if now - last_cleanup > CLEANUP_INTERVAL:
@@ -111,10 +159,21 @@ class OutboxWorker:
 
             await asyncio.sleep(POLL_INTERVAL)
 
-    async def _drain(self):
-        from .service import fetch_pending_events, mark_sent, mark_failed
+    async def replay_stale_meta_events(self) -> dict:
+        """One bounded sweep of published meta events that lost their outcome."""
+        from .service import requeue_stale_published_meta_events
 
-        events = await fetch_pending_events(batch_size=100)
+        stats = await requeue_stale_published_meta_events()
+        if stats["scanned"] or stats["dead"]:
+            logger.warning("Meta published replay sweep: %s", stats)
+        return stats
+
+    async def _drain(self):
+        from .service import fetch_pending_events
+
+        events = await fetch_pending_events(
+            batch_size=100, worker_id=self.worker_id
+        )
         if not events:
             return
 
@@ -127,14 +186,21 @@ class OutboxWorker:
             await self._send_batch(topic, batch)
 
     async def _send_batch(self, topic: str, events: list):
-        from .service import mark_sent, mark_failed
+        from .service import mark_failed, mark_published, mark_sent, release_event_leases
 
+        lease_owner = (
+            events[0].lease_owner
+            if events and getattr(events[0], "lease_owner", None)
+            else None
+        )
         # Try to get a Kafka producer
         try:
             from ..kafka.client import get_kafka_producer
             producer = await get_kafka_producer()
         except Exception:
-            # Kafka unavailable — events stay "pending", will retry next cycle
+            # Kafka unavailable — release the claim so the next poll (not the
+            # full lease window) retries instead of parking pending work.
+            await release_event_leases(events)
             return
 
         published_events = []
@@ -142,12 +208,7 @@ class OutboxWorker:
         for event in events:
             try:
                 payload = event.payload if isinstance(event.payload, dict) else {}
-                key_source = (
-                    payload.get("connection_id")
-                    or payload.get("tenant_id")
-                    or event.event_type
-                )
-                key = str(key_source).encode("utf-8")
+                key = _event_partition_key(event, payload)
                 value = json.dumps(
                     {
                         "event_id": event.id,
@@ -163,14 +224,18 @@ class OutboxWorker:
                     sent_ids.append(event.id)
             except Exception as e:
                 logger.warning("Failed to send event %s: %s", event.id, e)
-                await mark_failed(event.id, str(e))
+                if lease_owner is not None:
+                    await mark_failed(event.id, str(e), lease_owner=lease_owner)
+                else:
+                    await mark_failed(event.id, str(e))
 
         if published_events:
-            from .service import mark_published
-
             await mark_published(published_events)
         if sent_ids:
-            await mark_sent(sent_ids)
+            if lease_owner is not None:
+                await mark_sent(sent_ids, lease_owner=lease_owner)
+            else:
+                await mark_sent(sent_ids)
             logger.debug("Sent %d events to %s", len(sent_ids), topic)
         if published_events:
             logger.debug(

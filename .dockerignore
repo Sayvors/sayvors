@@ -6,6 +6,8 @@
 #
 # Keep this allowlist in step with services/api/Dockerfile.
 *
+!pyproject.toml
+!uv.lock
 !services
 !services/api
 !services/api/pyproject.toml

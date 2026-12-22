@@ -17,9 +17,16 @@ because the matcher walks clicks and reviews in time order.
 """
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import logging
+import re
 import secrets
+import unicodedata
+import uuid
 from datetime import datetime, timedelta, timezone
+from urllib.parse import quote
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,12 +36,104 @@ from ..channels.meta.credentials import decrypt_connection_token
 from ..channels.meta.models import MetaAsset
 from ..channels.meta.service import get_adapter
 from ..channels.models import Channel
+from ..channels.service import hash_contact_phone, parse_channel_metadata
 from ..email.service import send_email
 from .models import ReviewRequest
 
 logger = logging.getLogger(__name__)
 
 ATTRIBUTION_WINDOW_DAYS = 7
+_CONTACT_NAME_CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]+")
+_CONTACT_NAME_SPACE_RE = re.compile(r"\s+")
+
+
+def clean_contact_name(value: str | None) -> str | None:
+    """Normalise a customer name for attribution without trusting its shape.
+
+    Names are displayed in the tenant dashboard and stored on the request
+    row; they are bounded and stripped of control characters but never used
+    for auth or routing.
+    """
+    if not isinstance(value, str):
+        return None
+    cleaned = _CONTACT_NAME_CONTROL_RE.sub(" ", value).strip()
+    cleaned = _CONTACT_NAME_SPACE_RE.sub(" ", cleaned)
+    if not cleaned:
+        return None
+    return cleaned[:120].strip() or None
+
+
+async def resolve_contact_name(
+    db: AsyncSession,
+    user_id: str,
+    contact: str | None,
+    provided_name: str | None = None,
+) -> str | None:
+    """Best-effort name lookup when a caller only knows the contact handle.
+
+    Priority: explicit name from the send call -> Foodics customer (matched by
+    phone hash) -> the most recent inbox thread with a stored display name.
+    Failures are logged and ignored: a missing name must never block a send.
+    """
+    explicit = clean_contact_name(provided_name)
+    if explicit:
+        return explicit
+    raw_contact = str(contact or "").strip()
+    digits = "".join(ch for ch in raw_contact if ch.isdigit())
+    if len(digits) < 6:
+        return None
+    phone_hash = hash_contact_phone(digits)
+    try:
+        from ..channels.models import ChannelThread
+        from ..integrations.foodics.models import PosConnection, PosCustomer
+
+        connection = (
+            await db.execute(
+                select(PosConnection).where(
+                    PosConnection.tenant_id == user_id,
+                    PosConnection.provider == "foodics",
+                    PosConnection.status == "active",
+                )
+            )
+        ).scalar_one_or_none()
+        if connection is not None:
+            pos_name = (
+                await db.execute(
+                    select(PosCustomer.name)
+                    .where(
+                        PosCustomer.connection_id == connection.id,
+                        PosCustomer.phone_hash == phone_hash,
+                        PosCustomer.name.is_not(None),
+                    )
+                    .order_by(PosCustomer.updated_at.desc())
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+            cleaned = clean_contact_name(pos_name)
+            if cleaned:
+                return cleaned
+        thread_name = (
+            await db.execute(
+                select(ChannelThread.contact_name)
+                .join(Channel, Channel.id == ChannelThread.channel_id)
+                .where(
+                    Channel.user_id == user_id,
+                    ChannelThread.contact_phone_hash == phone_hash,
+                    ChannelThread.contact_name.is_not(None),
+                )
+                .order_by(ChannelThread.last_message_at.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        return clean_contact_name(thread_name)
+    except Exception as exc:  # noqa: BLE001 - optional attribution lookup
+        logger.warning(
+            "Review contact-name lookup skipped tenant=%s contact_suffix=%s: %s",
+            user_id,
+            digits[-4:],
+            exc,
+        )
+        return None
 
 
 def _review_url_from_place(place_id: str | None, maps_url: str | None) -> str | None:
@@ -43,14 +142,15 @@ def _review_url_from_place(place_id: str | None, maps_url: str | None) -> str | 
     return maps_url or None
 
 
-async def resolve_review_url(db: AsyncSession, user_id: str, channel_id: str | None) -> str | None:
-    """The listing's Google review composer URL, from the native channel.
+async def resolve_review_channel(
+    db: AsyncSession, user_id: str, channel_id: str | None
+) -> Channel | None:
+    """The active Google channel a review ask belongs to.
 
-    The Place ID / Maps URL is stored in the Google channel metadata; when no
-    channel is selected, the tenant's first active Google location is used.
+    A selected channel wins only if it belongs to the tenant and is an active
+    Google location; otherwise the tenant's first active Google location is
+    used. Shared by review URL resolution and the public landing-page resolver.
     """
-    import json
-
     channel = await db.get(Channel, channel_id) if channel_id else None
     if channel is not None and (
         channel.user_id != user_id
@@ -71,26 +171,250 @@ async def resolve_review_url(db: AsyncSession, user_id: str, channel_id: str | N
                 .limit(1)
             )
         ).scalar_one_or_none()
+    return channel
+
+
+def review_url_for_channel(channel: Channel | None) -> str | None:
+    """Google review composer URL for one Google channel, from metadata."""
     if channel is None:
         return None
-
-    meta = channel.metadata_json
-    if isinstance(meta, str):
-        try:
-            meta = json.loads(meta)
-        except (TypeError, ValueError):
-            meta = {}
-    if not isinstance(meta, dict):
-        meta = {}
+    meta = parse_channel_metadata(channel.metadata_json)
     return _review_url_from_place(meta.get("place_id"), meta.get("maps_url"))
 
 
+async def resolve_review_url(db: AsyncSession, user_id: str, channel_id: str | None) -> str | None:
+    """The listing's Google review composer URL, from the native channel.
+
+    The Place ID / Maps URL is stored in the Google channel metadata; when no
+    channel is selected, the tenant's first active Google location is used.
+    """
+    channel = await resolve_review_channel(db, user_id, channel_id)
+    return review_url_for_channel(channel)
+
+
 def tracked_link(token: str | None) -> str | None:
-    """The public click URL that records the click then redirects to Google."""
+    """Public Sayvors-hosted review page URL for a review-request token.
+
+    The page collects the star rating and private feedback, then hands 3-5
+    star visitors to the listing's Google review composer. Existing legacy
+    API ``/click`` URLs keep working and redirect here.
+    """
     if not token:
         return None
-    base = settings.PUBLIC_API_URL.rstrip("/")
-    return f"{base}/api/v1/analytics/review-requests/{token}/click"
+    base = settings.FRONTEND_URL.rstrip("/")
+    return f"{base}/review/{quote(token, safe='')}"
+
+
+# Public links shareable from MCP/QR/chat are deterministic per Google channel
+# so a read-only MCP tool can hand one out without writing a row. New links use
+# a human-readable location slug plus a short reversible channel code; opening
+# one creates a fresh single-visitor request row so two friends using the same
+# shared URL never overwrite each other's response. The old HMAC ``rs.`` format
+# remains accepted for links that were already shared.
+REVIEW_SHARE_LEGACY_PREFIX = "rs."
+REVIEW_SHARE_TOKEN_PREFIX = REVIEW_SHARE_LEGACY_PREFIX
+REVIEW_SHARE_SLUG_SEPARATOR = "~"
+REVIEW_SHARE_TOKEN_MAX_LENGTH = 64
+_SHARE_SLUG_MAX_CHARS = 36
+_SHARE_SIGNATURE_CHARS = 22  # 16 HMAC bytes, base64url without "=" padding
+_SHARE_CHANNEL_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,36}$")
+_SHARE_SIGNATURE_RE = re.compile(
+    r"^[A-Za-z0-9_-]{%d}$" % _SHARE_SIGNATURE_CHARS
+)
+_SHARE_SLUG_STRIP_RE = re.compile(r"[^\w]+", re.UNICODE)
+_SHARE_SLUG_DASH_RE = re.compile(r"-{2,}")
+
+
+def _review_share_key() -> bytes:
+    """Stable key for legacy HMAC-signed review-share tokens.
+
+    CHANNEL_ENCRYPTION_KEY is mandatory outside local/test deployments and is
+    already the key used for stored channel secrets; JWT_SECRET is the local
+    fallback so tests and dev environments work without a second secret.
+    """
+    secret = settings.CHANNEL_ENCRYPTION_KEY or settings.JWT_SECRET or ""
+    return hashlib.sha256(secret.encode("utf-8")).digest()
+
+
+def _review_share_signature(channel_id: str, user_id: str) -> str:
+    message = f"sayvors:review-share:{user_id}:{channel_id}".encode("utf-8")
+    digest = hmac.new(_review_share_key(), message, hashlib.sha256).digest()[:16]
+    return base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
+
+
+def _legacy_review_share_token(
+    channel_id: str | None, user_id: str | None
+) -> str | None:
+    cid = str(channel_id or "").strip()
+    uid = str(user_id or "").strip()
+    if not cid or not uid or not _SHARE_CHANNEL_ID_RE.fullmatch(cid):
+        return None
+    token = (
+        f"{REVIEW_SHARE_LEGACY_PREFIX}{cid}."
+        f"{_review_share_signature(cid, uid)}"
+    )
+    if len(token) > REVIEW_SHARE_TOKEN_MAX_LENGTH:
+        return None
+    return token
+
+
+def _review_share_slug(name: str | None) -> str:
+    raw = unicodedata.normalize("NFKC", str(name or "")).strip().lower()
+    raw = _SHARE_SLUG_STRIP_RE.sub("-", raw).replace("_", "-")
+    raw = _SHARE_SLUG_DASH_RE.sub("-", raw).strip("-")
+    if not raw:
+        raw = "location"
+    return raw[:_SHARE_SLUG_MAX_CHARS].strip("-") or "location"
+
+
+def _encode_share_channel_id(channel_id: str) -> str:
+    """Encode a channel id into a short URL-safe code.
+
+    Real channels carry a 36-char UUID -> 16 bytes -> 22 base64url chars. The
+    prefix distinguishes UUIDs from arbitrary ids used in local/test fixtures.
+    """
+    cid = str(channel_id or "").strip()
+    try:
+        raw = uuid.UUID(cid).bytes
+        tag = "u"
+    except (ValueError, AttributeError, TypeError):
+        raw = cid.encode("utf-8")
+        tag = "s"
+    code = base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+    return f"{tag}{code}"
+
+
+def _decode_share_channel_id(code: str) -> str | None:
+    if not isinstance(code, str) or len(code) < 2 or code[0] not in ("u", "s"):
+        return None
+    body = code[1:]
+    try:
+        padded = body + "=" * (-len(body) % 4)
+        raw = base64.urlsafe_b64decode(padded.encode("ascii"))
+    except Exception:  # noqa: BLE001 - malformed public path token
+        return None
+    # Reject non-canonical encodings so changing the trailing padding bits
+    # cannot produce an alternate token that still resolves to the channel.
+    if base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=") != body:
+        return None
+    if code[0] == "u":
+        if len(raw) != 16:
+            return None
+        return str(uuid.UUID(bytes=raw))
+    try:
+        cid = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    if not cid or len(cid) > 36:
+        return None
+    return cid
+
+
+def review_share_token(
+    channel_id: str | None,
+    user_id: str | None = None,
+    name: str | None = None,
+) -> str | None:
+    """Readable public share token: ``<location-name>~<short-code>``.
+
+    The location name is cosmetic; the code identifies the unguessable
+    channel UUID so resolving needs one primary-key lookup and no DB write or
+    migration. ``user_id`` is accepted for compatibility with older callers.
+    """
+    cid = str(channel_id or "").strip()
+    if not cid or len(cid) > 36:
+        return None
+    code = _encode_share_channel_id(cid)
+    max_slug = min(
+        _SHARE_SLUG_MAX_CHARS,
+        REVIEW_SHARE_TOKEN_MAX_LENGTH
+        - len(code)
+        - len(REVIEW_SHARE_SLUG_SEPARATOR),
+    )
+    if max_slug < 1:
+        return None
+    slug = _review_share_slug(name)
+    if len(slug) > max_slug:
+        slug = slug[:max_slug].rstrip("-") or "location"
+    token = f"{slug}{REVIEW_SHARE_SLUG_SEPARATOR}{code}"
+    if len(token) > REVIEW_SHARE_TOKEN_MAX_LENGTH:
+        return None
+    return token
+
+
+def review_share_channel_id(token: str | None) -> str | None:
+    """Extract the channel id from a new or legacy share token."""
+    if not isinstance(token, str) or len(token) > REVIEW_SHARE_TOKEN_MAX_LENGTH:
+        return None
+    if token.startswith(REVIEW_SHARE_LEGACY_PREFIX):
+        cid, sep, sig = token[len(REVIEW_SHARE_LEGACY_PREFIX):].rpartition(".")
+        if not sep or not _SHARE_CHANNEL_ID_RE.fullmatch(cid):
+            return None
+        if not _SHARE_SIGNATURE_RE.fullmatch(sig):
+            return None
+        return cid
+    if REVIEW_SHARE_SLUG_SEPARATOR not in token:
+        return None
+    slug, _, code = token.rpartition(REVIEW_SHARE_SLUG_SEPARATOR)
+    if not slug or len(slug) > 256:
+        return None
+    return _decode_share_channel_id(code)
+
+
+def verify_review_share_token(
+    token: str | None, channel_id: str, user_id: str
+) -> bool:
+    """Whether ``token`` belongs to this channel (legacy HMAC or new code)."""
+    if isinstance(token, str) and token.startswith(REVIEW_SHARE_LEGACY_PREFIX):
+        expected = _legacy_review_share_token(channel_id, user_id)
+        return bool(expected) and hmac.compare_digest(token, expected)
+    return bool(token) and review_share_channel_id(token) == channel_id
+
+
+def review_share_link(
+    channel_id: str | None,
+    user_id: str | None = None,
+    name: str | None = None,
+) -> str | None:
+    """Public Sayvors-hosted review page URL for sharing with anyone."""
+    return tracked_link(review_share_token(channel_id, user_id, name))
+
+
+def review_share_link_for_channel(channel: Channel | None) -> str | None:
+    """Readable public review URL for a resolved Google channel row."""
+    if channel is None:
+        return None
+    name = getattr(channel, "display_name", None) or getattr(
+        channel, "listing_key", None
+    )
+    return review_share_link(channel.id, channel.user_id, name)
+
+
+async def create_share_session(
+    db: AsyncSession, channel: Channel
+) -> ReviewRequest:
+    """Create a single-visitor request row when a public share link opens.
+
+    Shared links intentionally map one stable URL to one location, but each
+    visitor needs their own token so ``review_responses`` stays one row per
+    person instead of overwriting previous ratings/feedback.
+    """
+    row = ReviewRequest(
+        user_id=channel.user_id,
+        channel_id=channel.id,
+        contact=None,
+        contact_name=None,
+        channel="link",
+        trigger="share",
+        status="sent",
+        token=secrets.token_urlsafe(24),
+        review_url=review_url_for_channel(channel),
+        sent_via="link",
+        sent_at=datetime.now(timezone.utc),
+    )
+    db.add(row)
+    await db.flush()
+    return row
 
 
 def _message(name: str | None, link: str | None) -> str:
@@ -240,13 +564,17 @@ async def create_and_deliver(
 
     campaign = await get_active_campaign(db, user_id, campaign_id=campaign_id)
     token = secrets.token_urlsafe(24)
-    review_url = await resolve_review_url(db, user_id, channel_id)
+    review_channel = await resolve_review_channel(db, user_id, channel_id)
+    review_url = review_url_for_channel(review_channel)
+    resolved_name = await resolve_contact_name(
+        db, user_id, contact, contact_name
+    )
     row = ReviewRequest(
         user_id=user_id,
-        channel_id=channel_id or None,
+        channel_id=review_channel.id if review_channel is not None else None,
         campaign_id=campaign.id,
         contact=(contact or "")[:255] or None,
-        contact_name=(contact_name or "")[:120] or None,
+        contact_name=resolved_name,
         channel=channel,
         trigger=trigger,
         status="queued",
@@ -311,13 +639,17 @@ async def create_queued(
 
     campaign = await get_active_campaign(db, user_id, campaign_id=campaign_id)
     token = secrets.token_urlsafe(24)
-    review_url = await resolve_review_url(db, user_id, channel_id)
+    review_channel = await resolve_review_channel(db, user_id, channel_id)
+    review_url = review_url_for_channel(review_channel)
+    resolved_name = await resolve_contact_name(
+        db, user_id, contact, contact_name
+    )
     row = ReviewRequest(
         user_id=user_id,
-        channel_id=channel_id or None,
+        channel_id=review_channel.id if review_channel is not None else None,
         campaign_id=campaign.id,
         contact=(contact or "")[:255] or None,
-        contact_name=(contact_name or "")[:120] or None,
+        contact_name=resolved_name,
         channel=channel,
         trigger=trigger,
         status="queued",
@@ -425,16 +757,21 @@ async def record_assistant_ask(
         ),
         None,
     )
+    review_channel = await resolve_review_channel(db, user_id, None)
+    resolved_name = await resolve_contact_name(
+        db, user_id, contact, contact_name
+    )
     row = ReviewRequest(
         user_id=user_id,
+        channel_id=review_channel.id if review_channel is not None else None,
         contact=contact_value,
-        contact_name=(contact_name or "")[:120] or None,
+        contact_name=resolved_name,
         channel="whatsapp",
         trigger="assistant",
         status="sent",
         sent_via="whatsapp",
         token=token,
-        review_url=await resolve_review_url(db, user_id, None),
+        review_url=review_url_for_channel(review_channel),
         sent_at=now,
         campaign_id=active.id if active else None,
     )

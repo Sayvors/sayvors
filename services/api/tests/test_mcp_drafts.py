@@ -411,6 +411,7 @@ async def test_dm_comment_and_mention_drafts_with_idempotency(
 ):
     from sqlalchemy import select
 
+    from app.modules.analytics.review_requests import review_share_link
     from app.modules.channels.models import ChannelComment, XMention
     from app.modules.mcp_server.approvals import decode_payload
     from app.modules.mcp_server.models import McpApprovalEvent, McpApprovalRequest
@@ -422,6 +423,8 @@ async def test_dm_comment_and_mention_drafts_with_idempotency(
 
     factory = _factory(seeded, monkeypatch)
     _allow_rate_limit(monkeypatch)
+    expected_review_link = review_share_link("loc-ch-1", user_id, "Main Branch")
+    assert expected_review_link
     with _draft_context(user_id):
         dm = await sayvors_draft_dm_reply(
             thread_id="th-1",
@@ -455,8 +458,9 @@ async def test_dm_comment_and_mention_drafts_with_idempotency(
         assert "public speech" in comment
 
         link_draft = await sayvors_draft_comment_reply("cm-link")
-        assert "Here's the link: https://search.google.com/local/writereview?placeid=ChIJ-place-1" in link_draft
-        assert "Google review link" in link_draft
+        assert f"Here's the link: {expected_review_link}" in link_draft
+        assert "Sayvors public review page link" in link_draft
+        assert "search.google.com/local/writereview" not in link_draft
         assert "Verify it is the right link" in link_draft
 
         mention = await sayvors_draft_mention_reply("xm-1")
@@ -510,17 +514,21 @@ async def test_review_request_draft_compliance_and_templates(
     from sqlalchemy import select
 
     from app.modules.analytics.models import ReviewRequest
+    from app.modules.analytics.review_requests import review_share_link
     from app.modules.mcp_server.approvals import decode_payload
     from app.modules.mcp_server.models import McpApprovalRequest
     from app.modules.mcp_server.tools.drafts import sayvors_draft_review_request
 
     factory = _factory(seeded, monkeypatch)
     _allow_rate_limit(monkeypatch)
-    url = "https://search.google.com/local/writereview?placeid=ChIJ-place-1"
+    url = review_share_link("loc-ch-1", user_id, "Main Branch")
+    assert url and "/review/" in url
+    google_url = "https://search.google.com/local/writereview?placeid=ChIJ-place-1"
     with _draft_context(user_id):
         draft = await sayvors_draft_review_request(location_id="loc-1")
         assert "Draft — Review request" in draft
         assert url in draft
+        assert google_url not in draft
         assert "thanks for visiting Test Burgers!" in draft
         assert "Nothing was sent" in draft
         assert "active review campaign" in draft
@@ -814,6 +822,86 @@ async def test_approvals_api_list_decide_edit_events_and_isolation(
     ) is True
 
 
+async def test_approval_requests_dedupe_without_client_idempotency_key(
+    db, user_id, other_user_id
+):
+    from sqlalchemy import select
+
+    from app.modules.mcp_server import approvals
+    from app.modules.mcp_server.models import McpApprovalEvent, McpApprovalRequest
+
+    target = {"channel_id": "ig-ch-1", "thread_id": "th-1"}
+    payload = {"text": "Same reply"}
+    first, created = await approvals.create_request(
+        db, tenant_id=user_id, kind="dm_reply", target=target, payload=payload
+    )
+    assert created is True
+    second, created_again = await approvals.create_request(
+        db, tenant_id=user_id, kind="dm_reply", target=target, payload=payload
+    )
+    assert created_again is False
+    assert second.id == first.id
+
+    # Different content/target remains a distinct request.
+    differing, created_diff = await approvals.create_request(
+        db,
+        tenant_id=user_id,
+        kind="dm_reply",
+        target=target,
+        payload={"text": "Different reply"},
+    )
+    assert created_diff is True and differing.id != first.id
+
+    # Explicit distinct idempotency keys are caller-controlled intents.
+    keyed1, _ = await approvals.create_request(
+        db,
+        tenant_id=user_id,
+        kind="dm_reply",
+        target=target,
+        payload={"text": "Keyed reply"},
+        idempotency_key="dedupe-k1",
+    )
+    keyed2, created_keyed2 = await approvals.create_request(
+        db,
+        tenant_id=user_id,
+        kind="dm_reply",
+        target=target,
+        payload={"text": "Keyed reply"},
+        idempotency_key="dedupe-k2",
+    )
+    assert created_keyed2 is True and keyed2.id != keyed1.id
+
+    # Same content in another tenant is isolated.
+    other, created_other = await approvals.create_request(
+        db, tenant_id=other_user_id, kind="dm_reply", target=target, payload=payload
+    )
+    assert created_other is True and other.id != first.id
+
+    events = (
+        await db.execute(
+            select(McpApprovalEvent).where(McpApprovalEvent.request_id == first.id)
+        )
+    ).scalars().all()
+    assert [event.action for event in events] == ["created"]
+
+    # Terminal rows leave the active partial index, allowing a later repeat.
+    first.status = "rejected"
+    await db.commit()
+    later, created_later = await approvals.create_request(
+        db, tenant_id=user_id, kind="dm_reply", target=target, payload=payload
+    )
+    assert created_later is True and later.id != first.id
+    rows = (
+        await db.execute(
+            select(McpApprovalRequest).where(
+                McpApprovalRequest.tenant_id == user_id,
+                McpApprovalRequest.kind == "dm_reply",
+            )
+        )
+    ).scalars().all()
+    assert len(rows) == 5  # first, differing, keyed1, keyed2, later
+
+
 async def test_old_terminal_approval_requests_are_pruned_with_events(
     db, user_id, other_user_id, monkeypatch
 ):
@@ -824,6 +912,7 @@ async def test_old_terminal_approval_requests_are_pruned_with_events(
     from app.modules.mcp_server.models import (
         McpApprovalEvent,
         McpApprovalRequest,
+        McpExecutionEffect,
     )
 
     factory = _factory(db, monkeypatch)
@@ -862,6 +951,25 @@ async def test_old_terminal_approval_requests_are_pruned_with_events(
         )
         old_rejected.status = "rejected"
         old_rejected.created_at = now - timedelta(days=500)
+        session.add_all(
+            [
+                McpExecutionEffect(
+                    request_id=old_approved.id,
+                    tenant_id=user_id,
+                    attempt=1,
+                    kind="dm_reply",
+                    status="succeeded",
+                    result={"ok": True},
+                ),
+                McpExecutionEffect(
+                    request_id=old_pending.id,
+                    tenant_id=user_id,
+                    attempt=1,
+                    kind="dm_reply",
+                    status="started",
+                ),
+            ]
+        )
         await session.commit()
         old_approved_id = old_approved.id
         old_pending_id = old_pending.id
@@ -876,7 +984,11 @@ async def test_old_terminal_approval_requests_are_pruned_with_events(
         remaining_events = list(
             (await session.execute(select(McpApprovalEvent))).scalars().all()
         )
+        remaining_effects = list(
+            (await session.execute(select(McpExecutionEffect))).scalars().all()
+        )
     assert [row.id for row in remaining] == [old_pending_id]
     assert all(event.request_id == old_pending_id for event in remaining_events)
+    assert [effect.request_id for effect in remaining_effects] == [old_pending_id]
     assert old_approved_id not in {row.id for row in remaining}
     assert old_rejected_id not in {row.id for row in remaining}

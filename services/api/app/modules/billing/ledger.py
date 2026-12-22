@@ -28,6 +28,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .budget import RESERVE_CENTS, BudgetExhausted, BudgetUnavailable
 from .models import BillingEvent
+from .units import (
+    cents_to_micro,
+    event_amount_micro,
+    event_balance_after_micro,
+    event_reserved_micro,
+    micro_to_cents_ceil,
+    micro_to_cents_floor,
+    set_wallet_micro,
+    wallet_micro_usd,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -71,6 +81,15 @@ class Reservation:
     id: str
     tenant_id: str
     amount_cents: int
+    amount_micro_usd: int = 0
+
+    @property
+    def micro_usd(self) -> int:
+        return (
+            int(self.amount_micro_usd)
+            if self.amount_micro_usd
+            else cents_to_micro(self.amount_cents)
+        )
 
 
 @dataclass(frozen=True)
@@ -81,6 +100,8 @@ class SettleResult:
     status: str
     actual_cents: int
     balance_after_cents: int
+    actual_micro_usd: int = 0
+    balance_after_micro_usd: int = 0
 
 
 class UnsafeLedgerBootstrap(Exception):
@@ -217,7 +238,7 @@ async def ensure_ledger_initialized(
     user = await _lock_user(db, tenant_id)
     existing = await _opening_row(db, tenant_id)
     if existing is not None:
-        balance = int(user.ai_credit_cents or 0)
+        balance = micro_to_cents_floor(wallet_micro_usd(user))
         return (balance, False) if _return_created else balance
 
     if preview is None:
@@ -227,7 +248,11 @@ async def ensure_ledger_initialized(
         if preview["warning"] and not allow_unreliable and not force:
             raise UnsafeLedgerBootstrap(tenant_id, preview)
 
-    balance = max(0, int(preview["balance_cents"]))
+    balance_cents = max(0, int(preview["balance_cents"]))
+    balance_micro = max(
+        0, int(preview.get("balance_micro_usd", cents_to_micro(balance_cents)))
+    )
+    balance_cents = micro_to_cents_floor(balance_micro)
     db.add(
         BillingEvent(
             id=str(uuid.uuid4()),
@@ -235,7 +260,8 @@ async def ensure_ledger_initialized(
             kind="balance_resync",
             status="posted",
             amount_cents=0,
-            balance_after_cents=balance,
+            balance_after_cents=balance_cents,
+            balance_after_micro_usd=balance_micro,
             idempotency_key=_opening_key(tenant_id),
             note=(
                 "Ledger opening balance (one-time cutover; grants and spend "
@@ -244,41 +270,94 @@ async def ensure_ledger_initialized(
             created_by="system",
         )
     )
-    user.ai_credit_cents = balance
+    set_wallet_micro(user, balance_micro)
     await db.flush()
     logger.info(
-        "Credit ledger opened for %s: %s cents (reliable=%s)",
+        "Credit ledger opened for %s: %s cents / %s micro-USD (reliable=%s)",
         tenant_id,
-        balance,
+        balance_cents,
+        balance_micro,
         preview["reliable"],
     )
-    return (balance, True) if _return_created else balance
+    return (balance_cents, True) if _return_created else balance_cents
 
 
-async def _mirror(tenant_id: str, balance: int) -> None:
-    """Update the Redis mirror. Never raises and never affects the DB result."""
+async def _mirror(tenant_id: str, balance_micro: int) -> None:
+    """Update the Redis mirror. Never raises and never affects the DB result.
+
+    The mirror keeps the legacy whole-cent display value; the DB micro-USD
+    wallet is authoritative and the reconciler compares the same display unit.
+    """
     from .budget import sync_balance
 
-    await sync_balance(tenant_id, balance)
+    await sync_balance(tenant_id, micro_to_cents_floor(balance_micro))
+
+
+async def lookup_idempotent_hold(
+    tenant_id: str, idempotency_key: str
+) -> dict[str, Any] | None:
+    """Read a hold by idempotency key without changing it.
+
+    Used by post-paid voice metering: a provider call may be retried by a
+    worker after the charge was already settled, so the charge path needs to
+    return the recorded result instead of failing on the unique key.
+    """
+    try:
+        factory = _get_session_factory()
+        async with factory() as db:
+            row = (
+                await db.execute(
+                    select(BillingEvent).where(
+                        BillingEvent.tenant_id == tenant_id,
+                        BillingEvent.idempotency_key == idempotency_key,
+                    )
+                )
+            ).scalar_one_or_none()
+            if row is None:
+                return None
+            reserved_micro = event_reserved_micro(row)
+            actual_micro = max(0, -event_amount_micro(row))
+            return {
+                "id": row.id,
+                "status": row.status,
+                "reserved_cents": int(row.reserved_cents or 0),
+                "actual_cents": max(0, -int(row.amount_cents or 0)),
+                "reserved_micro_usd": reserved_micro,
+                "actual_micro_usd": actual_micro,
+            }
+    except Exception as e:  # noqa: BLE001 - caller falls back to reserve
+        logger.warning(
+            "Credit idempotency lookup failed for tenant %s: %s", tenant_id, e
+        )
+        return None
 
 
 async def reserve(
     tenant_id: str,
     cents: int = RESERVE_CENTS,
     *,
+    amount_micro_usd: int | None = None,
     model_id: str | None = None,
     purpose: str | None = None,
     idempotency_key: str | None = None,
 ) -> Reservation:
-    """Atomically hold ``cents`` from the durable wallet.
+    """Atomically hold credit from the durable micro-USD wallet.
 
-    Raises :class:`BudgetExhausted` when the balance cannot cover the hold and
+    ``amount_micro_usd`` takes precedence for exact sub-cent holds; the legacy
+    ``cents`` positional remains for existing callers/tests. Raises
+    :class:`BudgetExhausted` when the balance cannot cover the hold and
     :class:`BudgetUnavailable` when the DB cannot be reached. A DB failure is
     fail-closed: the provider must not run unmetered.
     """
-    amount = int(cents)
-    if amount <= 0:
-        return Reservation(id="", tenant_id=tenant_id, amount_cents=0)
+    hold_micro = (
+        int(amount_micro_usd)
+        if amount_micro_usd is not None
+        else cents_to_micro(cents)
+    )
+    if hold_micro <= 0:
+        return Reservation(
+            id="", tenant_id=tenant_id, amount_cents=0, amount_micro_usd=0
+        )
 
     # Transient contention (lock timeout, connection blip) must not take down
     # the whole LLM call. The transaction is all-or-nothing, so retrying from
@@ -291,9 +370,10 @@ async def reserve(
             factory = _get_session_factory()
             async with factory() as db:
                 user = await _lock_user(db, tenant_id)
-                balance, created = await ensure_ledger_initialized(
+                _balance_cents, created = await ensure_ledger_initialized(
                     tenant_id, db, allow_unreliable=True, _return_created=True
                 )
+                balance_micro = wallet_micro_usd(user)
 
                 if idempotency_key:
                     existing = (
@@ -311,43 +391,51 @@ async def reserve(
                             )
                         if created:
                             await db.commit()
+                        existing_micro = event_reserved_micro(existing)
                         return Reservation(
                             id=existing.id,
                             tenant_id=tenant_id,
-                            amount_cents=int(existing.reserved_cents or 0),
+                            amount_cents=micro_to_cents_ceil(existing_micro),
+                            amount_micro_usd=existing_micro,
                         )
 
-                if balance < amount:
-                    # Persist a newly created opening row so the next request does
-                    # not redo the historical calculation, then deny the call.
+                if balance_micro < hold_micro:
+                    # Persist a newly created opening row so the next request
+                    # does not redo the historical calculation, then deny.
                     if created:
                         await db.commit()
                     else:
                         await db.rollback()
                     raise BudgetExhausted(tenant_id)
 
-                new_balance = balance - amount
+                new_micro = balance_micro - hold_micro
                 hold = BillingEvent(
                     id=str(uuid.uuid4()),
                     tenant_id=tenant_id,
                     kind="ai_usage",
                     status="pending",
                     amount_cents=0,
-                    reserved_cents=amount,
-                    balance_after_cents=new_balance,
+                    reserved_cents=micro_to_cents_ceil(hold_micro),
+                    balance_after_cents=micro_to_cents_floor(new_micro),
+                    amount_micro_usd=0,
+                    reserved_micro_usd=hold_micro,
+                    balance_after_micro_usd=new_micro,
                     model_id=model_id,
                     idempotency_key=idempotency_key,
                     expires_at=_now() + timedelta(seconds=HOLD_TTL_SECONDS),
                     note=(purpose or "")[:500] or None,
                     created_by="system",
                 )
-                user.ai_credit_cents = new_balance
+                set_wallet_micro(user, new_micro)
                 db.add(hold)
                 await db.commit()
                 reservation = Reservation(
-                    id=hold.id, tenant_id=tenant_id, amount_cents=amount
+                    id=hold.id,
+                    tenant_id=tenant_id,
+                    amount_cents=micro_to_cents_ceil(hold_micro),
+                    amount_micro_usd=hold_micro,
                 )
-            await _mirror(tenant_id, new_balance)
+            await _mirror(tenant_id, new_micro)
             return reservation
         except BudgetExhausted:
             raise
@@ -378,33 +466,46 @@ async def reserve(
 
 
 def _result_from_hold(hold: BillingEvent) -> SettleResult:
+    actual_micro = max(0, -event_amount_micro(hold))
+    balance_micro = event_balance_after_micro(hold) or 0
     return SettleResult(
         ledger_id=hold.id,
         status=hold.status,
-        actual_cents=max(0, -int(hold.amount_cents or 0)),
-        balance_after_cents=int(hold.balance_after_cents or 0),
+        actual_cents=(
+            micro_to_cents_ceil(actual_micro) if actual_micro > 0 else 0
+        ),
+        balance_after_cents=micro_to_cents_floor(balance_micro),
+        actual_micro_usd=actual_micro,
+        balance_after_micro_usd=balance_micro,
     )
 
 
 async def settle(
     reservation: Reservation | str,
-    actual_cents: int,
+    actual_cents: int = 0,
     *,
+    actual_micro_usd: int | None = None,
     tenant_id: str | None = None,
     prompt_tokens: int = 0,
     completion_tokens: int = 0,
 ) -> SettleResult | None:
     """Finalize a hold exactly once. Never raises into the provider path.
 
-    A terminal hold returns its recorded result, so a retried settle cannot
-    double-charge. An expired hold has already been refunded; a late settle
-    reverses that refund and charges the real cost.
+    ``actual_micro_usd`` is the authoritative exact charge; legacy callers
+    pass whole cents positionally. A terminal hold returns its recorded
+    result, so a retried settle cannot double-charge. An expired hold has
+    already been refunded; a late settle reverses that refund and charges the
+    real cost.
     """
     hold_id = reservation.id if isinstance(reservation, Reservation) else reservation
     if not hold_id:
         return None
     expected_tenant = reservation.tenant_id if isinstance(reservation, Reservation) else tenant_id
-    actual = max(0, int(actual_cents))
+    actual_micro = (
+        max(0, int(actual_micro_usd))
+        if actual_micro_usd is not None
+        else cents_to_micro(actual_cents)
+    )
 
     try:
         factory = _get_session_factory()
@@ -431,24 +532,25 @@ async def settle(
             if hold.status in ("settled", "released"):
                 return _result_from_hold(hold)
             if hold.status == "expired":
-                if actual == 0:
+                if actual_micro == 0:
                     return _result_from_hold(hold)
-                # The reaper refunded reserved_cents; charge the real cost.
+                # The reaper refunded the hold; charge the real cost now.
                 user = await _lock_user(db, hold.tenant_id)
-                new_balance = int(user.ai_credit_cents or 0) - actual
-                delta = -actual
+                new_micro = wallet_micro_usd(user) - actual_micro
             elif hold.status == "pending":
                 user = await _lock_user(db, hold.tenant_id)
-                reserved = int(hold.reserved_cents or 0)
-                delta = reserved - actual
-                new_balance = int(user.ai_credit_cents or 0) + delta
-                if actual > reserved:
+                reserved_micro = event_reserved_micro(hold)
+                new_micro = (
+                    wallet_micro_usd(user) + reserved_micro - actual_micro
+                )
+                if actual_micro > reserved_micro:
                     logger.warning(
-                        "Credit settle overage: tenant=%s hold=%s reserved=%s actual=%s",
+                        "Credit settle overage: tenant=%s hold=%s reserved_micro=%s "
+                        "actual_micro=%s",
                         hold.tenant_id,
                         hold.id,
-                        reserved,
-                        actual,
+                        reserved_micro,
+                        actual_micro,
                     )
             else:
                 logger.error(
@@ -456,10 +558,14 @@ async def settle(
                 )
                 return None
 
-            user.ai_credit_cents = new_balance
-            hold.status = "settled" if actual > 0 else "released"
-            hold.amount_cents = -actual
-            hold.balance_after_cents = new_balance
+            set_wallet_micro(user, new_micro)
+            hold.status = "settled" if actual_micro > 0 else "released"
+            hold.amount_micro_usd = -actual_micro if actual_micro > 0 else 0
+            hold.amount_cents = (
+                -micro_to_cents_ceil(actual_micro) if actual_micro > 0 else 0
+            )
+            hold.balance_after_micro_usd = new_micro
+            hold.balance_after_cents = micro_to_cents_floor(new_micro)
             hold.prompt_tokens = max(0, int(prompt_tokens))
             hold.completion_tokens = max(0, int(completion_tokens))
             hold.settled_at = _now()
@@ -467,10 +573,14 @@ async def settle(
             result = SettleResult(
                 ledger_id=hold.id,
                 status=hold.status,
-                actual_cents=actual,
-                balance_after_cents=new_balance,
+                actual_cents=(
+                    micro_to_cents_ceil(actual_micro) if actual_micro > 0 else 0
+                ),
+                balance_after_cents=micro_to_cents_floor(new_micro),
+                actual_micro_usd=actual_micro,
+                balance_after_micro_usd=new_micro,
             )
-        await _mirror(hold.tenant_id, new_balance)
+        await _mirror(hold.tenant_id, new_micro)
         return result
     except Exception as e:
         # The usage row carries ledger_id + cost, so the reaper can recover a
@@ -500,20 +610,24 @@ async def _expire_one(hold_id: str) -> int:
             if hold.expires_at is not None and _aware(hold.expires_at) > _now():
                 return 0
             user = await _lock_user(db, hold.tenant_id)
-            new_balance = int(user.ai_credit_cents or 0) + int(hold.reserved_cents or 0)
-            user.ai_credit_cents = new_balance
+            reserved_micro = event_reserved_micro(hold)
+            new_micro = wallet_micro_usd(user) + reserved_micro
+            set_wallet_micro(user, new_micro)
             hold.status = "expired"
+            hold.amount_micro_usd = 0
             hold.amount_cents = 0
-            hold.balance_after_cents = new_balance
+            hold.reserved_micro_usd = reserved_micro
+            hold.balance_after_micro_usd = new_micro
+            hold.balance_after_cents = micro_to_cents_floor(new_micro)
             hold.settled_at = _now()
             await db.commit()
             tenant_id = hold.tenant_id
-        await _mirror(tenant_id, new_balance)
+        await _mirror(tenant_id, new_micro)
         logger.warning(
-            "Credit hold expired: tenant=%s hold=%s refunded=%s",
+            "Credit hold expired: tenant=%s hold=%s refunded_micro=%s",
             tenant_id,
             hold_id,
-            hold.reserved_cents,
+            reserved_micro,
         )
         return 1
     except Exception as e:
@@ -539,6 +653,8 @@ async def reconcile_usage_holds(limit: int = REAPER_BATCH) -> int:
                         BillingEvent.id,
                         BillingEvent.tenant_id,
                         BillingEvent.reserved_cents,
+                        BillingEvent.reserved_micro_usd,
+                        LLMUsageEvent.charge_micro_usd,
                         LLMUsageEvent.cost_cents,
                     )
                     .join(LLMUsageEvent, LLMUsageEvent.ledger_id == BillingEvent.id)
@@ -546,7 +662,10 @@ async def reconcile_usage_holds(limit: int = REAPER_BATCH) -> int:
                         BillingEvent.kind == "ai_usage",
                         BillingEvent.status == "pending",
                         LLMUsageEvent.status.in_(("ok", "cancelled")),
-                        LLMUsageEvent.cost_cents > 0,
+                        (
+                            (LLMUsageEvent.charge_micro_usd > 0)
+                            | (LLMUsageEvent.cost_cents > 0)
+                        ),
                     )
                     .order_by(BillingEvent.expires_at)
                     .limit(limit)
@@ -558,17 +677,24 @@ async def reconcile_usage_holds(limit: int = REAPER_BATCH) -> int:
 
     settled = 0
     seen: set[str] = set()
-    for hold_id, tenant_id, reserved, cost in rows:
+    for hold_id, tenant_id, reserved_cents, reserved_micro, charge_micro, cost_cents in rows:
         if hold_id in seen:
             continue
         seen.add(hold_id)
+        actual_micro = int(charge_micro or 0) or cents_to_micro(cost_cents)
+        held_micro = (
+            int(reserved_micro)
+            if reserved_micro is not None
+            else cents_to_micro(reserved_cents)
+        )
         result = await settle(
             Reservation(
                 id=hold_id,
                 tenant_id=tenant_id,
-                amount_cents=int(reserved or 0),
+                amount_cents=int(reserved_cents or 0),
+                amount_micro_usd=held_micro,
             ),
-            int(cost or 0),
+            actual_micro_usd=actual_micro,
         )
         if result is not None and result.status == "settled":
             settled += 1
@@ -619,9 +745,16 @@ async def expire_stale_holds(limit: int = REAPER_BATCH) -> int:
 
 async def reap_once() -> dict[str, int]:
     """One reaper pass. The worker loop calls this every minute."""
+    from ..llm.usage import abandon_stale_usage_events
+
     recovered = await reconcile_usage_holds()
     expired = await _expire_stale_only()
-    return {"recovered": recovered, "expired": expired}
+    abandoned = await abandon_stale_usage_events()
+    return {
+        "recovered": recovered,
+        "expired": expired,
+        "abandoned": abandoned,
+    }
 
 
 async def run_hold_reaper() -> None:
@@ -631,7 +764,7 @@ async def run_hold_reaper() -> None:
     while True:
         try:
             result = await reap_once()
-            if result["recovered"] or result["expired"]:
+            if result["recovered"] or result["expired"] or result["abandoned"]:
                 logger.info("Credit reaper: %s", result)
         except asyncio.CancelledError:
             raise
@@ -665,7 +798,8 @@ async def reconcile_wallet(
     if user is None:
         raise ValueError("Tenant not found.")
 
-    db_balance = int(user.ai_credit_cents or 0)
+    db_micro = wallet_micro_usd(user)
+    db_balance = micro_to_cents_floor(db_micro)
     redis_balance = await get_cached_balance(tenant_id)
     drift = redis_balance is None or redis_balance != db_balance
     result: dict[str, Any] = {
@@ -673,6 +807,7 @@ async def reconcile_wallet(
         "applied": False,
         "balance_cents": db_balance,
         "db_balance_cents": db_balance,
+        "db_balance_micro_usd": db_micro,
         "redis_balance_cents": redis_balance,
         "previous_balance_cents": redis_balance,
         "delta_cents": (
@@ -694,6 +829,7 @@ async def reconcile_wallet(
                 status="posted",
                 amount_cents=0,
                 balance_after_cents=db_balance,
+                balance_after_micro_usd=db_micro,
                 note=(note or "Redis wallet mirror reconciled to the durable DB balance")[:500],
                 created_by=created_by,
             )

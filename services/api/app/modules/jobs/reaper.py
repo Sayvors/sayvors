@@ -81,10 +81,18 @@ async def reap_in_session(db: AsyncSession) -> dict:
     promoted = await promote_accepted_jobs(
         db, older_than_seconds=ACCEPTED_GRACE_SECONDS
     )
+    from ..mcp_server.execution import recover_stale_executions
+
+    recovered_mcp = await recover_stale_executions(db)
     stuck = await report_stuck_lanes(db)
     await db.commit()
-    totals = {"released": released, "promoted": promoted, "stuck_lanes": len(stuck)}
-    if released or promoted:
+    totals = {
+        "released": released,
+        "promoted": promoted,
+        "stuck_lanes": len(stuck),
+        "mcp_executions_recovered": recovered_mcp,
+    }
+    if released or promoted or recovered_mcp:
         logger.info("Job reaper: %s", totals)
     return totals
 

@@ -1,12 +1,15 @@
 """Posts API — create, read, update, delete, publish, sync.
 
-POST   /api/v1/posts/                create (publish now | schedule | draft)
-GET    /api/v1/posts/                list (?listing_id=)
+POST   /api/v1/posts                 create (publish now | schedule | draft)
+GET    /api/v1/posts                 list (?listing_id=)
 GET    /api/v1/posts/{post_id}       read one
 PUT    /api/v1/posts/{post_id}       update (status flips to published publish now)
 DELETE /api/v1/posts/{post_id}       delete permanently
 POST   /api/v1/posts/{post_id}/publish   publish a draft/scheduled/failed post now
 POST   /api/v1/posts/sync            publish all due scheduled posts (admin/ops only)
+
+The collection endpoints also accept a trailing slash (`/api/v1/posts/`) as a
+backwards-compatible alias; the slashless paths are canonical.
 """
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -38,7 +41,8 @@ def _out(result: dict) -> PostOut:
     return PostOut(**result["post"])
 
 
-@router.post("/", response_model=PublishResult, status_code=201)
+@router.post("/", response_model=PublishResult, status_code=201, include_in_schema=False)
+@router.post("", response_model=PublishResult, status_code=201)
 async def create_post(
     body: PostCreate,
     ctx: TenantContext = Depends(require_perm("posts.create")),
@@ -69,6 +73,7 @@ async def create_post(
     )
 
 
+@router.get("/", response_model=list[PostOut], include_in_schema=False)
 @router.get("", response_model=list[PostOut])
 async def list_posts(
     listing_id: str | None = Query(None, max_length=64),

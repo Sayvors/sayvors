@@ -159,12 +159,22 @@ async def seed_balance(tenant_id: str, cents: int) -> bool:
 
 
 async def get_balance(tenant_id: str) -> int | None:
-    """Durable available balance from PostgreSQL.
+    """Durable available balance in legacy whole cents (floored).
 
-    Missing tenant returns 0 so a pre-flight check denies instead of treating
-    the caller as funded. A DB failure returns the Redis mirror when possible
-    (the caller's reserve still fails closed); otherwise None.
+    Display/preflight compatibility only; the authoritative wallet is
+    :func:`get_balance_micro`, which the budget gate uses. A DB failure falls
+    back to the Redis mirror when possible; otherwise None.
     """
+    micro = await get_balance_micro(tenant_id)
+    if micro is None:
+        return None
+    from .units import micro_to_cents_floor
+
+    return micro_to_cents_floor(micro)
+
+
+async def get_balance_micro(tenant_id: str) -> int | None:
+    """Durable available balance in exact micro-USD (None on DB failure)."""
     try:
         from sqlalchemy import select
 
@@ -175,6 +185,7 @@ async def get_balance(tenant_id: str) -> int | None:
             ensure_ledger_initialized,
         )
         from .models import BillingEvent
+        from .units import cents_to_micro, wallet_micro_usd
 
         async with _get_session_factory()() as db:
             user = (
@@ -193,20 +204,21 @@ async def get_balance(tenant_id: str) -> int | None:
                 )
             ).scalar_one_or_none()
             if opening is not None:
-                return int(user.ai_credit_cents or 0)
+                return wallet_micro_usd(user)
             balance, created = await ensure_ledger_initialized(
                 tenant_id, db, allow_unreliable=True, _return_created=True
             )
             if created:
                 await db.commit()
-            else:
-                await db.rollback()
-        return int(balance)
+                return cents_to_micro(balance)
+            await db.rollback()
+            return wallet_micro_usd(user)
     except Exception as e:
         logger.warning(
             "AI budget DB read failed for %s; falling back to cache: %s", tenant_id, e
         )
-        return await get_cached_balance(tenant_id)
+        cached = await get_cached_balance(tenant_id)
+        return None if cached is None else cents_to_micro(cached)
 
 
 # ── Compatibility surface (implementation in billing.ledger) ─────────────
@@ -216,6 +228,7 @@ async def reserve(
     tenant_id: str,
     cents: int = RESERVE_CENTS,
     *,
+    amount_micro_usd: int | None = None,
     model_id: str | None = None,
     purpose: str | None = None,
     idempotency_key: str | None = None,
@@ -226,6 +239,7 @@ async def reserve(
     return await _reserve(
         tenant_id,
         cents,
+        amount_micro_usd=amount_micro_usd,
         model_id=model_id,
         purpose=purpose,
         idempotency_key=idempotency_key,
@@ -234,8 +248,9 @@ async def reserve(
 
 async def settle(
     reservation: "Reservation | str",
-    actual_cents: int,
+    actual_cents: int = 0,
     *,
+    actual_micro_usd: int | None = None,
     tenant_id: str | None = None,
     prompt_tokens: int = 0,
     completion_tokens: int = 0,
@@ -246,6 +261,7 @@ async def settle(
     return await _settle(
         reservation,
         actual_cents,
+        actual_micro_usd=actual_micro_usd,
         tenant_id=tenant_id,
         prompt_tokens=prompt_tokens,
         completion_tokens=completion_tokens,

@@ -79,7 +79,7 @@ async def build_snapshot(db, channel: Channel, month: date) -> dict:
     except Exception as e:  # noqa: BLE001 - English is the honest fallback
         logger.warning("Report language lookup failed channel=%s: %s", channel.id, e)
 
-    # ── Profile health (stored facts only) ────────────────────────────
+    # ── Profile health (stored facts + live Google attributes) ────────────────
     try:
         from ..locations.health import location_health
 

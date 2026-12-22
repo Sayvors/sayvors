@@ -6,8 +6,9 @@ Every model call in the product goes through this module. It owns:
 * **provider selection** — one shared provider instance per provider
 * **budget** — ``complete`` pre-authorizes through ``LLMProvider.complete``
   and settles the real token cost; ``stream`` reserves around the provider
-  iterator and settles an estimated cost (streams report no usage). A
-  ``tenant_id=None`` call is a system call and is never gated
+  iterator and settles the provider-reported usage chunk when available
+  (estimated fallback otherwise). A ``tenant_id=None`` call is a system call
+  and is never gated
 * **metering** — one ``llm_usage_events`` row per call, streamed ones included
 
 Feature modules must not import ``llm.providers`` directly. A hand-built
@@ -20,6 +21,7 @@ and the existing test seams keep working; it is imported lazily to avoid a
 module cycle (``service`` imports this module for its own chat calls).
 """
 
+import asyncio
 import time
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
@@ -29,7 +31,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..billing.budget import (
     BudgetExhausted,
     BudgetUnavailable,
-    cost_cents,
     reserve,
     settle,
 )
@@ -44,8 +45,9 @@ from .providers.base import (
     ToolDefinition,
     ToolParameter,
     merge_consecutive,
+    resolve_llm_timeout,
 )
-from .usage import record_usage_event
+from .usage import await_maybe, record_usage_event, start_usage_event
 
 __all__ = [
     "LLMMessage",
@@ -130,9 +132,8 @@ async def resolve_fast_model(db: AsyncSession) -> str | None:
     ).scalars().all()
     best: tuple[float, str] | None = None
     for row in rows:
-        family = (row.provider or row.model_id.split(":", 1)[0]).lower()
-        score = pricing.rate(pricing.LLM_INPUT, family) + pricing.rate(
-            pricing.LLM_OUTPUT, family
+        score = pricing.model_rate(pricing.LLM_INPUT, row.model_id) + pricing.model_rate(
+            pricing.LLM_OUTPUT, row.model_id
         )
         if score <= 0:
             continue
@@ -155,6 +156,7 @@ def _build_request(
     tenant_id: str | None,
     channel_id: str | None,
     images: list[tuple[str, bytes]] | None = None,
+    timeout_seconds: float | None = None,
 ) -> LLMRequest:
     return LLMRequest(
         model=resolved.api_model,
@@ -169,6 +171,7 @@ def _build_request(
         purpose=purpose,
         channel_id=channel_id,
         images=images or [],
+        timeout_seconds=timeout_seconds,
     )
 
 
@@ -207,13 +210,15 @@ async def complete(
     tenant_id: str | None = None,
     channel_id: str | None = None,
     images: list[tuple[str, bytes]] | None = None,
+    timeout_seconds: float | None = None,
 ) -> LLMResponse:
     """One completion through the budgeted, metered path.
 
     ``purpose`` has no default: an LLM call nobody can attribute is a cost
     nobody budgeted for, so every caller must name its use. ``images`` is how
     multimodal callers (e.g. the banner photo check) attach inline image data
-    without bypassing the metered path.
+    without bypassing the metered path. ``timeout_seconds`` optionally lowers
+    the provider-call ceiling for this request (see ``resolve_llm_timeout``).
     """
     await registry.ensure_provider_keys_fresh()
     # Plan entitlement: AI replies must be enabled for this tenant.
@@ -235,6 +240,7 @@ async def complete(
         tenant_id=tenant_id,
         channel_id=channel_id,
         images=images,
+        timeout_seconds=timeout_seconds,
     )
     try:
         return _with_sanitized_content(await provider.complete(req))
@@ -258,15 +264,18 @@ async def stream(
     max_tokens: int = 1000,
     tenant_id: str | None = None,
     channel_id: str | None = None,
+    timeout_seconds: float | None = None,
 ) -> AsyncIterator[str]:
     """Yield a streamed completion through the budgeted, metered path.
 
-    Providers return token usage only for non-streamed completions, so this
-    path estimates: prompt tokens from the characters sent, completion tokens
-    from the characters streamed. The reservation is settled exactly once, in
-    ``finally``, so a provider failure refunds it and a client disconnect still
-    charges for what was delivered.
+    Providers report usage in their final chunk when asked (see
+    ``LLMRequest.stream_usage``); the gateway settles that exact usage when
+    present and otherwise estimates prompt tokens from the request and
+    completion tokens from the characters streamed. The reservation is settled
+    exactly once, in ``finally``, so a provider failure refunds it and a client
+    disconnect still charges for what was delivered.
     """
+    timeout_seconds = resolve_llm_timeout(timeout_seconds)
     await registry.ensure_provider_keys_fresh()
     # Plan entitlement: AI replies must be enabled for this tenant.
     if tenant_id:
@@ -300,46 +309,91 @@ async def stream(
         + sum(len(m.content or "") for m in messages)
     ) // _STREAM_CHARS_PER_TOKEN
 
+    start = await start_usage_event(
+        tenant_id=tenant_id,
+        provider=resolved.provider,
+        model_id=model,
+        api_model=resolved.api_model,
+        purpose=purpose,
+        channel_id=channel_id,
+        ledger_id=reservation.id if reservation is not None else None,
+    )
+
     parts: list[str] = []
     started = time.monotonic()
     completed = False
     failure: Exception | None = None
-    try:
-        async for chunk in provider.stream(req):
+
+    async def _timed_stream_chunks(stream_provider):
+        """Yield chunks under one provider-time deadline.
+
+        The clock only runs while awaiting the provider's next chunk, not
+        while the downstream consumer handles a yielded chunk, so a slow
+        reader cannot turn normal streaming into a fake timeout.
+        """
+        deadline = time.monotonic() + timeout_seconds
+        iterator = stream_provider.stream(req).__aiter__()
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError
+            try:
+                async with asyncio.timeout(remaining):
+                    chunk = await anext(iterator)
+            except StopAsyncIteration:
+                return
             if not chunk:
                 continue
             parts.append(chunk)
             yield chunk
-        completed = True
-    except Exception as e:  # re-raised after the usage row and refund
-        if (
-            isinstance(e, ProviderError)
-            and e.status_code in (401, 403)
-            and not parts
-        ):
-            # Nothing has been streamed yet, so a retry cannot duplicate text.
-            # Rebuild the client from the current database key and try once.
-            await registry.reset_provider(resolved.provider)
-            try:
-                retry_provider = registry.get_provider_for_model(model)
-                async for chunk in retry_provider.stream(req):
-                    if not chunk:
-                        continue
-                    parts.append(chunk)
-                    yield chunk
-                completed = True
-                return
-            except Exception as retry_error:
-                failure = retry_error
-                raise
-        failure = e
-        raise
+
+    def _timeout_error() -> ProviderError:
+        return ProviderError(
+            resolved.provider,
+            f"request timed out after {timeout_seconds:g}s",
+            504,
+        )
+
+    try:
+        try:
+            async for chunk in _timed_stream_chunks(provider):
+                yield chunk
+            completed = True
+        except TimeoutError as timeout_exc:
+            failure = _timeout_error()
+            raise failure from timeout_exc
+        except Exception as e:  # re-raised after the usage row and refund
+            failure = e
+            if (
+                isinstance(e, ProviderError)
+                and e.status_code in (401, 403)
+                and not parts
+            ):
+                # Nothing has been streamed yet, so a retry cannot duplicate
+                # text. Rebuild the client from the current database key and
+                # try once.
+                await registry.reset_provider(resolved.provider)
+                try:
+                    retry_provider = registry.get_provider_for_model(model)
+                    req.stream_usage = None
+                    async for chunk in _timed_stream_chunks(retry_provider):
+                        yield chunk
+                    completed = True
+                    failure = None
+                    return
+                except TimeoutError as timeout_exc:
+                    failure = _timeout_error()
+                    raise failure from timeout_exc
+                except Exception as retry_error:
+                    failure = retry_error
+                    raise
+            raise
     finally:
         latency_ms = int((time.monotonic() - started) * 1000)
         text = "".join(parts)
-        # Prefer the provider's exact stream usage (last chunk) when present;
-        # fall back to the char estimate for providers/clients that omit it.
-        stream_usage = getattr(provider, "_last_stream_usage", None)
+        # Prefer the exact usage chunk captured on THIS request by the provider;
+        # fall back to the char estimate when the provider sends no usage.
+        stream_usage = getattr(req, "stream_usage", None)
         if stream_usage is not None and (stream_usage.prompt_tokens or stream_usage.completion_tokens):
             prompt_tokens = stream_usage.prompt_tokens
             completion_tokens = stream_usage.completion_tokens
@@ -350,45 +404,51 @@ async def stream(
         from ..billing import pricing as _pricing
 
         await _pricing.ensure_fresh()
-        actual = (
+        actual_micro = (
             0
             if failure is not None
-            else cost_cents(model, prompt_tokens, completion_tokens)
+            else _pricing.llm_charge_micro_usd(
+                model, prompt_tokens, completion_tokens
+            )
         )
         if reservation is not None:
             await settle(
                 reservation,
-                actual,
+                0,
+                actual_micro_usd=actual_micro,
                 prompt_tokens=prompt_tokens,
                 completion_tokens=completion_tokens,
             )
         ledger_id = reservation.id if reservation is not None else None
-        if failure is not None:
-            record_usage_event(
-                req,
-                None,
-                latency_ms,
-                status="error",
-                error=str(failure)[:300],
-                cost_cents=0,
-                ledger_id=ledger_id,
-            )
-        elif completed or text:
-            record_usage_event(
-                req,
-                LLMResponse(
-                    content=text,
-                    provider=resolved.provider,
-                    model=resolved.api_model,
-                    usage=LLMUsage(
-                        prompt_tokens=prompt_tokens,
-                        completion_tokens=completion_tokens,
-                        total_tokens=prompt_tokens + completion_tokens,
+        if start.active:
+            if failure is not None:
+                await await_maybe(record_usage_event(
+                    req,
+                    None,
+                    latency_ms,
+                    status="error",
+                    error=str(failure)[:300],
+                    cost_micro_usd=0,
+                    ledger_id=ledger_id,
+                    existing_id=start.event_id,
+                ))
+            elif completed or text:
+                await await_maybe(record_usage_event(
+                    req,
+                    LLMResponse(
+                        content=text,
+                        provider=resolved.provider,
+                        model=resolved.api_model,
+                        usage=LLMUsage(
+                            prompt_tokens=prompt_tokens,
+                            completion_tokens=completion_tokens,
+                            total_tokens=prompt_tokens + completion_tokens,
+                        ),
+                        finish_reason="stop" if completed else "cancelled",
                     ),
-                    finish_reason="stop" if completed else "cancelled",
-                ),
-                latency_ms,
-                status="ok" if completed else "cancelled",
-                cost_cents=actual,
-                ledger_id=ledger_id,
-            )
+                    latency_ms,
+                    status="ok" if completed else "cancelled",
+                    cost_micro_usd=actual_micro,
+                    ledger_id=ledger_id,
+                    existing_id=start.event_id,
+                ))

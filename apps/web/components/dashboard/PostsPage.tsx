@@ -12,7 +12,7 @@ import { useLocationGroups } from "@/lib/location-groups";
 
 // ── Future backend contract for scheduled deletion (UI-first: the UI
 // speaks it today; the backend ignores unknown fields until it lands).
-//   POST /api/v1/posts/            accepts `delete_at: <ISO>|null`
+//   POST /api/v1/posts             accepts `delete_at: <ISO>|null`
 //   PUT  /api/v1/posts/{id}        accepts `delete_at: <ISO>` to schedule,
 //                                  `delete_at: null` to cancel
 //   GET  /api/v1/posts[/{id}]      echoes `delete_at: <ISO>|null`

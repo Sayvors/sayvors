@@ -14,12 +14,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Build context is the REPO ROOT (see deploy-staging.yml): the API imports
 # integrations/channels/embedsocial.py from the repo root at runtime.
-COPY services/api/pyproject.toml ./
-COPY services/api/app/ ./app/
+# Install from the committed uv.lock (not loose >= ranges) so the image runs
+# the exact dependency versions CI tested.
+COPY pyproject.toml ./pyproject.toml
+COPY uv.lock ./uv.lock
+COPY services/api/pyproject.toml ./services/api/pyproject.toml
+COPY services/api/app/ ./services/api/app/
 RUN python -m venv /venv \
- && /venv/bin/pip install --upgrade pip \
- && /venv/bin/pip install . \
- && /venv/bin/pip install "uvicorn[standard]"
+ && /venv/bin/pip install --upgrade pip "uv==0.12.10" \
+ && /venv/bin/uv export --frozen --package sayvors-api --no-dev --no-emit-project --output-file /tmp/requirements.txt \
+ && /venv/bin/pip uninstall -y uv \
+ && /venv/bin/pip install -r /tmp/requirements.txt
 
 FROM python:3.11-slim AS runtime
 

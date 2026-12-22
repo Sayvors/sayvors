@@ -1,5 +1,7 @@
 """Streaming metering: providers must capture the final usage chunk so the
 gateway can bill exact tokens instead of the char estimate."""
+from types import SimpleNamespace
+
 import pytest
 
 from app.modules.llm.providers.openai_compatible import OpenAICompatibleProvider
@@ -19,6 +21,7 @@ def _req():
         tools=None,
         images=[],
         model="gpt-4o-mini",
+        stream_usage=None,
     )
 
 
@@ -38,7 +41,11 @@ class _Chunk:
 
 
 class _Completions:
-    async def create(self, **_kw):
+    last_kwargs = None
+
+    async def create(self, **kw):
+        _Completions.last_kwargs = kw
+
         async def gen():
             yield _Chunk("Hel")
             yield _Chunk("lo", usage=_Usage(12, 2, 14))
@@ -57,9 +64,10 @@ class _OpenAIClient:
 async def test_openai_stream_captures_final_usage():
     provider = OpenAICompatibleProvider("openai", "x")
     provider._client = _OpenAIClient()
+    req = _req()
 
     parts = []
-    async for part in provider.stream(_req()):
+    async for part in provider.stream(req):
         parts.append(part)
 
     assert "".join(parts) == "Hello"
@@ -67,6 +75,51 @@ async def test_openai_stream_captures_final_usage():
     assert provider._last_stream_usage.prompt_tokens == 12
     assert provider._last_stream_usage.completion_tokens == 2
     assert provider._last_stream_usage.total_tokens == 14
+    # Per-request usage is the concurrency-safe copy the gateway reads.
+    assert req.stream_usage is not None
+    assert req.stream_usage.prompt_tokens == 12
+    assert req.stream_usage.completion_tokens == 2
+    # OpenAI-compatible streaming only returns usage when asked.
+    assert _Completions.last_kwargs["stream_options"] == {
+        "include_usage": True
+    }
+
+
+async def test_concurrent_streams_keep_usage_per_request():
+    """Two tenants sharing one provider instance must not mix usage chunks."""
+    import asyncio
+
+    class _PerRequestCompletions:
+        async def create(self, **kw):
+            model = kw["model"]
+
+            async def gen():
+                yield _Chunk("x")
+                await asyncio.sleep(0.01)
+                prompt = 11 if model == "m-one" else 22
+                yield _Chunk("", usage=_Usage(prompt, 3, prompt + 3))
+
+            return gen()
+
+    provider = OpenAICompatibleProvider("openai", "x")
+    provider._client = SimpleNamespace(
+        chat=SimpleNamespace(completions=_PerRequestCompletions())
+    )
+    req_one = _req()
+    req_two = _req()
+    req_one.model = "m-one"
+    req_two.model = "m-two"
+
+    async def collect(req):
+        return [chunk async for chunk in provider.stream(req)]
+
+    await asyncio.gather(collect(req_one), collect(req_two))
+    assert req_one.stream_usage is not None
+    assert req_two.stream_usage is not None
+    assert req_one.stream_usage.prompt_tokens == 11
+    assert req_two.stream_usage.prompt_tokens == 22
+    assert req_one.stream_usage.completion_tokens == 3
+    assert req_two.stream_usage.completion_tokens == 3
 
 
 class _GemChunk:
@@ -106,7 +159,8 @@ async def test_gemini_stream_captures_final_usage():
     provider._client = _GemClient()
 
     parts = []
-    async for part in provider.stream(_req()):
+    req = _req()
+    async for part in provider.stream(req):
         parts.append(part)
 
     assert "".join(parts) == "Hi there"
@@ -114,3 +168,6 @@ async def test_gemini_stream_captures_final_usage():
     assert provider._last_stream_usage.prompt_tokens == 9
     assert provider._last_stream_usage.completion_tokens == 6
     assert provider._last_stream_usage.total_tokens == 15
+    assert req.stream_usage is not None
+    assert req.stream_usage.prompt_tokens == 9
+    assert req.stream_usage.completion_tokens == 6

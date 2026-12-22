@@ -642,13 +642,33 @@ async def sayvors_draft_comment_reply(
                 link_source = "stored business website"
             else:
                 try:
-                    from ...analytics.review_requests import resolve_review_url
+                    from ...analytics.review_requests import (
+                        review_share_link_for_channel,
+                    )
 
-                    link_url = await resolve_review_url(db, tenant, None)
+                    google_channel = (
+                        await db.execute(
+                            apply_channel_scope(
+                                select(Channel)
+                                .where(
+                                    Channel.user_id == tenant,
+                                    Channel.platform == "google_reviews",
+                                    Channel.status == "active",
+                                )
+                                .order_by(Channel.created_at)
+                                .limit(1),
+                                Channel.id,
+                            )
+                        )
+                    ).scalar_one_or_none()
+                    if google_channel is not None:
+                        link_url = review_share_link_for_channel(google_channel)
                 except Exception:  # noqa: BLE001
                     link_url = None
                 if link_url:
-                    link_source = "Google review link (no website stored in facts)"
+                    link_source = (
+                        "Sayvors public review page link (no website stored in facts)"
+                    )
         warnings = [
             "Nothing was posted. Public comment replies are public speech; a human must edit/approve.",
             "Sending is not enabled in this phase; approval records the decision only.",
@@ -842,11 +862,14 @@ async def sayvors_draft_review_request(
         idempotency_key: optional key; replaying it returns the same draft.
 
     Returns:
-        Markdown with the exact ask text including the public Google review
-        link, compliance checks and approval link. Never sends; a compliance
-        gate blocks incentives, rating filters and quota wording.
+        Markdown with the exact ask text including the public Sayvors-hosted
+        review page link, compliance checks and approval link. Never sends; a
+        compliance gate blocks incentives, rating filters and quota wording.
     """
-    from ...analytics.review_requests import resolve_review_url
+    from ...analytics.review_requests import (
+        resolve_review_url,
+        review_share_link_for_channel,
+    )
     from ...whatsapp_templates.models import WhatsAppTemplate
 
     tenant = current_tenant()
@@ -859,12 +882,15 @@ async def sayvors_draft_review_request(
         google_channel = await resolve_google_channel(db, tenant, location_id)
         if google_channel is None:
             return no_location_message(location_id)
-        review_url = await resolve_review_url(db, tenant, google_channel.id)
-        if not review_url:
+        google_review_url = await resolve_review_url(db, tenant, google_channel.id)
+        if not google_review_url:
             return (
                 "No Google review link is configured for this location. Connect/verify the "
                 "Google profile (or set its Place ID) before drafting a review request."
             )
+        review_url = (
+            review_share_link_for_channel(google_channel) or google_review_url
+        )
         facts = await _business_facts(db, tenant)
         business = _business_or_branch(facts, google_channel)
         template = None
@@ -934,7 +960,7 @@ async def sayvors_draft_review_request(
         payload = {
             "text": text,
             "citations": [
-                "Public Google review link resolved from the connected location",
+                "Public Sayvors review page link for the connected location",
                 "Business name from stored facts",
                 f"Channel: {ask_channel} · timing: {note or 'unspecified'}",
             ],

@@ -57,7 +57,10 @@ services:
     # 127.0.0.1; Caddy connects from a container IP), which breaks Secure
     # cookies/CSRF and any absolute redirect. Only Caddy can reach this port —
     # it is unpublished, so "*" is scoped to the compose network.
-    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips='*' --workers ${UVICORN_WORKERS:-2}"
+    # Compose interpolates ${VAR} from the host shell/.env, NOT from the
+    # service env_file below; `$$` defers expansion to the container shell so
+    # UVICORN_WORKERS in .env.prod actually reaches the command.
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips='*' --workers $${UVICORN_WORKERS:-2}"
     # HTTP-only: the queue/poll side of the platform (WhatsApp AI replies,
     # reviews auto-reply, syncs, publishers, Kafka consumers, outbox) runs in
     # the `worker` service below, so dashboard traffic can never delay a
@@ -124,6 +127,9 @@ services:
         condition: service_healthy
     volumes:
       - modelcache:/app/data/models
+      # Same persistent uploads volume as the api: private documents/media
+      # written by a worker must survive restarts and be visible to the API.
+      - uploadsdata:/app/data/uploads
     mem_limit: 1024m
     # The worker serves no HTTP, so /readyz is unavailable here. Same probe,
     # invoked in-process, so worker and api agree on what "ready" means.
@@ -192,14 +198,16 @@ services:
     cpus: 0.1
     # Alertmanager cannot read env vars from its config, so the shared webhook
     # secret is written to a file the config references via credentials_file.
+    # Load it from the same .env.prod the API reads (Compose ${...} would only
+    # interpolate from the host shell/.env and silently write an empty file).
     entrypoint: ["/bin/sh", "-c"]
+    env_file:
+      - ./.env.prod
     command:
       - |
         mkdir -p /tmp/am
         printf '%s' "$$ALERT_WEBHOOK_SECRET" > /tmp/am/webhook-secret
         exec /bin/alertmanager --config.file=/etc/alertmanager/alertmanager.yml --storage.path=/alertmanager
-    environment:
-      ALERT_WEBHOOK_SECRET: ${ALERT_WEBHOOK_SECRET:-}
     volumes:
       - ./deploy/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
       - alertmanager_data:/alertmanager

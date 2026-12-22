@@ -151,25 +151,46 @@ class OpenAICompatibleProvider(LLMProvider):
     async def stream(self, req: LLMRequest) -> AsyncIterator[str]:
         # Capture the provider's final usage chunk (both OpenAI-compatible and
         # Gemini send usage on the last chunk) so streaming calls are metered
-        # with exact tokens, not the char estimate. Read by the gateway after
-        # iteration; reset per stream.
+        # with exact tokens, not the char estimate. Store it on the request
+        # object (not the shared provider instance) so concurrent streams for
+        # different tenants cannot overwrite each other's usage. Keep the
+        # legacy provider attribute for callers/tests that inspect it.
+        req.stream_usage = None
         self._last_stream_usage = None
         try:
-            response = await self._client.chat.completions.create(
-                model=req.model,
-                messages=self._build_messages(req),
-                temperature=req.temperature,
-                max_tokens=req.max_tokens,
-                stream=True,
-            )
+            kwargs: dict = {
+                "model": req.model,
+                "messages": self._build_messages(req),
+                "temperature": req.temperature,
+                "max_tokens": req.max_tokens,
+                "stream": True,
+            }
+            # OpenAI-compatible APIs omit usage in streaming responses unless
+            # stream_options.include_usage is requested. Fall back once without
+            # the parameter for older compatible servers that reject it.
+            if self._provider != "ollama":
+                kwargs["stream_options"] = {"include_usage": True}
+            try:
+                response = await self._client.chat.completions.create(**kwargs)
+            except Exception as exc:
+                if (
+                    "stream_options" in str(exc).lower()
+                    and "stream_options" in kwargs
+                ):
+                    kwargs.pop("stream_options", None)
+                    response = await self._client.chat.completions.create(**kwargs)
+                else:
+                    raise
             async for chunk in response:
                 usage_meta = getattr(chunk, "usage", None)
                 if usage_meta is not None:
-                    self._last_stream_usage = LLMUsage(
+                    value = LLMUsage(
                         prompt_tokens=getattr(usage_meta, "prompt_tokens", 0) or 0,
                         completion_tokens=getattr(usage_meta, "completion_tokens", 0) or 0,
                         total_tokens=getattr(usage_meta, "total_tokens", 0) or 0,
                     )
+                    req.stream_usage = value
+                    self._last_stream_usage = value
                 delta = self._extract_delta(chunk)
                 if delta:
                     yield delta

@@ -1,10 +1,9 @@
 """Google Business Profile health score (0-100) with fix-next findings.
 
-Deterministic on purpose: every check reads data Sayvors already stores for
-the location (profile fields, declared services, media, posts), makes no
-Google call, and passes only on evidence we actually have. That makes the
-number cheap enough to compute per page load, auditable ("why is it 73?"),
-and honest - no invented "Google will rank you higher" claims.
+Deterministic scoring over stored facts, with attributes read from the same
+cached Google consumer snapshot that powers "Currently on Google" (budgeted
+and shared with the Locations page). Checks pass only on evidence we actually
+have: no invented values, no stale local substitutes for what Google shows.
 
 The pure ``evaluate`` half is what tests pin; ``location_health`` only
 gathers facts.
@@ -21,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..channels.models import BusinessService
 from ..media.models import LocationMedia
 from ..posts.models import LocationPost
+from . import google_status
 from .models import LocationProfile
 from .service import channel_for_listing, channel_meta
 
@@ -269,10 +269,17 @@ async def location_health(
     for section in ("regular", "special", "more"):
         if section in local_hours:
             hours[section] = local_hours[section]
-    if profile is not None and (profile.attributes or meta.get("attributes_local")):
-        attributes = dict(profile.attributes or {})
-    else:
-        attributes = meta.get("attributes")
+
+    # Attributes must match what Google actually shows today. The snapshot is
+    # the same cached/budgeted source behind the "Currently on Google" panel;
+    # profile/meta snapshots can be empty or pending and made the score lie.
+    google_snap = await google_status.snapshot(channel, listing_id)
+    current = google_snap.get("current")
+    attributes = (
+        dict(current.get("attributes") or {})
+        if isinstance(current, dict)
+        else {}
+    )
 
     services = 0
     media = 0

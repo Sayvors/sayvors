@@ -1,0 +1,165 @@
+name: Promote production image
+
+# Manual, approval-gated promotion of an already-built, CI-verified staging
+# image to immutable production tags. This workflow never touches the
+# production host: the operator deploys the printed digest ref with
+# docker-compose.production.yml (see docs/operations/production-deploy.md).
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Full 40-char commit SHA tag built by deploy-staging.yml"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+  checks: read
+
+concurrency:
+  group: promote-production
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/sayvors/sayvors-api
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    # Configure this GitHub environment with required reviewers so promotion
+    # needs a human approval before the :production tags move.
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate source tag
+        env:
+          SOURCE_SHA: ${{ inputs.image_tag }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::image_tag must be the full 40-character commit SHA"
+            exit 1
+          fi
+          echo "Promoting image built for $SOURCE_SHA"
+
+      - name: Require green CI on this commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SOURCE_SHA: ${{ inputs.image_tag }}
+        run: |
+          set -euo pipefail
+          STATUS=$(gh api \
+            "repos/${{ github.repository }}/commits/${SOURCE_SHA}/check-runs" \
+            --jq '[.check_runs[] | select(.name=="test-backend" or .name=="secrets-scan")] | sort_by([.name, .id]) | group_by(.name) | map(last) | if length < 2 then "pending" elif any(.status=="completed" and .conclusion!="success") then "failure" elif any(.status != "completed") then "pending" elif any(.conclusion != "success") then "failure" else "success" end' \
+            2>/dev/null || echo "error")
+          echo "CI status for $SOURCE_SHA: $STATUS"
+          if [ "$STATUS" != "success" ]; then
+            echo "::error::Required CI checks (test-backend, secrets-scan) are not green on $SOURCE_SHA"
+            exit 1
+          fi
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Scan promoted image for fixable HIGH/CRITICAL vulnerabilities
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ env.IMAGE }}:${{ inputs.image_tag }}
+          format: sarif
+          output: trivy-results.sarif
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Generate promoted image SBOM (CycloneDX)
+        if: always()
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ env.IMAGE }}:${{ inputs.image_tag }}
+          format: cyclonedx
+          output: sbom.cdx.json
+          exit-code: "0"
+
+      - name: Upload promoted image vulnerability report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-sarif-production-${{ inputs.image_tag }}
+          path: trivy-results.sarif
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Upload promoted image SBOM
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-image-sbom-${{ inputs.image_tag }}
+          path: sbom.cdx.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Resolve source tag to immutable digest
+        id: resolve
+        env:
+          SOURCE_SHA: ${{ inputs.image_tag }}
+        run: |
+          set -euo pipefail
+          SOURCE="${IMAGE}:${SOURCE_SHA}"
+          docker buildx imagetools inspect "$SOURCE" >/dev/null
+          DIGEST=$(docker buildx imagetools inspect "$SOURCE" --format '{{json .Manifest}}' \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["digest"])')
+          if [[ ! "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Could not resolve an immutable sha256 digest for $SOURCE"
+            exit 1
+          fi
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+          echo "ref=${IMAGE}@${DIGEST}" >> "$GITHUB_OUTPUT"
+          echo "source=$SOURCE" >> "$GITHUB_OUTPUT"
+
+      - name: Tag immutable production refs
+        env:
+          SOURCE_SHA: ${{ inputs.image_tag }}
+          DIGEST: ${{ steps.resolve.outputs.digest }}
+          IMMUTABLE_REF: ${{ steps.resolve.outputs.ref }}
+        run: |
+          set -euo pipefail
+          # Add production-<sha> (and a moving :production pointer) to the
+          # exact digest that passed CI; no rebuild happens here.
+          docker buildx imagetools create \
+            --tag "${IMAGE}:production" \
+            --tag "${IMAGE}:production-${SOURCE_SHA}" \
+            "$IMMUTABLE_REF"
+          echo "Promoted $IMMUTABLE_REF to ${IMAGE}:production-${SOURCE_SHA}"
+
+      - name: Publish deploy instructions
+        env:
+          SOURCE_SHA: ${{ inputs.image_tag }}
+          SOURCE: ${{ steps.resolve.outputs.source }}
+          DIGEST: ${{ steps.resolve.outputs.digest }}
+          IMMUTABLE_REF: ${{ steps.resolve.outputs.ref }}
+        run: |
+          {
+            echo "### Production image promoted"
+            echo
+            echo "- Source commit: \`$SOURCE_SHA\`"
+            echo "- Source tag: \`$SOURCE\`"
+            echo "- Immutable deploy ref: \`$IMMUTABLE_REF\`"
+            echo "- Production tags: \`${IMAGE}:production-${SOURCE_SHA}\`, \`${IMAGE}:production\`"
+            echo
+            echo "On the production host, set \`SAYVORS_API_IMAGE=$IMMUTABLE_REF\` in"
+            echo "\`.env.production\` (or export it), then run:"
+            echo
+            echo "\`\`\`bash"
+            echo "docker compose --env-file .env.production -f docker-compose.production.yml pull"
+            echo "docker compose --env-file .env.production -f docker-compose.production.yml up -d --remove-orphans"
+            echo "\`\`\`"
+            echo
+            echo "Rollback: set \`SAYVORS_API_IMAGE\` back to the previous digest ref and re-run the same two commands."
+          } >> "$GITHUB_STEP_SUMMARY"

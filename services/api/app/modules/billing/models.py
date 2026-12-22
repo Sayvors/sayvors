@@ -10,6 +10,7 @@ import uuid
 from datetime import date, datetime, timezone
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     Date,
     DateTime,
@@ -133,6 +134,33 @@ class BillingEvent(Base):
     amount_cents: Mapped[int] = mapped_column(Integer, default=0)
     reserved_cents: Mapped[int] = mapped_column(Integer, default=0)
     balance_after_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Exact micro-USD ledger columns (authoritative). The cents columns above
+    # are whole-cent snapshots for compatibility/admin display.
+    amount_micro_usd: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    reserved_micro_usd: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    balance_after_micro_usd: Mapped[int | None] = mapped_column(
+        BigInteger, nullable=True
+    )
+
+    def __init__(self, **kwargs):
+        # Legacy callers/tests construct events with cents only; translate once
+        # so new rows never have a missing micro side.
+        if kwargs.get("amount_micro_usd") is None:
+            kwargs["amount_micro_usd"] = (
+                int(kwargs.get("amount_cents") or 0) * 10_000
+            )
+        if kwargs.get("reserved_micro_usd") is None:
+            kwargs["reserved_micro_usd"] = (
+                int(kwargs.get("reserved_cents") or 0) * 10_000
+            )
+        if (
+            kwargs.get("balance_after_micro_usd") is None
+            and kwargs.get("balance_after_cents") is not None
+        ):
+            kwargs["balance_after_micro_usd"] = (
+                int(kwargs.get("balance_after_cents") or 0) * 10_000
+            )
+        super().__init__(**kwargs)
     model_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
     prompt_tokens: Mapped[int] = mapped_column(Integer, default=0)
     completion_tokens: Mapped[int] = mapped_column(Integer, default=0)
@@ -155,11 +183,11 @@ class PricingRate(Base):
     """Admin-managed unit price, in USD cents, for one billable unit.
 
     ``kind`` names the meter and ``key`` the thing being priced:
-      llm_input    key=<provider family>  cents per 1M prompt tokens
-      llm_output   key=<provider family>  cents per 1M completion tokens
-      asr_minute   key="default"          cents per audio minute transcribed
-      tts_kchar    key="default"          cents per 1k characters spoken
-
+      llm_input / llm_output  family or provider:model, cents per 1M tokens
+      embed_input             family or provider:model, cents per 1M embed tokens
+      asr_minute / tts_kchar  key="default", retail cents per minute / 1k chars
+      asr_minute_cost / tts_kchar_cost
+                              provider or provider:model, wholesale cents
     Rows override the code defaults in ``billing.pricing``; an absent row
     means "use the default", so this table starts empty and behaviour is
     unchanged until an admin edits a rate.
@@ -168,7 +196,9 @@ class PricingRate(Base):
     __tablename__ = "pricing_rates"
 
     kind: Mapped[str] = mapped_column(String(24), primary_key=True)
-    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    # Family key or a provider:model exact override (catalog model ids can
+    # exceed 64 chars, so the column follows the model-id budget).
+    key: Mapped[str] = mapped_column(String(120), primary_key=True)
     unit_price_cents: Mapped[float] = mapped_column(Float, default=0.0)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -397,6 +427,8 @@ class TenantFinanceMonth(Base):
     plan_name: Mapped[str | None] = mapped_column(String(80), nullable=True)
     plan_price_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     credits_used_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    # Exact sum of llm_usage_events.charge_micro_usd for the month.
+    credits_used_micro_usd: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     actual_cost_micro: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     # Money actually received this month, summed from purchased subscription
     # terms (cash basis). Recomputed automatically; `collected_cents` stays the

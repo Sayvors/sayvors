@@ -6,6 +6,7 @@ Kafka. The app lifespan (Kafka/Redis workers) is replaced with a no-op so the
 test client starts instantly.
 """
 import os
+import sqlite3
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
@@ -54,9 +55,20 @@ from app.modules.outbox.models import EventOutbox
 from app.modules.admin import models as admin_models  # noqa: F401
 
 # In-memory SQLite shared across sessions/threads (StaticPool) so the test
-# client and the fixtures read the same rows.
+# client and the fixtures read the same rows. A named shared-cache URI plus a
+# keeper connection keeps the database alive if the StaticPool connection is
+# cancelled/reset during event-loop teardown; with plain ``:memory:`` that
+# reset silently opened a fresh empty database and caused flaky "no such table"
+# failures in the full xdist suite.
+_TEST_SQLITE_NAME = f"sayvors_test_{os.getpid()}"
+_TEST_SQLITE_URI = f"file:{_TEST_SQLITE_NAME}?mode=memory&cache=shared"
+_TEST_SQLITE_KEEPER = sqlite3.connect(
+    _TEST_SQLITE_URI,
+    uri=True,
+    check_same_thread=False,
+)
 TEST_ENGINE = create_async_engine(
-    "sqlite+aiosqlite:///:memory:",
+    f"sqlite+aiosqlite:///{_TEST_SQLITE_URI}&uri=true",
     poolclass=StaticPool,
     connect_args={"check_same_thread": False},
     echo=False,

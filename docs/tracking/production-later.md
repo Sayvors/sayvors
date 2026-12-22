@@ -7,6 +7,33 @@
 > `readiness-report.html` (OPS-1, OPS-4/INS-5, LAUNCH-S8/S9, CVE-3/4, Phase 4 load/chaos)
 > and `PRODUCTION-CHECKLIST.md`. Treat the tables here as background, not a live to-do list.
 
+## Dec 22 note — production/server-side work deferred until infrastructure exists
+
+Per the 2026-12-22 decision, the server-side deploy / ops items below
+(`OPS-1` restore rehearsal, real `ALERT_WEBHOOK_SECRET` + synthetic alert,
+`CHANNEL_ENCRYPTION_KEY` escrow, uploads backups, production host/DNS/TLS,
+SHA-pinned production deploy, etc.) are **deferred until a production
+deployment and online storage (S3/object storage for backups, restores and
+uploads) are actually provisioned**. They cannot be executed or rehearsed
+against a local-only developer machine, so keep them parked here and revisit
+as one deployment block when the production server and storage are available.
+The repo-side code/scripts/templates for these items are already in place.
+
+## Dec 21 deploy hardening (DEPLOY-1..4) — server-only steps remaining
+
+The repo-side fixes for the four-audit deployment findings are in the working
+tree / local commit on 2026-12-21 (see `readiness-report.html` § Dec 21 pass and
+`docs/operations/production-deploy.md`). **Nothing below is activated on a
+server yet**; these steps need production host/cloud/GitHub access, not more
+code:
+
+| ID | What still needs the server / operator | Where |
+|----|----------------------------------------|-------|
+| DEPLOY-1-SERVER | Provision production host(s) and DNS (`api.sayvors.com`, `app.sayvors.com`, `admin.sayvors.com`) + TLS; create `.env.production` on the host from `deploy/env.production.example` with real values; configure GitHub `production` environment required reviewers; run `promote-production.yml` to get the immutable digest; deploy `docker-compose.production.yml` with `SAYVORS_API_IMAGE`; run smoke checks and one rollback drill. | `docs/operations/production-deploy.md`, `.github/workflows/promote-production.yml`, `docker-compose.production.yml`, `deploy/Caddyfile.production` |
+| DEPLOY-2-SERVER | Create a private versioned `S3_BACKUP_BUCKET` separate from docs/media, with IAM/lifecycle/permissions; set it in `.env.production`; apply migration `20261231310200_default_backup_enabled.py` (scheduled backups now default on); confirm the first scheduled admin backup lands; run a real restore rehearsal into a scratch DB with `RESTORE_CONFIRM=drop-and-restore`; schedule `scripts/uploads_backup.py` on the host. | `scripts/db_backup.py`, `scripts/db_restore.py`, `scripts/uploads_backup.py`, `admin/backup.py:117-175` |
+| DEPLOY-3-SERVER | Put a non-empty real `ALERT_WEBHOOK_SECRET` (32+ random chars) and `UVICORN_WORKERS` in the server `.env.prod` / `.env.production`; recreate api/worker/alertmanager; confirm `/tmp/am/webhook-secret` is non-empty inside Alertmanager and send a synthetic firing alert that reaches the admin bell/ops email. Compose now passes `.env.prod`/`.env.production` via `env_file` and escapes `$${UVICORN_WORKERS}`; the real value still lives only on the server. | `docker-compose.prod.yml`, `docker-compose.production.yml`, `docs/operations/alerting.md` |
+| DEPLOY-4-SERVER | Store `CHANNEL_ENCRYPTION_KEY` in AWS Secrets Manager / offline vault (off-host escrow) and prove a second operator can retrieve it; verify recovery using the escrowed key against a restored DB; create off-host uploads backups (schedule `uploads_backup.py`, IAM for the `uploads/` prefix) and verify a restore; uploads volume is now mounted on the worker in both compose files. | `scripts/uploads_backup.py`, `docs/operations/production-deploy.md`, `deploy/env.production.example` |
+
 Items **deferred for later** because they need a production VM (not your laptop, not a t3.small EC2).
 
 **Rule:** None of these can be meaningfully tested or run on a single 2GB box running API + worker + Redis + Kafka together. Do them when you provision the production VM.
@@ -89,8 +116,9 @@ infrastructure and two decisions:
 
 | Item | Why it can't be done now | What to do later |
 |------|-------------------------|------------------|
-| RDS PITR ≥ 7 days + restore rehearsal | AWS console config | Verify PITR on, rehearse restore |
+| RDS PITR ≥ 7 days + restore rehearsal | AWS console config | Verify PITR on; rehearse restore using `RESTORE_CONFIRM=drop-and-restore` and a scratch DB; confirm `S3_BACKUP_BUCKET` is separate and the default-on schedule fires. |
 | Grafana/CloudWatch dashboards | Need `/metrics` endpoint (just added) + Prometheus target | Hook Prometheus to `/metrics`, build dashboards |
+| Off-host uploads backup + key escrow (DEPLOY-4) | Ops/secret store | Schedule `scripts/uploads_backup.py` to the private backup bucket; store `CHANNEL_ENCRYPTION_KEY` in AWS Secrets Manager / offline vault and verify recovery. |
 
 ## CI/CD
 

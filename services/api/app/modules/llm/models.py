@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 import uuid
 
-from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ...database import Base
@@ -104,6 +104,16 @@ class LLMUsageEvent(Base):
     """
 
     __tablename__ = "llm_usage_events"
+    __table_args__ = (
+        # Tenant monthly finance and usage summaries filter by tenant + time;
+        # voice/admin overviews filter by purpose + time. Separate single
+        # column indexes still exist, but at millions of rows these composite
+        # paths avoid scanning the whole tenant history.
+        Index("ix_llm_usage_events_tenant_created", "tenant_id", "created_at"),
+        Index("ix_llm_usage_events_purpose_created", "purpose", "created_at"),
+        # Pending-row crash recovery sweeps status + age.
+        Index("ix_llm_usage_events_status_created", "status", "created_at"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     tenant_id: Mapped[str | None] = mapped_column(String(36), index=True, nullable=True)

@@ -472,7 +472,7 @@ async def get_location_health(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """0-100 profile health with fix-next findings (stored data only)."""
+    """0-100 profile health with fix-next findings (stored data + live Google attributes)."""
     from . import health
 
     try:

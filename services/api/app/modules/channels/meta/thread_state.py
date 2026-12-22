@@ -79,21 +79,29 @@ async def get_or_create_thread_state(
 
 
 async def apply_classification(
-    db, channel_id: str, contact_phone: str | None, stats: dict
-) -> None:
-    """Refresh language/confusion from the latest classifier run."""
+    db, channel_id: str, contact_phone: str | None, stats: dict, *,
+    state: WhatsAppThreadState | None = None,
+) -> WhatsAppThreadState | None:
+    """Refresh language/confusion from the latest classifier run.
+
+    Pass ``state`` when the caller already loaded the thread row so the
+    classification write does not issue a duplicate SELECT.
+    """
     try:
-        state = await get_or_create_thread_state(db, channel_id, contact_phone)
         if state is None:
-            return
+            state = await get_or_create_thread_state(db, channel_id, contact_phone)
+        if state is None:
+            return None
         state.language = stats.get("language") or state.language or "en"
         confused = bool(stats.get("confused"))
         state.confused = confused
         if confused:
             state.confused_at = datetime.now(timezone.utc)
         db.add(state)
+        return state
     except Exception as e:
         logger.info("apply_classification failed channel=%s: %s", channel_id[:8], e)
+        return None
 
 
 async def clear_confusion(db, channel_id: str, contact_phone: str | None) -> None:

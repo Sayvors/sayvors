@@ -83,9 +83,12 @@ every page load:
 ## Approval-Gated Actions
 
 None of these tools modifies Google synchronously. Each creates an encrypted,
-tenant-scoped `mcp_approval_requests` row with `execution_kind` set; only a
-human approver with the kind permission and branch edit access (or workspace
-MCP Auto Pilot when explicitly enabled) triggers the executor.
+tenant-scoped `mcp_approval_requests` row with `execution_kind` set. A human
+approver with the kind permission and branch edit access (or workspace MCP
+Auto Pilot when explicitly enabled) approves the request, which atomically
+queues a durable `mcp.execute_action` job (`mcp-exec:<request_id>`); the
+unified jobs worker runs the executor with the same policy re-checks. A stale
+`executing` claim is recovered by the jobs reaper (bounded attempts).
 
 | Kind | Permission | Executor re-validation and effect |
 | --- | --- | --- |

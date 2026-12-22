@@ -106,6 +106,33 @@ def test_chain_report_is_clean():
     assert report.ok, "migration chain problems:\n- " + "\n- ".join(report.problems)
 
 
+def test_migration_model_import_does_not_pull_fastapi():
+    """Alembic imports ORM models only; auth's router import must stay lazy.
+
+    Eagerly importing ``app.modules.auth.router`` drags in FastAPI's OpenAPI
+    Pydantic rebuild during ``alembic upgrade`` and can hang the migration
+    command before it even connects to the database.
+    """
+    import subprocess
+
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "import sys; "
+                "import app.modules.auth.models; "
+                "assert 'fastapi' not in sys.modules, sorted(m for m in sys.modules if m.startswith('fastapi'))"
+            ),
+        ],
+        cwd=str(API_DIR),
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
 def test_alembic_actually_loads_a_single_head():
     """The guard's own analysis must agree with what alembic reports.
 

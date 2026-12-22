@@ -5,10 +5,10 @@ Defaults fail closed: every executable MCP action request waits in
 permission approves it. When the workspace owner explicitly enables
 ``auto_approve_actions`` (Settings -> Connections "Turn on all") or selects
 individual areas in ``auto_approve_features``, newly created executable
-requests in those areas are approved by the workspace Auto Pilot actor and
-immediately run through the same ``executor`` path with all domain/policy
-re-checks. Draft-only Phase 2 rows keep ``execution_kind`` NULL and never
-execute.
+requests in those areas are approved by the workspace Auto Pilot actor and a
+durable ``mcp.execute_action`` job is queued. The unified jobs worker runs
+the same ``executor`` path with all domain/policy re-checks. Draft-only
+Phase 2 rows keep ``execution_kind`` NULL and never execute.
 """
 from __future__ import annotations
 
@@ -175,15 +175,15 @@ async def auto_approve_enabled(
 
 
 async def auto_approve_and_execute(db, *, tenant_id: str, request_id: str):
-    """Approve one pending executable request as Auto Pilot, then execute it.
+    """Approve one pending executable request as Auto Pilot and queue its job.
 
-    Returns the resulting row (executed/failed) or None if the workspace owner
-    cannot be resolved (fail closed: request stays pending). Human/permission
-    authorization was established when the workspace owner enabled Auto Pilot;
-    executor still re-validates targets, status and policy gates.
+    Returns the resulting row (``queued``) or None if the workspace owner
+    cannot be resolved (fail closed: request stays pending). Execution runs on
+    the unified jobs worker with the same policy gates as a human approval;
+    the MCP tool call returns immediately instead of holding the request open.
     """
     from ..users.models import User
-    from . import executor
+    from .execution import enqueue_execution
     from .models import McpApprovalEvent, McpApprovalRequest
 
     owner = (
@@ -212,10 +212,12 @@ async def auto_approve_and_execute(db, *, tenant_id: str, request_id: str):
         or row.execution_kind is None
     ):
         return row
-    row.status = "approved"
+    now = datetime.now(timezone.utc)
+    row.status = "queued"
     row.decided_by = None
-    row.decided_at = datetime.now(timezone.utc)
+    row.decided_at = now
     row.decision_note = "Auto-approved by workspace MCP Auto Pilot"
+    row.updated_at = now
     db.add(
         McpApprovalEvent(
             request_id=row.id,
@@ -226,10 +228,22 @@ async def auto_approve_and_execute(db, *, tenant_id: str, request_id: str):
             note="Workspace MCP Auto Pilot",
         )
     )
-    await db.commit()
-    await db.refresh(row)
-    return await executor.execute_approved_request(
+    await enqueue_execution(
         db,
+        tenant_id=row.tenant_id,
         request_id=row.id,
         actor_user_id=owner.id,
     )
+    db.add(
+        McpApprovalEvent(
+            request_id=row.id,
+            tenant_id=row.tenant_id,
+            action="queued",
+            actor_kind="system",
+            actor_id=owner.id,
+            note="Queued for background execution",
+        )
+    )
+    await db.commit()
+    await db.refresh(row)
+    return row

@@ -113,7 +113,9 @@ async def _scope(db, *, tenant_id: str, channel_id: str | None) -> tuple[list[st
     return list(ids), True
 
 
-async def _query_vector(query: str) -> tuple[list[float] | None, str | None]:
+async def _query_vector(
+    query: str, *, tenant_id: str | None = None
+) -> tuple[list[float] | None, str | None]:
     """Embedding for the query, or (None, None) for keyword-only search.
 
     Without pgvector the stored vectors are not comparable, so the provider
@@ -124,18 +126,18 @@ async def _query_vector(query: str) -> tuple[list[float] | None, str | None]:
     try:
         from .embeddings import embed_query
 
-        return await embed_query(query)
+        return await embed_query(query, tenant_id=tenant_id)
     except Exception as e:  # noqa: BLE001 - keyword still works
         logger.info("grounding embedding unavailable (%s) — keyword only", e)
         return None, None
 
 
 async def _retrieve(
-    db, *, databank_ids: list[str], query: str
+    db, *, databank_ids: list[str], query: str, tenant_id: str | None = None
 ) -> list[dict]:
     from .search import hybrid_search
 
-    vector, model = await _query_vector(query)
+    vector, model = await _query_vector(query, tenant_id=tenant_id)
     hits: list[dict] = []
     for databank_id in databank_ids:
         hits.extend(
@@ -223,7 +225,12 @@ async def reply_block(
         if not grounded or not databank_ids:
             return ""
         hits = await asyncio.wait_for(
-            _retrieve(db, databank_ids=databank_ids, query=text),
+            _retrieve(
+                db,
+                databank_ids=databank_ids,
+                query=text,
+                tenant_id=tenant_id,
+            ),
             timeout=GROUNDING_TIMEOUT_SECONDS,
         )
     except asyncio.TimeoutError:

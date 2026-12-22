@@ -66,6 +66,7 @@ const nextConfig: NextConfig = {
       "/verify-email",
       "/verify-otp",
       "/invite/(.*)",
+      "/review/(.*)",
     ];
     return [
       ...tokenRoutes.map((source) => ({

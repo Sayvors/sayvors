@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import {
   fetchAdminJobs,
   replayAdminJob,
@@ -155,8 +155,8 @@ export default function JobsPage() {
                   const canReplay = j.status === "dead" || j.status === "failed";
                   const canCancel = j.status === "queued" || j.status === "retrying" || j.status === "blocked";
                   return (
-                    <>
-                    <tr key={j.id} className="align-top transition hover:bg-ink/[0.02]">
+                    <Fragment key={j.id}>
+                    <tr className="align-top transition hover:bg-ink/[0.02]">
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-1.5">
                           <span className="font-mono text-[10px] text-ink/50">{j.id.slice(0, 8)}…</span>
@@ -231,7 +231,7 @@ export default function JobsPage() {
                         </td>
                       </tr>
                     ) : null}
-                    </>
+                    </Fragment>
                   );
                 })}
               </tbody>

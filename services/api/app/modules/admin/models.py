@@ -237,7 +237,9 @@ class AdminBackupConfig(Base):
     __tablename__ = "admin_backup_config"
 
     id: Mapped[str] = mapped_column(String(16), primary_key=True, default="default")
-    enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Scheduled backups are on by default: a production deployment must not
+    # silently ship with no database dumps until someone opens this page.
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     interval_hours: Mapped[int] = mapped_column(Integer, default=24)
     bucket: Mapped[str | None] = mapped_column(String(255), nullable=True)
     region: Mapped[str] = mapped_column(String(32), default="eu-north-1")

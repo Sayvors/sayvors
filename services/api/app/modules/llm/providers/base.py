@@ -1,6 +1,11 @@
+import asyncio
+import math
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import AsyncIterator
+
+
+DEFAULT_LLM_REQUEST_TIMEOUT_SECONDS = 60.0
 
 
 class ProviderError(Exception):
@@ -9,6 +14,31 @@ class ProviderError(Exception):
         self.message = message
         self.status_code = status_code
         super().__init__(f"{provider}: {message}")
+
+
+def resolve_llm_timeout(timeout_seconds: float | None = None) -> float:
+    """Resolve the hard timeout for one provider call.
+
+    An explicit per-request budget (the AI-reply deadline) wins; otherwise the
+    process setting applies. Missing, non-finite, or non-positive values fall
+    back to the default so a bad env var can never disable the guard.
+    """
+    raw = timeout_seconds
+    if raw is None:
+        from ....config import settings
+
+        raw = getattr(
+            settings,
+            "LLM_REQUEST_TIMEOUT_SECONDS",
+            DEFAULT_LLM_REQUEST_TIMEOUT_SECONDS,
+        )
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return DEFAULT_LLM_REQUEST_TIMEOUT_SECONDS
+    if not math.isfinite(value) or value <= 0:
+        return DEFAULT_LLM_REQUEST_TIMEOUT_SECONDS
+    return value
 
 
 @dataclass
@@ -87,6 +117,14 @@ class LLMRequest:
     model_id: str | None = None  # catalog id e.g. "groq:oss-120b"
     purpose: str | None = None  # e.g. "review_engine.generate"
     channel_id: str | None = None
+    # Set by a streaming provider's final usage chunk on THIS request object.
+    # Never stored on the provider: provider instances are shared across
+    # concurrent tenants, so provider-level state can mix token counts.
+    stream_usage: LLMUsage | None = field(default=None, repr=False)
+    # Optional per-call ceiling (seconds) overriding the process-wide LLM
+    # timeout. Used by the AI-reply deadline so two sequential calls share one
+    # budget instead of each getting the full timeout.
+    timeout_seconds: float | None = None
 
 
 @dataclass
@@ -103,11 +141,12 @@ class LLMProvider(ABC):
     async def complete(self, req: LLMRequest) -> LLMResponse:
         """Timed template: runs _complete, records metering, re-raises errors.
 
-        A tenant request takes a durable hold BEFORE the provider is called
-        (402 when the wallet is empty, 503 when the ledger is unavailable) and
-        settles it exactly once to the real token cost afterwards. Metering
-        never blocks or breaks generation — recording is fire-and-forget with
-        its own session.
+        A tenant request takes a durable micro-USD hold BEFORE the provider is
+        called (402 when the wallet is empty, 503 when the ledger is
+        unavailable). A pending usage row is pre-written before the provider
+        call and finalized afterwards (crash-safe), and the hold is settled
+        exactly once to the exact micro-USD cost. Metering never breaks
+        generation.
         """
         import time
 
@@ -122,50 +161,114 @@ class LLMProvider(ABC):
                     purpose=req.purpose,
                 )
             except (BudgetExhausted, BudgetUnavailable) as e:
-                from ..usage import record_usage_event
+                from ..usage import await_maybe, record_usage_event
 
-                record_usage_event(req, None, 0, status="error", error=str(e)[:300])
+                await await_maybe(record_usage_event(
+                    req, None, 0, status="error", error=str(e)[:300]
+                ))
                 raise ProviderError("budget", str(e), e.status_code) from e
 
+        from ..usage import (
+            await_maybe,
+            finish_usage_event,
+            record_usage_event,
+            start_usage_event,
+        )
+
+        def _provider_family() -> str:
+            model_id = getattr(req, "model_id", None) or getattr(req, "model", "")
+            return model_id.split(":", 1)[0] if ":" in model_id else "unknown"
+
+        start = await start_usage_event(
+            tenant_id=getattr(req, "tenant_id", None),
+            provider=_provider_family(),
+            model_id=getattr(req, "model_id", None),
+            api_model=getattr(req, "model", None),
+            purpose=getattr(req, "purpose", None),
+            channel_id=getattr(req, "channel_id", None),
+            ledger_id=reservation.id if reservation is not None else None,
+        )
+
         t0 = time.monotonic()
+        timeout_seconds = resolve_llm_timeout(getattr(req, "timeout_seconds", None))
         try:
-            resp = await self._complete(req)
-        except Exception as e:
+            async with asyncio.timeout(timeout_seconds):
+                resp = await self._complete(req)
+        except asyncio.CancelledError:
+            # External cancellation (worker shutdown/request abort): release
+            # the hold and stamp the pending usage row before propagating, so
+            # a cancelled call cannot strand wallet credit in `pending`.
             if reservation is not None:
                 from ...billing.budget import settle
 
-                await settle(reservation, 0)
-            from ..usage import record_usage_event
-
-            record_usage_event(
-                req, None, int((time.monotonic() - t0) * 1000),
-                status="error", error=str(e)[:300],
+                await settle(reservation, 0, actual_micro_usd=0)
+            await await_maybe(finish_usage_event(
+                start,
+                req,
+                None,
+                int((time.monotonic() - t0) * 1000),
+                status="error",
+                error="cancelled",
+                cost_micro_usd=0,
                 ledger_id=reservation.id if reservation is not None else None,
-            )
+            ))
             raise
-        from ..usage import record_usage_event
+        except Exception as raw_error:
+            error = (
+                ProviderError(
+                    self.name(),
+                    f"request timed out after {timeout_seconds:g}s",
+                    504,
+                )
+                if isinstance(raw_error, TimeoutError)
+                else raw_error
+            )
+            if reservation is not None:
+                from ...billing.budget import settle
 
+                await settle(reservation, 0, actual_micro_usd=0)
+            await await_maybe(finish_usage_event(
+                start,
+                req,
+                None,
+                int((time.monotonic() - t0) * 1000),
+                status="error",
+                error=str(error)[:300],
+                cost_micro_usd=0,
+                ledger_id=reservation.id if reservation is not None else None,
+            ))
+            if error is not raw_error:
+                raise error from raw_error
+            raise
+
+        from ..usage import await_maybe
         from ...billing import pricing as _pricing
-        from ...billing.budget import cost_cents
 
         await _pricing.ensure_fresh()
         usage = resp.usage or LLMUsage()
-        actual = cost_cents(req.model_id or req.model,
-                            usage.prompt_tokens, usage.completion_tokens)
+        actual_micro = _pricing.llm_charge_micro_usd(
+            req.model_id or req.model,
+            usage.prompt_tokens,
+            usage.completion_tokens,
+        )
         if reservation is not None:
             from ...billing.budget import settle
 
             await settle(
                 reservation,
-                actual,
+                0,
+                actual_micro_usd=actual_micro,
                 prompt_tokens=usage.prompt_tokens,
                 completion_tokens=usage.completion_tokens,
             )
-        record_usage_event(
-            req, resp, int((time.monotonic() - t0) * 1000),
-            cost_cents=actual,
+        await await_maybe(finish_usage_event(
+            start,
+            req,
+            resp,
+            int((time.monotonic() - t0) * 1000),
+            cost_micro_usd=actual_micro,
             ledger_id=reservation.id if reservation is not None else None,
-        )
+        ))
         return resp
 
     @abstractmethod

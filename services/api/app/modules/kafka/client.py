@@ -142,8 +142,13 @@ async def create_consumer(
     session_timeout_ms: int = 30_000,
     max_poll_records: int = 1,
     enable_auto_commit: bool = False,
+    client_id: str | None = None,
 ) -> AIOKafkaConsumer:
-    """Create a Kafka consumer with manual offset commit."""
+    """Create a Kafka consumer with manual offset commit.
+
+    ``client_id`` is optional so a process can run several independent slots
+    in the same consumer group with distinguishable broker/client ids.
+    """
     from ...config import settings
 
     if max_poll_interval_ms is None:
@@ -161,7 +166,7 @@ async def create_consumer(
         session_timeout_ms=session_timeout_ms,
         max_poll_records=max_poll_records,
         value_deserializer=lambda b: __import__("json").loads(b.decode()),
-        client_id=f"sayvors-{group_id}",
+        client_id=client_id or f"sayvors-{group_id}",
         **_kafka_security_kwargs(),
     )
     await consumer.start()

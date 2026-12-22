@@ -18,6 +18,7 @@ DB decides the tenant, never the payload claim.
 import asyncio
 import json
 import logging
+import time
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -34,6 +35,7 @@ from ...channels.service import (
 )
 from .models import MetaAsset
 from .quota import whatsapp_send_key
+from .send_claims import send_with_claim
 from .webhooks.parser import is_message_status_event
 
 logger = logging.getLogger(__name__)
@@ -125,22 +127,44 @@ async def _publish_message_notification(db, tenant_id: str, row, platform: str) 
     })
 
 
-async def _typing_indicator_enabled(tenant_id: str) -> bool:
+async def _load_reply_user(db, tenant_id: str):
+    """Load the tenant row once for the reply path's typing/chat/style/prompt."""
+    from ...users.models import User
+
+    return (
+        await db.execute(select(User).where(User.id == tenant_id))
+    ).scalar_one_or_none()
+
+
+async def _typing_indicator_enabled(
+    tenant_id: str, db=None, *, preloaded: bool | None = None
+) -> bool:
     """Has this tenant left the typing indicator on?
 
     Defaults to True when the column is missing or unreadable: the indicator is
     cosmetic, so a lookup failure must never silently suppress it (nor raise
     into the reply path). Mirrors the send path's best-effort contract.
+    ``db`` / ``preloaded`` let the consumer reuse the one tenant read it
+    already does for the reply instead of opening a second session.
     """
     try:
+        if preloaded is not None:
+            return bool(preloaded)
         from ...users.models import User
 
-        async with async_session() as s:
+        if db is not None:
             value = (
-                await s.execute(
+                await db.execute(
                     select(User.typing_indicator).where(User.id == tenant_id)
                 )
             ).scalar_one_or_none()
+        else:
+            async with async_session() as s:
+                value = (
+                    await s.execute(
+                        select(User.typing_indicator).where(User.id == tenant_id)
+                    )
+                ).scalar_one_or_none()
         return True if value is None else bool(value)
     except Exception:
         return True
@@ -721,6 +745,8 @@ async def _generate_reply(
     attachment_note: str | None = None,
     ticket=None,
     temperature: float | None = None,
+    user=None,
+    thread_state=None,
 ) -> str:
     """Generate an AI reply from THIS CONTACT's conversation + business profile.
 
@@ -734,12 +760,35 @@ async def _generate_reply(
     from ..models import ChannelMessage
     from ...llm.gateway import (
         LLMMessage,
+        ProviderError,
         complete,
         merge_consecutive,
         resolve_tenant_model,
     )
 
     model_id = await resolve_tenant_model(db)  # ValueError when nothing enabled
+    from ....config import settings as _settings
+
+    try:
+        reply_deadline_seconds = float(
+            getattr(_settings, "AI_REPLY_DEADLINE_SECONDS", 90.0)
+        )
+    except (TypeError, ValueError):
+        reply_deadline_seconds = 90.0
+    if not (0 < reply_deadline_seconds < float("inf")):
+        reply_deadline_seconds = 90.0
+    reply_deadline_at = time.monotonic() + reply_deadline_seconds
+
+    def _remaining_reply_seconds() -> float:
+        """Budget left for the next gateway call in this reply generation."""
+        remaining = reply_deadline_at - time.monotonic()
+        if remaining <= 0:
+            raise ProviderError(
+                model_id.split(":", 1)[0] if ":" in model_id else model_id,
+                f"AI reply deadline exceeded after {reply_deadline_seconds:g}s",
+                504,
+            )
+        return remaining
 
     # HISTORY IS SCOPED PER CONTACT — never per channel.
     #
@@ -795,7 +844,8 @@ async def _generate_reply(
 
     from ...users.models import User
 
-    user = (await db.execute(select(User).where(User.id == tenant_id))).scalar_one()
+    if user is None:
+        user = (await db.execute(select(User).where(User.id == tenant_id))).scalar_one()
 
     # Knowledge blocks come from the shared layer: identity, facts (with the
     # tool-result framing this surface has always used), databank grounding,
@@ -894,7 +944,8 @@ async def _generate_reply(
             from .language_gate import language_block
             from .thread_state import get_thread_state
 
-            thread_state = await get_thread_state(db, channel.id, contact)
+            if thread_state is None:
+                thread_state = await get_thread_state(db, channel.id, contact)
             lang_block = language_block(
                 getattr(thread_state, "preferred_language", None)
             )
@@ -945,6 +996,7 @@ async def _generate_reply(
         tenant_id=tenant_id,
         purpose=f"{platform.lower()}.auto_reply",
         channel_id=channel.id,
+        timeout_seconds=_remaining_reply_seconds(),
     )
 
     # The model may still ask for a fact the router did not detect. Execute the
@@ -988,26 +1040,30 @@ async def _generate_reply(
                 tenant_id=tenant_id,
                 purpose=f"{platform.lower()}.auto_reply",
                 channel_id=channel.id,
+                timeout_seconds=_remaining_reply_seconds(),
             )
 
     return (resp.content or "").strip()
 
 
-async def _load_chat_settings(db, tenant_id: str) -> dict:
+async def _load_chat_settings(db, tenant_id: str, *, user=None) -> dict:
     """Normalized per-tenant chat-voice knobs (temperature, linter flag).
 
-    One indexed PK read; NULL/missing/junk resolve to safe defaults so a
-    bad hand-edit can never break a reply.
+    One indexed PK read, or the caller's already-loaded tenant row; NULL or
+    junk resolves to safe defaults so a bad hand-edit never breaks a reply.
     """
     from ...users.models import User
     from .chat_voice import normalize_chat_settings
 
     try:
-        value = (
-            await db.execute(
-                select(User.chat_settings).where(User.id == tenant_id)
-            )
-        ).scalar_one_or_none()
+        if user is not None:
+            value = user.chat_settings
+        else:
+            value = (
+                await db.execute(
+                    select(User.chat_settings).where(User.id == tenant_id)
+                )
+            ).scalar_one_or_none()
     except Exception as e:  # noqa: BLE001 — defaults are safe
         logger.warning(
             "chat settings read failed tenant=%s: %s: %s",
@@ -1369,6 +1425,8 @@ async def _transcribe_voice_note(
     wamid: str,
     audio: bytes | None = None,
     mime: str | None = None,
+    tenant_id: str | None = None,
+    idempotency_key: str | None = None,
 ) -> tuple[str, int]:
     """Transcribe one WhatsApp voice note.
 
@@ -1406,6 +1464,8 @@ async def _transcribe_voice_note(
             content_type=mime or "audio/ogg",
             language=None,
             allow_local_fallback=False,
+            tenant_id=tenant_id,
+            idempotency_key=idempotency_key,
         )
     except Exception as e:  # noqa: BLE001 - the caller sends the fallback line
         logger.warning(
@@ -1421,36 +1481,6 @@ async def _transcribe_voice_note(
         int((time.perf_counter() - started) * 1000),
     )
     return text, duration_ms
-
-
-async def _meter_asr(tenant_id: str, duration_ms: int, wamid: str) -> None:
-    """Charge the hosted minutes for one voice note. Never raises.
-
-    Post-paid: the provider call already happened. A 0 rate (the default)
-    means voice is not billed, so this exits immediately.
-    """
-    if duration_ms <= 0:
-        return
-    try:
-        from ...billing import pricing
-
-        await pricing.ensure_fresh()
-        cents = pricing.asr_cost_cents(duration_ms)
-        if cents <= 0:
-            return
-        charged = await pricing.charge_voice(
-            tenant_id,
-            cents,
-            purpose=f"voice note {duration_ms}ms",
-            idempotency_key=f"asr:wa:{wamid[:120]}",
-        )
-        if charged:
-            logger.info(
-                "Voice note billed %d cents tenant=%s wamid=%s",
-                charged, tenant_id, wamid[:32],
-            )
-    except Exception as e:  # noqa: BLE001 - billing never costs the reply
-        logger.warning("Voice note metering failed wamid=%s: %s", wamid[:32], e)
 
 
 async def _send_system_text(
@@ -1851,27 +1881,9 @@ async def _send_whatsapp_ai_parts(
         # Quote the inbound once, on the first bubble. Quoting every
         # part of a human-style split is noise.
         quote_id = wamid if index == 0 else None
-        try:
-            if use_buttons:
-                send_key = f"ai:{wamid}:{index}:interactive"
-                with whatsapp_send_key(send_key):
-                    provider_msg_id = await adapter.send_interactive_buttons(
-                        phone_number_id, token, from_wa, part, choices,
-                        context_message_id=quote_id,
-                    )
-            else:
-                send_key = f"ai:{wamid}:{index}:text"
-                with whatsapp_send_key(send_key):
-                    provider_msg_id = await adapter.send_text_message(
-                        phone_number_id, token, from_wa, part,
-                        context_message_id=quote_id,
-                    )
-        except MetaAmbiguousError as e:
-            # Mid-flight failure (timeout, broken response): the send
-            # may have landed, so this reply is neither retried nor
-            # fallen back — either could double-message. The row
-            # stays pending and the re-raise files the event
-            # ambiguous (terminal) in the worker.
+        sent_content_type = "interactive" if use_buttons else "text"
+
+        async def _mark_ambiguous(e: MetaAmbiguousError) -> None:
             logger.error(
                 "WhatsApp send ambiguous from=+%s: %s",
                 from_wa[-6:], str(e)[:200],
@@ -1883,6 +1895,44 @@ async def _send_whatsapp_ai_parts(
             inbound_row.ai_reply_error = str(e)[:300]
             db.add(inbound_row)
             await db.commit()
+
+        try:
+            if use_buttons:
+                send_key = f"ai:{wamid}:{index}:interactive"
+                with whatsapp_send_key(send_key):
+                    provider_msg_id, sent_content_type, _ = await send_with_claim(
+                        db,
+                        tenant_id=tenant_id,
+                        channel_id=channel.id,
+                        part_key=part_key,
+                        content_type="interactive",
+                        send=lambda: adapter.send_interactive_buttons(
+                            phone_number_id, token, from_wa, part, choices,
+                            context_message_id=quote_id,
+                        ),
+                        permanent_as_retryable=True,
+                    )
+            else:
+                send_key = f"ai:{wamid}:{index}:text"
+                with whatsapp_send_key(send_key):
+                    provider_msg_id, sent_content_type, _ = await send_with_claim(
+                        db,
+                        tenant_id=tenant_id,
+                        channel_id=channel.id,
+                        part_key=part_key,
+                        content_type="text",
+                        send=lambda: adapter.send_text_message(
+                            phone_number_id, token, from_wa, part,
+                            context_message_id=quote_id,
+                        ),
+                    )
+        except MetaAmbiguousError as e:
+            # Mid-flight failure (timeout, broken response, or a previous
+            # crashed attempt still marked sending): the send may have landed,
+            # so this reply is neither retried nor fallen back — either could
+            # double-message. The row stays pending and the re-raise files the
+            # event ambiguous (terminal) in the worker.
+            await _mark_ambiguous(e)
             raise
         except (MetaAPIError, ValueError) as e:
             # A rejected interactive payload must not cost the
@@ -1895,11 +1945,21 @@ async def _send_whatsapp_ai_parts(
                 )
                 try:
                     with whatsapp_send_key(f"ai:{wamid}:{index}:fallback-text"):
-                        provider_msg_id = await adapter.send_text_message(
-                            phone_number_id, token, from_wa, part,
-                            context_message_id=quote_id,
+                        provider_msg_id, sent_content_type, _ = await send_with_claim(
+                            db,
+                            tenant_id=tenant_id,
+                            channel_id=channel.id,
+                            part_key=part_key,
+                            content_type="text",
+                            send=lambda: adapter.send_text_message(
+                                phone_number_id, token, from_wa, part,
+                                context_message_id=quote_id,
+                            ),
                         )
-                except MetaAPIError as fallback_error:
+                except MetaAmbiguousError as ambiguous_error:
+                    await _mark_ambiguous(ambiguous_error)
+                    raise
+                except (MetaAPIError, ValueError) as fallback_error:
                     e = fallback_error
                 else:
                     use_buttons = False
@@ -1952,7 +2012,9 @@ async def _send_whatsapp_ai_parts(
                 await db.commit()
                 # Later parts would land without their context — stop.
                 return False, provider_msg_id
-        content_type = "interactive" if use_buttons else "text"
+        content_type = sent_content_type or ("interactive" if use_buttons else "text")
+        if content_type != "interactive":
+            use_buttons = False
         row = ChannelMessage(
             id=str(uuid.uuid4()),
             channel_id=channel.id,
@@ -2502,6 +2564,8 @@ async def _process_inbound_message(event: dict, data: dict) -> None:
                         wamid=wamid,
                         audio=stored_audio,
                         mime=stored_mime,
+                        tenant_id=tenant_id,
+                        idempotency_key=f"asr:wa:{wamid[:120]}",
                     )
                     if (media_id or stored_audio is not None)
                     else ("", 0)
@@ -2512,7 +2576,6 @@ async def _process_inbound_message(event: dict, data: dict) -> None:
                     row.content = encrypt_message_content(text)
                     row.category, row.priority = _categorize(text)
                     await db.commit()
-                    await _meter_asr(tenant_id, voice_duration_ms, wamid)
                 else:
                     voice_unreadable = True
                     logger.info(
@@ -2654,10 +2717,15 @@ async def _process_inbound_message(event: dict, data: dict) -> None:
         # Cloud API has no "recording audio" variant — text dots are what
         # exists. Best-effort: failure here changes nothing downstream.
         #
-        # Gated on the tenant's typing_indicator setting, which used to be a
-        # UI-only toggle that persisted nothing. One indexed read, joined with
-        # the row fetched below rather than issuing a second query.
-        show_typing = await _typing_indicator_enabled(tenant_id)
+        # Gated on the tenant's typing_indicator setting. The tenant row is
+        # loaded once here and reused for typing, chat voice, response style
+        # and the reply prompt below (one round trip instead of four).
+        reply_user = await _load_reply_user(db, tenant_id)
+        show_typing = await _typing_indicator_enabled(
+            tenant_id,
+            db,
+            preloaded=getattr(reply_user, "typing_indicator", None),
+        )
 
         if show_typing:
             await adapter.send_typing_indicator(phone_number_id, token, wamid)
@@ -2675,7 +2743,12 @@ async def _process_inbound_message(event: dict, data: dict) -> None:
         from .thread_state import apply_classification, clear_confusion
 
         stats = await classify_thread(db, channel.id, from_wa)
-        await apply_classification(db, channel.id, from_wa, stats)
+        state = (
+            await apply_classification(
+                db, channel.id, from_wa, stats, state=state
+            )
+            or state
+        )
         await db.commit()
         # A chosen language outranks the classifier: the customer picked it
         # explicitly, and the voice-note path reads this value.
@@ -2838,9 +2911,16 @@ async def _process_inbound_message(event: dict, data: dict) -> None:
                 # the agent staring at a conversation that looks unanswered.
                 try:
                     with whatsapp_send_key(f"ai:{wamid}:short"):
-                        provider_msg_id = await adapter.send_text_message(
-                            phone_number_id, token, from_wa, canned,
-                            context_message_id=wamid,
+                        provider_msg_id, _ctype, _ = await send_with_claim(
+                            db,
+                            tenant_id=tenant_id,
+                            channel_id=channel.id,
+                            part_key=f"{wamid}:short",
+                            content_type="text",
+                            send=lambda: adapter.send_text_message(
+                                phone_number_id, token, from_wa, canned,
+                                context_message_id=wamid,
+                            ),
                         )
                 except MetaAmbiguousError as e:
                     # The send may have landed; the outbox retry must not
@@ -2956,14 +3036,7 @@ async def _process_inbound_message(event: dict, data: dict) -> None:
             sticker_key = resume_plan.get("sticker_key")
             lead_delta = resume_plan.get("lead_delta")
             voice_sent = False
-            from ...users.models import User as _User
-
-            style_row = (
-                await db.execute(
-                    select(_User.lead_settings).where(_User.id == tenant_id)
-                )
-            ).first()
-            lead_settings = style_row.lead_settings if style_row else None
+            lead_settings = getattr(reply_user, "lead_settings", None)
             completed, provider_msg_id = await _send_whatsapp_ai_parts(
                 db, adapter, channel, inbound_row,
                 asset=asset,
@@ -3001,7 +3074,9 @@ async def _process_inbound_message(event: dict, data: dict) -> None:
             return
 
         try:
-            chat_settings = await _load_chat_settings(db, tenant_id)
+            chat_settings = await _load_chat_settings(
+                db, tenant_id, user=reply_user
+            )
             # A quoted handoff code that did not resolve (expired, or already
             # used by another message) must not dead-end in the generic "you
             # shared a code" drift. Tell the AI to acknowledge the link is
@@ -3025,6 +3100,8 @@ async def _process_inbound_message(event: dict, data: dict) -> None:
                 "contact": from_wa or None,
                 "ticket": inbound_lead,
                 "temperature": chat_settings["temperature"],
+                "user": reply_user,
+                "thread_state": state,
             }
             if code_status in ("expired", "used"):
                 reply_kwargs["context"] = (
@@ -3140,27 +3217,19 @@ async def _process_inbound_message(event: dict, data: dict) -> None:
             await _publish_typing(tenant_id, channel.id, from_wa, False)
             raise RuntimeError("AI reply was empty")
 
-        # Tenant delivery config — one indexed read for both knobs: response
-        # style (text shape) and voice replies tier (voice notes when the
-        # customer seems confused). Missing rows/columns degrade to defaults.
-        from ...users.models import User
+        # Tenant delivery config — reuse the tenant row loaded before the
+        # classifier: response style (text shape), voice replies tier and lead
+        # settings. A missing row degrades to defaults.
         from .response_style import normalize_response_style, render_response
         from .voice import as_voice_note, normalize_voice_tier, synthesize_voice_note
 
-        style_row = (
-            await db.execute(
-                select(User.response_style, User.voice_replies, User.lead_settings).where(
-                    User.id == tenant_id
-                )
-            )
-        ).first()
         response_style = normalize_response_style(
-            style_row.response_style if style_row else None
+            getattr(reply_user, "response_style", None)
         )
         voice_tier = normalize_voice_tier(
-            style_row.voice_replies if style_row else None
+            getattr(reply_user, "voice_replies", None)
         )
-        lead_settings = style_row.lead_settings if style_row else None
+        lead_settings = getattr(reply_user, "lead_settings", None)
 
         # Voice escape hatch: a confused customer gets the reply as a voice
         # note in their own language. Any problem (no engine for the tier,
@@ -3183,34 +3252,78 @@ async def _process_inbound_message(event: dict, data: dict) -> None:
             voice = await synthesize_voice_note(
                 db, voice_tier, stats.get("language") or "en", reply,
                 tenant_id=tenant_id,
+                idempotency_key=f"tts:wa:{wamid[:120]}",
             )
             if voice is not None:
                 audio_bytes, mime_type = voice
-                try:
+                voice_files = {"audio": audio_bytes, "mime": mime_type}
+
+                async def _send_voice_once() -> str:
                     # Meta renders only Ogg/Opus as a real voice note (mic
                     # bubble + waveform); other audio arrives as a media
                     # file. Convert when we can, send anyway when we can't.
-                    audio_bytes, mime_type, is_voice = await as_voice_note(
-                        audio_bytes, mime_type
-                    )
-                    media_id = await adapter.upload_media(
-                        phone_number_id, token, audio_bytes, mime_type
-                    )
+                    # Local conversion/upload failures are definite pre-send
+                    # failures (retryable/text fallback), not ambiguous sends.
+                    try:
+                        converted, converted_mime, is_voice = await as_voice_note(
+                            audio_bytes, mime_type
+                        )
+                        voice_files["audio"] = converted
+                        voice_files["mime"] = converted_mime
+                        media_id = await adapter.upload_media(
+                            phone_number_id, token, converted, converted_mime
+                        )
+                    except (MetaAmbiguousError, MetaAPIError):
+                        raise
+                    except Exception as exc:
+                        raise ValueError(
+                            f"Voice preparation failed: {type(exc).__name__}: {str(exc)[:200]}"
+                        ) from exc
                     with whatsapp_send_key(f"ai:{wamid}:voice"):
-                        provider_msg_id = await adapter.send_voice_note(
+                        return await adapter.send_voice_note(
                             phone_number_id, token, from_wa, media_id,
                             voice=is_voice,
                         )
+
+                try:
+                    provider_msg_id, _ctype, _ = await send_with_claim(
+                        db,
+                        tenant_id=tenant_id,
+                        channel_id=channel.id,
+                        part_key=f"{wamid}:voice",
+                        content_type="audio",
+                        send=_send_voice_once,
+                        permanent_as_retryable=True,
+                    )
+                except MetaAmbiguousError as e:
+                    # The earlier attempt may have landed; never fall back to
+                    # a text reply (or resend a voice note) on an unknown
+                    # outcome.
+                    logger.error(
+                        "WhatsApp voice send ambiguous from=+%s: %s",
+                        from_wa[-6:], str(e)[:200],
+                    )
+                    await _publish_typing(tenant_id, channel.id, from_wa, False)
+                    inbound_row.ai_reply_attempts = (
+                        inbound_row.ai_reply_attempts or 0
+                    ) + 1
+                    inbound_row.ai_reply_error = str(e)[:300]
+                    db.add(inbound_row)
+                    await db.commit()
+                    raise
                 except Exception as e:  # noqa: BLE001 — MetaAPIError, httpx, anything
                     # Network blips raise httpx.HTTPError, not MetaAPIError —
                     # catch everything: a voice problem may never cost the
-                    # customer their reply.
+                    # customer their reply (the claim makes definite failures
+                    # retryable so the text fallback can still send).
                     logger.error(
                         "WhatsApp voice send failed from=+%s: %s %s — "
                         "falling back to text",
                         from_wa[-6:], type(e).__name__, str(e)[:200],
                     )
                 else:
+                    audio_bytes = voice_files["audio"]
+                    mime_type = voice_files["mime"]
                     row_id = str(uuid.uuid4())
                     from ..attachments import storage_suffix
 
@@ -3868,9 +3981,6 @@ async def _handle_facebook_message(event: dict, data: dict) -> None:
         media_kind = "file" if first else ""
     media_url = str((first.get("payload") or {}).get("url") or "")
     voice_unreadable = False
-    if media_kind == "audio" and media_url and not text:
-        text, _duration_ms = await _transcribe_meta_voice(media_url, mid)
-        voice_unreadable = not text
 
     async with async_session() as db:
         asset = await _resolve_asset(db, page_id, provider="facebook")
@@ -3889,6 +3999,16 @@ async def _handle_facebook_message(event: dict, data: dict) -> None:
         ).scalar_one_or_none()
         if existing is not None:
             return  # Kafka redelivery: the row already exists
+
+        # A voice note is transcribed BEFORE the row is written, so the inbox
+        # shows what the customer said. Done after asset resolution so the
+        # hosted ASR minutes are attributed and billed to the owning tenant.
+        if media_kind == "audio" and media_url and not text:
+            text, _duration_ms = await _transcribe_meta_voice(
+                media_url, mid, tenant_id=tenant_id,
+                idempotency_key=f"asr:fb:{mid[:120]}",
+            )
+            voice_unreadable = not text
 
         channel = await _channel_for(
             db, tenant_id, page_id, asset.username, platform="facebook",
@@ -4040,10 +4160,12 @@ async def _handle_facebook_message(event: dict, data: dict) -> None:
             )
             return
 
+        reply_user = await _load_reply_user(db, tenant_id)
         try:
             raw_reply = await _generate_reply(
                 db, channel, tenant_id, text, platform="Facebook", contact=psid,
                 ticket=lead,
+                user=reply_user,
             )
         except Exception as e:  # noqa: BLE001 - stored message is the truth
             logger.warning("Messenger reply generation failed mid=%s: %s", mid[:32], e)
@@ -4206,7 +4328,6 @@ async def _handle_facebook_message(event: dict, data: dict) -> None:
         # durable follow-up when the reply ended with a question (the lead
         # follow-up worker sends Messenger nudges too).
         from .lead_engine import is_open_question, schedule_followup
-        from ...users.models import User
 
         lead = await capture_lead(
             db,
@@ -4221,11 +4342,6 @@ async def _handle_facebook_message(event: dict, data: dict) -> None:
             require_intent=True,
         )
         if lead is not None and is_open_question(reply):
-            lead_settings_row = (
-                await db.execute(
-                    select(User.lead_settings).where(User.id == tenant_id)
-                )
-            ).first()
             await schedule_followup(
                 db,
                 lead=lead,
@@ -4234,9 +4350,7 @@ async def _handle_facebook_message(event: dict, data: dict) -> None:
                 platform="facebook",
                 guard_message_id=mid[:200] or None,
                 question=reply,
-                settings=(
-                    lead_settings_row.lead_settings if lead_settings_row else None
-                ),
+                settings=getattr(reply_user, "lead_settings", None),
             )
 
 
@@ -4528,8 +4642,14 @@ async def _store_meta_media(
     return True
 
 
-async def _transcribe_meta_voice(url: str, mid: str) -> tuple[str, int]:
-    """Download and transcribe one IG voice note; ("", 0) when unreadable.
+async def _transcribe_meta_voice(
+    url: str,
+    mid: str,
+    *,
+    tenant_id: str | None = None,
+    idempotency_key: str | None = None,
+) -> tuple[str, int]:
+    """Download and transcribe one IG/Messenger voice note; ("", 0) when unreadable.
 
     Same STT path as WhatsApp voice notes (provider-agnostic), but no local
     Whisper fallback in the API process. An unreadable note is never handed to
@@ -4551,6 +4671,8 @@ async def _transcribe_meta_voice(url: str, mid: str) -> tuple[str, int]:
             content_type=mime or "audio/mp4",
             language=None,
             allow_local_fallback=False,
+            tenant_id=tenant_id,
+            idempotency_key=idempotency_key,
         )
     except Exception as e:  # noqa: BLE001 - honest skip beats invention
         logger.warning(
@@ -4634,7 +4756,10 @@ async def _handle_instagram_message(event: dict, data: dict) -> None:
         # unreadable one is stored honestly and never answered.
         voice_unreadable = False
         if media_kind == "audio" and media_url and not text:
-            text, _duration_ms = await _transcribe_meta_voice(media_url, mid)
+            text, _duration_ms = await _transcribe_meta_voice(
+                media_url, mid, tenant_id=tenant_id,
+                idempotency_key=f"asr:ig:{mid[:120]}",
+            )
             voice_unreadable = not text
 
         channel = await _channel_for(
@@ -4798,8 +4923,14 @@ async def _handle_instagram_message(event: dict, data: dict) -> None:
 
         # Typing dots while the reply is prepared — best-effort, exactly
         # like WhatsApp: failure here changes nothing downstream. Gated on
-        # the same tenant setting.
-        if await _typing_indicator_enabled(tenant_id):
+        # the same tenant setting; reuse one tenant read for typing, chat
+        # settings, style and the prompt below.
+        reply_user = await _load_reply_user(db, tenant_id)
+        if await _typing_indicator_enabled(
+            tenant_id,
+            db,
+            preloaded=getattr(reply_user, "typing_indicator", None),
+        ):
             await adapter.send_typing_indicator(page_id, page_token, igsid)
 
             # Dashboard-side twin of the Meta typing indicator (see the
@@ -4828,12 +4959,15 @@ async def _handle_instagram_message(event: dict, data: dict) -> None:
             await db.commit()
 
         try:
-            chat_settings = await _load_chat_settings(db, tenant_id)
+            chat_settings = await _load_chat_settings(
+                db, tenant_id, user=reply_user
+            )
             raw_reply = await _generate_reply(
                 db, channel, tenant_id, text or "", platform="Instagram",
                 contact=igsid or None,
                 ticket=lead,
                 temperature=chat_settings["temperature"],
+                user=reply_user,
             )
         except Exception as e:
             logger.warning(
@@ -4900,18 +5034,12 @@ async def _handle_instagram_message(event: dict, data: dict) -> None:
         # Same response-style rendering as WhatsApp: default "concise" is a
         # single DM; multi-part styles double as defense against Meta's
         # 1000-byte per-message cap.
-        from ...users.models import User
         from .response_style import normalize_response_style, render_response
 
-        style_row = (
-            await db.execute(
-                select(User.response_style, User.lead_settings).where(User.id == tenant_id)
-            )
-        ).first()
         response_style = normalize_response_style(
-            style_row.response_style if style_row else None
+            getattr(reply_user, "response_style", None)
         )
-        lead_settings = style_row.lead_settings if style_row else None
+        lead_settings = getattr(reply_user, "lead_settings", None)
         messages = await render_response(
             response_style, reply, tenant_id, db,
             lint_enabled=chat_settings["lint_enabled"],

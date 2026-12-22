@@ -16,7 +16,7 @@ import uuid
 from datetime import date, datetime, timezone
 from typing import Any
 
-from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Enum, Float, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint, text
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Enum, Float, ForeignKey, Index, Integer, JSON, SmallInteger, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ...database import Base
@@ -748,9 +748,10 @@ class ReviewRequest(Base):
     when the channel reports them; until then the UI labels the untracked
     stages instead of inventing numbers.
 
-    `trigger` is the how: manual, qr, after_visit, campaign. `channel` is the
-    medium: whatsapp, sms, email, in_person. Keeping them separate lets the
-    ask-timing card compare "QR 12%" with "SMS 2h 6%".
+    `trigger` is the how: manual, qr, after_visit, campaign, share, assistant.
+    `channel` is the medium: whatsapp, instagram, facebook, sms, email,
+    in_person, link. Keeping them separate lets the ask-timing card compare
+    "QR 12%" with "SMS 2h 6%".
     """
 
     __tablename__ = "review_requests"
@@ -775,9 +776,9 @@ class ReviewRequest(Base):
     # Hash-safe contact identifier: phone (E.164-ish) or email. No message body.
     contact: Mapped[str | None] = mapped_column(String(255), nullable=True)
     contact_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
-    # whatsapp | sms | email | in_person
+    # whatsapp | instagram | facebook | sms | email | in_person | link
     channel: Mapped[str] = mapped_column(String(20), default="whatsapp", server_default="whatsapp")
-    # manual | qr | after_visit | campaign
+    # manual | qr | after_visit | campaign | share | assistant
     trigger: Mapped[str] = mapped_column(String(30), default="manual", server_default="manual")
     # sent | delivered | clicked | reviewed | failed | opted_out
     status: Mapped[str] = mapped_column(String(16), default="sent", server_default="sent")
@@ -805,6 +806,77 @@ class ReviewRequest(Base):
     body: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+
+class ReviewResponse(Base):
+    """One customer's response on the Sayvors-hosted review landing page.
+
+    Exactly one row per ReviewRequest token (upserted on re-rating). ``rating``
+    is the star chosen on the page; 3-5 stars unlock the Google review target,
+    while 1-2 stars may add private feedback encrypted at rest. Keeping this
+    separate from ``review_requests`` avoids widening the high-volume request
+    log with large text columns and lets the tenant query feedback by rating.
+    """
+
+    __tablename__ = "review_responses"
+    __table_args__ = (
+        UniqueConstraint(
+            "review_request_id", name="uq_review_responses_request"
+        ),
+        CheckConstraint(
+            "rating >= 1 AND rating <= 5",
+            name="ck_review_responses_rating",
+        ),
+        Index("ix_review_responses_user_created", "user_id", "created_at"),
+        Index("ix_review_responses_user_rating", "user_id", "rating"),
+        Index(
+            "ix_review_responses_channel_created",
+            "channel_id",
+            "created_at",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: str(uuid.uuid4())
+    )
+    review_request_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("review_requests.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    user_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    channel_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("channels.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    rating: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    # Free-form customer input: encrypted with the channel message cipher at
+    # rest (may contain phone/email/health or other PII).
+    feedback_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
+    feedback_submitted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    google_clicked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    rated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

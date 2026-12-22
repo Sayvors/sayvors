@@ -26,6 +26,13 @@ def fake_cache(monkeypatch):
     store: dict[str, object] = {}
     counters: dict[str, int] = {"hits": 0, "misses": 0}
 
+    # Query embedding now records usage; keep unit tests off the live DB.
+    monkeypatch.setattr(
+        embeddings,
+        "record_embedding_usage",
+        lambda *args, **kwargs: None,
+    )
+
     async def _get(text, *, model=None):
         return store.get(cache._embedding_cache_key(text, model))
 

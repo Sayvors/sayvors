@@ -7,6 +7,17 @@
 > verified sizing, DR) plus **LAUNCH-S8/S9** (Redis/Kafka hardening) and **CVE-3/4** remain
 > open. Verify each row against the live environment before launch; do not assume a box is
 > configured from this document alone.
+>
+> **2026-12-21 deploy hardening (DEPLOY-1..4):** repo-side production path,
+> backup/restore hardening, Alertmanager env passing, uploads-worker mount and
+> uploads backup script now exist (see `docs/operations/production-deploy.md`).
+> Server-only actions still open: provision prod hosts/DNS + `.env.production`;
+> configure GitHub `production` protection and run `promote-production.yml`;
+> create separate `S3_BACKUP_BUCKET` + IAM and apply migration
+> `20261231310200_default_backup_enabled.py`; set real `ALERT_WEBHOOK_SECRET`
+> and verify a firing alert; escrow `CHANNEL_ENCRYPTION_KEY` off-host and
+> schedule `scripts/uploads_backup.py`. Full list in
+> `docs/tracking/production-later.md` § Dec 21 deploy hardening.
 
 1M-user production readiness checklist. Review every item before pointing a
 production domain at the API. Items marked **[Cookie]** are G2/G1 security
@@ -36,8 +47,8 @@ controls; breaking them reintroduces the vulnerabilities we just fixed.
 | C-1 | **`COOKIE_SECURE=True`** | Cookies marked `Secure` — HTTPS only |
 | C-2 | **`COOKIE_SAMESITE` correct** | `"none"` if API + frontend on **different** domains; `"lax"` if same domain |
 | C-3 | **`COOKIE_DOMAIN` set** if split-domain | e.g. `.sayvors.com` so `app.sayvors.com` and `api.sayvors.com` share cookies |
-| C-4 | **Access token cookie** (`ACCESS_COOKIE_NAME`) | httpOnly, Secure, 15 min TTL |
-| C-5 | **Refresh token cookie** (`REFRESH_COOKIE_NAME`) | httpOnly, Secure, 7 day TTL |
+| C-4 | **Access token cookie** (`ACCESS_COOKIE_NAME`) | httpOnly, Secure, 12 h TTL |
+| C-5 | **Refresh token cookie** (`REFRESH_COOKIE_NAME`) | httpOnly, Secure, 12 h TTL (rotated on refresh) |
 | C-6 | **CSRF cookie** (`CSRF_COOKIE_NAME`) | httponly=False (JS reads it for X-CSRF-Token), Secure, SameSite=lax/none |
 | C-7 | **Access token NOT in JSON body** | G2 — any endpoint returning `access_token` in JSON reintroduces XSS token theft |
 

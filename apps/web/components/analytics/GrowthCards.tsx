@@ -22,6 +22,7 @@ function platformLabel(p: string): string {
     instagram: "Instagram",
     facebook: "Messenger",
     google_reviews: "Google",
+    link: "Share link",
   };
   return map[p] ?? p.replace(/_/g, " ");
 }
@@ -29,6 +30,7 @@ function platformLabel(p: string): string {
 function triggerLabel(t: string, gc: CardsDict): string {
   const map: Record<string, string> = {
     manual: gc.trigManual,
+    share: gc.trigShare,
     qr: gc.trigQr,
     after_visit: gc.trigAfterVisit,
     campaign: gc.trigCampaign,

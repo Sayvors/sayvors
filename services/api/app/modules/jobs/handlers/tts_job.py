@@ -94,6 +94,7 @@ async def handle_tts_job(job: Job, db: AsyncSession) -> dict | None:
         format=AudioFormat.MP3,
         speed=tts_job.speed or 1.0,
         purpose="tts.job",
+        idempotency_key=f"tts:{tts_job.id}",
     )
 
     try:

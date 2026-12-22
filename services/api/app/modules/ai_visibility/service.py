@@ -13,9 +13,9 @@ from sqlalchemy import case, delete, distinct, func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..channels.models import Channel
-from ..billing.budget import get_balance
+from ..billing.budget import get_balance_micro as _get_balance_micro
 from ..billing.entitlements import get_entitlements
+from ..channels.models import Channel
 from ..jobs.service import submit_job
 from .models import (
     AiVisibilityAttempt,
@@ -24,6 +24,11 @@ from .models import (
     AiVisibilitySource,
 )
 from .schemas import PromptPatch
+
+
+async def get_balance(tenant_id: str) -> int | None:
+    """Micro-USD wallet pre-check (kept patchable for tests)."""
+    return await _get_balance_micro(tenant_id)
 
 MAX_ACTIVE_PROMPTS_PER_BRANCH = 100
 MAX_PROMPT_LIST = 200

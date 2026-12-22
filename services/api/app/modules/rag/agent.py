@@ -128,7 +128,12 @@ async def ask_question(
         raise ValueError("Databank not found")
 
     model_id = await _resolve_agent_model(db, model)
-    ctx = ToolContext(databank_id=databank_id, user_id=user.id, db=db)
+    ctx = ToolContext(
+        databank_id=databank_id,
+        user_id=user.id,
+        db=db,
+        tenant_id=tenant_id_of(user),
+    )
     tools = tool_definitions()
 
     messages = [LLMMessage(role="user", content=question)]

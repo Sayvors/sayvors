@@ -87,8 +87,9 @@ pruned.
    `execution_kind="guard_restore"`, an encrypted payload containing the
    approved field map and preview, and optional idempotency key.
 3. Approval requires a human with `locations.manage`, or workspace MCP Auto
-   Pilot when the owner explicitly enabled it. Auto Pilot still executes
-   through the same executor and policy checks.
+   Pilot when the owner explicitly enabled it. Approval atomically queues the
+   durable `mcp.execute_action` job; the jobs worker runs the same executor
+   and policy checks in the background, with bounded stale-claim recovery.
 4. The executor calls `locations.service.update_profile(...,
    force_push=True, attributes_previous_override=<live attributes>)` so the
    forced push reaches Google even when the local profile still matches the

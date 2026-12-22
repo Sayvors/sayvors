@@ -115,6 +115,7 @@ async def _fulfill_one(need: EvidenceNeed, tenant_id: str,
         probes.append(("hybrid", mechanisms.hybrid_lookup(
             db, bank_ids, need.query,
             top_k=(need.limit or NEED_BUDGETS[need.kind]) * 2,
+            tenant_id=tenant_id,
         )))
     use_live = (
         allow_live and need.kind in LIVE_CAPABLE_NEEDS and bool(bank_ids)
