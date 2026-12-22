@@ -955,6 +955,74 @@ class ReviewRequestRetryOut(BaseModel):
     retried: int
 
 
+class PublicReviewLandingOut(BaseModel):
+    """Public location identity for the Sayvors-hosted review page."""
+
+    business_name: str
+    location: str | None = None
+    category: str | None = None
+    image_url: str | None = None
+
+
+class PublicReviewRatingIn(BaseModel):
+    rating: int = Field(ge=1, le=5)
+
+
+class ReviewSuggestionOut(BaseModel):
+    tag: str
+    text: str
+
+
+class PublicReviewRatingOut(BaseModel):
+    # google: show starter lines + continue to the Google review composer.
+    # feedback: show the private feedback form.
+    mode: str
+    suggestions: list[ReviewSuggestionOut] = []
+    google_review_url: str | None = None
+
+
+class PublicReviewFeedbackIn(BaseModel):
+    rating: int = Field(ge=1, le=2)
+    message: str = Field(min_length=4, max_length=2000)
+
+    @field_validator("message", mode="before")
+    @classmethod
+    def _strip_message(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+
+class PublicReviewFeedbackOut(BaseModel):
+    status: str
+
+
+class ReviewFeedbackItemOut(BaseModel):
+    id: str
+    review_request_id: str
+    rating: int
+    feedback: str | None = None
+    contact: str | None = None
+    contact_name: str | None = None
+    channel_id: str | None = None
+    location_name: str | None = None
+    created_at: datetime
+    feedback_submitted_at: datetime | None = None
+    google_clicked_at: datetime | None = None
+
+
+class ReviewFeedbackSummaryOut(BaseModel):
+    total_responses: int
+    feedback_count: int
+    google_click_count: int
+    average_rating: float | None = None
+    rating_counts: dict[str, int] = {}
+
+
+class ReviewFeedbackListOut(BaseModel):
+    items: list[ReviewFeedbackItemOut] = []
+    total: int
+    summary: ReviewFeedbackSummaryOut
+
+
 class ReviewTemplateIn(BaseModel):
     # email | whatsapp
     channel: str = "email"

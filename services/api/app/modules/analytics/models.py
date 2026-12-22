@@ -16,7 +16,7 @@ import uuid
 from datetime import date, datetime, timezone
 from typing import Any
 
-from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Enum, Float, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint, text
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Enum, Float, ForeignKey, Index, Integer, JSON, SmallInteger, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ...database import Base
@@ -805,6 +805,77 @@ class ReviewRequest(Base):
     body: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+
+class ReviewResponse(Base):
+    """One customer's response on the Sayvors-hosted review landing page.
+
+    Exactly one row per ReviewRequest token (upserted on re-rating). ``rating``
+    is the star chosen on the page; 3-5 stars unlock the Google review target,
+    while 1-2 stars may add private feedback encrypted at rest. Keeping this
+    separate from ``review_requests`` avoids widening the high-volume request
+    log with large text columns and lets the tenant query feedback by rating.
+    """
+
+    __tablename__ = "review_responses"
+    __table_args__ = (
+        UniqueConstraint(
+            "review_request_id", name="uq_review_responses_request"
+        ),
+        CheckConstraint(
+            "rating >= 1 AND rating <= 5",
+            name="ck_review_responses_rating",
+        ),
+        Index("ix_review_responses_user_created", "user_id", "created_at"),
+        Index("ix_review_responses_user_rating", "user_id", "rating"),
+        Index(
+            "ix_review_responses_channel_created",
+            "channel_id",
+            "created_at",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: str(uuid.uuid4())
+    )
+    review_request_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("review_requests.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    user_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    channel_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("channels.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    rating: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    # Free-form customer input: encrypted with the channel message cipher at
+    # rest (may contain phone/email/health or other PII).
+    feedback_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
+    feedback_submitted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    google_clicked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    rated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

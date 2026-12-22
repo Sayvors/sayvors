@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 344" width="860" height="344" role="img" aria-label="Doodle illustration of Aster Coffee storefront">
+  <rect width="860" height="344" fill="#f3ead8"/>
+  <circle cx="716" cy="74" r="41" fill="#e9a21b" opacity=".72"/>
+  <path d="M0 282c140-18 300-14 450 2s280 12 410-6v66H0z" fill="#e7d6ba"/>
+  <path d="M0 282c140-18 300-14 450 2s280 12 410-6" fill="none" stroke="#2b2118" stroke-width="2.4" stroke-linecap="round" opacity=".55"/>
+
+  <!-- storefront block -->
+  <rect x="112" y="104" width="636" height="184" rx="14" fill="#fffaf0" stroke="#2b2118" stroke-width="3"/>
+  <path d="M96 104h668v22c-110 8-226 8-334 0-112-8-224-8-334 0z" fill="#e7d6ba" stroke="#2b2118" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M112 288h636v14H112z" fill="#d8c3a1" stroke="#2b2118" stroke-width="3" stroke-linejoin="round"/>
+
+  <!-- awning -->
+  <path d="M142 128h576l34 53c-36 17-70 17-105 0-35 17-70 17-105 0-35 17-70 17-105 0-35 17-70 17-105 0-35 17-70 17-105 0-35 17-70 17-105 0z" fill="#e9a21b" stroke="#2b2118" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M236 128l-17 53M330 128l-17 53M424 128l-17 53M518 128l-17 53M612 128l-17 53" stroke="#fffaf0" stroke-width="11" stroke-linecap="round" opacity=".9"/>
+  <path d="M142 128h576" stroke="#2b2118" stroke-width="3" stroke-linecap="round"/>
+
+  <!-- left big window -->
+  <rect x="156" y="196" width="208" height="82" rx="8" fill="#f3ead8" stroke="#2b2118" stroke-width="3"/>
+  <path d="M174 262c14-20 28-20 42 0M210 238v24M196 252l14-14 14 14" fill="none" stroke="#2b2118" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M274 216c16 0 28 11 28 25s-12 25-28 25h-30v-50z" fill="#fffaf0" stroke="#2b2118" stroke-width="2.4"/>
+  <path d="M274 216c-6 10-6 40 0 50" stroke="#2b2118" stroke-width="2.2" fill="none"/>
+  <path d="M244 228c13-4 25-4 36 0" stroke="#e9a21b" stroke-width="4" stroke-linecap="round"/>
+  <path d="M156 246h208" stroke="#2b2118" stroke-width="2" opacity=".18"/>
+
+  <!-- door -->
+  <rect x="398" y="188" width="118" height="104" rx="8" fill="#f3ead8" stroke="#2b2118" stroke-width="3"/>
+  <rect x="414" y="202" width="86" height="58" rx="5" fill="#fffaf0" stroke="#2b2118" stroke-width="2.4"/>
+  <path d="M430 238c8-8 16-8 24 0s16 8 24 0" fill="none" stroke="#2b2118" stroke-width="2.2" stroke-linecap="round"/>
+  <circle cx="493" cy="254" r="4.5" fill="#2b2118"/>
+  <path d="M398 276h118" stroke="#2b2118" stroke-width="2.2" stroke-linecap="round"/>
+
+  <!-- right window / menu -->
+  <rect x="548" y="196" width="168" height="82" rx="8" fill="#f3ead8" stroke="#2b2118" stroke-width="3"/>
+  <rect x="566" y="211" width="58" height="50" rx="4" fill="#fffaf0" stroke="#2b2118" stroke-width="2"/>
+  <path d="M577 230h36M577 241h28M577 252h20" stroke="#2b2118" stroke-width="2.2" stroke-linecap="round" opacity=".7"/>
+  <path d="M670 226h28v24c0 8-6 14-14 14s-14-6-14-14z" fill="#fffaf0" stroke="#2b2118" stroke-width="2.4"/>
+  <path d="M698 233c8-2 14 2 14 8s-6 10-15 8" fill="none" stroke="#2b2118" stroke-width="2.4"/>
+  <path d="M678 218c-3-6 4-8 1-14M690 218c-3-6 4-8 1-14" fill="none" stroke="#2b2118" stroke-width="2" stroke-linecap="round"/>
+
+  <!-- hanging sign -->
+  <path d="M346 104V77M458 104V77" stroke="#2b2118" stroke-width="2.2" stroke-linecap="round"/>
+  <rect x="330" y="62" width="144" height="47" rx="10" fill="#fffaf0" stroke="#2b2118" stroke-width="3"/>
+  <path d="M402 71c2.1 6.2 4.1 12.2 5.8 18.1 6.5.1 13 .2 19.5.3-5.3 3.7-10.5 7.4-15.8 11.1 1.9 6.3 3.8 12.6 5.8 18.9-5.4-3.9-10.8-7.7-16.1-11.6-5.4 3.9-10.8 7.7-16.1 11.6 1.9-6.3 3.8-12.6 5.8-18.9-5.3-3.7-10.5-7.4-15.8-11.1 6.5-.1 13-.2 19.5-.3 1.7-5.9 3.7-11.9 5.8-18.1z" fill="#e9a21b" stroke="#2b2118" stroke-width="2.4" stroke-linejoin="round"/>
+  <path d="M471 69l3 9 9 3-9 3-3 9-3-9-9-3 9-3z" fill="#e9a21b"/>
+
+  <!-- plants -->
+  <path d="M74 288c-5-26 3-48 16-64-1 22 3 44 6 64z" fill="#d8c3a1" stroke="#2b2118" stroke-width="2.8" stroke-linejoin="round"/>
+  <path d="M84 242c-12-8-20-2-24 10 10 2 18-1 24-10zM90 232c8-14 18-12 25-4-7 8-16 10-25 4zM78 218c-3-13 6-19 16-20 0 10-5 17-16 20z" fill="#e9a21b" opacity=".8" stroke="#2b2118" stroke-width="2.4" stroke-linejoin="round"/>
+  <path d="M768 288c5-26-3-48-16-64 1 22-3 44-6 64z" fill="#d8c3a1" stroke="#2b2118" stroke-width="2.8" stroke-linejoin="round"/>
+  <path d="M758 242c12-8 20-2 24 10-10 2-18-1-24-10zM752 232c-8-14-18-12-25-4 7 8 16 10 25 4zM764 218c3-13-6-19-16-20 0 10 5 17 16 20z" fill="#e9a21b" opacity=".8" stroke="#2b2118" stroke-width="2.4" stroke-linejoin="round"/>
+
+  <!-- string lights -->
+  <path d="M112 128c74 30 148 42 222 35M748 128c-66 26-132 38-198 35" fill="none" stroke="#2b2118" stroke-width="2" stroke-linecap="round" opacity=".75"/>
+  <circle cx="180" cy="143" r="5" fill="#e9a21b" stroke="#2b2118" stroke-width="2"/>
+  <circle cx="244" cy="152" r="5" fill="#e9a21b" stroke="#2b2118" stroke-width="2"/>
+  <circle cx="680" cy="143" r="5" fill="#e9a21b" stroke="#2b2118" stroke-width="2"/>
+  <circle cx="616" cy="152" r="5" fill="#e9a21b" stroke="#2b2118" stroke-width="2"/>
+
+  <!-- little tables + cups -->
+  <path d="M128 288v-30M112 258h32M300 288v-26M286 262h28" stroke="#2b2118" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M140 252h10v9c0 4-2 6-5 6s-5-2-5-6z" fill="#fffaf0" stroke="#2b2118" stroke-width="2"/>
+  <path d="M736 288v-28M720 260h32" stroke="#2b2118" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M732 252h10v9c0 4-2 6-5 6s-5-2-5-6z" fill="#fffaf0" stroke="#2b2118" stroke-width="2"/>
+
+  <!-- doodles -->
+  <path d="M42 64l4 12 12 4-12 4-4 12-4-12-12-4 12-4z" fill="#e9a21b" stroke="#2b2118" stroke-width="2.4" stroke-linejoin="round"/>
+  <path d="M806 148c8-4 14-2 18 4M820 176c8-4 13-3 17 2" fill="none" stroke="#2b2118" stroke-width="2.4" stroke-linecap="round"/>
+  <circle cx="56" cy="196" r="3" fill="#2b2118"/>
+  <circle cx="792" cy="236" r="3" fill="#2b2118"/>
+</svg>

@@ -20,6 +20,7 @@ from __future__ import annotations
 import logging
 import secrets
 from datetime import datetime, timedelta, timezone
+from urllib.parse import quote
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,6 +30,7 @@ from ..channels.meta.credentials import decrypt_connection_token
 from ..channels.meta.models import MetaAsset
 from ..channels.meta.service import get_adapter
 from ..channels.models import Channel
+from ..channels.service import parse_channel_metadata
 from ..email.service import send_email
 from .models import ReviewRequest
 
@@ -43,14 +45,15 @@ def _review_url_from_place(place_id: str | None, maps_url: str | None) -> str | 
     return maps_url or None
 
 
-async def resolve_review_url(db: AsyncSession, user_id: str, channel_id: str | None) -> str | None:
-    """The listing's Google review composer URL, from the native channel.
+async def resolve_review_channel(
+    db: AsyncSession, user_id: str, channel_id: str | None
+) -> Channel | None:
+    """The active Google channel a review ask belongs to.
 
-    The Place ID / Maps URL is stored in the Google channel metadata; when no
-    channel is selected, the tenant's first active Google location is used.
+    A selected channel wins only if it belongs to the tenant and is an active
+    Google location; otherwise the tenant's first active Google location is
+    used. Shared by review URL resolution and the public landing-page resolver.
     """
-    import json
-
     channel = await db.get(Channel, channel_id) if channel_id else None
     if channel is not None and (
         channel.user_id != user_id
@@ -71,26 +74,38 @@ async def resolve_review_url(db: AsyncSession, user_id: str, channel_id: str | N
                 .limit(1)
             )
         ).scalar_one_or_none()
+    return channel
+
+
+def review_url_for_channel(channel: Channel | None) -> str | None:
+    """Google review composer URL for one Google channel, from metadata."""
     if channel is None:
         return None
-
-    meta = channel.metadata_json
-    if isinstance(meta, str):
-        try:
-            meta = json.loads(meta)
-        except (TypeError, ValueError):
-            meta = {}
-    if not isinstance(meta, dict):
-        meta = {}
+    meta = parse_channel_metadata(channel.metadata_json)
     return _review_url_from_place(meta.get("place_id"), meta.get("maps_url"))
 
 
+async def resolve_review_url(db: AsyncSession, user_id: str, channel_id: str | None) -> str | None:
+    """The listing's Google review composer URL, from the native channel.
+
+    The Place ID / Maps URL is stored in the Google channel metadata; when no
+    channel is selected, the tenant's first active Google location is used.
+    """
+    channel = await resolve_review_channel(db, user_id, channel_id)
+    return review_url_for_channel(channel)
+
+
 def tracked_link(token: str | None) -> str | None:
-    """The public click URL that records the click then redirects to Google."""
+    """Public Sayvors-hosted review page URL for a review-request token.
+
+    The page collects the star rating and private feedback, then hands 3-5
+    star visitors to the listing's Google review composer. Existing legacy
+    API ``/click`` URLs keep working and redirect here.
+    """
     if not token:
         return None
-    base = settings.PUBLIC_API_URL.rstrip("/")
-    return f"{base}/api/v1/analytics/review-requests/{token}/click"
+    base = settings.FRONTEND_URL.rstrip("/")
+    return f"{base}/review/{quote(token, safe='')}"
 
 
 def _message(name: str | None, link: str | None) -> str:
@@ -240,10 +255,11 @@ async def create_and_deliver(
 
     campaign = await get_active_campaign(db, user_id, campaign_id=campaign_id)
     token = secrets.token_urlsafe(24)
-    review_url = await resolve_review_url(db, user_id, channel_id)
+    review_channel = await resolve_review_channel(db, user_id, channel_id)
+    review_url = review_url_for_channel(review_channel)
     row = ReviewRequest(
         user_id=user_id,
-        channel_id=channel_id or None,
+        channel_id=review_channel.id if review_channel is not None else None,
         campaign_id=campaign.id,
         contact=(contact or "")[:255] or None,
         contact_name=(contact_name or "")[:120] or None,
@@ -311,10 +327,11 @@ async def create_queued(
 
     campaign = await get_active_campaign(db, user_id, campaign_id=campaign_id)
     token = secrets.token_urlsafe(24)
-    review_url = await resolve_review_url(db, user_id, channel_id)
+    review_channel = await resolve_review_channel(db, user_id, channel_id)
+    review_url = review_url_for_channel(review_channel)
     row = ReviewRequest(
         user_id=user_id,
-        channel_id=channel_id or None,
+        channel_id=review_channel.id if review_channel is not None else None,
         campaign_id=campaign.id,
         contact=(contact or "")[:255] or None,
         contact_name=(contact_name or "")[:120] or None,
@@ -425,8 +442,10 @@ async def record_assistant_ask(
         ),
         None,
     )
+    review_channel = await resolve_review_channel(db, user_id, None)
     row = ReviewRequest(
         user_id=user_id,
+        channel_id=review_channel.id if review_channel is not None else None,
         contact=contact_value,
         contact_name=(contact_name or "")[:120] or None,
         channel="whatsapp",
@@ -434,7 +453,7 @@ async def record_assistant_ask(
         status="sent",
         sent_via="whatsapp",
         token=token,
-        review_url=await resolve_review_url(db, user_id, None),
+        review_url=review_url_for_channel(review_channel),
         sent_at=now,
         campaign_id=active.id if active else None,
     )

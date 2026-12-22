@@ -105,7 +105,7 @@ async def test_assistant_ask_attaches_active_campaign_and_dedupes(db, user_id, c
     await db.commit()
 
     block, token = await prepare_assistant_ask(db, user_id)
-    assert "review-requests/" in block
+    assert f"/review/{token}" in block
     assert token
 
     # Preparing makes no promise yet: no row until the reply was actually sent.

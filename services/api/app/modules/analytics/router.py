@@ -42,6 +42,7 @@ from .schemas import (
     ReviewRequestItemOut,
     ReviewRequestListOut,
     ReviewRequestRetryOut,
+    ReviewFeedbackListOut,
     ReviewInsightItem,
     ReviewInsightListResponse,
     ReviewIntelligenceResponse,
@@ -909,20 +910,18 @@ async def record_review_request(
 
 @router.get("/review-requests/{token}/click")
 async def review_request_click(token: str, db: AsyncSession = Depends(get_db)):
-    """Public click redirect: mark the click, then send the customer to Google.
+    """Legacy public review link: record the click and open the hosted page.
 
-    No auth by design - the token is the capability. An unknown token still
-    redirects to Google's generic review page rather than leaking whether the
-    token exists.
+    New links point directly at ``<frontend>/review/<token>``. Old messages
+    already delivered still hit this URL; forwarding them to the Sayvors page
+    keeps the same flow without leaking whether a token exists.
     """
     from fastapi.responses import RedirectResponse
 
-    from .review_requests import track_click
+    from .review_requests import track_click, tracked_link
 
-    target = await track_click(db, token)
-    if target:
-        return RedirectResponse(url=target, status_code=302)
-    return RedirectResponse(url="https://www.google.com/maps", status_code=302)
+    await track_click(db, token)
+    return RedirectResponse(url=tracked_link(token) or "https://www.google.com/maps", status_code=302)
 
 
 @router.post("/review-requests/bulk", response_model=ReviewRequestBulkOut)
@@ -1160,6 +1159,35 @@ async def list_review_requests(
             )
             for r in rows
         ],
+    )
+
+
+@router.get("/review-feedback", response_model=ReviewFeedbackListOut)
+async def list_review_feedback(
+    rating: int | None = Query(None, ge=1, le=5),
+    channel_id: str | None = Query(None, max_length=36),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    user: User = Depends(get_current_user),
+    ctx: TenantContext = Depends(require_perm("reviews.view")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Hosted review-page ratings + private feedback for this tenant.
+
+    Returns the paginated responses plus an overall rating summary so the
+    dashboard can show how customers rate the business across locations.
+    Feedback text is decrypted per row after the tenant-scoped query.
+    """
+    from .review_landing import list_tenant_feedback
+
+    uid = tenant_id_of(user)
+    return await list_tenant_feedback(
+        db,
+        uid,
+        rating=rating,
+        channel_id=channel_id,
+        limit=limit,
+        offset=offset,
     )
 
 
