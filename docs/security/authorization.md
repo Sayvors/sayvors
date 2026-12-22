@@ -93,31 +93,48 @@ async def create_post(
 
 ### Admin Role
 
+The admin plane is **separate from the tenant user plane**. Admin sessions are
+minted by the admin login and carry the claim `type: "admin"`; the operator
+identity is a `PlatformOperator` row (username, password hash, role, active
+flag), not a `User.is_admin` flag:
+
 ```python
-# User model
-class User(Base):
+# modules/admin/models.py
+class PlatformOperator(Base):
     ...
-    is_admin: Mapped[bool] = mapped_column(default=False)
+    id: Mapped[str]
+    username: Mapped[str]
+    password_hash: Mapped[str]
+    role: Mapped[str]          # e.g. superadmin
+    is_active: Mapped[bool]
 ```
+
+`require_admin` (`core/deps.py`) accepts only admin-typed JWTs, re-loads the
+operator row on every request (a removed/disabled operator loses access
+immediately), checks the Redis blacklist, and requires `X-Requested-With` for
+cookie-authenticated calls. `require_superadmin` additionally gates operator
+management. See `docs/security/admin-operator-access.md`.
 
 ### Admin Endpoints
 
 ```python
-async def get_current_admin(user: User = Depends(get_current_user)) -> User:
-    if not user.is_admin:
-        raise HTTPException(403, "Admin access required")
-    return user
+async def require_admin(request: Request, db=Depends(get_db)) -> dict:
+    # 401 without an admin-typed token (Authorization header or httpOnly cookie)
+    # 403 if type != "admin", or cookie auth without X-Requested-With
+    # 401 if the PlatformOperator row is missing/inactive or the token is revoked
+    return {"admin": True, "operator_id": op_row.id, "username": op_row.username, "role": op_row.role}
 
 @router.get("/admin/users")
-async def list_all_users(admin: User = Depends(get_current_admin), ...):
+async def list_all_users(admin: dict = Depends(require_admin), ...):
     # No user_id filter - admin sees all
 ```
 
 ### Admin Capabilities
 - View all users
-- Impersonate users (future)
+- Manage operators (superadmin only)
 - System health/metrics
 - Configuration management
+- Admin audit log (`admin_audit_logs`)
 
 ## Channel-Level Permissions
 
@@ -148,22 +165,27 @@ class Channel(Base):
 
 ### Token Encryption
 
-```python
-# AES-256-GCM with key derived from CHANNEL_ENCRYPTION_KEY (or JWT_SECRET)
-def encrypt_token(token: str) -> str:
-    key = get_encryption_key()  # 32 bytes
-    nonce = secrets.token_bytes(12)
-    cipher = AES.new(key, AES.MODE_GCM, nonce=nonce)
-    ciphertext, tag = cipher.encrypt_and_digest(token.encode())
-    return base64.b64encode(nonce + ciphertext + tag).decode()
+Channel tokens, message content, contact phones and webhook secrets are
+encrypted at rest with **Fernet** (`cryptography`): AES-128-CBC for
+confidentiality plus HMAC-SHA256 for integrity, with a random IV per value.
+The key is SHA-256(`CHANNEL_ENCRYPTION_KEY`) (falling back to `JWT_SECRET` only
+when no dedicated key is set, with a startup warning). `core/crypto.py`:
 
-def decrypt_token(encrypted: str) -> str:
-    data = base64.b64decode(encrypted)
-    nonce, ciphertext, tag = data[:12], data[12:-16], data[-16:]
-    key = get_encryption_key()
-    cipher = AES.new(key, AES.MODE_GCM, nonce=nonce)
-    return cipher.decrypt_and_verify(ciphertext, tag).decode()
+```python
+@functools.lru_cache(maxsize=1)
+def get_fernet():
+    key = hashlib.sha256(settings.CHANNEL_ENCRYPTION_KEY.encode()).digest()
+    return Fernet(base64.urlsafe_b64encode(key))
+
+def encrypt_secret(value: str) -> str:
+    return get_fernet().encrypt(value.encode()).decode()
+
+def decrypt_secret(encrypted: str) -> str:
+    return get_fernet().decrypt(encrypted.encode()).decode()
 ```
+
+Decryption tries the primary key first and falls back to the legacy
+JWT-derived key so pre-rotation rows stay readable.
 
 ## Demo Mode Authorization
 

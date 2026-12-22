@@ -186,11 +186,18 @@ crash-loop. Check 2 is the one that catches the model drift.
 
 ### Making it automatic
 
+There is currently **no checked-in git hook** (`.githooks/` does not exist).
+Run the checklist manually before pushing:
+
 ```bash
-git config core.hooksPath .githooks
+cd services/api
+python migration_guard.py
 ```
 
-`.githooks/pre-push` runs the checklist and blocks the push on failure.
+CI enforces the chain checks on every push (next section), so a forked chain
+or model drift still fails the build rather than the deploy. If you want a
+local pre-push hook, create `.githooks/pre-push` yourself and point git at it
+with `git config core.hooksPath .githooks`.
 
 ---
 

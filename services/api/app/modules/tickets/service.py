@@ -253,13 +253,24 @@ async def stats(
             )
         )
     ).scalar_one()
+    # Tests run on SQLite, production on PostgreSQL. julianday() is SQLite-only
+    # and extract(epoch ...) is PostgreSQL-only, so pick the expression by
+    # dialect; both return the response time in seconds before averaging.
+    dialect = db.bind.dialect.name if db.bind is not None else "postgresql"
+    if dialect == "postgresql":
+        response_seconds = func.extract(
+            "epoch", Ticket.first_response_at - Ticket.created_at
+        )
+    else:
+        response_seconds = (
+            func.julianday(Ticket.first_response_at)
+            - func.julianday(Ticket.created_at)
+        ) * 86_400
     avg_minutes = (
         await db.execute(
-            select(
-                func.avg(
-                    func.julianday(Ticket.first_response_at) - func.julianday(Ticket.created_at)
-                ) * 24 * 60
-            ).where(*where, Ticket.first_response_at.isnot(None))
+            select(func.avg(response_seconds) / 60).where(
+                *where, Ticket.first_response_at.isnot(None)
+            )
         )
     ).scalar_one()
     return {

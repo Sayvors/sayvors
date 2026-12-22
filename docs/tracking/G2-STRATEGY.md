@@ -22,7 +22,7 @@ An XSS vulnerability anywhere on the frontend can read `result.access_token` fro
 ## The fix (non-negotiable rules)
 
 **Rule 1 — Access token travels as httpOnly cookie, not JSON body.**
-Same transport as the refresh token: `httponly=True`, `secure=COOKIE_SECURE`, `samesite=COOKIE_SAMESITE`, `max_age=ACCESS_COOKIE_MAX_AGE` (15 min).
+Same transport as the refresh token: `httponly=True`, `secure=COOKIE_SECURE`, `samesite=COOKIE_SAMESITE`, `max_age=ACCESS_COOKIE_MAX_AGE` (12 h).
 
 **Rule 2 — `get_current_user` reads from cookie OR Bearer header.**
 Cookie first (SPA), Bearer fallback (mobile/API clients). Both paths enforce G1 blacklist + token_version checks.

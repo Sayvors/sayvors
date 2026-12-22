@@ -115,6 +115,21 @@ def _parse_rpc(content_type: str, raw: str) -> dict[str, Any] | None:
         return None
 
 
+def _initialize_params() -> dict[str, Any]:
+    """Spec-compliant initialize params; the MCP SDK rejects an empty object."""
+    try:
+        from mcp import types
+
+        version = types.LATEST_PROTOCOL_VERSION
+    except Exception:
+        version = "2026-07-28"
+    return {
+        "protocolVersion": version,
+        "capabilities": {},
+        "clientInfo": {"name": "sayvors-mcp-smoke", "version": "1.0"},
+    }
+
+
 def _rpc(
     base: str,
     token: str | None,
@@ -124,6 +139,8 @@ def _rpc(
     req_id: int = 1,
     timeout: float = DEFAULT_TIMEOUT,
 ) -> tuple[int, dict[str, str], dict[str, Any] | None, str]:
+    if method == "initialize" and params is None:
+        params = _initialize_params()
     status, headers, raw = _request(
         f"{base}/api/v1/mcp",
         method="POST",

@@ -4,8 +4,8 @@
 
 The Sayvors API uses **JWT (JSON Web Tokens)** with **HTTP-only cookies** for secure authentication:
 
-- **Access Token**: Short-lived (15 minutes), used for API authorization
-- **Refresh Token**: Long-lived (7 days), stored in HTTP-only cookie
+- **Access Token**: 12-hour session token, stored in an HTTP-only cookie, used for API authorization
+- **Refresh Token**: 12-hour rotating token, stored in an HTTP-only cookie
 - **CSRF Token**: Double-submit pattern for state-changing requests
 
 ## Token Flow

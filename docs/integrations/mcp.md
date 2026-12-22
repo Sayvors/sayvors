@@ -43,10 +43,10 @@ Flow (`/api/v1/mcp/oauth/*`):
    clients; no fragments/credentials; max 10. Public clients (`none`) use PKCE
    only; confidential clients receive `client_secret` once (hash stored).
 2. `GET /oauth/authorize` - validates client, exact redirect URI, PKCE S256 and
-   the single scope `sayvors:read`; redirects the browser to the Sayvors web
-   consent page at `<FRONTEND_URL>/mcp/authorize`. Invalid client/redirect is a
-   direct 400; later errors redirect back to the registered URI with `error`
-   and `iss`.
+   any subset of the four supported scopes (`sayvors:read` is the default when
+   `scope` is omitted); redirects the browser to the Sayvors web consent page at
+   `<FRONTEND_URL>/mcp/authorize`. Invalid client/redirect is a direct 400;
+   later errors redirect back to the registered URI with `error` and `iss`.
 3. Consent page (`apps/web/app/mcp/authorize`) - requires the workspace owner
    (team members are refused with 403); shows the client name, requested scopes (EN/AR
    copy from `lib/mcp-scopes.ts`) and the owned channels/locations picker.
