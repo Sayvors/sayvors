@@ -16,6 +16,32 @@ CLEANUP_INTERVAL = 3600  # 1 hour
 STALE_PUBLISHED_CHECK_INTERVAL = 30
 
 
+def _event_partition_key(event, payload: dict) -> bytes:
+    """Choose the Kafka partition key for one outbox row.
+
+    Meta events switch to conversation keying only when
+    OUTBOX_META_CONVERSATION_KEYING is enabled (after the old backlog drains),
+    so a rolling deploy cannot interleave one conversation across old and new
+    partition layouts. Every other event keeps the historical key.
+    """
+    event_type = getattr(event, "event_type", "") or ""
+    if event_type.startswith("meta."):
+        from ...config import settings
+
+        if getattr(settings, "OUTBOX_META_CONVERSATION_KEYING", False):
+            from ..channels.meta.partition_key import meta_event_partition_key
+
+            conversation_key = meta_event_partition_key(payload)
+            if conversation_key:
+                return conversation_key
+    key_source = (
+        payload.get("connection_id")
+        or payload.get("tenant_id")
+        or event_type
+    )
+    return str(key_source).encode("utf-8")
+
+
 class OutboxWorker:
     """Background worker that drains the event outbox to Kafka.
 
@@ -182,12 +208,7 @@ class OutboxWorker:
         for event in events:
             try:
                 payload = event.payload if isinstance(event.payload, dict) else {}
-                key_source = (
-                    payload.get("connection_id")
-                    or payload.get("tenant_id")
-                    or event.event_type
-                )
-                key = str(key_source).encode("utf-8")
+                key = _event_partition_key(event, payload)
                 value = json.dumps(
                     {
                         "event_id": event.id,

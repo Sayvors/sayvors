@@ -2,7 +2,7 @@
 
 **Target:** 10k msg/min (~167 msg/s) sustained inbound AI replies  
 **Current:** ~2 msg/s per consumer slot; 4 slots per worker process by default
-**Gap:** ~83× headroom needed (partition ceiling is now the hard limit)
+**Gap:** ~83× headroom needed — partition ceiling is now 96 (Phase 2), so scale via slots/replicas
 
 ## Architecture
 
@@ -18,13 +18,24 @@ Meta webhook
     -> adapter.send_text_message() -> Meta Cloud API
 ```
 
-Kafka topic `meta-events` is provisioned with **12 partitions**. Each worker
+Kafka topic `meta-events` is provisioned with **96 partitions** (Phase 2;
+expanded additively from 12 by `provision_topics()` at worker startup —
+idempotent, never shrinks, and tolerates two workers racing). Each worker
 process runs `META_EVENTS_CONSUMER_CONCURRENCY` independent consumers (default
 **4**) in the `meta-events-replier` group. Kafka assigns each partition to
 exactly one consumer in the group, and each slot processes its messages
 sequentially: per-partition ordering is preserved while different partitions
 are processed concurrently. Offsets commit only after the DB outcome is
 durable; a slot failure recreates only that slot's consumer.
+
+Outbox publishing supports conversation keying behind
+`OUTBOX_META_CONVERSATION_KEYING` (default **false**). When enabled, Meta
+records are keyed by provider + external asset + hashed participant instead of
+connection/tenant, so one busy number spreads over all 96 partitions while one
+conversation stays ordered. Connection-level events (`smb.contacts`,
+`connection.disconnect`, `account.update`) fall back to the connection/asset
+key. Enable the flag only after the legacy backlog drains (see rollout section
+below).
 
 Every LLM call is bounded by `LLM_REQUEST_TIMEOUT_SECONDS` (default 60s) and
 the inbound AI-reply generation by `AI_REPLY_DEADLINE_SECONDS` (default 90s).
@@ -57,7 +68,7 @@ single-container dev topology. For production, split by role:
 | AI worker | `meta-events-ai-replies,escalation-sweeps` | Inbound replies + 24h resume |
 | General worker | `google-reviews-auto-reply,lead-actions,post-publisher,analytics-consumer,...` | Everything else |
 
-Multiple AI worker replicas can run in parallel; Kafka rebalances the 12
+Multiple AI worker replicas can run in parallel; Kafka rebalances the 96
 partitions across all consumer slots in the group.
 
 ## Throughput math
@@ -67,9 +78,8 @@ partitions across all consumer slots in the group.
 | Current per consumer slot | ~2 msg/s (~120 msg/min) |
 | Slots per worker process | 4 (`META_EVENTS_CONSUMER_CONCURRENCY`) |
 | Per-worker theoretical | ~8 msg/s (before provider/DB limits) |
-| Partitions today | 12 (max active consumers = 12 → ~24 msg/s cluster cap) |
+| Partitions (Phase 2 plan) | 96 (max active consumers = 96 → ~192 msg/s cap) |
 | Target | 10k msg/min (~167 msg/s) |
-| Phase 2 topic target | 96 partitions → 96 slots × ~2 = ~192 msg/s |
 | Worker processes needed at target | ceil(167 / (4 × 2)) = ~21 (84 slots) |
 
 The 2 msg/s per-slot figure is dominated by:
@@ -79,9 +89,9 @@ The 2 msg/s per-slot figure is dominated by:
 4. One message per poll (`max_poll_records=1`) keeps offsets ordered
 
 Raising slots per process multiplies throughput only until total slots reach
-the `meta-events` partition count (12 today). Phase 2 expands the topic and
-keys outbox publishes by conversation so one tenant is not pinned to one
-partition.
+the `meta-events` partition count (96 after expansion). Conversation keying
+spreads one tenant/number across partitions; enable it after draining legacy
+backlog so old and new keys cannot interleave one conversation.
 
 ## First batching candidate: ingress commits
 
@@ -120,8 +130,9 @@ python -m app.workers
 ```
 
 Start with 2-4 replicas (each 4 slots), then double until consumer lag stays
-near 0 under load. More than 12 active consumers against the current 12
-partitions leaves the extras idle until Phase 2 raises the partition count.
+near 0 under load. More than 96 active consumers against the 96 partitions
+leaves the extras idle; raise `META_EVENTS_CONSUMER_CONCURRENCY` or replicas
+within the partition budget.
 
 ### 3. Watch for rebalancing
 
@@ -129,18 +140,50 @@ Kafka rebalances partitions when consumers join/leave. During rebalance,
 message processing pauses briefly. Scale in steps (add 2-4 replicas at a
 time) and wait for lag to clear between steps.
 
-### 4. When partitions are the bottleneck
+### 4. Partitions and topic expansion
 
-All 12 partitions are consumed by the group. If you need more than 12
-consumers (one per partition), you must increase partition count:
+The checked-in topic plan is 96 partitions for `meta-events`. On worker
+startup `provision_topics()` expands any existing topic below its planned
+count with `create_partitions`; it never shrinks a larger topic and re-checks
+if another worker expanded concurrently. Verify partition counts:
+
+```bash
+kafka-topics --bootstrap-server kafka:9092 --describe --topic meta-events
+```
+
+If `KAFKA_PROVISION_TOPICS=false`, expand manually (96 is additive; Kafka
+cannot reduce partitions):
 
 ```bash
 kafka-topics --bootstrap-server kafka:9092 \
-  --alter --topic meta-events --partitions 24
+  --alter --topic meta-events --partitions 96
 ```
 
 Increasing partitions requires the consumer group to rebalance. Plan for a
-brief processing pause.
+brief processing pause. Kafka's default partitioner hashes keys modulo the
+partition count, so an expansion remaps where a key lands; perform the 12→96
+expansion after draining the meta outbox/Kafka backlog (same pre-check as the
+conversation-key rollout) to avoid an in-flight conversation straddling old
+and new partitions.
+
+### 5. Conversation-key rollout
+
+Conversation keying is gated by `OUTBOX_META_CONVERSATION_KEYING` (default
+false) so a deploy cannot mix old connection/tenant-keyed and new
+conversation-keyed events for one conversation across partitions during
+rollout:
+
+1. Let legacy outbox backlog drain:
+   ```bash
+   psql -c "SELECT status, count(*) FROM event_outbox WHERE event_type LIKE 'meta.%' GROUP BY status;"
+   kafka-consumer-groups --bootstrap-server kafka:9092 \
+     --describe --group meta-events-replier
+   ```
+   Wait until pending/failed meta rows and consumer lag are near zero.
+2. Set `OUTBOX_META_CONVERSATION_KEYING=true` on every outbox-relay process
+   (API/worker that runs `OutboxWorker`) and restart them.
+3. Watch consumer lag per partition and error rate; roll back by setting the
+   flag false only after the new backlog drains for the same reason.
 
 ## Runbook: scaling down
 

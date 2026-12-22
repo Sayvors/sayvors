@@ -98,6 +98,12 @@ class Settings(BaseSettings):
     KAFKA_REPLICATION_FACTOR: int = 1  # managed brokers usually require >= 2/3
     KAFKA_PROVISION_TOPICS: bool = True  # auto-create topics; set false on managed brokers that block it
     KAFKA_MAX_POLL_INTERVAL_MS: int = 900000
+    # Phase 2 rollout gate: key meta-events Kafka records by conversation
+    # (provider + asset + hashed participant) instead of connection/tenant so
+    # one busy number spreads across partitions while one conversation stays
+    # ordered. Keep false until pre-change outbox/Kafka backlog for
+    # meta-events has drained, then enable and restart the outbox workers.
+    OUTBOX_META_CONVERSATION_KEYING: bool = False
     # pgvector-backed semantic search. None = auto: on in production, off
     # everywhere else so a development database without the pgvector
     # extension still boots and can run the whole migration chain. Set it
