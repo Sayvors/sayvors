@@ -148,7 +148,18 @@ _disable_lifespan(fastapi_app)
 
 @pytest_asyncio.fixture
 async def engine():
+    # StaticPool keeps one physical aiosqlite connection for the whole xdist
+    # worker. A session/task left over from the previous test can therefore
+    # terminate or invalidate the connection while the next test is running
+    # (surfacing as "no active connection"). Start each test with a fresh
+    # connection; the keeper connection above keeps the named shared-cache DB
+    # (and its schema) alive across the pool dispose.
+    await TEST_ENGINE.dispose()
     async with TEST_ENGINE.begin() as conn:
+        # Rebuild from a clean schema in case a prior failed teardown left rows
+        # behind. On a healthy teardown drop_all is already empty; this is
+        # idempotent and cheap compared with cross-test contamination.
+        await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)
     # Seed the launch plans so entitlements lookups (which fall back to the
     # free-trial plan when a tenant has no subscription) resolve in tests,
@@ -205,8 +216,14 @@ async def engine():
     from app.modules.billing.pricing import invalidate as invalidate_pricing
 
     invalidate_pricing()
-    async with TEST_ENGINE.begin() as conn:
-        await conn.run_sync(Base.metadata.drop_all)
+    try:
+        async with TEST_ENGINE.begin() as conn:
+            await conn.run_sync(Base.metadata.drop_all)
+    finally:
+        # Close the shared StaticPool connection before the next test starts;
+        # otherwise a delayed finalizer/background task from this test can
+        # terminate it mid-flight in another test.
+        await TEST_ENGINE.dispose()
 
 
 @pytest_asyncio.fixture

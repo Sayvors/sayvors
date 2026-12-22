@@ -311,8 +311,12 @@ async def ensure_fresh(db=None, *, force: bool = False) -> None:
 
 
 def invalidate() -> None:
-    global _loaded_at
+    global _loaded_at, _rates
+    # Drop both the TTL and the loaded override snapshot. Leaving old rows in
+    # _rates let a DB override from one tenant/test leak into the next refresh
+    # window even though no database is attached to the sync cost helpers.
     _loaded_at = 0.0
+    _rates = dict(DEFAULTS)
 
 
 def rate(kind: str, key: str) -> float:
