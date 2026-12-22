@@ -7,6 +7,18 @@
 > `readiness-report.html` (OPS-1, OPS-4/INS-5, LAUNCH-S8/S9, CVE-3/4, Phase 4 load/chaos)
 > and `PRODUCTION-CHECKLIST.md`. Treat the tables here as background, not a live to-do list.
 
+## Dec 22 note — production/server-side work deferred until infrastructure exists
+
+Per the 2026-12-22 decision, the server-side deploy / ops items below
+(`OPS-1` restore rehearsal, real `ALERT_WEBHOOK_SECRET` + synthetic alert,
+`CHANNEL_ENCRYPTION_KEY` escrow, uploads backups, production host/DNS/TLS,
+SHA-pinned production deploy, etc.) are **deferred until a production
+deployment and online storage (S3/object storage for backups, restores and
+uploads) are actually provisioned**. They cannot be executed or rehearsed
+against a local-only developer machine, so keep them parked here and revisit
+as one deployment block when the production server and storage are available.
+The repo-side code/scripts/templates for these items are already in place.
+
 ## Dec 21 deploy hardening (DEPLOY-1..4) — server-only steps remaining
 
 The repo-side fixes for the four-audit deployment findings are in the working

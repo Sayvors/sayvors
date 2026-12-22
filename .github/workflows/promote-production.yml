@@ -52,11 +52,11 @@ jobs:
           set -euo pipefail
           STATUS=$(gh api \
             "repos/${{ github.repository }}/commits/${SOURCE_SHA}/check-runs" \
-            --jq '[.check_runs[] | select(.name=="test-backend" or .name=="lint-frontend" or .name=="check-admin")] | sort_by([.name, .id]) | group_by(.name) | map(last) | if length < 3 then "pending" elif any(.status=="completed" and .conclusion!="success") then "failure" elif any(.status != "completed") then "pending" elif any(.conclusion != "success") then "failure" else "success" end' \
+            --jq '[.check_runs[] | select(.name=="test-backend" or .name=="secrets-scan")] | sort_by([.name, .id]) | group_by(.name) | map(last) | if length < 2 then "pending" elif any(.status=="completed" and .conclusion!="success") then "failure" elif any(.status != "completed") then "pending" elif any(.conclusion != "success") then "failure" else "success" end' \
             2>/dev/null || echo "error")
           echo "CI status for $SOURCE_SHA: $STATUS"
           if [ "$STATUS" != "success" ]; then
-            echo "::error::Required CI checks (test-backend, lint-frontend, check-admin) are not green on $SOURCE_SHA"
+            echo "::error::Required CI checks (test-backend, secrets-scan) are not green on $SOURCE_SHA"
             exit 1
           fi
 
@@ -67,6 +67,43 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Scan promoted image for fixable HIGH/CRITICAL vulnerabilities
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ env.IMAGE }}:${{ inputs.image_tag }}
+          format: sarif
+          output: trivy-results.sarif
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Generate promoted image SBOM (CycloneDX)
+        if: always()
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ env.IMAGE }}:${{ inputs.image_tag }}
+          format: cyclonedx
+          output: sbom.cdx.json
+          exit-code: "0"
+
+      - name: Upload promoted image vulnerability report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-sarif-production-${{ inputs.image_tag }}
+          path: trivy-results.sarif
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Upload promoted image SBOM
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-image-sbom-${{ inputs.image_tag }}
+          path: sbom.cdx.json
+          if-no-files-found: ignore
+          retention-days: 30
 
       - name: Resolve source tag to immutable digest
         id: resolve

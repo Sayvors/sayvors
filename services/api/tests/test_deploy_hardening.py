@@ -271,10 +271,73 @@ def test_promote_workflow_shape_and_runbook():
     assert "environment: production" in workflow
     assert "sha256:" in workflow
     assert "docker buildx imagetools create" in workflow
-    assert "test-backend" in workflow and "lint-frontend" in workflow
+    assert "test-backend" in workflow and "secrets-scan" in workflow
+    # Frontend/admin deploy on Vercel; they must not gate the API image.
+    assert "lint-frontend" not in workflow
+    assert "check-admin" not in workflow
 
     runbook = _text("docs/operations/production-deploy.md")
     assert "docker-compose.production.yml" in runbook
     assert "SAYVORS_API_IMAGE" in runbook
     assert "RESTORE_CONFIRM=drop-and-restore" in runbook
     assert "production-later.md" in runbook
+
+
+def test_ci_workflow_covers_regression_tests_builds_migrations_and_supply_chain():
+    ci = _text(".github/workflows/ci.yml")
+    # PRs and integration branches run CI, not only staging pushes.
+    assert "pull_request:" in ci
+    assert "branches: [development, staging]" in ci
+    assert "workflow_dispatch:" in ci
+    # Python installs come from the lockfile, not loose >= ranges.
+    assert "uv sync --frozen --package sayvors-api --extra dev" in ci
+    # Empty-DB migration chain check + existing migration guards.
+    assert "alembic upgrade head" in ci
+    assert "python -m alembic current" in ci
+    assert "migration_guard.py" in ci
+    # Frontend/admin are deployed on Vercel; GitHub CI/deploy only gate the
+    # API image, migrations and supply chain.
+    assert "lint-frontend" not in ci
+    assert "check-admin" not in ci
+    assert "npm test" not in ci
+    assert "npm run build" not in ci
+    # Secret scanning is a CI check gate.
+    assert "secrets-scan:" in ci
+    assert "gitleaks detect --no-git" in ci
+    # Local-only Playwright E2E must stay out of GH Actions.
+    assert "local_e2e" not in ci
+
+    deploy = _text(".github/workflows/deploy-staging.yml")
+    assert "needs: ci-gate" in deploy
+    gate_block = deploy.split("  ci-gate:\n", 1)[1].split("  build:\n", 1)[0]
+    assert "secrets-scan" in gate_block
+    assert "lint-frontend" not in gate_block
+    assert "check-admin" not in gate_block
+    # Image is built locally, scanned + SBOM'd, and only then pushed.
+    assert "push: false" in deploy
+    assert "load: true" in deploy
+    assert "trivy-action" in deploy
+    assert "sbom.cdx.json" in deploy
+    assert "trivy-sarif-" in deploy
+    assert deploy.index("trivy-action") < deploy.index("docker push")
+
+    promote = _text(".github/workflows/promote-production.yml")
+    assert "secrets-scan" in promote
+    assert "trivy-action" in promote
+    assert "sbom.cdx.json" in promote
+
+    # Lockfile is regenerated for the real API workspace member and includes
+    # the newer connector/browser deps; the empty crawler skeleton is not a
+    # uv workspace member that breaks `uv lock`.
+    assert 'members = ["services/api"]' in _text("pyproject.toml")
+    lock = _text("uv.lock")
+    assert 'name = "playwright"' in lock
+    assert 'name = "mcp"' in lock
+
+    # Production image also installs from the lockfile, not loose ranges.
+    dockerfile = _text("services/api/Dockerfile")
+    assert "COPY uv.lock" in dockerfile
+    assert "uv export --frozen --package sayvors-api --no-dev --no-emit-project" in dockerfile
+    assert "pip install ." not in dockerfile
+    assert "!uv.lock" in _text(".dockerignore")
+    assert "!pyproject.toml" in _text(".dockerignore")
