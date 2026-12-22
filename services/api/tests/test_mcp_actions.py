@@ -560,7 +560,9 @@ async def test_publish_request_tools_validate_and_create_pending_requests(
             platform="google", location_id="loc-1", text=" "
         )
 
-        expected_review_link = review_share_link("loc-ch-1", user_id)
+        expected_review_link = review_share_link(
+            "loc-ch-1", user_id, "Main Branch"
+        )
         assert expected_review_link and "/review/" in expected_review_link
         review_send = await sayvors_request_review_request_send(
             location_id="loc-1", contact="+966500000001", contact_name="Nora"

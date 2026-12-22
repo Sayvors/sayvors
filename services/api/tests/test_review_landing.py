@@ -359,9 +359,10 @@ async def test_public_share_link_mints_per_visitor_sessions(
     from app.config import settings
 
     _, _, channel_id = await _seed_landing(db, tenant_id=user_id)
-    token = review_share_token(channel_id, user_id)
+    token = review_share_token(channel_id, user_id, "Aster Coffee")
     assert token and len(token) <= 64
-    link = review_share_link(channel_id, user_id)
+    assert token.startswith("aster-coffee~")
+    link = review_share_link(channel_id, user_id, "Aster Coffee")
     assert link == f"{settings.FRONTEND_URL.rstrip('/')}/review/{token}"
 
     first = client.get(f"/api/v1/review-landing/{token}")
@@ -419,6 +420,35 @@ async def test_public_share_link_mints_per_visitor_sessions(
     # A forged/tampered share token reveals nothing.
     forged = token[:-1] + ("A" if token[-1] != "A" else "B")
     assert client.get(f"/api/v1/review-landing/{forged}").status_code == 404
+
+
+def test_share_token_is_readable_and_legacy_tokens_stay_decodable():
+    from app.modules.analytics.review_requests import (
+        _legacy_review_share_token,
+        review_share_channel_id,
+    )
+
+    uuid_channel = "1f5a504f-d3f7-4dc6-8064-f0d441a531d2"
+    readable = review_share_token(uuid_channel, "user-1", "Aster Coffee — Olaya")
+    assert readable and readable.startswith("aster-coffee-olaya~u")
+    assert len(readable) <= 64
+    assert review_share_channel_id(readable) == uuid_channel
+
+    legacy = _legacy_review_share_token(uuid_channel, "user-1")
+    assert legacy and legacy.startswith("rs.")
+    assert review_share_channel_id(legacy) == uuid_channel
+
+
+@pytest.mark.asyncio
+async def test_legacy_rs_share_token_still_opens(client, db, user_id):
+    from app.modules.analytics.review_requests import _legacy_review_share_token
+
+    _, _, channel_id = await _seed_landing(db, tenant_id=user_id)
+    legacy = _legacy_review_share_token(channel_id, user_id)
+    assert legacy and legacy.startswith("rs.")
+    resp = client.get(f"/api/v1/review-landing/{legacy}")
+    assert resp.status_code == 200, resp.text
+    assert resp.json().get("session_token")
 
 
 @pytest.mark.asyncio

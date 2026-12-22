@@ -423,7 +423,7 @@ async def test_dm_comment_and_mention_drafts_with_idempotency(
 
     factory = _factory(seeded, monkeypatch)
     _allow_rate_limit(monkeypatch)
-    expected_review_link = review_share_link("loc-ch-1", user_id)
+    expected_review_link = review_share_link("loc-ch-1", user_id, "Main Branch")
     assert expected_review_link
     with _draft_context(user_id):
         dm = await sayvors_draft_dm_reply(
@@ -521,7 +521,7 @@ async def test_review_request_draft_compliance_and_templates(
 
     factory = _factory(seeded, monkeypatch)
     _allow_rate_limit(monkeypatch)
-    url = review_share_link("loc-ch-1", user_id)
+    url = review_share_link("loc-ch-1", user_id, "Main Branch")
     assert url and "/review/" in url
     google_url = "https://search.google.com/local/writereview?placeid=ChIJ-place-1"
     with _draft_context(user_id):

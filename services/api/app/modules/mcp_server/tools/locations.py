@@ -230,7 +230,7 @@ async def sayvors_get_location_context(location_id: str) -> str:
         reply automation and recent review themes.
     """
     from ...analytics.models import ReviewInsight
-    from ...analytics.review_requests import review_share_link
+    from ...analytics.review_requests import review_share_link_for_channel
     from ...channels.models import (
         AutoReplyConfig,
         BusinessService,
@@ -334,7 +334,7 @@ async def sayvors_get_location_context(location_id: str) -> str:
         ).scalar_one()
 
     loc_id = metadata(channel).get("location_id") or channel.listing_key or "-"
-    public_review_link = review_share_link(channel.id, channel.user_id) or "-"
+    public_review_link = review_share_link_for_channel(channel) or "-"
     lines = [
         f"# Location context — {location_label(channel)}",
         as_of_line(),

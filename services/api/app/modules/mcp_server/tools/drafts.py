@@ -642,7 +642,9 @@ async def sayvors_draft_comment_reply(
                 link_source = "stored business website"
             else:
                 try:
-                    from ...analytics.review_requests import review_share_link
+                    from ...analytics.review_requests import (
+                        review_share_link_for_channel,
+                    )
 
                     google_channel = (
                         await db.execute(
@@ -660,9 +662,7 @@ async def sayvors_draft_comment_reply(
                         )
                     ).scalar_one_or_none()
                     if google_channel is not None:
-                        link_url = review_share_link(
-                            google_channel.id, google_channel.user_id
-                        )
+                        link_url = review_share_link_for_channel(google_channel)
                 except Exception:  # noqa: BLE001
                     link_url = None
                 if link_url:
@@ -866,7 +866,10 @@ async def sayvors_draft_review_request(
         review page link, compliance checks and approval link. Never sends; a
         compliance gate blocks incentives, rating filters and quota wording.
     """
-    from ...analytics.review_requests import resolve_review_url, review_share_link
+    from ...analytics.review_requests import (
+        resolve_review_url,
+        review_share_link_for_channel,
+    )
     from ...whatsapp_templates.models import WhatsAppTemplate
 
     tenant = current_tenant()
@@ -886,8 +889,7 @@ async def sayvors_draft_review_request(
                 "Google profile (or set its Place ID) before drafting a review request."
             )
         review_url = (
-            review_share_link(google_channel.id, google_channel.user_id)
-            or google_review_url
+            review_share_link_for_channel(google_channel) or google_review_url
         )
         facts = await _business_facts(db, tenant)
         business = _business_or_branch(facts, google_channel)

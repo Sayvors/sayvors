@@ -285,7 +285,7 @@ async def sayvors_list_locations(
         status, Foodics branch and public Sayvors review link; plus an
         optional connected-channels summary.
     """
-    from ...analytics.review_requests import review_share_link
+    from ...analytics.review_requests import review_share_link_for_channel
     from ...channels.models import Channel
     from ...integrations.foodics.models import PosBranchLink, PosConnection
 
@@ -352,7 +352,7 @@ async def sayvors_list_locations(
             f"{link.foodics_branch_name or link.foodics_branch_id} ({link.foodics_branch_id})"
             for link in links
         ) or "-"
-        share_link = review_share_link(row.id, row.user_id) or "-"
+        share_link = review_share_link_for_channel(row) or "-"
         lines.append(
             f"| {escape_cell(row.display_name or '-')} | {row.id} | "
             f"{escape_cell(metadata(row).get('location_id') or row.listing_key or '-')} | "

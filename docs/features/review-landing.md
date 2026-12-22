@@ -5,15 +5,20 @@ Sayvors review-request links now open a Sayvors-hosted review page at
 The opaque `review_requests.token` remains the capability; no session is
 required.
 
-Locations also have a stable public share link
-`<FRONTEND_URL>/review/rs.<channel_id>.<signature>`. MCP read tools
-(`sayvors_list_locations`, `sayvors_get_location_context`) and review drafts
-return this link instead of a Google Maps URL, so an AI client can hand a
-business owner a link to send to a friend. Opening the stable link validates
-the HMAC and mints a fresh single-visitor `review_requests` row; the response
-carries its `session_token` and the page uses that for the rating, feedback
-and Google handoff calls. Multiple people can therefore use the same shared
-URL without overwriting one another's responses.
+Locations also have a stable public share link in the readable form
+`<FRONTEND_URL>/review/<location-name-slug>~<short-channel-code>` (for example
+`/review/aster-coffee-olaya~uAbCd...`). The name prefix makes the URL
+recognisable; the short code identifies the channel with one primary-key
+lookup and no database write or migration. Legacy
+`/review/rs.<channel_id>.<signature>` links that were already shared remain
+valid. MCP read tools (`sayvors_list_locations`,
+`sayvors_get_location_context`) and review drafts return the readable link
+instead of a Google Maps URL, so an AI client can hand a business owner a link
+to send to a friend. Opening a stable link mints a fresh single-visitor
+`review_requests` row; the response carries its `session_token` and the page
+uses that for the rating, feedback and Google handoff calls. Multiple people
+can therefore use the same shared URL without overwriting one another's
+responses.
 
 ## Flow
 

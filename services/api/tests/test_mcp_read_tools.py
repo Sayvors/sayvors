@@ -893,7 +893,9 @@ async def test_locations_integrations_team_alerts_and_brief(
 
         from app.modules.analytics.review_requests import review_share_link
 
-        expected_link = review_share_link("loc-ch-1", user_id)
+        expected_link = review_share_link(
+            "loc-ch-1", user_id, "Main Branch"
+        )
         assert expected_link and "/review/" in expected_link
 
         locations = await sayvors_list_locations()
@@ -901,6 +903,7 @@ async def test_locations_integrations_team_alerts_and_brief(
         assert "br-1" in locations
         assert "Public review link" in locations
         assert expected_link in locations
+        assert "/review/main-branch~" in locations
         assert "Other Secret Branch" not in locations
         assert "## Connected channels" in locations
 

@@ -1262,7 +1262,7 @@ async def _handler_review_request_send(db, *, row, target, payload, actor_user_i
     # requests still carry the Google composer URL. Replace either with the
     # per-recipient {link} placeholder so create_and_deliver renders a fresh
     # tracked hosted URL for this send.
-    share_url = rr.review_share_link(channel.id, channel.user_id)
+    share_url = rr.review_share_link_for_channel(channel)
     body_template = text
     for candidate in (share_url, review_url):
         if candidate and candidate in body_template:

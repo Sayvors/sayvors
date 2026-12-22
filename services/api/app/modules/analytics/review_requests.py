@@ -23,6 +23,8 @@ import hmac
 import logging
 import re
 import secrets
+import unicodedata
+import uuid
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
@@ -113,20 +115,27 @@ def tracked_link(token: str | None) -> str | None:
 
 
 # Public links shareable from MCP/QR/chat are deterministic per Google channel
-# so a read-only MCP tool can hand one out without writing a row. The token is
-# HMAC-signed; opening it creates a fresh single-visitor request row so two
-# friends using the same shared URL never overwrite each other's response.
-REVIEW_SHARE_TOKEN_PREFIX = "rs."
+# so a read-only MCP tool can hand one out without writing a row. New links use
+# a human-readable location slug plus a short reversible channel code; opening
+# one creates a fresh single-visitor request row so two friends using the same
+# shared URL never overwrite each other's response. The old HMAC ``rs.`` format
+# remains accepted for links that were already shared.
+REVIEW_SHARE_LEGACY_PREFIX = "rs."
+REVIEW_SHARE_TOKEN_PREFIX = REVIEW_SHARE_LEGACY_PREFIX
+REVIEW_SHARE_SLUG_SEPARATOR = "~"
 REVIEW_SHARE_TOKEN_MAX_LENGTH = 64
+_SHARE_SLUG_MAX_CHARS = 36
 _SHARE_SIGNATURE_CHARS = 22  # 16 HMAC bytes, base64url without "=" padding
 _SHARE_CHANNEL_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,36}$")
 _SHARE_SIGNATURE_RE = re.compile(
     r"^[A-Za-z0-9_-]{%d}$" % _SHARE_SIGNATURE_CHARS
 )
+_SHARE_SLUG_STRIP_RE = re.compile(r"[^\w]+", re.UNICODE)
+_SHARE_SLUG_DASH_RE = re.compile(r"-{2,}")
 
 
 def _review_share_key() -> bytes:
-    """Stable key for public review-share tokens.
+    """Stable key for legacy HMAC-signed review-share tokens.
 
     CHANNEL_ENCRYPTION_KEY is mandatory outside local/test deployments and is
     already the key used for stored channel secrets; JWT_SECRET is the local
@@ -142,14 +151,15 @@ def _review_share_signature(channel_id: str, user_id: str) -> str:
     return base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
 
 
-def review_share_token(channel_id: str | None, user_id: str | None) -> str | None:
-    """Opaque, stable public share token for one Google location channel."""
+def _legacy_review_share_token(
+    channel_id: str | None, user_id: str | None
+) -> str | None:
     cid = str(channel_id or "").strip()
     uid = str(user_id or "").strip()
     if not cid or not uid or not _SHARE_CHANNEL_ID_RE.fullmatch(cid):
         return None
     token = (
-        f"{REVIEW_SHARE_TOKEN_PREFIX}{cid}."
+        f"{REVIEW_SHARE_LEGACY_PREFIX}{cid}."
         f"{_review_share_signature(cid, uid)}"
     )
     if len(token) > REVIEW_SHARE_TOKEN_MAX_LENGTH:
@@ -157,35 +167,136 @@ def review_share_token(channel_id: str | None, user_id: str | None) -> str | Non
     return token
 
 
-def review_share_channel_id(token: str | None) -> str | None:
-    """Extract the channel id from a share token after format validation."""
-    if not isinstance(token, str) or len(token) > REVIEW_SHARE_TOKEN_MAX_LENGTH:
+def _review_share_slug(name: str | None) -> str:
+    raw = unicodedata.normalize("NFKC", str(name or "")).strip().lower()
+    raw = _SHARE_SLUG_STRIP_RE.sub("-", raw).replace("_", "-")
+    raw = _SHARE_SLUG_DASH_RE.sub("-", raw).strip("-")
+    if not raw:
+        raw = "location"
+    return raw[:_SHARE_SLUG_MAX_CHARS].strip("-") or "location"
+
+
+def _encode_share_channel_id(channel_id: str) -> str:
+    """Encode a channel id into a short URL-safe code.
+
+    Real channels carry a 36-char UUID -> 16 bytes -> 22 base64url chars. The
+    prefix distinguishes UUIDs from arbitrary ids used in local/test fixtures.
+    """
+    cid = str(channel_id or "").strip()
+    try:
+        raw = uuid.UUID(cid).bytes
+        tag = "u"
+    except (ValueError, AttributeError, TypeError):
+        raw = cid.encode("utf-8")
+        tag = "s"
+    code = base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+    return f"{tag}{code}"
+
+
+def _decode_share_channel_id(code: str) -> str | None:
+    if not isinstance(code, str) or len(code) < 2 or code[0] not in ("u", "s"):
         return None
-    if not token.startswith(REVIEW_SHARE_TOKEN_PREFIX):
+    body = code[1:]
+    try:
+        padded = body + "=" * (-len(body) % 4)
+        raw = base64.urlsafe_b64decode(padded.encode("ascii"))
+    except Exception:  # noqa: BLE001 - malformed public path token
         return None
-    cid, sep, sig = token[len(REVIEW_SHARE_TOKEN_PREFIX):].rpartition(".")
-    if not sep or not _SHARE_CHANNEL_ID_RE.fullmatch(cid):
+    # Reject non-canonical encodings so changing the trailing padding bits
+    # cannot produce an alternate token that still resolves to the channel.
+    if base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=") != body:
         return None
-    if not _SHARE_SIGNATURE_RE.fullmatch(sig):
+    if code[0] == "u":
+        if len(raw) != 16:
+            return None
+        return str(uuid.UUID(bytes=raw))
+    try:
+        cid = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    if not cid or len(cid) > 36:
         return None
     return cid
+
+
+def review_share_token(
+    channel_id: str | None,
+    user_id: str | None = None,
+    name: str | None = None,
+) -> str | None:
+    """Readable public share token: ``<location-name>~<short-code>``.
+
+    The location name is cosmetic; the code identifies the unguessable
+    channel UUID so resolving needs one primary-key lookup and no DB write or
+    migration. ``user_id`` is accepted for compatibility with older callers.
+    """
+    cid = str(channel_id or "").strip()
+    if not cid or len(cid) > 36:
+        return None
+    code = _encode_share_channel_id(cid)
+    max_slug = min(
+        _SHARE_SLUG_MAX_CHARS,
+        REVIEW_SHARE_TOKEN_MAX_LENGTH
+        - len(code)
+        - len(REVIEW_SHARE_SLUG_SEPARATOR),
+    )
+    if max_slug < 1:
+        return None
+    slug = _review_share_slug(name)
+    if len(slug) > max_slug:
+        slug = slug[:max_slug].rstrip("-") or "location"
+    token = f"{slug}{REVIEW_SHARE_SLUG_SEPARATOR}{code}"
+    if len(token) > REVIEW_SHARE_TOKEN_MAX_LENGTH:
+        return None
+    return token
+
+
+def review_share_channel_id(token: str | None) -> str | None:
+    """Extract the channel id from a new or legacy share token."""
+    if not isinstance(token, str) or len(token) > REVIEW_SHARE_TOKEN_MAX_LENGTH:
+        return None
+    if token.startswith(REVIEW_SHARE_LEGACY_PREFIX):
+        cid, sep, sig = token[len(REVIEW_SHARE_LEGACY_PREFIX):].rpartition(".")
+        if not sep or not _SHARE_CHANNEL_ID_RE.fullmatch(cid):
+            return None
+        if not _SHARE_SIGNATURE_RE.fullmatch(sig):
+            return None
+        return cid
+    if REVIEW_SHARE_SLUG_SEPARATOR not in token:
+        return None
+    slug, _, code = token.rpartition(REVIEW_SHARE_SLUG_SEPARATOR)
+    if not slug or len(slug) > 256:
+        return None
+    return _decode_share_channel_id(code)
 
 
 def verify_review_share_token(
     token: str | None, channel_id: str, user_id: str
 ) -> bool:
-    """Whether ``token`` is the signed share token for this channel/tenant."""
-    expected = review_share_token(channel_id, user_id)
-    return bool(expected) and bool(token) and hmac.compare_digest(
-        str(token), expected
-    )
+    """Whether ``token`` belongs to this channel (legacy HMAC or new code)."""
+    if isinstance(token, str) and token.startswith(REVIEW_SHARE_LEGACY_PREFIX):
+        expected = _legacy_review_share_token(channel_id, user_id)
+        return bool(expected) and hmac.compare_digest(token, expected)
+    return bool(token) and review_share_channel_id(token) == channel_id
 
 
 def review_share_link(
-    channel_id: str | None, user_id: str | None
+    channel_id: str | None,
+    user_id: str | None = None,
+    name: str | None = None,
 ) -> str | None:
     """Public Sayvors-hosted review page URL for sharing with anyone."""
-    return tracked_link(review_share_token(channel_id, user_id))
+    return tracked_link(review_share_token(channel_id, user_id, name))
+
+
+def review_share_link_for_channel(channel: Channel | None) -> str | None:
+    """Readable public review URL for a resolved Google channel row."""
+    if channel is None:
+        return None
+    name = getattr(channel, "display_name", None) or getattr(
+        channel, "listing_key", None
+    )
+    return review_share_link(channel.id, channel.user_id, name)
 
 
 async def create_share_session(
