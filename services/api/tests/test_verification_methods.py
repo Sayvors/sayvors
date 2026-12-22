@@ -145,7 +145,7 @@ async def _allow_verifications(db) -> None:
     features = dict(plan.features or {})
     features["verifications"] = True
     plan.features = features
-    await db.flush()
+    await db.commit()
 
 
 @pytest.mark.asyncio

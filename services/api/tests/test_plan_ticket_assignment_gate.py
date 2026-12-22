@@ -30,7 +30,7 @@ async def _set_free_trial_ticket_assignment(db, enabled: bool) -> None:
     features = dict(plan.features or {})
     features["ticket_assignment"] = enabled
     plan.features = features
-    await db.flush()
+    await db.commit()
 
 
 async def _seed_issue(db, user_id: str, channel_id: str = CHANNEL) -> str:

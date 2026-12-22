@@ -28,7 +28,7 @@ async def _set_free_trial_verifications(db, enabled: bool) -> None:
     features = dict(plan.features or {})
     features["verifications"] = enabled
     plan.features = features
-    await db.flush()
+    await db.commit()
 
 
 class _FakeVerificationClient:

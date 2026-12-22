@@ -30,7 +30,7 @@ async def _set_free_trial_scheduling(db, enabled: bool) -> None:
     features = dict(plan.features or {})
     features["scheduling"] = enabled
     plan.features = features
-    await db.flush()
+    await db.commit()
 
 
 def _payload(**overrides):

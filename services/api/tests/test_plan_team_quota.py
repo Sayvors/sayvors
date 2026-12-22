@@ -44,7 +44,7 @@ async def _set_free_trial_team_cap(db, cap: int) -> Plan:
         await db.execute(select(Plan).where(Plan.slug == "free-trial"))
     ).scalar_one()
     plan.max_team_members = cap
-    await db.flush()
+    await db.commit()
     return plan
 
 
