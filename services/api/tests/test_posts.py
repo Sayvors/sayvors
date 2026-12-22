@@ -734,6 +734,28 @@ async def test_sync_endpoint_admin_only(client):
     assert r.status_code == 401
 
 
+def test_posts_collection_routes_accept_slash_and_slashless():
+    """The UI sends POST /api/v1/posts while older callers use the slash."""
+    from app.modules.posts.router import router as posts_router
+
+    routes = {
+        (route.path, method)
+        for route in posts_router.routes
+        for method in (getattr(route, "methods", None) or set())
+    }
+    for path in ("/api/v1/posts", "/api/v1/posts/"):
+        assert (path, "POST") in routes
+        assert (path, "GET") in routes
+
+
+@pytest.mark.asyncio
+async def test_posts_collection_create_paths_are_not_405(client):
+    """Both UI and legacy create URLs reach the handler, never 405."""
+    for path in ("/api/v1/posts", "/api/v1/posts/"):
+        response = client.post(path, json={}, headers={"host": "localhost"})
+        assert response.status_code != 405, (path, response.status_code, response.text)
+
+
 @pytest.mark.asyncio
 async def test_post_stats_counts_by_status(monkeypatch, db, user_id):
     """The glance-card counter is fed by /stats, not the 200-row list cap."""
