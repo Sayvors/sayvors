@@ -1,4 +1,6 @@
 ﻿"""AI credit budget — pricing, durable reserve/settle, provider gate, grants."""
+import asyncio
+
 import pytest
 from sqlalchemy import select
 
@@ -1123,3 +1125,124 @@ async def test_admin_resync_previews_and_repairs_redis_to_db(
         )
     )).scalars().all()
     assert len(events) == 1
+
+
+@pytest.mark.asyncio
+async def test_provider_complete_timeout_refunds_and_records_error(monkeypatch, db):
+    """A stalled provider call fails at the hard timeout and releases the hold."""
+    from app.config import settings as app_settings
+    from app.modules.llm.models import LLMUsageEvent
+    from app.modules.llm.providers.base import (
+        LLMProvider,
+        LLMRequest,
+        ProviderError,
+    )
+
+    class _Stalled(LLMProvider):
+        async def _complete(self, req):
+            await asyncio.sleep(30)
+
+        async def stream(self, req):
+            yield "never"
+
+        def name(self):
+            return "stalled"
+
+    monkeypatch.setattr(
+        app_settings, "LLM_REQUEST_TIMEOUT_SECONDS", 0.05, raising=False
+    )
+    await _seed_live_wallet(db, _TENANT, 100)
+    req = LLMRequest(
+        model="m",
+        model_id="groq:oss-120b",
+        tenant_id=_TENANT,
+        purpose="test.timeout",
+    )
+    with pytest.raises(ProviderError) as exc:
+        await _Stalled().complete(req)
+
+    assert exc.value.status_code == 504
+    assert "timed out" in str(exc.value)
+    assert await get_balance(_TENANT) == 100
+    rows = (
+        await db.execute(
+            select(LLMUsageEvent).where(LLMUsageEvent.tenant_id == _TENANT)
+        )
+    ).scalars().all()
+    assert len(rows) == 1
+    assert rows[0].status == "error"
+    assert rows[0].total_tokens == 0
+    assert rows[0].cost_cents == 0
+
+
+@pytest.mark.asyncio
+async def test_per_request_timeout_overrides_process_default(monkeypatch):
+    from app.config import settings as app_settings
+    from app.modules.llm.providers.base import (
+        LLMProvider,
+        LLMRequest,
+        ProviderError,
+    )
+
+    class _Stalled(LLMProvider):
+        async def _complete(self, req):
+            await asyncio.sleep(30)
+
+        async def stream(self, req):
+            yield "never"
+
+        def name(self):
+            return "stalled"
+
+    monkeypatch.setattr(
+        app_settings, "LLM_REQUEST_TIMEOUT_SECONDS", 60.0, raising=False
+    )
+    with pytest.raises(ProviderError) as exc:
+        await _Stalled().complete(
+            LLMRequest(model="m", timeout_seconds=0.02)
+        )
+    assert exc.value.status_code == 504
+
+
+@pytest.mark.asyncio
+async def test_gateway_stream_times_out_and_refunds(monkeypatch, db):
+    from app.config import settings as app_settings
+    from app.modules.llm import gateway
+    from app.modules.llm.providers import registry
+    from app.modules.llm.providers.base import LLMMessage, ProviderError
+
+    captured = {}
+
+    class _Stalled:
+        async def stream(self, req):
+            yield "partial"
+            await asyncio.sleep(30)
+
+    monkeypatch.setattr(
+        registry, "get_provider_for_model", lambda model: _Stalled()
+    )
+    monkeypatch.setattr(
+        "app.modules.llm.service._resolve_model", lambda model: ("api-x", "groq")
+    )
+    monkeypatch.setattr(
+        "app.modules.llm.gateway.record_usage_event",
+        lambda req, resp, latency_ms, **kw: captured.update(resp=resp, **kw),
+    )
+    monkeypatch.setattr(
+        app_settings, "LLM_REQUEST_TIMEOUT_SECONDS", 0.05, raising=False
+    )
+
+    await _seed_live_wallet(db, _TENANT, 100)
+    with pytest.raises(ProviderError) as exc:
+        async for _ in gateway.stream(
+            model="groq:oss-120b",
+            messages=[LLMMessage(role="user", content="hi")],
+            purpose="test.stream.timeout",
+            tenant_id=_TENANT,
+        ):
+            pass
+
+    assert exc.value.status_code == 504
+    assert captured["resp"] is None
+    assert captured["status"] == "error"
+    assert await get_balance(_TENANT) == 100

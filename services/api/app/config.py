@@ -63,6 +63,11 @@ class Settings(BaseSettings):
     # .env locally as well as from Docker env_file in production. Include
     # connect-import when selecting loops explicitly.
     WORKER_LOOPS: str = ""
+    # Independent Kafka consumer slots the meta-events worker runs inside one
+    # process. Each slot owns its assigned partitions sequentially, so
+    # per-partition ordering is unchanged while different partitions process
+    # concurrently. Keep total slots across replicas <= meta-events partitions.
+    META_EVENTS_CONSUMER_CONCURRENCY: int = 4
     # Per-lane in-flight caps. Bulk carries review-request sends (provider
     # I/O), so it defaults above the old serialized value; raise it on a
     # dedicated worker replica, not on the latency-critical API process.
@@ -427,6 +432,15 @@ class Settings(BaseSettings):
     # ── LLM ────────────────────────────────────────────
     # Provider keys live exclusively in the database (Admin → LLMs).
     # No LLM keys are read from the environment.
+    # Hard ceiling for one provider call through the gateway (complete or
+    # stream). Without it a stalled provider holds a worker slot forever.
+    # 60s sits above OpenAI's 45s HTTP timeout so normal generations are
+    # unaffected; a stuck call raises ProviderError(504) and refunds the hold.
+    LLM_REQUEST_TIMEOUT_SECONDS: float = 60.0
+    # Overall ceiling for the LLM stage(s) of one inbound AI reply (first
+    # completion + optional facts-tool follow-up). The reply path passes its
+    # remaining budget into each gateway call so two slow calls cannot stack.
+    AI_REPLY_DEADLINE_SECONDS: float = 90.0
 
     # ── Speech-to-text (Faster-Whisper / CTranslate2) ──────────────────
     # General-purpose speech transcription: any audio URL from any channel

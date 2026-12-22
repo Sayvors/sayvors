@@ -1,6 +1,11 @@
+import asyncio
+import math
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import AsyncIterator
+
+
+DEFAULT_LLM_REQUEST_TIMEOUT_SECONDS = 60.0
 
 
 class ProviderError(Exception):
@@ -9,6 +14,31 @@ class ProviderError(Exception):
         self.message = message
         self.status_code = status_code
         super().__init__(f"{provider}: {message}")
+
+
+def resolve_llm_timeout(timeout_seconds: float | None = None) -> float:
+    """Resolve the hard timeout for one provider call.
+
+    An explicit per-request budget (the AI-reply deadline) wins; otherwise the
+    process setting applies. Missing, non-finite, or non-positive values fall
+    back to the default so a bad env var can never disable the guard.
+    """
+    raw = timeout_seconds
+    if raw is None:
+        from ....config import settings
+
+        raw = getattr(
+            settings,
+            "LLM_REQUEST_TIMEOUT_SECONDS",
+            DEFAULT_LLM_REQUEST_TIMEOUT_SECONDS,
+        )
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return DEFAULT_LLM_REQUEST_TIMEOUT_SECONDS
+    if not math.isfinite(value) or value <= 0:
+        return DEFAULT_LLM_REQUEST_TIMEOUT_SECONDS
+    return value
 
 
 @dataclass
@@ -91,6 +121,10 @@ class LLMRequest:
     # Never stored on the provider: provider instances are shared across
     # concurrent tenants, so provider-level state can mix token counts.
     stream_usage: LLMUsage | None = field(default=None, repr=False)
+    # Optional per-call ceiling (seconds) overriding the process-wide LLM
+    # timeout. Used by the AI-reply deadline so two sequential calls share one
+    # budget instead of each getting the full timeout.
+    timeout_seconds: float | None = None
 
 
 @dataclass
@@ -156,9 +190,14 @@ class LLMProvider(ABC):
         )
 
         t0 = time.monotonic()
+        timeout_seconds = resolve_llm_timeout(getattr(req, "timeout_seconds", None))
         try:
-            resp = await self._complete(req)
-        except Exception as e:
+            async with asyncio.timeout(timeout_seconds):
+                resp = await self._complete(req)
+        except asyncio.CancelledError:
+            # External cancellation (worker shutdown/request abort): release
+            # the hold and stamp the pending usage row before propagating, so
+            # a cancelled call cannot strand wallet credit in `pending`.
             if reservation is not None:
                 from ...billing.budget import settle
 
@@ -169,10 +208,37 @@ class LLMProvider(ABC):
                 None,
                 int((time.monotonic() - t0) * 1000),
                 status="error",
-                error=str(e)[:300],
+                error="cancelled",
                 cost_micro_usd=0,
                 ledger_id=reservation.id if reservation is not None else None,
             ))
+            raise
+        except Exception as raw_error:
+            error = (
+                ProviderError(
+                    self.name(),
+                    f"request timed out after {timeout_seconds:g}s",
+                    504,
+                )
+                if isinstance(raw_error, TimeoutError)
+                else raw_error
+            )
+            if reservation is not None:
+                from ...billing.budget import settle
+
+                await settle(reservation, 0, actual_micro_usd=0)
+            await await_maybe(finish_usage_event(
+                start,
+                req,
+                None,
+                int((time.monotonic() - t0) * 1000),
+                status="error",
+                error=str(error)[:300],
+                cost_micro_usd=0,
+                ledger_id=reservation.id if reservation is not None else None,
+            ))
+            if error is not raw_error:
+                raise error from raw_error
             raise
 
         from ..usage import await_maybe

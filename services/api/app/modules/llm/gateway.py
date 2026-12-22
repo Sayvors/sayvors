@@ -21,6 +21,7 @@ and the existing test seams keep working; it is imported lazily to avoid a
 module cycle (``service`` imports this module for its own chat calls).
 """
 
+import asyncio
 import time
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
@@ -44,6 +45,7 @@ from .providers.base import (
     ToolDefinition,
     ToolParameter,
     merge_consecutive,
+    resolve_llm_timeout,
 )
 from .usage import await_maybe, record_usage_event, start_usage_event
 
@@ -154,6 +156,7 @@ def _build_request(
     tenant_id: str | None,
     channel_id: str | None,
     images: list[tuple[str, bytes]] | None = None,
+    timeout_seconds: float | None = None,
 ) -> LLMRequest:
     return LLMRequest(
         model=resolved.api_model,
@@ -168,6 +171,7 @@ def _build_request(
         purpose=purpose,
         channel_id=channel_id,
         images=images or [],
+        timeout_seconds=timeout_seconds,
     )
 
 
@@ -206,13 +210,15 @@ async def complete(
     tenant_id: str | None = None,
     channel_id: str | None = None,
     images: list[tuple[str, bytes]] | None = None,
+    timeout_seconds: float | None = None,
 ) -> LLMResponse:
     """One completion through the budgeted, metered path.
 
     ``purpose`` has no default: an LLM call nobody can attribute is a cost
     nobody budgeted for, so every caller must name its use. ``images`` is how
     multimodal callers (e.g. the banner photo check) attach inline image data
-    without bypassing the metered path.
+    without bypassing the metered path. ``timeout_seconds`` optionally lowers
+    the provider-call ceiling for this request (see ``resolve_llm_timeout``).
     """
     await registry.ensure_provider_keys_fresh()
     # Plan entitlement: AI replies must be enabled for this tenant.
@@ -234,6 +240,7 @@ async def complete(
         tenant_id=tenant_id,
         channel_id=channel_id,
         images=images,
+        timeout_seconds=timeout_seconds,
     )
     try:
         return _with_sanitized_content(await provider.complete(req))
@@ -257,6 +264,7 @@ async def stream(
     max_tokens: int = 1000,
     tenant_id: str | None = None,
     channel_id: str | None = None,
+    timeout_seconds: float | None = None,
 ) -> AsyncIterator[str]:
     """Yield a streamed completion through the budgeted, metered path.
 
@@ -267,6 +275,7 @@ async def stream(
     exactly once, in ``finally``, so a provider failure refunds it and a client
     disconnect still charges for what was delivered.
     """
+    timeout_seconds = resolve_llm_timeout(timeout_seconds)
     await registry.ensure_provider_keys_fresh()
     # Plan entitlement: AI replies must be enabled for this tenant.
     if tenant_id:
@@ -314,37 +323,71 @@ async def stream(
     started = time.monotonic()
     completed = False
     failure: Exception | None = None
-    try:
-        async for chunk in provider.stream(req):
+
+    async def _timed_stream_chunks(stream_provider):
+        """Yield chunks under one provider-time deadline.
+
+        The clock only runs while awaiting the provider's next chunk, not
+        while the downstream consumer handles a yielded chunk, so a slow
+        reader cannot turn normal streaming into a fake timeout.
+        """
+        deadline = time.monotonic() + timeout_seconds
+        iterator = stream_provider.stream(req).__aiter__()
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError
+            try:
+                async with asyncio.timeout(remaining):
+                    chunk = await anext(iterator)
+            except StopAsyncIteration:
+                return
             if not chunk:
                 continue
             parts.append(chunk)
             yield chunk
-        completed = True
-    except Exception as e:  # re-raised after the usage row and refund
-        if (
-            isinstance(e, ProviderError)
-            and e.status_code in (401, 403)
-            and not parts
-        ):
-            # Nothing has been streamed yet, so a retry cannot duplicate text.
-            # Rebuild the client from the current database key and try once.
-            await registry.reset_provider(resolved.provider)
-            try:
-                retry_provider = registry.get_provider_for_model(model)
-                req.stream_usage = None
-                async for chunk in retry_provider.stream(req):
-                    if not chunk:
-                        continue
-                    parts.append(chunk)
-                    yield chunk
-                completed = True
-                return
-            except Exception as retry_error:
-                failure = retry_error
-                raise
-        failure = e
-        raise
+
+    def _timeout_error() -> ProviderError:
+        return ProviderError(
+            resolved.provider,
+            f"request timed out after {timeout_seconds:g}s",
+            504,
+        )
+
+    try:
+        try:
+            async for chunk in _timed_stream_chunks(provider):
+                yield chunk
+            completed = True
+        except TimeoutError as timeout_exc:
+            failure = _timeout_error()
+            raise failure from timeout_exc
+        except Exception as e:  # re-raised after the usage row and refund
+            failure = e
+            if (
+                isinstance(e, ProviderError)
+                and e.status_code in (401, 403)
+                and not parts
+            ):
+                # Nothing has been streamed yet, so a retry cannot duplicate
+                # text. Rebuild the client from the current database key and
+                # try once.
+                await registry.reset_provider(resolved.provider)
+                try:
+                    retry_provider = registry.get_provider_for_model(model)
+                    req.stream_usage = None
+                    async for chunk in _timed_stream_chunks(retry_provider):
+                        yield chunk
+                    completed = True
+                    failure = None
+                    return
+                except TimeoutError as timeout_exc:
+                    failure = _timeout_error()
+                    raise failure from timeout_exc
+                except Exception as retry_error:
+                    failure = retry_error
+                    raise
+            raise
     finally:
         latency_ms = int((time.monotonic() - started) * 1000)
         text = "".join(parts)

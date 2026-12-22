@@ -1,8 +1,8 @@
 # AI-Reply Throughput Runbook
 
 **Target:** 10k msg/min (~167 msg/s) sustained inbound AI replies  
-**Current:** ~2 msg/s per worker replica  
-**Gap:** ~83× headroom needed
+**Current:** ~2 msg/s per consumer slot; 4 slots per worker process by default
+**Gap:** ~83× headroom needed (partition ceiling is now the hard limit)
 
 ## Architecture
 
@@ -18,20 +18,35 @@ Meta webhook
     -> adapter.send_text_message() -> Meta Cloud API
 ```
 
-Kafka topic `meta-events` is provisioned with **12 partitions**. The consumer
-group `meta-events-replier` balances those partitions across worker replicas.
+Kafka topic `meta-events` is provisioned with **12 partitions**. Each worker
+process runs `META_EVENTS_CONSUMER_CONCURRENCY` independent consumers (default
+**4**) in the `meta-events-replier` group. Kafka assigns each partition to
+exactly one consumer in the group, and each slot processes its messages
+sequentially: per-partition ordering is preserved while different partitions
+are processed concurrently. Offsets commit only after the DB outcome is
+durable; a slot failure recreates only that slot's consumer.
 
-## Scaling knob: WORKER_LOOPS
+Every LLM call is bounded by `LLM_REQUEST_TIMEOUT_SECONDS` (default 60s) and
+the inbound AI-reply generation by `AI_REPLY_DEADLINE_SECONDS` (default 90s).
+A stalled provider raises `ProviderError(504)`, refunds the credit hold, marks
+the usage row failed/zero cost and frees the consumer slot instead of holding
+it indefinitely.
+
+## Scaling knobs: WORKER_LOOPS and META_EVENTS_CONSUMER_CONCURRENCY
 
 The worker entrypoint (`python -m app.workers`) starts every registered loop
 by default. To run only the AI-reply loop:
 
 ```bash
-WORKER_LOOPS=meta-events-ai-replies python -m app.workers
+WORKER_LOOPS=meta-events-ai-replies \
+META_EVENTS_CONSUMER_CONCURRENCY=4 \
+python -m app.workers
 ```
 
 Unknown loop names fail fast (`SystemExit`), so a typo'd env var cannot
-silently run nothing.
+silently run nothing. Total active consumers in the group = replicas ×
+`META_EVENTS_CONSUMER_CONCURRENCY`; consumers beyond the topic partition count
+sit idle. Keep the value `>= 1`; the worker clamps it to `1..32`.
 
 The default (unset `WORKER_LOOPS`) starts every loop on one process — the
 single-container dev topology. For production, split by role:
@@ -43,22 +58,30 @@ single-container dev topology. For production, split by role:
 | General worker | `google-reviews-auto-reply,lead-actions,post-publisher,analytics-consumer,...` | Everything else |
 
 Multiple AI worker replicas can run in parallel; Kafka rebalances the 12
-partitions across them.
+partitions across all consumer slots in the group.
 
 ## Throughput math
 
 | Metric | Value |
 |--------|-------|
-| Current per-worker | ~2 msg/s (~120 msg/min) |
+| Current per consumer slot | ~2 msg/s (~120 msg/min) |
+| Slots per worker process | 4 (`META_EVENTS_CONSUMER_CONCURRENCY`) |
+| Per-worker theoretical | ~8 msg/s (before provider/DB limits) |
+| Partitions today | 12 (max active consumers = 12 → ~24 msg/s cluster cap) |
 | Target | 10k msg/min (~167 msg/s) |
-| Partitions | 12 (one consumer per partition max) |
-| Workers needed | ceil(167 / 2) = ~84 AI worker replicas |
+| Phase 2 topic target | 96 partitions → 96 slots × ~2 = ~192 msg/s |
+| Worker processes needed at target | ceil(167 / (4 × 2)) = ~21 (84 slots) |
 
-The 2 msg/s figure is dominated by:
+The 2 msg/s per-slot figure is dominated by:
 1. Poll interval + claim latency (outbox -> Kafka relay)
 2. LLM generation time (budgeted: reserve + settle per call)
 3. Meta Cloud API send latency
 4. One message per poll (`max_poll_records=1`) keeps offsets ordered
+
+Raising slots per process multiplies throughput only until total slots reach
+the `meta-events` partition count (12 today). Phase 2 expands the topic and
+keys outbox publishes by conversation so one tenant is not pinned to one
+partition.
 
 ## First batching candidate: ingress commits
 
@@ -92,11 +115,13 @@ psql -c "SELECT status, count(*) FROM event_outbox WHERE event_type LIKE 'meta.%
 ```bash
 # On each AI worker host:
 WORKER_LOOPS=meta-events-ai-replies,escalation-sweeps \
+META_EVENTS_CONSUMER_CONCURRENCY=4 \
 python -m app.workers
 ```
 
-Start with 2-4 replicas, then double until consumer lag stays near 0 under
-load.
+Start with 2-4 replicas (each 4 slots), then double until consumer lag stays
+near 0 under load. More than 12 active consumers against the current 12
+partitions leaves the extras idle until Phase 2 raises the partition count.
 
 ### 3. Watch for rebalancing
 
@@ -119,8 +144,13 @@ brief processing pause.
 
 ## Runbook: scaling down
 
-Reduce replicas in steps. Kafka will rebalance partitions to remaining
-consumers. Consumer lag may rise briefly during rebalance but should clear.
+Reduce `META_EVENTS_CONSUMER_CONCURRENCY` and/or replicas in steps. Kafka will
+rebalance partitions to remaining consumers. Consumer lag may rise briefly
+during rebalance but should clear.
+
+Each slot owns its own DB session during message processing plus short
+metering/budget sessions; size `DB_POOL_SIZE` + `DB_POOL_MAX_OVERFLOW` per
+worker process for the slot count before raising concurrency.
 
 ## Monitoring
 

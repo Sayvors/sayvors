@@ -58,6 +58,14 @@ set `WORKER_LOOPS`, include `connect-import` for the first-connect Google
 import and AI draft workspace. The outbox drainer starts alongside the selected loops and is not selected through
 `WORKER_LOOPS`.
 
+The `meta-events-ai-replies` loop runs `META_EVENTS_CONSUMER_CONCURRENCY`
+independent Kafka consumers in one process (default 4, clamped 1–32). Each
+slot keeps per-partition order; different partitions process concurrently.
+Keep replicas × slots at or below the `meta-events` partition count. LLM calls
+are bounded by `LLM_REQUEST_TIMEOUT_SECONDS` (default 60s) and inbound AI reply
+generation by `AI_REPLY_DEADLINE_SECONDS` (default 90s), so a stalled provider
+releases the consumer slot instead of pinning it.
+
 ## Unified job lanes
 
 The unified job registry currently maps types to these lanes:

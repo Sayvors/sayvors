@@ -18,6 +18,7 @@ DB decides the tenant, never the payload claim.
 import asyncio
 import json
 import logging
+import time
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -735,12 +736,35 @@ async def _generate_reply(
     from ..models import ChannelMessage
     from ...llm.gateway import (
         LLMMessage,
+        ProviderError,
         complete,
         merge_consecutive,
         resolve_tenant_model,
     )
 
     model_id = await resolve_tenant_model(db)  # ValueError when nothing enabled
+    from ....config import settings as _settings
+
+    try:
+        reply_deadline_seconds = float(
+            getattr(_settings, "AI_REPLY_DEADLINE_SECONDS", 90.0)
+        )
+    except (TypeError, ValueError):
+        reply_deadline_seconds = 90.0
+    if not (0 < reply_deadline_seconds < float("inf")):
+        reply_deadline_seconds = 90.0
+    reply_deadline_at = time.monotonic() + reply_deadline_seconds
+
+    def _remaining_reply_seconds() -> float:
+        """Budget left for the next gateway call in this reply generation."""
+        remaining = reply_deadline_at - time.monotonic()
+        if remaining <= 0:
+            raise ProviderError(
+                model_id.split(":", 1)[0] if ":" in model_id else model_id,
+                f"AI reply deadline exceeded after {reply_deadline_seconds:g}s",
+                504,
+            )
+        return remaining
 
     # HISTORY IS SCOPED PER CONTACT — never per channel.
     #
@@ -946,6 +970,7 @@ async def _generate_reply(
         tenant_id=tenant_id,
         purpose=f"{platform.lower()}.auto_reply",
         channel_id=channel.id,
+        timeout_seconds=_remaining_reply_seconds(),
     )
 
     # The model may still ask for a fact the router did not detect. Execute the
@@ -989,6 +1014,7 @@ async def _generate_reply(
                 tenant_id=tenant_id,
                 purpose=f"{platform.lower()}.auto_reply",
                 channel_id=channel.id,
+                timeout_seconds=_remaining_reply_seconds(),
             )
 
     return (resp.content or "").strip()
