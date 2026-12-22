@@ -73,6 +73,15 @@ TEST_ENGINE = create_async_engine(
     connect_args={"check_same_thread": False},
     echo=False,
 )
+# aiosqlite 0.22 advertises has_terminate=True, so SQLAlchemy force-terminates
+# a pooled connection when a leaked _ConnectionFairy is garbage-collected.
+# With StaticPool every session shares that one physical connection, so GC of
+# an abandoned session from any test would stop the connection mid-flight and
+# the live test would fail with "no active connection"/"Connection closed".
+# Disable hard-terminate on the test dialect only: the per-test dispose below
+# closes the connection cleanly inside the async fixture, and the keeper keeps
+# a GC'd fairy from being able to tear down a live session.
+TEST_ENGINE.sync_engine.dialect.has_terminate = False
 TEST_SESSION = async_sessionmaker(TEST_ENGINE, class_=AsyncSession, expire_on_commit=False)
 
 
