@@ -316,18 +316,19 @@ def test_ci_workflow_covers_regression_tests_builds_migrations_and_supply_chain(
     assert "secrets-scan" in gate_block
     assert "lint-frontend" not in gate_block
     assert "check-admin" not in gate_block
-    # Image is built locally, scanned + SBOM'd, and only then pushed.
+    # Image is built in the local daemon first, then pushed. Vulnerability
+    # scanning is intentionally run locally by the operator, not in Actions.
     assert "push: false" in deploy
     assert "load: true" in deploy
-    assert "trivy-action" in deploy
-    assert "sbom.cdx.json" in deploy
-    assert "trivy-sarif-" in deploy
-    assert deploy.index("trivy-action") < deploy.index("docker push")
+    assert "trivy-action" not in deploy
+    assert "sbom.cdx.json" not in deploy
+    assert "trivy-sarif-" not in deploy
+    assert deploy.index("build-image") < deploy.index("docker push")
 
     promote = _text(".github/workflows/promote-production.yml")
     assert "secrets-scan" in promote
-    assert "trivy-action" in promote
-    assert "sbom.cdx.json" in promote
+    assert "trivy-action" not in promote
+    assert "sbom.cdx.json" not in promote
 
     # Lockfile is regenerated for the real API workspace member and includes
     # the newer connector/browser deps; the empty crawler skeleton is not a
