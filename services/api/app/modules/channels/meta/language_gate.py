@@ -92,20 +92,22 @@ async def prompt_once(db, channel_id: str, contact_phone: str) -> bool:
     durable signal: a failed earlier prompt wrote no row, so it retries,
     while any human/AI reply means the conversation already started.
     """
-    from sqlalchemy import func, select
+    from sqlalchemy import select
 
     from ...channels.service import hash_contact_phone
     from ..models import ChannelMessage
 
-    count = (
+    # Existence check with LIMIT 1: COUNT(*) walks every outbound row of a
+    # long-running customer just to answer "has this thread started?".
+    first_outbound = (
         await db.execute(
-            select(func.count())
-            .select_from(ChannelMessage)
+            select(ChannelMessage.id)
             .where(
                 ChannelMessage.channel_id == channel_id,
                 ChannelMessage.direction == "outbound",
                 ChannelMessage.contact_phone_hash == hash_contact_phone(contact_phone),
             )
+            .limit(1)
         )
-    ).scalar() or 0
-    return count == 0
+    ).scalar_one_or_none()
+    return first_outbound is None

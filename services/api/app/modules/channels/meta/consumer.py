@@ -127,22 +127,44 @@ async def _publish_message_notification(db, tenant_id: str, row, platform: str) 
     })
 
 
-async def _typing_indicator_enabled(tenant_id: str) -> bool:
+async def _load_reply_user(db, tenant_id: str):
+    """Load the tenant row once for the reply path's typing/chat/style/prompt."""
+    from ...users.models import User
+
+    return (
+        await db.execute(select(User).where(User.id == tenant_id))
+    ).scalar_one_or_none()
+
+
+async def _typing_indicator_enabled(
+    tenant_id: str, db=None, *, preloaded: bool | None = None
+) -> bool:
     """Has this tenant left the typing indicator on?
 
     Defaults to True when the column is missing or unreadable: the indicator is
     cosmetic, so a lookup failure must never silently suppress it (nor raise
     into the reply path). Mirrors the send path's best-effort contract.
+    ``db`` / ``preloaded`` let the consumer reuse the one tenant read it
+    already does for the reply instead of opening a second session.
     """
     try:
+        if preloaded is not None:
+            return bool(preloaded)
         from ...users.models import User
 
-        async with async_session() as s:
+        if db is not None:
             value = (
-                await s.execute(
+                await db.execute(
                     select(User.typing_indicator).where(User.id == tenant_id)
                 )
             ).scalar_one_or_none()
+        else:
+            async with async_session() as s:
+                value = (
+                    await s.execute(
+                        select(User.typing_indicator).where(User.id == tenant_id)
+                    )
+                ).scalar_one_or_none()
         return True if value is None else bool(value)
     except Exception:
         return True
@@ -723,6 +745,8 @@ async def _generate_reply(
     attachment_note: str | None = None,
     ticket=None,
     temperature: float | None = None,
+    user=None,
+    thread_state=None,
 ) -> str:
     """Generate an AI reply from THIS CONTACT's conversation + business profile.
 
@@ -820,7 +844,8 @@ async def _generate_reply(
 
     from ...users.models import User
 
-    user = (await db.execute(select(User).where(User.id == tenant_id))).scalar_one()
+    if user is None:
+        user = (await db.execute(select(User).where(User.id == tenant_id))).scalar_one()
 
     # Knowledge blocks come from the shared layer: identity, facts (with the
     # tool-result framing this surface has always used), databank grounding,
@@ -919,7 +944,8 @@ async def _generate_reply(
             from .language_gate import language_block
             from .thread_state import get_thread_state
 
-            thread_state = await get_thread_state(db, channel.id, contact)
+            if thread_state is None:
+                thread_state = await get_thread_state(db, channel.id, contact)
             lang_block = language_block(
                 getattr(thread_state, "preferred_language", None)
             )
@@ -1020,21 +1046,24 @@ async def _generate_reply(
     return (resp.content or "").strip()
 
 
-async def _load_chat_settings(db, tenant_id: str) -> dict:
+async def _load_chat_settings(db, tenant_id: str, *, user=None) -> dict:
     """Normalized per-tenant chat-voice knobs (temperature, linter flag).
 
-    One indexed PK read; NULL/missing/junk resolve to safe defaults so a
-    bad hand-edit can never break a reply.
+    One indexed PK read, or the caller's already-loaded tenant row; NULL or
+    junk resolves to safe defaults so a bad hand-edit never breaks a reply.
     """
     from ...users.models import User
     from .chat_voice import normalize_chat_settings
 
     try:
-        value = (
-            await db.execute(
-                select(User.chat_settings).where(User.id == tenant_id)
-            )
-        ).scalar_one_or_none()
+        if user is not None:
+            value = user.chat_settings
+        else:
+            value = (
+                await db.execute(
+                    select(User.chat_settings).where(User.id == tenant_id)
+                )
+            ).scalar_one_or_none()
     except Exception as e:  # noqa: BLE001 — defaults are safe
         logger.warning(
             "chat settings read failed tenant=%s: %s: %s",
@@ -2688,10 +2717,15 @@ async def _process_inbound_message(event: dict, data: dict) -> None:
         # Cloud API has no "recording audio" variant — text dots are what
         # exists. Best-effort: failure here changes nothing downstream.
         #
-        # Gated on the tenant's typing_indicator setting, which used to be a
-        # UI-only toggle that persisted nothing. One indexed read, joined with
-        # the row fetched below rather than issuing a second query.
-        show_typing = await _typing_indicator_enabled(tenant_id)
+        # Gated on the tenant's typing_indicator setting. The tenant row is
+        # loaded once here and reused for typing, chat voice, response style
+        # and the reply prompt below (one round trip instead of four).
+        reply_user = await _load_reply_user(db, tenant_id)
+        show_typing = await _typing_indicator_enabled(
+            tenant_id,
+            db,
+            preloaded=getattr(reply_user, "typing_indicator", None),
+        )
 
         if show_typing:
             await adapter.send_typing_indicator(phone_number_id, token, wamid)
@@ -2709,7 +2743,12 @@ async def _process_inbound_message(event: dict, data: dict) -> None:
         from .thread_state import apply_classification, clear_confusion
 
         stats = await classify_thread(db, channel.id, from_wa)
-        await apply_classification(db, channel.id, from_wa, stats)
+        state = (
+            await apply_classification(
+                db, channel.id, from_wa, stats, state=state
+            )
+            or state
+        )
         await db.commit()
         # A chosen language outranks the classifier: the customer picked it
         # explicitly, and the voice-note path reads this value.
@@ -2997,14 +3036,7 @@ async def _process_inbound_message(event: dict, data: dict) -> None:
             sticker_key = resume_plan.get("sticker_key")
             lead_delta = resume_plan.get("lead_delta")
             voice_sent = False
-            from ...users.models import User as _User
-
-            style_row = (
-                await db.execute(
-                    select(_User.lead_settings).where(_User.id == tenant_id)
-                )
-            ).first()
-            lead_settings = style_row.lead_settings if style_row else None
+            lead_settings = getattr(reply_user, "lead_settings", None)
             completed, provider_msg_id = await _send_whatsapp_ai_parts(
                 db, adapter, channel, inbound_row,
                 asset=asset,
@@ -3042,7 +3074,9 @@ async def _process_inbound_message(event: dict, data: dict) -> None:
             return
 
         try:
-            chat_settings = await _load_chat_settings(db, tenant_id)
+            chat_settings = await _load_chat_settings(
+                db, tenant_id, user=reply_user
+            )
             # A quoted handoff code that did not resolve (expired, or already
             # used by another message) must not dead-end in the generic "you
             # shared a code" drift. Tell the AI to acknowledge the link is
@@ -3066,6 +3100,8 @@ async def _process_inbound_message(event: dict, data: dict) -> None:
                 "contact": from_wa or None,
                 "ticket": inbound_lead,
                 "temperature": chat_settings["temperature"],
+                "user": reply_user,
+                "thread_state": state,
             }
             if code_status in ("expired", "used"):
                 reply_kwargs["context"] = (
@@ -3181,27 +3217,19 @@ async def _process_inbound_message(event: dict, data: dict) -> None:
             await _publish_typing(tenant_id, channel.id, from_wa, False)
             raise RuntimeError("AI reply was empty")
 
-        # Tenant delivery config — one indexed read for both knobs: response
-        # style (text shape) and voice replies tier (voice notes when the
-        # customer seems confused). Missing rows/columns degrade to defaults.
-        from ...users.models import User
+        # Tenant delivery config — reuse the tenant row loaded before the
+        # classifier: response style (text shape), voice replies tier and lead
+        # settings. A missing row degrades to defaults.
         from .response_style import normalize_response_style, render_response
         from .voice import as_voice_note, normalize_voice_tier, synthesize_voice_note
 
-        style_row = (
-            await db.execute(
-                select(User.response_style, User.voice_replies, User.lead_settings).where(
-                    User.id == tenant_id
-                )
-            )
-        ).first()
         response_style = normalize_response_style(
-            style_row.response_style if style_row else None
+            getattr(reply_user, "response_style", None)
         )
         voice_tier = normalize_voice_tier(
-            style_row.voice_replies if style_row else None
+            getattr(reply_user, "voice_replies", None)
         )
-        lead_settings = style_row.lead_settings if style_row else None
+        lead_settings = getattr(reply_user, "lead_settings", None)
 
         # Voice escape hatch: a confused customer gets the reply as a voice
         # note in their own language. Any problem (no engine for the tier,
@@ -4132,10 +4160,12 @@ async def _handle_facebook_message(event: dict, data: dict) -> None:
             )
             return
 
+        reply_user = await _load_reply_user(db, tenant_id)
         try:
             raw_reply = await _generate_reply(
                 db, channel, tenant_id, text, platform="Facebook", contact=psid,
                 ticket=lead,
+                user=reply_user,
             )
         except Exception as e:  # noqa: BLE001 - stored message is the truth
             logger.warning("Messenger reply generation failed mid=%s: %s", mid[:32], e)
@@ -4298,7 +4328,6 @@ async def _handle_facebook_message(event: dict, data: dict) -> None:
         # durable follow-up when the reply ended with a question (the lead
         # follow-up worker sends Messenger nudges too).
         from .lead_engine import is_open_question, schedule_followup
-        from ...users.models import User
 
         lead = await capture_lead(
             db,
@@ -4313,11 +4342,6 @@ async def _handle_facebook_message(event: dict, data: dict) -> None:
             require_intent=True,
         )
         if lead is not None and is_open_question(reply):
-            lead_settings_row = (
-                await db.execute(
-                    select(User.lead_settings).where(User.id == tenant_id)
-                )
-            ).first()
             await schedule_followup(
                 db,
                 lead=lead,
@@ -4326,9 +4350,7 @@ async def _handle_facebook_message(event: dict, data: dict) -> None:
                 platform="facebook",
                 guard_message_id=mid[:200] or None,
                 question=reply,
-                settings=(
-                    lead_settings_row.lead_settings if lead_settings_row else None
-                ),
+                settings=getattr(reply_user, "lead_settings", None),
             )
 
 
@@ -4901,8 +4923,14 @@ async def _handle_instagram_message(event: dict, data: dict) -> None:
 
         # Typing dots while the reply is prepared — best-effort, exactly
         # like WhatsApp: failure here changes nothing downstream. Gated on
-        # the same tenant setting.
-        if await _typing_indicator_enabled(tenant_id):
+        # the same tenant setting; reuse one tenant read for typing, chat
+        # settings, style and the prompt below.
+        reply_user = await _load_reply_user(db, tenant_id)
+        if await _typing_indicator_enabled(
+            tenant_id,
+            db,
+            preloaded=getattr(reply_user, "typing_indicator", None),
+        ):
             await adapter.send_typing_indicator(page_id, page_token, igsid)
 
             # Dashboard-side twin of the Meta typing indicator (see the
@@ -4931,12 +4959,15 @@ async def _handle_instagram_message(event: dict, data: dict) -> None:
             await db.commit()
 
         try:
-            chat_settings = await _load_chat_settings(db, tenant_id)
+            chat_settings = await _load_chat_settings(
+                db, tenant_id, user=reply_user
+            )
             raw_reply = await _generate_reply(
                 db, channel, tenant_id, text or "", platform="Instagram",
                 contact=igsid or None,
                 ticket=lead,
                 temperature=chat_settings["temperature"],
+                user=reply_user,
             )
         except Exception as e:
             logger.warning(
@@ -5003,18 +5034,12 @@ async def _handle_instagram_message(event: dict, data: dict) -> None:
         # Same response-style rendering as WhatsApp: default "concise" is a
         # single DM; multi-part styles double as defense against Meta's
         # 1000-byte per-message cap.
-        from ...users.models import User
         from .response_style import normalize_response_style, render_response
 
-        style_row = (
-            await db.execute(
-                select(User.response_style, User.lead_settings).where(User.id == tenant_id)
-            )
-        ).first()
         response_style = normalize_response_style(
-            style_row.response_style if style_row else None
+            getattr(reply_user, "response_style", None)
         )
-        lead_settings = style_row.lead_settings if style_row else None
+        lead_settings = getattr(reply_user, "lead_settings", None)
         messages = await render_response(
             response_style, reply, tenant_id, db,
             lint_enabled=chat_settings["lint_enabled"],

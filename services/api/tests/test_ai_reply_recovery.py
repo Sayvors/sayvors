@@ -155,7 +155,7 @@ def _wire(monkeypatch, adapter, *, auto_reply=True):
 
     monkeypatch.setattr(consumer, "_auto_reply_enabled", _enabled)
 
-    async def _typing(_tenant_id):
+    async def _typing(*_args, **_kwargs):
         return False
 
     monkeypatch.setattr(consumer, "_typing_indicator_enabled", _typing)

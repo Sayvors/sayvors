@@ -103,8 +103,29 @@ SAVEPOINT for its insert so a duplicate mid-batch rolls back only that insert
 and never discards sibling events already staged. An unexpected failure rolls
 back the whole delivery and Meta's retry re-processes it idempotently.
 
-This does not change the consumer path — only the ingress publisher. Further
-Phase 3 work is per-message DB/context round-trip reduction in the consumer.
+This does not change the consumer path — only the ingress publisher.
+
+## Consumer round-trip consolidation (Phase 3)
+
+The normal reply path used to read the tenant `users` row four times (typing
+flag in its own new session, chat settings, response style/voice/lead settings,
+then the prompt user object) and reload `whatsapp_thread_states` up to three
+times. It now:
+
+- loads the tenant row once (`_load_reply_user`) and passes it through typing,
+  chat voice settings, response style, lead settings and `_generate_reply`;
+- lets `_typing_indicator_enabled` use a shared session or preloaded value
+  instead of opening a second session per message;
+- loads `WhatsAppThreadState` once and hands it to `apply_classification` and
+  `_generate_reply` (which returns the updated state);
+- reuses the loaded tenant row for Instagram/Facebook response style and
+  Facebook follow-up settings;
+- checks `prompt_once` with `LIMIT 1` instead of `COUNT(*)`.
+
+Net effect on a normal WhatsApp reply: **4 tenant SELECTs → 1**, one fewer
+connection checkout, and up to **2 repeated thread-state SELECTs removed**.
+Further opportunities are sharing the history window between the classifier
+and reply prompt and moving optional post-reply enrichment off the slot.
 
 ## Runbook: scaling up
 
