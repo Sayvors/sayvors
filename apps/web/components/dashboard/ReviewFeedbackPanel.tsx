@@ -54,14 +54,14 @@ export default function ReviewFeedbackPanel({
   const showNext = offset + PAGE < total;
 
   return (
-    <section className="rounded-[8px] border border-ink/[0.06] bg-white p-5 dark:border-fog/[0.08] dark:bg-ink">
+    <section className="rounded-[8px] border border-[#3d1d6e]/10 bg-white p-5 dark:border-fog/[0.08] dark:bg-ink">
       <div className="flex flex-wrap items-start justify-between gap-2">
         {showIntro ? (
           <div>
-            <h3 className="text-[14px] font-bold text-ink dark:text-fog">
+            <h3 className="text-[14px] font-bold text-[#3d1d6e] dark:text-fog">
               {l.feedbackTitle}
             </h3>
-            <p className="mt-0.5 text-[11px] text-ink/50 dark:text-fog/50">
+            <p className="mt-0.5 text-[11px] text-[#3d1d6e]/50 dark:text-fog/50">
               {l.feedbackBody}
             </p>
           </div>
@@ -73,7 +73,7 @@ export default function ReviewFeedbackPanel({
             setOffset(0);
           }}
           aria-label={l.feedbackFilter}
-          className={`rounded-[8px] border border-ink/[0.08] bg-white px-3 py-2 text-[12px] text-ink dark:border-fog/[0.1] dark:bg-ink dark:text-fog ${
+          className={`rounded-[8px] border border-[#3d1d6e]/15 bg-white px-3 py-2 text-[12px] text-[#3d1d6e] dark:border-fog/[0.1] dark:bg-ink dark:text-fog ${
             showIntro ? "" : "ms-auto"
           }`}
         >
@@ -88,37 +88,37 @@ export default function ReviewFeedbackPanel({
 
       {summary ? (
         <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <div className="rounded-[8px] bg-ink/[0.03] px-3 py-2.5 dark:bg-fog/[0.05]">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-ink/45 dark:text-fog/45">
+          <div className="rounded-[8px] bg-[#f3f0ff] px-3 py-2.5 dark:bg-fog/[0.05]">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[#3d1d6e]/45 dark:text-fog/45">
               {l.feedbackAvg}
             </p>
-            <p className="mt-1 text-[20px] font-bold leading-none text-ink dark:text-fog">
+            <p className="mt-1 text-[20px] font-bold leading-none text-[#3d1d6e] dark:text-fog">
               {summary.average_rating !== null
                 ? `${summary.average_rating.toFixed(1)}★`
                 : "—"}
             </p>
           </div>
-          <div className="rounded-[8px] bg-ink/[0.03] px-3 py-2.5 dark:bg-fog/[0.05]">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-ink/45 dark:text-fog/45">
+          <div className="rounded-[8px] bg-[#f3f0ff] px-3 py-2.5 dark:bg-fog/[0.05]">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[#3d1d6e]/45 dark:text-fog/45">
               {l.feedbackResponses}
             </p>
-            <p className="mt-1 text-[20px] font-bold leading-none text-ink dark:text-fog">
+            <p className="mt-1 text-[20px] font-bold leading-none text-[#3d1d6e] dark:text-fog">
               {fmt(summary.total_responses)}
             </p>
           </div>
-          <div className="rounded-[8px] bg-ink/[0.03] px-3 py-2.5 dark:bg-fog/[0.05]">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-ink/45 dark:text-fog/45">
+          <div className="rounded-[8px] bg-[#f3f0ff] px-3 py-2.5 dark:bg-fog/[0.05]">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[#3d1d6e]/45 dark:text-fog/45">
               {l.feedbackPrivate}
             </p>
-            <p className="mt-1 text-[20px] font-bold leading-none text-ink dark:text-fog">
+            <p className="mt-1 text-[20px] font-bold leading-none text-[#3d1d6e] dark:text-fog">
               {fmt(summary.feedback_count)}
             </p>
           </div>
-          <div className="rounded-[8px] bg-ink/[0.03] px-3 py-2.5 dark:bg-fog/[0.05]">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-ink/45 dark:text-fog/45">
+          <div className="rounded-[8px] bg-[#f3f0ff] px-3 py-2.5 dark:bg-fog/[0.05]">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[#3d1d6e]/45 dark:text-fog/45">
               {l.feedbackGoogle}
             </p>
-            <p className="mt-1 text-[20px] font-bold leading-none text-ink dark:text-fog">
+            <p className="mt-1 text-[20px] font-bold leading-none text-[#3d1d6e] dark:text-fog">
               {fmt(summary.google_click_count)}
             </p>
           </div>
@@ -138,36 +138,36 @@ export default function ReviewFeedbackPanel({
         </div>
       ) : null}
 
-      <ul className="mt-4 divide-y divide-ink/[0.05] dark:divide-fog/[0.07]">
+      <ul className="mt-4 divide-y divide-[#3d1d6e]/10 dark:divide-fog/[0.07]">
         {!data || data.items.length === 0 ? (
-          <li className="py-6 text-center text-[12px] text-ink/45 dark:text-fog/45">
+          <li className="py-6 text-center text-[12px] text-[#3d1d6e]/45 dark:text-fog/45">
             {busy ? l.loading : l.feedbackEmpty}
           </li>
         ) : (
           data.items.map((item: ReviewFeedbackItem) => (
             <li key={item.id} className="py-3 first:pt-0 last:pb-0">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
+                <span className="inline-flex items-center gap-0.5 rounded-full bg-[#fff4cc] px-2 py-0.5 text-[11px] font-bold text-[#3d1d6e] dark:bg-[#fbbc05]/15 dark:text-[#fbbc05]">
                   {item.rating}★
                 </span>
-                <span className="text-[12px] font-semibold text-ink dark:text-fog">
+                <span className="text-[12px] font-semibold text-[#3d1d6e] dark:text-fog">
                   {item.contact_name || item.contact || l.feedbackContactUnknown}
                 </span>
                 {item.location_name ? (
-                  <span className="text-[11px] text-ink/45 dark:text-fog/45">
+                  <span className="text-[11px] text-[#3d1d6e]/45 dark:text-fog/45">
                     · {item.location_name}
                   </span>
                 ) : null}
-                <span className="ml-auto text-[10px] text-ink/40 dark:text-fog/40">
+                <span className="ml-auto text-[10px] text-[#3d1d6e]/40 dark:text-fog/40">
                   {new Date(item.created_at).toLocaleDateString(dateLocale)}
                 </span>
               </div>
               {item.feedback ? (
-                <p className="mt-1.5 whitespace-pre-wrap break-words rounded-[8px] bg-ink/[0.03] px-3 py-2 text-[12px] leading-5 text-ink/75 dark:bg-fog/[0.05] dark:text-fog/75">
+                <p className="mt-1.5 whitespace-pre-wrap break-words rounded-[8px] bg-[#f3f0ff] px-3 py-2 text-[12px] leading-5 text-[#3d1d6e]/75 dark:bg-fog/[0.05] dark:text-fog/75">
                   {item.feedback}
                 </p>
               ) : null}
-              <div className="mt-1 flex flex-wrap gap-x-3 text-[10px] text-ink/40 dark:text-fog/40">
+              <div className="mt-1 flex flex-wrap gap-x-3 text-[10px] text-[#3d1d6e]/40 dark:text-fog/40">
                 {item.feedback_submitted_at ? <span>{l.feedbackPrivateNote}</span> : null}
                 {item.google_clicked_at ? <span>{l.feedbackGoogleClick}</span> : null}
               </div>
@@ -177,12 +177,12 @@ export default function ReviewFeedbackPanel({
       </ul>
 
       {(showPrev || showNext) && (
-        <div className="mt-3 flex items-center justify-between border-t border-ink/[0.06] pt-2 text-[10px] text-ink/50 dark:border-fog/[0.08] dark:text-fog/50">
+        <div className="mt-3 flex items-center justify-between border-t border-[#3d1d6e]/10 pt-2 text-[10px] text-[#3d1d6e]/50 dark:border-fog/[0.08] dark:text-fog/50">
           <button
             type="button"
             onClick={() => setOffset(Math.max(0, offset - PAGE))}
             disabled={!showPrev || busy}
-            className="rounded-[8px] border border-ink/[0.08] px-2.5 py-1.5 font-bold disabled:opacity-40 dark:border-fog/[0.1]"
+            className="rounded-[8px] border border-[#3d1d6e]/15 px-2.5 py-1.5 font-bold disabled:opacity-40 dark:border-fog/[0.1]"
           >
             {l.prev}
           </button>
@@ -196,7 +196,7 @@ export default function ReviewFeedbackPanel({
             type="button"
             onClick={() => setOffset(offset + PAGE)}
             disabled={!showNext || busy}
-            className="rounded-[8px] border border-ink/[0.08] px-2.5 py-1.5 font-bold disabled:opacity-40 dark:border-fog/[0.1]"
+            className="rounded-[8px] border border-[#3d1d6e]/15 px-2.5 py-1.5 font-bold disabled:opacity-40 dark:border-fog/[0.1]"
           >
             {l.next}
           </button>
