@@ -319,6 +319,7 @@ const COPY = {
     agentSite: "Unauthorized agent site",
     googleMaps: "Open on Google Maps",
     googleReport: "Open Google report form",
+    reportGuide: "Report guide",
     openWebsite: "Open website",
     reportSafeBrowsing: "Report to Google Safe Browsing",
     findRegistrar: "Registrar lookup",
@@ -538,6 +539,7 @@ const COPY = {
     agentSite: "موقع وكيل غير مصرح به",
     googleMaps: "فتح في Google Maps",
     googleReport: "فتح نموذج بلاغ Google",
+    reportGuide: "دليل الإبلاغ",
     openWebsite: "فتح الموقع",
     reportSafeBrowsing: "الإبلاغ إلى Google Safe Browsing",
     findRegistrar: "بحث المسجّل",
@@ -2165,6 +2167,12 @@ export default function GuardBrandProtection() {
                       </>
                     ) : (
                       <>
+                        <Link
+                          href={`/dashboard/guard/alerts/${encodeURIComponent(alert.id)}/report-guide`}
+                          className={SECONDARY_BUTTON}
+                        >
+                          {c.reportGuide}
+                        </Link>
                         {maps && (
                           <a
                             href={maps}

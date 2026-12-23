@@ -96,6 +96,7 @@ const COPY = {
     changesTitle: "Changed fields",
     googleMaps: "Open on Google Maps",
     googleReport: "Open Google report form",
+    reportGuide: "Report guide",
     worldwide: "Worldwide",
     noDetails: "No extra details recorded.",
     statusOpen: "Open",
@@ -216,6 +217,7 @@ const COPY = {
     changesTitle: "الحقول المتغيرة",
     googleMaps: "فتح في Google Maps",
     googleReport: "فتح نموذج بلاغ Google",
+    reportGuide: "دليل الإبلاغ",
     worldwide: "جميع أنحاء العالم",
     noDetails: "لا توجد تفاصيل إضافية مسجلة.",
     statusOpen: "مفتوح",
@@ -764,6 +766,12 @@ export default function GuardScanDetailPage() {
                             </>
                           ) : (
                             <>
+                              <Link
+                                href={`/dashboard/guard/alerts/${encodeURIComponent(alert.id)}/report-guide`}
+                                className="inline-flex h-8 items-center justify-center rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-3 text-[11.5px] font-bold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)]"
+                              >
+                                {copy.reportGuide}
+                              </Link>
                               {maps && (
                                 <a
                                   href={maps}

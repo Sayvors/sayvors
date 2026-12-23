@@ -19,7 +19,7 @@ from ...core.upstream_errors import upstream_http_error
 from ..auth.rate_limit import rate_limit
 from ..team.context import TenantContext, require_perm, tenant_id_of
 from ..users.models import User
-from . import brand_protection, service
+from . import brand_protection, report_guide, service
 from .schemas import (
     GuardAcknowledgeIn,
     GuardAlertOut,
@@ -41,6 +41,7 @@ from .schemas import (
     GuardModeIn,
     GuardModeOut,
     GuardMonitorIn,
+    GuardReportGuideOut,
     GuardRestoreIn,
     GuardRestoreOut,
     GuardWhitelistLocationIn,
@@ -558,6 +559,24 @@ async def list_guard_alerts(
         limit=limit,
         offset=offset,
     )
+
+
+@router.get("/alerts/{alert_id}/report-guide", response_model=GuardReportGuideOut)
+async def get_guard_alert_report_guide(
+    alert_id: str,
+    ctx: TenantContext = Depends(require_perm("locations.view")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        guide = await report_guide.build_report_guide(
+            db, tenant_id_of(user), alert_id, user=user
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    if guide is None:
+        raise HTTPException(status_code=404, detail="Alert not found")
+    return GuardReportGuideOut(**guide)
 
 
 @router.post("/alerts/bulk-status", response_model=GuardAlertsBulkOut)

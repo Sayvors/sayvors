@@ -1320,6 +1320,153 @@ async def test_scan_now_endpoint_runs_website_only_when_places_off(
     assert out["alerts"][0]["type"] == wp.ALERT_TYPE_LOOKALIKE
 
 
+async def test_report_guide_builds_copy_ready_google_complaint_for_fake_listing(
+    client, db, user_id
+):
+    await _seed_official(db, user_id)
+    brand = await bp.ensure_brand(db, user_id)
+    alert, _created = await bp._upsert_alert(
+        db,
+        brand,
+        alert_type=bp.ALERT_TYPE_FAKE,
+        place_id="ChIJ-guide-fake",
+        listing_name="Tamkeen HR Riyadh clone",
+        address="Olaya, Riyadh",
+        google_maps_uri="https://maps.google.com/?cid=guide-fake",
+        detected_value={
+            "name": "Tamkeen HR Riyadh clone",
+            "phone": "+966555555555",
+            "website": "https://tamkeen-scam.example",
+            "address": "Olaya, Riyadh",
+            "reasons": [
+                "brand_name_match",
+                "unknown_place_id",
+                "phone_not_official",
+                "website_not_official",
+            ],
+        },
+        expected_value={
+            "official_names": ["Tamkeen HR Riyadh"],
+            "official_phones": ["+966500000001"],
+            "official_websites": ["tamkeen.example"],
+        },
+        severity="high",
+        confidence=0.95,
+        now=NOW,
+    )
+    await db.commit()
+
+    res = client.get(f"/api/v1/guard/alerts/{alert.id}/report-guide")
+    assert res.status_code == 200, res.text
+    guide = res.json()
+    assert guide["category"] == "Website"
+    assert guide["form_url"] == bp.GOOGLE_REDRESSAL_FORM_URL
+    assert (
+        guide["maps_url"]
+        == "https://www.google.com/maps/place/?q=place_id:ChIJ-guide-fake"
+    )
+    fields = {field["key"]: field for field in guide["fields"]}
+    assert fields["full_name"]["value"] == "Test User"
+    assert fields["contact_email"]["value"] == "test@sayvors.com"
+    assert fields["organisation"]["value"] == "Tamkeen HR"
+    assert fields["public_url"]["value"] == guide["maps_url"]
+    assert fields["explanation"]["multiline"] is True
+    explanation = guide["explanation"]
+    assert '"Tamkeen HR Riyadh clone"' in explanation
+    assert '"https://tamkeen-scam.example"' in explanation
+    assert '"tamkeen.example"' in explanation
+    assert '"Olaya, Riyadh"' in explanation
+    assert "without permission" in explanation
+    assert "I hope this message finds you well" not in explanation
+    assert any('choose "Website"' in item for item in guide["checklist"])
+    assert any("10 to 100 URLs" in item for item in guide["notes"])
+    # The category recommendation explains why and mentions other evidence.
+    assert "not one of your official domains" in guide["category_reason"]
+
+
+async def test_report_guide_for_tampered_branch_quotes_old_and_new_values(
+    client, db, user_id
+):
+    await _seed_official(db, user_id)
+    brand = await bp.ensure_brand(db, user_id)
+    alert, _created = await bp._upsert_alert(
+        db,
+        brand,
+        alert_type=bp.ALERT_TYPE_TAMPER,
+        place_id="ChIJ-official-1",
+        listing_name="Tamkeen HR",
+        address="King Fahd Rd, Riyadh, SA",
+        detected_value={
+            "changes": [
+                {
+                    "field": "phone_primary",
+                    "label": "Phone",
+                    "old": "+966500000001",
+                    "new": "+966555555555",
+                },
+                {
+                    "field": "title",
+                    "label": "Title",
+                    "old": "Tamkeen HR",
+                    "new": "Tamkeen HR Scam",
+                },
+            ],
+            "name": "Tamkeen HR Scam",
+            "phone": "+966555555555",
+        },
+        expected_value={
+            "name": "Tamkeen HR",
+            "phone": "+966500000001",
+        },
+        severity="high",
+        confidence=1.0,
+        now=NOW,
+    )
+    await db.commit()
+
+    res = client.get(f"/api/v1/guard/alerts/{alert.id}/report-guide")
+    assert res.status_code == 200, res.text
+    guide = res.json()
+    assert guide["category"] == "Phone number"
+    assert "also quotes the title changes" in guide["category_reason"]
+    explanation = guide["explanation"]
+    assert 'changed from "+966500000001" to "+966555555555"' in explanation
+    assert 'changed from "Tamkeen HR" to "Tamkeen HR Scam"' in explanation
+    assert "did not request or approve" in explanation
+    assert "edit history" in explanation
+
+
+async def test_report_guide_rejects_website_alerts_and_scopes_tenant(
+    client, db, user_id
+):
+    await _seed_official(db, user_id)
+    brand = await bp.ensure_brand(db, user_id)
+    alert, _created = await bp._upsert_alert(
+        db,
+        brand,
+        alert_type=bp.ALERT_TYPE_LOOKALIKE,
+        place_id="web:tamkeen-login.xyz",
+        listing_name="Tamkeen HR Login",
+        address="tamkeen-login.xyz",
+        detected_value={
+            "domain": "tamkeen-login.xyz",
+            "url": "https://tamkeen-login.xyz/",
+        },
+        severity="medium",
+        confidence=0.7,
+        now=NOW,
+    )
+    await db.commit()
+
+    rejected = client.get(f"/api/v1/guard/alerts/{alert.id}/report-guide")
+    assert rejected.status_code == 400
+    assert "Safe Browsing" in rejected.json()["detail"]
+    assert (
+        client.get("/api/v1/guard/alerts/does-not-exist/report-guide").status_code
+        == 404
+    )
+
+
 async def test_website_only_complete_source_failure_marks_scan_failed(
     db, user_id, monkeypatch
 ):

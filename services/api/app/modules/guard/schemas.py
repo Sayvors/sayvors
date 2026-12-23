@@ -259,6 +259,30 @@ class GuardAlertOut(BaseModel):
     notes: str | None = None
 
 
+class GuardReportGuideFieldOut(BaseModel):
+    key: str
+    label: str
+    value: str
+    hint: str | None = None
+    multiline: bool = False
+    copyable: bool = True
+
+
+class GuardReportGuideOut(BaseModel):
+    alert_id: str
+    alert_type: str
+    brand_name: str
+    listing_name: str | None = None
+    category: str
+    category_reason: str
+    form_url: str
+    maps_url: str | None = None
+    fields: list[GuardReportGuideFieldOut] = []
+    explanation: str
+    checklist: list[str] = []
+    notes: list[str] = []
+
+
 class GuardAlertsOut(BaseModel):
     items: list[GuardAlertOut]
     total: int

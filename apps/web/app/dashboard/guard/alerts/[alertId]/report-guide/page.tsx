@@ -1,0 +1,337 @@
+"use client";
+
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+
+import { apiFetch } from "@/lib/api-rag";
+import { copyToClipboard } from "@/lib/clipboard";
+import { useI18n } from "@/lib/i18n/I18nProvider";
+
+interface GuideField {
+  key: string;
+  label: string;
+  value: string;
+  hint: string | null;
+  multiline: boolean;
+  copyable: boolean;
+}
+
+interface ReportGuide {
+  alert_id: string;
+  alert_type: string;
+  brand_name: string;
+  listing_name: string | null;
+  category: string;
+  category_reason: string;
+  form_url: string;
+  maps_url: string | null;
+  fields: GuideField[];
+  explanation: string;
+  checklist: string[];
+  notes: string[];
+}
+
+const COPY = {
+  en: {
+    eyebrow: "BRAND PROTECTION · REPORT GUIDE",
+    title: "Google report guide",
+    subtitle:
+      "Use these exact details in the Google Business Redressal Complaint Form. Specific facts and quoted listing content help reviewers act faster.",
+    back: "Back to Brand protection",
+    loading: "Loading report guide…",
+    loadFailed: "Could not load this report guide.",
+    retry: "Retry",
+    brand: "Brand",
+    categoryTitle: "Select this in Google's form",
+    categoryHint:
+      "Under “Identify the content that might lead to fraudulent activity”, choose:",
+    formCta: "Open Google Business Redressal Complaint Form",
+    mapsCta: "Open the Google Maps listing",
+    fieldsTitle: "What to put in each field",
+    fieldsHint: "Copy each value into the matching field on Google's form.",
+    copy: "Copy",
+    copied: "Copied",
+    copyFailed: "Could not copy. Select the text and copy it manually.",
+    emptyValue: "Enter this yourself in the form",
+    checklistTitle: "Before you submit",
+    notesTitle: "Good to know",
+    bottomCta: "Open Google form",
+    backToGuard: "Back to Brand protection",
+    explanationLabel: "Why you believe the content is malicious",
+  },
+  ar: {
+    eyebrow: "حماية النشاط · دليل الإبلاغ",
+    title: "دليل الإبلاغ إلى Google",
+    subtitle:
+      "استخدم هذه التفاصيل نفسها في نموذج شكوى Google Business Redressal. الحقائق المحددة ونصوص القائمة المقتبسة تساعد المراجعين على التصرف بسرعة.",
+    back: "العودة إلى حماية النشاط",
+    loading: "جارٍ تحميل دليل الإبلاغ…",
+    loadFailed: "تعذّر تحميل دليل الإبلاغ.",
+    retry: "إعادة المحاولة",
+    brand: "النشاط",
+    categoryTitle: "اختر هذا في نموذج Google",
+    categoryHint:
+      "ضمن «حدد المحتوى الذي قد يؤدي إلى نشاط احتيالي»، اختر:",
+    formCta: "فتح نموذج شكوى Google Business Redressal",
+    mapsCta: "فتح القائمة في Google Maps",
+    fieldsTitle: "ما تكتبه في كل حقل",
+    fieldsHint: "انسخ كل قيمة إلى الحقل المطابق في نموذج Google.",
+    copy: "نسخ",
+    copied: "تم النسخ",
+    copyFailed: "تعذّر النسخ. حدّد النص وانسخه يدوياً.",
+    emptyValue: "اكتب هذا بنفسك في النموذج",
+    checklistTitle: "قبل الإرسال",
+    notesTitle: "معلومات مهمة",
+    bottomCta: "فتح نموذج Google",
+    backToGuard: "العودة إلى حماية النشاط",
+    explanationLabel: "لماذا تعتقد أن المحتوى ضار",
+  },
+} as const;
+
+type Copy = (typeof COPY)["en"] | (typeof COPY)["ar"];
+
+export default function GuardReportGuidePage() {
+  const params = useParams<{ alertId?: string }>();
+  const alertId = typeof params?.alertId === "string" ? params.alertId : "";
+  const { locale } = useI18n();
+  const copy = (locale === "ar" ? COPY.ar : COPY.en) as Copy;
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const guideQuery = useQuery({
+    queryKey: ["guard", "report-guide", alertId],
+    enabled: Boolean(alertId),
+    queryFn: () =>
+      apiFetch(
+        `/api/v1/guard/alerts/${encodeURIComponent(alertId)}/report-guide`,
+      ) as Promise<ReportGuide>,
+  });
+  const guide = guideQuery.data;
+
+  const handleCopy = async (key: string, value: string) => {
+    setError(null);
+    const ok = await copyToClipboard(value);
+    if (!ok) {
+      setError(copy.copyFailed);
+      return;
+    }
+    setCopiedKey(key);
+    setNotice(copy.copied);
+    window.setTimeout(() => {
+      setCopiedKey((current) => (current === key ? null : current));
+    }, 2000);
+  };
+
+  return (
+    <div className="team-ui h-full overflow-y-auto">
+      <div className="mx-auto w-full max-w-4xl space-y-4 p-3 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--ui-ink-2)]">
+              {copy.eyebrow}
+            </p>
+            <h1 className="mt-1 text-[20px] font-bold tracking-tight text-[var(--ui-ink)] sm:text-[24px]">
+              {copy.title}
+            </h1>
+            <p className="mt-1 max-w-2xl text-[12px] leading-relaxed text-[var(--ui-ink-2)]">
+              {copy.subtitle}
+            </p>
+            {guide && (
+              <p className="mt-2 text-[12px] font-semibold text-[var(--ui-ink-2)]">
+                {guide.brand_name}
+                {guide.listing_name ? ` · ${guide.listing_name}` : ""}
+              </p>
+            )}
+          </div>
+          <Link
+            href="/dashboard/guard#brand-protection"
+            className="inline-flex h-8 items-center rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 text-[11.5px] font-bold text-deep-violet hover:bg-[var(--ui-sunken)]"
+          >
+            ← {copy.back}
+          </Link>
+        </div>
+
+        {notice && (
+          <p
+            role="status"
+            className="rounded-[8px] border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11.5px] font-semibold text-emerald-700"
+          >
+            {notice}
+          </p>
+        )}
+        {error && (
+          <p
+            role="alert"
+            className="rounded-[8px] border border-red-200 bg-red-50 px-3 py-2 text-[11.5px] font-semibold text-red-700"
+          >
+            {error}
+          </p>
+        )}
+
+        {guideQuery.isPending ? (
+          <div
+            className="h-40 animate-pulse rounded-[8px] bg-[var(--ui-sunken)]"
+            aria-label={copy.loading}
+          />
+        ) : guideQuery.isError ? (
+          <div className="rounded-[8px] border border-red-200 bg-red-50 px-3 py-2.5 text-[12px] text-red-700">
+            {copy.loadFailed}{" "}
+            <button
+              type="button"
+              onClick={() => void guideQuery.refetch()}
+              className="font-bold underline"
+            >
+              {copy.retry}
+            </button>
+          </div>
+        ) : !guide ? null : (
+          <>
+            <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-4 shadow-[0_16px_40px_-36px_rgba(26,18,48,0.5)] sm:p-5 dark:shadow-none">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
+                    {copy.categoryTitle}
+                  </p>
+                  <p className="mt-1 text-[11.5px] text-[var(--ui-ink-2)]">
+                    {copy.categoryHint}
+                  </p>
+                  <span className="mt-2 inline-flex rounded-full bg-deep-violet px-3 py-1 text-[12px] font-bold text-white">
+                    {guide.category}
+                  </span>
+                  <p className="mt-2 max-w-2xl text-[11.5px] leading-relaxed text-[var(--ui-ink-2)]">
+                    {guide.category_reason}
+                  </p>
+                </div>
+                <div className="flex flex-col gap-2 sm:items-end">
+                  <a
+                    href={guide.form_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex h-8 items-center justify-center rounded-[8px] bg-deep-violet px-3 text-[11.5px] font-bold text-white transition hover:bg-deep-violet/90 active:translate-y-px"
+                  >
+                    {copy.formCta} ↗
+                  </a>
+                  {guide.maps_url && (
+                    <a
+                      href={guide.maps_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex h-8 items-center justify-center rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-3 text-[11.5px] font-bold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)] active:translate-y-px"
+                    >
+                      {copy.mapsCta} ↗
+                    </a>
+                  )}
+                </div>
+              </div>
+            </section>
+
+            <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-4 shadow-[0_16px_40px_-36px_rgba(26,18,48,0.5)] sm:p-5 dark:shadow-none">
+              <h2 className="text-[14.5px] font-bold tracking-tight text-[var(--ui-ink)]">
+                {copy.fieldsTitle}
+              </h2>
+              <p className="mt-1 text-[11.5px] text-[var(--ui-ink-2)]">
+                {copy.fieldsHint}
+              </p>
+              <ul className="mt-4 space-y-3">
+                {guide.fields.map((field) => (
+                  <li
+                    key={field.key}
+                    className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3.5"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <h3 className="text-[12px] font-bold text-[var(--ui-ink)]">
+                          {field.label}
+                        </h3>
+                        {field.hint && (
+                          <p className="mt-1 text-[11px] leading-relaxed text-[var(--ui-ink-2)]">
+                            {field.hint}
+                          </p>
+                        )}
+                      </div>
+                      {field.copyable && field.value && (
+                        <button
+                          type="button"
+                          onClick={() => void handleCopy(field.key, field.value)}
+                          className="inline-flex h-7 shrink-0 items-center rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-2.5 text-[10.5px] font-bold text-deep-violet transition hover:bg-deep-violet/5 active:translate-y-px"
+                        >
+                          {copiedKey === field.key ? copy.copied : copy.copy}
+                        </button>
+                      )}
+                    </div>
+                    {field.value ? (
+                      <div
+                        className={`mt-2.5 whitespace-pre-wrap break-words rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3 text-[12px] leading-relaxed text-[var(--ui-ink)] ${
+                          field.multiline ? "" : "font-mono text-[11.5px]"
+                        }`}
+                      >
+                        {field.value}
+                      </div>
+                    ) : (
+                      <p className="mt-2.5 rounded-[8px] border border-dashed border-[var(--ui-line-strong)] bg-[var(--ui-surface)] p-3 text-[11.5px] text-[var(--ui-ink-2)]">
+                        {copy.emptyValue}
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            <div className="grid gap-3 md:grid-cols-2">
+              <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-4 sm:p-5">
+                <h2 className="text-[13.5px] font-bold tracking-tight text-[var(--ui-ink)]">
+                  {copy.checklistTitle}
+                </h2>
+                <ol className="mt-3 space-y-2">
+                  {guide.checklist.map((item, index) => (
+                    <li key={item} className="flex gap-2.5 text-[11.5px] leading-relaxed text-[var(--ui-ink-2)]">
+                      <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-deep-violet text-[10px] font-bold text-white">
+                        {index + 1}
+                      </span>
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+              <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-4 sm:p-5">
+                <h2 className="text-[13.5px] font-bold tracking-tight text-[var(--ui-ink)]">
+                  {copy.notesTitle}
+                </h2>
+                <ul className="mt-3 space-y-2">
+                  {guide.notes.map((note) => (
+                    <li
+                      key={note}
+                      className="flex gap-2 text-[11.5px] leading-relaxed text-[var(--ui-ink-2)] before:mt-[6px] before:h-1.5 before:w-1.5 before:shrink-0 before:rounded-full before:bg-deep-violet"
+                    >
+                      <span>{note}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <Link
+                href="/dashboard/guard#brand-protection"
+                className="inline-flex h-8 items-center rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 text-[11.5px] font-bold text-deep-violet hover:bg-[var(--ui-sunken)]"
+              >
+                ← {copy.backToGuard}
+              </Link>
+              <a
+                href={guide.form_url}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex h-8 items-center rounded-[8px] bg-deep-violet px-3 text-[11.5px] font-bold text-white transition hover:bg-deep-violet/90 active:translate-y-px"
+              >
+                {copy.bottomCta} ↗
+              </a>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

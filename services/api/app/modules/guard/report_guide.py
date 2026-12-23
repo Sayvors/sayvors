@@ -1,0 +1,470 @@
+"""Google Business Redressal Complaint Form guidance for Guard alerts.
+
+Builds deterministic, copy-ready field values from the alert's own evidence.
+No LLM is involved: every sentence is assembled from the listing/branch values
+already recorded in the alert so complaints stay specific, factual and short.
+"""
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ..users.models import User
+from .brand_protection import (
+    ALERT_TYPE_FAKE,
+    ALERT_TYPE_TAMPER,
+    GOOGLE_REDRESSAL_FORM_URL,
+    _place_maps_url,
+    is_website_alert_type,
+)
+from .models import GuardAlert, GuardBrand
+
+CATEGORY_TITLE = "Title"
+CATEGORY_ADDRESS = "Address"
+CATEGORY_PHONE = "Phone number"
+CATEGORY_WEBSITE = "Website"
+CATEGORY_NOT_EXIST = "This business doesn't exist"
+
+_FIELD_TO_CATEGORY = {
+    "title": CATEGORY_TITLE,
+    "name": CATEGORY_TITLE,
+    "address": CATEGORY_ADDRESS,
+    "address_lines": CATEGORY_ADDRESS,
+    "phone_primary": CATEGORY_PHONE,
+    "phone_additional": CATEGORY_PHONE,
+    "phone": CATEGORY_PHONE,
+    "website": CATEGORY_WEBSITE,
+}
+_CATEGORY_PRIORITY = {
+    CATEGORY_WEBSITE: 5,
+    CATEGORY_PHONE: 4,
+    CATEGORY_ADDRESS: 3,
+    CATEGORY_TITLE: 2,
+    CATEGORY_NOT_EXIST: 1,
+}
+_FIELD_LABELS = {
+    "title": "business name",
+    "phone_primary": "phone number",
+    "phone_additional": "phone number",
+    "website": "website",
+    "address": "address",
+}
+_MAX_CHANGES = 6
+
+
+def _clean(value: Any) -> str:
+    text = str(value or "").replace("\r", " ").replace("\n", " ")
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _quoted(value: Any) -> str:
+    text = _clean(value).strip("\"")
+    return f'"{text}"' if text else ""
+
+
+def _join_words(items: list[str]) -> str:
+    values = [item for item in items if item]
+    if len(values) <= 1:
+        return values[0] if values else ""
+    if len(values) == 2:
+        return f"{values[0]} and {values[1]}"
+    return ", ".join(values[:-1]) + f", and {values[-1]}"
+
+
+def _unique_strings(value: Any, *, limit: int = 6) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    out: list[str] = []
+    for item in value:
+        text = _clean(item)
+        if text and text not in out:
+            out.append(text)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _official_context(expected: dict[str, Any]) -> list[str]:
+    names = _unique_strings(expected.get("official_names"), limit=4)
+    phones = _unique_strings(expected.get("official_phones"), limit=3)
+    websites = _unique_strings(expected.get("official_websites"), limit=3)
+    lines: list[str] = []
+    if websites:
+        lines.append(
+            "Our official website"
+            + ("s are " if len(websites) > 1 else " is ")
+            + _join_words([_quoted(item) for item in websites])
+            + "."
+        )
+    if phones:
+        lines.append(
+            "Our official phone number"
+            + ("s are " if len(phones) > 1 else " is ")
+            + _join_words([_quoted(item) for item in phones])
+            + "."
+        )
+    if names:
+        lines.append(
+            "Our official Google Maps location"
+            + ("s are listed as " if len(names) > 1 else " is listed as ")
+            + _join_words([_quoted(item) for item in names])
+            + "."
+        )
+    return lines
+
+
+def _listing_facts(
+    *,
+    listing_name: str | None,
+    detected: dict[str, Any],
+    address: str | None,
+) -> list[str]:
+    facts: list[str] = []
+    name = _clean(listing_name or detected.get("name"))
+    if name:
+        facts.append(f"The listing name is {_quoted(name)}.")
+    phone = _clean(detected.get("phone"))
+    if phone:
+        facts.append(f"The phone number shown is {_quoted(phone)}.")
+    website = _clean(detected.get("website"))
+    if website:
+        facts.append(f"The website shown is {_quoted(website)}.")
+    clean_address = _clean(address or detected.get("address"))
+    if clean_address:
+        facts.append(f"The address shown is {_quoted(clean_address)}.")
+    return facts
+
+
+def _fake_listing_explanation(
+    *,
+    brand_name: str,
+    listing_name: str | None,
+    address: str | None,
+    detected: dict[str, Any],
+    expected: dict[str, Any],
+) -> str:
+    org = brand_name or "our business"
+    lines = [
+        f"I am authorised to submit this complaint on behalf of {org}. "
+        f"This Google Maps listing is using our business name without permission."
+    ]
+    lines.extend(
+        _listing_facts(
+            listing_name=listing_name,
+            detected=detected,
+            address=address,
+        )
+    )
+
+    phone = _clean(detected.get("phone"))
+    website = _clean(detected.get("website"))
+    clean_address = _clean(address or detected.get("address"))
+    if phone or website:
+        bits: list[str] = []
+        if phone:
+            bits.append("phone number")
+        if website:
+            bits.append("website")
+        lines.append(
+            f"The listing shows a {' and '.join(bits)} that we do not own or use."
+        )
+        if phone:
+            lines.append(
+                f"If a customer calls {_quoted(phone)}, they are not reaching {org}."
+            )
+        if website:
+            lines.append(
+                f"A customer who opens {_quoted(website)} is not being sent to an official {org} page."
+            )
+    if clean_address:
+        lines.append(f"We do not operate a {org} branch at {clean_address}.")
+
+    lines.extend(_official_context(expected))
+    lines.append(
+        "We did not authorise this listing or anyone to use our name at this location. "
+        "Customers can mistake it for our real business. Please review the listing and "
+        "remove it, or tell us what verification you need from us."
+    )
+    return "\n\n".join(line for line in lines if line)
+
+
+def _change_text(change: dict[str, Any]) -> tuple[str, str] | None:
+    field = _clean(change.get("field")).lower()
+    label = _clean(change.get("label")) or _FIELD_LABELS.get(field, field)
+    old = _clean(change.get("old"))
+    new = _clean(change.get("new"))
+    if not old and not new:
+        return None
+    if old and new:
+        return f"old:{old}", f"The {label} was changed from {_quoted(old)} to {_quoted(new)}."
+    if old:
+        return f"old:{old}", f"The {label} {_quoted(old)} was removed."
+    return f"new:{new}", f"A new {label}, {_quoted(new)}, was added."
+
+
+def _tamper_fields(alert: GuardAlert) -> list[dict[str, Any]]:
+    detected = alert.detected_value or {}
+    expected = alert.expected_value or {}
+    raw_changes = detected.get("changes")
+    changes: list[dict[str, Any]] = [
+        item for item in raw_changes if isinstance(item, dict)
+    ] if isinstance(raw_changes, list) else []
+    if changes:
+        return changes[:_MAX_CHANGES]
+    # Fallback for legacy alerts that stored only flat detected/expected values.
+    labels = {
+        "name": ("title", "business name", expected.get("name")),
+        "phone": ("phone_primary", "phone number", expected.get("phone")),
+        "website": ("website", "website", expected.get("website")),
+    }
+    out: list[dict[str, Any]] = []
+    for key, (field, label, old) in labels.items():
+        new = detected.get(key)
+        if _clean(new) and _clean(new) != _clean(old):
+            out.append({
+                "field": field,
+                "label": label,
+                "old": old,
+                "new": new,
+            })
+    return out
+
+
+def _tamper_explanation(
+    *,
+    brand_name: str,
+    listing_name: str | None,
+    address: str | None,
+    changes: list[dict[str, Any]],
+) -> str:
+    org = brand_name or "our business"
+    branch = _clean(listing_name) or "our official listing"
+    lines = [
+        f"I am authorised to submit this complaint on behalf of {org}. "
+        f"Our official Google Business Profile for {_quoted(branch)} was changed without our permission."
+    ]
+    if _clean(address):
+        lines.append(f"The official branch address is {_quoted(address)}.")
+    change_lines = [
+        text for text in (_change_text(change) for change in changes) if text
+    ]
+    for _key, text in change_lines:
+        lines.append(text)
+    lines.append(
+        "We did not request or approve these changes. The new information is not ours "
+        "and can mislead customers who are trying to contact this branch. Please review "
+        "the edit history on this listing and restore the official details that were "
+        "shown before the change."
+    )
+    return "\n\n".join(lines)
+
+
+def _choose_category(alert: GuardAlert, changes: list[dict[str, Any]]) -> tuple[str, str]:
+    detected = alert.detected_value or {}
+    reasons = set(
+        str(item) for item in (detected.get("reasons") or [])
+        if isinstance(item, str)
+    )
+    if alert.alert_type == ALERT_TYPE_FAKE:
+        candidates: list[tuple[str, str]] = []
+        if _clean(detected.get("website")) and (
+            "website_not_official" in reasons or not reasons
+        ):
+            candidates.append((
+                CATEGORY_WEBSITE,
+                "The website field on this listing is not one of your official domains. "
+                "Choose Website and quote the listing website in the explanation.",
+            ))
+        if _clean(detected.get("phone")) and (
+            "phone_not_official" in reasons or not reasons
+        ):
+            candidates.append((
+                CATEGORY_PHONE,
+                "The phone number on this listing is not one of your official numbers. "
+                "Choose Phone number and quote the listing phone in the explanation.",
+            ))
+        if _clean(alert.address or detected.get("address")):
+            candidates.append((
+                CATEGORY_ADDRESS,
+                "The listing shows an address where you do not operate. Choose Address "
+                "and quote the listing address in the explanation.",
+            ))
+        candidates.append((
+            CATEGORY_TITLE,
+            "The listing uses your brand name without permission. Choose Title and quote "
+            "the listing name in the explanation.",
+        ))
+        # Prefer the most specific malicious field; keep Title as fallback.
+        for category in (CATEGORY_WEBSITE, CATEGORY_PHONE, CATEGORY_ADDRESS, CATEGORY_TITLE):
+            for candidate, reason in candidates:
+                if candidate == category:
+                    return candidate, reason
+        return CATEGORY_TITLE, "Choose Title for a listing using your brand name without permission."
+
+    categories: list[str] = []
+    for change in changes:
+        field = _clean(change.get("field")).lower()
+        category = _FIELD_TO_CATEGORY.get(field)
+        if category and category not in categories:
+            categories.append(category)
+    if categories:
+        primary = max(categories, key=lambda item: _CATEGORY_PRIORITY.get(item, 0))
+        extra = [item for item in categories if item != primary]
+        reason = (
+            f"The {primary.lower()} on this official branch was changed without permission. "
+            f"Choose {primary}."
+        )
+        if extra:
+            reason += (
+                f" The explanation also quotes the {', '.join(item.lower() for item in extra)} "
+                "changes."
+            )
+        return primary, reason
+    return (
+        CATEGORY_TITLE,
+        "The official branch details were changed. Choose the field that was changed most "
+        "seriously, and list every change in the explanation.",
+    )
+
+
+async def build_report_guide(
+    db: AsyncSession,
+    tenant_id: str,
+    alert_id: str,
+    *,
+    user: User | None = None,
+) -> dict[str, Any] | None:
+    """Return copy-ready Google Redressal form guidance for one listing alert."""
+    alert = (
+        await db.execute(
+            select(GuardAlert).where(
+                GuardAlert.id == str(alert_id),
+                GuardAlert.tenant_id == tenant_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if alert is None:
+        return None
+    if is_website_alert_type(alert.alert_type):
+        raise ValueError(
+            "Report guides are only available for Google Maps listing alerts. "
+            "Website alerts use Google Safe Browsing and the domain registrar."
+        )
+    if alert.alert_type not in (ALERT_TYPE_FAKE, ALERT_TYPE_TAMPER):
+        raise ValueError("This alert type does not use the Google Business Redressal form.")
+
+    brand = await db.get(GuardBrand, alert.brand_id)
+    brand_name = _clean(brand.name if brand is not None else "")
+    detected = alert.detected_value or {}
+    expected = alert.expected_value or {}
+    listing_name = _clean(alert.listing_name or detected.get("name")) or None
+    maps_url = _place_maps_url(alert.place_id, alert.google_maps_uri)
+
+    changes = _tamper_fields(alert) if alert.alert_type == ALERT_TYPE_TAMPER else []
+    category, category_reason = _choose_category(alert, changes)
+    if alert.alert_type == ALERT_TYPE_TAMPER:
+        explanation = _tamper_explanation(
+            brand_name=brand_name,
+            listing_name=listing_name,
+            address=_clean(alert.address) or None,
+            changes=changes,
+        )
+    else:
+        explanation = _fake_listing_explanation(
+            brand_name=brand_name,
+            listing_name=listing_name,
+            address=_clean(alert.address) or None,
+            detected=detected,
+            expected=expected,
+        )
+
+    full_name = " ".join(
+        part
+        for part in (
+            _clean(getattr(user, "first_name", None)),
+            _clean(getattr(user, "last_name", None)),
+        )
+        if part
+    ).strip()
+    contact_email = _clean(getattr(user, "email", None)) or _clean(
+        brand.alert_email if brand is not None else ""
+    )
+    org_name = brand_name or "Your business name"
+
+    fields = [
+        {
+            "key": "full_name",
+            "label": "Full name",
+            "value": full_name,
+            "hint": "Use your own name, even if you are submitting for the business.",
+            "multiline": False,
+            "copyable": bool(full_name),
+        },
+        {
+            "key": "contact_email",
+            "label": "Contact email address",
+            "value": contact_email,
+            "hint": "Use an email address Google can contact you at.",
+            "multiline": False,
+            "copyable": bool(contact_email),
+        },
+        {
+            "key": "organisation",
+            "label": "Name of the entity or organisation that is getting impacted",
+            "value": org_name,
+            "hint": "Use the exact brand/business name.",
+            "multiline": False,
+            "copyable": bool(brand_name),
+        },
+        {
+            "key": "public_url",
+            "label": "What is the public URL for the location",
+            "value": maps_url or "",
+            "hint": "Paste this exact Google Maps URL into the location URL field.",
+            "multiline": False,
+            "copyable": bool(maps_url),
+        },
+        {
+            "key": "explanation",
+            "label": "Why you believe the content is malicious",
+            "value": explanation,
+            "hint": "Paste the full explanation. It quotes the exact listing details and "
+            "explains how customers could be misled.",
+            "multiline": True,
+            "copyable": True,
+        },
+    ]
+
+    checklist = [
+        "Open the Google Business Redressal Complaint Form.",
+        "Use your own full name in the form, even if you are reporting for the business.",
+        f'Under "Identify the content", choose "{category}".',
+        "Paste the exact Google Maps URL into the public URL field.",
+        "Paste the explanation exactly as written below. It quotes the listing details.",
+        "Attach a screenshot only if it helps show the listing or your official branch.",
+        "After Google accepts the form, return to Sayvors Guard and mark this alert reported.",
+    ]
+    notes = [
+        "Google says it cannot guarantee action or provide status updates after submission.",
+        "If you have several fake listings, add their Google Maps URLs to the same form "
+        "(Google recommends 10 to 100 URLs per complaint) so they can be reviewed together.",
+        "Do not use this form for a simple correction to your own listing. It is for "
+        "fraudulent or misleading content related to a name, phone number, address or URL.",
+    ]
+    return {
+        "alert_id": alert.id,
+        "alert_type": alert.alert_type,
+        "brand_name": brand_name,
+        "listing_name": listing_name,
+        "category": category,
+        "category_reason": category_reason,
+        "form_url": GOOGLE_REDRESSAL_FORM_URL,
+        "maps_url": maps_url,
+        "fields": fields,
+        "explanation": explanation,
+        "checklist": checklist,
+        "notes": notes,
+    }
