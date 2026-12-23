@@ -1,10 +1,11 @@
 "use client";
 
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiFetch } from "@/lib/api-rag";
+import { GUARD_COUNTRY_CODES, guardCountryLabel } from "@/lib/guard-countries";
 import { mapsPlaceUrl } from "@/lib/google-links";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
@@ -16,6 +17,7 @@ interface GuardBrand {
   center_lng: number | null;
   radius_meters: number;
   official_domains: string[];
+  region_codes?: string[];
   alert_email: string | null;
   scan_enabled: boolean;
   scan_interval_hours: number;
@@ -187,6 +189,15 @@ const COPY = {
       "New alerts appear in the dashboard and are also queued to this address when email delivery is configured on the server.",
     domains: "Official website domains (comma separated)",
     domainsHint: "Websites on these domains are treated as official.",
+    searchCountries: "Search countries",
+    searchCountriesHint:
+      "Brand protection searches worldwide by default with no area or radius limit. Add specific countries below to limit scans to them — each selected country runs every keyword separately.",
+    worldwide: "Worldwide",
+    addCountry: "Add country…",
+    addCountryAria: "Add a search country",
+    removeCountryAria: "Remove {name}",
+    scanEstimate:
+      "Up to {queries} search queries per scan ({keywords} keyword(s) × {countries}).",
     interval: "Scan every",
     hours: "{n} hours",
     scanEnabled: "Scheduled scanning",
@@ -346,6 +357,15 @@ const COPY = {
       "تظهر التنبيهات الجديدة في لوحة التحكم وتُضاف أيضاً إلى هذا البريد عند تهيئة إرسال البريد على الخادم.",
     domains: "نطاقات الموقع الرسمي (مفصولة بفاصلة)",
     domainsHint: "تُعتبر المواقع على هذه النطاقات رسمية.",
+    searchCountries: "دول البحث",
+    searchCountriesHint:
+      "تبحث حماية النشاط في جميع أنحاء العالم افتراضياً بدون حد للمساحة أو النطاق. أضف دولاً محددة بالأسفل لتقييد البحث بها — كل دولة مختارة تُشغّل كل كلمة بحث بشكل منفصل.",
+    worldwide: "جميع أنحاء العالم",
+    addCountry: "إضافة دولة…",
+    addCountryAria: "إضافة دولة للبحث",
+    removeCountryAria: "إزالة {name}",
+    scanEstimate:
+      "حتى {queries} استعلام بحث في كل فحص ({keywords} كلمة × {countries}).",
     interval: "المسح كل",
     hours: "{n} ساعة",
     scanEnabled: "المسح المجدول",
@@ -531,6 +551,7 @@ export default function GuardBrandProtection() {
   const [name, setName] = useState<string | null>(null);
   const [alertEmail, setAlertEmail] = useState<string | null>(null);
   const [domains, setDomains] = useState<string | null>(null);
+  const [regionCodes, setRegionCodes] = useState<string[] | null>(null);
   const [intervalHours, setIntervalHours] = useState<number | null>(null);
   const [scanEnabled, setScanEnabled] = useState<boolean | null>(null);
   const [keyword, setKeyword] = useState("");
@@ -589,8 +610,19 @@ export default function GuardBrandProtection() {
   const formName = name ?? brand?.name ?? "";
   const formEmail = alertEmail ?? brand?.alert_email ?? "";
   const formDomains = domains ?? (brand?.official_domains ?? []).join(", ");
+  const formRegionCodes = regionCodes ?? brand?.region_codes ?? [];
   const formInterval = intervalHours ?? brand?.scan_interval_hours ?? 12;
   const formScanEnabled = scanEnabled ?? brand?.scan_enabled ?? true;
+  const countryOptions = useMemo(
+    () =>
+      GUARD_COUNTRY_CODES.map((code) => ({
+        code,
+        label: guardCountryLabel(code, locale),
+      })).sort((a, b) =>
+        a.label.localeCompare(b.label, locale === "ar" ? "ar" : "en"),
+      ),
+    [locale],
+  );
 
   const invalidate = async () => {
     await queryClient.invalidateQueries({ queryKey: ["guard"] });
@@ -624,6 +656,7 @@ export default function GuardBrandProtection() {
               .split(",")
               .map((value) => value.trim())
               .filter(Boolean),
+            region_codes: formRegionCodes,
             scan_interval_hours: Number(formInterval),
             scan_enabled: formScanEnabled,
           }),
@@ -631,6 +664,7 @@ export default function GuardBrandProtection() {
         setName(null);
         setAlertEmail(null);
         setDomains(null);
+        setRegionCodes(null);
         setIntervalHours(null);
         setScanEnabled(null);
       },
@@ -1121,6 +1155,89 @@ export default function GuardBrandProtection() {
                 />
                 <span className={FIELD_HINT}>{c.domainsHint}</span>
               </label>
+              <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3 sm:col-span-2">
+                <p className="text-[11.5px] font-bold text-[var(--ui-ink)]">
+                  {c.searchCountries}
+                </p>
+                <p className="mt-1 text-[10.5px] leading-relaxed text-[var(--ui-ink-2)]">
+                  {c.searchCountriesHint}
+                </p>
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setRegionCodes([])}
+                    aria-pressed={formRegionCodes.length === 0}
+                    className={`rounded-full border px-2.5 py-1 text-[11px] font-bold transition ${
+                      formRegionCodes.length === 0
+                        ? "border-deep-violet bg-deep-violet text-white"
+                        : "border-[var(--ui-line)] bg-[var(--ui-surface)] text-[var(--ui-ink-2)] hover:bg-[var(--ui-sunken)]"
+                    }`}
+                  >
+                    {c.worldwide}
+                  </button>
+                  {formRegionCodes.map((code) => (
+                    <span
+                      key={code}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-deep-violet/15 bg-deep-violet/[0.06] px-2.5 py-1 text-[11px] font-semibold text-deep-violet"
+                    >
+                      {guardCountryLabel(code, locale)}
+                      <button
+                        type="button"
+                        aria-label={c.removeCountryAria.replace(
+                          "{name}",
+                          guardCountryLabel(code, locale),
+                        )}
+                        onClick={() =>
+                          setRegionCodes(formRegionCodes.filter((item) => item !== code))
+                        }
+                        className="text-deep-violet/50 transition hover:text-red-600"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <select
+                    value=""
+                    aria-label={c.addCountryAria}
+                    onChange={(e) => {
+                      const code = e.target.value;
+                      e.target.value = "";
+                      if (!code || formRegionCodes.includes(code)) return;
+                      setRegionCodes([...formRegionCodes, code]);
+                    }}
+                    className="input-field w-auto max-w-full py-1.5"
+                  >
+                    <option value="">{c.addCountry}</option>
+                    {countryOptions
+                      .filter((option) => !formRegionCodes.includes(option.code))
+                      .map((option) => (
+                        <option key={option.code} value={option.code}>
+                          {option.label}
+                        </option>
+                      ))}
+                  </select>
+                  <span className="text-[10.5px] text-[var(--ui-ink-2)]">
+                    {c.scanEstimate
+                      .replace(
+                        "{queries}",
+                        String(
+                          Math.min(
+                            40,
+                            Math.max(1, 1 + keywordRows.length) *
+                              Math.max(1, formRegionCodes.length),
+                          ),
+                        ),
+                      )
+                      .replace("{keywords}", String(Math.max(1, 1 + keywordRows.length)))
+                      .replace(
+                        "{countries}",
+                        String(Math.max(1, formRegionCodes.length)),
+                      )}
+                  </span>
+                </div>
+              </div>
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-2.5 sm:col-span-2">
                 <label className="inline-flex items-center gap-2 text-[12px] font-semibold text-[var(--ui-ink)]">
                   <input

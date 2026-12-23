@@ -109,6 +109,7 @@ class GuardBrandOut(BaseModel):
     center_lng: float | None = None
     radius_meters: int
     official_domains: list[str] = []
+    region_codes: list[str] = []
     alert_email: str | None = None
     scan_enabled: bool = True
     scan_interval_hours: int = 12
@@ -198,6 +199,7 @@ class GuardBrandUpdateIn(BaseModel):
     center_lng: float | None = None
     radius_meters: int | None = Field(default=None, ge=1000, le=50000)
     official_domains: list[str] | None = Field(default=None, max_length=20)
+    region_codes: list[str] | None = Field(default=None, max_length=20)
     alert_email: str | None = Field(default=None, max_length=254)
     scan_enabled: bool | None = None
     scan_interval_hours: int | None = Field(default=None, ge=1, le=168)

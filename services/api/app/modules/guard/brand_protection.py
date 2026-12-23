@@ -78,6 +78,7 @@ FUZZY_MATCH_THRESHOLD = 0.86
 MAX_KEYWORD_LENGTH = 160
 BRAND_SCAN_HISTORY_LIMIT = 15
 BRAND_SCAN_ALERTS_IN_SUMMARY = 50
+MAX_SEARCH_COUNTRIES = 10
 
 _ARABIC_DIACRITICS = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]")
 _NON_WORD = re.compile(r"[^0-9a-z\u0600-\u06FF]+", re.UNICODE)
@@ -549,6 +550,19 @@ async def update_brand(
             if host and host not in domains:
                 domains.append(host[:255])
         brand.official_domains = domains
+    if "region_codes" in data and data["region_codes"] is not None:
+        codes: list[str] = []
+        for item in list(data["region_codes"])[:20]:
+            code = str(item or "").strip().upper()
+            if not re.fullmatch(r"[A-Z]{2}", code):
+                raise ValueError("Each search country must be a 2-letter country code.")
+            if code not in codes:
+                codes.append(code)
+        if len(codes) > MAX_SEARCH_COUNTRIES:
+            raise ValueError(f"At most {MAX_SEARCH_COUNTRIES} search countries are allowed.")
+        brand.region_codes = codes
+        if codes:
+            brand.region_code = codes[0]
     if "scan_enabled" in data and data["scan_enabled"] is not None:
         brand.scan_enabled = bool(data["scan_enabled"])
         if brand.scan_enabled:
@@ -775,6 +789,7 @@ def serialize_brand(brand: GuardBrand) -> dict[str, Any]:
         "center_lng": brand.center_lng,
         "radius_meters": brand.radius_meters,
         "official_domains": list(brand.official_domains or []),
+        "region_codes": list(brand.region_codes or []),
         "alert_email": brand.alert_email,
         "scan_enabled": bool(brand.scan_enabled),
         "scan_interval_hours": int(brand.scan_interval_hours or 12),
@@ -1704,7 +1719,7 @@ async def search_places_text(
     query: str,
     *,
     language: str = "en",
-    region_code: str = "SA",
+    region_code: str | None = "SA",
     location_bias: tuple[float, float, int] | None = None,
     max_results: int = 20,
 ) -> list[dict[str, Any]]:
@@ -1718,9 +1733,11 @@ async def search_places_text(
     body: dict[str, Any] = {
         "textQuery": text,
         "languageCode": (language or "en")[:8],
-        "regionCode": (region_code or "SA")[:8],
         "maxResultCount": max(1, min(int(max_results or 20), 20)),
     }
+    region = str(region_code or "").strip().upper()
+    if re.fullmatch(r"[A-Z]{2}", region):
+        body["regionCode"] = region
     if location_bias is not None:
         lat, lng, radius = location_bias
         body["locationBias"] = {
@@ -1803,6 +1820,9 @@ async def _search_free_maps(
         lat = float(location_bias[0])
         lng = float(location_bias[1])
         radius_km = max(0.5, min(50.0, float(location_bias[2]) / 1000.0))
+    # Empty country code means worldwide: mapsearch omits `gl` instead of
+    # forcing the default "us".
+    country_code = str(region_code or "").strip().upper()[:2]
     try:
         found = await mapsearch.search_places(
             text,
@@ -1810,7 +1830,7 @@ async def _search_free_maps(
             latitude=lat,
             longitude=lng,
             radius_km=radius_km,
-            country_code=(region_code or "SA")[:2],
+            country_code=country_code,
         )
     except Exception as exc:  # noqa: BLE001 - free endpoint is best effort
         logger.warning("Guard free Maps fallback failed: %s", type(exc).__name__)
@@ -1842,7 +1862,7 @@ async def search_brand_places(
     query: str,
     *,
     language: str = "en",
-    region_code: str = "SA",
+    region_code: str | None = "SA",
     location_bias: tuple[float, float, int] | None = None,
     max_results: int = 20,
 ) -> list[dict[str, Any]]:
@@ -1866,7 +1886,7 @@ async def search_brand_places(
         raise PlacesNotConfiguredError("GOOGLE_PLACES_API_KEY is not configured.")
     return await _search_free_maps(
         query,
-        region_code=region_code,
+        region_code=region_code or "",
         location_bias=location_bias,
         max_results=max_results,
     )
@@ -2105,9 +2125,27 @@ async def scan_brand(
             if host
         )
         official_names = [row.official_name for row in whitelist if row.official_name][:20]
-        bias = _location_bias(brand, whitelist)
+        # Brand protection is intentionally not area-limited: no location bias
+        # circle. Empty region_codes means worldwide; otherwise scan each
+        # selected country separately.
+        countries: list[str | None] = []
+        for raw_code in list(getattr(brand, "region_codes", None) or []):
+            code = str(raw_code or "").strip().upper()
+            if re.fullmatch(r"[A-Z]{2}", code) and code not in countries:
+                countries.append(code)
+            if len(countries) >= MAX_SEARCH_COUNTRIES:
+                break
+        if not countries:
+            countries = [None]
         max_keywords = max(
             1, min(20, int(getattr(settings, "GUARD_BRAND_MAX_KEYWORDS", 8) or 8))
+        )
+        max_queries = max(
+            1,
+            min(
+                200,
+                int(getattr(settings, "GUARD_BRAND_MAX_QUERIES_PER_SCAN", 40) or 40),
+            ),
         )
         max_results = max(
             1, min(20, int(getattr(settings, "GUARD_BRAND_MAX_RESULTS", 20) or 20))
@@ -2125,41 +2163,120 @@ async def scan_brand(
         new_alerts: list[GuardAlert] = []
         queries = 0
         for kw in keywords[:max_keywords]:
-            results = await search(
-                kw.keyword,
-                language=kw.language or "en",
-                region_code=brand.region_code,
-                location_bias=bias,
-                max_results=max_results,
-            )
-            queries += 1
-            for candidate in results or []:
-                place_id = normalize_place_id(candidate.get("place_id") or candidate.get("id"))
-                if not place_id or place_id in checked:
-                    continue
-                if len(checked) >= max_places:
+            for country in countries:
+                if queries >= max_queries or len(checked) >= max_places:
                     break
-                checked.add(place_id)
-                official = wl_by_place.get(place_id)
-                if official is not None:
-                    detected, expected = _compare_candidate_to_whitelist(
-                        candidate, official, brand.region_code
-                    )
-                    if not detected["changes"]:
+                results = await search(
+                    kw.keyword,
+                    language=kw.language or "en",
+                    region_code=country or "",
+                    location_bias=None,
+                    max_results=max_results,
+                )
+                queries += 1
+                for candidate in results or []:
+                    place_id = normalize_place_id(candidate.get("place_id") or candidate.get("id"))
+                    if not place_id or place_id in checked:
                         continue
+                    if len(checked) >= max_places:
+                        break
+                    checked.add(place_id)
+                    official = wl_by_place.get(place_id)
+                    if official is not None:
+                        detected, expected = _compare_candidate_to_whitelist(
+                            candidate, official, brand.region_code
+                        )
+                        detected["search_country"] = country or "worldwide"
+                        if not detected["changes"]:
+                            continue
+                        alert, created = await _upsert_alert(
+                            db,
+                            brand,
+                            alert_type=ALERT_TYPE_TAMPER,
+                            place_id=place_id,
+                            channel_id=official.channel_id,
+                            listing_name=candidate.get("name") or official.official_name,
+                            address=candidate.get("address") or official.address,
+                            google_maps_uri=candidate.get("google_maps_uri"),
+                            detected_value=detected,
+                            expected_value=expected,
+                            severity="high",
+                            confidence=0.99,
+                            source=source,
+                            source_keyword=kw.keyword,
+                            scan_id=scan_id,
+                            now=stamp,
+                        )
+                        if created:
+                            new_alerts.append(alert)
+                        continue
+                    matched_alias, confidence = match_brand_name(
+                        candidate.get("name"), aliases
+                    )
+                    if matched_alias is None:
+                        continue
+                    phone = normalize_phone(candidate.get("phone"), brand.region_code)
+                    host = website_host(candidate.get("website"))
+                    phone_official = (
+                        any(phones_match(phone, official_phone) for official_phone in official_phones)
+                        if phone and official_phones
+                        else None
+                    )
+                    website_official = (
+                        host_matches_official(host, official_hosts)
+                        if host and official_hosts
+                        else None
+                    )
+                    reasons: list[str] = ["brand_name_match", "unknown_place_id"]
+                    suspicious = False
+                    if phone and official_phones and not phone_official:
+                        reasons.append("phone_not_official")
+                        suspicious = True
+                    elif not phone:
+                        reasons.append("phone_missing")
+                    if host and official_hosts and not website_official:
+                        reasons.append("website_not_official")
+                        suspicious = True
+                    elif not host:
+                        reasons.append("website_missing")
+                    if phone and not official_phones:
+                        reasons.append("no_official_phone_to_compare")
+                    if host and not official_hosts:
+                        reasons.append("no_official_website_to_compare")
+                    distance = _nearest_branch_distance(candidate, whitelist)
+                    severity = "high" if suspicious else "medium"
+                    detected = {
+                        "name": candidate.get("name"),
+                        "phone": candidate.get("phone"),
+                        "website": candidate.get("website"),
+                        "address": candidate.get("address"),
+                        "latitude": candidate.get("latitude"),
+                        "longitude": candidate.get("longitude"),
+                        "matched_alias": matched_alias,
+                        "search_keyword": kw.keyword,
+                        "search_country": country or "worldwide",
+                        "confidence": confidence,
+                        "reasons": reasons[:10],
+                        "nearest_official_meters": distance,
+                    }
+                    expected = {
+                        "official_names": official_names,
+                        "official_phones": sorted(official_phones)[:20],
+                        "official_websites": sorted(official_hosts)[:20],
+                        "official_place_ids": sorted(wl_by_place)[:20],
+                    }
                     alert, created = await _upsert_alert(
                         db,
                         brand,
-                        alert_type=ALERT_TYPE_TAMPER,
+                        alert_type=ALERT_TYPE_FAKE,
                         place_id=place_id,
-                        channel_id=official.channel_id,
-                        listing_name=candidate.get("name") or official.official_name,
-                        address=candidate.get("address") or official.address,
+                        listing_name=candidate.get("name"),
+                        address=candidate.get("address"),
                         google_maps_uri=candidate.get("google_maps_uri"),
                         detected_value=detected,
                         expected_value=expected,
-                        severity="high",
-                        confidence=0.99,
+                        severity=severity,
+                        confidence=confidence,
                         source=source,
                         source_keyword=kw.keyword,
                         scan_id=scan_id,
@@ -2167,80 +2284,6 @@ async def scan_brand(
                     )
                     if created:
                         new_alerts.append(alert)
-                    continue
-                matched_alias, confidence = match_brand_name(
-                    candidate.get("name"), aliases
-                )
-                if matched_alias is None:
-                    continue
-                phone = normalize_phone(candidate.get("phone"), brand.region_code)
-                host = website_host(candidate.get("website"))
-                phone_official = (
-                    any(phones_match(phone, official_phone) for official_phone in official_phones)
-                    if phone and official_phones
-                    else None
-                )
-                website_official = (
-                    host_matches_official(host, official_hosts)
-                    if host and official_hosts
-                    else None
-                )
-                reasons: list[str] = ["brand_name_match", "unknown_place_id"]
-                suspicious = False
-                if phone and official_phones and not phone_official:
-                    reasons.append("phone_not_official")
-                    suspicious = True
-                elif not phone:
-                    reasons.append("phone_missing")
-                if host and official_hosts and not website_official:
-                    reasons.append("website_not_official")
-                    suspicious = True
-                elif not host:
-                    reasons.append("website_missing")
-                if phone and not official_phones:
-                    reasons.append("no_official_phone_to_compare")
-                if host and not official_hosts:
-                    reasons.append("no_official_website_to_compare")
-                distance = _nearest_branch_distance(candidate, whitelist)
-                severity = "high" if suspicious else "medium"
-                detected = {
-                    "name": candidate.get("name"),
-                    "phone": candidate.get("phone"),
-                    "website": candidate.get("website"),
-                    "address": candidate.get("address"),
-                    "latitude": candidate.get("latitude"),
-                    "longitude": candidate.get("longitude"),
-                    "matched_alias": matched_alias,
-                    "search_keyword": kw.keyword,
-                    "confidence": confidence,
-                    "reasons": reasons[:10],
-                    "nearest_official_meters": distance,
-                }
-                expected = {
-                    "official_names": official_names,
-                    "official_phones": sorted(official_phones)[:20],
-                    "official_websites": sorted(official_hosts)[:20],
-                    "official_place_ids": sorted(wl_by_place)[:20],
-                }
-                alert, created = await _upsert_alert(
-                    db,
-                    brand,
-                    alert_type=ALERT_TYPE_FAKE,
-                    place_id=place_id,
-                    listing_name=candidate.get("name"),
-                    address=candidate.get("address"),
-                    google_maps_uri=candidate.get("google_maps_uri"),
-                    detected_value=detected,
-                    expected_value=expected,
-                    severity=severity,
-                    confidence=confidence,
-                    source=source,
-                    source_keyword=kw.keyword,
-                    scan_id=scan_id,
-                    now=stamp,
-                )
-                if created:
-                    new_alerts.append(alert)
         alert_refs = [
             {
                 "id": row.id,

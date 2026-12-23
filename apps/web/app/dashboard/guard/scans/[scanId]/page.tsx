@@ -80,6 +80,7 @@ const COPY = {
     changesTitle: "Changed fields",
     googleMaps: "Open on Google Maps",
     googleReport: "Open Google report form",
+    worldwide: "Worldwide",
     noDetails: "No extra details recorded.",
     statusOpen: "Open",
     statusReported: "Reported",
@@ -92,6 +93,7 @@ const COPY = {
       address: "Address",
       matched_alias: "Matched alias",
       search_keyword: "Search keyword",
+      search_country: "Search country",
       confidence: "Confidence",
       reasons: "Why it was flagged",
       nearest_official_meters: "Nearest official branch (meters)",
@@ -149,6 +151,7 @@ const COPY = {
     changesTitle: "الحقول المتغيرة",
     googleMaps: "فتح في Google Maps",
     googleReport: "فتح نموذج بلاغ Google",
+    worldwide: "جميع أنحاء العالم",
     noDetails: "لا توجد تفاصيل إضافية مسجلة.",
     statusOpen: "مفتوح",
     statusReported: "تم الإبلاغ",
@@ -161,6 +164,7 @@ const COPY = {
       address: "العنوان",
       matched_alias: "الاسم البديل المطابق",
       search_keyword: "كلمة البحث",
+      search_country: "دولة البحث",
       confidence: "درجة الثقة",
       reasons: "سبب الإشارة",
       nearest_official_meters: "أقرب فرع رسمي (متر)",
@@ -272,6 +276,9 @@ function DetailBlock({
                       </span>
                     ))}
                   </span>
+                ) : key === "search_country" &&
+                  String(value) === "worldwide" ? (
+                  copy.worldwide
                 ) : (
                   formatValue(value)
                 )}

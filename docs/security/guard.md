@@ -160,15 +160,21 @@ pruned.
 
 ## Brand Protection: Fake Listings & Unauthorized Edits
 
-Migration `20261231320000_guard_brand_protection.py` and
-`20261231320100_guard_brand_scan_history.py` add brand protection on top of the
-same Guard module (`guard/brand_protection.py`, `guard/brand_worker.py`, Guard
-API routes, and the Guard dashboard):
+Migrations `20261231320000_guard_brand_protection.py`,
+`20261231320100_guard_brand_scan_history.py`,
+`20261231320200_guard_alert_scan_link.py`, and
+`20261231320300_guard_brand_search_countries.py` add brand protection on top of
+the same Guard module (`guard/brand_protection.py`, `guard/brand_worker.py`,
+Guard API routes, and the Guard dashboard):
 
 - `guard_brands`: one brand profile per workspace (`tenant_id` unique) with
-  name, region code, optional scan center/radius, official website domains,
+  name, region code, `region_codes` (selected ISO search countries; empty list
+  means worldwide), optional scan center/radius, official website domains,
   alert email, scan schedule and failure backoff. Brand setup auto-creates from
-  the workspace business name / first Google channel.
+  the workspace business name / first Google channel. Brand-name scans are not
+  area-limited: no location bias circle is sent; each selected country runs
+  every keyword with that country code (bounded by
+  `GUARD_BRAND_MAX_QUERIES_PER_SCAN`, default 40; max 10 countries).
 - `guard_brand_keywords`: optional extra Arabic/English aliases searched
   through Google Places API (New) Text Search. The brand name itself is always
   searched automatically as the first query and is not stored as a removable

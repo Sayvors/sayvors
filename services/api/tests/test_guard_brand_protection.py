@@ -198,6 +198,24 @@ async def test_brand_api_auto_whitelists_connected_channel_and_manages_settings(
     assert updated["alert_email"] == "security@tamkeen.example"
     assert updated["scan_interval_hours"] == 6
     assert updated["official_domains"] == ["tamkeen.example"]
+    assert updated["region_codes"] == []
+
+    # Multi-country scope is saved and validated.
+    res = client.put(
+        "/api/v1/guard/brand",
+        json={"region_codes": ["sa", "AE", "SA"]},
+    )
+    assert res.status_code == 200, res.text
+    assert res.json()["brand"]["region_codes"] == ["SA", "AE"]
+    bad_country = client.put(
+        "/api/v1/guard/brand",
+        json={"region_codes": ["SA", "not-a-country"]},
+    )
+    assert bad_country.status_code == 400
+    # Reset to worldwide for the rest of this test.
+    assert client.put(
+        "/api/v1/guard/brand", json={"region_codes": []}
+    ).status_code == 200
 
     res = client.post(
         "/api/v1/guard/brand/keywords",
@@ -287,7 +305,9 @@ async def test_brand_scan_creates_deduped_fake_and_tamper_alerts(
     assert result["queries"] == 1
     assert result["alerts_created"] == 2
     assert calls and calls[0]["query"] == "Tamkeen HR"
-    assert calls[0]["region_code"] == "SA"
+    # Default brand scope is worldwide: no country or location bias.
+    assert calls[0]["region_code"] == ""
+    assert calls[0]["location_bias"] is None
 
     alerts = list(
         (
@@ -436,6 +456,31 @@ async def test_brand_scan_creates_deduped_fake_and_tamper_alerts(
     assert client.get("/api/v1/guard/brand/scans/does-not-exist").status_code == 404
 
 
+async def test_brand_scan_runs_each_selected_country_without_area_bias(
+    db, user_id
+):
+    await _seed_official(db, user_id)
+    brand = await bp.ensure_brand(db, user_id)
+    brand.region_codes = ["SA", "AE"]
+    db.add(brand)
+    await db.commit()
+    calls: list[dict] = []
+
+    async def fake_search(query, **kwargs):
+        calls.append({"query": query, **kwargs})
+        return []
+
+    result = await bp.scan_brand(
+        db, brand, source="manual", now=NOW, search_fn=fake_search
+    )
+    assert result["queries"] == 2
+    assert [call["query"] for call in calls] == ["Tamkeen HR", "Tamkeen HR"]
+    assert [call["region_code"] for call in calls] == ["SA", "AE"]
+    assert all(call["location_bias"] is None for call in calls)
+    scan = (await db.execute(select(GuardBrandScan))).scalars().one()
+    assert scan.queries == 2
+
+
 async def test_brand_scan_no_key_or_places_failure_records_backoff(
     db, user_id, monkeypatch
 ):
@@ -500,8 +545,9 @@ async def test_brand_scan_uses_free_maps_fallback_without_places_key(
     assert result["queries"] == 1
     assert result["alerts_created"] == 1
     assert calls and calls[0]["query"] == "Tamkeen HR"
-    assert calls[0]["latitude"] is not None
-    assert calls[0]["longitude"] is not None
+    assert calls[0]["latitude"] is None
+    assert calls[0]["longitude"] is None
+    assert calls[0]["country_code"] == ""
     scan = (await db.execute(select(GuardBrandScan))).scalars().one()
     assert scan.status == "ok"
     assert scan.alerts_created == 1

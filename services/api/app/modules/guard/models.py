@@ -164,6 +164,8 @@ class GuardBrand(Base):
     center_lng: Mapped[float | None] = mapped_column(Float, nullable=True)
     radius_meters: Mapped[int] = mapped_column(Integer, default=15000, server_default="15000", nullable=False)
     official_domains: Mapped[list] = mapped_column(JSON, default=list, server_default="[]", nullable=False)
+    # Selected ISO country codes for brand-name scans; [] means worldwide.
+    region_codes: Mapped[list] = mapped_column(JSON, default=list, server_default="[]", nullable=False)
     alert_email: Mapped[str | None] = mapped_column(String(254), nullable=True)
     scan_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true", nullable=False)
     scan_interval_hours: Mapped[int] = mapped_column(Integer, default=12, server_default="12", nullable=False)
