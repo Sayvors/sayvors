@@ -15,7 +15,6 @@ run replicas safely.
 from __future__ import annotations
 
 import difflib
-import html
 import json
 import logging
 import math
@@ -33,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...config import settings
 from ..channels.models import Channel
+from ..email import templates as email_templates
 from ..email.outbox import enqueue_email, normalize_email
 from ..notifications.service import notify
 from .models import (
@@ -1263,59 +1263,53 @@ def _batch_email_content(
             f"{tamper_count} unauthorized edit{'s' if tamper_count != 1 else ''}"
         )
     summary = " and ".join(summary_parts) or f"{total} issue{'s' if total != 1 else ''}"
-    html_items: list[str] = []
+    base = (getattr(settings, "FRONTEND_URL", "") or "https://sayvors.com").rstrip("/")
+    dashboard_url = f"{base}/dashboard/guard#brand-protection"
+    help_url = f"{base}/dashboard"
+    privacy_url = f"{base}/privacy"
+    html_items: list[dict[str, Any]] = []
     text_items: list[str] = []
     for alert in alerts:
         title, body, _href = _alert_title_body(alert)
         maps = _place_maps_url(alert.place_id, alert.google_maps_uri)
-        safe_title = html.escape(title)
-        safe_body = html.escape(body)
-        extra_bits: list[str] = []
-        if alert.address:
-            extra_bits.append(html.escape(str(alert.address)))
-        if alert.place_id:
-            extra_bits.append(f"Place ID: {html.escape(str(alert.place_id))}")
-        extra_html = (
-            f'<br><span style="color:#555;font-size:13px">{" · ".join(extra_bits)}</span>'
-            if extra_bits
-            else ""
-        )
-        map_html = (
-            f'<br><a href="{html.escape(maps, quote=True)}">Open on Google Maps</a>'
-            if maps
-            else ""
-        )
-        html_items.append(
-            f"<li style=\"margin-bottom:12px\"><strong>{safe_title}</strong>"
-            f"<br><span style=\"color:#444\">{safe_body}</span>"
-            f"{extra_html}{map_html}</li>"
-        )
+        html_items.append({
+            "kind": alert.alert_type,
+            "title": title,
+            "body": body,
+            "address": alert.address or "",
+            "place_id": alert.place_id or "",
+            "maps_url": maps or "",
+        })
         text_items.append(
             f"- {title}\n  {body}\n"
             f"  {alert.address + ' · ' if alert.address else ''}"
             f"Place ID: {alert.place_id}\n"
             f"  Google Maps: {maps or 'not available'}"
         )
-    html_body = (
-        f"<h2>Brand protection: {total} new alert{'s' if total != 1 else ''} "
-        f"for {html.escape(brand_name)}</h2>"
-        f"<p><strong>{html.escape(summary)}.</strong></p>"
-        f"<ul>{''.join(html_items)}</ul>"
-        f'<p><a href="{html.escape(GOOGLE_REDRESSAL_FORM_URL, quote=True)}" '
-        'style="display:inline-block;padding:8px 12px;background:#3d1d6e;'
-        'color:#fff;border-radius:6px;text-decoration:none">'
-        "Open Google report form</a></p>"
-        f'<p style="color:#666;font-size:12px">Open Sayvors Guard to mark alerts '
-        "reported or resolved. Sayvors never reports on your behalf.</p>"
+    html_body = email_templates.guard_alert_email(
+        brand_name=brand_name,
+        alerts=html_items,
+        total=total,
+        fake_count=fake_count,
+        tamper_count=tamper_count,
+        summary=summary,
+        dashboard_url=dashboard_url,
+        report_url=GOOGLE_REDRESSAL_FORM_URL,
+        frontend_url=base,
+        support_email="it@sayvors.com",
+        help_url=help_url,
+        privacy_url=privacy_url,
     )
     text = (
-        f"Brand protection: {total} new alert{'s' if total != 1 else ''} "
-        f"for {brand_name}\n"
+        f"Sayvors Guard — Brand protection\n"
+        f"{total} new alert{'s' if total != 1 else ''} for {brand_name}\n"
         f"{summary}.\n\n"
         + "\n\n".join(text_items)
-        + f"\n\nGoogle report form: {GOOGLE_REDRESSAL_FORM_URL}\n\n"
-        "Manage in Sayvors Guard: /dashboard/guard#brand-protection\n"
-        "Sayvors never reports on your behalf."
+        + f"\n\nOpen Sayvors Guard: {dashboard_url}\n"
+        f"Google report form: {GOOGLE_REDRESSAL_FORM_URL}\n\n"
+        "Report manually — Sayvors never reports on your behalf.\n"
+        "Need help? it@sayvors.com · sayvors.com\n"
+        "Sayvors · Riyadh, Saudi Arabia"
     )
     return subject[:500], html_body, text
 

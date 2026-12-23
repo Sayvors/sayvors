@@ -347,6 +347,14 @@ async def test_brand_scan_creates_deduped_fake_and_tamper_alerts(
     assert "https://www.google.com/maps/place/?q=place_id:ChIJ-fake-1" in (
         email.html or ""
     )
+    # Branded shell: logo/header, summary, Sayvors CTA, info box, footer.
+    assert "/Sayvors_Icon.png" in (email.html or "")
+    assert "Open Sayvors Guard" in (email.html or "")
+    assert "/dashboard/guard#brand-protection" in (email.html or "")
+    assert "Report manually" in (email.html or "")
+    assert "it@sayvors.com" in (email.html or "")
+    assert "sayvors.com" in (email.html or "")
+    assert "Sayvors Guard — Brand protection" in (email.text or "")
 
     # Same results on the next scan must update last_seen_at, not duplicate.
     brand2 = await db.get(GuardBrand, brand.id)

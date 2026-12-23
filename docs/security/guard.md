@@ -226,9 +226,11 @@ API routes, and the Guard dashboard):
 - New alerts are batched: each scan (or tamper capture) creates ONE in-app
   `guard_threat` notification with the total count and breakdown and queues ONE
   transactional summary email through the durable email outbox to the brand
-  alert email. The email lists every new listing/edit with canonical Google
-  Maps links (`google.com/maps/place/?q=place_id:<place_id>`) and the Google
-  Business Redressal Complaint Form link. Batch idempotency key is
+  alert email. The email uses the shared branded Sayvors shell (logo/header,
+  summary tiles, "Open Sayvors Guard" CTA, support/footer links) and lists
+  every new listing/edit with canonical Google Maps links
+  (`google.com/maps/place/?q=place_id:<place_id>`) and the Google Business
+  Redressal Complaint Form link. Batch idempotency key is
   `guard-scan:<scan_id>`; tamper captures use `guard-alert:<alert_id>`.
 - Guard API additions (tenant-scoped, `locations.view` read /
   `locations.manage` write): `GET/PUT /api/v1/guard/brand`,

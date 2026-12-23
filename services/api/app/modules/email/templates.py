@@ -373,6 +373,126 @@ def newsletter_email(
     )
 
 
+def guard_alert_email(
+    *,
+    brand_name: str,
+    alerts: list[dict],
+    total: int,
+    fake_count: int,
+    tamper_count: int,
+    summary: str,
+    dashboard_url: str,
+    report_url: str,
+    frontend_url: str,
+    support_email: str,
+    help_url: str,
+    privacy_url: str,
+) -> str:
+    """Branded Sayvors Guard summary email for one scan/batch of alerts."""
+    from html import escape
+
+    safe_brand = escape(brand_name or "your brand")
+    safe_summary = escape(summary or f"{total} new alert(s)")
+
+    def _tile(value: int, label: str) -> str:
+        return f"""
+        <td class="stack" width="33.33%" valign="top" style="padding:0 4px 8px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+            <td align="center" style="background-color:{SOFT};border:1px solid {LINE};border-radius:14px;padding:14px 8px;">
+              <div style="font-family:{SANS};font-size:24px;line-height:28px;font-weight:700;color:{INK};">{value}</div>
+              <div style="font-family:{SANS};margin-top:4px;font-size:10.5px;line-height:15px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:{MUTED};">{escape(label)}</div>
+            </td>
+          </tr></table>
+        </td>"""
+
+    cards: list[str] = []
+    for item in alerts:
+        is_fake = str(item.get("kind") or "") == "FAKE_LISTING"
+        kind_label = "Suspected fake listing" if is_fake else "Unauthorized edit"
+        kind_color = "#B42318" if is_fake else "#9A6700"
+        title = escape(str(item.get("title") or "Guard alert"))
+        body = escape(str(item.get("body") or ""))
+        address = escape(str(item.get("address") or ""))
+        place_id = escape(str(item.get("place_id") or ""))
+        maps_url = str(item.get("maps_url") or "")
+        meta_parts = [part for part in (address, f"Place ID: {place_id}" if place_id else "") if part]
+        meta_html = (
+            f'<p style="font-family:{SANS};margin:8px 0 0;font-size:11.5px;line-height:17px;color:{MUTED};">'
+            f'{" &middot; ".join(meta_parts)}</p>'
+            if meta_parts
+            else ""
+        )
+        maps_html = (
+            f'<p style="font-family:{SANS};margin:10px 0 0;font-size:12px;line-height:18px;">'
+            f'<a href="{escape(maps_url, quote=True)}" style="color:{HERO_FROM};font-weight:700;text-decoration:underline;">Open on Google Maps &rarr;</a>'
+            "</p>"
+            if maps_url.startswith("https://")
+            else ""
+        )
+        cards.append(
+            f"""
+            <tr><td style="padding:0 0 10px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
+                style="border:1px solid {LINE};border-radius:14px;background-color:#FFFFFF;">
+                <tr><td style="padding:14px 16px;">
+                  <p style="font-family:{SANS};margin:0 0 6px;font-size:10.5px;line-height:14px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:{kind_color};">{kind_label}</p>
+                  <p style="font-family:{SANS};margin:0 0 4px;font-size:14px;line-height:20px;font-weight:700;color:{INK};">{title}</p>
+                  <p style="font-family:{SANS};margin:0;font-size:12.5px;line-height:19px;color:{BODY};">{body}</p>
+                  {meta_html}
+                  {maps_html}
+                </td></tr>
+              </table>
+            </td></tr>"""
+        )
+
+    cta = _cta("Open Sayvors Guard", dashboard_url)
+    report_href = escape(report_url, quote=True)
+    body_html = f"""
+    <p style="font-family:{SANS};margin:0 0 8px;font-size:15.5px;line-height:25px;color:{BODY};">
+      Sayvors Guard found <strong style="color:{INK};">{total} new alert{'s' if total != 1 else ''}</strong>
+      for <strong style="color:{INK};">{safe_brand}</strong>.
+    </p>
+    <p style="font-family:{SANS};margin:0 0 18px;font-size:13px;line-height:21px;color:{BODY};">
+      {safe_summary}. Review each item below — report fake listings or unauthorized edits to Google yourself, then mark them in Sayvors.
+    </p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 14px;">
+      <tr>{_tile(total, "New alerts")}{_tile(fake_count, "Fake listings")}{_tile(tamper_count, "Unauthorized edits")}</tr>
+    </table>
+    {cta}
+    <p style="font-family:{SANS};margin:0 0 22px;font-size:12px;line-height:18px;color:{MUTED};text-align:center;">
+      Review alerts, mark reported/resolved, and manage your official branches.
+    </p>
+    <p style="font-family:{SANS};margin:0 0 10px;font-size:11px;line-height:16px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:{HERO_TO};">New alerts</p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">{''.join(cards)}</table>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
+      style="margin-top:8px;background-color:{NOTE_BG};border-radius:14px;">
+      <tr><td style="padding:16px 18px;">
+        <p style="font-family:{SANS};margin:0 0 8px;font-size:13px;line-height:19px;font-weight:700;color:{NOTE_TEXT};">Report manually — Sayvors never auto-reports</p>
+        <p style="font-family:{SANS};margin:0 0 12px;font-size:12.5px;line-height:20px;color:{NOTE_TEXT};">
+          Open the listing on Google Maps or use the Google Business Redressal Complaint Form, then return to Sayvors Guard and mark the alert reported or resolved.
+        </p>
+        <a href="{report_href}" style="display:inline-block;padding:10px 16px;border-radius:999px;background-color:{HERO_TO};color:#FFFFFF;font-family:{SANS};font-size:12.5px;line-height:18px;font-weight:700;text-decoration:none;">Open Google report form</a>
+      </td></tr>
+    </table>"""
+
+    safe_title_en = escape(
+        f"{total} new alert{'s' if total != 1 else ''} for {brand_name}"
+    )
+    safe_preheader = escape(f"{summary} — Sayvors Guard")
+    return shell(
+        title_ar="تنبيه من Sayvors Guard",
+        title_en=safe_title_en,
+        preheader=safe_preheader,
+        hero_label_ar="حماية النشاط",
+        hero_label_en="Brand protection alert",
+        body_html=body_html,
+        frontend_url=frontend_url,
+        support_email=support_email,
+        help_url=help_url,
+        privacy_url=privacy_url,
+    )
+
+
 def reset_email(
     *,
     name: str,
