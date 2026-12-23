@@ -493,10 +493,10 @@ async def scan_guard_brand_now(
     db: AsyncSession = Depends(get_db),
 ):
     tenant_id = tenant_id_of(user)
-    if not brand_protection.search_available():
+    if not brand_protection.scan_available():
         raise HTTPException(
             status_code=503,
-            detail="No Google search provider is configured on this deployment.",
+            detail="No brand protection search provider is configured on this deployment.",
         )
     if not await rate_limit(
         f"guard:brand-scan:{tenant_id}",
@@ -514,7 +514,7 @@ async def scan_guard_brand_now(
     except brand_protection.PlacesNotConfiguredError:
         raise HTTPException(
             status_code=503,
-            detail="No Google search provider is configured on this deployment.",
+            detail="No brand protection search provider is configured on this deployment.",
         ) from None
     except brand_protection.PlacesSearchError:
         raise HTTPException(
@@ -628,9 +628,12 @@ async def whitelist_guard_alert_location(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    row = await brand_protection.whitelist_alert_location(
-        db, tenant_id_of(user), alert_id, actor_id=user.id
-    )
+    try:
+        row = await brand_protection.whitelist_alert_location(
+            db, tenant_id_of(user), alert_id, actor_id=user.id
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
     if row is None:
         raise HTTPException(status_code=404, detail="Alert not found")
     return GuardAlertOut(**brand_protection.serialize_alert(row))

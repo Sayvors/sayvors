@@ -17,6 +17,9 @@ interface GuardBrand {
   center_lng: number | null;
   radius_meters: number;
   official_domains: string[];
+  approved_domains?: string[];
+  website_scan_enabled?: boolean;
+  website_scan_available?: boolean;
   region_codes?: string[];
   alert_email: string | null;
   scan_enabled: boolean;
@@ -63,9 +66,12 @@ interface BrandScan {
   status: string;
   queries: number;
   candidates: number;
+  website_queries?: number;
+  website_candidates?: number;
   alerts_created: number;
   alerts: BrandScanAlert[];
   error: string | null;
+  website_error?: string | null;
   created_at: string;
 }
 
@@ -79,6 +85,7 @@ interface AlertRow {
   listing_name: string | null;
   address: string | null;
   google_maps_uri: string | null;
+  website_url?: string | null;
   report_url: string;
   detected_value: Record<string, unknown>;
   expected_value: Record<string, unknown>;
@@ -102,6 +109,7 @@ interface BrandOverview {
     open: number;
     open_fake: number;
     open_tampered: number;
+    open_website?: number;
   };
 }
 
@@ -114,6 +122,12 @@ interface AlertsResponse {
 
 const PLACE_ID_FINDER_URL =
   "https://developers.google.com/maps/documentation/places/web-service/place-id";
+const WEBSITE_ALERT_TYPES = [
+  "LOOKALIKE_DOMAIN",
+  "WEBSITE_IMPERSONATION",
+  "UNAUTHORIZED_AGENT_SITE",
+];
+const REGISTRAR_LOOKUP_URL = "https://lookup.icann.org/en/lookup?q=";
 
 const CARD_CLASS =
   "rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-4 shadow-[0_16px_40px_-36px_rgba(26,18,48,0.5)] sm:p-5 dark:shadow-none";
@@ -130,28 +144,29 @@ const FIELD_HINT = "mt-1 block text-[10.5px] font-normal leading-relaxed text-[v
 const COPY = {
   en: {
     eyebrow: "BRAND PROTECTION",
-    title: "Brand protection — fake listings & unauthorized edits",
-    sub: "Sayvors watches Google Places for other listings using your brand name and alerts you when an official branch's name, phone or website changes.",
+    title: "Brand protection — fake listings, websites & unauthorized edits",
+    sub: "Sayvors watches Google Places for other listings using your brand name, checks the web for lookalike or impersonation websites, and alerts you when an official branch's name, phone or website changes.",
     loading: "Loading brand protection…",
     loadFailed: "Could not load brand protection.",
     retry: "Retry",
     placesOff:
-      "Neither Google Places API nor the free Maps fallback is enabled on this deployment. Set GOOGLE_PLACES_API_KEY on the server to enable scans. You can still configure your brand and official branches below.",
+      "Google Places API and the free Maps fallback are disabled on this deployment. Google listing checks are skipped; website protection and brand configuration still work. Set GOOGLE_PLACES_API_KEY on the server to enable listing scans.",
     placesOffFallback:
-      "Google Places API is not configured on this deployment. Scans will use the free Google Maps estimate fallback — fewer details (no phone/website) and less reliable. Add GOOGLE_PLACES_API_KEY for official Google Places data.",
+      "Google Places API is not configured on this deployment. Listing scans will use the free Google Maps estimate fallback — fewer details (no phone/website) and less reliable. Add GOOGLE_PLACES_API_KEY for official Google Places data.",
     fallbackActive:
-      "Using the free Google Maps estimate fallback. Add GOOGLE_PLACES_API_KEY for official Google Places results.",
+      "Using the free Google Maps estimate fallback for listing checks. Add GOOGLE_PLACES_API_KEY for official Google Places results.",
     howTitle: "How brand protection works",
     howSteps: [
-      "Set your brand name and search keywords/aliases in Configuration below.",
+      "Set your brand name, official/partner domains and search keywords/aliases in Configuration below.",
       "Your official branches are the connected Google locations plus any branch you add manually. Listings using your brand name that are not on this list are treated as suspicious.",
-      "Sayvors scans Google Places on your schedule, or manually when you click Scan Google now. Each scan is saved under Scans & results.",
-      "Review alerts under Suspicious listings. Report fake listings or unauthorized edits to Google yourself, then mark the alert reported or resolved.",
+      "Sayvors scans Google Places and the web (public search + certificate transparency) on your schedule, or manually when you click Scan now. Each scan is saved under Scans & results.",
+      "Review alerts under Suspicious listings, websites & edits. Report fake listings or unauthorized edits to Google, or suspicious websites to Google Safe Browsing and the registrar/host yourself, then mark the alert reported or resolved.",
     ],
     howFootnote:
-      "Sayvors never reports on your behalf. You review each alert and decide what to submit to Google.",
+      "Sayvors never reports on your behalf. You review each alert and decide what to submit.",
     openFake: "Open fake listings",
     openTampered: "Open unauthorized edits",
+    openWebsiteRisks: "Open website risks",
     branchesTitle: "Official branches under your brand",
     branchesHint:
       "Connected Google locations are added automatically as official branches. Add official branches that are not connected to Sayvors yet so they are protected and never flagged as fake.",
@@ -188,7 +203,14 @@ const COPY = {
     alertEmailHint:
       "New alerts appear in the dashboard and are also queued to this address when email delivery is configured on the server.",
     domains: "Official website domains (comma separated)",
-    domainsHint: "Websites on these domains are treated as official.",
+    domainsHint: "Websites on these domains are treated as official and never flagged by website protection.",
+    approvedDomains: "Approved partner / agency domains (comma separated)",
+    approvedDomainsHint:
+      "Partner or agency websites allowed to represent your brand. They are never flagged as impersonation and are ignored in website alerts.",
+    websiteProtection: "Website protection",
+    websiteProtectionHint:
+      "Searches public web results and certificate-transparency logs for lookalike domains and impersonation pages, then checks a bounded number of pages safely.",
+    websiteOff: "Website protection is off for this brand.",
     searchCountries: "Search countries",
     searchCountriesHint:
       "Brand protection searches worldwide by default with no area or radius limit. Add specific countries below to limit scans to them — each selected country runs every keyword separately.",
@@ -216,13 +238,13 @@ const COPY = {
     keywordRemoved: "Extra search name removed.",
     scansTitle: "Scans & results",
     scansHint:
-      "Each scan searches Google Places with your keywords, compares results with your official branches, and records any new alerts under Suspicious listings below.",
-    scanNow: "Scan Google now",
+      "Each scan searches Google Places with your keywords, checks the web for lookalike or impersonation websites, compares results with your official branches/domains, and records new alerts below.",
+    scanNow: "Scan now",
     scanning: "Scanning…",
     scanFailed: "Brand scan failed.",
-    scanNotConfigured: "Places API is not configured.",
+    scanNotConfigured: "No brand protection search provider is configured.",
     scanQueued:
-      "Scan finished: {q} keyword(s) searched, {c} candidate(s) checked, {a} new alert(s).",
+      "Scan finished: {q} query(s), {c} candidate(s) checked, {a} new alert(s).",
     lastScan: "Last scan",
     nextScan: "Next scan",
     scanEvery: "Scan schedule",
@@ -232,12 +254,12 @@ const COPY = {
     scheduledOff:
       "Scheduled scanning is off. Turn it on in Brand settings or run a manual scan.",
     scheduleUnavailable:
-      "Scanning is unavailable until a Google search provider is configured.",
-    scansEmpty: "No scans yet. Run Scan Google now to check Google Places.",
+      "Scanning is unavailable until Google or website protection is configured.",
+    scansEmpty: "No scans yet. Run Scan now to check Google and the web.",
     scanWhen: "When",
     scanSource: "Trigger",
     scanStatus: "Status",
-    scanQueries: "Keywords",
+    scanQueries: "Queries",
     scanCandidates: "Candidates",
     scanNewAlerts: "New alerts",
     scanResult: "Result",
@@ -249,19 +271,27 @@ const COPY = {
     scanResultAlerts: "{n} new alert(s)",
     scanDetails: "Details",
     viewScanDetails: "View details",
-    alertsTitle: "Suspicious listings & unauthorized edits",
+    alertsTitle: "Suspicious listings, websites & edits",
     alertsHint:
-      "Suspected fake listings using your brand name and unauthorized changes to official branches. Report to Google manually; Sayvors never auto-reports.",
+      "Suspected fake listings, lookalike/impersonation websites using your brand, and unauthorized changes to official branches. Report manually; Sayvors never auto-reports.",
     actionsInfoTitle: "Alert actions",
     actionsInfo:
-      "Open on Google Maps shows the exact listing. Open Google report form opens Google's form — you submit it yourself. Mark reported records that you reported it; Mark resolved closes it; This is my official branch whitelists the listing and ignores future alerts.",
+      "For Google listings, Open on Google Maps shows the exact listing and Open Google report form opens Google's form. For websites, Open website opens the page, Report to Google Safe Browsing opens the phishing report form, and Registrar lookup finds the domain registrar/abuse contact. Mark reported records that you reported it; Mark resolved closes it; whitelisting an official branch or partner website ignores future alerts.",
     tipGoogleMaps: "Opens this exact place on Google Maps in a new tab",
     tipGoogleReport:
       "Opens Google's Business Redressal Complaint Form in a new tab — you submit the report yourself",
-    tipMarkReported: "Mark this alert as reported to Google and keep it on record",
+    tipWebsiteOpen: "Opens this website in a new tab — verify it yourself before reporting",
+    tipWebsiteReport:
+      "Opens Google Safe Browsing phishing report form in a new tab — you submit the report yourself",
+    tipRegistrar: "Look up the domain registrar and abuse contact at ICANN Lookup",
+    copyDomain: "Copy domain",
+    domainCopied: "Domain copied.",
+    tipMarkReported: "Mark this alert as reported and keep it on record",
     tipMarkResolved: "Mark this alert as handled/resolved",
     tipWhitelist:
       "This listing is actually your official branch — add it to the whitelist and stop future alerts",
+    tipWebsiteWhitelist:
+      "This website is actually your official or partner site — add it to approved domains and stop future alerts",
     tipViewChanges: "Open this branch in Monitoring & edits to see its change history",
     selectAlertAria: "Select {name}",
     selectAll: "Select all",
@@ -271,6 +301,7 @@ const COPY = {
     bulkReported: "{n} alert(s) marked reported.",
     bulkResolved: "{n} alert(s) marked resolved.",
     bulkWhitelisted: "{n} listing(s) whitelisted as official branches.",
+    bulkWhitelistedWebsites: "{n} website(s) added to approved domains.",
     bulkPartial: "{m} skipped (already handled or not eligible).",
     filterType: "Type",
     filterStatus: "Status",
@@ -279,47 +310,82 @@ const COPY = {
     reported: "Reported",
     resolved: "Resolved",
     ignored: "Ignored",
-    noAlerts: "No suspicious listings or unauthorized edits yet.",
+    noAlerts: "No suspicious listings, websites or unauthorized edits yet.",
     noAlertsFiltered: "No alerts match these filters.",
     fakeListing: "Suspected fake listing",
     tampered: "Unauthorized edit",
+    lookalike: "Lookalike domain",
+    impersonation: "Impersonation website",
+    agentSite: "Unauthorized agent site",
     googleMaps: "Open on Google Maps",
     googleReport: "Open Google report form",
+    openWebsite: "Open website",
+    reportSafeBrowsing: "Report to Google Safe Browsing",
+    findRegistrar: "Registrar lookup",
     markReported: "Mark reported",
     markResolved: "Mark resolved",
     whitelistAlert: "This is my official branch",
+    websiteWhitelist: "This is my official/partner website",
     viewChanges: "View change history",
     detected: "Suspicious listing",
     expected: "Your official profile",
+    websiteEvidence: "Website evidence",
+    expectedWebsites: "Your official websites",
+    domain: "Domain",
+    websiteUrl: "Website URL",
+    whyFlagged: "Why it was flagged",
+    officialDomains: "Official domains",
+    approvedDomainsLabel: "Approved partner domains",
+    pageTitle: "Page title",
+    pageDescription: "Page description",
+    searchQuery: "Search query",
     phone: "Phone",
     website: "Website",
     address: "Address",
     actionFailed: "That action failed.",
+    signalLabels: {
+      brand_in_domain: "Brand name appears in the domain",
+      typo_domain: "Domain resembles your brand (typo)",
+      suspicious_keyword: "Domain contains a suspicious keyword (login/support/secure)",
+      high_risk_keyword: "Domain contains a high-risk keyword (login/payment/verify)",
+      suspicious_tld: "Domain uses a frequently abused TLD",
+      hyphenated_domain: "Domain uses hyphenated brand wording",
+      brand_mentioned_on_page: "Page mentions your brand",
+      brand_in_title: "Brand appears in the page title",
+      login_form: "Page contains a login form or password field",
+      payment_form: "Page contains payment/card fields",
+      official_claim: "Page claims to be the official website",
+      agent_claim: "Page claims to be an official branch/agent/dealer",
+      official_phone_found: "Page shows an official phone number",
+      official_address_found: "Page shows an official address",
+    } as Record<string, string>,
+    automatedChecks: "Automated checks",
   },
   ar: {
     eyebrow: "حماية النشاط",
-    title: "حماية النشاط — القوائم المزيفة والتعديلات غير المصرح بها",
-    sub: "تراقب سيفورز Google Places بحثاً عن قوائم أخرى تستخدم اسم نشاطك، وتنبّهك إذا تغيّر اسم أو هاتف أو موقع فرع رسمي.",
+    title: "حماية النشاط — القوائم المزيفة والمواقع والتعديلات غير المصرح بها",
+    sub: "تراقب سيفورز Google Places بحثاً عن قوائم أخرى تستخدم اسم نشاطك، وتفحص الويب بحثاً عن مواقع مشابهة أو منتحلة، وتنبّهك إذا تغيّر اسم أو هاتف أو موقع فرع رسمي.",
     loading: "جارٍ تحميل حماية النشاط…",
     loadFailed: "تعذّر تحميل حماية النشاط.",
     retry: "إعادة المحاولة",
     placesOff:
-      "واجهة Google Places وبديل Google Maps المجاني غير مفعّلين على هذا النشر. اضبط GOOGLE_PLACES_API_KEY على الخادم لتفعيل المسح. يمكنك ضبط النشاط والفروع الرسمية من الأسفل.",
+      "واجهة Google Places وبديل Google Maps المجاني غير مفعّلين على هذا النشر. تُتخطّى فحوصات قوائم Google؛ وتبقى حماية المواقع وإعدادات النشاط تعمل. اضبط GOOGLE_PLACES_API_KEY على الخادم لتفعيل فحوصات القوائم.",
     placesOffFallback:
       "واجهة Google Places غير مهيأة على هذا النشر. سيستخدم المسح بديل تقدير Google Maps المجاني — تفاصيل أقل (بدون الهاتف/الموقع) وموثوقية أقل. أضف GOOGLE_PLACES_API_KEY للحصول على بيانات Google Places الرسمية.",
     fallbackActive:
       "يُستخدم بديل تقدير Google Maps المجاني حالياً. أضف GOOGLE_PLACES_API_KEY للحصول على نتائج Google Places الرسمية.",
     howTitle: "كيف تعمل حماية النشاط",
     howSteps: [
-      "اضبط اسم النشاط وكلمات البحث والأسماء البديلة في الإعدادات بالأسفل.",
+      "اضبط اسم النشاط والنطاقات الرسمية/للشركاء وكلمات البحث والأسماء البديلة في الإعدادات بالأسفل.",
       "الفروع الرسمية هي مواقع Google المتصلة بالإضافة إلى أي فرع تضيفه يدوياً. أي قائمة تستخدم اسم نشاطك وليست ضمن هذه القائمة تُعتبر مشبوهة.",
-      "تفحص سيفورز Google Places حسب الجدول، أو يدوياً عند الضغط على «افحص Google الآن». يُحفظ كل فحص في «الفحوصات ونتائجها».",
-      "راجع التنبيهات في «القوائم المشبوهة». أبلغ Google بنفسك عن القوائم المزيفة أو التعديلات غير المصرح بها ثم حدّد التنبيه كمُبلَغ أو محلول.",
+      "تفحص سيفورز Google Places والويب (بحث عام + سجلات شفافية الشهادات) حسب الجدول، أو يدوياً عند الضغط على «افحص الآن». يُحفظ كل فحص في «الفحوصات ونتائجها».",
+      "راجع التنبيهات في «القوائم والمواقع والتعديلات المشبوهة». أبلغ Google أو Google Safe Browsing والمسجّل/المستضيف بنفسك، ثم حدّد التنبيه كمُبلَغ أو محلول.",
     ],
     howFootnote:
-      "سيفورز لا يرسل بلاغات نيابة عنك. أنت تراجع كل تنبيه وتقرر ما ترسله إلى Google.",
+      "سيفورز لا يرسل بلاغات نيابة عنك. أنت تراجع كل تنبيه وتقرر ما ترسله.",
     openFake: "قوائم مزيفة مفتوحة",
     openTampered: "تعديلات غير مصرح بها",
+    openWebsiteRisks: "مخاطر مواقع مفتوحة",
     branchesTitle: "الفروع الرسمية تحت نشاطك",
     branchesHint:
       "تُضاف مواقع Google المتصلة تلقائياً كفروع رسمية. أضف الفروع الرسمية غير المتصلة بسيفورز بعد حتى تكون محمية ولا تُصنّف كقوائم مزيفة.",
@@ -356,7 +422,14 @@ const COPY = {
     alertEmailHint:
       "تظهر التنبيهات الجديدة في لوحة التحكم وتُضاف أيضاً إلى هذا البريد عند تهيئة إرسال البريد على الخادم.",
     domains: "نطاقات الموقع الرسمي (مفصولة بفاصلة)",
-    domainsHint: "تُعتبر المواقع على هذه النطاقات رسمية.",
+    domainsHint: "تُعتبر المواقع على هذه النطاقات رسمية ولا تُصنّفها حماية المواقع كمواقع منتحلة.",
+    approvedDomains: "نطاقات الشركاء / الوكلاء المعتمدين (مفصولة بفاصلة)",
+    approvedDomainsHint:
+      "مواقع الشركاء أو الوكلاء المسموح لها بتمثيل نشاطك. لا تُصنّف كمواقع منتحلة وتُستثنى من تنبيهات المواقع.",
+    websiteProtection: "حماية المواقع",
+    websiteProtectionHint:
+      "تبحث في نتائج الويب العامة وسجلات شفافية الشهادات عن نطاقات مشابهة وصفحات انتحال، ثم تفحص عدداً محدوداً من الصفحات بطريقة آمنة.",
+    websiteOff: "حماية المواقع متوقفة لهذا النشاط.",
     searchCountries: "دول البحث",
     searchCountriesHint:
       "تبحث حماية النشاط في جميع أنحاء العالم افتراضياً بدون حد للمساحة أو النطاق. أضف دولاً محددة بالأسفل لتقييد البحث بها — كل دولة مختارة تُشغّل كل كلمة بحث بشكل منفصل.",
@@ -384,13 +457,13 @@ const COPY = {
     keywordRemoved: "تمت إزالة اسم البحث الإضافي.",
     scansTitle: "الفحوصات ونتائجها",
     scansHint:
-      "يبحث كل فحص في Google Places بكلماتك، ويقارن النتائج بالفروع الرسمية، ويسجّل أي تنبيهات جديدة تحت «القوائم المشبوهة» بالأسفل.",
-    scanNow: "افحص Google الآن",
+      "يبحث كل فحص في Google Places بكلماتك، ويفحص الويب بحثاً عن مواقع مشابهة أو منتحلة، ويقارن النتائج بالفروع والنطاقات الرسمية، ويسجّل التنبيهات الجديدة بالأسفل.",
+    scanNow: "افحص الآن",
     scanning: "جارٍ الفحص…",
     scanFailed: "فشل فحص النشاط.",
-    scanNotConfigured: "واجهة Places غير مهيأة.",
+    scanNotConfigured: "لا يوجد مزوّد بحث لحماية النشاط مهيأ.",
     scanQueued:
-      "اكتمل الفحص: {q} كلمة بحث، {c} نتيجة مفحوصة، {a} تنبيه جديد.",
+      "اكتمل الفحص: {q} استعلام، {c} نتيجة مفحوصة، {a} تنبيه جديد.",
     lastScan: "آخر فحص",
     nextScan: "الفحص القادم",
     scanEvery: "جدول الفحص",
@@ -400,12 +473,12 @@ const COPY = {
     scheduledOff:
       "المسح المجدول متوقف. فعّله من إعدادات النشاط أو شغّل فحصاً يدوياً.",
     scheduleUnavailable:
-      "المسح غير متاح حتى يتم ضبط مزوّد بحث Google.",
-    scansEmpty: "لا توجد فحوصات بعد. اضغط «افحص Google الآن» لفحص Google Places.",
+      "المسح غير متاح حتى يتم ضبط Google أو حماية المواقع.",
+    scansEmpty: "لا توجد فحوصات بعد. اضغط «افحص الآن» لفحص Google والويب.",
     scanWhen: "الوقت",
     scanSource: "المصدر",
     scanStatus: "الحالة",
-    scanQueries: "الكلمات",
+    scanQueries: "الاستعلامات",
     scanCandidates: "النتائج",
     scanNewAlerts: "تنبيهات جديدة",
     scanResult: "النتيجة",
@@ -417,19 +490,27 @@ const COPY = {
     scanResultAlerts: "{n} تنبيه جديد",
     scanDetails: "التفاصيل",
     viewScanDetails: "عرض التفاصيل",
-    alertsTitle: "القوائم المشبوهة والتعديلات غير المصرح بها",
+    alertsTitle: "القوائم والمواقع والتعديلات المشبوهة",
     alertsHint:
-      "قوائم مزيفة محتملة تستخدم اسم نشاطك وتغييرات غير مصرح بها على الفروع الرسمية. أبلغ Google يدوياً؛ سيفورز لا يرسل بلاغات تلقائياً.",
+      "قوائم مزيفة محتملة، ومواقع مشابهة أو منتحلة تستخدم اسم نشاطك، وتغييرات غير مصرح بها على الفروع الرسمية. أبلغ يدوياً؛ سيفورز لا يرسل بلاغات تلقائياً.",
     actionsInfoTitle: "إجراءات التنبيه",
     actionsInfo:
-      "«فتح في Google Maps» يعرض القائمة المحددة. «فتح نموذج بلاغ Google» يفتح نموذج Google — أنت ترسل البلاغ بنفسك. «تحديد كمُبلَغ» يسجّل أنك أبلغت عنه؛ «تحديد كمحلول» يغلقه؛ «هذا فرعي الرسمي» يضيفه للقائمة البيضاء ويتجاهل التنبيهات المستقبلية.",
+      "لقوائم Google: «فتح في Google Maps» يعرض القائمة المحددة، و«فتح نموذج بلاغ Google» يفتح نموذج Google. للمواقع: «فتح الموقع» يعرض الصفحة، و«الإبلاغ إلى Google Safe Browsing» يفتح نموذج التصيّد، و«بحث المسجّل» يجد جهة الاتصال للمسجّل/المستضيف. «تحديد كمُبلَغ» يسجّل أنك أبلغت؛ «تحديد كمحلول» يغلقه؛ إضافة الفرع أو الموقع الرسمي/الشريك للقائمة البيضاء تتجاهل التنبيهات المستقبلية.",
     tipGoogleMaps: "يفتح هذا الموقع تحديداً في Google Maps في تبويب جديد",
     tipGoogleReport:
       "يفتح نموذج شكوى Google Business في تبويب جديد — أنت ترسل البلاغ بنفسك",
-    tipMarkReported: "حدّد هذا التنبيه كمُبلَغ إلى Google مع إبقائه في السجل",
+    tipWebsiteOpen: "يفتح هذا الموقع في تبويب جديد — تحقق منه بنفسك قبل الإبلاغ",
+    tipWebsiteReport:
+      "يفتح نموذج الإبلاغ عن التصيّد في Google Safe Browsing — أنت ترسل البلاغ بنفسك",
+    tipRegistrar: "ابحث عن مسجّل النطاق وجهة اتصال الإساءة عبر ICANN Lookup",
+    copyDomain: "نسخ النطاق",
+    domainCopied: "تم نسخ النطاق.",
+    tipMarkReported: "حدّد هذا التنبيه كمُبلَغ مع إبقائه في السجل",
     tipMarkResolved: "حدّد هذا التنبيه كمُعالَج/محلول",
     tipWhitelist:
       "هذه القائمة فرعك الرسمي فعلاً — أضفها للقائمة البيضاء لإيقاف التنبيهات المستقبلية",
+    tipWebsiteWhitelist:
+      "هذا الموقع موقعك الرسمي أو موقع شريك فعلاً — أضفه للنطاقات المعتمدة لإيقاف التنبيهات المستقبلية",
     tipViewChanges: "افتح هذا الفرع في «المراقبة والتعديلات» لرؤية سجل تغييراته",
     selectAlertAria: "تحديد {name}",
     selectAll: "تحديد الكل",
@@ -439,6 +520,7 @@ const COPY = {
     bulkReported: "تم تحديد {n} تنبيه كمُبلَغ.",
     bulkResolved: "تم تحديد {n} تنبيه كمحلول.",
     bulkWhitelisted: "تمت إضافة {n} قائمة كفروع رسمية.",
+    bulkWhitelistedWebsites: "تمت إضافة {n} موقع إلى النطاقات المعتمدة.",
     bulkPartial: "تم تخطي {m} (مُعالَج مسبقاً أو غير مؤهل).",
     filterType: "النوع",
     filterStatus: "الحالة",
@@ -447,22 +529,56 @@ const COPY = {
     reported: "تم الإبلاغ",
     resolved: "تم الحل",
     ignored: "متجاهل",
-    noAlerts: "لا توجد قوائم مشبوهة أو تعديلات غير مصرح بها بعد.",
+    noAlerts: "لا توجد قوائم أو مواقع مشبوهة أو تعديلات غير مصرح بها بعد.",
     noAlertsFiltered: "لا توجد تنبيهات تطابق هذه الفلاتر.",
     fakeListing: "قائمة مزيفة محتملة",
     tampered: "تعديل غير مصرح به",
+    lookalike: "نطاق مشابه",
+    impersonation: "موقع انتحال",
+    agentSite: "موقع وكيل غير مصرح به",
     googleMaps: "فتح في Google Maps",
     googleReport: "فتح نموذج بلاغ Google",
+    openWebsite: "فتح الموقع",
+    reportSafeBrowsing: "الإبلاغ إلى Google Safe Browsing",
+    findRegistrar: "بحث المسجّل",
     markReported: "تحديد كمُبلَغ",
     markResolved: "تحديد كمحلول",
     whitelistAlert: "هذا فرعي الرسمي",
+    websiteWhitelist: "هذا موقعي الرسمي/موقع شريك",
     viewChanges: "عرض سجل التغييرات",
     detected: "القائمة المشبوهة",
     expected: "ملفك الرسمي",
+    websiteEvidence: "أدلة الموقع",
+    expectedWebsites: "مواقعك الرسمية",
+    domain: "النطاق",
+    websiteUrl: "رابط الموقع",
+    whyFlagged: "سبب التصنيف",
+    officialDomains: "النطاقات الرسمية",
+    approvedDomainsLabel: "نطاقات الشركاء المعتمدة",
+    pageTitle: "عنوان الصفحة",
+    pageDescription: "وصف الصفحة",
+    searchQuery: "استعلام البحث",
     phone: "الهاتف",
     website: "الموقع",
     address: "العنوان",
     actionFailed: "فشل الإجراء.",
+    signalLabels: {
+      brand_in_domain: "اسم العلامة يظهر في النطاق",
+      typo_domain: "النطاق يشبه علامتك (خطأ إملائي)",
+      suspicious_keyword: "النطاق يحتوي كلمة مشبوهة (login/support/secure)",
+      high_risk_keyword: "النطاق يحتوي كلمة عالية الخطورة (login/payment/verify)",
+      suspicious_tld: "النطاق يستخدم امتداداً كثير الإساءة",
+      hyphenated_domain: "النطاق يستخدم صياغة العلامة بشرطة",
+      brand_mentioned_on_page: "الصفحة تذكر علامتك",
+      brand_in_title: "العلامة تظهر في عنوان الصفحة",
+      login_form: "الصفحة تحتوي نموذج دخول أو حقل كلمة مرور",
+      payment_form: "الصفحة تحتوي حقول دفع/بطاقة",
+      official_claim: "الصفحة تدّعي أنها الموقع الرسمي",
+      agent_claim: "الصفحة تدّعي أنها فرع/وكيل/موزع رسمي",
+      official_phone_found: "الصفحة تعرض هاتفاً رسمياً",
+      official_address_found: "الصفحة تعرض عنواناً رسمياً",
+    } as Record<string, string>,
+    automatedChecks: "فحوصات آلية",
   },
 } as const;
 
@@ -504,6 +620,35 @@ function ShieldIcon() {
       <path d="m9 12 2 2 4-4" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
+}
+
+function isWebsiteAlert(alertType: string): boolean {
+  return WEBSITE_ALERT_TYPES.includes(alertType);
+}
+
+interface AlertTypeCopy {
+  fakeListing: string;
+  tampered: string;
+  lookalike: string;
+  impersonation: string;
+  agentSite: string;
+}
+
+function alertTypeLabel(alertType: string, copy: AlertTypeCopy): string {
+  switch (alertType) {
+    case "FAKE_LISTING":
+      return copy.fakeListing;
+    case "DATA_TAMPERED":
+      return copy.tampered;
+    case "LOOKALIKE_DOMAIN":
+      return copy.lookalike;
+    case "WEBSITE_IMPERSONATION":
+      return copy.impersonation;
+    case "UNAUTHORIZED_AGENT_SITE":
+      return copy.agentSite;
+    default:
+      return alertType;
+  }
 }
 
 function SectionHeader({
@@ -551,6 +696,8 @@ export default function GuardBrandProtection() {
   const [name, setName] = useState<string | null>(null);
   const [alertEmail, setAlertEmail] = useState<string | null>(null);
   const [domains, setDomains] = useState<string | null>(null);
+  const [approvedDomains, setApprovedDomains] = useState<string | null>(null);
+  const [websiteScanEnabled, setWebsiteScanEnabled] = useState<boolean | null>(null);
   const [regionCodes, setRegionCodes] = useState<string[] | null>(null);
   const [intervalHours, setIntervalHours] = useState<number | null>(null);
   const [scanEnabled, setScanEnabled] = useState<boolean | null>(null);
@@ -592,7 +739,9 @@ export default function GuardBrandProtection() {
   const alerts = alertsQuery.data?.items ?? [];
   const summary = overview?.alerts_summary;
   const fallbackEnabled = brand?.free_fallback_enabled !== false;
-  const canScan = Boolean(brand?.places_configured || fallbackEnabled);
+  const websiteAvailable =
+    brand?.website_scan_available !== false && brand?.website_scan_enabled !== false;
+  const canScan = Boolean(brand?.places_configured || fallbackEnabled || websiteAvailable);
   const selectableAlerts = alerts.filter(
     (alert) => alert.status !== "RESOLVED" && alert.status !== "IGNORED",
   );
@@ -604,12 +753,19 @@ export default function GuardBrandProtection() {
   const selectedFakeCount = selectedVisible.filter(
     (alert) => alert.alert_type === "FAKE_LISTING",
   ).length;
+  const selectedWebsiteCount = selectedVisible.filter((alert) =>
+    isWebsiteAlert(alert.alert_type),
+  ).length;
+  const selectedWebsiteOnly = selectedWebsiteCount > 0 && selectedFakeCount === 0;
   const allSelected =
     selectableAlerts.length > 0 && selectedCount === selectableAlerts.length;
 
   const formName = name ?? brand?.name ?? "";
   const formEmail = alertEmail ?? brand?.alert_email ?? "";
   const formDomains = domains ?? (brand?.official_domains ?? []).join(", ");
+  const formApprovedDomains =
+    approvedDomains ?? (brand?.approved_domains ?? []).join(", ");
+  const formWebsiteScan = websiteScanEnabled ?? brand?.website_scan_enabled ?? true;
   const formRegionCodes = regionCodes ?? brand?.region_codes ?? [];
   const formInterval = intervalHours ?? brand?.scan_interval_hours ?? 12;
   const formScanEnabled = scanEnabled ?? brand?.scan_enabled ?? true;
@@ -656,6 +812,11 @@ export default function GuardBrandProtection() {
               .split(",")
               .map((value) => value.trim())
               .filter(Boolean),
+            approved_domains: formApprovedDomains
+              .split(",")
+              .map((value) => value.trim())
+              .filter(Boolean),
+            website_scan_enabled: formWebsiteScan,
             region_codes: formRegionCodes,
             scan_interval_hours: Number(formInterval),
             scan_enabled: formScanEnabled,
@@ -664,6 +825,8 @@ export default function GuardBrandProtection() {
         setName(null);
         setAlertEmail(null);
         setDomains(null);
+        setApprovedDomains(null);
+        setWebsiteScanEnabled(null);
         setRegionCodes(null);
         setIntervalHours(null);
         setScanEnabled(null);
@@ -813,7 +976,10 @@ export default function GuardBrandProtection() {
         body: JSON.stringify({ alert_ids: ids }),
       })) as { updated?: number; skipped?: number };
       setSelectedAlertIds(new Set());
-      const base = c.bulkWhitelisted.replace("{n}", String(out.updated ?? 0));
+      const template = selectedWebsiteOnly
+        ? c.bulkWhitelistedWebsites
+        : c.bulkWhitelisted;
+      const base = template.replace("{n}", String(out.updated ?? 0));
       const skipped = out.skipped ?? 0;
       setNotice(
         skipped > 0
@@ -839,6 +1005,16 @@ export default function GuardBrandProtection() {
 
   const sourceLabel = (value: string): string =>
     value === "manual" ? c.sourceManual : c.sourceScheduled;
+
+  const copyDomain = async (domain: string) => {
+    try {
+      await navigator.clipboard.writeText(domain);
+      setError(null);
+      setNotice(c.domainCopied);
+    } catch {
+      setError(c.actionFailed);
+    }
+  };
 
   if (brandQuery.isPending) {
     return (
@@ -894,8 +1070,8 @@ export default function GuardBrandProtection() {
               </p>
             </div>
           </div>
-          <div className="grid w-full grid-cols-2 gap-2.5 sm:w-auto">
-            <div className="min-w-[128px] rounded-[8px] border border-red-200 bg-red-50 px-3.5 py-2.5">
+          <div className="grid w-full grid-cols-3 gap-2.5 sm:w-auto">
+            <div className="min-w-[112px] rounded-[8px] border border-red-200 bg-red-50 px-3.5 py-2.5">
               <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-red-700/85">
                 {c.openFake}
               </p>
@@ -903,12 +1079,20 @@ export default function GuardBrandProtection() {
                 {summary?.open_fake ?? 0}
               </p>
             </div>
-            <div className="min-w-[128px] rounded-[8px] border border-amber-200 bg-amber-50 px-3.5 py-2.5">
+            <div className="min-w-[112px] rounded-[8px] border border-amber-200 bg-amber-50 px-3.5 py-2.5">
               <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-amber-800/85">
                 {c.openTampered}
               </p>
               <p className="mt-1 text-[22px] font-bold leading-none text-amber-800">
                 {summary?.open_tampered ?? 0}
+              </p>
+            </div>
+            <div className="min-w-[112px] rounded-[8px] border border-orange-200 bg-orange-50 px-3.5 py-2.5">
+              <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-orange-800/85">
+                {c.openWebsiteRisks}
+              </p>
+              <p className="mt-1 text-[22px] font-bold leading-none text-orange-800">
+                {summary?.open_website ?? 0}
               </p>
             </div>
           </div>
@@ -1155,6 +1339,33 @@ export default function GuardBrandProtection() {
                 />
                 <span className={FIELD_HINT}>{c.domainsHint}</span>
               </label>
+              <label className={`${FIELD_LABEL} sm:col-span-2`}>
+                {c.approvedDomains}
+                <input
+                  value={formApprovedDomains}
+                  onChange={(e) => setApprovedDomains(e.target.value)}
+                  className="input-field mt-1 w-full"
+                  placeholder="partner.example, agency.example"
+                />
+                <span className={FIELD_HINT}>{c.approvedDomainsHint}</span>
+              </label>
+              <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3 sm:col-span-2">
+                <label className="inline-flex items-center gap-2 text-[12px] font-semibold text-[var(--ui-ink)]">
+                  <input
+                    type="checkbox"
+                    checked={formWebsiteScan}
+                    onChange={(e) => setWebsiteScanEnabled(e.target.checked)}
+                    disabled={brand.website_scan_available === false}
+                    className="h-4 w-4 accent-[#3d1d6e] disabled:opacity-40"
+                  />
+                  {c.websiteProtection}
+                </label>
+                <p className="mt-1 text-[10.5px] leading-relaxed text-[var(--ui-ink-2)]">
+                  {brand.website_scan_available === false
+                    ? c.websiteOff
+                    : c.websiteProtectionHint}
+                </p>
+              </div>
               <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3 sm:col-span-2">
                 <p className="text-[11.5px] font-bold text-[var(--ui-ink)]">
                   {c.searchCountries}
@@ -1464,31 +1675,40 @@ export default function GuardBrandProtection() {
                             <span className="break-words text-red-600">
                               {scan.error || c.scanFailed}
                             </span>
-                          ) : scan.alerts_created === 0 ? (
-                            <span className="text-[var(--ui-ink-2)]">{c.scanResultClean}</span>
                           ) : (
                             <div className="space-y-1">
-                              <span className="block text-[10.5px] font-semibold text-[var(--ui-ink-2)]">
-                                {c.scanResultAlerts.replace(
-                                  "{n}",
-                                  String(scan.alerts_created),
-                                )}
-                              </span>
-                              <ul className="space-y-0.5">
-                                {scan.alerts.slice(0, 5).map((item, idx) => (
-                                  <li
-                                    key={`${scan.id}-${item.id || idx}`}
-                                    className="text-[10.5px] text-[var(--ui-ink)]"
-                                  >
-                                    <strong>
-                                      {item.type === "FAKE_LISTING"
-                                        ? c.fakeListing
-                                        : c.tampered}
-                                    </strong>
-                                    : {item.name || item.place_id || "—"}
-                                  </li>
-                                ))}
-                              </ul>
+                              {scan.website_error && (
+                                <span className="block break-words text-[10.5px] font-semibold text-amber-800">
+                                  {scan.website_error}
+                                </span>
+                              )}
+                              {scan.alerts_created === 0 ? (
+                                <span className="text-[var(--ui-ink-2)]">
+                                  {c.scanResultClean}
+                                </span>
+                              ) : (
+                                <>
+                                  <span className="block text-[10.5px] font-semibold text-[var(--ui-ink-2)]">
+                                    {c.scanResultAlerts.replace(
+                                      "{n}",
+                                      String(scan.alerts_created),
+                                    )}
+                                  </span>
+                                  <ul className="space-y-0.5">
+                                    {scan.alerts.slice(0, 5).map((item, idx) => (
+                                      <li
+                                        key={`${scan.id}-${item.id || idx}`}
+                                        className="text-[10.5px] text-[var(--ui-ink)]"
+                                      >
+                                        <strong>
+                                          {alertTypeLabel(item.type || "", c)}
+                                        </strong>
+                                        : {item.name || item.place_id || "—"}
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </>
+                              )}
                             </div>
                           )}
                         </td>
@@ -1523,6 +1743,9 @@ export default function GuardBrandProtection() {
               ["", c.all],
               ["FAKE_LISTING", c.fakeListing],
               ["DATA_TAMPERED", c.tampered],
+              ["LOOKALIKE_DOMAIN", c.lookalike],
+              ["WEBSITE_IMPERSONATION", c.impersonation],
+              ["UNAUTHORIZED_AGENT_SITE", c.agentSite],
             ].map(([value, label]) => (
               <button
                 key={value}
@@ -1616,11 +1839,14 @@ export default function GuardBrandProtection() {
                 <button
                   type="button"
                   onClick={() => void bulkWhitelist()}
-                  disabled={busy !== null || selectedFakeCount === 0}
-                  title={c.tipWhitelist}
+                  disabled={
+                    busy !== null ||
+                    selectedFakeCount + selectedWebsiteCount === 0
+                  }
+                  title={selectedWebsiteOnly ? c.tipWebsiteWhitelist : c.tipWhitelist}
                   className={SECONDARY_BUTTON}
                 >
-                  {c.whitelistAlert}
+                  {selectedWebsiteOnly ? c.websiteWhitelist : c.whitelistAlert}
                 </button>
                 <button
                   type="button"
@@ -1657,14 +1883,39 @@ export default function GuardBrandProtection() {
               const changes = Array.isArray(detected.changes)
                 ? (detected.changes as { field?: string; label?: string; old?: unknown; new?: unknown }[])
                 : [];
-              const maps =
-                mapsPlaceUrl(alert.place_id) ?? safeHttpUrl(alert.google_maps_uri);
-              const report = safeHttpUrl(alert.report_url);
+              const isWebsite = isWebsiteAlert(alert.alert_type);
               const fake = alert.alert_type === "FAKE_LISTING";
+              const impersonation =
+                alert.alert_type === "WEBSITE_IMPERSONATION";
+              const maps = isWebsite
+                ? null
+                : mapsPlaceUrl(alert.place_id) ?? safeHttpUrl(alert.google_maps_uri);
+              const report = safeHttpUrl(alert.report_url);
+              const websiteDomain = String(
+                detected.domain || (alert.place_id || "").replace(/^web:/, ""),
+              );
+              const rawWebsiteUrl =
+                alert.website_url ??
+                (typeof detected.url === "string" ? detected.url : null);
+              const websiteUrl = safeHttpUrl(rawWebsiteUrl);
+              const registrarUrl = websiteDomain
+                ? `${REGISTRAR_LOOKUP_URL}${encodeURIComponent(websiteDomain)}`
+                : null;
+              const websiteSignals = Array.isArray(detected.signals)
+                ? (detected.signals as unknown[]).map((item) => String(item))
+                : [];
+              const officialDomains = Array.isArray(expected.official_domains)
+                ? (expected.official_domains as unknown[]).map((item) => String(item))
+                : [];
+              const approvedDomainList = Array.isArray(expected.approved_domains)
+                ? (expected.approved_domains as unknown[]).map((item) => String(item))
+                : [];
               return (
                 <li
                   key={alert.id}
-                  style={{ borderInlineStartColor: fake ? "#dc2626" : "#d97706" }}
+                  style={{
+                    borderInlineStartColor: fake || impersonation ? "#dc2626" : "#d97706",
+                  }}
                   className={`rounded-[8px] border border-s-4 border-[var(--ui-line)] p-4 transition ${
                     selectedAlertIds.has(alert.id)
                       ? "bg-deep-violet/[0.04] ring-1 ring-deep-violet/20"
@@ -1693,10 +1944,12 @@ export default function GuardBrandProtection() {
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span
                           className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                            fake ? "bg-red-600 text-white" : "bg-amber-600 text-white"
+                            fake || impersonation
+                              ? "bg-red-600 text-white"
+                              : "bg-amber-600 text-white"
                           }`}
                         >
-                          {fake ? c.fakeListing : c.tampered}
+                          {alertTypeLabel(alert.alert_type, c)}
                         </span>
                         <span className="rounded-full bg-[var(--ui-sunken)] px-2 py-0.5 text-[10px] font-bold text-[var(--ui-ink-2)]">
                           {statusLabel(alert.status)}
@@ -1706,16 +1959,51 @@ export default function GuardBrandProtection() {
                         </span>
                       </div>
                       <p className="mt-2 text-[13px] font-bold text-[var(--ui-ink)]">
-                        {alert.listing_name || alert.place_id}
+                        {alert.listing_name ||
+                          (isWebsite ? websiteDomain : alert.place_id)}
                       </p>
-                      {alert.address && (
-                        <p className="mt-0.5 text-[11.5px] text-[var(--ui-ink-2)]">
-                          {alert.address}
-                        </p>
+                      {isWebsite ? (
+                        <>
+                          <p className="mt-0.5 text-[11.5px] font-semibold text-[var(--ui-ink-2)]">
+                            {websiteDomain}
+                          </p>
+                          {typeof detected.description === "string" &&
+                            detected.description && (
+                              <p className="mt-1 text-[11px] leading-relaxed text-[var(--ui-ink-2)]">
+                                {detected.description}
+                              </p>
+                            )}
+                        </>
+                      ) : (
+                        alert.address && (
+                          <p className="mt-0.5 text-[11.5px] text-[var(--ui-ink-2)]">
+                            {alert.address}
+                          </p>
+                        )
                       )}
-                      <p className="mt-1 text-[10.5px] text-[var(--ui-ink-2)]">
-                        {alert.place_id}
-                        {alert.source_keyword ? ` · ${alert.source_keyword}` : ""}
+                      <p className="mt-1 break-all text-[10.5px] text-[var(--ui-ink-2)]">
+                        {isWebsite ? (
+                          <>
+                            {websiteUrl ? (
+                              <a
+                                href={websiteUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="font-semibold text-deep-violet hover:underline"
+                              >
+                                {websiteUrl}
+                              </a>
+                            ) : (
+                              websiteDomain
+                            )}
+                            {alert.source_keyword ? ` · ${alert.source_keyword}` : ""}
+                          </>
+                        ) : (
+                          <>
+                            {alert.place_id}
+                            {alert.source_keyword ? ` · ${alert.source_keyword}` : ""}
+                          </>
+                        )}
                       </p>
                     </div>
                     <span className="shrink-0 text-[10.5px] text-[var(--ui-ink-2)]">
@@ -1752,6 +2040,70 @@ export default function GuardBrandProtection() {
                         </dd>
                       </div>
                     </dl>
+                  ) : isWebsite ? (
+                    <div className="mt-3 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3 text-[11.5px]">
+                      <p className="font-bold text-[var(--ui-ink)]">{c.websiteEvidence}</p>
+                      <div className="mt-1.5 flex flex-wrap gap-1">
+                        {websiteSignals.length > 0 ? (
+                          websiteSignals.map((signal) => (
+                            <span
+                              key={signal}
+                              className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-800"
+                            >
+                              {c.signalLabels[signal] || signal}
+                            </span>
+                          ))
+                        ) : (
+                          <span className="text-[var(--ui-ink-2)]">—</span>
+                        )}
+                      </div>
+                      <dl className="mt-2.5 grid gap-2 sm:grid-cols-2">
+                        {websiteUrl && (
+                          <div className="min-w-0">
+                            <dt className="font-bold text-[var(--ui-ink)]">{c.websiteUrl}</dt>
+                            <dd className="mt-0.5 break-all leading-relaxed text-[var(--ui-ink-2)]">
+                              <a
+                                href={websiteUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-deep-violet hover:underline"
+                              >
+                                {websiteUrl}
+                              </a>
+                            </dd>
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <dt className="font-bold text-[var(--ui-ink)]">{c.domain}</dt>
+                          <dd className="mt-0.5 break-all leading-relaxed text-[var(--ui-ink-2)]">
+                            {websiteDomain || "—"}
+                          </dd>
+                        </div>
+                        {typeof detected.title === "string" && detected.title && (
+                          <div className="min-w-0">
+                            <dt className="font-bold text-[var(--ui-ink)]">{c.pageTitle}</dt>
+                            <dd className="mt-0.5 break-words leading-relaxed text-[var(--ui-ink-2)]">
+                              {detected.title}
+                            </dd>
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <dt className="font-bold text-[var(--ui-ink)]">{c.expectedWebsites}</dt>
+                          <dd className="mt-0.5 break-words leading-relaxed text-[var(--ui-ink-2)]">
+                            {[
+                              officialDomains.length
+                                ? `${c.officialDomains}: ${officialDomains.join(", ")}`
+                                : null,
+                              approvedDomainList.length
+                                ? `${c.approvedDomainsLabel}: ${approvedDomainList.join(", ")}`
+                                : null,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ") || "—"}
+                          </dd>
+                        </div>
+                      </dl>
+                    </div>
                   ) : changes.length > 0 ? (
                     <ul className="mt-3 space-y-1.5 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3 text-[11.5px]">
                       {changes.map((item, idx) => (
@@ -1765,27 +2117,77 @@ export default function GuardBrandProtection() {
                   ) : null}
 
                   <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--ui-line)] pt-3 text-[11.5px]">
-                    {maps && (
-                      <a
-                        href={maps}
-                        target="_blank"
-                        rel="noreferrer"
-                        title={c.tipGoogleMaps}
-                        className={SECONDARY_BUTTON}
-                      >
-                        {c.googleMaps}
-                      </a>
-                    )}
-                    {report && (
-                      <a
-                        href={report}
-                        target="_blank"
-                        rel="noreferrer"
-                        title={c.tipGoogleReport}
-                        className={PRIMARY_BUTTON}
-                      >
-                        {c.googleReport}
-                      </a>
+                    {isWebsite ? (
+                      <>
+                        {websiteUrl && (
+                          <a
+                            href={websiteUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            title={c.tipWebsiteOpen}
+                            className={SECONDARY_BUTTON}
+                          >
+                            {c.openWebsite}
+                          </a>
+                        )}
+                        {report && (
+                          <a
+                            href={report}
+                            target="_blank"
+                            rel="noreferrer"
+                            title={c.tipWebsiteReport}
+                            className={PRIMARY_BUTTON}
+                          >
+                            {c.reportSafeBrowsing}
+                          </a>
+                        )}
+                        {registrarUrl && (
+                          <a
+                            href={registrarUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            title={c.tipRegistrar}
+                            className={SECONDARY_BUTTON}
+                          >
+                            {c.findRegistrar}
+                          </a>
+                        )}
+                        {websiteDomain && (
+                          <button
+                            type="button"
+                            onClick={() => void copyDomain(websiteDomain)}
+                            disabled={busy !== null}
+                            className={SECONDARY_BUTTON}
+                          >
+                            {c.copyDomain}
+                          </button>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        {maps && (
+                          <a
+                            href={maps}
+                            target="_blank"
+                            rel="noreferrer"
+                            title={c.tipGoogleMaps}
+                            className={SECONDARY_BUTTON}
+                          >
+                            {c.googleMaps}
+                          </a>
+                        )}
+                        {report && (
+                          <a
+                            href={report}
+                            target="_blank"
+                            rel="noreferrer"
+                            title={c.tipGoogleReport}
+                            className={PRIMARY_BUTTON}
+                          >
+                            {c.googleReport}
+                          </a>
+                        )}
+                      </>
                     )}
                     {alert.status === "OPEN" && (
                       <button
@@ -1809,18 +2211,20 @@ export default function GuardBrandProtection() {
                         {c.markResolved}
                       </button>
                     )}
-                    {fake && alert.status !== "IGNORED" && alert.status !== "RESOLVED" && (
-                      <button
-                        type="button"
-                        title={c.tipWhitelist}
-                        onClick={() => void whitelistAlert(alert.id)}
-                        disabled={busy !== null}
-                        className={SECONDARY_BUTTON}
-                      >
-                        {c.whitelistAlert}
-                      </button>
-                    )}
-                    {!fake && alert.channel_id && (
+                    {(fake || isWebsite) &&
+                      alert.status !== "IGNORED" &&
+                      alert.status !== "RESOLVED" && (
+                        <button
+                          type="button"
+                          title={isWebsite ? c.tipWebsiteWhitelist : c.tipWhitelist}
+                          onClick={() => void whitelistAlert(alert.id)}
+                          disabled={busy !== null}
+                          className={SECONDARY_BUTTON}
+                        >
+                          {isWebsite ? c.websiteWhitelist : c.whitelistAlert}
+                        </button>
+                      )}
+                    {!fake && !isWebsite && alert.channel_id && (
                       <a
                         href={`/dashboard/guard?channel=${encodeURIComponent(alert.channel_id)}`}
                         title={c.tipViewChanges}

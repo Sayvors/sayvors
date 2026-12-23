@@ -1,19 +1,27 @@
-"""Sayvors Guard brand protection: fake listing & unauthorized edit alerts.
+"""Sayvors Guard brand protection: listings, websites and edit alerts.
 
 One brand profile per workspace groups all connected Google locations as the
-official whitelist. A bounded Places API scan searches the brand keywords in the
-brand's region/radius, ignores results whose name is not the brand, matches
-known official place ids, and raises alerts for:
-  * FAKE_LISTING  - brand-name result with an unknown place id.
-  * DATA_TAMPERED - an official branch whose public name/phone/website changed.
+official whitelist and stores official/approved website domains. Each scan
+combines two bounded stages:
+  * Google Places searches (worldwide by default or selected countries).
+  * Website protection (public web search + Certificate Transparency + bounded
+    SSRF-safe page checks) delegated to ``website_protection.py``.
+
+Alert types:
+  * FAKE_LISTING            - brand-name result with an unknown place id.
+  * DATA_TAMPERED           - an official branch profile field changed.
+  * LOOKALIKE_DOMAIN        - suspicious domain using/resembling the brand.
+  * WEBSITE_IMPERSONATION   - site claims to be official or collects login/payment.
+  * UNAUTHORIZED_AGENT_SITE - unapproved site claiming to be an official agent.
 
 Alerts are deduplicated per (brand, place, type) while OPEN/REPORTED, recorded on
-the dashboard, and optionally queued to the brand's alert email through the
-existing durable email outbox. Scanning is idempotent and bounded so workers can
-run replicas safely.
+the dashboard, and batched into one notification/email per scan through the
+existing durable outbox. Scanning is idempotent and bounded so workers can run
+replicas safely.
 """
 from __future__ import annotations
 
+import asyncio
 import difflib
 import json
 import logging
@@ -35,6 +43,7 @@ from ..channels.models import Channel
 from ..email import templates as email_templates
 from ..email.outbox import enqueue_email, normalize_email
 from ..notifications.service import notify
+from . import website_protection as web_protection
 from .models import (
     GuardAlert,
     GuardBrand,
@@ -57,7 +66,16 @@ PLACES_TIMEOUT_SECONDS = 10.0
 
 ALERT_TYPE_FAKE = "FAKE_LISTING"
 ALERT_TYPE_TAMPER = "DATA_TAMPERED"
-ALERT_TYPES = (ALERT_TYPE_FAKE, ALERT_TYPE_TAMPER)
+ALERT_TYPE_LOOKALIKE = web_protection.ALERT_TYPE_LOOKALIKE
+ALERT_TYPE_IMPERSONATION = web_protection.ALERT_TYPE_IMPERSONATION
+ALERT_TYPE_AGENT = web_protection.ALERT_TYPE_AGENT
+WEBSITE_ALERT_TYPES = web_protection.WEBSITE_ALERT_TYPES
+ALERT_TYPES = (
+    ALERT_TYPE_FAKE,
+    ALERT_TYPE_TAMPER,
+    *WEBSITE_ALERT_TYPES,
+)
+SAFE_BROWSING_REPORT_URL = web_protection.SAFE_BROWSING_REPORT_URL
 STATUS_OPEN = "OPEN"
 STATUS_REPORTED = "REPORTED"
 STATUS_RESOLVED = "RESOLVED"
@@ -79,6 +97,7 @@ MAX_KEYWORD_LENGTH = 160
 BRAND_SCAN_HISTORY_LIMIT = 15
 BRAND_SCAN_ALERTS_IN_SUMMARY = 50
 MAX_SEARCH_COUNTRIES = 10
+MAX_APPROVED_DOMAINS = 50
 
 _ARABIC_DIACRITICS = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]")
 _NON_WORD = re.compile(r"[^0-9a-z\u0600-\u06FF]+", re.UNICODE)
@@ -203,6 +222,47 @@ def host_matches_official(host: str | None, official_hosts: set[str]) -> bool:
         if host == official or host.endswith("." + official):
             return True
     return False
+
+
+def is_website_alert_type(alert_type: str | None) -> bool:
+    return str(alert_type or "") in WEBSITE_ALERT_TYPES
+
+
+def _normalize_domain_list(values: Any, *, limit: int) -> list[str]:
+    domains: list[str] = []
+    for item in list(values or [])[:limit * 2]:
+        host = web_protection.normalize_host(str(item))
+        if host and host not in domains:
+            domains.append(host[:255])
+        if len(domains) >= limit:
+            break
+    return domains
+
+
+def _approved_domains(brand: GuardBrand) -> list[str]:
+    return _normalize_domain_list(
+        getattr(brand, "approved_domains", None) or [],
+        limit=MAX_APPROVED_DOMAINS,
+    )
+
+
+def _add_approved_domain(brand: GuardBrand, value: str | None) -> str | None:
+    host = web_protection.normalize_host(str(value or ""))
+    if not host:
+        return None
+    current = _approved_domains(brand)
+    if host not in current:
+        current.append(host)
+    # Keep the newest domains when the bounded list is full; the brand owner
+    # can still manage the list explicitly in Brand profile.
+    brand.approved_domains = current[-MAX_APPROVED_DOMAINS:]
+    return host
+
+
+def _report_url_for_alert(alert: GuardAlert) -> str:
+    if is_website_alert_type(alert.alert_type):
+        return SAFE_BROWSING_REPORT_URL
+    return GOOGLE_REDRESSAL_FORM_URL
 
 
 def _haversine_meters(
@@ -544,12 +604,15 @@ async def update_brand(
                 raise ValueError("Enter a valid alert email address.")
             brand.alert_email = normalized
     if "official_domains" in data and data["official_domains"] is not None:
-        domains: list[str] = []
-        for item in list(data["official_domains"])[:20]:
-            host = website_host(str(item))
-            if host and host not in domains:
-                domains.append(host[:255])
-        brand.official_domains = domains
+        brand.official_domains = _normalize_domain_list(
+            data["official_domains"], limit=20
+        )
+    if "approved_domains" in data and data["approved_domains"] is not None:
+        brand.approved_domains = _normalize_domain_list(
+            data["approved_domains"], limit=MAX_APPROVED_DOMAINS
+        )
+    if "website_scan_enabled" in data and data["website_scan_enabled"] is not None:
+        brand.website_scan_enabled = bool(data["website_scan_enabled"])
     if "region_codes" in data and data["region_codes"] is not None:
         codes: list[str] = []
         for item in list(data["region_codes"])[:20]:
@@ -789,6 +852,8 @@ def serialize_brand(brand: GuardBrand) -> dict[str, Any]:
         "center_lng": brand.center_lng,
         "radius_meters": brand.radius_meters,
         "official_domains": list(brand.official_domains or []),
+        "approved_domains": _approved_domains(brand),
+        "website_scan_enabled": bool(getattr(brand, "website_scan_enabled", True)),
         "region_codes": list(brand.region_codes or []),
         "alert_email": brand.alert_email,
         "scan_enabled": bool(brand.scan_enabled),
@@ -799,6 +864,7 @@ def serialize_brand(brand: GuardBrand) -> dict[str, Any]:
         "consecutive_failures": int(brand.consecutive_failures or 0),
         "places_configured": places_configured(),
         "free_fallback_enabled": free_maps_fallback_enabled(),
+        "website_scan_available": web_protection.website_scan_enabled(),
     }
 
 
@@ -836,9 +902,12 @@ def serialize_scan(row: GuardBrandScan) -> dict[str, Any]:
         "status": row.status,
         "queries": int(row.queries or 0),
         "candidates": int(row.candidates or 0),
+        "website_queries": int(getattr(row, "website_queries", 0) or 0),
+        "website_candidates": int(getattr(row, "website_candidates", 0) or 0),
         "alerts_created": int(row.alerts_created or 0),
         "alerts": list(row.alerts or []),
         "error": row.error,
+        "website_error": getattr(row, "website_error", None),
         "created_at": row.created_at,
     }
 
@@ -853,6 +922,8 @@ def _place_maps_url(place_id: str | None, fallback: str | None = None) -> str | 
 
 
 def serialize_alert(row: GuardAlert) -> dict[str, Any]:
+    website = is_website_alert_type(row.alert_type)
+    detected = row.detected_value or {}
     return {
         "id": row.id,
         "alert_type": row.alert_type,
@@ -862,9 +933,12 @@ def serialize_alert(row: GuardAlert) -> dict[str, Any]:
         "guard_change_id": row.guard_change_id,
         "listing_name": row.listing_name,
         "address": row.address,
-        "google_maps_uri": _place_maps_url(row.place_id, row.google_maps_uri),
-        "report_url": GOOGLE_REDRESSAL_FORM_URL,
-        "detected_value": row.detected_value or {},
+        "google_maps_uri": None
+        if website
+        else _place_maps_url(row.place_id, row.google_maps_uri),
+        "website_url": detected.get("url") if website else None,
+        "report_url": _report_url_for_alert(row),
+        "detected_value": detected,
         "expected_value": row.expected_value or {},
         "severity": row.severity,
         "confidence": row.confidence,
@@ -927,6 +1001,10 @@ async def brand_overview(db: AsyncSession, tenant_id: str) -> dict[str, Any]:
                     GuardAlert.status == STATUS_OPEN,
                     GuardAlert.alert_type == ALERT_TYPE_TAMPER,
                 ),
+                func.count(GuardAlert.id).filter(
+                    GuardAlert.status == STATUS_OPEN,
+                    GuardAlert.alert_type.in_(WEBSITE_ALERT_TYPES),
+                ),
             ).where(GuardAlert.brand_id == brand.id)
         )
     ).one()
@@ -940,6 +1018,7 @@ async def brand_overview(db: AsyncSession, tenant_id: str) -> dict[str, Any]:
             "open": int(counts[1] or 0),
             "open_fake": int(counts[2] or 0),
             "open_tampered": int(counts[3] or 0),
+            "open_website": int(counts[4] or 0),
         },
     }
 
@@ -1000,9 +1079,12 @@ async def get_scan_detail(
         "status": scan.status,
         "queries": int(scan.queries or 0),
         "candidates": int(scan.candidates or 0),
+        "website_queries": int(getattr(scan, "website_queries", 0) or 0),
+        "website_candidates": int(getattr(scan, "website_candidates", 0) or 0),
         "alerts_created": int(scan.alerts_created or 0),
         "alerts": [serialize_alert(row) for row in rows],
         "error": scan.error,
+        "website_error": getattr(scan, "website_error", None),
         "created_at": scan.created_at,
     }
 
@@ -1153,35 +1235,49 @@ async def bulk_whitelist_alerts(
         alert = by_id.get(alert_id)
         if alert is None:
             continue
-        if (
-            alert.alert_type != ALERT_TYPE_FAKE
-            or alert.status in (STATUS_IGNORED, STATUS_RESOLVED)
-        ):
+        if alert.status in (STATUS_IGNORED, STATUS_RESOLVED):
             continue
         detected = alert.detected_value or {}
-        await _upsert_whitelist_row(
-            db,
-            brand,
-            {
-                "place_id": alert.place_id,
-                "official_name": alert.listing_name,
-                "official_phone": detected.get("phone") or detected.get("national_phone"),
-                "official_website": detected.get("website"),
-                "address": alert.address or detected.get("address"),
-                "lat": detected.get("latitude"),
-                "lng": detected.get("longitude"),
-            },
-            now=now,
-            known=known,
-        )
+        website = is_website_alert_type(alert.alert_type)
+        if website:
+            domain = (
+                detected.get("domain")
+                or str(alert.place_id or "").removeprefix("web:")
+            )
+            if not _add_approved_domain(brand, domain):
+                continue
+        elif alert.alert_type == ALERT_TYPE_FAKE:
+            await _upsert_whitelist_row(
+                db,
+                brand,
+                {
+                    "place_id": alert.place_id,
+                    "official_name": alert.listing_name,
+                    "official_phone": detected.get("phone") or detected.get("national_phone"),
+                    "official_website": detected.get("website"),
+                    "address": alert.address or detected.get("address"),
+                    "lat": detected.get("latitude"),
+                    "lng": detected.get("longitude"),
+                },
+                now=now,
+                known=known,
+            )
+        else:
+            continue
         alert.status = STATUS_IGNORED
         alert.resolved_at = now
         alert.resolved_by = actor_id
-        alert.notes = alert.notes or "Marked as an official branch and added to the whitelist."
+        alert.notes = alert.notes or (
+            "Marked as an official/partner website and added to the approved domains."
+            if website
+            else "Marked as an official branch and added to the whitelist."
+        )
         alert.updated_at = now
         db.add(alert)
         updated += 1
     if updated:
+        brand.updated_at = now
+        db.add(brand)
         await db.commit()
     return updated, len(ids) - updated
 
@@ -1239,26 +1335,38 @@ async def whitelist_alert_location(
         return None
     brand = await ensure_brand(db, tenant_id)
     detected = row.detected_value or {}
-    await _upsert_whitelist_row(
-        db,
-        brand,
-        {
-            "place_id": row.place_id,
-            "official_name": row.listing_name,
-            "official_phone": detected.get("phone") or detected.get("national_phone"),
-            "official_website": detected.get("website"),
-            "address": row.address or detected.get("address"),
-            "lat": detected.get("latitude"),
-            "lng": detected.get("longitude"),
-        },
-        now=_utcnow(),
-    )
     now = _utcnow()
+    website = is_website_alert_type(row.alert_type)
+    if website:
+        domain = detected.get("domain") or str(row.place_id or "").removeprefix("web:")
+        _add_approved_domain(brand, domain)
+        row.notes = row.notes or (
+            "Marked as an official/partner website and added to the approved domains."
+        )
+    else:
+        if row.alert_type != ALERT_TYPE_FAKE:
+            raise ValueError("Only fake-listing or website alerts can be whitelisted.")
+        await _upsert_whitelist_row(
+            db,
+            brand,
+            {
+                "place_id": row.place_id,
+                "official_name": row.listing_name,
+                "official_phone": detected.get("phone") or detected.get("national_phone"),
+                "official_website": detected.get("website"),
+                "address": row.address or detected.get("address"),
+                "lat": detected.get("latitude"),
+                "lng": detected.get("longitude"),
+            },
+            now=now,
+        )
+        row.notes = row.notes or "Marked as an official branch and added to the whitelist."
     row.status = STATUS_IGNORED
     row.resolved_at = now
     row.resolved_by = actor_id
-    row.notes = row.notes or "Marked as an official branch and added to the whitelist."
     row.updated_at = now
+    brand.updated_at = now
+    db.add(brand)
     db.add(row)
     await db.commit()
     await db.refresh(row)
@@ -1283,6 +1391,23 @@ def _alert_title_body(
                     f"{item.get('old')} → {item.get('new')}"
                 )
         body = "; ".join(parts)[:500] or "A branch profile field changed unexpectedly."
+    elif is_website_alert_type(alert.alert_type):
+        detected = alert.detected_value or {}
+        domain = str(detected.get("domain") or alert.address or alert.place_id or "")
+        if alert.alert_type == ALERT_TYPE_IMPERSONATION:
+            title = f"Suspected brand impersonation website: {domain}"
+        elif alert.alert_type == ALERT_TYPE_AGENT:
+            title = f"Unauthorized official/agent website: {domain}"
+        else:
+            title = f"Lookalike brand domain: {domain}"
+        labels = detected.get("signal_labels") or web_protection.signal_labels(
+            list(detected.get("signals") or [])
+        )
+        url = str(detected.get("url") or "")
+        bits = [str(item) for item in labels[:4]]
+        if url:
+            bits.append(f"Website: {url}")
+        body = ("; ".join(bits) or "This website uses your brand outside your official domains.")[:500]
     else:
         title = f"Suspected fake Google listing: {alert.listing_name or alert.place_id}"
         detected = alert.detected_value or {}
@@ -1297,10 +1422,11 @@ def _alert_title_body(
     return title, body, href
 
 
-def _alert_counts(alerts: list[GuardAlert]) -> tuple[int, int]:
+def _alert_counts(alerts: list[GuardAlert]) -> tuple[int, int, int]:
     fake = sum(1 for alert in alerts if alert.alert_type == ALERT_TYPE_FAKE)
     tamper = sum(1 for alert in alerts if alert.alert_type == ALERT_TYPE_TAMPER)
-    return fake, tamper
+    website = sum(1 for alert in alerts if is_website_alert_type(alert.alert_type))
+    return fake, tamper, website
 
 
 def _batch_notification_text(
@@ -1311,17 +1437,21 @@ def _batch_notification_text(
     if total == 1:
         title, body, _ = _alert_title_body(alerts[0])
         return title[:255], body[:1000]
-    fake, tamper = _alert_counts(alerts)
+    fake, tamper, website = _alert_counts(alerts)
     parts: list[str] = []
     if fake:
         parts.append(f"{fake} suspected fake listing{'s' if fake != 1 else ''}")
     if tamper:
         parts.append(f"{tamper} unauthorized edit{'s' if tamper != 1 else ''}")
+    if website:
+        parts.append(f"{website} suspicious website{'s' if website != 1 else ''}")
     summary = " and ".join(parts) or f"{total} issue{'s' if total != 1 else ''}"
-    if fake and not tamper:
+    if fake and not tamper and not website:
         title = f"{total} suspicious Google listings found for {brand.name}"
-    elif tamper and not fake:
+    elif tamper and not fake and not website:
         title = f"{total} unauthorized Google edits detected for {brand.name}"
+    elif website and not fake and not tamper:
+        title = f"{total} suspicious website{'s' if website != 1 else ''} found for {brand.name}"
     else:
         title = f"{total} new Guard alerts for {brand.name}"
     body = (
@@ -1338,22 +1468,30 @@ async def _notify_alerts_batch(
     if not alerts:
         return
     title, body = _batch_notification_text(brand, alerts)
-    fake, tamper = _alert_counts(alerts)
+    fake, tamper, website = _alert_counts(alerts)
     data: dict[str, Any] = {
         "batch": len(alerts) > 1,
         "alert_count": len(alerts),
         "fake_listing_count": fake,
         "tamper_count": tamper,
+        "website_count": website,
         "alert_ids": [alert.id for alert in alerts[:100]],
         "report_url": GOOGLE_REDRESSAL_FORM_URL,
     }
     if len(alerts) == 1:
         alert = alerts[0]
+        website_single = is_website_alert_type(alert.alert_type)
         data.update({
             "alert_id": alert.id,
             "alert_type": alert.alert_type,
             "place_id": alert.place_id,
-            "google_maps_uri": _place_maps_url(alert.place_id, alert.google_maps_uri),
+            "google_maps_uri": None
+            if website_single
+            else _place_maps_url(alert.place_id, alert.google_maps_uri),
+            "website_url": (alert.detected_value or {}).get("url")
+            if website_single
+            else None,
+            "report_url": _report_url_for_alert(alert),
         })
     await notify(
         db,
@@ -1480,17 +1618,22 @@ def _batch_email_content(
 ) -> tuple[str, str, str]:
     """One email listing all alerts in a scan/batch, with the total count."""
     total = len(alerts)
-    fake_count, tamper_count = _alert_counts(alerts)
+    fake_count, tamper_count, website_count = _alert_counts(alerts)
     brand_name = brand.name or "your brand"
-    if fake_count and not tamper_count:
+    if fake_count and not tamper_count and not website_count:
         subject = (
             f"[Sayvors Guard] {total} suspicious Google listing"
             f"{'s' if total != 1 else ''} found for {brand_name}"
         )
-    elif tamper_count and not fake_count:
+    elif tamper_count and not fake_count and not website_count:
         subject = (
             f"[Sayvors Guard] {total} unauthorized Google edit"
             f"{'s' if total != 1 else ''} detected for {brand_name}"
+        )
+    elif website_count and not fake_count and not tamper_count:
+        subject = (
+            f"[Sayvors Guard] {total} suspicious website"
+            f"{'s' if total != 1 else ''} found for {brand_name}"
         )
     else:
         subject = (
@@ -1506,6 +1649,10 @@ def _batch_email_content(
         summary_parts.append(
             f"{tamper_count} unauthorized edit{'s' if tamper_count != 1 else ''}"
         )
+    if website_count:
+        summary_parts.append(
+            f"{website_count} suspicious website{'s' if website_count != 1 else ''}"
+        )
     summary = " and ".join(summary_parts) or f"{total} issue{'s' if total != 1 else ''}"
     base = (getattr(settings, "FRONTEND_URL", "") or "https://sayvors.com").rstrip("/")
     dashboard_url = f"{base}/dashboard/guard#brand-protection"
@@ -1515,7 +1662,13 @@ def _batch_email_content(
     text_items: list[str] = []
     for alert in alerts:
         title, body, _href = _alert_title_body(alert)
-        maps = _place_maps_url(alert.place_id, alert.google_maps_uri)
+        website = is_website_alert_type(alert.alert_type)
+        maps = (
+            None
+            if website
+            else _place_maps_url(alert.place_id, alert.google_maps_uri)
+        )
+        website_url = str((alert.detected_value or {}).get("url") or "") if website else ""
         html_items.append({
             "kind": alert.alert_type,
             "title": title,
@@ -1523,19 +1676,30 @@ def _batch_email_content(
             "address": alert.address or "",
             "place_id": alert.place_id or "",
             "maps_url": maps or "",
+            "website_url": website_url,
+            "report_url": _report_url_for_alert(alert),
         })
-        text_items.append(
-            f"- {title}\n  {body}\n"
-            f"  {alert.address + ' · ' if alert.address else ''}"
-            f"Place ID: {alert.place_id}\n"
-            f"  Google Maps: {maps or 'not available'}"
-        )
+        if website:
+            text_items.append(
+                f"- {title}\n  {body}\n"
+                f"  Domain: {alert.place_id}\n"
+                f"  Website: {website_url or 'not available'}\n"
+                f"  Report: {SAFE_BROWSING_REPORT_URL}"
+            )
+        else:
+            text_items.append(
+                f"- {title}\n  {body}\n"
+                f"  {alert.address + ' · ' if alert.address else ''}"
+                f"Place ID: {alert.place_id}\n"
+                f"  Google Maps: {maps or 'not available'}"
+            )
     html_body = email_templates.guard_alert_email(
         brand_name=brand_name,
         alerts=html_items,
         total=total,
         fake_count=fake_count,
         tamper_count=tamper_count,
+        website_count=website_count,
         summary=summary,
         dashboard_url=dashboard_url,
         report_url=GOOGLE_REDRESSAL_FORM_URL,
@@ -1710,6 +1874,11 @@ def free_maps_fallback_enabled() -> bool:
 def search_available() -> bool:
     """True when official Places or the free Maps fallback can run scans."""
     return places_configured() or free_maps_fallback_enabled()
+
+
+def scan_available() -> bool:
+    """True when either Google listing or website protection can run."""
+    return search_available() or web_protection.website_scan_enabled()
 
 
 SearchFn = Callable[..., Awaitable[list[dict[str, Any]]]]
@@ -2047,6 +2216,90 @@ def _failure_backoff_seconds(consecutive_failures: int, interval_hours: int) -> 
     return int(min(interval, 300 * (2 ** min(failures - 1, 7))))
 
 
+async def _upsert_website_alert(
+    db: AsyncSession,
+    brand: GuardBrand,
+    finding: dict[str, Any],
+    *,
+    source: str,
+    scan_id: str,
+    now: datetime,
+) -> tuple[GuardAlert, bool]:
+    """Keep one active website alert per domain, escalating its type if needed.
+
+    The DB unique index is per (brand, place_id, alert_type), so a domain that
+    was first a lookalike and later confirmed as impersonation would otherwise
+    create a second alert. Collapsing website types here keeps the alert list
+    actionable while preserving the higher-severity classification.
+    """
+    place_id = normalize_place_id(finding.get("place_id"))
+    alert_type = str(finding.get("alert_type") or "")
+    existing_rows = list(
+        (
+            await db.execute(
+                select(GuardAlert).where(
+                    GuardAlert.brand_id == brand.id,
+                    GuardAlert.place_id == place_id,
+                    GuardAlert.alert_type.in_(WEBSITE_ALERT_TYPES),
+                    GuardAlert.status.in_(ACTIVE_STATUSES),
+                )
+            )
+        ).scalars().all()
+    )
+    if not existing_rows:
+        return await _upsert_alert(
+            db,
+            brand,
+            alert_type=alert_type,
+            place_id=place_id,
+            listing_name=finding.get("listing_name"),
+            address=finding.get("address"),
+            detected_value=finding.get("detected_value"),
+            expected_value=finding.get("expected_value"),
+            severity=str(finding.get("severity") or "medium"),
+            confidence=finding.get("confidence"),
+            source=source,
+            source_keyword=finding.get("source_keyword"),
+            scan_id=scan_id,
+            now=now,
+        )
+
+    def _rank(row: GuardAlert) -> int:
+        return web_protection.WEBSITE_ALERT_TYPE_RANK.get(row.alert_type, 0)
+
+    row = next((item for item in existing_rows if item.alert_type == alert_type), None)
+    if row is None:
+        row = max(existing_rows, key=_rank)
+    new_rank = web_protection.WEBSITE_ALERT_TYPE_RANK.get(alert_type, 0)
+    if new_rank > _rank(row):
+        row.alert_type = alert_type
+    row.listing_name = _truncate(finding.get("listing_name"), 255) or row.listing_name
+    row.address = _truncate(finding.get("address"), 1000) or row.address
+    detected = dict(row.detected_value or {})
+    detected.update(finding.get("detected_value") or {})
+    row.detected_value = detected
+    expected = dict(row.expected_value or {})
+    expected.update(finding.get("expected_value") or {})
+    row.expected_value = expected
+    severity_rank = {"low": 1, "medium": 2, "high": 3}
+    new_severity = str(finding.get("severity") or row.severity or "medium")[:16]
+    if severity_rank.get(new_severity, 0) >= severity_rank.get(
+        str(row.severity or "").lower(), 0
+    ):
+        row.severity = new_severity
+    confidence = finding.get("confidence")
+    if confidence is not None:
+        row.confidence = max(float(row.confidence or 0), float(confidence))
+    row.source = (source or row.source or "scheduled")[:16]
+    keyword = finding.get("source_keyword")
+    if keyword:
+        row.source_keyword = _truncate(str(keyword), MAX_KEYWORD_LENGTH)
+    row.last_seen_at = now
+    row.updated_at = now
+    db.add(row)
+    return row, False
+
+
 async def scan_brand(
     db: AsyncSession,
     brand: GuardBrand,
@@ -2054,16 +2307,28 @@ async def scan_brand(
     source: str = "scheduled",
     now: datetime | None = None,
     search_fn: SearchFn | None = None,
+    website_search_fn: web_protection.SearchFn | None = None,
+    website_ct_fn: web_protection.CtFn | None = None,
+    website_fetch_fn: web_protection.FetchPageFn | None = None,
 ) -> dict[str, Any]:
     """Search brand keywords, classify candidates, upsert alerts, schedule next."""
-    if search_fn is None and not search_available():
+    places_available = search_fn is not None or search_available()
+    # When a unit test injects only the Places search double, do not make live
+    # web-search/CT requests. Website tests inject website_search_fn (or one of
+    # the other website seams) explicitly.
+    website_available = (
+        bool(getattr(brand, "website_scan_enabled", True))
+        and web_protection.website_scan_enabled()
+        and (website_search_fn is not None or search_fn is None)
+    )
+    if not places_available and not website_available:
         return {
             "configured": False,
             "brand_id": brand.id,
             "queries": 0,
             "candidates": 0,
             "alerts_created": 0,
-            "reason": "No Google search provider is configured",
+            "reason": "No brand protection search provider is configured",
         }
     stamp = now or _utcnow()
     brand_id = brand.id
@@ -2124,6 +2389,16 @@ async def scan_brand(
             host for host in (website_host(d) for d in (brand.official_domains or []))
             if host
         )
+        approved_hosts = set(_approved_domains(brand))
+        # Approved partner sites are allowed for listing checks too: never flag
+        # their listings or pages as impostors. Keep the two lists separate for
+        # website evidence so alerts show official vs approved domains clearly.
+        allowed_hosts = official_hosts | approved_hosts
+        official_addresses = [
+            str(row.address).strip()
+            for row in whitelist
+            if row.address and str(row.address).strip()
+        ][:20]
         official_names = [row.official_name for row in whitelist if row.official_name][:20]
         # Brand protection is intentionally not area-limited: no location bias
         # circle. Empty region_codes means worldwide; otherwise scan each
@@ -2162,7 +2437,8 @@ async def scan_brand(
         checked: set[str] = set()
         new_alerts: list[GuardAlert] = []
         queries = 0
-        for kw in keywords[:max_keywords]:
+        place_keywords = keywords[:max_keywords] if places_available else []
+        for kw in place_keywords:
             for country in countries:
                 if queries >= max_queries or len(checked) >= max_places:
                     break
@@ -2223,8 +2499,8 @@ async def scan_brand(
                         else None
                     )
                     website_official = (
-                        host_matches_official(host, official_hosts)
-                        if host and official_hosts
+                        host_matches_official(host, allowed_hosts)
+                        if host and allowed_hosts
                         else None
                     )
                     reasons: list[str] = ["brand_name_match", "unknown_place_id"]
@@ -2234,14 +2510,14 @@ async def scan_brand(
                         suspicious = True
                     elif not phone:
                         reasons.append("phone_missing")
-                    if host and official_hosts and not website_official:
+                    if host and allowed_hosts and not website_official:
                         reasons.append("website_not_official")
                         suspicious = True
                     elif not host:
                         reasons.append("website_missing")
                     if phone and not official_phones:
                         reasons.append("no_official_phone_to_compare")
-                    if host and not official_hosts:
+                    if host and not allowed_hosts:
                         reasons.append("no_official_website_to_compare")
                     distance = _nearest_branch_distance(candidate, whitelist)
                     severity = "high" if suspicious else "medium"
@@ -2262,7 +2538,7 @@ async def scan_brand(
                     expected = {
                         "official_names": official_names,
                         "official_phones": sorted(official_phones)[:20],
-                        "official_websites": sorted(official_hosts)[:20],
+                        "official_websites": sorted(allowed_hosts)[:20],
                         "official_place_ids": sorted(wl_by_place)[:20],
                     }
                     alert, created = await _upsert_alert(
@@ -2284,6 +2560,71 @@ async def scan_brand(
                     )
                     if created:
                         new_alerts.append(alert)
+
+        website_queries = 0
+        website_candidates = 0
+        website_error: str | None = None
+        if website_available:
+            alias_terms = [
+                str(term.keyword)
+                for term in keywords[:max_keywords]
+                if str(term.keyword or "").strip()
+            ]
+            try:
+                web_result = await web_protection.scan_websites(
+                    tenant_id=tenant_id,
+                    brand_id=brand_id,
+                    brand_name=brand.name,
+                    aliases=alias_terms,
+                    official_hosts=official_hosts,
+                    approved_domains=list(approved_hosts),
+                    official_phones=official_phones,
+                    official_addresses=official_addresses,
+                    search_fn=website_search_fn,
+                    ct_fn=website_ct_fn,
+                    fetch_fn=website_fetch_fn,
+                    now=stamp,
+                )
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # noqa: BLE001 - isolate website stage
+                if not places_available:
+                    raise
+                logger.warning(
+                    "Guard website scan failed brand=%s tenant=%s: %s",
+                    brand_id,
+                    tenant_id,
+                    type(exc).__name__,
+                )
+                website_error = f"Website scan failed: {type(exc).__name__}"[:1000]
+            else:
+                website_queries = int(web_result.queries or 0)
+                website_candidates = int(web_result.candidates or 0)
+                website_error = web_result.error
+                if (
+                    not places_available
+                    and website_error
+                    and website_error.startswith("Website sources unavailable")
+                ):
+                    # When website protection was the only scan source and every
+                    # discovery source failed, surface it as a failed scan so the
+                    # owner sees it and the worker backs off instead of treating
+                    # the run as a clean result.
+                    raise RuntimeError(website_error)
+                if web_result.findings:
+                    for finding in web_result.findings:
+                        alert, created = await _upsert_website_alert(
+                            db,
+                            brand,
+                            finding,
+                            source=source,
+                            scan_id=scan_id,
+                            now=stamp,
+                        )
+                        if created:
+                            new_alerts.append(alert)
+                queries += website_queries
+
         alert_refs = [
             {
                 "id": row.id,
@@ -2307,10 +2648,13 @@ async def scan_brand(
                 source=source,
                 status="ok",
                 queries=queries,
-                candidates=len(checked),
+                candidates=len(checked) + website_candidates,
+                website_queries=website_queries,
+                website_candidates=website_candidates,
                 alerts_created=len(new_alerts),
                 alerts=alert_refs,
                 error=None,
+                website_error=website_error,
                 created_at=stamp,
             )
         )
@@ -2328,9 +2672,12 @@ async def scan_brand(
             "configured": True,
             "brand_id": brand_id,
             "queries": queries,
-            "candidates": len(checked),
+            "candidates": len(checked) + website_candidates,
+            "website_queries": website_queries,
+            "website_candidates": website_candidates,
             "alerts_created": len(new_alerts),
             "alerts": alert_refs,
+            "website_error": website_error,
         }
     except Exception as exc:
         try:

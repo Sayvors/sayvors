@@ -18,6 +18,7 @@ interface ScanAlert {
   listing_name: string | null;
   address: string | null;
   google_maps_uri: string | null;
+  website_url?: string | null;
   report_url: string;
   detected_value: Record<string, unknown>;
   expected_value: Record<string, unknown>;
@@ -37,9 +38,12 @@ interface ScanDetail {
   status: string;
   queries: number;
   candidates: number;
+  website_queries?: number;
+  website_candidates?: number;
   alerts_created: number;
   alerts: ScanAlert[];
   error: string | null;
+  website_error?: string | null;
   created_at: string;
 }
 
@@ -55,24 +59,36 @@ const COPY = {
     when: "When",
     trigger: "Trigger",
     status: "Status",
-    keywords: "Keywords searched",
+    keywords: "Queries run",
     candidates: "Candidates checked",
+    websiteQueries: "Website queries",
+    websiteCandidates: "Website candidates",
     newAlerts: "New alerts",
     sourceManual: "Manual",
     sourceScheduled: "Scheduled",
     statusOk: "Completed",
     statusFailed: "Failed",
     errorTitle: "Scan error",
+    websiteWarningTitle: "Website protection warning",
     alertsTitle: "Alerts created by this scan",
     alertsCount: "{n} alert(s)",
     noAlerts: "This scan created no new alerts.",
-    noAlertsHint: "No new suspicious listings or unauthorized edits were found in this run.",
+    noAlertsHint: "No new suspicious listings, websites or unauthorized edits were found in this run.",
     openBrandProtection: "Open Brand protection",
     fakeListing: "Suspected fake listing",
     tampered: "Unauthorized edit",
+    lookalike: "Lookalike domain",
+    impersonation: "Impersonation website",
+    agentSite: "Unauthorized agent site",
     severity: "Severity",
     placeId: "Place ID",
     sourceKeyword: "Search keyword",
+    domain: "Domain",
+    websiteUrl: "Website URL",
+    openWebsite: "Open website",
+    reportSafeBrowsing: "Report to Google Safe Browsing",
+    websiteEvidence: "Website evidence",
+    expectedWebsites: "Official/approved websites",
     firstSeen: "First seen",
     lastSeen: "Last seen",
     detectedTitle: "Suspicious listing details",
@@ -103,6 +119,43 @@ const COPY = {
       official_phones: "Official phones",
       official_websites: "Official websites",
       official_place_ids: "Official place IDs",
+      domain: "Domain",
+      host: "Host",
+      url: "Website URL",
+      title: "Page title",
+      description: "Page description",
+      signals: "Why it was flagged",
+      score: "Risk score",
+      fetch_status: "Page fetch status",
+      page_excerpt: "Page excerpt",
+      forms: "Forms found",
+      has_login_form: "Login form detected",
+      has_payment_form: "Payment form detected",
+      claims_official: "Claims to be official",
+      claims_agent: "Claims to be an agent/branch",
+      brand_mentioned: "Brand mentioned on page",
+      official_phone_found: "Official phone found",
+      official_address_found: "Official address found",
+      discovery: "Discovery sources",
+      search_query: "Search query",
+      official_domains: "Official domains",
+      approved_domains: "Approved partner domains",
+    } as Record<string, string>,
+    signalLabels: {
+      brand_in_domain: "Brand name appears in the domain",
+      typo_domain: "Domain resembles your brand (typo)",
+      suspicious_keyword: "Domain contains a suspicious keyword",
+      high_risk_keyword: "Domain contains a high-risk keyword",
+      suspicious_tld: "Domain uses a frequently abused TLD",
+      hyphenated_domain: "Domain uses hyphenated brand wording",
+      brand_mentioned_on_page: "Page mentions your brand",
+      brand_in_title: "Brand appears in the page title",
+      login_form: "Page contains a login form or password field",
+      payment_form: "Page contains payment/card fields",
+      official_claim: "Page claims to be the official website",
+      agent_claim: "Page claims to be an official branch/agent/dealer",
+      official_phone_found: "Page shows an official phone number",
+      official_address_found: "Page shows an official address",
     } as Record<string, string>,
     reasons: {
       brand_name_match: "Brand name matched",
@@ -126,24 +179,36 @@ const COPY = {
     when: "الوقت",
     trigger: "المصدر",
     status: "الحالة",
-    keywords: "الكلمات المفحوصة",
+    keywords: "الاستعلامات المنفذة",
     candidates: "النتائج المفحوصة",
+    websiteQueries: "استعلامات المواقع",
+    websiteCandidates: "مرشحو المواقع",
     newAlerts: "تنبيهات جديدة",
     sourceManual: "يدوي",
     sourceScheduled: "مجدول",
     statusOk: "مكتمل",
     statusFailed: "فشل",
     errorTitle: "خطأ الفحص",
+    websiteWarningTitle: "تحذير حماية المواقع",
     alertsTitle: "التنبيهات التي أنشأها هذا الفحص",
     alertsCount: "{n} تنبيه",
     noAlerts: "لم يُنشئ هذا الفحص أي تنبيهات جديدة.",
-    noAlertsHint: "لم تُعثر في هذا التشغيل على قوائم مزيفة جديدة أو تعديلات غير مصرح بها.",
+    noAlertsHint: "لم تُعثر في هذا التشغيل على قوائم أو مواقع مشبوهة جديدة أو تعديلات غير مصرح بها.",
     openBrandProtection: "فتح حماية النشاط",
     fakeListing: "قائمة مزيفة محتملة",
     tampered: "تعديل غير مصرح به",
+    lookalike: "نطاق مشابه",
+    impersonation: "موقع انتحال",
+    agentSite: "موقع وكيل غير مصرح به",
     severity: "الخطورة",
     placeId: "معرّف المكان",
     sourceKeyword: "كلمة البحث",
+    domain: "النطاق",
+    websiteUrl: "رابط الموقع",
+    openWebsite: "فتح الموقع",
+    reportSafeBrowsing: "الإبلاغ إلى Google Safe Browsing",
+    websiteEvidence: "أدلة الموقع",
+    expectedWebsites: "المواقع الرسمية/المعتمدة",
     firstSeen: "أول ظهور",
     lastSeen: "آخر ظهور",
     detectedTitle: "تفاصيل القائمة المشبوهة",
@@ -174,6 +239,43 @@ const COPY = {
       official_phones: "الهواتف الرسمية",
       official_websites: "المواقع الرسمية",
       official_place_ids: "معرّفات الأماكن الرسمية",
+      domain: "النطاق",
+      host: "المضيف",
+      url: "رابط الموقع",
+      title: "عنوان الصفحة",
+      description: "وصف الصفحة",
+      signals: "سبب التصنيف",
+      score: "درجة الخطورة",
+      fetch_status: "حالة جلب الصفحة",
+      page_excerpt: "مقتطف الصفحة",
+      forms: "النماذج الموجودة",
+      has_login_form: "وُجد نموذج دخول",
+      has_payment_form: "وُجد نموذج دفع",
+      claims_official: "تدّعي أنها رسمية",
+      claims_agent: "تدّعي أنها وكيل/فرع",
+      brand_mentioned: "العلامة مذكورة في الصفحة",
+      official_phone_found: "وُجد هاتف رسمي",
+      official_address_found: "وُجد عنوان رسمي",
+      discovery: "مصادر الاكتشاف",
+      search_query: "استعلام البحث",
+      official_domains: "النطاقات الرسمية",
+      approved_domains: "نطاقات الشركاء المعتمدة",
+    } as Record<string, string>,
+    signalLabels: {
+      brand_in_domain: "اسم العلامة يظهر في النطاق",
+      typo_domain: "النطاق يشبه علامتك (خطأ إملائي)",
+      suspicious_keyword: "النطاق يحتوي كلمة مشبوهة",
+      high_risk_keyword: "النطاق يحتوي كلمة عالية الخطورة",
+      suspicious_tld: "النطاق يستخدم امتداداً كثير الإساءة",
+      hyphenated_domain: "النطاق يستخدم صياغة العلامة بشرطة",
+      brand_mentioned_on_page: "الصفحة تذكر علامتك",
+      brand_in_title: "العلامة تظهر في عنوان الصفحة",
+      login_form: "الصفحة تحتوي نموذج دخول أو حقل كلمة مرور",
+      payment_form: "الصفحة تحتوي حقول دفع/بطاقة",
+      official_claim: "الصفحة تدّعي أنها الموقع الرسمي",
+      agent_claim: "الصفحة تدّعي أنها فرع/وكيل/موزع رسمي",
+      official_phone_found: "الصفحة تعرض هاتفاً رسمياً",
+      official_address_found: "الصفحة تعرض عنواناً رسمياً",
     } as Record<string, string>,
     reasons: {
       brand_name_match: "تطابق اسم العلامة",
@@ -189,7 +291,7 @@ const COPY = {
 } as const;
 
 type Copy = {
-  [K in keyof (typeof COPY)["en"]]: K extends "labels" | "reasons"
+  [K in keyof (typeof COPY)["en"]]: K extends "labels" | "reasons" | "signalLabels"
     ? Record<string, string>
     : string;
 };
@@ -250,7 +352,11 @@ function DetailBlock({
   copy: Copy;
 }) {
   const entries = Object.entries(data).filter(
-    ([key, value]) => key !== "changes" && hasValue(value),
+    ([key, value]) =>
+      key !== "changes" &&
+      key !== "signal_labels" &&
+      value !== false &&
+      hasValue(value),
   );
   return (
     <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3">
@@ -265,20 +371,33 @@ function DetailBlock({
                 {labelForKey(key, copy)}
               </dt>
               <dd className="min-w-0 break-words text-[var(--ui-ink)]">
-                {key === "reasons" && Array.isArray(value) ? (
+                {(key === "reasons" || key === "signals") && Array.isArray(value) ? (
                   <span className="flex flex-wrap gap-1">
                     {value.map((item) => (
                       <span
                         key={String(item)}
                         className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-800"
                       >
-                        {copy.reasons[String(item)] || String(item)}
+                        {key === "signals"
+                          ? copy.signalLabels[String(item)] || String(item)
+                          : copy.reasons[String(item)] || String(item)}
                       </span>
                     ))}
                   </span>
                 ) : key === "search_country" &&
                   String(value) === "worldwide" ? (
                   copy.worldwide
+                ) : (key === "url" || key === "website_url") &&
+                  typeof value === "string" &&
+                  /^https?:\/\//.test(value) ? (
+                  <a
+                    href={value}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-deep-violet hover:underline"
+                  >
+                    {value}
+                  </a>
                 ) : (
                   formatValue(value)
                 )}
@@ -398,6 +517,22 @@ export default function GuardScanDetailPage() {
                     {scan.candidates}
                   </p>
                 </div>
+                <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/35 px-3.5 py-2.5">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
+                    {copy.websiteQueries}
+                  </p>
+                  <p className="mt-1 text-[16px] font-bold text-[var(--ui-ink)]">
+                    {scan.website_queries ?? 0}
+                  </p>
+                </div>
+                <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/35 px-3.5 py-2.5">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
+                    {copy.websiteCandidates}
+                  </p>
+                  <p className="mt-1 text-[16px] font-bold text-[var(--ui-ink)]">
+                    {scan.website_candidates ?? 0}
+                  </p>
+                </div>
                 <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/35 px-3.5 py-2.5 sm:col-span-2">
                   <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
                     {copy.brand}
@@ -411,6 +546,12 @@ export default function GuardScanDetailPage() {
                 <div className="mt-3 rounded-[8px] border border-red-200 bg-red-50 px-3 py-2.5 text-[12px] text-red-700">
                   <p className="font-bold">{copy.errorTitle}</p>
                   <p className="mt-0.5 break-words">{scan.error}</p>
+                </div>
+              )}
+              {scan.website_error && (
+                <div className="mt-3 rounded-[8px] border border-amber-200 bg-amber-50 px-3 py-2.5 text-[12px] text-amber-900">
+                  <p className="font-bold">{copy.websiteWarningTitle}</p>
+                  <p className="mt-0.5 break-words">{scan.website_error}</p>
                 </div>
               )}
             </section>
@@ -438,8 +579,40 @@ export default function GuardScanDetailPage() {
                 <ul className="mt-4 space-y-3">
                   {scan.alerts.map((alert) => {
                     const fake = alert.alert_type === "FAKE_LISTING";
+                    const isWebsite = [
+                      "LOOKALIKE_DOMAIN",
+                      "WEBSITE_IMPERSONATION",
+                      "UNAUTHORIZED_AGENT_SITE",
+                    ].includes(alert.alert_type);
+                    const impersonation =
+                      alert.alert_type === "WEBSITE_IMPERSONATION";
+                    const typeLabel =
+                      alert.alert_type === "FAKE_LISTING"
+                        ? copy.fakeListing
+                        : alert.alert_type === "DATA_TAMPERED"
+                          ? copy.tampered
+                          : alert.alert_type === "LOOKALIKE_DOMAIN"
+                            ? copy.lookalike
+                            : alert.alert_type === "WEBSITE_IMPERSONATION"
+                              ? copy.impersonation
+                              : alert.alert_type === "UNAUTHORIZED_AGENT_SITE"
+                                ? copy.agentSite
+                                : alert.alert_type;
                     const detected = alert.detected_value || {};
                     const expected = alert.expected_value || {};
+                    const websiteDomain = String(
+                      detected.domain || (alert.place_id || "").replace(/^web:/, ""),
+                    );
+                    const websiteUrl =
+                      (alert.website_url ??
+                        (typeof detected.url === "string" ? detected.url : null)) &&
+                      /^https?:\/\//.test(
+                        alert.website_url ??
+                          (typeof detected.url === "string" ? detected.url : ""),
+                      )
+                        ? (alert.website_url ??
+                          (typeof detected.url === "string" ? detected.url : null))
+                        : null;
                     const changes = Array.isArray(detected.changes)
                       ? (detected.changes as {
                           field?: string;
@@ -448,12 +621,13 @@ export default function GuardScanDetailPage() {
                           new?: unknown;
                         }[])
                       : [];
-                    const maps =
-                      mapsPlaceUrl(alert.place_id) ||
-                      (alert.google_maps_uri &&
-                      /^https?:\/\//.test(alert.google_maps_uri)
-                        ? alert.google_maps_uri
-                        : null);
+                    const maps = isWebsite
+                      ? null
+                      : mapsPlaceUrl(alert.place_id) ||
+                        (alert.google_maps_uri &&
+                        /^https?:\/\//.test(alert.google_maps_uri)
+                          ? alert.google_maps_uri
+                          : null);
                     const report =
                       alert.report_url && /^https?:\/\//.test(alert.report_url)
                         ? alert.report_url
@@ -462,7 +636,8 @@ export default function GuardScanDetailPage() {
                       <li
                         key={alert.id}
                         style={{
-                          borderInlineStartColor: fake ? "#dc2626" : "#d97706",
+                          borderInlineStartColor:
+                            fake || impersonation ? "#dc2626" : "#d97706",
                         }}
                         className="rounded-[8px] border border-s-4 border-[var(--ui-line)] bg-[var(--ui-surface)] p-4"
                       >
@@ -471,12 +646,12 @@ export default function GuardScanDetailPage() {
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span
                                 className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                                  fake
+                                  fake || impersonation
                                     ? "bg-red-600 text-white"
                                     : "bg-amber-600 text-white"
                                 }`}
                               >
-                                {fake ? copy.fakeListing : copy.tampered}
+                                {typeLabel}
                               </span>
                               <span className="rounded-full bg-[var(--ui-sunken)] px-2 py-0.5 text-[10px] font-bold text-[var(--ui-ink-2)]">
                                 {copy[statusKey(alert.status)]}
@@ -486,15 +661,24 @@ export default function GuardScanDetailPage() {
                               </span>
                             </div>
                             <p className="mt-2 text-[13.5px] font-bold text-[var(--ui-ink)]">
-                              {alert.listing_name || alert.place_id}
+                              {alert.listing_name ||
+                                (isWebsite ? websiteDomain : alert.place_id)}
                             </p>
-                            {alert.address && (
+                            {isWebsite ? (
                               <p className="mt-0.5 text-[11.5px] text-[var(--ui-ink-2)]">
-                                {alert.address}
+                                {websiteDomain}
                               </p>
+                            ) : (
+                              alert.address && (
+                                <p className="mt-0.5 text-[11.5px] text-[var(--ui-ink-2)]">
+                                  {alert.address}
+                                </p>
+                              )
                             )}
-                            <p className="mt-1 text-[10.5px] text-[var(--ui-ink-2)]">
-                              {copy.placeId}: {alert.place_id}
+                            <p className="mt-1 break-all text-[10.5px] text-[var(--ui-ink-2)]">
+                              {isWebsite
+                                ? `${copy.domain}: ${websiteDomain}`
+                                : `${copy.placeId}: ${alert.place_id}`}
                               {alert.source_keyword
                                 ? ` · ${copy.sourceKeyword}: ${alert.source_keyword}`
                                 : ""}
@@ -510,7 +694,7 @@ export default function GuardScanDetailPage() {
                           </div>
                         </div>
 
-                        {!fake && changes.length > 0 && (
+                        {!fake && !isWebsite && changes.length > 0 && (
                           <div className="mt-3 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3">
                             <h4 className="text-[11.5px] font-bold text-[var(--ui-ink)]">
                               {copy.changesTitle}
@@ -531,37 +715,76 @@ export default function GuardScanDetailPage() {
 
                         <div className="mt-3 grid gap-3 lg:grid-cols-2">
                           <DetailBlock
-                            title={fake ? copy.detectedTitle : copy.changesTitle + " · " + copy.detectedTitle}
-                            data={fake ? detected : { ...detected, changes: undefined }}
+                            title={
+                              fake
+                                ? copy.detectedTitle
+                                : isWebsite
+                                  ? copy.websiteEvidence
+                                  : copy.changesTitle + " · " + copy.detectedTitle
+                            }
+                            data={
+                              fake
+                                ? detected
+                                : isWebsite
+                                  ? detected
+                                  : { ...detected, changes: undefined }
+                            }
                             copy={copy}
                           />
                           <DetailBlock
-                            title={copy.expectedTitle}
+                            title={isWebsite ? copy.expectedWebsites : copy.expectedTitle}
                             data={expected}
                             copy={copy}
                           />
                         </div>
 
                         <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--ui-line)] pt-3 text-[11.5px]">
-                          {maps && (
-                            <a
-                              href={maps}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex h-8 items-center justify-center rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-3 text-[11.5px] font-bold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)]"
-                            >
-                              {copy.googleMaps}
-                            </a>
-                          )}
-                          {report && (
-                            <a
-                              href={report}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex h-8 items-center justify-center rounded-[8px] bg-deep-violet px-3 text-[11.5px] font-bold text-white transition hover:bg-deep-violet/90"
-                            >
-                              {copy.googleReport}
-                            </a>
+                          {isWebsite ? (
+                            <>
+                              {websiteUrl && (
+                                <a
+                                  href={websiteUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex h-8 items-center justify-center rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-3 text-[11.5px] font-bold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)]"
+                                >
+                                  {copy.openWebsite}
+                                </a>
+                              )}
+                              {report && (
+                                <a
+                                  href={report}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex h-8 items-center justify-center rounded-[8px] bg-deep-violet px-3 text-[11.5px] font-bold text-white transition hover:bg-deep-violet/90"
+                                >
+                                  {copy.reportSafeBrowsing}
+                                </a>
+                              )}
+                            </>
+                          ) : (
+                            <>
+                              {maps && (
+                                <a
+                                  href={maps}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex h-8 items-center justify-center rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-3 text-[11.5px] font-bold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)]"
+                                >
+                                  {copy.googleMaps}
+                                </a>
+                              )}
+                              {report && (
+                                <a
+                                  href={report}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex h-8 items-center justify-center rounded-[8px] bg-deep-violet px-3 text-[11.5px] font-bold text-white transition hover:bg-deep-violet/90"
+                                >
+                                  {copy.googleReport}
+                                </a>
+                              )}
+                            </>
                           )}
                         </div>
                       </li>

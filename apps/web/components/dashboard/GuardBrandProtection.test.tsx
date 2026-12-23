@@ -28,6 +28,9 @@ const OVERVIEW = {
     center_lng: null as number | null,
     radius_meters: 15000,
     official_domains: ["tamkeen.example"],
+    approved_domains: [] as string[],
+    website_scan_enabled: true,
+    website_scan_available: true,
     alert_email: "owner@example.com",
     scan_enabled: true,
     scan_interval_hours: 12,
@@ -118,7 +121,8 @@ const ALERTS = {
       guard_change_id: null,
       listing_name: "Tamkeen HR Riyadh clone",
       address: "Olaya, Riyadh",
-      google_maps_uri: "https://maps.google.com/?cid=ChIJ-fake-1",
+      google_maps_uri:
+        "https://maps.google.com/?cid=ChIJ-fake-1" as string | null,
       report_url:
         "https://support.google.com/business/contact/business_redressal_form",
       detected_value: { phone: "+966555555555", website: "https://scam.example" },
@@ -142,7 +146,12 @@ const ALERTS = {
 };
 
 let overview = OVERVIEW;
-let alertsPayload = ALERTS;
+let alertsPayload: {
+  items: Array<Record<string, unknown>>;
+  total: number;
+  limit: number;
+  offset: number;
+} = ALERTS;
 
 function mockQueries() {
   queries.useQuery.mockImplementation(
@@ -200,7 +209,7 @@ describe("GuardBrandProtection", () => {
     expect(screen.getByText("Extra search names")).toBeInTheDocument();
     expect(screen.getByText("Always searched")).toBeInTheDocument();
     expect(screen.getByText("Scans & results")).toBeInTheDocument();
-    expect(screen.getByText("Suspicious listings & unauthorized edits")).toBeInTheDocument();
+    expect(screen.getByText("Suspicious listings, websites & edits")).toBeInTheDocument();
 
     // Scan results include both completed and failed rows with details.
     expect(screen.getByText("Tamkeen HR Riyadh clone")).toBeInTheDocument();
@@ -228,7 +237,7 @@ describe("GuardBrandProtection", () => {
 
     // Explanatory info is shown after the working content, not above it.
     const info = screen.getByText("How brand protection works");
-    const alerts = screen.getByText("Suspicious listings & unauthorized edits");
+    const alerts = screen.getByText("Suspicious listings, websites & edits");
     expect(
       info.compareDocumentPosition(alerts) & Node.DOCUMENT_POSITION_PRECEDING,
     ).toBeTruthy();
@@ -250,26 +259,28 @@ describe("GuardBrandProtection", () => {
     render(<GuardBrandProtection />);
 
     expect(
-      screen.getByText(/Scans will use the free Google Maps estimate fallback/),
+      screen.getByText(/Listing scans will use the free Google Maps estimate fallback/),
     ).toBeInTheDocument();
     expect(screen.getByText("Last scan")).toBeInTheDocument();
     expect(screen.getByText("Not scanned yet")).toBeInTheDocument();
     expect(
       screen.getByText(/Using the free Google Maps estimate fallback/),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Scan Google now" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Scan now" })).toBeEnabled();
     expect(
-      screen.getByText("No scans yet. Run Scan Google now to check Google Places."),
+      screen.getByText("No scans yet. Run Scan now to check Google and the web."),
     ).toBeInTheDocument();
   });
 
-  it("disables scanning only when both Places and the free fallback are off", () => {
+  it("keeps scanning available through website protection when Places and fallback are off", () => {
     overview = {
       ...OVERVIEW,
       brand: {
         ...OVERVIEW.brand,
         places_configured: false,
         free_fallback_enabled: false,
+        website_scan_enabled: true,
+        website_scan_available: true,
         last_scan_at: null,
         next_scan_at: null,
       },
@@ -279,13 +290,36 @@ describe("GuardBrandProtection", () => {
     render(<GuardBrandProtection />);
 
     expect(
-      screen.getByText(/Neither Google Places API nor the free Maps fallback is enabled/),
+      screen.getByText(/Google listing checks are skipped; website protection/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Scan now" })).toBeEnabled();
+  });
+
+  it("disables scanning only when Places, fallback and website protection are off", () => {
+    overview = {
+      ...OVERVIEW,
+      brand: {
+        ...OVERVIEW.brand,
+        places_configured: false,
+        free_fallback_enabled: false,
+        website_scan_enabled: false,
+        website_scan_available: true,
+        last_scan_at: null,
+        next_scan_at: null,
+      },
+      scans: [],
+    };
+    mockQueries();
+    render(<GuardBrandProtection />);
+
+    expect(
+      screen.getByText(/Google Places API and the free Maps fallback are disabled/),
     ).toBeInTheDocument();
     expect(screen.queryByText("Next scan")).not.toBeInTheDocument();
     expect(screen.queryByText("Last scan")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Scan Google now" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Scan now" })).toBeDisabled();
     expect(
-      screen.getByText("Scanning is unavailable until a Google search provider is configured."),
+      screen.getByText("Scanning is unavailable until Google or website protection is configured."),
     ).toBeInTheDocument();
   });
 
@@ -358,7 +392,7 @@ describe("GuardBrandProtection", () => {
   it("runs a manual scan and reports its result", async () => {
     render(<GuardBrandProtection />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Scan Google now" }));
+    fireEvent.click(screen.getByRole("button", { name: "Scan now" }));
 
     await waitFor(() =>
       expect(api.apiFetch).toHaveBeenCalledWith(
@@ -368,8 +402,81 @@ describe("GuardBrandProtection", () => {
     );
     expect(
       await screen.findByText(
-        "Scan finished: 1 keyword(s) searched, 2 candidate(s) checked, 1 new alert(s).",
+        "Scan finished: 1 query(s), 2 candidate(s) checked, 1 new alert(s).",
       ),
     ).toBeInTheDocument();
+  });
+
+  it("renders website impersonation alerts with evidence and safe actions", async () => {
+    const websiteAlert = {
+      ...ALERTS.items[0],
+      id: "web-alert-1",
+      alert_type: "WEBSITE_IMPERSONATION",
+      place_id: "web:tamkeen-login.xyz",
+      listing_name: "Tamkeen HR - Secure Login",
+      address: "tamkeen-login.xyz",
+      google_maps_uri: null,
+      website_url: "https://tamkeen-login.xyz/account",
+      report_url:
+        "https://safebrowsing.google.com/safebrowsing/report_phish/",
+      detected_value: {
+        domain: "tamkeen-login.xyz",
+        url: "https://tamkeen-login.xyz/account",
+        title: "Tamkeen HR - Secure Login",
+        description: "Sign in to your Tamkeen HR account",
+        signals: [
+          "brand_in_domain",
+          "suspicious_keyword",
+          "login_form",
+          "official_claim",
+        ],
+        fetch_status: "ok",
+      },
+      expected_value: {
+        official_domains: ["tamkeen.example"],
+        approved_domains: ["partner.example"],
+      },
+      severity: "high",
+      confidence: 0.94,
+      source_keyword: '"Tamkeen HR" login',
+    };
+    alertsPayload = { ...ALERTS, items: [websiteAlert], total: 1 };
+    mockQueries();
+    render(<GuardBrandProtection />);
+
+    expect(
+      screen.getByText("Page contains a login form or password field"),
+    ).toBeInTheDocument();
+    const openWebsite = screen.getByRole("link", { name: "Open website" });
+    expect(openWebsite).toHaveAttribute(
+      "href",
+      "https://tamkeen-login.xyz/account",
+    );
+    const safeBrowsing = screen.getByRole("link", {
+      name: "Report to Google Safe Browsing",
+    });
+    expect(safeBrowsing).toHaveAttribute(
+      "href",
+      "https://safebrowsing.google.com/safebrowsing/report_phish/",
+    );
+    const registrar = screen.getByRole("link", { name: "Registrar lookup" });
+    expect(registrar).toHaveAttribute(
+      "href",
+      "https://lookup.icann.org/en/lookup?q=tamkeen-login.xyz",
+    );
+    expect(screen.queryByRole("link", { name: "Open on Google Maps" })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "This is my official/partner website" }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "This is my official/partner website" }),
+    );
+    await waitFor(() =>
+      expect(api.apiFetch).toHaveBeenCalledWith(
+        "/api/v1/guard/alerts/web-alert-1/whitelist",
+        expect.objectContaining({ method: "POST" }),
+      ),
+    );
   });
 });

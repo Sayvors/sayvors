@@ -387,16 +387,23 @@ def guard_alert_email(
     support_email: str,
     help_url: str,
     privacy_url: str,
+    website_count: int = 0,
 ) -> str:
     """Branded Sayvors Guard summary email for one scan/batch of alerts."""
     from html import escape
 
     safe_brand = escape(brand_name or "your brand")
     safe_summary = escape(summary or f"{total} new alert(s)")
+    safe_browsing_url = "https://safebrowsing.google.com/safebrowsing/report_phish/"
+    website_kinds = {
+        "LOOKALIKE_DOMAIN": ("Lookalike brand domain", "#9A6700"),
+        "WEBSITE_IMPERSONATION": ("Suspected impersonation website", "#B42318"),
+        "UNAUTHORIZED_AGENT_SITE": ("Unauthorized agent website", "#B45309"),
+    }
 
-    def _tile(value: int, label: str) -> str:
+    def _tile(value: int, label: str, width: str = "25%") -> str:
         return f"""
-        <td class="stack" width="33.33%" valign="top" style="padding:0 4px 8px;">
+        <td class="stack" width="{width}" valign="top" style="padding:0 4px 8px;">
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
             <td align="center" style="background-color:{SOFT};border:1px solid {LINE};border-radius:14px;padding:14px 8px;">
               <div style="font-family:{SANS};font-size:24px;line-height:28px;font-weight:700;color:{INK};">{value}</div>
@@ -407,28 +414,47 @@ def guard_alert_email(
 
     cards: list[str] = []
     for item in alerts:
-        is_fake = str(item.get("kind") or "") == "FAKE_LISTING"
-        kind_label = "Suspected fake listing" if is_fake else "Unauthorized edit"
-        kind_color = "#B42318" if is_fake else "#9A6700"
+        kind = str(item.get("kind") or "")
+        is_fake = kind == "FAKE_LISTING"
+        is_website = kind in website_kinds
+        if is_website:
+            kind_label, kind_color = website_kinds[kind]
+        elif is_fake:
+            kind_label = "Suspected fake listing"
+            kind_color = "#B42318"
+        else:
+            kind_label = "Unauthorized edit"
+            kind_color = "#9A6700"
         title = escape(str(item.get("title") or "Guard alert"))
         body = escape(str(item.get("body") or ""))
         address = escape(str(item.get("address") or ""))
         place_id = escape(str(item.get("place_id") or ""))
         maps_url = str(item.get("maps_url") or "")
-        meta_parts = [part for part in (address, f"Place ID: {place_id}" if place_id else "") if part]
+        website_url = str(item.get("website_url") or "")
+        if is_website:
+            meta_parts = [part for part in (f"Domain: {address}" if address else "",) if part]
+        else:
+            meta_parts = [part for part in (address, f"Place ID: {place_id}" if place_id else "") if part]
         meta_html = (
             f'<p style="font-family:{SANS};margin:8px 0 0;font-size:11.5px;line-height:17px;color:{MUTED};">'
             f'{" &middot; ".join(meta_parts)}</p>'
             if meta_parts
             else ""
         )
-        maps_html = (
-            f'<p style="font-family:{SANS};margin:10px 0 0;font-size:12px;line-height:18px;">'
-            f'<a href="{escape(maps_url, quote=True)}" style="color:{HERO_FROM};font-weight:700;text-decoration:underline;">Open on Google Maps &rarr;</a>'
-            "</p>"
-            if maps_url.startswith("https://")
-            else ""
-        )
+        link_html = ""
+        if is_website and website_url.startswith("https://"):
+            link_html = (
+                f'<p style="font-family:{SANS};margin:10px 0 0;font-size:12px;line-height:18px;">'
+                f'<a href="{escape(website_url, quote=True)}" style="color:{HERO_FROM};font-weight:700;text-decoration:underline;">Open website &rarr;</a>'
+                f' &nbsp;&middot;&nbsp; <a href="{safe_browsing_url}" style="color:{HERO_FROM};font-weight:700;text-decoration:underline;">Report to Google Safe Browsing &rarr;</a>'
+                "</p>"
+            )
+        elif maps_url.startswith("https://"):
+            link_html = (
+                f'<p style="font-family:{SANS};margin:10px 0 0;font-size:12px;line-height:18px;">'
+                f'<a href="{escape(maps_url, quote=True)}" style="color:{HERO_FROM};font-weight:700;text-decoration:underline;">Open on Google Maps &rarr;</a>'
+                "</p>"
+            )
         cards.append(
             f"""
             <tr><td style="padding:0 0 10px;">
@@ -439,7 +465,7 @@ def guard_alert_email(
                   <p style="font-family:{SANS};margin:0 0 4px;font-size:14px;line-height:20px;font-weight:700;color:{INK};">{title}</p>
                   <p style="font-family:{SANS};margin:0;font-size:12.5px;line-height:19px;color:{BODY};">{body}</p>
                   {meta_html}
-                  {maps_html}
+                  {link_html}
                 </td></tr>
               </table>
             </td></tr>"""
@@ -447,20 +473,30 @@ def guard_alert_email(
 
     cta = _cta("Open Sayvors Guard", dashboard_url)
     report_href = escape(report_url, quote=True)
+    website_report_html = (
+        f' <a href="{safe_browsing_url}" style="display:inline-block;margin-left:8px;padding:10px 16px;'
+        f'border-radius:999px;border:1px solid {HERO_TO};color:{HERO_TO};font-family:{SANS};'
+        f'font-size:12.5px;line-height:18px;font-weight:700;text-decoration:none;">'
+        "Report a website to Safe Browsing</a>"
+        if website_count or any(
+            str(item.get("kind") or "") in website_kinds for item in alerts
+        )
+        else ""
+    )
     body_html = f"""
     <p style="font-family:{SANS};margin:0 0 8px;font-size:15.5px;line-height:25px;color:{BODY};">
       Sayvors Guard found <strong style="color:{INK};">{total} new alert{'s' if total != 1 else ''}</strong>
       for <strong style="color:{INK};">{safe_brand}</strong>.
     </p>
     <p style="font-family:{SANS};margin:0 0 18px;font-size:13px;line-height:21px;color:{BODY};">
-      {safe_summary}. Review each item below — report fake listings or unauthorized edits to Google yourself, then mark them in Sayvors.
+      {safe_summary}. Review each item below — report fake listings, unauthorized edits or suspicious websites yourself, then mark them in Sayvors.
     </p>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 14px;">
-      <tr>{_tile(total, "New alerts")}{_tile(fake_count, "Fake listings")}{_tile(tamper_count, "Unauthorized edits")}</tr>
+      <tr>{_tile(total, "New alerts")}{_tile(fake_count, "Fake listings")}{_tile(tamper_count, "Unauthorized edits")}{_tile(website_count, "Website risks")}</tr>
     </table>
     {cta}
     <p style="font-family:{SANS};margin:0 0 22px;font-size:12px;line-height:18px;color:{MUTED};text-align:center;">
-      Review alerts, mark reported/resolved, and manage your official branches.
+      Review alerts, mark reported/resolved, and manage your official branches and approved domains.
     </p>
     <p style="font-family:{SANS};margin:0 0 10px;font-size:11px;line-height:16px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:{HERO_TO};">New alerts</p>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">{''.join(cards)}</table>
@@ -469,9 +505,9 @@ def guard_alert_email(
       <tr><td style="padding:16px 18px;">
         <p style="font-family:{SANS};margin:0 0 8px;font-size:13px;line-height:19px;font-weight:700;color:{NOTE_TEXT};">Report manually — Sayvors never auto-reports</p>
         <p style="font-family:{SANS};margin:0 0 12px;font-size:12.5px;line-height:20px;color:{NOTE_TEXT};">
-          Open the listing on Google Maps or use the Google Business Redressal Complaint Form, then return to Sayvors Guard and mark the alert reported or resolved.
+          Open the listing on Google Maps or use the Google Business Redressal Complaint Form for Google threats. For suspicious websites, open the site, report it to Google Safe Browsing and your registrar/host, then return to Sayvors Guard and mark the alert reported or resolved.
         </p>
-        <a href="{report_href}" style="display:inline-block;padding:10px 16px;border-radius:999px;background-color:{HERO_TO};color:#FFFFFF;font-family:{SANS};font-size:12.5px;line-height:18px;font-weight:700;text-decoration:none;">Open Google report form</a>
+        <a href="{report_href}" style="display:inline-block;padding:10px 16px;border-radius:999px;background-color:{HERO_TO};color:#FFFFFF;font-family:{SANS};font-size:12.5px;line-height:18px;font-weight:700;text-decoration:none;">Open Google report form</a>{website_report_html}
       </td></tr>
     </table>"""
 

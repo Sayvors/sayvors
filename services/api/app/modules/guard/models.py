@@ -164,6 +164,13 @@ class GuardBrand(Base):
     center_lng: Mapped[float | None] = mapped_column(Float, nullable=True)
     radius_meters: Mapped[int] = mapped_column(Integer, default=15000, server_default="15000", nullable=False)
     official_domains: Mapped[list] = mapped_column(JSON, default=list, server_default="[]", nullable=False)
+    # Explicitly approved partner/agency domains. Never alerted on by the
+    # website protection scan and treated as official for listing checks.
+    approved_domains: Mapped[list] = mapped_column(JSON, default=list, server_default="[]", nullable=False)
+    # Website protection runs in the same brand scan when enabled.
+    website_scan_enabled: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default="true", nullable=False
+    )
     # Selected ISO country codes for brand-name scans; [] means worldwide.
     region_codes: Mapped[list] = mapped_column(JSON, default=list, server_default="[]", nullable=False)
     alert_email: Mapped[str | None] = mapped_column(String(254), nullable=True)
@@ -223,11 +230,18 @@ class GuardBrandScan(Base):
     )
     queries: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
     candidates: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    website_queries: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
+    website_candidates: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
     alerts_created: Mapped[int] = mapped_column(
         Integer, default=0, server_default="0", nullable=False
     )
     alerts: Mapped[list] = mapped_column(JSON, default=list, server_default="[]", nullable=False)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    website_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
     )

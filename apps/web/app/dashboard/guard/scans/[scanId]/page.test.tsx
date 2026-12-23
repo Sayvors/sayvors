@@ -106,4 +106,66 @@ describe("Guard scan detail page", () => {
       screen.getByRole("link", { name: /Back to Brand protection/ }),
     ).toHaveAttribute("href", "/dashboard/guard#brand-protection");
   });
+
+  it("shows website scan metrics and impersonation evidence", () => {
+    queries.useQuery.mockReturnValue({
+      data: {
+        ...SCAN,
+        website_queries: 3,
+        website_candidates: 5,
+        website_error: "Partial website coverage: web_search_unavailable",
+        alerts: [
+          {
+            ...SCAN.alerts[0],
+            id: "web-alert-1",
+            alert_type: "WEBSITE_IMPERSONATION",
+            place_id: "web:tamkeen-login.xyz",
+            listing_name: "Tamkeen HR - Secure Login",
+            address: "tamkeen-login.xyz",
+            google_maps_uri: null,
+            website_url: "https://tamkeen-login.xyz/account",
+            report_url:
+              "https://safebrowsing.google.com/safebrowsing/report_phish/",
+            detected_value: {
+              domain: "tamkeen-login.xyz",
+              url: "https://tamkeen-login.xyz/account",
+              title: "Tamkeen HR - Secure Login",
+              description: "Sign in to your Tamkeen HR account",
+              signals: ["brand_in_domain", "login_form"],
+              fetch_status: "ok",
+            },
+            expected_value: {
+              official_domains: ["tamkeen.example"],
+              approved_domains: ["partner.example"],
+            },
+            source_keyword: '"Tamkeen HR" login',
+          },
+        ],
+      },
+      isPending: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    render(<GuardScanDetailPage />);
+
+    expect(screen.getByText("Website queries")).toBeInTheDocument();
+    expect(screen.getByText("Website candidates")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Partial website coverage: web_search_unavailable/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Website evidence")).toBeInTheDocument();
+    expect(
+      screen.getByText("Page contains a login form or password field"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Open website" }),
+    ).toHaveAttribute("href", "https://tamkeen-login.xyz/account");
+    expect(
+      screen.getByRole("link", { name: "Report to Google Safe Browsing" }),
+    ).toHaveAttribute(
+      "href",
+      "https://safebrowsing.google.com/safebrowsing/report_phish/",
+    );
+    expect(screen.queryByRole("link", { name: "Open on Google Maps" })).not.toBeInTheDocument();
+  });
 });

@@ -109,6 +109,8 @@ class GuardBrandOut(BaseModel):
     center_lng: float | None = None
     radius_meters: int
     official_domains: list[str] = []
+    approved_domains: list[str] = []
+    website_scan_enabled: bool = True
     region_codes: list[str] = []
     alert_email: str | None = None
     scan_enabled: bool = True
@@ -119,6 +121,7 @@ class GuardBrandOut(BaseModel):
     consecutive_failures: int = 0
     places_configured: bool = False
     free_fallback_enabled: bool = True
+    website_scan_available: bool = True
 
 
 class GuardBrandKeywordOut(BaseModel):
@@ -157,9 +160,12 @@ class GuardBrandScanOut(BaseModel):
     status: str
     queries: int = 0
     candidates: int = 0
+    website_queries: int = 0
+    website_candidates: int = 0
     alerts_created: int = 0
     alerts: list[GuardBrandScanAlertOut] = []
     error: str | None = None
+    website_error: str | None = None
     created_at: datetime
 
 
@@ -171,9 +177,12 @@ class GuardBrandScanDetailOut(BaseModel):
     status: str
     queries: int = 0
     candidates: int = 0
+    website_queries: int = 0
+    website_candidates: int = 0
     alerts_created: int = 0
     alerts: list[GuardAlertOut] = []
     error: str | None = None
+    website_error: str | None = None
     created_at: datetime
 
 
@@ -182,6 +191,7 @@ class GuardAlertsSummaryOut(BaseModel):
     open: int = 0
     open_fake: int = 0
     open_tampered: int = 0
+    open_website: int = 0
 
 
 class GuardBrandOverviewOut(BaseModel):
@@ -199,6 +209,8 @@ class GuardBrandUpdateIn(BaseModel):
     center_lng: float | None = None
     radius_meters: int | None = Field(default=None, ge=1000, le=50000)
     official_domains: list[str] | None = Field(default=None, max_length=20)
+    approved_domains: list[str] | None = Field(default=None, max_length=50)
+    website_scan_enabled: bool | None = None
     region_codes: list[str] | None = Field(default=None, max_length=20)
     alert_email: str | None = Field(default=None, max_length=254)
     scan_enabled: bool | None = None
@@ -230,6 +242,7 @@ class GuardAlertOut(BaseModel):
     listing_name: str | None = None
     address: str | None = None
     google_maps_uri: str | None = None
+    website_url: str | None = None
     report_url: str
     detected_value: dict[str, Any] = {}
     expected_value: dict[str, Any] = {}
@@ -278,6 +291,9 @@ class GuardBrandScanOut(BaseModel):
     brand_id: str | None = None
     queries: int = 0
     candidates: int = 0
+    website_queries: int = 0
+    website_candidates: int = 0
     alerts_created: int = 0
     alerts: list[dict[str, Any]] = []
+    website_error: str | None = None
     reason: str | None = None

@@ -2,8 +2,9 @@
 
 Runs a bounded sweep every ``GUARD_BRAND_SCAN_TICK_SECONDS`` (default 5 min).
 Each due, enabled brand is leased in Redis, its connected Google locations are
-synced into the official whitelist, then bounded Places keyword searches run.
-Failures are isolated per brand and recorded on the brand row with backoff.
+synced into the official whitelist, then bounded Places keyword searches and
+website-protection discovery run in the same scan. Failures are isolated per
+brand and recorded on the brand row with backoff.
 """
 from __future__ import annotations
 
@@ -88,7 +89,7 @@ async def run_brand_scan_sweep(
     current = now or _utcnow()
     factory = session_factory or async_session
     totals = {
-        "configured": brand_protection.search_available(),
+        "configured": brand_protection.scan_available(),
         "due": 0,
         "scanned": 0,
         "queries": 0,
@@ -99,7 +100,7 @@ async def run_brand_scan_sweep(
     }
     if not getattr(settings, "GUARD_BRAND_SCANNING_ENABLED", True):
         return totals
-    if not brand_protection.search_available():
+    if not brand_protection.scan_available():
         return totals
     size = max(
         1,
@@ -117,20 +118,25 @@ async def run_brand_scan_sweep(
             else (getattr(settings, "GUARD_BRAND_SCAN_CONCURRENCY", 4) or 4)
         ),
     )
+    places_available = brand_protection.search_available()
     async with factory() as db:
+        due_query = select(GuardBrand.id).where(
+            GuardBrand.scan_enabled.is_(True),
+            or_(
+                GuardBrand.next_scan_at.is_(None),
+                GuardBrand.next_scan_at <= current,
+            ),
+        )
+        if not places_available:
+            # Website-only deployments must not repeatedly select brands whose
+            # website protection is turned off: they cannot run any scan.
+            due_query = due_query.where(GuardBrand.website_scan_enabled.is_(True))
         brand_ids = list(
             (
                 await db.execute(
-                    select(GuardBrand.id)
-                    .where(
-                        GuardBrand.scan_enabled.is_(True),
-                        or_(
-                            GuardBrand.next_scan_at.is_(None),
-                            GuardBrand.next_scan_at <= current,
-                        ),
-                    )
-                    .order_by(GuardBrand.next_scan_at.asc().nullsfirst(), GuardBrand.id)
-                    .limit(size)
+                    due_query.order_by(
+                        GuardBrand.next_scan_at.asc().nullsfirst(), GuardBrand.id
+                    ).limit(size)
                 )
             ).scalars().all()
         )

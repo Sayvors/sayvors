@@ -12,6 +12,7 @@ from app.modules.channels.models import Channel
 from app.modules.email.models import EmailOutbox
 from app.modules.guard import brand_protection as bp
 from app.modules.guard import brand_worker, service as guard_service
+from app.modules.guard import website_protection as wp
 from app.modules.guard.models import (
     GuardAlert,
     GuardBrand,
@@ -25,6 +26,18 @@ from app.modules.users.models import User
 
 pytestmark = pytest.mark.asyncio
 NOW = datetime.now(timezone.utc)
+
+
+@pytest.fixture(autouse=True)
+def _no_live_website_scans_by_default(monkeypatch):
+    """Existing listing tests must never make live web-search/CT requests.
+
+    Website-protection tests opt back in and inject all network seams.
+    """
+    monkeypatch.setattr(
+        "app.modules.guard.website_protection.website_scan_enabled",
+        lambda: False,
+    )
 
 
 def _place(
@@ -894,3 +907,391 @@ async def test_capture_channel_raises_tamper_alert_and_preserves_whitelist(
             )
         ).scalar_one()
     ) == 1
+
+
+# ── Website protection: deterministic scoring + CT + batched alerts ─────────
+
+
+async def test_website_protection_domain_scoring_and_page_analysis():
+    tokens = wp.brand_domain_tokens("Tamkeen HR")
+    assert "tamkeenhr" in tokens and "tamkeen" in tokens
+    assert wp.normalize_host("https://www.Tamkeen.example/path") == "tamkeen.example"
+    assert wp.registrable_domain("login.tamkeen.co.uk") == "tamkeen.co.uk"
+    assert wp.normalize_web_url("javascript:alert(1)") is None
+    assert wp.score_domain(
+        "branch.tamkeen.example",
+        tokens,
+        official_hosts={"tamkeen.example"},
+        approved_hosts=set(),
+    ) is None
+    assert wp.score_domain(
+        "partner.example",
+        tokens,
+        official_hosts=set(),
+        approved_hosts={"partner.example"},
+    ) is None
+    assert wp.score_domain(
+        "facebook.com",
+        tokens,
+        official_hosts=set(),
+        approved_hosts=set(),
+    ) is None
+
+    lookalike = wp.score_domain(
+        "tamkeen-login.xyz",
+        tokens,
+        official_hosts=set(),
+        approved_hosts=set(),
+    )
+    assert lookalike is not None
+    assert lookalike["lookalike"] is True
+    assert "brand_in_domain" in lookalike["signals"]
+    assert "high_risk_keyword" in lookalike["signals"]
+    assert "suspicious_tld" in lookalike["signals"]
+
+    typo = wp.score_domain(
+        "tamkean.com",
+        tokens,
+        official_hosts=set(),
+        approved_hosts=set(),
+    )
+    assert typo is not None and typo["lookalike"] is True
+    assert "typo_domain" in typo["signals"]
+
+    login_html = """
+    <html><head><title>Tamkeen HR - Secure Login</title>
+    <meta name="description" content="Sign in to your Tamkeen HR account"></head>
+    <body><form action="/login" method="post">
+      <input name="email" type="email"><input name="password" type="password">
+      <button>Sign in</button></form>
+      <p>Call +966 50 000 0001</p>
+    </body></html>
+    """
+    analysis = wp.analyze_html(
+        login_html,
+        match_terms=wp.brand_match_terms("Tamkeen HR"),
+        official_phones={"966500000001"},
+        official_addresses=[],
+    )
+    assert analysis["brand_mentioned"] is True
+    assert analysis["brand_in_title"] is True
+    assert analysis["login_form"] is True
+    assert analysis["official_phone_found"] is True
+
+    hosts = wp.parse_ct_hosts(json.dumps([
+        {"name_value": "*.tamkeen-login.xyz\nwww.tamkeen-login.xyz"},
+        {"common_name": "tamkeen-portal.top"},
+        {"name_value": "bad host\nhttps://not-a-host"},
+    ]))
+    assert hosts == ["tamkeen-login.xyz", "tamkeen-portal.top"]
+
+
+async def test_website_scan_batches_alerts_and_whitelists_domain(
+    client, db, user_id, monkeypatch
+):
+    await _seed_official(db, user_id)
+    brand = await bp.ensure_brand(db, user_id)
+    brand.alert_email = "owner@example.com"
+    brand.official_domains = ["tamkeen.example"]
+    brand.approved_domains = ["partner.example"]
+    await db.commit()
+    monkeypatch.setattr(wp, "website_scan_enabled", lambda: True)
+    monkeypatch.setattr(
+        "app.modules.guard.brand_protection.settings.GOOGLE_PLACES_API_KEY", ""
+    )
+    monkeypatch.setattr(
+        "app.modules.guard.brand_protection.settings.GUARD_BRAND_FREE_MAPS_FALLBACK",
+        False,
+    )
+    monkeypatch.setattr(
+        "app.modules.guard.website_protection.settings.GUARD_BRAND_WEBSITE_MAX_SEARCH_QUERIES",
+        1,
+    )
+
+    async def fake_website_search(tenant_id, query):
+        return [
+            {"url": "https://www.tamkeen.example/login", "title": "Official", "snippet": ""},
+            {"url": "https://partner.example/", "title": "Partner", "snippet": ""},
+            {
+                "url": "https://tamkeen-login.xyz/account",
+                "title": "Tamkeen HR Login",
+                "snippet": "Sign in to Tamkeen HR",
+            },
+            {
+                "url": "https://tamkeen-dealer.com/",
+                "title": "Tamkeen HR Authorized Dealer",
+                "snippet": "Authorized dealer",
+            },
+            {
+                "url": "https://tamkeen-verify.top/",
+                "title": "Tamkeen HR Verify",
+                "snippet": "Verify your account",
+            },
+            {
+                "url": "https://unrelated.example/blog",
+                "title": "Tamkeen HR news",
+                "snippet": "News mention",
+            },
+        ]
+
+    async def fake_ct(token):
+        return ["tamkeen-support.site", "facebook.com", "tamkeen.example"]
+
+    login_html = (
+        "<html><head><title>Tamkeen HR - Secure Login</title></head>"
+        "<body><form action='/login'><input name='email' type='email'>"
+        "<input name='password' type='password'></form>"
+        "<p>Official website of Tamkeen HR</p></body></html>"
+    )
+    dealer_html = (
+        "<html><head><title>Tamkeen HR Authorized Dealer</title></head>"
+        "<body><p>We are an authorized dealer of Tamkeen HR.</p></body></html>"
+    )
+    news_html = (
+        "<html><head><title>Tamkeen HR news</title></head>"
+        "<body><p>Tamkeen HR opened a new branch.</p></body></html>"
+    )
+
+    async def fake_fetch(url):
+        if "tamkeen-login" in url:
+            return login_html.encode(), "text/html"
+        if "tamkeen-dealer" in url:
+            return dealer_html.encode(), "text/html"
+        if "unrelated" in url:
+            return news_html.encode(), "text/html"
+        return b"not html", "image/png"
+
+    result = await bp.scan_brand(
+        db,
+        brand,
+        source="manual",
+        now=NOW,
+        website_search_fn=fake_website_search,
+        website_ct_fn=fake_ct,
+        website_fetch_fn=fake_fetch,
+    )
+    assert result["configured"] is True
+    assert result["website_queries"] == 3
+    assert result["website_candidates"] == 5
+    assert result["alerts_created"] == 4
+
+    alerts = list(
+        (
+            await db.execute(
+                select(GuardAlert).where(
+                    GuardAlert.tenant_id == user_id,
+                    GuardAlert.alert_type.in_(wp.WEBSITE_ALERT_TYPES),
+                )
+            )
+        ).scalars().all()
+    )
+    by_domain = {
+        (alert.detected_value or {}).get("domain"): alert for alert in alerts
+    }
+    assert set(by_domain) == {
+        "tamkeen-login.xyz",
+        "tamkeen-dealer.com",
+        "tamkeen-verify.top",
+        "tamkeen-support.site",
+    }
+    assert by_domain["tamkeen-login.xyz"].alert_type == wp.ALERT_TYPE_IMPERSONATION
+    assert by_domain["tamkeen-login.xyz"].severity == "high"
+    assert "login_form" in by_domain["tamkeen-login.xyz"].detected_value["signals"]
+    serialized = bp.serialize_alert(by_domain["tamkeen-login.xyz"])
+    assert serialized["report_url"] == bp.SAFE_BROWSING_REPORT_URL
+    assert serialized["google_maps_uri"] is None
+    assert serialized["website_url"] == "https://tamkeen-login.xyz/account"
+    assert by_domain["tamkeen-dealer.com"].alert_type == wp.ALERT_TYPE_AGENT
+    assert by_domain["tamkeen-verify.top"].alert_type == wp.ALERT_TYPE_LOOKALIKE
+
+    scan = (await db.execute(select(GuardBrandScan))).scalars().one()
+    assert scan.status == "ok"
+    assert scan.website_queries == 3
+    assert scan.website_candidates == 5
+    assert scan.alerts_created == 4
+    assert scan.error is None
+
+    notes = list(
+        (
+            await db.execute(
+                select(Notification).where(
+                    Notification.user_id == user_id,
+                    Notification.type == "guard_threat",
+                )
+            )
+        ).scalars().all()
+    )
+    # One summary notification, not one per suspicious domain.
+    assert len(notes) == 1
+    assert notes[0].data["website_count"] == 4
+    assert len(notes[0].data["alert_ids"]) == 4
+
+    emails = list(
+        (
+            await db.execute(
+                select(EmailOutbox).where(EmailOutbox.tenant_id == user_id)
+            )
+        ).scalars().all()
+    )
+    assert len(emails) == 1
+    assert "tamkeen-login.xyz" in (emails[0].html or "")
+    assert "Report to Google Safe Browsing" in (emails[0].html or "")
+    assert "Open website" in (emails[0].html or "")
+    assert "4 suspicious websites" in (emails[0].text or "")
+
+    # Same results on the next scan update existing alerts, no duplicate batch.
+    second = await bp.scan_brand(
+        db,
+        brand,
+        source="manual",
+        now=NOW + timedelta(hours=1),
+        website_search_fn=fake_website_search,
+        website_ct_fn=fake_ct,
+        website_fetch_fn=fake_fetch,
+    )
+    assert second["alerts_created"] == 0
+    assert len(
+        list(
+            (
+                await db.execute(
+                    select(GuardAlert).where(
+                        GuardAlert.tenant_id == user_id,
+                        GuardAlert.alert_type.in_(wp.WEBSITE_ALERT_TYPES),
+                    )
+                )
+            ).scalars().all()
+        )
+    ) == 4
+    assert int(
+        (
+            await db.execute(
+                select(func.count(EmailOutbox.id)).where(
+                    EmailOutbox.tenant_id == user_id
+                )
+            )
+        ).scalar_one()
+    ) == 1
+
+    # Owner confirms a suspicious website is official/partner: add to approved
+    # domains and ignore the alert. Also test bulk whitelist on a second one.
+    login_alert = by_domain["tamkeen-login.xyz"]
+    res = client.post(f"/api/v1/guard/alerts/{login_alert.id}/whitelist")
+    assert res.status_code == 200, res.text
+    assert res.json()["status"] == "IGNORED"
+    await db.refresh(brand)
+    assert "tamkeen-login.xyz" in brand.approved_domains
+
+    dealer_alert = by_domain["tamkeen-dealer.com"]
+    bulk = client.post(
+        "/api/v1/guard/alerts/bulk-whitelist",
+        json={"alert_ids": [dealer_alert.id]},
+    )
+    assert bulk.status_code == 200, bulk.text
+    assert bulk.json()["updated"] == 1
+    await db.refresh(brand)
+    assert "tamkeen-dealer.com" in brand.approved_domains
+
+    # Settings API persists partner domains and the website toggle.
+    settings_res = client.put(
+        "/api/v1/guard/brand",
+        json={
+            "approved_domains": ["Partner.Example", "tamkeen-login.xyz"],
+            "website_scan_enabled": False,
+        },
+    )
+    assert settings_res.status_code == 200, settings_res.text
+    body = settings_res.json()["brand"]
+    assert body["approved_domains"] == ["partner.example", "tamkeen-login.xyz"]
+    assert body["website_scan_enabled"] is False
+    assert body["region_codes"] == []
+
+
+async def test_scan_now_endpoint_runs_website_only_when_places_off(
+    client, db, user_id, monkeypatch
+):
+    await _seed_official(db, user_id)
+
+    async def _allow(*_args, **_kwargs):
+        return True
+
+    monkeypatch.setattr("app.modules.guard.router.rate_limit", _allow)
+    monkeypatch.setattr(
+        "app.modules.guard.brand_protection.settings.GOOGLE_PLACES_API_KEY", ""
+    )
+    monkeypatch.setattr(
+        "app.modules.guard.brand_protection.settings.GUARD_BRAND_FREE_MAPS_FALLBACK",
+        False,
+    )
+    monkeypatch.setattr(wp, "website_scan_enabled", lambda: True)
+
+    async def fake_scan_websites(**kwargs):
+        return wp.WebsiteScanResult(
+            queries=1,
+            candidates=1,
+            findings=[{
+                "alert_type": wp.ALERT_TYPE_LOOKALIKE,
+                "place_id": "web:tamkeen-login.xyz",
+                "listing_name": "Tamkeen HR login",
+                "address": "tamkeen-login.xyz",
+                "detected_value": {
+                    "domain": "tamkeen-login.xyz",
+                    "url": "https://tamkeen-login.xyz/",
+                    "signals": ["brand_in_domain"],
+                },
+                "expected_value": {"official_domains": ["tamkeen.example"]},
+                "severity": "medium",
+                "confidence": 0.7,
+                "source_keyword": "Tamkeen HR",
+            }],
+        )
+
+    monkeypatch.setattr(wp, "scan_websites", fake_scan_websites)
+    res = client.post("/api/v1/guard/brand/scan-now")
+    assert res.status_code == 200, res.text
+    out = res.json()
+    assert out["configured"] is True
+    assert out["queries"] == 1
+    assert out["website_queries"] == 1
+    assert out["alerts_created"] == 1
+    assert out["alerts"][0]["type"] == wp.ALERT_TYPE_LOOKALIKE
+
+
+async def test_website_only_complete_source_failure_marks_scan_failed(
+    db, user_id, monkeypatch
+):
+    await _seed_official(db, user_id)
+    brand = await bp.ensure_brand(db, user_id)
+    monkeypatch.setattr(wp, "website_scan_enabled", lambda: True)
+    monkeypatch.setattr(
+        "app.modules.guard.brand_protection.settings.GOOGLE_PLACES_API_KEY", ""
+    )
+    monkeypatch.setattr(
+        "app.modules.guard.brand_protection.settings.GUARD_BRAND_FREE_MAPS_FALLBACK",
+        False,
+    )
+
+    async def fake_scan_websites(**kwargs):
+        return wp.WebsiteScanResult(
+            error="Website sources unavailable: web_search_unavailable, "
+            "certificate_transparency_unavailable",
+            warnings=["web_search_unavailable"],
+        )
+
+    monkeypatch.setattr(wp, "scan_websites", fake_scan_websites)
+    with pytest.raises(RuntimeError, match="Website sources unavailable"):
+        await bp.scan_brand(
+            db,
+            brand,
+            source="scheduled",
+            now=NOW,
+            website_search_fn=lambda tenant_id, query: (_ for _ in ()).throw(
+                AssertionError("not used")
+            ),
+        )
+    refreshed = await db.get(GuardBrand, brand.id)
+    assert refreshed.consecutive_failures == 1
+    assert "Website sources unavailable" in (refreshed.last_scan_error or "")
+    scans = list(
+        (await db.execute(select(GuardBrandScan))).scalars().all()
+    )
+    assert len(scans) == 1 and scans[0].status == "failed"

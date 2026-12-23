@@ -446,6 +446,18 @@ class Settings(BaseSettings):
     # When GOOGLE_PLACES_API_KEY is missing or a Places call fails, fall back
     # to the free Google Maps search endpoint so scans still run (less detail).
     GUARD_BRAND_FREE_MAPS_FALLBACK: bool = True
+    # Website protection runs inside the same scheduled/manual brand scan.
+    # Discovery is bounded per scan; page fetches are SSRF-safe and capped.
+    GUARD_BRAND_WEBSITE_ENABLED: bool = True
+    GUARD_BRAND_WEBSITE_MAX_SEARCH_QUERIES: int = 3
+    GUARD_BRAND_WEBSITE_MAX_CANDIDATES: int = 30
+    GUARD_BRAND_WEBSITE_MAX_FETCHES: int = 8
+    GUARD_BRAND_WEBSITE_FETCH_CONCURRENCY: int = 4
+    GUARD_BRAND_WEBSITE_FETCH_TIMEOUT_SECONDS: float = 6.0
+    GUARD_BRAND_WEBSITE_MAX_PAGE_BYTES: int = 524288
+    GUARD_BRAND_WEBSITE_CT_ENABLED: bool = True
+    GUARD_BRAND_WEBSITE_CT_TIMEOUT_SECONDS: float = 8.0
+    GUARD_BRAND_WEBSITE_CT_MAX_BYTES: int = 2097152
     GUARD_ALERT_RETENTION_DAYS: int = 365
     # Persisted chart rollups (monthly rating movement) are reused for this
     # long before a fresh source aggregation runs.
