@@ -66,6 +66,7 @@ const COPY = {
     newAlerts: "New alerts",
     sourceManual: "Manual",
     sourceScheduled: "Scheduled",
+    sourceMcp: "MCP",
     statusOk: "Completed",
     statusFailed: "Failed",
     errorTitle: "Scan error",
@@ -187,6 +188,7 @@ const COPY = {
     newAlerts: "تنبيهات جديدة",
     sourceManual: "يدوي",
     sourceScheduled: "مجدول",
+    sourceMcp: "MCP",
     statusOk: "مكتمل",
     statusFailed: "فشل",
     errorTitle: "خطأ الفحص",
@@ -484,7 +486,11 @@ export default function GuardScanDetailPage() {
                     {copy.trigger}
                   </p>
                   <p className="mt-1 text-[12.5px] font-bold text-[var(--ui-ink)]">
-                    {scan.source === "manual" ? copy.sourceManual : copy.sourceScheduled}
+                    {scan.source === "manual"
+                      ? copy.sourceManual
+                      : scan.source === "mcp"
+                        ? copy.sourceMcp
+                        : copy.sourceScheduled}
                   </p>
                 </div>
                 <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/35 px-3.5 py-2.5">

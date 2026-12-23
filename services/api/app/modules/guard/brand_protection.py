@@ -2671,6 +2671,7 @@ async def scan_brand(
         return {
             "configured": True,
             "brand_id": brand_id,
+            "scan_id": scan_id,
             "queries": queries,
             "candidates": len(checked) + website_candidates,
             "website_queries": website_queries,

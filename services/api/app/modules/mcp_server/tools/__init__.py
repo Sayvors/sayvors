@@ -10,6 +10,7 @@ from . import foodics as _foodics  # noqa: F401
 from . import drafts as _drafts  # noqa: F401 - registers sayvors:draft tools
 from . import actions as _actions  # noqa: F401 - registers sayvors:write/publish tools
 from . import guard as _guard  # noqa: F401 - registers Sayvors Guard tools
+from . import brand_protection as _brand_protection  # noqa: F401 - registers Brand Protection tools
 from . import google_live as _google_live  # noqa: F401 - registers live GBP read tools
 from . import google_actions as _google_actions  # noqa: F401 - registers GBP action requests
 from . import competitors as _competitors  # noqa: F401 - registers competitor tools

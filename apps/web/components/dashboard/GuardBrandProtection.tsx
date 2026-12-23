@@ -265,6 +265,7 @@ const COPY = {
     scanResult: "Result",
     sourceManual: "Manual",
     sourceScheduled: "Scheduled",
+    sourceMcp: "MCP",
     statusOk: "Completed",
     statusFailed: "Failed",
     scanResultClean: "No new alerts",
@@ -485,6 +486,7 @@ const COPY = {
     scanResult: "النتيجة",
     sourceManual: "يدوي",
     sourceScheduled: "مجدول",
+    sourceMcp: "MCP",
     statusOk: "مكتمل",
     statusFailed: "فشل",
     scanResultClean: "لا توجد تنبيهات جديدة",
@@ -1006,7 +1008,11 @@ export default function GuardBrandProtection() {
   };
 
   const sourceLabel = (value: string): string =>
-    value === "manual" ? c.sourceManual : c.sourceScheduled;
+    value === "manual"
+      ? c.sourceManual
+      : value === "mcp"
+        ? c.sourceMcp
+        : c.sourceScheduled;
 
   const copyDomain = async (domain: string) => {
     try {

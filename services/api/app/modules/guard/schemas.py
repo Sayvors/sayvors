@@ -313,6 +313,7 @@ class GuardAlertsBulkOut(BaseModel):
 class GuardBrandScanOut(BaseModel):
     configured: bool = True
     brand_id: str | None = None
+    scan_id: str | None = None
     queries: int = 0
     candidates: int = 0
     website_queries: int = 0
