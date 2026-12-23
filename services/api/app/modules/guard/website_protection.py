@@ -914,15 +914,27 @@ async def _default_ct(token: str) -> list[str]:
         low=64 * 1024,
         high=4 * 1024 * 1024,
     )
-    url = f"https://crt.sh/?q={quote('%' + token + '%', safe='')}&output=json"
-    body, content_type = await asyncio.to_thread(
-        _fetch_ct_body, url, timeout, max_bytes
+    attempts = _clamp(
+        getattr(settings, "GUARD_BRAND_WEBSITE_CT_ATTEMPTS", 2),
+        2,
+        low=1,
+        high=3,
     )
-    if content_type and content_type not in {"application/json", "text/json", "text/plain"}:
-        # crt.sh sometimes serves JSON with text/html when challenged; try
-        # parsing anyway and let the JSON parser decide.
-        pass
-    return parse_ct_hosts(body)
+    url = f"https://crt.sh/?q={quote('%' + token + '%', safe='')}&output=json"
+    last_error: Exception | None = None
+    for attempt in range(attempts):
+        try:
+            body, _content_type = await asyncio.to_thread(
+                _fetch_ct_body, url, timeout, max_bytes
+            )
+            return parse_ct_hosts(body)
+        except Exception as exc:  # noqa: BLE001 - retry once for 502/429/timeouts
+            last_error = exc
+            if attempt + 1 < attempts:
+                await asyncio.sleep(0.6)
+    if last_error is not None:
+        raise last_error
+    return []
 
 
 def _fetch_ct_body(url: str, timeout: float, max_bytes: int) -> tuple[bytes, str]:
@@ -1019,6 +1031,26 @@ class WebsiteScanResult:
     warnings: list[str] = field(default_factory=list)
     search_queries: int = 0
     ct_queries: int = 0
+
+
+_SOURCE_ERROR_LABELS = {
+    "web_search_unavailable": "public web search was temporarily unavailable",
+    "certificate_transparency_unavailable": (
+        "Certificate Transparency log lookup was temporarily unavailable"
+    ),
+}
+
+
+def _source_error_message(codes: list[str], *, complete: bool) -> str:
+    labels: list[str] = []
+    for code in sorted(set(codes)):
+        label = _SOURCE_ERROR_LABELS.get(code, code.replace("_", " "))
+        if label not in labels:
+            labels.append(label)
+    joined = "; ".join(labels) or "a website discovery source was unavailable"
+    if complete:
+        return f"Website sources unavailable: {joined}."
+    return f"Partial website coverage: {joined}. Other website checks still ran."
 
 
 def _search_query_plan(brand_name: str, max_queries: int) -> list[str]:
@@ -1179,10 +1211,11 @@ async def scan_websites(
             raise
         except Exception as exc:  # noqa: BLE001 - isolate source failure
             logger.warning(
-                "Guard website search failed brand=%s query=%r err=%s",
+                "Guard website search failed brand=%s query=%r err=%s: %s",
                 brand_id,
                 query[:80],
                 type(exc).__name__,
+                str(exc)[:200],
             )
             discovery_errors.append("web_search_unavailable")
             result.warnings.append("web_search_unavailable")
@@ -1230,10 +1263,11 @@ async def scan_websites(
                 raise
             except Exception as exc:  # noqa: BLE001 - CT is best effort
                 logger.warning(
-                    "Guard website CT lookup failed brand=%s token=%r err=%s",
+                    "Guard website CT lookup failed brand=%s token=%r err=%s: %s",
                     brand_id,
                     token[:40],
                     type(exc).__name__,
+                    str(exc)[:200],
                 )
                 discovery_errors.append("certificate_transparency_unavailable")
                 result.warnings.append("certificate_transparency_unavailable")
@@ -1251,14 +1285,10 @@ async def scan_websites(
                 )
 
     if discovery_errors and not search_succeeded:
-        result.error = "Website sources unavailable: " + ", ".join(
-            sorted(set(discovery_errors))
-        )
+        result.error = _source_error_message(discovery_errors, complete=True)
         return result
     if result.warnings:
-        result.error = "Partial website coverage: " + ", ".join(
-            sorted(set(result.warnings))
-        )
+        result.error = _source_error_message(result.warnings, complete=False)
 
     ordered = sorted(
         candidates.values(),

@@ -986,6 +986,37 @@ async def test_website_protection_domain_scoring_and_page_analysis():
     assert hosts == ["tamkeen-login.xyz", "tamkeen-portal.top"]
 
 
+async def test_certificate_transparency_retries_and_error_wording(monkeypatch):
+    calls: list[str] = []
+
+    def fake_fetch_ct_body(url, timeout, max_bytes):
+        calls.append(url)
+        if len(calls) == 1:
+            raise ValueError("fetch failed with status 502")
+        return (
+            json.dumps([{"name_value": "tamkeen-login.xyz"}]).encode(),
+            "application/json",
+        )
+
+    monkeypatch.setattr(wp, "_fetch_ct_body", fake_fetch_ct_body)
+    hosts = await wp._default_ct("tamkeen")
+    assert hosts == ["tamkeen-login.xyz"]
+    assert len(calls) == 2
+
+    partial = wp._source_error_message(
+        ["certificate_transparency_unavailable"], complete=False
+    )
+    assert "Partial website coverage" in partial
+    assert "Certificate Transparency log lookup was temporarily unavailable" in partial
+    assert "Other website checks still ran" in partial
+    failed = wp._source_error_message(
+        ["web_search_unavailable", "certificate_transparency_unavailable"],
+        complete=True,
+    )
+    assert failed.startswith("Website sources unavailable")
+    assert "public web search" in failed
+
+
 async def test_website_scan_batches_alerts_and_whitelists_domain(
     client, db, user_id, monkeypatch
 ):

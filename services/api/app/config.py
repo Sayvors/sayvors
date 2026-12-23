@@ -458,6 +458,7 @@ class Settings(BaseSettings):
     GUARD_BRAND_WEBSITE_CT_ENABLED: bool = True
     GUARD_BRAND_WEBSITE_CT_TIMEOUT_SECONDS: float = 8.0
     GUARD_BRAND_WEBSITE_CT_MAX_BYTES: int = 2097152
+    GUARD_BRAND_WEBSITE_CT_ATTEMPTS: int = 2
     GUARD_ALERT_RETENTION_DAYS: int = 365
     # Persisted chart rollups (monthly rating movement) are reused for this
     # long before a fresh source aggregation runs.
