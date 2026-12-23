@@ -64,6 +64,47 @@ const COPY = {
     runFail: "The grid run failed.",
     noChannels: "No Google locations connected yet.",
     connect: "Connect Google first",
+    infoEyebrow: "GOOD TO KNOW",
+    infoTitle: "How to read this grid",
+    infoIntro:
+      "Each cell is one Google Maps search point around this branch for the keyword you ran. It answers: if a customer searches from there, where do you appear?",
+    areaTitle: "What 3×3, 5×5 and 7×7 mean",
+    areaNote:
+      "All three grids cover the same 6 km × 6 km square around the branch (3 km in each direction). A bigger grid adds more search points inside that same area for finer detail — it does not cover a larger radius.",
+    points: "Search points",
+    spacing: "Distance between points",
+    cost: "Searches per run",
+    bestFor: "Best for",
+    kmUnit: "km",
+    grid3Use: "Quick check",
+    grid5Use: "Balanced default",
+    grid7Use: "Detailed view",
+    infoHowTitle: "How Sayvors searches each point",
+    infoHowSteps: [
+      "The grid is centered on the branch's map coordinates, then search points are spread around it.",
+      "At each point we search the customer keyword (e.g. “website development”) with Google Places Text Search, biased to a circle around that point, and fetch the top 20 results.",
+      "If Google Places is unavailable, we fall back to the free Google Maps endpoint and label the run Free Maps estimate. If both fail, the cell shows ✕.",
+      "Your rank is the position of your branch's Place ID in that top-20 list. If it is not in the top 20, the cell is shown as not found (–).",
+    ],
+    infoMetricsTitle: "What the numbers mean",
+    infoMetrics: [
+      {
+        label: "Avg rank",
+        text: "Average position on the grid points where you were found (lower is better).",
+      },
+      {
+        label: "Top 3",
+        text: "Share of all grid points where you ranked 1–3.",
+      },
+      {
+        label: "Found",
+        text: "Share of all grid points where you appeared in the top 20.",
+      },
+    ],
+    infoExample:
+      "Example: rank 1 next to the branch, 4–10 two kilometres away, and – at the edges means you are strong nearby but invisible from farther neighbourhoods.",
+    infoCostNote:
+      "Each point is one Google Places search. 3×3 uses 9, 5×5 uses 25, and 7×7 uses 49 from the monthly limit shown above.",
   },
   ar: {
     eyebrow: "الظهور المحلي",
@@ -107,8 +148,55 @@ const COPY = {
     runFail: "فشل تشغيل الشبكة.",
     noChannels: "لا توجد مواقع Google متصلة بعد.",
     connect: "اربط Google أولاً",
+    infoEyebrow: "معلومات مفيدة",
+    infoTitle: "كيف تقرأ هذه الشبكة",
+    infoIntro:
+      "كل خلية تمثل نقطة بحث واحدة في Google Maps حول هذا الفرع بالكلمة التي شغّلتها. الجواب: إذا بحث عميل من هناك، أين تظهر أنت؟",
+    areaTitle: "ماذا تعني 3×3 و5×5 و7×7",
+    areaNote:
+      "جميع الشبكات تغطي نفس المربع 6 كم × 6 كم حول الفرع (3 كم في كل اتجاه). الشبكة الأكبر تضيف نقاط بحث أكثر داخل نفس المساحة لترى تفاصيل أدق — ولا توسّع النطاق.",
+    points: "نقاط البحث",
+    spacing: "المسافة بين النقاط",
+    cost: "عمليات البحث في التشغيل",
+    bestFor: "الأفضل لـ",
+    kmUnit: "كم",
+    grid3Use: "فحص سريع",
+    grid5Use: "فحص متوازن (الافتراضي)",
+    grid7Use: "عرض تفصيلي",
+    infoHowTitle: "كيف نبحث في كل نقطة",
+    infoHowSteps: [
+      "نضع مركز الشبكة على إحداثيات الفرع، ثم نوزّع نقاط البحث حوله.",
+      "في كل نقطة نبحث بكلمة العميل (مثل «Website development») عبر Google Places Text Search مع تفضيل دائرة حول تلك النقطة، ونجلب أفضل 20 نتيجة.",
+      "إذا لم يتوفر Google Places نستخدم نقطة نهاية Google Maps المجانية كبديل، ويظهر الشريط «تقدير Maps المجاني». إذا فشل الاثنان تظهر الخلية ✕.",
+      "ترتيبك هو موضع Place ID الخاص بفرعك في قائمة النتائج العشرين؛ وإن لم يظهر ضمنها تظهر الخلية «غير موجود» (–).",
+    ],
+    infoMetricsTitle: "ماذا تعني الأرقام",
+    infoMetrics: [
+      {
+        label: "متوسط الترتيب",
+        text: "متوسط مواضعك في نقاط الشبكة التي ظهرت فيها فقط (الأقل أفضل).",
+      },
+      {
+        label: "أول 3",
+        text: "نسبة جميع نقاط الشبكة التي ظهرت فيها ضمن أول 3 نتائج.",
+      },
+      {
+        label: "ظهر",
+        text: "نسبة جميع نقاط الشبكة التي ظهرت فيها ضمن أفضل 20 نتيجة.",
+      },
+    ],
+    infoExample:
+      "مثال: ترتيب 1 بجانب الفرع، و4–10 على بُعد كيلومترين، و«–» عند الأطراف يعني أنك قوي قريباً لكن غير مرئي في الأحياء الأبعد.",
+    infoCostNote:
+      "كل نقطة تساوي عملية بحث واحدة في Google Places: 3×3 = 9، و5×5 = 25، و7×7 = 49 من الحد الشهري بالأعلى.",
   },
 } as const;
+
+const GRID_GUIDE = [
+  { size: "3×3", points: 9, spacing: "3", useKey: "grid3Use" },
+  { size: "5×5", points: 25, spacing: "1.5", useKey: "grid5Use" },
+  { size: "7×7", points: 49, spacing: "1", useKey: "grid7Use" },
+] as const;
 
 type Copy = (typeof COPY)["en"];
 
@@ -132,6 +220,113 @@ function toneFor(point: RankPoint): keyof typeof CELL_TONE {
   if (point.rank <= 3) return "top3";
   if (point.rank <= 10) return "mid";
   return "low";
+}
+
+function RankGridGuide({ copy }: { copy: Copy }) {
+  return (
+    <section
+      aria-labelledby="rank-grid-info-title"
+      className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-4 sm:p-5"
+    >
+      <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--ui-ink-2)]">
+        {copy.infoEyebrow}
+      </p>
+      <h2
+        id="rank-grid-info-title"
+        className="mt-1 text-[15px] font-bold tracking-tight text-[var(--ui-ink)] sm:text-[16px]"
+      >
+        {copy.infoTitle}
+      </h2>
+      <p className="mt-1 max-w-3xl text-[12px] leading-relaxed text-[var(--ui-ink-2)]">
+        {copy.infoIntro}
+      </p>
+
+      <h3 className="mt-4 text-[12.5px] font-bold text-[var(--ui-ink)]">
+        {copy.areaTitle}
+      </h3>
+      <div className="mt-2 grid gap-2.5 sm:grid-cols-3">
+        {GRID_GUIDE.map((item) => (
+          <div
+            key={item.size}
+            className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3"
+          >
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-[15px] font-bold text-[var(--ui-ink)]">
+                {item.size}
+              </span>
+              <span className="text-[10.5px] font-semibold text-[var(--ui-ink-2)]">
+                {item.useKey === "grid3Use"
+                  ? copy.grid3Use
+                  : item.useKey === "grid5Use"
+                    ? copy.grid5Use
+                    : copy.grid7Use}
+              </span>
+            </div>
+            <dl className="mt-2 space-y-1 text-[11px]">
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-[var(--ui-ink-2)]">{copy.points}</dt>
+                <dd className="font-bold tabular-nums text-[var(--ui-ink)]">
+                  {item.points}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-[var(--ui-ink-2)]">{copy.spacing}</dt>
+                <dd className="font-bold tabular-nums text-[var(--ui-ink)]">
+                  {item.spacing} {copy.kmUnit}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-[var(--ui-ink-2)]">{copy.cost}</dt>
+                <dd className="font-bold tabular-nums text-[var(--ui-ink)]">
+                  {item.points}
+                </dd>
+              </div>
+            </dl>
+          </div>
+        ))}
+      </div>
+      <p className="mt-2 text-[11.5px] leading-relaxed text-[var(--ui-ink-2)]">
+        {copy.areaNote}
+      </p>
+
+      <div className="mt-4 grid gap-3 lg:grid-cols-2">
+        <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-4">
+          <h3 className="text-[12.5px] font-bold text-[var(--ui-ink)]">
+            {copy.infoHowTitle}
+          </h3>
+          <ol className="mt-2 space-y-2">
+            {copy.infoHowSteps.map((step, index) => (
+              <li key={step} className="flex gap-2 text-[11.5px] leading-relaxed">
+                <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-deep-violet text-[10.5px] font-bold text-white">
+                  {index + 1}
+                </span>
+                <span className="text-[var(--ui-ink-2)]">{step}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+
+        <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-4">
+          <h3 className="text-[12.5px] font-bold text-[var(--ui-ink)]">
+            {copy.infoMetricsTitle}
+          </h3>
+          <dl className="mt-2 space-y-2 text-[11.5px] leading-relaxed">
+            {copy.infoMetrics.map((item) => (
+              <div key={item.label}>
+                <dt className="font-bold text-[var(--ui-ink)]">{item.label}</dt>
+                <dd className="mt-0.5 text-[var(--ui-ink-2)]">{item.text}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </div>
+
+      <div className="mt-3 grid gap-2.5 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5 text-[11.5px] leading-relaxed text-[var(--ui-ink-2)] sm:grid-cols-2">
+        <p>{copy.infoExample}</p>
+        <p>{copy.infoCostNote}</p>
+      </div>
+    </section>
+  );
 }
 
 function Heatmap({
@@ -566,6 +761,8 @@ export default function LocalRankPage() {
             ) : null}
           </>
         )}
+
+        <RankGridGuide copy={copy} />
       </div>
     </div>
   );
