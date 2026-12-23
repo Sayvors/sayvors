@@ -661,22 +661,28 @@ async def remove_keyword(db: AsyncSession, tenant_id: str, keyword_id: str) -> b
     return True
 
 
-async def add_whitelist_location(
-    db: AsyncSession, tenant_id: str, data: dict[str, Any]
+async def _upsert_whitelist_row(
+    db: AsyncSession,
+    brand: GuardBrand,
+    data: dict[str, Any],
+    *,
+    now: datetime,
+    known: dict[str, GuardWhitelistLocation] | None = None,
 ) -> GuardWhitelistLocation:
-    brand = await ensure_brand(db, tenant_id)
+    """Insert or update one official branch without committing."""
     place_id = normalize_place_id(data.get("place_id"))
     if not place_id:
         raise ValueError("place_id is required.")
-    existing = (
-        await db.execute(
-            select(GuardWhitelistLocation).where(
-                GuardWhitelistLocation.brand_id == brand.id,
-                GuardWhitelistLocation.place_id == place_id,
+    existing = known.get(place_id) if known is not None else None
+    if existing is None:
+        existing = (
+            await db.execute(
+                select(GuardWhitelistLocation).where(
+                    GuardWhitelistLocation.brand_id == brand.id,
+                    GuardWhitelistLocation.place_id == place_id,
+                )
             )
-        )
-    ).scalar_one_or_none()
-    now = _utcnow()
+        ).scalar_one_or_none()
     phone_raw = data.get("official_phone")
     phone = normalize_phone(str(phone_raw) if phone_raw else None, brand.region_code)
     website = _truncate(str(data.get("official_website") or "") or None, 500)
@@ -719,6 +725,16 @@ async def add_whitelist_location(
             updated_at=now,
         )
         db.add(row)
+    if known is not None:
+        known[place_id] = row
+    return row
+
+
+async def add_whitelist_location(
+    db: AsyncSession, tenant_id: str, data: dict[str, Any]
+) -> GuardWhitelistLocation:
+    brand = await ensure_brand(db, tenant_id)
+    row = await _upsert_whitelist_row(db, brand, data, now=_utcnow())
     await db.commit()
     await db.refresh(row)
     return row
@@ -946,6 +962,151 @@ async def list_alerts(
     return rows, total
 
 
+def _bounded_alert_ids(alert_ids: list[str] | None) -> list[str]:
+    out: list[str] = []
+    seen: set[str] = set()
+    for raw in alert_ids or []:
+        value = str(raw or "").strip()
+        if not value or value in seen:
+            continue
+        seen.add(value)
+        out.append(value)
+        if len(out) >= 200:
+            break
+    return out
+
+
+async def bulk_update_alert_status(
+    db: AsyncSession,
+    tenant_id: str,
+    alert_ids: list[str],
+    *,
+    status: str,
+    actor_id: str | None = None,
+    notes: str | None = None,
+) -> tuple[int, int]:
+    """Update many alerts in one tenant-scoped transaction.
+
+    REPORTED only applies to OPEN alerts; RESOLVED applies to OPEN/REPORTED.
+    Returns (updated, skipped) where skipped includes missing/foreign/terminal.
+    """
+    wanted = str(status or "").upper()
+    if wanted not in (STATUS_REPORTED, STATUS_RESOLVED):
+        raise ValueError("status must be REPORTED or RESOLVED.")
+    ids = _bounded_alert_ids(alert_ids)
+    if not ids:
+        return 0, 0
+    rows = list(
+        (
+            await db.execute(
+                select(GuardAlert).where(
+                    GuardAlert.tenant_id == tenant_id,
+                    GuardAlert.id.in_(ids),
+                )
+            )
+        ).scalars().all()
+    )
+    by_id = {row.id: row for row in rows}
+    now = _utcnow()
+    updated = 0
+    for alert_id in ids:
+        row = by_id.get(alert_id)
+        if row is None:
+            continue
+        current = str(row.status or "").upper()
+        if wanted == STATUS_REPORTED:
+            if current != STATUS_OPEN:
+                continue
+            row.status = STATUS_REPORTED
+            row.reported_at = now
+        else:
+            if current in (STATUS_RESOLVED, STATUS_IGNORED):
+                continue
+            row.status = STATUS_RESOLVED
+            row.resolved_at = now
+            row.resolved_by = actor_id
+        if notes is not None:
+            row.notes = str(notes).strip()[:1000] or None
+        row.updated_at = now
+        db.add(row)
+        updated += 1
+    if updated:
+        await db.commit()
+    return updated, len(ids) - updated
+
+
+async def bulk_whitelist_alerts(
+    db: AsyncSession,
+    tenant_id: str,
+    alert_ids: list[str],
+    *,
+    actor_id: str | None = None,
+) -> tuple[int, int]:
+    """Whitelist many active FAKE_LISTING alerts in one transaction."""
+    ids = _bounded_alert_ids(alert_ids)
+    if not ids:
+        return 0, 0
+    brand = await ensure_brand(db, tenant_id)
+    rows = list(
+        (
+            await db.execute(
+                select(GuardAlert).where(
+                    GuardAlert.tenant_id == tenant_id,
+                    GuardAlert.id.in_(ids),
+                )
+            )
+        ).scalars().all()
+    )
+    by_id = {row.id: row for row in rows}
+    whitelist_rows = list(
+        (
+            await db.execute(
+                select(GuardWhitelistLocation).where(
+                    GuardWhitelistLocation.brand_id == brand.id
+                )
+            )
+        ).scalars().all()
+    )
+    known = {row.place_id: row for row in whitelist_rows}
+    now = _utcnow()
+    updated = 0
+    for alert_id in ids:
+        alert = by_id.get(alert_id)
+        if alert is None:
+            continue
+        if (
+            alert.alert_type != ALERT_TYPE_FAKE
+            or alert.status in (STATUS_IGNORED, STATUS_RESOLVED)
+        ):
+            continue
+        detected = alert.detected_value or {}
+        await _upsert_whitelist_row(
+            db,
+            brand,
+            {
+                "place_id": alert.place_id,
+                "official_name": alert.listing_name,
+                "official_phone": detected.get("phone") or detected.get("national_phone"),
+                "official_website": detected.get("website"),
+                "address": alert.address or detected.get("address"),
+                "lat": detected.get("latitude"),
+                "lng": detected.get("longitude"),
+            },
+            now=now,
+            known=known,
+        )
+        alert.status = STATUS_IGNORED
+        alert.resolved_at = now
+        alert.resolved_by = actor_id
+        alert.notes = alert.notes or "Marked as an official branch and added to the whitelist."
+        alert.updated_at = now
+        db.add(alert)
+        updated += 1
+    if updated:
+        await db.commit()
+    return updated, len(ids) - updated
+
+
 async def update_alert_status(
     db: AsyncSession,
     tenant_id: str,
@@ -997,10 +1158,11 @@ async def whitelist_alert_location(
     ).scalar_one_or_none()
     if row is None:
         return None
+    brand = await ensure_brand(db, tenant_id)
     detected = row.detected_value or {}
-    await add_whitelist_location(
+    await _upsert_whitelist_row(
         db,
-        tenant_id,
+        brand,
         {
             "place_id": row.place_id,
             "official_name": row.listing_name,
@@ -1010,6 +1172,7 @@ async def whitelist_alert_location(
             "lat": detected.get("latitude"),
             "lng": detected.get("longitude"),
         },
+        now=_utcnow(),
     )
     now = _utcnow()
     row.status = STATUS_IGNORED

@@ -23,6 +23,9 @@ from . import brand_protection, service
 from .schemas import (
     GuardAcknowledgeIn,
     GuardAlertOut,
+    GuardAlertsBulkOut,
+    GuardAlertsBulkStatusIn,
+    GuardAlertsBulkWhitelistIn,
     GuardAlertsOut,
     GuardAlertStatusIn,
     GuardBrandKeywordIn,
@@ -541,6 +544,43 @@ async def list_guard_alerts(
         limit=limit,
         offset=offset,
     )
+
+
+@router.post("/alerts/bulk-status", response_model=GuardAlertsBulkOut)
+async def bulk_update_guard_alert_status(
+    body: GuardAlertsBulkStatusIn,
+    ctx: TenantContext = Depends(require_perm("locations.manage")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        updated, skipped = await brand_protection.bulk_update_alert_status(
+            db,
+            tenant_id_of(user),
+            body.alert_ids,
+            status=body.status,
+            actor_id=user.id,
+            notes=body.notes,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    return GuardAlertsBulkOut(updated=updated, skipped=skipped)
+
+
+@router.post("/alerts/bulk-whitelist", response_model=GuardAlertsBulkOut)
+async def bulk_whitelist_guard_alert_locations(
+    body: GuardAlertsBulkWhitelistIn,
+    ctx: TenantContext = Depends(require_perm("locations.manage")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    updated, skipped = await brand_protection.bulk_whitelist_alerts(
+        db,
+        tenant_id_of(user),
+        body.alert_ids,
+        actor_id=user.id,
+    )
+    return GuardAlertsBulkOut(updated=updated, skipped=skipped)
 
 
 @router.post("/alerts/{alert_id}/status", response_model=GuardAlertOut)

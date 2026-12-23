@@ -242,6 +242,21 @@ class GuardAlertStatusIn(BaseModel):
     notes: str | None = Field(default=None, max_length=1000)
 
 
+class GuardAlertsBulkStatusIn(BaseModel):
+    alert_ids: list[str] = Field(min_length=1, max_length=200)
+    status: str = Field(pattern="^(REPORTED|RESOLVED)$")
+    notes: str | None = Field(default=None, max_length=1000)
+
+
+class GuardAlertsBulkWhitelistIn(BaseModel):
+    alert_ids: list[str] = Field(min_length=1, max_length=200)
+
+
+class GuardAlertsBulkOut(BaseModel):
+    updated: int = 0
+    skipped: int = 0
+
+
 class GuardBrandScanOut(BaseModel):
     configured: bool = True
     brand_id: str | None = None

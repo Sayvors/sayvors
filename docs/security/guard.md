@@ -237,7 +237,10 @@ API routes, and the Guard dashboard):
   `POST/DELETE /api/v1/guard/brand/keywords`, `POST/DELETE
   /api/v1/guard/brand/whitelist`, `POST /api/v1/guard/brand/scan-now`
   (10/hour/tenant, fail-closed), `GET /api/v1/guard/alerts`,
-  `POST /api/v1/guard/alerts/{id}/status`, and
+  `POST /api/v1/guard/alerts/{id}/status`,
+  `POST /api/v1/guard/alerts/bulk-status` (bounded 200 ids, one transaction),
+  `POST /api/v1/guard/alerts/bulk-whitelist` (bounded 200 ids, active
+  FAKE_LISTING alerts only), and
   `POST /api/v1/guard/alerts/{id}/whitelist`.
 - Guard dashboard separates the page into two tabs:
   `Monitoring & edits` (Guard mode, how-monitoring-works guide, monitored

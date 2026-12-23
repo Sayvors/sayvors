@@ -249,6 +249,15 @@ const COPY = {
     tipWhitelist:
       "This listing is actually your official branch — add it to the whitelist and stop future alerts",
     tipViewChanges: "Open this branch in Monitoring & edits to see its change history",
+    selectAlertAria: "Select {name}",
+    selectAll: "Select all",
+    clearSelection: "Clear selection",
+    selectedCount: "{n} selected",
+    bulkHint: "Select alerts to apply an action to several at once.",
+    bulkReported: "{n} alert(s) marked reported.",
+    bulkResolved: "{n} alert(s) marked resolved.",
+    bulkWhitelisted: "{n} listing(s) whitelisted as official branches.",
+    bulkPartial: "{m} skipped (already handled or not eligible).",
     filterType: "Type",
     filterStatus: "Status",
     all: "All",
@@ -397,6 +406,15 @@ const COPY = {
     tipWhitelist:
       "هذه القائمة فرعك الرسمي فعلاً — أضفها للقائمة البيضاء لإيقاف التنبيهات المستقبلية",
     tipViewChanges: "افتح هذا الفرع في «المراقبة والتعديلات» لرؤية سجل تغييراته",
+    selectAlertAria: "تحديد {name}",
+    selectAll: "تحديد الكل",
+    clearSelection: "إلغاء التحديد",
+    selectedCount: "{n} محدّد",
+    bulkHint: "حدّد التنبيهات لتطبيق إجراء على عدة عناصر معاً.",
+    bulkReported: "تم تحديد {n} تنبيه كمُبلَغ.",
+    bulkResolved: "تم تحديد {n} تنبيه كمحلول.",
+    bulkWhitelisted: "تمت إضافة {n} قائمة كفروع رسمية.",
+    bulkPartial: "تم تخطي {m} (مُعالَج مسبقاً أو غير مؤهل).",
     filterType: "النوع",
     filterStatus: "الحالة",
     all: "الكل",
@@ -517,6 +535,7 @@ export default function GuardBrandProtection() {
   const [branchWebsite, setBranchWebsite] = useState("");
   const [alertStatus, setAlertStatus] = useState<string>("OPEN");
   const [alertType, setAlertType] = useState<string>("");
+  const [selectedAlertIds, setSelectedAlertIds] = useState<Set<string>>(new Set());
 
   const brandQuery = useQuery({
     queryKey: ["guard", "brand"],
@@ -538,12 +557,29 @@ export default function GuardBrandProtection() {
     return () => window.clearTimeout(timer);
   }, [notice]);
 
+  useEffect(() => {
+    setSelectedAlertIds(new Set());
+  }, [alertStatus, alertType]);
+
   const overview = brandQuery.data;
   const brand = overview?.brand;
   const alerts = alertsQuery.data?.items ?? [];
   const summary = overview?.alerts_summary;
   const fallbackEnabled = brand?.free_fallback_enabled !== false;
   const canScan = Boolean(brand?.places_configured || fallbackEnabled);
+  const selectableAlerts = alerts.filter(
+    (alert) => alert.status !== "RESOLVED" && alert.status !== "IGNORED",
+  );
+  const selectedVisible = selectableAlerts.filter((alert) =>
+    selectedAlertIds.has(alert.id),
+  );
+  const selectedCount = selectedVisible.length;
+  const selectedOpenCount = selectedVisible.filter((alert) => alert.status === "OPEN").length;
+  const selectedFakeCount = selectedVisible.filter(
+    (alert) => alert.alert_type === "FAKE_LISTING",
+  ).length;
+  const allSelected =
+    selectableAlerts.length > 0 && selectedCount === selectableAlerts.length;
 
   const formName = name ?? brand?.name ?? "";
   const formEmail = alertEmail ?? brand?.alert_email ?? "";
@@ -690,6 +726,61 @@ export default function GuardBrandProtection() {
       await apiFetch(`/api/v1/guard/alerts/${encodeURIComponent(id)}/whitelist`, {
         method: "POST",
       });
+    });
+
+  const toggleAlertSelection = (id: string) =>
+    setSelectedAlertIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  const toggleSelectAll = () =>
+    setSelectedAlertIds(
+      allSelected ? new Set() : new Set(selectableAlerts.map((alert) => alert.id)),
+    );
+
+  const bulkUpdateStatus = (status: "REPORTED" | "RESOLVED") =>
+    run(
+      `bulk-${status.toLowerCase()}`,
+      async () => {
+        const ids = selectedVisible.map((alert) => alert.id);
+        if (!ids.length) return;
+        const out = (await apiFetch("/api/v1/guard/alerts/bulk-status", {
+          method: "POST",
+          body: JSON.stringify({ alert_ids: ids, status }),
+        })) as { updated?: number; skipped?: number };
+        setSelectedAlertIds(new Set());
+        const base = (status === "REPORTED" ? c.bulkReported : c.bulkResolved).replace(
+          "{n}",
+          String(out.updated ?? 0),
+        );
+        const skipped = out.skipped ?? 0;
+        setNotice(
+          skipped > 0
+            ? `${base} ${c.bulkPartial.replace("{m}", String(skipped))}`
+            : base,
+        );
+      },
+    );
+
+  const bulkWhitelist = () =>
+    run("bulk-whitelist", async () => {
+      const ids = selectedVisible.map((alert) => alert.id);
+      if (!ids.length) return;
+      const out = (await apiFetch("/api/v1/guard/alerts/bulk-whitelist", {
+        method: "POST",
+        body: JSON.stringify({ alert_ids: ids }),
+      })) as { updated?: number; skipped?: number };
+      setSelectedAlertIds(new Set());
+      const base = c.bulkWhitelisted.replace("{n}", String(out.updated ?? 0));
+      const skipped = out.skipped ?? 0;
+      setNotice(
+        skipped > 0
+          ? `${base} ${c.bulkPartial.replace("{m}", String(skipped))}`
+          : base,
+      );
     });
 
   const statusLabel = (value: string): string => {
@@ -1350,6 +1441,70 @@ export default function GuardBrandProtection() {
           <p className="mt-1">{c.actionsInfo}</p>
         </div>
 
+        {!alertsQuery.isPending && !alertsQuery.isError && alerts.length > 0 && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-2.5 shadow-[0_12px_30px_-28px_rgba(26,18,48,0.45)] dark:shadow-none">
+            <label className="inline-flex items-center gap-2 text-[11.5px] font-semibold text-[var(--ui-ink)]">
+              <input
+                type="checkbox"
+                checked={allSelected}
+                onChange={toggleSelectAll}
+                aria-label={c.selectAll}
+                disabled={selectableAlerts.length === 0 || busy !== null}
+                className="h-4 w-4 accent-[var(--ui-ink)] disabled:opacity-30"
+              />
+              {c.selectAll}
+              <span className="font-normal text-[var(--ui-ink-2)]">
+                ({selectableAlerts.length})
+              </span>
+            </label>
+            {selectedCount > 0 ? (
+              <div
+                role="toolbar"
+                aria-label={c.selectedCount.replace("{n}", String(selectedCount))}
+                className="flex flex-wrap items-center gap-2"
+              >
+                <span className="rounded-full bg-deep-violet/10 px-2.5 py-1 text-[10.5px] font-bold text-deep-violet">
+                  {c.selectedCount.replace("{n}", String(selectedCount))}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void bulkUpdateStatus("REPORTED")}
+                  disabled={busy !== null || selectedOpenCount === 0}
+                  className={SECONDARY_BUTTON}
+                >
+                  {c.markReported}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void bulkUpdateStatus("RESOLVED")}
+                  disabled={busy !== null}
+                  className="inline-flex h-8 items-center justify-center rounded-[8px] border border-emerald-300 bg-emerald-50 px-3 text-[11.5px] font-bold text-emerald-700 transition hover:bg-emerald-100 active:translate-y-px disabled:opacity-50"
+                >
+                  {c.markResolved}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void bulkWhitelist()}
+                  disabled={busy !== null || selectedFakeCount === 0}
+                  title={c.tipWhitelist}
+                  className={SECONDARY_BUTTON}
+                >
+                  {c.whitelistAlert}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedAlertIds(new Set())}
+                  className="px-1 text-[11px] font-bold text-[var(--ui-ink-2)] hover:text-deep-violet hover:underline"
+                >
+                  {c.clearSelection}
+                </button>
+              </div>
+            ) : (
+              <span className="text-[10.5px] text-[var(--ui-ink-2)]">{c.bulkHint}</span>
+            )}
+          </div>
+        )}
+
         {alertsQuery.isPending ? (
           <p className="mt-4 text-[12px] text-[var(--ui-ink-2)]">{c.loading}</p>
         ) : alertsQuery.isError ? (
@@ -1379,8 +1534,29 @@ export default function GuardBrandProtection() {
                 <li
                   key={alert.id}
                   style={{ borderInlineStartColor: fake ? "#dc2626" : "#d97706" }}
-                  className="rounded-[8px] border border-s-4 border-[var(--ui-line)] bg-[var(--ui-surface)] p-4"
+                  className={`rounded-[8px] border border-s-4 border-[var(--ui-line)] p-4 transition ${
+                    selectedAlertIds.has(alert.id)
+                      ? "bg-deep-violet/[0.04] ring-1 ring-deep-violet/20"
+                      : "bg-[var(--ui-surface)] hover:bg-[var(--ui-sunken)]/15"
+                  }`}
                 >
+                  <div className="flex items-start gap-3">
+                    <input
+                      type="checkbox"
+                      checked={selectedAlertIds.has(alert.id)}
+                      onChange={() => toggleAlertSelection(alert.id)}
+                      disabled={
+                        alert.status === "RESOLVED" ||
+                        alert.status === "IGNORED" ||
+                        busy !== null
+                      }
+                      aria-label={c.selectAlertAria.replace(
+                        "{name}",
+                        alert.listing_name || alert.place_id,
+                      )}
+                      className="mt-1 h-4 w-4 shrink-0 accent-[var(--ui-ink)] disabled:opacity-30"
+                    />
+                    <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -1522,6 +1698,8 @@ export default function GuardBrandProtection() {
                         {c.viewChanges}
                       </a>
                     )}
+                  </div>
+                    </div>
                   </div>
                 </li>
               );

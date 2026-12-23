@@ -385,7 +385,10 @@ async def capture_channel(
         # Another capture finished while this one was fetching Google: keep
         # the newer snapshot, never write duplicate change rows/alerts.
         last_checked = _as_aware(state.last_checked_at)
-        if last_checked is not None and last_checked >= started_at:
+        # Strictly after: on coarse clocks (e.g. Windows ~15ms resolution) a
+        # sequential capture can share the same tick as started_at and must
+        # not be mistaken for a newer concurrent capture.
+        if last_checked is not None and last_checked > started_at:
             await db.commit()
             return {
                 "channel_id": channel.id,

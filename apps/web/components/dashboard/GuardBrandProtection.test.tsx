@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({ apiFetch: vi.fn() }));
@@ -142,6 +142,7 @@ const ALERTS = {
 };
 
 let overview = OVERVIEW;
+let alertsPayload = ALERTS;
 
 function mockQueries() {
   queries.useQuery.mockImplementation(
@@ -157,7 +158,7 @@ function mockQueries() {
       }
       if (key[0] === "guard" && key[1] === "brand-alerts") {
         return {
-          data: ALERTS,
+          data: alertsPayload,
           isPending: false,
           isError: false,
           refetch: vi.fn(),
@@ -171,6 +172,7 @@ function mockQueries() {
 beforeEach(() => {
   vi.clearAllMocks();
   overview = OVERVIEW;
+  alertsPayload = ALERTS;
   mockQueries();
   api.apiFetch.mockResolvedValue({
     configured: true,
@@ -284,6 +286,72 @@ describe("GuardBrandProtection", () => {
     expect(screen.getByRole("button", { name: "Scan Google now" })).toBeDisabled();
     expect(
       screen.getByText("Scanning is unavailable until a Google search provider is configured."),
+    ).toBeInTheDocument();
+  });
+
+  it("selects multiple alerts and applies bulk actions", async () => {
+    const second = {
+      ...ALERTS.items[0],
+      id: "alert-2",
+      listing_name: "Tamkeen HR Jeddah clone",
+      place_id: "ChIJ-fake-2",
+      google_maps_uri: "https://maps.google.com/?cid=ChIJ-fake-2",
+    };
+    alertsPayload = {
+      ...ALERTS,
+      items: [ALERTS.items[0], second],
+      total: 2,
+    };
+    mockQueries();
+    api.apiFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === "/api/v1/guard/alerts/bulk-status" && init?.method === "POST") {
+        return { updated: 2, skipped: 0 };
+      }
+      if (url === "/api/v1/guard/alerts/bulk-whitelist" && init?.method === "POST") {
+        return { updated: 2, skipped: 0 };
+      }
+      return {};
+    });
+
+    render(<GuardBrandProtection />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select all" }));
+
+    const toolbar = screen.getByRole("toolbar");
+    expect(toolbar).toHaveTextContent("2 selected");
+    fireEvent.click(within(toolbar).getByRole("button", { name: "Mark resolved" }));
+
+    await waitFor(() =>
+      expect(api.apiFetch).toHaveBeenCalledWith(
+        "/api/v1/guard/alerts/bulk-status",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({
+            alert_ids: ["alert-1", "alert-2"],
+            status: "RESOLVED",
+          }),
+        }),
+      ),
+    );
+    expect(
+      await screen.findByText("2 alert(s) marked resolved."),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select all" }));
+    const toolbar2 = screen.getByRole("toolbar");
+    fireEvent.click(
+      within(toolbar2).getByRole("button", { name: "This is my official branch" }),
+    );
+    await waitFor(() =>
+      expect(api.apiFetch).toHaveBeenCalledWith(
+        "/api/v1/guard/alerts/bulk-whitelist",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({ alert_ids: ["alert-1", "alert-2"] }),
+        }),
+      ),
+    );
+    expect(
+      await screen.findByText("2 listing(s) whitelisted as official branches."),
     ).toBeInTheDocument();
   });
 

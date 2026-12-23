@@ -486,6 +486,11 @@ async def test_scan_now_endpoint_allows_free_fallback_when_places_missing(
     client, db, user_id, monkeypatch
 ):
     await _seed_official(db, user_id)
+
+    async def _allow(*_args, **_kwargs):
+        return True
+
+    monkeypatch.setattr("app.modules.guard.router.rate_limit", _allow)
     monkeypatch.setattr("app.modules.guard.brand_protection.settings.GOOGLE_PLACES_API_KEY", "")
     monkeypatch.setattr(
         "app.modules.guard.brand_protection.settings.GUARD_BRAND_FREE_MAPS_FALLBACK",
@@ -589,10 +594,109 @@ async def test_alerts_api_status_whitelist_and_tenant_scope(
     assert row.official_phone == "+966555555555"
 
 
+async def test_bulk_alert_actions_update_status_and_whitelist(
+    client, db, user_id
+):
+    await _seed_official(db, user_id)
+    brand = await bp.ensure_brand(db, user_id)
+
+    async def fake_search(query, **kwargs):
+        return [
+            _place("ChIJ-fake-a", "Tamkeen HR Clone A", phone="+966555555551"),
+            _place("ChIJ-fake-b", "Tamkeen HR Clone B", phone="+966555555552"),
+        ]
+
+    await bp.scan_brand(db, brand, source="manual", now=NOW, search_fn=fake_search)
+    alerts = list(
+        (
+            await db.execute(
+                select(GuardAlert).where(GuardAlert.brand_id == brand.id)
+            )
+        ).scalars().all()
+    )
+    assert len(alerts) == 2
+    ids = [row.id for row in alerts]
+
+    # Non-manager permission is enforced by the route; manager can batch status.
+    res = client.post(
+        "/api/v1/guard/alerts/bulk-status",
+        json={"alert_ids": ids[:1], "status": "REPORTED"},
+    )
+    assert res.status_code == 200, res.text
+    assert res.json() == {"updated": 1, "skipped": 0}
+    res = client.post(
+        "/api/v1/guard/alerts/bulk-status",
+        json={"alert_ids": ids, "status": "RESOLVED"},
+    )
+    assert res.status_code == 200, res.text
+    assert res.json() == {"updated": 2, "skipped": 0}
+    # Re-applying REPORTED to resolved alerts is skipped.
+    res = client.post(
+        "/api/v1/guard/alerts/bulk-status",
+        json={"alert_ids": ids, "status": "REPORTED"},
+    )
+    assert res.status_code == 200, res.text
+    assert res.json() == {"updated": 0, "skipped": 2}
+
+    # A new scan re-alerts resolved listings; batch whitelist closes them.
+    await bp.scan_brand(
+        db,
+        await bp.ensure_brand(db, user_id),
+        source="manual",
+        now=NOW + timedelta(minutes=1),
+        search_fn=fake_search,
+    )
+    active = list(
+        (
+            await db.execute(
+                select(GuardAlert).where(
+                    GuardAlert.brand_id == brand.id,
+                    GuardAlert.status == "OPEN",
+                )
+            )
+        ).scalars().all()
+    )
+    assert len(active) == 2
+    active_ids = [row.id for row in active]
+    res = client.post(
+        "/api/v1/guard/alerts/bulk-whitelist",
+        json={"alert_ids": active_ids},
+    )
+    assert res.status_code == 200, res.text
+    assert res.json() == {"updated": 2, "skipped": 0}
+    place_ids = set(
+        (
+            await db.execute(
+                select(GuardWhitelistLocation.place_id).where(
+                    GuardWhitelistLocation.brand_id == brand.id
+                )
+            )
+        ).scalars().all()
+    )
+    assert {"ChIJ-fake-a", "ChIJ-fake-b"} <= place_ids
+    statuses = (
+        await db.execute(
+            select(GuardAlert.status).where(GuardAlert.id.in_(active_ids))
+        )
+    ).scalars().all()
+    assert set(statuses) == {"IGNORED"}
+
+    # Foreign tenant cannot mutate anything and gets skipped counts only.
+    assert await bp.bulk_update_alert_status(
+        db, "other-tenant", active_ids, status="RESOLVED"
+    ) == (0, 2)
+    assert await bp.bulk_whitelist_alerts(db, "other-tenant", active_ids) == (0, 2)
+
+
 async def test_scan_now_endpoint_and_worker_sweep(
     client, db, user_id, monkeypatch
 ):
     await _seed_official(db, user_id)
+
+    async def _allow(*_args, **_kwargs):
+        return True
+
+    monkeypatch.setattr("app.modules.guard.router.rate_limit", _allow)
     monkeypatch.setattr(bp, "places_configured", lambda: True)
     monkeypatch.setattr(
         "app.modules.guard.brand_protection.settings.GOOGLE_PLACES_API_KEY",
