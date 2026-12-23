@@ -68,6 +68,12 @@ const COPY = {
     infoTitle: "How to read this grid",
     infoIntro:
       "Each cell is one Google Maps search point around this branch for the keyword you ran. It answers: if a customer searches from there, where do you appear?",
+    infoOrientation:
+      "Top row = north, bottom row = south, left column = west, right column = east. The ringed center square is your branch. A number inside a square is your rank at that spot (e.g. 4 = 4th place there), not a column number.",
+    compassNorth: "N",
+    compassSouth: "S",
+    compassWest: "W",
+    compassEast: "E",
     areaTitle: "What 3×3, 5×5 and 7×7 mean",
     areaNote:
       "All three grids cover the same 6 km × 6 km square around the branch (3 km in each direction). A bigger grid adds more search points inside that same area for finer detail — it does not cover a larger radius.",
@@ -102,7 +108,7 @@ const COPY = {
       },
     ],
     infoExample:
-      "Example: rank 1 next to the branch, 4–10 two kilometres away, and – at the edges means you are strong nearby but invisible from farther neighbourhoods.",
+      "Example: in 5×5, the square directly right of center is 1.5 km east of the branch; the bottom-right corner is 3 km south and 3 km east. A 4 there means you rank #4 for customers searching from that corner.",
     infoCostNote:
       "Each point is one Google Places search. 3×3 uses 9, 5×5 uses 25, and 7×7 uses 49 from the monthly limit shown above.",
   },
@@ -152,6 +158,12 @@ const COPY = {
     infoTitle: "كيف تقرأ هذه الشبكة",
     infoIntro:
       "كل خلية تمثل نقطة بحث واحدة في Google Maps حول هذا الفرع بالكلمة التي شغّلتها. الجواب: إذا بحث عميل من هناك، أين تظهر أنت؟",
+    infoOrientation:
+      "الصف العلوي = شمال، والصف السفلي = جنوب، والعمود الأيسر = غرب، والعمود الأيمن = شرق. الخلية المحدّدة بإطار في الوسط هي فرعك. الرقم داخل الخلية هو ترتيبك في ذلك الموقع (مثلاً 4 = المركز الرابع هناك)، وليس رقم العمود.",
+    compassNorth: "شمال",
+    compassSouth: "جنوب",
+    compassWest: "غرب",
+    compassEast: "شرق",
     areaTitle: "ماذا تعني 3×3 و5×5 و7×7",
     areaNote:
       "جميع الشبكات تغطي نفس المربع 6 كم × 6 كم حول الفرع (3 كم في كل اتجاه). الشبكة الأكبر تضيف نقاط بحث أكثر داخل نفس المساحة لترى تفاصيل أدق — ولا توسّع النطاق.",
@@ -186,7 +198,7 @@ const COPY = {
       },
     ],
     infoExample:
-      "مثال: ترتيب 1 بجانب الفرع، و4–10 على بُعد كيلومترين، و«–» عند الأطراف يعني أنك قوي قريباً لكن غير مرئي في الأحياء الأبعد.",
+      "مثال: في شبكة 5×5، الخلية التي على يمين المركز مباشرةً تبعد 1.5 كم شرق الفرع، والخلية في الزاوية السفلية اليمنى تبعد 3 كم جنوباً و3 كم شرقاً. وجود الرقم 4 هناك يعني أنك في المركز الرابع للعملاء الذين يبحثون من تلك الزاوية.",
     infoCostNote:
       "كل نقطة تساوي عملية بحث واحدة في Google Places: 3×3 = 9، و5×5 = 25، و7×7 = 49 من الحد الشهري بالأعلى.",
   },
@@ -239,6 +251,9 @@ function RankGridGuide({ copy }: { copy: Copy }) {
       </h2>
       <p className="mt-1 max-w-3xl text-[12px] leading-relaxed text-[var(--ui-ink-2)]">
         {copy.infoIntro}
+      </p>
+      <p className="mt-2 max-w-3xl rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-2 text-[11.5px] leading-relaxed text-[var(--ui-ink-2)]">
+        {copy.infoOrientation}
       </p>
 
       <h3 className="mt-4 text-[12.5px] font-bold text-[var(--ui-ink)]">
@@ -340,9 +355,22 @@ function Heatmap({
 }) {
   const centerIndex = Math.floor(run.grid_size / 2);
   return (
-    <div>
+    <div className="mx-auto max-w-[460px]">
       <div
-        className="mx-auto grid max-w-[420px] gap-1"
+        aria-hidden="true"
+        className="mb-1 flex justify-center text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--ui-ink-2)]"
+      >
+        {copy.compassNorth}
+      </div>
+      <div className="flex items-center gap-1.5">
+        <span
+          aria-hidden="true"
+          className="shrink-0 text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]"
+        >
+          {copy.compassWest}
+        </span>
+      <div
+        className="grid min-w-0 flex-1 gap-1"
         style={{ gridTemplateColumns: `repeat(${run.grid_size}, minmax(0, 1fr))` }}
         role="img"
         aria-label={`${copy.title}: ${run.keyword}`}
@@ -384,6 +412,19 @@ function Heatmap({
             </div>
           );
         })}
+      </div>
+        <span
+          aria-hidden="true"
+          className="shrink-0 text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]"
+        >
+          {copy.compassEast}
+        </span>
+      </div>
+      <div
+        aria-hidden="true"
+        className="mt-1 flex justify-center text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--ui-ink-2)]"
+      >
+        {copy.compassSouth}
       </div>
       <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-[10.5px] font-semibold text-ink/55 dark:text-fog/55">
         {[

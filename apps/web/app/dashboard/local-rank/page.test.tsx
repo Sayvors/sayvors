@@ -111,6 +111,7 @@ describe("rank grid page", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("How Sayvors searches each point")).toBeInTheDocument();
     expect(screen.getByText("What the numbers mean")).toBeInTheDocument();
+    expect(screen.getByText(/Top row = north, bottom row = south/)).toBeInTheDocument();
     expect(screen.getByText("3 km")).toBeInTheDocument();
     expect(screen.getByText("1.5 km")).toBeInTheDocument();
     expect(screen.getByText("1 km")).toBeInTheDocument();
