@@ -16,6 +16,7 @@ from app.modules.guard.models import (
     GuardAlert,
     GuardBrand,
     GuardBrandKeyword,
+    GuardBrandScan,
     GuardState,
     GuardWhitelistLocation,
 )
@@ -161,6 +162,7 @@ async def test_brand_api_auto_whitelists_connected_channel_and_manages_settings(
         }
     ]
     assert [kw["keyword"] for kw in body["keywords"]] == ["Tamkeen HR"]
+    assert body["scans"] == []
 
     # Update settings + add an Arabic keyword.
     res = client.put(
@@ -342,6 +344,28 @@ async def test_brand_scan_creates_deduped_fake_and_tamper_alerts(
         ).scalar_one()
     ) == 2
 
+    scans = list(
+        (
+            await db.execute(
+                select(GuardBrandScan)
+                .where(GuardBrandScan.brand_id == brand.id)
+                .order_by(GuardBrandScan.created_at)
+            )
+        ).scalars().all()
+    )
+    assert [row.status for row in scans] == ["ok", "ok"]
+    assert scans[0].source == "manual"
+    assert scans[0].queries == 1
+    assert scans[0].candidates == 3
+    assert scans[0].alerts_created == 2
+    assert {row["type"] for row in scans[0].alerts} == {
+        "FAKE_LISTING",
+        "DATA_TAMPERED",
+    }
+    assert scans[0].alerts[0]["name"]
+    assert scans[1].source == "scheduled"
+    assert scans[1].alerts_created == 0
+
 
 async def test_brand_scan_no_key_or_places_failure_records_backoff(
     db, user_id, monkeypatch
@@ -361,6 +385,13 @@ async def test_brand_scan_no_key_or_places_failure_records_backoff(
     assert refreshed.consecutive_failures == 1
     assert refreshed.last_scan_error
     assert refreshed.next_scan_at > NOW
+    scans = list(
+        (await db.execute(select(GuardBrandScan))).scalars().all()
+    )
+    assert len(scans) == 1
+    assert scans[0].status == "failed"
+    assert scans[0].error
+    assert scans[0].alerts_created == 0
 
 
 async def test_alerts_api_status_whitelist_and_tenant_scope(
@@ -473,6 +504,13 @@ async def test_scan_now_endpoint_and_worker_sweep(
         now=NOW, session_factory=TEST_SESSION
     )
     assert again["due"] == 0
+    overview = client.get("/api/v1/guard/brand")
+    assert overview.status_code == 200, overview.text
+    scans = overview.json()["scans"]
+    assert {row["source"] for row in scans} == {"manual", "scheduled"}
+    assert all(row["status"] == "ok" for row in scans)
+    manual_scan = next(row for row in scans if row["source"] == "manual")
+    assert manual_scan["alerts"][0]["type"] == "FAKE_LISTING"
 
 
 async def test_capture_channel_raises_tamper_alert_and_preserves_whitelist(

@@ -1,0 +1,260 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const api = vi.hoisted(() => ({ apiFetch: vi.fn() }));
+const queries = vi.hoisted(() => ({
+  invalidateQueries: vi.fn(),
+  useQuery: vi.fn(),
+}));
+
+vi.mock("@tanstack/react-query", () => ({
+  useQuery: queries.useQuery,
+  useQueryClient: () => ({ invalidateQueries: queries.invalidateQueries }),
+}));
+
+vi.mock("@/lib/api-rag", () => api);
+vi.mock("@/lib/i18n/I18nProvider", () => ({
+  useI18n: () => ({ locale: "en", dir: "ltr" }),
+}));
+
+import GuardBrandProtection from "./GuardBrandProtection";
+
+const OVERVIEW = {
+  brand: {
+    id: "brand-1",
+    name: "Tamkeen HR",
+    region_code: "SA",
+    center_lat: null as number | null,
+    center_lng: null as number | null,
+    radius_meters: 15000,
+    official_domains: ["tamkeen.example"],
+    alert_email: "owner@example.com",
+    scan_enabled: true,
+    scan_interval_hours: 12,
+    last_scan_at: "2026-12-22T10:00:00Z" as string | null,
+    next_scan_at: "2026-12-22T22:00:00Z" as string | null,
+    last_scan_error: null as string | null,
+    consecutive_failures: 0,
+    places_configured: true,
+  },
+  keywords: [
+    {
+      id: "kw-1",
+      keyword: "Tamkeen HR",
+      language: null,
+      enabled: true,
+      created_at: "2026-12-20T10:00:00Z",
+    },
+  ],
+  whitelist: [
+    {
+      id: "wl-1",
+      place_id: "ChIJ-official-1",
+      channel_id: "ch-1",
+      official_name: "Tamkeen HR Riyadh",
+      official_phone: "+966500000001",
+      official_website: "https://tamkeen.example",
+      address: "King Fahd Rd, Riyadh",
+      source: "google_channel",
+      is_active: true,
+      removable: false,
+    },
+    {
+      id: "wl-2",
+      place_id: "ChIJ-manual-1",
+      channel_id: null,
+      official_name: "Tamkeen HR Jeddah",
+      official_phone: "+966500000002",
+      official_website: null,
+      address: null,
+      source: "manual",
+      is_active: true,
+      removable: true,
+    },
+  ],
+  scans: [
+    {
+      id: "scan-1",
+      source: "manual",
+      status: "ok",
+      queries: 1,
+      candidates: 3,
+      alerts_created: 1,
+      alerts: [
+        {
+          id: "alert-1",
+          type: "FAKE_LISTING",
+          place_id: "ChIJ-fake-1",
+          name: "Tamkeen HR Riyadh clone",
+        },
+      ],
+      error: null,
+      created_at: "2026-12-22T10:00:00Z",
+    },
+    {
+      id: "scan-2",
+      source: "scheduled",
+      status: "failed",
+      queries: 0,
+      candidates: 0,
+      alerts_created: 0,
+      alerts: [],
+      error: "Places search is temporarily unavailable.",
+      created_at: "2026-12-21T22:00:00Z",
+    },
+  ],
+  alerts_summary: { total: 1, open: 1, open_fake: 1, open_tampered: 0 },
+};
+
+const ALERTS = {
+  items: [
+    {
+      id: "alert-1",
+      alert_type: "FAKE_LISTING",
+      status: "OPEN",
+      place_id: "ChIJ-fake-1",
+      channel_id: null,
+      guard_change_id: null,
+      listing_name: "Tamkeen HR Riyadh clone",
+      address: "Olaya, Riyadh",
+      google_maps_uri: "https://maps.google.com/?cid=ChIJ-fake-1",
+      report_url:
+        "https://support.google.com/business/contact/business_redressal_form",
+      detected_value: { phone: "+966555555555", website: "https://scam.example" },
+      expected_value: {
+        official_phones: ["+966500000001"],
+        official_websites: ["tamkeen.example"],
+      },
+      severity: "high",
+      confidence: 0.95,
+      source_keyword: "Tamkeen HR",
+      first_seen_at: "2026-12-22T10:00:00Z",
+      last_seen_at: "2026-12-22T10:00:00Z",
+      reported_at: null,
+      resolved_at: null,
+      notes: null,
+    },
+  ],
+  total: 1,
+  limit: 100,
+  offset: 0,
+};
+
+let overview = OVERVIEW;
+
+function mockQueries() {
+  queries.useQuery.mockImplementation(
+    (options: { queryKey: readonly unknown[] }) => {
+      const key = options.queryKey;
+      if (key[0] === "guard" && key[1] === "brand") {
+        return {
+          data: overview,
+          isPending: false,
+          isError: false,
+          refetch: vi.fn(),
+        };
+      }
+      if (key[0] === "guard" && key[1] === "brand-alerts") {
+        return {
+          data: ALERTS,
+          isPending: false,
+          isError: false,
+          refetch: vi.fn(),
+        };
+      }
+      throw new Error(`unexpected query ${JSON.stringify(key)}`);
+    },
+  );
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  overview = OVERVIEW;
+  mockQueries();
+  api.apiFetch.mockResolvedValue({
+    configured: true,
+    queries: 1,
+    candidates: 2,
+    alerts_created: 1,
+  });
+});
+
+afterEach(() => {
+  cleanup();
+});
+
+describe("GuardBrandProtection", () => {
+  it("shows instructions, official branches, configuration, scans and alerts separately", () => {
+    render(<GuardBrandProtection />);
+
+    expect(screen.getByText("How brand protection works")).toBeInTheDocument();
+    expect(screen.getByText("Official branches under your brand")).toBeInTheDocument();
+    expect(screen.getByText("Tamkeen HR Riyadh")).toBeInTheDocument();
+    expect(screen.getByText("Tamkeen HR Jeddah")).toBeInTheDocument();
+    expect(screen.getByText("Add a new official branch")).toBeInTheDocument();
+    expect(screen.getByText("Configuration")).toBeInTheDocument();
+    expect(screen.getByText("Brand settings")).toBeInTheDocument();
+    expect(screen.getByText("Scans & results")).toBeInTheDocument();
+    expect(screen.getByText("Suspicious listings & unauthorized edits")).toBeInTheDocument();
+
+    // Scan results include both completed and failed rows with details.
+    expect(screen.getByText("Tamkeen HR Riyadh clone")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Places search is temporarily unavailable/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("1 new alert(s)")).toBeInTheDocument();
+
+    // Alert exposes manual Google Maps + report actions and no auto-report claim.
+    const report = screen.getByRole("link", { name: "Open Google report form" });
+    expect(report).toHaveAttribute(
+      "href",
+      "https://support.google.com/business/contact/business_redressal_form",
+    );
+    expect(
+      screen.getByRole("link", { name: "Open on Google Maps" }),
+    ).toHaveAttribute("href", "https://maps.google.com/?cid=ChIJ-fake-1");
+  });
+
+  it("hides next scan and disables scanning when Places is not configured", () => {
+    overview = {
+      ...OVERVIEW,
+      brand: {
+        ...OVERVIEW.brand,
+        places_configured: false,
+        last_scan_at: null,
+        next_scan_at: null,
+      },
+      scans: [],
+    };
+    mockQueries();
+    render(<GuardBrandProtection />);
+
+    expect(
+      screen.getByText(/Google Places API is not configured/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Next scan:/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Last scan:/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Scan Google now" })).toBeDisabled();
+    expect(
+      screen.getByText("No scans yet. Run Scan Google now to check Google Places."),
+    ).toBeInTheDocument();
+  });
+
+  it("runs a manual scan and reports its result", async () => {
+    render(<GuardBrandProtection />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Scan Google now" }));
+
+    await waitFor(() =>
+      expect(api.apiFetch).toHaveBeenCalledWith(
+        "/api/v1/guard/brand/scan-now",
+        expect.objectContaining({ method: "POST" }),
+      ),
+    );
+    expect(
+      await screen.findByText(
+        "Scan finished: 1 keyword(s) searched, 2 candidate(s) checked, 1 new alert(s).",
+      ),
+    ).toBeInTheDocument();
+  });
+});

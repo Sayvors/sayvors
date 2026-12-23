@@ -142,6 +142,25 @@ class GuardWhitelistLocationOut(BaseModel):
     removable: bool = False
 
 
+class GuardBrandScanAlertOut(BaseModel):
+    id: str | None = None
+    type: str | None = None
+    place_id: str | None = None
+    name: str | None = None
+
+
+class GuardBrandScanOut(BaseModel):
+    id: str
+    source: str
+    status: str
+    queries: int = 0
+    candidates: int = 0
+    alerts_created: int = 0
+    alerts: list[GuardBrandScanAlertOut] = []
+    error: str | None = None
+    created_at: datetime
+
+
 class GuardAlertsSummaryOut(BaseModel):
     total: int = 0
     open: int = 0
@@ -153,6 +172,7 @@ class GuardBrandOverviewOut(BaseModel):
     brand: GuardBrandOut
     keywords: list[GuardBrandKeywordOut] = []
     whitelist: list[GuardWhitelistLocationOut] = []
+    scans: list[GuardBrandScanOut] = []
     alerts_summary: GuardAlertsSummaryOut
 
 

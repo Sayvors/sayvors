@@ -39,6 +39,7 @@ from .models import (
     GuardAlert,
     GuardBrand,
     GuardBrandKeyword,
+    GuardBrandScan,
     GuardWhitelistLocation,
 )
 
@@ -75,6 +76,8 @@ TAMPER_SENSITIVE_FIELDS = frozenset({
 BRAND_MATCH_THRESHOLD = 0.80
 FUZZY_MATCH_THRESHOLD = 0.86
 MAX_KEYWORD_LENGTH = 160
+BRAND_SCAN_HISTORY_LIMIT = 15
+BRAND_SCAN_ALERTS_IN_SUMMARY = 50
 
 _ARABIC_DIACRITICS = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]")
 _NON_WORD = re.compile(r"[^0-9a-z\u0600-\u06FF]+", re.UNICODE)
@@ -781,6 +784,20 @@ def serialize_whitelist(row: GuardWhitelistLocation) -> dict[str, Any]:
     }
 
 
+def serialize_scan(row: GuardBrandScan) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "source": row.source,
+        "status": row.status,
+        "queries": int(row.queries or 0),
+        "candidates": int(row.candidates or 0),
+        "alerts_created": int(row.alerts_created or 0),
+        "alerts": list(row.alerts or []),
+        "error": row.error,
+        "created_at": row.created_at,
+    }
+
+
 def serialize_alert(row: GuardAlert) -> dict[str, Any]:
     return {
         "id": row.id,
@@ -832,6 +849,16 @@ async def brand_overview(db: AsyncSession, tenant_id: str) -> dict[str, Any]:
             )
         ).scalars().all()
     )
+    scans = list(
+        (
+            await db.execute(
+                select(GuardBrandScan)
+                .where(GuardBrandScan.brand_id == brand.id)
+                .order_by(GuardBrandScan.created_at.desc(), GuardBrandScan.id.desc())
+                .limit(BRAND_SCAN_HISTORY_LIMIT)
+            )
+        ).scalars().all()
+    )
     counts = (
         await db.execute(
             select(
@@ -852,6 +879,7 @@ async def brand_overview(db: AsyncSession, tenant_id: str) -> dict[str, Any]:
         "brand": serialize_brand(brand),
         "keywords": [serialize_keyword(row) for row in keywords],
         "whitelist": [serialize_whitelist(row) for row in whitelist],
+        "scans": [serialize_scan(row) for row in scans],
         "alerts_summary": {
             "total": int(counts[0] or 0),
             "open": int(counts[1] or 0),
@@ -1563,6 +1591,7 @@ async def scan_brand(
         }
     stamp = now or _utcnow()
     brand_id = brand.id
+    tenant_id = brand.tenant_id
     interval_hours = max(1, min(168, int(brand.scan_interval_hours or 12)))
     try:
         keywords = list(
@@ -1746,12 +1775,36 @@ async def scan_brand(
                 )
                 if created:
                     new_alerts.append(alert)
+        alert_refs = [
+            {
+                "id": row.id,
+                "type": row.alert_type,
+                "place_id": row.place_id,
+                "name": row.listing_name,
+            }
+            for row in new_alerts[:BRAND_SCAN_ALERTS_IN_SUMMARY]
+        ]
         brand.last_scan_at = stamp
         brand.next_scan_at = stamp + timedelta(hours=interval_hours)
         brand.last_scan_error = None
         brand.consecutive_failures = 0
         brand.updated_at = stamp
         db.add(brand)
+        db.add(
+            GuardBrandScan(
+                id=str(uuid.uuid4()),
+                tenant_id=tenant_id,
+                brand_id=brand_id,
+                source=source,
+                status="ok",
+                queries=queries,
+                candidates=len(checked),
+                alerts_created=len(new_alerts),
+                alerts=alert_refs,
+                error=None,
+                created_at=stamp,
+            )
+        )
         await db.commit()
         if new_alerts:
             await dispatch_alert_emails(db, brand, new_alerts)
@@ -1761,10 +1814,7 @@ async def scan_brand(
             "queries": queries,
             "candidates": len(checked),
             "alerts_created": len(new_alerts),
-            "alerts": [
-                {"id": row.id, "type": row.alert_type, "place_id": row.place_id}
-                for row in new_alerts
-            ],
+            "alerts": alert_refs,
         }
     except Exception as exc:
         try:
@@ -1782,6 +1832,21 @@ async def scan_brand(
                 )
                 fresh.updated_at = stamp
                 db.add(fresh)
+                db.add(
+                    GuardBrandScan(
+                        id=str(uuid.uuid4()),
+                        tenant_id=tenant_id,
+                        brand_id=brand_id,
+                        source=source,
+                        status="failed",
+                        queries=0,
+                        candidates=0,
+                        alerts_created=0,
+                        alerts=[],
+                        error=str(exc)[:1000],
+                        created_at=stamp,
+                    )
+                )
                 await db.commit()
         except Exception as record_error:  # noqa: BLE001
             logger.warning("Guard brand scan failure state failed: %s", record_error)

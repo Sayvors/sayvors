@@ -167,6 +167,46 @@ function mockQueries() {
           refetch: vi.fn(),
         };
       }
+      if (key[0] === "guard" && key[1] === "brand") {
+        return {
+          data: {
+            brand: {
+              id: "brand-1",
+              name: "Riyadh Branch",
+              region_code: "SA",
+              center_lat: null,
+              center_lng: null,
+              radius_meters: 15000,
+              official_domains: ["riyadh.example"],
+              alert_email: "owner@example.com",
+              scan_enabled: true,
+              scan_interval_hours: 12,
+              last_scan_at: null,
+              next_scan_at: null,
+              last_scan_error: null,
+              consecutive_failures: 0,
+              places_configured: true,
+            },
+            keywords: [],
+            whitelist: [],
+            scans: [],
+            alerts_summary: { total: 0, open: 0, open_fake: 0, open_tampered: 0 },
+          },
+          isPending: false,
+          isError: false,
+          isFetching: false,
+          refetch: vi.fn(),
+        };
+      }
+      if (key[0] === "guard" && key[1] === "brand-alerts") {
+        return {
+          data: { items: [], total: 0, limit: 100, offset: 0 },
+          isPending: false,
+          isError: false,
+          isFetching: false,
+          refetch: vi.fn(),
+        };
+      }
       throw new Error(`unexpected query ${JSON.stringify(key)}`);
     },
   );
@@ -342,6 +382,43 @@ describe("Guard dashboard page", () => {
     ).toBeInTheDocument();
     const link = screen.getByRole("link", { name: /Open Approvals/ });
     expect(link).toHaveAttribute("href", "/dashboard/approvals/req-1");
+  });
+
+  it("separates monitoring and brand protection into tabs", async () => {
+    render(<GuardPage />);
+
+    const monitoringTab = await screen.findByRole("tab", {
+      name: "Monitoring & edits",
+    });
+    expect(monitoringTab).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("Guard is ON — what happens")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Brand protection" }));
+
+    expect(
+      await screen.findByText("How brand protection works"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Official branches under your brand"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Guard is ON — what happens")).not.toBeInTheDocument();
+    expect(window.location.hash).toBe("#brand-protection");
+
+    fireEvent.click(screen.getByRole("tab", { name: "Monitoring & edits" }));
+    expect(await screen.findByText("Guard is ON — what happens")).toBeInTheDocument();
+    expect(window.location.hash).toBe("");
+  });
+
+  it("opens the brand protection tab from the #brand-protection link", async () => {
+    window.history.replaceState({}, "", "/dashboard/guard#brand-protection");
+    render(<GuardPage />);
+
+    expect(
+      await screen.findByRole("tab", { name: "Brand protection" }),
+    ).toHaveAttribute("aria-selected", "true");
+    expect(
+      await screen.findByText("How brand protection works"),
+    ).toBeInTheDocument();
   });
 
   it("toggles monitoring and acknowledges a change", async () => {

@@ -104,7 +104,10 @@ const COPY = {
   en: {
     eyebrow: "LOCAL PRESENCE PROTECTION",
     title: "Sayvors Guard",
-    sub: "Watches your Google Business Profile twice a day. If a field changes unexpectedly, you get an alert and can request an approval-gated restore.",
+    sub: "Monitors your Google Business Profile for unexpected edits and watches Google Places for fake listings using your brand name.",
+    tabsAria: "Guard sections",
+    tabMonitoring: "Monitoring & edits",
+    tabBrand: "Brand protection",
     guardMode: "Guard mode",
     guardModeOn: "ON",
     guardModeOff: "OFF",
@@ -236,7 +239,10 @@ const COPY = {
   ar: {
     eyebrow: "حماية حضورك المحلي",
     title: "Sayvors Guard",
-    sub: "يراقب ملفك التجاري على Google مرتين يومياً. إذا تغيّر حقل بشكل غير متوقع، يصلك تنبيه ويمكنك طلب استعادة تتطلب موافقة.",
+    sub: "يراقب ملفك التجاري على Google للتعديلات غير المتوقعة، ويراقب Google Places بحثاً عن قوائم مزيفة تستخدم اسم نشاطك.",
+    tabsAria: "أقسام الحارس",
+    tabMonitoring: "المراقبة والتعديلات",
+    tabBrand: "حماية النشاط",
     guardMode: "وضع الحارس",
     guardModeOn: "مفعّل",
     guardModeOff: "متوقف",
@@ -389,10 +395,13 @@ function preview(value: unknown, empty: string): string {
   return String(value);
 }
 
+type GuardTab = "monitoring" | "brand";
+
 export default function GuardPage() {
   const { locale } = useI18n();
   const copy = COPY[locale === "ar" ? "ar" : "en"];
   const queryClient = useQueryClient();
+  const [tab, setTab] = useState<GuardTab>("monitoring");
   const [selectedChannel, setSelectedChannel] = useState<string>("");
   const [selectedChanges, setSelectedChanges] = useState<Set<string>>(new Set());
   const [perfDays, setPerfDays] = useState(30);
@@ -404,9 +413,32 @@ export default function GuardPage() {
   const [requestedKey, setRequestedKey] = useState(0);
 
   useEffect(() => {
-    const fromUrl = new URLSearchParams(window.location.search).get("channel");
+    const params = new URLSearchParams(window.location.search);
+    const fromUrl = params.get("channel");
     if (fromUrl) setSelectedChannel(fromUrl);
+    if (params.get("tab") === "brand" || window.location.hash === "#brand-protection") {
+      setTab("brand");
+    }
+    const onHashChange = () => {
+      if (window.location.hash === "#brand-protection") setTab("brand");
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
+
+  const selectTab = useCallback(
+    (next: GuardTab) => {
+      setTab(next);
+      setNotice(null);
+      setError(null);
+      setApprovalUrl(null);
+      const url = new URL(window.location.href);
+      url.searchParams.delete("tab");
+      url.hash = next === "brand" ? "brand-protection" : "";
+      window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
+    },
+    [],
+  );
 
   const locationsQuery = useQuery({
     queryKey: ["guard", "locations"],
@@ -621,6 +653,59 @@ export default function GuardPage() {
           </button>
         </div>
 
+        <div
+          role="tablist"
+          aria-label={copy.tabsAria}
+          className="inline-flex w-full flex-wrap gap-1 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-1 sm:w-auto"
+        >
+          <button
+            type="button"
+            role="tab"
+            id="guard-tab-monitoring"
+            aria-selected={tab === "monitoring"}
+            aria-controls="guard-panel-monitoring"
+            onClick={() => selectTab("monitoring")}
+            className={`rounded-[8px] px-3 py-1.5 text-[12px] font-bold transition ${
+              tab === "monitoring"
+                ? "bg-deep-violet text-white"
+                : "text-[var(--ui-ink-2)] hover:bg-[var(--ui-sunken)]"
+            }`}
+          >
+            {copy.tabMonitoring}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="guard-tab-brand"
+            aria-selected={tab === "brand"}
+            aria-controls="guard-panel-brand"
+            onClick={() => selectTab("brand")}
+            className={`rounded-[8px] px-3 py-1.5 text-[12px] font-bold transition ${
+              tab === "brand"
+                ? "bg-deep-violet text-white"
+                : "text-[var(--ui-ink-2)] hover:bg-[var(--ui-sunken)]"
+            }`}
+          >
+            {copy.tabBrand}
+          </button>
+        </div>
+
+        {tab === "brand" ? (
+          <div
+            id="guard-panel-brand"
+            role="tabpanel"
+            aria-labelledby="guard-tab-brand"
+            className="space-y-4"
+          >
+            <GuardBrandProtection />
+          </div>
+        ) : (
+          <div
+            id="guard-panel-monitoring"
+            role="tabpanel"
+            aria-labelledby="guard-tab-monitoring"
+            className="space-y-4"
+          >
         {mode && (
           <section
             aria-label={copy.guardMode}
@@ -628,10 +713,7 @@ export default function GuardPage() {
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--ui-ink-2)]">
-                  {copy.guardMode}
-                </p>
-                <h2 className="mt-0.5 text-[15px] font-bold text-[var(--ui-ink)]">
+                <h2 className="text-[15px] font-bold text-[var(--ui-ink)]">
                   {copy.guardMode}
                 </h2>
                 <p className="mt-0.5 text-[11.5px] text-[var(--ui-ink-2)]">
@@ -700,8 +782,6 @@ export default function GuardPage() {
             </div>
           </section>
         )}
-
-        <GuardBrandProtection />
 
         <section
           aria-labelledby="guard-guide-title"
@@ -1231,6 +1311,8 @@ export default function GuardPage() {
               )}
             </section>
           </>
+        )}
+          </div>
         )}
       </div>
     </div>

@@ -160,9 +160,10 @@ pruned.
 
 ## Brand Protection: Fake Listings & Unauthorized Edits
 
-Migration `20261231320000_guard_brand_protection.py` adds brand protection on
-top of the same Guard module (`guard/brand_protection.py`,
-`guard/brand_worker.py`, Guard API routes, and the Guard dashboard):
+Migration `20261231320000_guard_brand_protection.py` and
+`20261231320100_guard_brand_scan_history.py` add brand protection on top of the
+same Guard module (`guard/brand_protection.py`, `guard/brand_worker.py`, Guard
+API routes, and the Guard dashboard):
 
 - `guard_brands`: one brand profile per workspace (`tenant_id` unique) with
   name, region code, optional scan center/radius, official website domains,
@@ -182,6 +183,10 @@ top of the same Guard module (`guard/brand_protection.py`,
   A partial unique index (`brand_id`, `place_id`, `alert_type` where status is
   `OPEN`/`REPORTED`) prevents duplicate active alerts; repeat scans update
   `last_seen_at` and the latest detected values instead of alerting again.
+- `guard_brand_scans`: append-only, bounded scan history (manual/scheduled
+  source, `ok`/`failed` status, keyword/candidate/new-alert counts, compact new
+  alert refs, error text). Failed scans after backoff record a `failed` row;
+  the overview returns the latest 15 scans ordered by time.
 
 ### Scanning and matching
 
@@ -218,10 +223,16 @@ top of the same Guard module (`guard/brand_protection.py`,
   (10/hour/tenant, fail-closed), `GET /api/v1/guard/alerts`,
   `POST /api/v1/guard/alerts/{id}/status`, and
   `POST /api/v1/guard/alerts/{id}/whitelist`.
-- Guard dashboard renders Brand Protection above the guide: brand settings,
-  scan-now, keyword aliases, official branch whitelist, and filterable alert
-  cards with suspicious vs expected values, Google Maps/report links and
-  status actions.
+- Guard dashboard separates the page into two tabs:
+  `Monitoring & edits` (Guard mode, how-monitoring-works guide, monitored
+  locations, performance trend, change history, competitor changes) and
+  `Brand protection`. The Brand Protection tab is laid out in order: how it
+  works, official branches under the brand with add-branch instructions
+  (Google Place ID Finder link + manual branch form), configuration (brand
+  settings + keyword aliases), scans & results (last/next scan, scan-now, scan
+  history table with new alert results), and suspicious listings/alerts with
+  suspicious vs expected values, Google Maps/report links and status actions.
+  `/dashboard/guard#brand-protection` opens the Brand Protection tab.
 
 ## Not In Scope (Yet)
 

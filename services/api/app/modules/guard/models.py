@@ -195,6 +195,42 @@ class GuardBrandKeyword(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
 
+class GuardBrandScan(Base):
+    """Append-only result record for each brand-protection scan run.
+
+    Compact summary only (counts + new-alert refs) so the history stays small
+    at scale; full alert details live in ``guard_alerts``.
+    """
+
+    __tablename__ = "guard_brand_scans"
+    __table_args__ = (
+        Index("ix_guard_brand_scans_brand_created", "brand_id", "created_at"),
+        Index("ix_guard_brand_scans_tenant_created", "tenant_id", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    tenant_id: Mapped[str] = mapped_column(String(36), index=True, nullable=False)
+    brand_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("guard_brands.id", ondelete="CASCADE"), nullable=False
+    )
+    source: Mapped[str] = mapped_column(
+        String(16), default="scheduled", server_default="scheduled", nullable=False
+    )
+    status: Mapped[str] = mapped_column(
+        String(16), default="ok", server_default="ok", nullable=False
+    )
+    queries: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    candidates: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    alerts_created: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
+    alerts: Mapped[list] = mapped_column(JSON, default=list, server_default="[]", nullable=False)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+
+
 class GuardWhitelistLocation(Base):
     """Official branch place id + canonical contact details for one brand."""
 
