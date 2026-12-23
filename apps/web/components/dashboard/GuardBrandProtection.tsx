@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiFetch } from "@/lib/api-rag";
+import { mapsPlaceUrl } from "@/lib/google-links";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 interface GuardBrand {
@@ -237,6 +238,17 @@ const COPY = {
     alertsTitle: "Suspicious listings & unauthorized edits",
     alertsHint:
       "Suspected fake listings using your brand name and unauthorized changes to official branches. Report to Google manually; Sayvors never auto-reports.",
+    actionsInfoTitle: "Alert actions",
+    actionsInfo:
+      "Open on Google Maps shows the exact listing. Open Google report form opens Google's form — you submit it yourself. Mark reported records that you reported it; Mark resolved closes it; This is my official branch whitelists the listing and ignores future alerts.",
+    tipGoogleMaps: "Opens this exact place on Google Maps in a new tab",
+    tipGoogleReport:
+      "Opens Google's Business Redressal Complaint Form in a new tab — you submit the report yourself",
+    tipMarkReported: "Mark this alert as reported to Google and keep it on record",
+    tipMarkResolved: "Mark this alert as handled/resolved",
+    tipWhitelist:
+      "This listing is actually your official branch — add it to the whitelist and stop future alerts",
+    tipViewChanges: "Open this branch in Monitoring & edits to see its change history",
     filterType: "Type",
     filterStatus: "Status",
     all: "All",
@@ -374,6 +386,17 @@ const COPY = {
     alertsTitle: "القوائم المشبوهة والتعديلات غير المصرح بها",
     alertsHint:
       "قوائم مزيفة محتملة تستخدم اسم نشاطك وتغييرات غير مصرح بها على الفروع الرسمية. أبلغ Google يدوياً؛ سيفورز لا يرسل بلاغات تلقائياً.",
+    actionsInfoTitle: "إجراءات التنبيه",
+    actionsInfo:
+      "«فتح في Google Maps» يعرض القائمة المحددة. «فتح نموذج بلاغ Google» يفتح نموذج Google — أنت ترسل البلاغ بنفسك. «تحديد كمُبلَغ» يسجّل أنك أبلغت عنه؛ «تحديد كمحلول» يغلقه؛ «هذا فرعي الرسمي» يضيفه للقائمة البيضاء ويتجاهل التنبيهات المستقبلية.",
+    tipGoogleMaps: "يفتح هذا الموقع تحديداً في Google Maps في تبويب جديد",
+    tipGoogleReport:
+      "يفتح نموذج شكوى Google Business في تبويب جديد — أنت ترسل البلاغ بنفسك",
+    tipMarkReported: "حدّد هذا التنبيه كمُبلَغ إلى Google مع إبقائه في السجل",
+    tipMarkResolved: "حدّد هذا التنبيه كمُعالَج/محلول",
+    tipWhitelist:
+      "هذه القائمة فرعك الرسمي فعلاً — أضفها للقائمة البيضاء لإيقاف التنبيهات المستقبلية",
+    tipViewChanges: "افتح هذا الفرع في «المراقبة والتعديلات» لرؤية سجل تغييراته",
     filterType: "النوع",
     filterStatus: "الحالة",
     all: "الكل",
@@ -1322,6 +1345,11 @@ export default function GuardBrandProtection() {
           </div>
         </div>
 
+        <div className="mt-3 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3 text-[11px] leading-relaxed text-[var(--ui-ink-2)]">
+          <p className="font-bold text-[var(--ui-ink)]">{c.actionsInfoTitle}</p>
+          <p className="mt-1">{c.actionsInfo}</p>
+        </div>
+
         {alertsQuery.isPending ? (
           <p className="mt-4 text-[12px] text-[var(--ui-ink-2)]">{c.loading}</p>
         ) : alertsQuery.isError ? (
@@ -1343,7 +1371,8 @@ export default function GuardBrandProtection() {
               const changes = Array.isArray(detected.changes)
                 ? (detected.changes as { field?: string; label?: string; old?: unknown; new?: unknown }[])
                 : [];
-              const maps = safeHttpUrl(alert.google_maps_uri);
+              const maps =
+                mapsPlaceUrl(alert.place_id) ?? safeHttpUrl(alert.google_maps_uri);
               const report = safeHttpUrl(alert.report_url);
               const fake = alert.alert_type === "FAKE_LISTING";
               return (
@@ -1434,6 +1463,7 @@ export default function GuardBrandProtection() {
                         href={maps}
                         target="_blank"
                         rel="noreferrer"
+                        title={c.tipGoogleMaps}
                         className={SECONDARY_BUTTON}
                       >
                         {c.googleMaps}
@@ -1444,6 +1474,7 @@ export default function GuardBrandProtection() {
                         href={report}
                         target="_blank"
                         rel="noreferrer"
+                        title={c.tipGoogleReport}
                         className={PRIMARY_BUTTON}
                       >
                         {c.googleReport}
@@ -1452,6 +1483,7 @@ export default function GuardBrandProtection() {
                     {alert.status === "OPEN" && (
                       <button
                         type="button"
+                        title={c.tipMarkReported}
                         onClick={() => void setAlert(alert.id, "REPORTED")}
                         disabled={busy !== null}
                         className={SECONDARY_BUTTON}
@@ -1462,6 +1494,7 @@ export default function GuardBrandProtection() {
                     {alert.status !== "RESOLVED" && alert.status !== "IGNORED" && (
                       <button
                         type="button"
+                        title={c.tipMarkResolved}
                         onClick={() => void setAlert(alert.id, "RESOLVED")}
                         disabled={busy !== null}
                         className="inline-flex h-8 items-center justify-center rounded-[8px] border border-emerald-300 bg-emerald-50 px-3 text-[11.5px] font-bold text-emerald-700 transition hover:bg-emerald-100 active:translate-y-px disabled:opacity-50"
@@ -1472,6 +1505,7 @@ export default function GuardBrandProtection() {
                     {fake && alert.status !== "IGNORED" && alert.status !== "RESOLVED" && (
                       <button
                         type="button"
+                        title={c.tipWhitelist}
                         onClick={() => void whitelistAlert(alert.id)}
                         disabled={busy !== null}
                         className={SECONDARY_BUTTON}
@@ -1482,6 +1516,7 @@ export default function GuardBrandProtection() {
                     {!fake && alert.channel_id && (
                       <a
                         href={`/dashboard/guard?channel=${encodeURIComponent(alert.channel_id)}`}
+                        title={c.tipViewChanges}
                         className="ms-1 font-bold text-deep-violet hover:underline"
                       >
                         {c.viewChanges}

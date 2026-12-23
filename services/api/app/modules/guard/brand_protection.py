@@ -24,7 +24,7 @@ import unicodedata
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Awaitable, Callable
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 import httpx
 from sqlalchemy import func, select
@@ -812,6 +812,15 @@ def serialize_scan(row: GuardBrandScan) -> dict[str, Any]:
     }
 
 
+def _place_maps_url(place_id: str | None, fallback: str | None = None) -> str | None:
+    """Reliable Google Maps link for one place (prefers the exact Place ID)."""
+    pid = normalize_place_id(place_id)
+    if pid:
+        return f"https://www.google.com/maps/place/?q=place_id:{quote(pid, safe='')}"
+    raw = str(fallback or "").strip()
+    return raw if raw.startswith("https://") else None
+
+
 def serialize_alert(row: GuardAlert) -> dict[str, Any]:
     return {
         "id": row.id,
@@ -822,7 +831,7 @@ def serialize_alert(row: GuardAlert) -> dict[str, Any]:
         "guard_change_id": row.guard_change_id,
         "listing_name": row.listing_name,
         "address": row.address,
-        "google_maps_uri": row.google_maps_uri,
+        "google_maps_uri": _place_maps_url(row.place_id, row.google_maps_uri),
         "report_url": GOOGLE_REDRESSAL_FORM_URL,
         "detected_value": row.detected_value or {},
         "expected_value": row.expected_value or {},
@@ -1046,22 +1055,72 @@ def _alert_title_body(
     return title, body, href
 
 
-async def _notify_alert_in_app(db: AsyncSession, alert: GuardAlert) -> None:
-    title, body, href = _alert_title_body(alert)
-    await notify(
-        db,
-        alert.tenant_id,
-        "guard_threat",
-        title,
-        body,
-        data={
+def _alert_counts(alerts: list[GuardAlert]) -> tuple[int, int]:
+    fake = sum(1 for alert in alerts if alert.alert_type == ALERT_TYPE_FAKE)
+    tamper = sum(1 for alert in alerts if alert.alert_type == ALERT_TYPE_TAMPER)
+    return fake, tamper
+
+
+def _batch_notification_text(
+    brand: GuardBrand, alerts: list[GuardAlert]
+) -> tuple[str, str]:
+    """One concise summary for a whole scan/batch instead of one per alert."""
+    total = len(alerts)
+    if total == 1:
+        title, body, _ = _alert_title_body(alerts[0])
+        return title[:255], body[:1000]
+    fake, tamper = _alert_counts(alerts)
+    parts: list[str] = []
+    if fake:
+        parts.append(f"{fake} suspected fake listing{'s' if fake != 1 else ''}")
+    if tamper:
+        parts.append(f"{tamper} unauthorized edit{'s' if tamper != 1 else ''}")
+    summary = " and ".join(parts) or f"{total} issue{'s' if total != 1 else ''}"
+    if fake and not tamper:
+        title = f"{total} suspicious Google listings found for {brand.name}"
+    elif tamper and not fake:
+        title = f"{total} unauthorized Google edits detected for {brand.name}"
+    else:
+        title = f"{total} new Guard alerts for {brand.name}"
+    body = (
+        f"{brand.name}: {summary}. "
+        "Open Brand protection to review the list and report manually."
+    )
+    return title[:255], body[:1000]
+
+
+async def _notify_alerts_batch(
+    db: AsyncSession, brand: GuardBrand, alerts: list[GuardAlert]
+) -> None:
+    """Create ONE in-app notification summarizing all new alerts in a batch."""
+    if not alerts:
+        return
+    title, body = _batch_notification_text(brand, alerts)
+    fake, tamper = _alert_counts(alerts)
+    data: dict[str, Any] = {
+        "batch": len(alerts) > 1,
+        "alert_count": len(alerts),
+        "fake_listing_count": fake,
+        "tamper_count": tamper,
+        "alert_ids": [alert.id for alert in alerts[:100]],
+        "report_url": GOOGLE_REDRESSAL_FORM_URL,
+    }
+    if len(alerts) == 1:
+        alert = alerts[0]
+        data.update({
             "alert_id": alert.id,
             "alert_type": alert.alert_type,
             "place_id": alert.place_id,
-            "google_maps_uri": alert.google_maps_uri,
-            "report_url": GOOGLE_REDRESSAL_FORM_URL,
-        },
-        href=href,
+            "google_maps_uri": _place_maps_url(alert.place_id, alert.google_maps_uri),
+        })
+    await notify(
+        db,
+        brand.tenant_id,
+        "guard_threat",
+        title,
+        body,
+        data=data,
+        href="/dashboard/guard#brand-protection",
     )
 
 
@@ -1139,7 +1198,6 @@ async def _upsert_alert(
             if existing is None:
                 raise
             return existing, False
-        await _notify_alert_in_app(db, row)
         return row, True
     existing.last_seen_at = stamp
     existing.updated_at = stamp
@@ -1173,65 +1231,126 @@ async def _upsert_alert(
     return existing, False
 
 
-def _email_html(alert: GuardAlert) -> tuple[str, str, str]:
-    title, body, _href = _alert_title_body(alert)
-    maps = alert.google_maps_uri if alert.google_maps_uri and alert.google_maps_uri.startswith("https://") else None
-    safe_title = html.escape(title)
-    safe_body = html.escape(body)
-    links = []
-    if maps:
-        links.append(
-            f'<a href="{html.escape(maps, quote=True)}" '
-            'style="display:inline-block;margin-right:12px;padding:8px 12px;'
-            'background:#1A73E8;color:#fff;border-radius:6px;text-decoration:none">'
-            'Open on Google Maps</a>'
+def _batch_email_content(
+    brand: GuardBrand, alerts: list[GuardAlert]
+) -> tuple[str, str, str]:
+    """One email listing all alerts in a scan/batch, with the total count."""
+    total = len(alerts)
+    fake_count, tamper_count = _alert_counts(alerts)
+    brand_name = brand.name or "your brand"
+    if fake_count and not tamper_count:
+        subject = (
+            f"[Sayvors Guard] {total} suspicious Google listing"
+            f"{'s' if total != 1 else ''} found for {brand_name}"
         )
-    links.append(
-        f'<a href="{html.escape(GOOGLE_REDRESSAL_FORM_URL, quote=True)}" '
+    elif tamper_count and not fake_count:
+        subject = (
+            f"[Sayvors Guard] {total} unauthorized Google edit"
+            f"{'s' if total != 1 else ''} detected for {brand_name}"
+        )
+    else:
+        subject = (
+            f"[Sayvors Guard] {total} new alert"
+            f"{'s' if total != 1 else ''} for {brand_name}"
+        )
+    summary_parts: list[str] = []
+    if fake_count:
+        summary_parts.append(
+            f"{fake_count} suspected fake listing{'s' if fake_count != 1 else ''}"
+        )
+    if tamper_count:
+        summary_parts.append(
+            f"{tamper_count} unauthorized edit{'s' if tamper_count != 1 else ''}"
+        )
+    summary = " and ".join(summary_parts) or f"{total} issue{'s' if total != 1 else ''}"
+    html_items: list[str] = []
+    text_items: list[str] = []
+    for alert in alerts:
+        title, body, _href = _alert_title_body(alert)
+        maps = _place_maps_url(alert.place_id, alert.google_maps_uri)
+        safe_title = html.escape(title)
+        safe_body = html.escape(body)
+        extra_bits: list[str] = []
+        if alert.address:
+            extra_bits.append(html.escape(str(alert.address)))
+        if alert.place_id:
+            extra_bits.append(f"Place ID: {html.escape(str(alert.place_id))}")
+        extra_html = (
+            f'<br><span style="color:#555;font-size:13px">{" · ".join(extra_bits)}</span>'
+            if extra_bits
+            else ""
+        )
+        map_html = (
+            f'<br><a href="{html.escape(maps, quote=True)}">Open on Google Maps</a>'
+            if maps
+            else ""
+        )
+        html_items.append(
+            f"<li style=\"margin-bottom:12px\"><strong>{safe_title}</strong>"
+            f"<br><span style=\"color:#444\">{safe_body}</span>"
+            f"{extra_html}{map_html}</li>"
+        )
+        text_items.append(
+            f"- {title}\n  {body}\n"
+            f"  {alert.address + ' · ' if alert.address else ''}"
+            f"Place ID: {alert.place_id}\n"
+            f"  Google Maps: {maps or 'not available'}"
+        )
+    html_body = (
+        f"<h2>Brand protection: {total} new alert{'s' if total != 1 else ''} "
+        f"for {html.escape(brand_name)}</h2>"
+        f"<p><strong>{html.escape(summary)}.</strong></p>"
+        f"<ul>{''.join(html_items)}</ul>"
+        f'<p><a href="{html.escape(GOOGLE_REDRESSAL_FORM_URL, quote=True)}" '
         'style="display:inline-block;padding:8px 12px;background:#3d1d6e;'
         'color:#fff;border-radius:6px;text-decoration:none">'
-        'Open Google report form</a>'
-    )
-    html_body = (
-        f"<h2>{safe_title}</h2>"
-        f"<p>{safe_body}</p>"
-        f"<p>{''.join(links)}</p>"
-        f'<p style="color:#666;font-size:12px">Open Sayvors Guard to mark this '
-        f"alert reported or resolved.</p>"
+        "Open Google report form</a></p>"
+        f'<p style="color:#666;font-size:12px">Open Sayvors Guard to mark alerts '
+        "reported or resolved. Sayvors never reports on your behalf.</p>"
     )
     text = (
-        f"{title}\n\n{body}\n\n"
-        f"Google Maps: {maps or 'not available'}\n"
-        f"Google report form: {GOOGLE_REDRESSAL_FORM_URL}\n\n"
-        f"Manage in Sayvors Guard: /dashboard/guard#brand-protection"
+        f"Brand protection: {total} new alert{'s' if total != 1 else ''} "
+        f"for {brand_name}\n"
+        f"{summary}.\n\n"
+        + "\n\n".join(text_items)
+        + f"\n\nGoogle report form: {GOOGLE_REDRESSAL_FORM_URL}\n\n"
+        "Manage in Sayvors Guard: /dashboard/guard#brand-protection\n"
+        "Sayvors never reports on your behalf."
     )
-    return title, html_body, text
+    return subject[:500], html_body, text
 
 
 async def dispatch_alert_emails(
-    db: AsyncSession, brand: GuardBrand, alerts: list[GuardAlert]
+    db: AsyncSession,
+    brand: GuardBrand,
+    alerts: list[GuardAlert],
+    *,
+    batch_key: str | None = None,
 ) -> None:
-    """Queue one email per new alert via the durable outbox; never breaks scan."""
+    """Queue ONE summary email for the whole batch via the durable outbox."""
     recipient = normalize_email(brand.alert_email)
-    if not recipient:
+    if not recipient or not alerts:
         return
-    for alert in alerts:
-        try:
-            title, html_body, text = _email_html(alert)
-            await enqueue_email(
-                db,
-                to=recipient,
-                subject=f"[Sayvors Guard] {title}"[:500],
-                html=html_body,
-                text=text,
-                kind="security",
-                tenant_id=brand.tenant_id,
-                idempotency_key=f"guard-alert:{alert.id}",
-            )
-        except Exception as exc:  # noqa: BLE001 - alert already saved; log and continue
-            logger.warning(
-                "Guard alert email queue failed alert=%s: %s", alert.id, exc
-            )
+    key = (batch_key or f"guard-alert:{alerts[0].id}")[:160]
+    try:
+        subject, html_body, text = _batch_email_content(brand, alerts)
+        await enqueue_email(
+            db,
+            to=recipient,
+            subject=subject,
+            html=html_body,
+            text=text,
+            kind="security",
+            tenant_id=brand.tenant_id,
+            idempotency_key=key,
+        )
+    except Exception as exc:  # noqa: BLE001 - alerts already saved; log and continue
+        logger.warning(
+            "Guard alert email queue failed brand=%s alerts=%d: %s",
+            brand.id,
+            len(alerts),
+            exc,
+        )
 
 
 async def dispatch_alert_emails_for_tenant(
@@ -1333,7 +1452,10 @@ async def record_tamper_alerts(
         source=getattr(sensitive[0], "source", "scheduled") or "scheduled",
         now=stamp,
     )
-    return [row] if created else []
+    if not created:
+        return []
+    await _notify_alerts_batch(db, brand, [row])
+    return [row]
 
 
 # ── Places API ──────────────────────────────────────────────────────────────
@@ -1483,9 +1605,9 @@ async def _search_free_maps(
             "address": _truncate(str(item.get("address") or "") or None, 500),
             "phone": _truncate(str(item.get("phone") or "") or None, 40),
             "website": _truncate(str(item.get("website") or "") or None, 500),
-            "google_maps_uri": _truncate(
+            "google_maps_uri": _place_maps_url(
+                place_id,
                 str(item.get("maps_url") or item.get("google_maps_uri") or "") or None,
-                1000,
             ),
             "latitude": item.get("latitude"),
             "longitude": item.get("longitude"),
@@ -1902,6 +2024,7 @@ async def scan_brand(
             }
             for row in new_alerts[:BRAND_SCAN_ALERTS_IN_SUMMARY]
         ]
+        scan_id = str(uuid.uuid4())
         brand.last_scan_at = stamp
         brand.next_scan_at = stamp + timedelta(hours=interval_hours)
         brand.last_scan_error = None
@@ -1910,7 +2033,7 @@ async def scan_brand(
         db.add(brand)
         db.add(
             GuardBrandScan(
-                id=str(uuid.uuid4()),
+                id=scan_id,
                 tenant_id=tenant_id,
                 brand_id=brand_id,
                 source=source,
@@ -1923,9 +2046,16 @@ async def scan_brand(
                 created_at=stamp,
             )
         )
+        if new_alerts:
+            await _notify_alerts_batch(db, brand, new_alerts)
         await db.commit()
         if new_alerts:
-            await dispatch_alert_emails(db, brand, new_alerts)
+            await dispatch_alert_emails(
+                db,
+                brand,
+                new_alerts,
+                batch_key=f"guard-scan:{scan_id}",
+            )
         return {
             "configured": True,
             "brand_id": brand_id,

@@ -215,7 +215,14 @@ describe("GuardBrandProtection", () => {
     );
     expect(
       screen.getByRole("link", { name: "Open on Google Maps" }),
-    ).toHaveAttribute("href", "https://maps.google.com/?cid=ChIJ-fake-1");
+    ).toHaveAttribute(
+      "href",
+      "https://www.google.com/maps/place/?q=place_id:ChIJ-fake-1",
+    );
+    expect(screen.getByText("Alert actions")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Open on Google Maps shows the exact listing/),
+    ).toBeInTheDocument();
 
     // Explanatory info is shown after the working content, not above it.
     const info = screen.getByText("How brand protection works");

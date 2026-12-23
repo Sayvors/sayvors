@@ -322,8 +322,14 @@ async def test_brand_scan_creates_deduped_fake_and_tamper_alerts(
             )
         ).scalars().all()
     )
-    assert len(notes) == 2
-    assert all(n.data["report_url"] == bp.GOOGLE_REDRESSAL_FORM_URL for n in notes)
+    assert len(notes) == 1
+    note = notes[0]
+    assert note.data["report_url"] == bp.GOOGLE_REDRESSAL_FORM_URL
+    assert note.data["alert_count"] == 2
+    assert note.data["fake_listing_count"] == 1
+    assert note.data["tamper_count"] == 1
+    assert len(note.data["alert_ids"]) == 2
+    assert "2" in note.title
 
     emails = list(
         (
@@ -332,9 +338,15 @@ async def test_brand_scan_creates_deduped_fake_and_tamper_alerts(
             )
         ).scalars().all()
     )
-    assert len(emails) == 2
-    assert all(e.kind == "security" for e in emails)
-    assert len({e.idempotency_key for e in emails}) == 2
+    assert len(emails) == 1
+    email = emails[0]
+    assert email.kind == "security"
+    assert email.idempotency_key.startswith("guard-scan:")
+    assert "2" in email.subject
+    assert "Tamkeen HR" in (email.html or "")
+    assert "https://www.google.com/maps/place/?q=place_id:ChIJ-fake-1" in (
+        email.html or ""
+    )
 
     # Same results on the next scan must update last_seen_at, not duplicate.
     brand2 = await db.get(GuardBrand, brand.id)
@@ -366,7 +378,7 @@ async def test_brand_scan_creates_deduped_fake_and_tamper_alerts(
                 )
             )
         ).scalar_one()
-    ) == 2
+    ) == 1
 
     scans = list(
         (
@@ -523,6 +535,10 @@ async def test_alerts_api_status_whitelist_and_tenant_scope(
     alert = body["items"][0]
     assert alert["alert_type"] == "FAKE_LISTING"
     assert alert["report_url"] == bp.GOOGLE_REDRESSAL_FORM_URL
+    assert (
+        alert["google_maps_uri"]
+        == "https://www.google.com/maps/place/?q=place_id:ChIJ-fake-1"
+    )
 
     # Foreign tenant cannot see or mutate it.
     other = "other-brand-tenant"

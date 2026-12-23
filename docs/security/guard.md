@@ -223,9 +223,13 @@ API routes, and the Guard dashboard):
 
 ### Alerts and API
 
-- New alerts create an in-app `guard_threat` notification (Guard category) and
-  queue one transactional email per alert through the durable email outbox
-  (idempotency key `guard-alert:<alert_id>`) to the brand alert email.
+- New alerts are batched: each scan (or tamper capture) creates ONE in-app
+  `guard_threat` notification with the total count and breakdown and queues ONE
+  transactional summary email through the durable email outbox to the brand
+  alert email. The email lists every new listing/edit with canonical Google
+  Maps links (`google.com/maps/place/?q=place_id:<place_id>`) and the Google
+  Business Redressal Complaint Form link. Batch idempotency key is
+  `guard-scan:<scan_id>`; tamper captures use `guard-alert:<alert_id>`.
 - Guard API additions (tenant-scoped, `locations.view` read /
   `locations.manage` write): `GET/PUT /api/v1/guard/brand`,
   `POST/DELETE /api/v1/guard/brand/keywords`, `POST/DELETE
