@@ -170,10 +170,10 @@ const COPY = {
     addBranch: "Add official branch",
     branchAdded: "Official branch added.",
     branchRemoved: "Official branch removed.",
-    configTitle: "Configuration",
+    configTitle: "Brand profile",
     configHint:
-      "This is where your brand identity and search terms live. Sayvors uses them to find Google listings that use your name.",
-    settingsTitle: "Brand settings",
+      "Tell Sayvors who your brand is, where alerts go, and how often to scan Google. Your brand name is always searched automatically — extra search names below are optional.",
+    settingsTitle: "Brand details",
     brandName: "Brand / business name",
     alertEmail: "Alert email",
     alertEmailHint:
@@ -186,15 +186,16 @@ const COPY = {
     save: "Save settings",
     saving: "Saving…",
     saved: "Brand settings saved.",
-    keywordsTitle: "Search keywords & aliases",
+    keywordsTitle: "Extra search names",
     keywordsHint:
-      "Arabic and English names, abbreviations and common misspellings. Each keyword is one Google Places query per scan.",
-    keywordsEmpty: "No extra keywords yet. Your brand name is always searched.",
-    keywordInputAria: "New search keyword or alias",
+      "Your brand name is always searched. Add only other names someone might use on a Google listing: Arabic or English translations, abbreviations, or common misspellings. Each extra name adds one Google Places query per scan.",
+    keywordsEmpty: "No extra names yet. Your brand name alone is already searched.",
+    alwaysSearched: "Always searched",
+    keywordInputAria: "New extra search name or alias",
     keywordPh: "e.g. تمكين HR or Tamkeen",
-    addKeyword: "Add keyword",
-    keywordAdded: "Keyword added.",
-    keywordRemoved: "Keyword removed.",
+    addKeyword: "Add name",
+    keywordAdded: "Extra search name added.",
+    keywordRemoved: "Extra search name removed.",
     scansTitle: "Scans & results",
     scansHint:
       "Each scan searches Google Places with your keywords, compares results with your official branches, and records any new alerts under Suspicious listings below.",
@@ -302,10 +303,10 @@ const COPY = {
     addBranch: "إضافة فرع رسمي",
     branchAdded: "تمت إضافة الفرع الرسمي.",
     branchRemoved: "تمت إزالة الفرع الرسمي.",
-    configTitle: "الإعدادات",
+    configTitle: "ملف النشاط التجاري",
     configHint:
-      "هنا تُحفظ هوية نشاطك وكلمات البحث. تستخدمها سيفورز للعثور على قوائم Google التي تستخدم اسمك.",
-    settingsTitle: "إعدادات النشاط",
+      "أخبر سيفورز باسم نشاطك، وأين تُرسل التنبيهات، وكم مرة تفحص Google. يُبحث عن اسم نشاطك تلقائياً دائماً — الأسماء الإضافية بالأسفل اختيارية.",
+    settingsTitle: "بيانات النشاط",
     brandName: "اسم النشاط / العلامة",
     alertEmail: "بريد التنبيهات",
     alertEmailHint:
@@ -318,15 +319,16 @@ const COPY = {
     save: "حفظ الإعدادات",
     saving: "جارٍ الحفظ…",
     saved: "تم حفظ إعدادات النشاط.",
-    keywordsTitle: "كلمات البحث والأسماء البديلة",
+    keywordsTitle: "أسماء بحث إضافية",
     keywordsHint:
-      "الأسماء العربية والإنجليزية والاختصارات والأخطاء الشائعة. كل كلمة تعني استعلام Google Places واحداً في كل فحص.",
-    keywordsEmpty: "لا توجد كلمات إضافية بعد. اسم نشاطك يُبحث عنه دائماً.",
-    keywordInputAria: "كلمة بحث أو اسم بديل جديد",
+      "يُبحث عن اسم نشاطك تلقائياً دائماً. أضف فقط أسماء أخرى قد يستخدمها أحدهم في قائمة Google: ترجمة عربية أو إنجليزية، اختصار، أو خطأ شائع. كل اسم إضافي يضيف استعلام Google Places واحداً في كل فحص.",
+    keywordsEmpty: "لا توجد أسماء إضافية بعد. اسم نشاطك وحده يُبحث عنه تلقائياً.",
+    alwaysSearched: "يُبحث دائماً",
+    keywordInputAria: "اسم بحث إضافي أو اسم بديل جديد",
     keywordPh: "مثال: تمكين HR أو Tamkeen",
-    addKeyword: "إضافة كلمة",
-    keywordAdded: "تمت إضافة الكلمة.",
-    keywordRemoved: "تمت إزالة الكلمة.",
+    addKeyword: "إضافة اسم",
+    keywordAdded: "تمت إضافة اسم البحث الإضافي.",
+    keywordRemoved: "تمت إزالة اسم البحث الإضافي.",
     scansTitle: "الفحوصات ونتائجها",
     scansHint:
       "يبحث كل فحص في Google Places بكلماتك، ويقارن النتائج بالفروع الرسمية، ويسجّل أي تنبيهات جديدة تحت «القوائم المشبوهة» بالأسفل.",
@@ -1032,30 +1034,35 @@ export default function GuardBrandProtection() {
             <p className="mt-1 text-[11.5px] leading-relaxed text-[var(--ui-ink-2)]">
               {c.keywordsHint}
             </p>
-            {keywordRows.length === 0 ? (
-              <p className="mt-3 rounded-[8px] border border-dashed border-[var(--ui-line)] bg-[var(--ui-surface)] p-3 text-center text-[11px] text-[var(--ui-ink-2)]">
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-deep-violet/15 bg-deep-violet/[0.06] px-2.5 py-1 text-[11px] font-semibold text-deep-violet">
+                {brand.name}
+                <span className="rounded-full bg-[var(--ui-surface)] px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-[0.04em] text-[var(--ui-ink-2)]">
+                  {c.alwaysSearched}
+                </span>
+              </span>
+              {keywordRows.map((row) => (
+                <span
+                  key={row.id}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ui-ink)]"
+                >
+                  {row.keyword}
+                  <button
+                    type="button"
+                    aria-label={`${c.remove} ${row.keyword}`}
+                    onClick={() => void removeKeyword(row.id)}
+                    disabled={busy !== null}
+                    className="text-ink/40 transition hover:text-red-600 disabled:opacity-40"
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+            {keywordRows.length === 0 && (
+              <p className="mt-2 text-[10.5px] text-[var(--ui-ink-2)]">
                 {c.keywordsEmpty}
               </p>
-            ) : (
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {keywordRows.map((row) => (
-                  <span
-                    key={row.id}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-deep-violet/15 bg-deep-violet/[0.06] px-2.5 py-1 text-[11px] font-semibold text-deep-violet"
-                  >
-                    {row.keyword}
-                    <button
-                      type="button"
-                      aria-label={`${c.remove} ${row.keyword}`}
-                      onClick={() => void removeKeyword(row.id)}
-                      disabled={busy !== null}
-                      className="text-deep-violet/50 transition hover:text-red-600 disabled:opacity-40"
-                    >
-                      ×
-                    </button>
-                  </span>
-                ))}
-              </div>
             )}
             <div className="mt-4 flex gap-2">
               <input

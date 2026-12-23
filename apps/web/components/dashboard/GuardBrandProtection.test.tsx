@@ -40,8 +40,8 @@ const OVERVIEW = {
   keywords: [
     {
       id: "kw-1",
-      keyword: "Tamkeen HR",
-      language: null,
+      keyword: "تمكين",
+      language: "ar",
       enabled: true,
       created_at: "2026-12-20T10:00:00Z",
     },
@@ -192,8 +192,10 @@ describe("GuardBrandProtection", () => {
     expect(screen.getByText("Tamkeen HR Riyadh")).toBeInTheDocument();
     expect(screen.getByText("Tamkeen HR Jeddah")).toBeInTheDocument();
     expect(screen.getByText("Add a new official branch")).toBeInTheDocument();
-    expect(screen.getByText("Configuration")).toBeInTheDocument();
-    expect(screen.getByText("Brand settings")).toBeInTheDocument();
+    expect(screen.getByText("Brand profile")).toBeInTheDocument();
+    expect(screen.getByText("Brand details")).toBeInTheDocument();
+    expect(screen.getByText("Extra search names")).toBeInTheDocument();
+    expect(screen.getByText("Always searched")).toBeInTheDocument();
     expect(screen.getByText("Scans & results")).toBeInTheDocument();
     expect(screen.getByText("Suspicious listings & unauthorized edits")).toBeInTheDocument();
 

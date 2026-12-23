@@ -139,6 +139,26 @@ async def test_brand_api_auto_whitelists_connected_channel_and_manages_settings(
 ):
     await _seed_official(db, user_id)
     monkeypatch.setattr(bp, "places_configured", lambda: True)
+    # Legacy rows: the brand name itself and a connected branch name as
+    # keywords must be pruned; keywords are extra aliases only.
+    brand = await bp.ensure_brand(db, user_id)
+    db.add(
+        GuardBrandKeyword(
+            id="stale-brand-keyword",
+            brand_id=brand.id,
+            keyword="Tamkeen HR",
+            normalized_keyword="tamkeen hr",
+        )
+    )
+    db.add(
+        GuardBrandKeyword(
+            id="stale-branch-keyword",
+            brand_id=brand.id,
+            keyword="Tamkeen HR Riyadh",
+            normalized_keyword="tamkeen hr riyadh",
+        )
+    )
+    await db.commit()
 
     res = client.get("/api/v1/guard/brand")
     assert res.status_code == 200, res.text
@@ -161,10 +181,10 @@ async def test_brand_api_auto_whitelists_connected_channel_and_manages_settings(
             "removable": False,
         }
     ]
-    assert [kw["keyword"] for kw in body["keywords"]] == ["Tamkeen HR"]
+    assert body["keywords"] == []
     assert body["scans"] == []
 
-    # Update settings + add an Arabic keyword.
+    # Update settings + add an Arabic alias.
     res = client.put(
         "/api/v1/guard/brand",
         json={
@@ -185,9 +205,12 @@ async def test_brand_api_auto_whitelists_connected_channel_and_manages_settings(
     )
     assert res.status_code == 201, res.text
     keywords = res.json()["keywords"]
-    assert {kw["keyword"] for kw in keywords} == {"Tamkeen HR", "تمكين"}
-    arabic_id = next(kw["id"] for kw in keywords if kw["keyword"] == "تمكين")
-    # Duplicate keyword is rejected.
+    assert [kw["keyword"] for kw in keywords] == ["تمكين"]
+    arabic_id = keywords[0]["id"]
+    # Duplicate alias and aliases already covered by the brand name are rejected.
+    assert client.post(
+        "/api/v1/guard/brand/keywords", json={"keyword": "تمكين"}
+    ).status_code == 400
     assert client.post(
         "/api/v1/guard/brand/keywords", json={"keyword": "TAMKEEN HR"}
     ).status_code == 400
@@ -263,7 +286,8 @@ async def test_brand_scan_creates_deduped_fake_and_tamper_alerts(
     assert result["configured"] is True
     assert result["queries"] == 1
     assert result["alerts_created"] == 2
-    assert calls and calls[0]["region_code"] == "SA"
+    assert calls and calls[0]["query"] == "Tamkeen HR"
+    assert calls[0]["region_code"] == "SA"
 
     alerts = list(
         (

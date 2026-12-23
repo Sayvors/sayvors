@@ -125,6 +125,19 @@ def _compact(value: str | None) -> str:
     return normalize_name(value).replace(" ", "")
 
 
+def _is_redundant_alias(alias_normalized: str, brand_normalized: str) -> bool:
+    """True when the brand name is already contained in the alias.
+
+    Searches and matching are containment based, so an alias that contains the
+    brand name adds no coverage and only burns a Places query.
+    """
+    alias_compact = str(alias_normalized or "").replace(" ", "")
+    brand_compact = str(brand_normalized or "").replace(" ", "")
+    if not alias_compact or not brand_compact:
+        return False
+    return alias_compact == brand_compact or brand_compact in alias_compact
+
+
 def normalize_place_id(value: str | None) -> str:
     raw = str(value or "").strip()
     if raw.startswith("places/"):
@@ -274,17 +287,6 @@ async def _create_brand_in_session(
         consecutive_failures=0,
     )
     db.add(brand)
-    normalized_keyword = normalize_name(name)
-    if normalized_keyword:
-        db.add(
-            GuardBrandKeyword(
-                id=str(uuid.uuid4()),
-                brand_id=brand.id,
-                keyword=name[:MAX_KEYWORD_LENGTH],
-                normalized_keyword=normalized_keyword[:MAX_KEYWORD_LENGTH],
-                language=None,
-            )
-        )
     return brand
 
 
@@ -485,6 +487,26 @@ async def sync_whitelist_from_channels(
                         setattr(row, key, value)
             db.add(row)
         synced += 1
+    # Keywords are extra aliases only. The brand name is always queried
+    # automatically; remove legacy rows that duplicate it, are already covered
+    # by it, or are just connected branch display names wasting Places quota.
+    branch_norms = {
+        norm
+        for channel in channels
+        if (norm := normalize_name(channel.display_name))
+    }
+    keyword_rows = list(
+        (
+            await db.execute(
+                select(GuardBrandKeyword).where(GuardBrandKeyword.brand_id == brand.id)
+            )
+        ).scalars().all()
+    )
+    for keyword_row in keyword_rows:
+        if _is_redundant_alias(
+            keyword_row.normalized_keyword, brand.normalized_name
+        ) or keyword_row.normalized_keyword in branch_norms:
+            await db.delete(keyword_row)
     if commit:
         await db.commit()
     else:
@@ -496,12 +518,16 @@ async def update_brand(
     db: AsyncSession, tenant_id: str, data: dict[str, Any]
 ) -> GuardBrand:
     brand = await ensure_brand(db, tenant_id)
+    old_normalized = brand.normalized_name
+    name_changed = False
     if "name" in data and data["name"] is not None:
         name = str(data["name"]).strip()[:160]
         if not name:
             raise ValueError("Brand name is required.")
+        new_normalized = normalize_name(name) or "business"
+        name_changed = new_normalized != brand.normalized_name
         brand.name = name
-        brand.normalized_name = normalize_name(name) or "business"
+        brand.normalized_name = new_normalized
     if "region_code" in data and data["region_code"] is not None:
         region = str(data["region_code"]).strip().upper()[:8]
         if not re.fullmatch(r"[A-Z]{2}", region):
@@ -542,36 +568,23 @@ async def update_brand(
         brand.center_lat = brand.center_lng = None
     if "radius_meters" in data and data["radius_meters"] is not None:
         brand.radius_meters = max(1000, min(50000, int(data["radius_meters"])))
-    # Ensure the brand name itself is always searchable.
+    # Brand name is searched automatically; keyword rows are extra aliases only.
     if brand.normalized_name:
-        existing_keyword = (
-            await db.execute(
-                select(GuardBrandKeyword).where(
-                    GuardBrandKeyword.brand_id == brand.id,
-                    GuardBrandKeyword.normalized_keyword == brand.normalized_name,
-                )
-            )
-        ).scalar_one_or_none()
-        if existing_keyword is None:
-            count = int(
-                (
-                    await db.execute(
-                        select(func.count(GuardBrandKeyword.id)).where(
-                            GuardBrandKeyword.brand_id == brand.id
-                        )
-                    )
-                ).scalar_one()
-                or 0
-            )
-            if count < int(getattr(settings, "GUARD_BRAND_MAX_KEYWORDS", 8) or 8):
-                db.add(
-                    GuardBrandKeyword(
-                        id=str(uuid.uuid4()),
-                        brand_id=brand.id,
-                        keyword=brand.name[:MAX_KEYWORD_LENGTH],
-                        normalized_keyword=brand.normalized_name,
+        redundant_norms = {brand.normalized_name}
+        if name_changed and old_normalized:
+            redundant_norms.add(old_normalized)
+        stale_keywords = list(
+            (
+                await db.execute(
+                    select(GuardBrandKeyword).where(
+                        GuardBrandKeyword.brand_id == brand.id,
+                        GuardBrandKeyword.normalized_keyword.in_(redundant_norms),
                     )
                 )
+            ).scalars().all()
+        )
+        for stale_keyword in stale_keywords:
+            await db.delete(stale_keyword)
     brand.updated_at = _utcnow()
     db.add(brand)
     await db.commit()
@@ -587,7 +600,10 @@ async def add_keyword(
     normalized = normalize_name(raw)
     if not raw or not normalized:
         raise ValueError("Enter a brand name or alias to search.")
+    if _is_redundant_alias(normalized, brand.normalized_name):
+        raise ValueError("Your brand name already covers that search. Add a different alias.")
     max_keywords = max(1, min(20, int(getattr(settings, "GUARD_BRAND_MAX_KEYWORDS", 8) or 8)))
+    max_extra_aliases = max(0, max_keywords - 1)
     current = int(
         (
             await db.execute(
@@ -608,8 +624,8 @@ async def add_keyword(
     ).scalar_one_or_none()
     if existing is not None:
         raise ValueError("That keyword is already in the list.")
-    if current >= max_keywords:
-        raise ValueError(f"At most {max_keywords} search keywords are allowed.")
+    if current >= max_extra_aliases:
+        raise ValueError(f"At most {max_extra_aliases} extra search names are allowed.")
     row = GuardBrandKeyword(
         id=str(uuid.uuid4()),
         brand_id=brand.id,
@@ -640,9 +656,6 @@ async def remove_keyword(db: AsyncSession, tenant_id: str, keyword_id: str) -> b
     ).scalar_one_or_none()
     if row is None:
         return False
-    # Keep at least the brand's own name as a scan term.
-    if row.normalized_keyword == brand.normalized_name:
-        raise ValueError("The brand name keyword cannot be removed.")
     await db.delete(row)
     await db.commit()
     return True
@@ -1594,7 +1607,7 @@ async def scan_brand(
     tenant_id = brand.tenant_id
     interval_hours = max(1, min(168, int(brand.scan_interval_hours or 12)))
     try:
-        keywords = list(
+        extra_keywords = list(
             (
                 await db.execute(
                     select(GuardBrandKeyword)
@@ -1606,15 +1619,22 @@ async def scan_brand(
                 )
             ).scalars().all()
         )
-        if not keywords:
-            keywords = [
-                GuardBrandKeyword(
-                    brand_id=brand.id,
-                    keyword=brand.name,
-                    normalized_keyword=brand.normalized_name,
-                    enabled=True,
-                )
-            ]
+        # The brand name is always the first query; aliases add optional extra
+        # coverage and duplicate/covered rows are skipped.
+        keywords: list[GuardBrandKeyword] = []
+        seen_terms: set[str] = set()
+        brand_term = GuardBrandKeyword(
+            brand_id=brand.id,
+            keyword=brand.name,
+            normalized_keyword=brand.normalized_name,
+            enabled=True,
+        )
+        for term in [brand_term, *extra_keywords]:
+            term_norm = normalize_name(term.keyword) or term.normalized_keyword
+            if not term_norm or term_norm in seen_terms:
+                continue
+            seen_terms.add(term_norm)
+            keywords.append(term)
         whitelist = list(
             (
                 await db.execute(

@@ -169,9 +169,13 @@ API routes, and the Guard dashboard):
   name, region code, optional scan center/radius, official website domains,
   alert email, scan schedule and failure backoff. Brand setup auto-creates from
   the workspace business name / first Google channel.
-- `guard_brand_keywords`: bounded Arabic/English names and aliases searched
+- `guard_brand_keywords`: optional extra Arabic/English aliases searched
   through Google Places API (New) Text Search. The brand name itself is always
-  a keyword and cannot be removed. Default cap is 8 keywords (configurable).
+  searched automatically as the first query and is not stored as a removable
+  keyword row. Aliases already covered by the brand name (containing it) or
+  equal to a connected branch display name are rejected/pruned as redundant.
+  Default cap is 8 total queries per scan (brand name + up to 7 extra aliases,
+  configurable).
 - `guard_whitelist_locations`: official branch `place_id`s and canonical
   name/phone/website/address/coordinates. Every connected Google channel is
   automatically synced into the whitelist; canonical values are not overwritten
