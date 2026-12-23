@@ -226,13 +226,14 @@ API routes, and the Guard dashboard):
 - Guard dashboard separates the page into two tabs:
   `Monitoring & edits` (Guard mode, how-monitoring-works guide, monitored
   locations, performance trend, change history, competitor changes) and
-  `Brand protection`. The Brand Protection tab is laid out in order: how it
-  works, official branches under the brand with add-branch instructions
-  (Google Place ID Finder link + manual branch form), configuration (brand
-  settings + keyword aliases), scans & results (last/next scan, scan-now, scan
-  history table with new alert results), and suspicious listings/alerts with
-  suspicious vs expected values, Google Maps/report links and status actions.
-  `/dashboard/guard#brand-protection` opens the Brand Protection tab.
+  `Brand protection`. The Brand Protection tab is laid out in order: official
+  branches under the brand with add-branch instructions (Google Place ID Finder
+  link + manual branch form), configuration (brand identity settings + keyword
+  aliases), scans & results (last/next scan, scan-now, scan history table with
+  new alert results), suspicious listings/alerts with suspicious vs expected
+  values, Google Maps/report links and status actions, and the "How brand
+  protection works" information section at the bottom. `/dashboard/guard#brand-protection`
+  opens the Brand Protection tab.
 
 ## Not In Scope (Yet)
 

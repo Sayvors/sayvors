@@ -213,6 +213,13 @@ describe("GuardBrandProtection", () => {
     expect(
       screen.getByRole("link", { name: "Open on Google Maps" }),
     ).toHaveAttribute("href", "https://maps.google.com/?cid=ChIJ-fake-1");
+
+    // Explanatory info is shown after the working content, not above it.
+    const info = screen.getByText("How brand protection works");
+    const alerts = screen.getByText("Suspicious listings & unauthorized edits");
+    expect(
+      info.compareDocumentPosition(alerts) & Node.DOCUMENT_POSITION_PRECEDING,
+    ).toBeTruthy();
   });
 
   it("hides next scan and disables scanning when Places is not configured", () => {
@@ -232,8 +239,8 @@ describe("GuardBrandProtection", () => {
     expect(
       screen.getByText(/Google Places API is not configured/),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/Next scan:/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Last scan:/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Next scan")).not.toBeInTheDocument();
+    expect(screen.queryByText("Last scan")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Scan Google now" })).toBeDisabled();
     expect(
       screen.getByText("No scans yet. Run Scan Google now to check Google Places."),

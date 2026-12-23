@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiFetch } from "@/lib/api-rag";
@@ -110,6 +110,18 @@ interface AlertsResponse {
 const PLACE_ID_FINDER_URL =
   "https://developers.google.com/maps/documentation/places/web-service/place-id";
 
+const CARD_CLASS =
+  "rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-4 shadow-[0_16px_40px_-36px_rgba(26,18,48,0.5)] sm:p-5 dark:shadow-none";
+const INNER_CARD_CLASS =
+  "rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/35 p-4";
+const PRIMARY_BUTTON =
+  "inline-flex h-8 items-center justify-center rounded-[8px] bg-deep-violet px-3 text-[11.5px] font-bold text-white transition hover:bg-deep-violet/90 active:translate-y-px disabled:opacity-50";
+const SECONDARY_BUTTON =
+  "inline-flex h-8 items-center justify-center rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-3 text-[11.5px] font-bold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)] active:translate-y-px disabled:opacity-50";
+const FIELD_LABEL =
+  "block text-[11px] font-bold tracking-[0.01em] text-[var(--ui-ink)]";
+const FIELD_HINT = "mt-1 block text-[10.5px] font-normal leading-relaxed text-[var(--ui-ink-2)]";
+
 const COPY = {
   en: {
     eyebrow: "BRAND PROTECTION",
@@ -125,19 +137,24 @@ const COPY = {
       "Set your brand name and search keywords/aliases in Configuration below.",
       "Your official branches are the connected Google locations plus any branch you add manually. Listings using your brand name that are not on this list are treated as suspicious.",
       "Sayvors scans Google Places on your schedule, or manually when you click Scan Google now. Each scan is saved under Scans & results.",
-      "Review alerts under Suspicious listings. Report fake listings or unauthorized edits to Google yourself, then mark the alert reported or resolved. Sayvors never auto-reports.",
+      "Review alerts under Suspicious listings. Report fake listings or unauthorized edits to Google yourself, then mark the alert reported or resolved.",
     ],
+    howFootnote:
+      "Sayvors never reports on your behalf. You review each alert and decide what to submit to Google.",
     openFake: "Open fake listings",
     openTampered: "Open unauthorized edits",
     branchesTitle: "Official branches under your brand",
     branchesHint:
       "Connected Google locations are added automatically as official branches. Add official branches that are not connected to Sayvors yet so they are protected and never flagged as fake.",
-    branchesCount: "{n} official branch(es)",
+    branchesCountOne: "1 official branch",
+    branchesCountMany: "{n} official branches",
     branchesEmpty:
       "No official branches yet. Connect a Google location or add one manually below.",
     connected: "Connected Google branch",
     manual: "Added manually",
     remove: "Remove",
+    removeBranchAria: "Remove official branch {name}",
+    placeIdShort: "Place ID",
     addBranchTitle: "Add a new official branch",
     addBranchHow:
       "To find the branch's Google Place ID, open Google's Place ID Finder, search the branch name and address, then copy the Place ID that starts with “ChIJ”.",
@@ -154,6 +171,8 @@ const COPY = {
     branchAdded: "Official branch added.",
     branchRemoved: "Official branch removed.",
     configTitle: "Configuration",
+    configHint:
+      "This is where your brand identity and search terms live. Sayvors uses them to find Google listings that use your name.",
     settingsTitle: "Brand settings",
     brandName: "Brand / business name",
     alertEmail: "Alert email",
@@ -170,6 +189,7 @@ const COPY = {
     keywordsTitle: "Search keywords & aliases",
     keywordsHint:
       "Arabic and English names, abbreviations and common misspellings. Each keyword is one Google Places query per scan.",
+    keywordsEmpty: "No extra keywords yet. Your brand name is always searched.",
     keywordInputAria: "New search keyword or alias",
     keywordPh: "e.g. تمكين HR or Tamkeen",
     addKeyword: "Add keyword",
@@ -186,8 +206,10 @@ const COPY = {
       "Scan finished: {q} keyword(s) searched, {c} candidate(s) checked, {a} new alert(s).",
     lastScan: "Last scan",
     nextScan: "Next scan",
+    scanEvery: "Scan schedule",
     notScannedYet: "Not scanned yet",
     never: "Never",
+    scheduleOffValue: "Off",
     scheduledOff:
       "Scheduled scanning is off. Turn it on in Brand settings or run a manual scan.",
     scheduleUnavailable:
@@ -209,6 +231,8 @@ const COPY = {
     alertsTitle: "Suspicious listings & unauthorized edits",
     alertsHint:
       "Suspected fake listings using your brand name and unauthorized changes to official branches. Report to Google manually; Sayvors never auto-reports.",
+    filterType: "Type",
+    filterStatus: "Status",
     all: "All",
     open: "Open",
     reported: "Reported",
@@ -228,6 +252,7 @@ const COPY = {
     expected: "Your official profile",
     phone: "Phone",
     website: "Website",
+    address: "Address",
     actionFailed: "That action failed.",
   },
   ar: {
@@ -244,19 +269,24 @@ const COPY = {
       "اضبط اسم النشاط وكلمات البحث والأسماء البديلة في الإعدادات بالأسفل.",
       "الفروع الرسمية هي مواقع Google المتصلة بالإضافة إلى أي فرع تضيفه يدوياً. أي قائمة تستخدم اسم نشاطك وليست ضمن هذه القائمة تُعتبر مشبوهة.",
       "تفحص سيفورز Google Places حسب الجدول، أو يدوياً عند الضغط على «افحص Google الآن». يُحفظ كل فحص في «الفحوصات ونتائجها».",
-      "راجع التنبيهات في «القوائم المشبوهة». أبلغ Google بنفسك عن القوائم المزيفة أو التعديلات غير المصرح بها ثم حدّد التنبيه كمُبلَغ أو محلول. سيفورز لا يرسل بلاغات تلقائياً.",
+      "راجع التنبيهات في «القوائم المشبوهة». أبلغ Google بنفسك عن القوائم المزيفة أو التعديلات غير المصرح بها ثم حدّد التنبيه كمُبلَغ أو محلول.",
     ],
+    howFootnote:
+      "سيفورز لا يرسل بلاغات نيابة عنك. أنت تراجع كل تنبيه وتقرر ما ترسله إلى Google.",
     openFake: "قوائم مزيفة مفتوحة",
     openTampered: "تعديلات غير مصرح بها",
     branchesTitle: "الفروع الرسمية تحت نشاطك",
     branchesHint:
       "تُضاف مواقع Google المتصلة تلقائياً كفروع رسمية. أضف الفروع الرسمية غير المتصلة بسيفورز بعد حتى تكون محمية ولا تُصنّف كقوائم مزيفة.",
-    branchesCount: "{n} فرع رسمي",
+    branchesCountOne: "فرع رسمي واحد",
+    branchesCountMany: "{n} فروع رسمية",
     branchesEmpty:
       "لا توجد فروع رسمية بعد. اربط موقع Google أو أضف فرعاً يدوياً بالأسفل.",
     connected: "فرع Google متصل",
     manual: "مضاف يدوياً",
     remove: "إزالة",
+    removeBranchAria: "إزالة الفرع الرسمي {name}",
+    placeIdShort: "المعرّف",
     addBranchTitle: "إضافة فرع رسمي جديد",
     addBranchHow:
       "لمعرفة معرّف Google Place ID للفرع: افتح أداة Google Place ID Finder، وابحث باسم الفرع وعنوانه، ثم انسخ المعرّف الذي يبدأ بـ «ChIJ».",
@@ -273,6 +303,8 @@ const COPY = {
     branchAdded: "تمت إضافة الفرع الرسمي.",
     branchRemoved: "تمت إزالة الفرع الرسمي.",
     configTitle: "الإعدادات",
+    configHint:
+      "هنا تُحفظ هوية نشاطك وكلمات البحث. تستخدمها سيفورز للعثور على قوائم Google التي تستخدم اسمك.",
     settingsTitle: "إعدادات النشاط",
     brandName: "اسم النشاط / العلامة",
     alertEmail: "بريد التنبيهات",
@@ -289,6 +321,7 @@ const COPY = {
     keywordsTitle: "كلمات البحث والأسماء البديلة",
     keywordsHint:
       "الأسماء العربية والإنجليزية والاختصارات والأخطاء الشائعة. كل كلمة تعني استعلام Google Places واحداً في كل فحص.",
+    keywordsEmpty: "لا توجد كلمات إضافية بعد. اسم نشاطك يُبحث عنه دائماً.",
     keywordInputAria: "كلمة بحث أو اسم بديل جديد",
     keywordPh: "مثال: تمكين HR أو Tamkeen",
     addKeyword: "إضافة كلمة",
@@ -305,8 +338,10 @@ const COPY = {
       "اكتمل الفحص: {q} كلمة بحث، {c} نتيجة مفحوصة، {a} تنبيه جديد.",
     lastScan: "آخر فحص",
     nextScan: "الفحص القادم",
+    scanEvery: "جدول الفحص",
     notScannedYet: "لم يُفحص بعد",
     never: "أبداً",
+    scheduleOffValue: "متوقف",
     scheduledOff:
       "المسح المجدول متوقف. فعّله من إعدادات النشاط أو شغّل فحصاً يدوياً.",
     scheduleUnavailable:
@@ -328,6 +363,8 @@ const COPY = {
     alertsTitle: "القوائم المشبوهة والتعديلات غير المصرح بها",
     alertsHint:
       "قوائم مزيفة محتملة تستخدم اسم نشاطك وتغييرات غير مصرح بها على الفروع الرسمية. أبلغ Google يدوياً؛ سيفورز لا يرسل بلاغات تلقائياً.",
+    filterType: "النوع",
+    filterStatus: "الحالة",
     all: "الكل",
     open: "مفتوح",
     reported: "تم الإبلاغ",
@@ -347,6 +384,7 @@ const COPY = {
     expected: "ملفك الرسمي",
     phone: "الهاتف",
     website: "الموقع",
+    address: "العنوان",
     actionFailed: "فشل الإجراء.",
   },
 } as const;
@@ -369,6 +407,61 @@ function formatWhen(value: string | null, never: string, locale: string): string
     dateStyle: "medium",
     timeStyle: "short",
   });
+}
+
+function ShieldIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      className="h-5 w-5"
+      aria-hidden="true"
+    >
+      <path
+        d="M12 3 5 6v5c0 4.5 2.9 8.4 7 10 4.1-1.6 7-5.5 7-10V6l-7-3Z"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path d="m9 12 2 2 4-4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function SectionHeader({
+  step,
+  title,
+  description,
+  action,
+}: {
+  step?: string;
+  title: string;
+  description?: string;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex min-w-0 items-start gap-3">
+        {step && (
+          <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-deep-violet/10 text-[10.5px] font-bold tracking-[0.04em] text-deep-violet">
+            {step}
+          </span>
+        )}
+        <div className="min-w-0">
+          <h3 className="text-[14.5px] font-bold tracking-tight text-[var(--ui-ink)]">
+            {title}
+          </h3>
+          {description && (
+            <p className="mt-1 max-w-3xl text-[12px] leading-relaxed text-[var(--ui-ink-2)]">
+              {description}
+            </p>
+          )}
+        </div>
+      </div>
+      {action}
+    </div>
+  );
 }
 
 export default function GuardBrandProtection() {
@@ -585,7 +678,7 @@ export default function GuardBrandProtection() {
     return (
       <section
         id="brand-protection"
-        className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-4"
+        className={CARD_CLASS}
       >
         <p className="text-[12px] text-[var(--ui-ink-2)]">{c.loading}</p>
       </section>
@@ -608,42 +701,63 @@ export default function GuardBrandProtection() {
   const keywordRows = overview?.keywords ?? [];
   const whitelistRows = overview?.whitelist ?? [];
   const scans = overview?.scans ?? [];
-  const filteredAlerts =
-    (alertStatus && alertStatus !== "OPEN") || Boolean(alertType);
+  const filteredAlerts = (alertStatus && alertStatus !== "OPEN") || Boolean(alertType);
+  const branchCountLabel =
+    whitelistRows.length === 1
+      ? c.branchesCountOne
+      : c.branchesCountMany.replace("{n}", String(whitelistRows.length));
 
   return (
     <section id="brand-protection" aria-label={c.title} className="space-y-4">
-      <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5 sm:p-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--ui-ink-2)]">
-              {c.eyebrow}
-            </p>
-            <h2 className="mt-0.5 text-[15px] font-bold text-[var(--ui-ink)]">{c.title}</h2>
-            <p className="mt-1 max-w-3xl text-[12px] leading-relaxed text-[var(--ui-ink-2)]">
-              {c.sub}
-            </p>
+      {/* Hero summary */}
+      <div className={CARD_CLASS}>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex min-w-0 items-start gap-3.5">
+            <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[8px] bg-deep-violet text-white">
+              <ShieldIcon />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--ui-ink-2)]">
+                {c.eyebrow}
+              </p>
+              <h2 className="mt-0.5 text-[16px] font-bold tracking-tight text-[var(--ui-ink)] sm:text-[18px]">
+                {c.title}
+              </h2>
+              <p className="mt-1 max-w-3xl text-[12.5px] leading-relaxed text-[var(--ui-ink-2)]">
+                {c.sub}
+              </p>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-[11px]">
-            <span className="rounded-full bg-red-50 px-2.5 py-1 font-bold text-red-700">
-              {c.openFake}: {summary?.open_fake ?? 0}
-            </span>
-            <span className="rounded-full bg-amber-50 px-2.5 py-1 font-bold text-amber-800">
-              {c.openTampered}: {summary?.open_tampered ?? 0}
-            </span>
+          <div className="grid w-full grid-cols-2 gap-2.5 sm:w-auto">
+            <div className="min-w-[128px] rounded-[8px] border border-red-200 bg-red-50 px-3.5 py-2.5">
+              <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-red-700/85">
+                {c.openFake}
+              </p>
+              <p className="mt-1 text-[22px] font-bold leading-none text-red-700">
+                {summary?.open_fake ?? 0}
+              </p>
+            </div>
+            <div className="min-w-[128px] rounded-[8px] border border-amber-200 bg-amber-50 px-3.5 py-2.5">
+              <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-amber-800/85">
+                {c.openTampered}
+              </p>
+              <p className="mt-1 text-[22px] font-bold leading-none text-amber-800">
+                {summary?.open_tampered ?? 0}
+              </p>
+            </div>
           </div>
         </div>
       </div>
 
       {!brand.places_configured && (
-        <p className="rounded-[8px] border border-amber-200 bg-amber-50 px-3 py-2 text-[11.5px] leading-relaxed text-amber-900">
+        <p className="rounded-[8px] border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[12px] leading-relaxed text-amber-900">
           {c.placesOff}
         </p>
       )}
       {notice && (
         <p
           role="status"
-          className="rounded-[8px] border border-emerald-200 bg-emerald-50 px-3 py-2 text-[12px] font-semibold text-emerald-700"
+          className="rounded-[8px] border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-[12px] font-semibold text-emerald-700"
         >
           {notice}
         </p>
@@ -651,90 +765,122 @@ export default function GuardBrandProtection() {
       {error && (
         <p
           role="alert"
-          className="rounded-[8px] border border-red-200 bg-red-50 px-3 py-2 text-[12px] font-semibold text-red-700"
+          className="rounded-[8px] border border-red-200 bg-red-50 px-3.5 py-2.5 text-[12px] font-semibold text-red-700"
         >
           {error}
         </p>
       )}
 
-      {/* 1. How it works */}
-      <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5 sm:p-4">
-        <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">{c.howTitle}</h3>
-        <ol className="mt-2 grid gap-2 md:grid-cols-2">
-          {c.howSteps.map((step, index) => (
-            <li key={step} className="flex gap-2 text-[11.5px] leading-relaxed">
-              <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-deep-violet text-[10.5px] font-bold text-white">
-                {index + 1}
-              </span>
-              <span className="text-[var(--ui-ink-2)]">{step}</span>
-            </li>
-          ))}
-        </ol>
-      </div>
-
-      {/* 2. Official branches */}
-      <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5 sm:p-4">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">{c.branchesTitle}</h3>
-            <p className="mt-1 max-w-3xl text-[11px] leading-relaxed text-[var(--ui-ink-2)]">
-              {c.branchesHint}
-            </p>
-          </div>
-          <span className="rounded-full bg-[var(--ui-sunken)] px-2.5 py-1 text-[10.5px] font-bold text-[var(--ui-ink-2)]">
-            {c.branchesCount.replace("{n}", String(whitelistRows.length))}
-          </span>
-        </div>
+      {/* 01. Official branches */}
+      <div className={CARD_CLASS}>
+        <SectionHeader
+          step="01"
+          title={c.branchesTitle}
+          description={c.branchesHint}
+          action={
+            <span className="ui-chip shrink-0 px-2.5 py-1 text-[10.5px] font-bold text-[var(--ui-ink-2)]">
+              {branchCountLabel}
+            </span>
+          }
+        />
 
         {whitelistRows.length === 0 ? (
-          <p className="mt-3 rounded-[8px] border border-dashed border-[var(--ui-line)] p-4 text-center text-[11.5px] text-[var(--ui-ink-2)]">
+          <p className="mt-4 rounded-[8px] border border-dashed border-[var(--ui-line-strong)] bg-[var(--ui-sunken)]/25 p-5 text-center text-[12px] text-[var(--ui-ink-2)]">
             {c.branchesEmpty}
           </p>
         ) : (
-          <ul className="mt-2 space-y-1.5">
-            {whitelistRows.map((row) => (
-              <li
-                key={row.id}
-                className="flex flex-wrap items-start justify-between gap-2 rounded-[8px] border border-[var(--ui-line)] px-3 py-2 text-[11.5px]"
-              >
-                <span className="min-w-0">
-                  <span className="flex flex-wrap items-center gap-1.5">
-                    <strong className="text-[var(--ui-ink)]">
-                      {row.official_name || row.place_id}
-                    </strong>
-                    <span className="rounded-full bg-[var(--ui-sunken)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ui-ink-2)]">
-                      {row.source === "google_channel" ? c.connected : c.manual}
-                    </span>
-                  </span>
-                  <span className="mt-0.5 block truncate font-mono text-[10.5px] text-[var(--ui-ink-2)]">
-                    {row.place_id}
-                  </span>
-                  {(row.official_phone || row.official_website || row.address) && (
-                    <span className="mt-0.5 block break-words text-[10.5px] text-[var(--ui-ink-2)]">
-                      {[row.official_phone, row.official_website, row.address]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
-                  )}
-                </span>
-                {row.removable && (
-                  <button
-                    type="button"
-                    onClick={() => void removeBranch(row.id)}
-                    disabled={busy !== null}
-                    className="text-[10.5px] font-bold text-red-600 hover:underline disabled:opacity-50"
-                  >
-                    {c.remove}
-                  </button>
-                )}
-              </li>
-            ))}
+          <ul className="mt-4 grid gap-2.5 md:grid-cols-2">
+            {whitelistRows.map((row) => {
+              const displayName = row.official_name || row.place_id;
+              const initial = displayName.trim().charAt(0).toUpperCase() || "B";
+              return (
+                <li key={row.id} className={INNER_CARD_CLASS}>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex min-w-0 items-start gap-2.5">
+                      <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-deep-violet/10 text-[12px] font-bold text-deep-violet">
+                        {initial}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-[12.5px] font-bold text-[var(--ui-ink)]">
+                          {displayName}
+                        </p>
+                        <span
+                          className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            row.source === "google_channel"
+                              ? "bg-emerald-500/10 text-emerald-700"
+                              : "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)]"
+                          }`}
+                        >
+                          {row.source === "google_channel" ? c.connected : c.manual}
+                        </span>
+                      </div>
+                    </div>
+                    {row.removable && (
+                      <button
+                        type="button"
+                        aria-label={c.removeBranchAria.replace("{name}", displayName)}
+                        onClick={() => void removeBranch(row.id)}
+                        disabled={busy !== null}
+                        className="rounded-[8px] px-2 py-1 text-[10.5px] font-bold text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+                      >
+                        {c.remove}
+                      </button>
+                    )}
+                  </div>
+                  <dl className="mt-3 space-y-1.5 border-t border-[var(--ui-line)] pt-2.5 text-[11px]">
+                    <div className="flex gap-2">
+                      <dt className="w-[72px] shrink-0 font-semibold text-[var(--ui-ink-2)]">
+                        {c.placeIdShort}
+                      </dt>
+                      <dd className="min-w-0 break-all font-mono text-[10.5px] text-[var(--ui-ink)]">
+                        {row.place_id}
+                      </dd>
+                    </div>
+                    {row.official_phone && (
+                      <div className="flex gap-2">
+                        <dt className="w-[72px] shrink-0 font-semibold text-[var(--ui-ink-2)]">
+                          {c.phone}
+                        </dt>
+                        <dd className="min-w-0 break-words text-[var(--ui-ink)]">
+                          {row.official_phone}
+                        </dd>
+                      </div>
+                    )}
+                    {row.official_website && (
+                      <div className="flex gap-2">
+                        <dt className="w-[72px] shrink-0 font-semibold text-[var(--ui-ink-2)]">
+                          {c.website}
+                        </dt>
+                        <dd className="min-w-0 break-all text-[var(--ui-ink)]">
+                          {row.official_website}
+                        </dd>
+                      </div>
+                    )}
+                    {row.address && (
+                      <div className="flex gap-2">
+                        <dt className="w-[72px] shrink-0 font-semibold text-[var(--ui-ink-2)]">
+                          {c.address}
+                        </dt>
+                        <dd className="min-w-0 break-words text-[var(--ui-ink-2)]">
+                          {row.address}
+                        </dd>
+                      </div>
+                    )}
+                  </dl>
+                </li>
+              );
+            })}
           </ul>
         )}
 
-        <div className="mt-3 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)] p-3">
-          <h4 className="text-[12px] font-bold text-[var(--ui-ink)]">{c.addBranchTitle}</h4>
-          <p className="mt-1 text-[11px] leading-relaxed text-[var(--ui-ink-2)]">
+        <div className={`mt-4 ${INNER_CARD_CLASS}`}>
+          <h4 className="flex items-center gap-2 text-[12.5px] font-bold text-[var(--ui-ink)]">
+            <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-deep-violet text-[13px] font-bold leading-none text-white">
+              +
+            </span>
+            {c.addBranchTitle}
+          </h4>
+          <p className="mt-1.5 max-w-3xl text-[11.5px] leading-relaxed text-[var(--ui-ink-2)]">
             {c.addBranchHow}{" "}
             <a
               href={PLACE_ID_FINDER_URL}
@@ -746,13 +892,13 @@ export default function GuardBrandProtection() {
             </a>
           </p>
           <form
-            className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4"
+            className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
             onSubmit={(e) => {
               e.preventDefault();
               void addBranch();
             }}
           >
-            <label className="block text-[10.5px] font-semibold text-[var(--ui-ink-2)]">
+            <label className={FIELD_LABEL}>
               {c.placeIdLabel}
               <input
                 value={branchPlaceId}
@@ -763,7 +909,7 @@ export default function GuardBrandProtection() {
                 required
               />
             </label>
-            <label className="block text-[10.5px] font-semibold text-[var(--ui-ink-2)]">
+            <label className={FIELD_LABEL}>
               {c.officialNameLabel}
               <input
                 value={branchName}
@@ -773,7 +919,7 @@ export default function GuardBrandProtection() {
                 maxLength={255}
               />
             </label>
-            <label className="block text-[10.5px] font-semibold text-[var(--ui-ink-2)]">
+            <label className={FIELD_LABEL}>
               {c.officialPhoneLabel}
               <input
                 value={branchPhone}
@@ -783,7 +929,7 @@ export default function GuardBrandProtection() {
                 maxLength={40}
               />
             </label>
-            <label className="block text-[10.5px] font-semibold text-[var(--ui-ink-2)]">
+            <label className={FIELD_LABEL}>
               {c.officialWebsiteLabel}
               <input
                 value={branchWebsite}
@@ -797,7 +943,7 @@ export default function GuardBrandProtection() {
               <button
                 type="submit"
                 disabled={busy !== null || !branchPlaceId.trim()}
-                className="rounded-[8px] bg-deep-violet px-3 py-1.5 text-[11.5px] font-bold text-white disabled:opacity-50"
+                className={PRIMARY_BUTTON}
               >
                 {c.addBranch}
               </button>
@@ -806,14 +952,14 @@ export default function GuardBrandProtection() {
         </div>
       </div>
 
-      {/* 3. Configuration */}
-      <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5 sm:p-4">
-        <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">{c.configTitle}</h3>
-        <div className="mt-2 grid gap-3 lg:grid-cols-2">
-          <div className="rounded-[8px] border border-[var(--ui-line)] p-3">
-            <h4 className="text-[12px] font-bold text-[var(--ui-ink)]">{c.settingsTitle}</h4>
-            <div className="mt-2 space-y-2">
-              <label className="block text-[11px] font-semibold text-[var(--ui-ink-2)]">
+      {/* 02. Configuration */}
+      <div className={CARD_CLASS}>
+        <SectionHeader step="02" title={c.configTitle} description={c.configHint} />
+        <div className="mt-4 grid gap-3 lg:grid-cols-5">
+          <div className={`${INNER_CARD_CLASS} lg:col-span-3`}>
+            <h4 className="text-[12.5px] font-bold text-[var(--ui-ink)]">{c.settingsTitle}</h4>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <label className={FIELD_LABEL}>
                 {c.brandName}
                 <input
                   value={formName}
@@ -822,7 +968,7 @@ export default function GuardBrandProtection() {
                   maxLength={160}
                 />
               </label>
-              <label className="block text-[11px] font-semibold text-[var(--ui-ink-2)]">
+              <label className={FIELD_LABEL}>
                 {c.alertEmail}
                 <input
                   type="email"
@@ -831,11 +977,9 @@ export default function GuardBrandProtection() {
                   className="input-field mt-1 w-full"
                   maxLength={254}
                 />
-                <span className="mt-1 block text-[10.5px] font-normal leading-relaxed text-[var(--ui-ink-2)]">
-                  {c.alertEmailHint}
-                </span>
+                <span className={FIELD_HINT}>{c.alertEmailHint}</span>
               </label>
-              <label className="block text-[11px] font-semibold text-[var(--ui-ink-2)]">
+              <label className={`${FIELD_LABEL} sm:col-span-2`}>
                 {c.domains}
                 <input
                   value={formDomains}
@@ -843,25 +987,24 @@ export default function GuardBrandProtection() {
                   className="input-field mt-1 w-full"
                   placeholder="example.com, www.example.com"
                 />
-                <span className="mt-1 block text-[10.5px] font-normal leading-relaxed text-[var(--ui-ink-2)]">
-                  {c.domainsHint}
-                </span>
+                <span className={FIELD_HINT}>{c.domainsHint}</span>
               </label>
-              <div className="flex flex-wrap items-center gap-3">
-                <label className="inline-flex items-center gap-2 text-[11.5px] font-semibold text-[var(--ui-ink)]">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-2.5 sm:col-span-2">
+                <label className="inline-flex items-center gap-2 text-[12px] font-semibold text-[var(--ui-ink)]">
                   <input
                     type="checkbox"
                     checked={formScanEnabled}
                     onChange={(e) => setScanEnabled(e.target.checked)}
+                    className="h-4 w-4 accent-[#3d1d6e]"
                   />
                   {c.scanEnabled}
                 </label>
-                <label className="text-[11px] text-[var(--ui-ink-2)]">
+                <label className="inline-flex items-center gap-2 text-[11.5px] font-semibold text-[var(--ui-ink-2)]">
                   {c.interval}
                   <select
                     value={formInterval}
                     onChange={(e) => setIntervalHours(Number(e.target.value))}
-                    className="input-field ms-2 inline-block w-auto"
+                    className="input-field w-auto py-1.5"
                   >
                     {[6, 12, 24, 48].map((hours) => (
                       <option key={hours} value={hours}>
@@ -871,42 +1014,50 @@ export default function GuardBrandProtection() {
                   </select>
                 </label>
               </div>
-              <button
-                type="button"
-                onClick={() => void saveSettings()}
-                disabled={busy !== null}
-                className="rounded-[8px] bg-deep-violet px-3 py-1.5 text-[11.5px] font-bold text-white disabled:opacity-50"
-              >
-                {busy === "brand-save" ? c.saving : c.save}
-              </button>
+              <div className="sm:col-span-2">
+                <button
+                  type="button"
+                  onClick={() => void saveSettings()}
+                  disabled={busy !== null}
+                  className={PRIMARY_BUTTON}
+                >
+                  {busy === "brand-save" ? c.saving : c.save}
+                </button>
+              </div>
             </div>
           </div>
 
-          <div className="rounded-[8px] border border-[var(--ui-line)] p-3">
-            <h4 className="text-[12px] font-bold text-[var(--ui-ink)]">{c.keywordsTitle}</h4>
-            <p className="mt-1 text-[11px] leading-relaxed text-[var(--ui-ink-2)]">
+          <div className={`${INNER_CARD_CLASS} flex flex-col lg:col-span-2`}>
+            <h4 className="text-[12.5px] font-bold text-[var(--ui-ink)]">{c.keywordsTitle}</h4>
+            <p className="mt-1 text-[11.5px] leading-relaxed text-[var(--ui-ink-2)]">
               {c.keywordsHint}
             </p>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {keywordRows.map((row) => (
-                <span
-                  key={row.id}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ui-line)] bg-[var(--ui-sunken)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ui-ink)]"
-                >
-                  {row.keyword}
-                  <button
-                    type="button"
-                    aria-label={`${c.remove} ${row.keyword}`}
-                    onClick={() => void removeKeyword(row.id)}
-                    disabled={busy !== null}
-                    className="text-ink/45 hover:text-red-600 disabled:opacity-40"
+            {keywordRows.length === 0 ? (
+              <p className="mt-3 rounded-[8px] border border-dashed border-[var(--ui-line)] bg-[var(--ui-surface)] p-3 text-center text-[11px] text-[var(--ui-ink-2)]">
+                {c.keywordsEmpty}
+              </p>
+            ) : (
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {keywordRows.map((row) => (
+                  <span
+                    key={row.id}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-deep-violet/15 bg-deep-violet/[0.06] px-2.5 py-1 text-[11px] font-semibold text-deep-violet"
                   >
-                    ×
-                  </button>
-                </span>
-              ))}
-            </div>
-            <div className="mt-2 flex gap-2">
+                    {row.keyword}
+                    <button
+                      type="button"
+                      aria-label={`${c.remove} ${row.keyword}`}
+                      onClick={() => void removeKeyword(row.id)}
+                      disabled={busy !== null}
+                      className="text-deep-violet/50 transition hover:text-red-600 disabled:opacity-40"
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+            <div className="mt-4 flex gap-2">
               <input
                 value={keyword}
                 aria-label={c.keywordInputAria}
@@ -925,7 +1076,7 @@ export default function GuardBrandProtection() {
                 type="button"
                 onClick={() => void addKeyword()}
                 disabled={busy !== null || !keyword.trim()}
-                className="rounded-[8px] border border-[var(--ui-line)] px-3 py-1.5 text-[11.5px] font-bold text-[var(--ui-ink)] disabled:opacity-50"
+                className={SECONDARY_BUTTON}
               >
                 {c.addKeyword}
               </button>
@@ -934,154 +1085,174 @@ export default function GuardBrandProtection() {
         </div>
       </div>
 
-      {/* 4. Scans & results */}
-      <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5 sm:p-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">{c.scansTitle}</h3>
-            <p className="mt-1 max-w-3xl text-[11px] leading-relaxed text-[var(--ui-ink-2)]">
-              {c.scansHint}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => void scanNow()}
-            disabled={busy !== null || !brand.places_configured}
-            className="rounded-[8px] bg-deep-violet px-3 py-1.5 text-[11.5px] font-bold text-white disabled:opacity-50"
-          >
-            {busy === "brand-scan" ? c.scanning : c.scanNow}
-          </button>
-        </div>
+      {/* 03. Scans & results */}
+      <div className={CARD_CLASS}>
+        <SectionHeader
+          step="03"
+          title={c.scansTitle}
+          description={c.scansHint}
+          action={
+            <button
+              type="button"
+              onClick={() => void scanNow()}
+              disabled={busy !== null || !brand.places_configured}
+              className={PRIMARY_BUTTON}
+            >
+              {busy === "brand-scan" ? c.scanning : c.scanNow}
+            </button>
+          }
+        />
 
-        <div className="mt-2.5 space-y-1 text-[11px] text-[var(--ui-ink-2)]">
-          {!brand.places_configured ? (
-            <p>{c.scheduleUnavailable}</p>
-          ) : (
-            <>
-              <p className="flex flex-wrap gap-x-4 gap-y-1">
-                <span>
-                  {c.lastScan}: {formatWhen(brand.last_scan_at, c.notScannedYet, locale)}
-                </span>
-                {brand.scan_enabled && brand.next_scan_at && (
-                  <span>
-                    {c.nextScan}: {formatWhen(brand.next_scan_at, c.never, locale)}
-                  </span>
-                )}
+        {!brand.places_configured ? (
+          <p className="mt-3 text-[11.5px] text-[var(--ui-ink-2)]">
+            {c.scheduleUnavailable}
+          </p>
+        ) : (
+          <div className="mt-4 grid gap-2.5 sm:grid-cols-3">
+            <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/35 px-3.5 py-2.5">
+              <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
+                {c.lastScan}
               </p>
-              {!brand.scan_enabled && <p>{c.scheduledOff}</p>}
-            </>
-          )}
-          {brand.last_scan_error && (
-            <p className="text-red-600">
-              {c.scanFailed} {brand.last_scan_error}
-            </p>
-          )}
-        </div>
+              <p className="mt-1 text-[12px] font-semibold text-[var(--ui-ink)]">
+                {formatWhen(brand.last_scan_at, c.notScannedYet, locale)}
+              </p>
+            </div>
+            {brand.scan_enabled && brand.next_scan_at && (
+              <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/35 px-3.5 py-2.5">
+                <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
+                  {c.nextScan}
+                </p>
+                <p className="mt-1 text-[12px] font-semibold text-[var(--ui-ink)]">
+                  {formatWhen(brand.next_scan_at, c.never, locale)}
+                </p>
+              </div>
+            )}
+            <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/35 px-3.5 py-2.5">
+              <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
+                {c.scanEvery}
+              </p>
+              <p className="mt-1 text-[12px] font-semibold text-[var(--ui-ink)]">
+                {brand.scan_enabled
+                  ? c.hours.replace("{n}", String(brand.scan_interval_hours))
+                  : c.scheduleOffValue}
+              </p>
+            </div>
+          </div>
+        )}
+        {brand.places_configured && !brand.scan_enabled && (
+          <p className="mt-2 text-[11.5px] text-[var(--ui-ink-2)]">{c.scheduledOff}</p>
+        )}
+        {brand.last_scan_error && (
+          <p className="mt-3 rounded-[8px] border border-red-200 bg-red-50 px-3 py-2 text-[11.5px] text-red-700">
+            {c.scanFailed} {brand.last_scan_error}
+          </p>
+        )}
 
         {scans.length === 0 ? (
-          <p className="mt-3 rounded-[8px] border border-dashed border-[var(--ui-line)] p-4 text-center text-[11.5px] text-[var(--ui-ink-2)]">
+          <p className="mt-4 rounded-[8px] border border-dashed border-[var(--ui-line-strong)] bg-[var(--ui-sunken)]/25 p-5 text-center text-[12px] text-[var(--ui-ink-2)]">
             {c.scansEmpty}
           </p>
         ) : (
-          <div className="mt-3 overflow-x-auto">
-            <table className="w-full min-w-[760px] border-collapse text-start text-[11.5px]">
-              <thead>
-                <tr className="border-b border-[var(--ui-line)] text-[10px] uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
-                  <th className="px-2 py-2 text-start">{c.scanWhen}</th>
-                  <th className="px-2 py-2 text-start">{c.scanSource}</th>
-                  <th className="px-2 py-2 text-start">{c.scanStatus}</th>
-                  <th className="px-2 py-2 text-start">{c.scanQueries}</th>
-                  <th className="px-2 py-2 text-start">{c.scanCandidates}</th>
-                  <th className="px-2 py-2 text-start">{c.scanNewAlerts}</th>
-                  <th className="px-2 py-2 text-start">{c.scanResult}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {scans.map((scan) => {
-                  const ok = scan.status === "ok";
-                  return (
-                    <tr
-                      key={scan.id}
-                      className="border-b border-[var(--ui-line)]/70 last:border-0"
-                    >
-                      <td className="whitespace-nowrap px-2 py-2.5 align-top text-[var(--ui-ink-2)]">
-                        {formatWhen(scan.created_at, c.never, locale)}
-                      </td>
-                      <td className="px-2 py-2.5 align-top text-[var(--ui-ink-2)]">
-                        {sourceLabel(scan.source)}
-                      </td>
-                      <td className="whitespace-nowrap px-2 py-2.5 align-top">
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                            ok
-                              ? "bg-emerald-500/10 text-emerald-700"
-                              : "bg-red-100 text-red-700"
-                          }`}
-                        >
-                          {ok ? c.statusOk : c.statusFailed}
-                        </span>
-                      </td>
-                      <td className="px-2 py-2.5 align-top text-[var(--ui-ink)]">
-                        {scan.queries}
-                      </td>
-                      <td className="px-2 py-2.5 align-top text-[var(--ui-ink)]">
-                        {scan.candidates}
-                      </td>
-                      <td className="px-2 py-2.5 align-top font-semibold text-[var(--ui-ink)]">
-                        {scan.alerts_created}
-                      </td>
-                      <td className="max-w-[320px] px-2 py-2.5 align-top">
-                        {!ok ? (
-                          <span className="break-words text-red-600">
-                            {scan.error || c.scanFailed}
+          <div className="mt-4 overflow-hidden rounded-[8px] border border-[var(--ui-line)]">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[760px] border-collapse text-start text-[11.5px]">
+                <thead className="bg-[var(--ui-sunken)]/50">
+                  <tr className="border-b border-[var(--ui-line)] text-[10px] uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
+                    <th className="px-3 py-2.5 text-start font-bold">{c.scanWhen}</th>
+                    <th className="px-3 py-2.5 text-start font-bold">{c.scanSource}</th>
+                    <th className="px-3 py-2.5 text-start font-bold">{c.scanStatus}</th>
+                    <th className="px-3 py-2.5 text-start font-bold">{c.scanQueries}</th>
+                    <th className="px-3 py-2.5 text-start font-bold">{c.scanCandidates}</th>
+                    <th className="px-3 py-2.5 text-start font-bold">{c.scanNewAlerts}</th>
+                    <th className="px-3 py-2.5 text-start font-bold">{c.scanResult}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {scans.map((scan) => {
+                    const ok = scan.status === "ok";
+                    return (
+                      <tr
+                        key={scan.id}
+                        className="border-b border-[var(--ui-line)]/70 last:border-0 hover:bg-[var(--ui-sunken)]/20"
+                      >
+                        <td className="whitespace-nowrap px-3 py-2.5 align-top text-[var(--ui-ink-2)]">
+                          {formatWhen(scan.created_at, c.never, locale)}
+                        </td>
+                        <td className="px-3 py-2.5 align-top text-[var(--ui-ink-2)]">
+                          {sourceLabel(scan.source)}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5 align-top">
+                          <span
+                            className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              ok
+                                ? "bg-emerald-500/10 text-emerald-700"
+                                : "bg-red-100 text-red-700"
+                            }`}
+                          >
+                            {ok ? c.statusOk : c.statusFailed}
                           </span>
-                        ) : scan.alerts_created === 0 ? (
-                          <span className="text-[var(--ui-ink-2)]">{c.scanResultClean}</span>
-                        ) : (
-                          <div className="space-y-1">
-                            <span className="block text-[10.5px] font-semibold text-[var(--ui-ink-2)]">
-                              {c.scanResultAlerts.replace(
-                                "{n}",
-                                String(scan.alerts_created),
-                              )}
+                        </td>
+                        <td className="px-3 py-2.5 align-top font-semibold text-[var(--ui-ink)]">
+                          {scan.queries}
+                        </td>
+                        <td className="px-3 py-2.5 align-top font-semibold text-[var(--ui-ink)]">
+                          {scan.candidates}
+                        </td>
+                        <td className="px-3 py-2.5 align-top font-semibold text-[var(--ui-ink)]">
+                          {scan.alerts_created}
+                        </td>
+                        <td className="max-w-[340px] px-3 py-2.5 align-top">
+                          {!ok ? (
+                            <span className="break-words text-red-600">
+                              {scan.error || c.scanFailed}
                             </span>
-                            <ul className="space-y-0.5">
-                              {scan.alerts.slice(0, 5).map((item, idx) => (
-                                <li
-                                  key={`${scan.id}-${item.id || idx}`}
-                                  className="text-[10.5px] text-[var(--ui-ink)]"
-                                >
-                                  <strong>
-                                    {item.type === "FAKE_LISTING"
-                                      ? c.fakeListing
-                                      : c.tampered}
-                                  </strong>
-                                  : {item.name || item.place_id || "—"}
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                          ) : scan.alerts_created === 0 ? (
+                            <span className="text-[var(--ui-ink-2)]">{c.scanResultClean}</span>
+                          ) : (
+                            <div className="space-y-1">
+                              <span className="block text-[10.5px] font-semibold text-[var(--ui-ink-2)]">
+                                {c.scanResultAlerts.replace(
+                                  "{n}",
+                                  String(scan.alerts_created),
+                                )}
+                              </span>
+                              <ul className="space-y-0.5">
+                                {scan.alerts.slice(0, 5).map((item, idx) => (
+                                  <li
+                                    key={`${scan.id}-${item.id || idx}`}
+                                    className="text-[10.5px] text-[var(--ui-ink)]"
+                                  >
+                                    <strong>
+                                      {item.type === "FAKE_LISTING"
+                                        ? c.fakeListing
+                                        : c.tampered}
+                                    </strong>
+                                    : {item.name || item.place_id || "—"}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
       </div>
 
-      {/* 5. Suspicious listings */}
-      <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5 sm:p-4">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">{c.alertsTitle}</h3>
-            <p className="mt-1 max-w-3xl text-[11px] leading-relaxed text-[var(--ui-ink-2)]">
-              {c.alertsHint}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-1">
+      {/* 04. Suspicious listings */}
+      <div className={CARD_CLASS}>
+        <SectionHeader step="04" title={c.alertsTitle} description={c.alertsHint} />
+
+        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-2.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="me-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
+              {c.filterType}
+            </span>
             {[
               ["", c.all],
               ["FAKE_LISTING", c.fakeListing],
@@ -1091,10 +1262,37 @@ export default function GuardBrandProtection() {
                 key={value}
                 type="button"
                 onClick={() => setAlertType(value)}
-                className={`rounded-full px-2.5 py-1 text-[10.5px] font-bold ${
+                aria-pressed={alertType === value}
+                className={`rounded-full px-2.5 py-1 text-[10.5px] font-bold transition ${
                   alertType === value
                     ? "bg-deep-violet text-white"
-                    : "border border-[var(--ui-line)] text-[var(--ui-ink-2)]"
+                    : "text-[var(--ui-ink-2)] hover:bg-[var(--ui-surface)]"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="me-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
+              {c.filterStatus}
+            </span>
+            {[
+              ["OPEN", c.open],
+              ["REPORTED", c.reported],
+              ["RESOLVED", c.resolved],
+              ["IGNORED", c.ignored],
+              ["ALL", c.all],
+            ].map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => setAlertStatus(value)}
+                aria-pressed={alertStatus === value}
+                className={`rounded-full px-2.5 py-1 text-[10.5px] font-bold transition ${
+                  alertStatus === value
+                    ? "bg-ink text-white dark:bg-fog dark:text-ink"
+                    : "text-[var(--ui-ink-2)] hover:bg-[var(--ui-surface)]"
                 }`}
               >
                 {label}
@@ -1102,43 +1300,22 @@ export default function GuardBrandProtection() {
             ))}
           </div>
         </div>
-        <div className="mt-2 flex flex-wrap gap-1">
-          {[
-            ["OPEN", c.open],
-            ["REPORTED", c.reported],
-            ["RESOLVED", c.resolved],
-            ["IGNORED", c.ignored],
-            ["ALL", c.all],
-          ].map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              onClick={() => setAlertStatus(value)}
-              className={`rounded-full px-2.5 py-1 text-[10.5px] font-bold ${
-                alertStatus === value
-                  ? "bg-ink text-white dark:bg-fog dark:text-ink"
-                  : "border border-[var(--ui-line)] text-[var(--ui-ink-2)]"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+
         {alertsQuery.isPending ? (
-          <p className="mt-3 text-[11.5px] text-[var(--ui-ink-2)]">{c.loading}</p>
+          <p className="mt-4 text-[12px] text-[var(--ui-ink-2)]">{c.loading}</p>
         ) : alertsQuery.isError ? (
-          <p className="mt-3 text-[11.5px] text-red-600">
+          <p className="mt-4 text-[12px] text-red-600">
             {c.loadFailed}{" "}
             <button type="button" onClick={() => void alertsQuery.refetch()} className="font-bold underline">
               {c.retry}
             </button>
           </p>
         ) : alerts.length === 0 ? (
-          <p className="mt-3 rounded-[8px] border border-dashed border-[var(--ui-line)] p-4 text-center text-[11.5px] text-[var(--ui-ink-2)]">
+          <p className="mt-4 rounded-[8px] border border-dashed border-[var(--ui-line-strong)] bg-[var(--ui-sunken)]/25 p-5 text-center text-[12px] text-[var(--ui-ink-2)]">
             {filteredAlerts ? c.noAlertsFiltered : c.noAlerts}
           </p>
         ) : (
-          <ul className="mt-3 space-y-2.5">
+          <ul className="mt-4 space-y-3">
             {alerts.map((alert) => {
               const detected = alert.detected_value || {};
               const expected = alert.expected_value || {};
@@ -1151,9 +1328,8 @@ export default function GuardBrandProtection() {
               return (
                 <li
                   key={alert.id}
-                  className={`rounded-[8px] border p-3 ${
-                    fake ? "border-red-200 bg-red-50/40" : "border-amber-200 bg-amber-50/40"
-                  }`}
+                  style={{ borderInlineStartColor: fake ? "#dc2626" : "#d97706" }}
+                  className="rounded-[8px] border border-s-4 border-[var(--ui-line)] bg-[var(--ui-surface)] p-4"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -1165,34 +1341,36 @@ export default function GuardBrandProtection() {
                         >
                           {fake ? c.fakeListing : c.tampered}
                         </span>
-                        <span className="rounded-full bg-white/70 px-2 py-0.5 text-[10px] font-bold text-[var(--ui-ink-2)]">
+                        <span className="rounded-full bg-[var(--ui-sunken)] px-2 py-0.5 text-[10px] font-bold text-[var(--ui-ink-2)]">
                           {statusLabel(alert.status)}
                         </span>
-                        <span className="text-[10px] font-semibold uppercase text-[var(--ui-ink-2)]">
+                        <span className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--ui-ink-2)]">
                           {alert.severity}
                         </span>
                       </div>
-                      <p className="mt-1.5 text-[12.5px] font-bold text-[var(--ui-ink)]">
+                      <p className="mt-2 text-[13px] font-bold text-[var(--ui-ink)]">
                         {alert.listing_name || alert.place_id}
                       </p>
                       {alert.address && (
-                        <p className="text-[11px] text-[var(--ui-ink-2)]">{alert.address}</p>
+                        <p className="mt-0.5 text-[11.5px] text-[var(--ui-ink-2)]">
+                          {alert.address}
+                        </p>
                       )}
                       <p className="mt-1 text-[10.5px] text-[var(--ui-ink-2)]">
                         {alert.place_id}
                         {alert.source_keyword ? ` · ${alert.source_keyword}` : ""}
                       </p>
                     </div>
-                    <span className="text-[10px] text-[var(--ui-ink-2)]">
+                    <span className="shrink-0 text-[10.5px] text-[var(--ui-ink-2)]">
                       {formatWhen(alert.last_seen_at, c.never, locale)}
                     </span>
                   </div>
 
                   {fake ? (
-                    <dl className="mt-2 grid gap-1 text-[11px] sm:grid-cols-2">
+                    <dl className="mt-3 grid gap-2 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3 text-[11.5px] sm:grid-cols-2">
                       <div>
-                        <dt className="font-semibold text-[var(--ui-ink)]">{c.detected}</dt>
-                        <dd className="text-[var(--ui-ink-2)]">
+                        <dt className="font-bold text-[var(--ui-ink)]">{c.detected}</dt>
+                        <dd className="mt-0.5 leading-relaxed text-[var(--ui-ink-2)]">
                           {[
                             detected.phone ? `${c.phone}: ${String(detected.phone)}` : null,
                             detected.website ? `${c.website}: ${String(detected.website)}` : null,
@@ -1202,8 +1380,8 @@ export default function GuardBrandProtection() {
                         </dd>
                       </div>
                       <div>
-                        <dt className="font-semibold text-[var(--ui-ink)]">{c.expected}</dt>
-                        <dd className="break-words text-[var(--ui-ink-2)]">
+                        <dt className="font-bold text-[var(--ui-ink)]">{c.expected}</dt>
+                        <dd className="mt-0.5 break-words leading-relaxed text-[var(--ui-ink-2)]">
                           {[
                             Array.isArray(expected.official_phones) && expected.official_phones.length
                               ? `${c.phone}: ${(expected.official_phones as string[]).join(", ")}`
@@ -1218,9 +1396,9 @@ export default function GuardBrandProtection() {
                       </div>
                     </dl>
                   ) : changes.length > 0 ? (
-                    <ul className="mt-2 space-y-1 text-[11px]">
+                    <ul className="mt-3 space-y-1.5 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3 text-[11.5px]">
                       {changes.map((item, idx) => (
-                        <li key={`${alert.id}-${idx}`} className="rounded bg-white/70 px-2 py-1 text-[var(--ui-ink)]">
+                        <li key={`${alert.id}-${idx}`} className="text-[var(--ui-ink)]">
                           <strong>{item.label || item.field}:</strong>{" "}
                           <span className="text-red-700 line-through">{String(item.old ?? "—")}</span>{" "}
                           → <span className="font-semibold">{String(item.new ?? "—")}</span>
@@ -1229,13 +1407,13 @@ export default function GuardBrandProtection() {
                     </ul>
                   ) : null}
 
-                  <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
+                  <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--ui-line)] pt-3 text-[11.5px]">
                     {maps && (
                       <a
                         href={maps}
                         target="_blank"
                         rel="noreferrer"
-                        className="rounded-[8px] border border-[var(--ui-line)] bg-white px-2.5 py-1.5 font-bold text-[var(--ui-ink)] hover:underline"
+                        className={SECONDARY_BUTTON}
                       >
                         {c.googleMaps}
                       </a>
@@ -1245,7 +1423,7 @@ export default function GuardBrandProtection() {
                         href={report}
                         target="_blank"
                         rel="noreferrer"
-                        className="rounded-[8px] bg-deep-violet px-2.5 py-1.5 font-bold text-white hover:underline"
+                        className={PRIMARY_BUTTON}
                       >
                         {c.googleReport}
                       </a>
@@ -1255,7 +1433,7 @@ export default function GuardBrandProtection() {
                         type="button"
                         onClick={() => void setAlert(alert.id, "REPORTED")}
                         disabled={busy !== null}
-                        className="rounded-[8px] border border-[var(--ui-line)] bg-white px-2.5 py-1.5 font-bold text-[var(--ui-ink)] disabled:opacity-50"
+                        className={SECONDARY_BUTTON}
                       >
                         {c.markReported}
                       </button>
@@ -1265,7 +1443,7 @@ export default function GuardBrandProtection() {
                         type="button"
                         onClick={() => void setAlert(alert.id, "RESOLVED")}
                         disabled={busy !== null}
-                        className="rounded-[8px] border border-[var(--ui-line)] bg-white px-2.5 py-1.5 font-bold text-emerald-700 disabled:opacity-50"
+                        className="inline-flex h-8 items-center justify-center rounded-[8px] border border-emerald-300 bg-emerald-50 px-3 text-[11.5px] font-bold text-emerald-700 transition hover:bg-emerald-100 active:translate-y-px disabled:opacity-50"
                       >
                         {c.markResolved}
                       </button>
@@ -1275,7 +1453,7 @@ export default function GuardBrandProtection() {
                         type="button"
                         onClick={() => void whitelistAlert(alert.id)}
                         disabled={busy !== null}
-                        className="rounded-[8px] border border-[var(--ui-line)] bg-white px-2.5 py-1.5 font-bold text-[var(--ui-ink-2)] disabled:opacity-50"
+                        className={SECONDARY_BUTTON}
                       >
                         {c.whitelistAlert}
                       </button>
@@ -1283,7 +1461,7 @@ export default function GuardBrandProtection() {
                     {!fake && alert.channel_id && (
                       <a
                         href={`/dashboard/guard?channel=${encodeURIComponent(alert.channel_id)}`}
-                        className="font-bold text-deep-violet hover:underline"
+                        className="ms-1 font-bold text-deep-violet hover:underline"
                       >
                         {c.viewChanges}
                       </a>
@@ -1294,6 +1472,29 @@ export default function GuardBrandProtection() {
             })}
           </ul>
         )}
+      </div>
+
+      {/* Information at the bottom */}
+      <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-4 sm:p-5">
+        <SectionHeader title={c.howTitle} />
+        <div className="mt-4 grid gap-3 md:grid-cols-2">
+          {c.howSteps.map((step, index) => (
+            <div
+              key={step}
+              className="flex gap-2.5 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3"
+            >
+              <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-deep-violet text-[10.5px] font-bold text-white">
+                {index + 1}
+              </span>
+              <span className="text-[11.5px] leading-relaxed text-[var(--ui-ink-2)]">
+                {step}
+              </span>
+            </div>
+          ))}
+        </div>
+        <p className="mt-3 border-t border-[var(--ui-line)] pt-3 text-[11px] leading-relaxed text-[var(--ui-ink-2)]">
+          {c.howFootnote}
+        </p>
       </div>
     </section>
   );
