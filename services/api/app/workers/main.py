@@ -116,6 +116,7 @@ async def _amain() -> None:
     from ..modules.integrations.foodics.sync_worker import run_foodics_sync_worker
     from ..modules.reports.worker import run_monthly_reports_worker
     from ..modules.guard.worker import run_guard_monitor_worker
+    from ..modules.guard.brand_worker import run_guard_brand_scan_worker
     from ..modules.channels.x.poll_worker import run_x_dm_poll_worker
     from ..modules.channels.x.analytics_worker import run_x_analytics_worker
     from ..modules.locations.verification_reminders import run_location_verification_reminders
@@ -176,6 +177,7 @@ async def _amain() -> None:
         "foodics-sync": run_foodics_sync_worker,
         "monthly-reports": run_monthly_reports_worker,
         "guard-monitor": run_guard_monitor_worker,
+        "guard-brand-scan": run_guard_brand_scan_worker,
         "x-dm-poll": run_x_dm_poll_worker,
         "x-analytics": run_x_analytics_worker,
         "meta-token-rotation": run_token_rotation_worker,

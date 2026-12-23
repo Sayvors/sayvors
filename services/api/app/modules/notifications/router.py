@@ -69,7 +69,7 @@ CATEGORIES: dict[str, list[str]] = {
     "syncs": ["sync_completed", "sync_failed", "metrics_synced"],
     "reviews": ["review_pulled", "review_edited"],
     "replies": ["reply_posted", "reply_failed"],
-    "guard": ["guard_change", "competitor_change"],
+    "guard": ["guard_change", "guard_threat", "competitor_change"],
 }
 
 

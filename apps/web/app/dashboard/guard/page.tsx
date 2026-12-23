@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
+import GuardBrandProtection from "@/components/dashboard/GuardBrandProtection";
 import { apiFetch } from "@/lib/api-rag";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
@@ -699,6 +700,8 @@ export default function GuardPage() {
             </div>
           </section>
         )}
+
+        <GuardBrandProtection />
 
         <section
           aria-labelledby="guard-guide-title"

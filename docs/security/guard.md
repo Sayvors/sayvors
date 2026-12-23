@@ -158,6 +158,71 @@ pruned.
   locked after the Places call so concurrent refreshes cannot duplicate change
   rows.
 
+## Brand Protection: Fake Listings & Unauthorized Edits
+
+Migration `20261231320000_guard_brand_protection.py` adds brand protection on
+top of the same Guard module (`guard/brand_protection.py`,
+`guard/brand_worker.py`, Guard API routes, and the Guard dashboard):
+
+- `guard_brands`: one brand profile per workspace (`tenant_id` unique) with
+  name, region code, optional scan center/radius, official website domains,
+  alert email, scan schedule and failure backoff. Brand setup auto-creates from
+  the workspace business name / first Google channel.
+- `guard_brand_keywords`: bounded Arabic/English names and aliases searched
+  through Google Places API (New) Text Search. The brand name itself is always
+  a keyword and cannot be removed. Default cap is 8 keywords (configurable).
+- `guard_whitelist_locations`: official branch `place_id`s and canonical
+  name/phone/website/address/coordinates. Every connected Google channel is
+  automatically synced into the whitelist; canonical values are not overwritten
+  while a `DATA_TAMPERED` alert is active for that branch. Operators can add
+  unconnected official branches manually; connected branches cannot be removed.
+- `guard_alerts`: unified threat log for `FAKE_LISTING` (brand-name result with
+  an unknown `place_id`) and `DATA_TAMPERED` (name/phone/website mismatch on an
+  official branch). Statuses are `OPEN`, `REPORTED`, `RESOLVED`, `IGNORED`.
+  A partial unique index (`brand_id`, `place_id`, `alert_type` where status is
+  `OPEN`/`REPORTED`) prevents duplicate active alerts; repeat scans update
+  `last_seen_at` and the latest detected values instead of alerting again.
+
+### Scanning and matching
+
+- `guard-brand-scan` worker loop (`GUARD_BRAND_SCANNING_ENABLED`, tick 300s,
+  batch 50, concurrency 4) leases each due brand in Redis, syncs the connected
+  channel whitelist, runs at most `GUARD_BRAND_MAX_KEYWORDS` bounded Places
+  Text Search calls (field mask: id, displayName, formattedAddress, location,
+  nationalPhoneNumber, websiteUri, googleMapsUri), caps candidates per scan,
+  and records failure backoff on the brand row. Dormant when
+  `GOOGLE_PLACES_API_KEY` is unset.
+- Matching is deterministic: NFKC/Arabic diacritic+letter normalization,
+  exact/alias token containment and bounded fuzzy ratio; unrelated results are
+  ignored. Candidate phone is normalized with `phonenumbers`; website hosts are
+  normalized and official subdomains accepted. High severity requires a
+  suspicious phone/website mismatch; ambiguous brand-name duplicates are
+  `medium` for owner review. LLM classification is not in the critical path.
+- Sensitive connected-location changes in `capture_channel` (`title`,
+  `phone_primary`, `phone_additional`, `website`) also create/update one
+  `DATA_TAMPERED` alert linked to the `guard_changes` rows; restore remains the
+  existing human-approval pipeline.
+- Owner actions never auto-report: alerts expose the Google Maps URI, the
+  official Business Redressal Complaint Form URL, mark `REPORTED`/`RESOLVED`/
+  `IGNORED`, and "this is my official branch" which whitelists the place.
+
+### Alerts and API
+
+- New alerts create an in-app `guard_threat` notification (Guard category) and
+  queue one transactional email per alert through the durable email outbox
+  (idempotency key `guard-alert:<alert_id>`) to the brand alert email.
+- Guard API additions (tenant-scoped, `locations.view` read /
+  `locations.manage` write): `GET/PUT /api/v1/guard/brand`,
+  `POST/DELETE /api/v1/guard/brand/keywords`, `POST/DELETE
+  /api/v1/guard/brand/whitelist`, `POST /api/v1/guard/brand/scan-now`
+  (10/hour/tenant, fail-closed), `GET /api/v1/guard/alerts`,
+  `POST /api/v1/guard/alerts/{id}/status`, and
+  `POST /api/v1/guard/alerts/{id}/whitelist`.
+- Guard dashboard renders Brand Protection above the guide: brand settings,
+  scan-now, keyword aliases, official branch whitelist, and filterable alert
+  cards with suspicious vs expected values, Google Maps/report links and
+  status actions.
+
 ## Not In Scope (Yet)
 
 - Google-managed identity fields (`latitude`, `longitude`, `place_id`,

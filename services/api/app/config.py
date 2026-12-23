@@ -431,6 +431,18 @@ class Settings(BaseSettings):
     GUARD_BATCH_SIZE: int = 50
     GUARD_CONCURRENCY: int = 8
     GUARD_CHANGE_RETENTION_DAYS: int = 365
+    # Brand protection / fake-listing scan. Bounded keyword queries and one
+    # Places Text Search page per keyword keep cost predictable at scale.
+    GUARD_BRAND_SCANNING_ENABLED: bool = True
+    GUARD_BRAND_SCAN_INTERVAL_HOURS: int = 12
+    GUARD_BRAND_SCAN_TICK_SECONDS: int = 300
+    GUARD_BRAND_SCAN_BATCH_SIZE: int = 50
+    GUARD_BRAND_SCAN_CONCURRENCY: int = 4
+    GUARD_BRAND_MAX_KEYWORDS: int = 8
+    GUARD_BRAND_MAX_RESULTS: int = 20
+    GUARD_BRAND_MAX_PLACES_PER_SCAN: int = 100
+    GUARD_BRAND_DEFAULT_RADIUS_METERS: int = 15000
+    GUARD_ALERT_RETENTION_DAYS: int = 365
     # Persisted chart rollups (monthly rating movement) are reused for this
     # long before a fresh source aggregation runs.
     ANALYTICS_ROLLUP_TTL_SECONDS: int = 300

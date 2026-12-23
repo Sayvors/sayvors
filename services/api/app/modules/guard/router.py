@@ -19,9 +19,16 @@ from ...core.upstream_errors import upstream_http_error
 from ..auth.rate_limit import rate_limit
 from ..team.context import TenantContext, require_perm, tenant_id_of
 from ..users.models import User
-from . import service
+from . import brand_protection, service
 from .schemas import (
     GuardAcknowledgeIn,
+    GuardAlertOut,
+    GuardAlertsOut,
+    GuardAlertStatusIn,
+    GuardBrandKeywordIn,
+    GuardBrandOverviewOut,
+    GuardBrandScanOut,
+    GuardBrandUpdateIn,
     GuardChangeOut,
     GuardChangesOut,
     GuardCheckOut,
@@ -32,6 +39,7 @@ from .schemas import (
     GuardMonitorIn,
     GuardRestoreIn,
     GuardRestoreOut,
+    GuardWhitelistLocationIn,
 )
 
 logger = logging.getLogger(__name__)
@@ -350,3 +358,225 @@ async def request_guard_restore(
         title=str(payload.get("title") or "Restore Google profile changes"),
         approvals_url=f"/dashboard/approvals/{row.id}",
     )
+
+
+# ── Brand protection: fake listing + unauthorized edit alerts ───────────────
+
+
+@router.get("/brand", response_model=GuardBrandOverviewOut)
+async def get_guard_brand(
+    ctx: TenantContext = Depends(require_perm("locations.view")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Brand profile, whitelist, keywords and alert summary for this workspace."""
+    return GuardBrandOverviewOut(
+        **(await brand_protection.brand_overview(db, tenant_id_of(user)))
+    )
+
+
+@router.put("/brand", response_model=GuardBrandOverviewOut)
+async def update_guard_brand(
+    body: GuardBrandUpdateIn,
+    ctx: TenantContext = Depends(require_perm("locations.manage")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        await brand_protection.update_brand(
+            db, tenant_id_of(user), body.model_dump(exclude_unset=True)
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    return GuardBrandOverviewOut(
+        **(await brand_protection.brand_overview(db, tenant_id_of(user)))
+    )
+
+
+@router.post("/brand/keywords", response_model=GuardBrandOverviewOut, status_code=201)
+async def add_guard_brand_keyword(
+    body: GuardBrandKeywordIn,
+    ctx: TenantContext = Depends(require_perm("locations.manage")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        await brand_protection.add_keyword(
+            db, tenant_id_of(user), body.keyword, body.language
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    return GuardBrandOverviewOut(
+        **(await brand_protection.brand_overview(db, tenant_id_of(user)))
+    )
+
+
+@router.delete("/brand/keywords/{keyword_id}", response_model=GuardBrandOverviewOut)
+async def delete_guard_brand_keyword(
+    keyword_id: str,
+    ctx: TenantContext = Depends(require_perm("locations.manage")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        removed = await brand_protection.remove_keyword(
+            db, tenant_id_of(user), keyword_id
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    if not removed:
+        raise HTTPException(status_code=404, detail="Keyword not found")
+    return GuardBrandOverviewOut(
+        **(await brand_protection.brand_overview(db, tenant_id_of(user)))
+    )
+
+
+@router.post("/brand/whitelist", response_model=GuardBrandOverviewOut, status_code=201)
+async def add_guard_whitelist_location(
+    body: GuardWhitelistLocationIn,
+    ctx: TenantContext = Depends(require_perm("locations.manage")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        await brand_protection.add_whitelist_location(
+            db, tenant_id_of(user), body.model_dump()
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    return GuardBrandOverviewOut(
+        **(await brand_protection.brand_overview(db, tenant_id_of(user)))
+    )
+
+
+@router.delete("/brand/whitelist/{whitelist_id}", response_model=GuardBrandOverviewOut)
+async def remove_guard_whitelist_location(
+    whitelist_id: str,
+    ctx: TenantContext = Depends(require_perm("locations.manage")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        removed = await brand_protection.remove_whitelist_location(
+            db, tenant_id_of(user), whitelist_id
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    if not removed:
+        raise HTTPException(status_code=404, detail="Official branch not found")
+    return GuardBrandOverviewOut(
+        **(await brand_protection.brand_overview(db, tenant_id_of(user)))
+    )
+
+
+@router.post("/brand/scan-now", response_model=GuardBrandScanOut)
+async def scan_guard_brand_now(
+    ctx: TenantContext = Depends(require_perm("locations.manage")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    tenant_id = tenant_id_of(user)
+    if not brand_protection.places_configured():
+        raise HTTPException(
+            status_code=503,
+            detail="Google Places API is not configured on this deployment.",
+        )
+    if not await rate_limit(
+        f"guard:brand-scan:{tenant_id}",
+        10,
+        3600,
+        fail_closed=True,
+    ):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many brand scans. Try again later.",
+        )
+    brand = await brand_protection.ensure_brand(db, tenant_id)
+    try:
+        result = await brand_protection.scan_brand(db, brand, source="manual")
+    except brand_protection.PlacesNotConfiguredError:
+        raise HTTPException(
+            status_code=503,
+            detail="Google Places API is not configured on this deployment.",
+        ) from None
+    except brand_protection.PlacesSearchError:
+        raise HTTPException(
+            status_code=502,
+            detail="Google Places search is temporarily unavailable. Try again later.",
+        ) from None
+    except Exception:
+        logger.exception("Guard brand manual scan failed tenant=%s", tenant_id)
+        raise HTTPException(
+            status_code=502,
+            detail="Guard brand scan failed. Try again later.",
+        ) from None
+    return GuardBrandScanOut(**result)
+
+
+@router.get("/alerts", response_model=GuardAlertsOut)
+async def list_guard_alerts(
+    alert_type: str | None = Query(None, max_length=32),
+    status: str | None = Query(None, max_length=16),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0, le=100000),
+    ctx: TenantContext = Depends(require_perm("locations.view")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    if alert_type and alert_type.upper() not in brand_protection.ALERT_TYPES:
+        raise HTTPException(status_code=400, detail="Unknown alert type")
+    if status and status.upper() not in brand_protection.ALERT_STATUSES:
+        raise HTTPException(status_code=400, detail="Unknown alert status")
+    rows, total = await brand_protection.list_alerts(
+        db,
+        tenant_id_of(user),
+        alert_type=alert_type,
+        status=status,
+        limit=limit,
+        offset=offset,
+    )
+    return GuardAlertsOut(
+        items=[GuardAlertOut(**brand_protection.serialize_alert(row)) for row in rows],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.post("/alerts/{alert_id}/status", response_model=GuardAlertOut)
+async def update_guard_alert_status(
+    alert_id: str,
+    body: GuardAlertStatusIn,
+    ctx: TenantContext = Depends(require_perm("locations.manage")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        row = await brand_protection.update_alert_status(
+            db,
+            tenant_id_of(user),
+            alert_id,
+            status=body.status,
+            actor_id=user.id,
+            notes=body.notes,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    if row is None:
+        raise HTTPException(status_code=404, detail="Alert not found")
+    return GuardAlertOut(**brand_protection.serialize_alert(row))
+
+
+@router.post("/alerts/{alert_id}/whitelist", response_model=GuardAlertOut)
+async def whitelist_guard_alert_location(
+    alert_id: str,
+    ctx: TenantContext = Depends(require_perm("locations.manage")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    row = await brand_protection.whitelist_alert_location(
+        db, tenant_id_of(user), alert_id, actor_id=user.id
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail="Alert not found")
+    return GuardAlertOut(**brand_protection.serialize_alert(row))

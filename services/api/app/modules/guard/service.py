@@ -34,6 +34,7 @@ from ..channels.google_reviews import GoogleReviewsError, location_attributes
 from ..channels.models import Channel
 from ..channels.service import decrypt_token
 from ..notifications.service import notify
+from . import brand_protection
 from . import fields as guard_fields
 from .models import GuardChange, GuardDailyCount, GuardState
 
@@ -421,6 +422,18 @@ async def capture_channel(
             )
             db.add(row)
             change_rows.append(row)
+        new_alerts = (
+            await brand_protection.record_tamper_alerts(
+                db,
+                channel,
+                previous_fields=current_fields,
+                new_fields=new_fields,
+                change_rows=change_rows,
+                now=now,
+            )
+            if change_rows
+            else []
+        )
         state.location_id = location_id
         state.fields = new_fields
         if performance is not None:
@@ -440,6 +453,10 @@ async def capture_channel(
             )
             await _notify_changes(db, channel, state, change_rows)
         await db.commit()
+        if new_alerts:
+            await brand_protection.dispatch_alert_emails_for_tenant(
+                db, channel.user_id, new_alerts
+            )
         return {
             "channel_id": channel.id,
             "location_id": location_id,
@@ -447,6 +464,7 @@ async def capture_channel(
             "fields": [row.field for row in change_rows],
             "labels": [row.label for row in change_rows],
             "change_ids": [row.id for row in change_rows],
+            "alert_ids": [row.id for row in new_alerts],
             "baseline": baseline,
             "concurrent": False,
             "last_checked_at": state.last_checked_at,

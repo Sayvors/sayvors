@@ -1,0 +1,1788 @@
+"""Sayvors Guard brand protection: fake listing & unauthorized edit alerts.
+
+One brand profile per workspace groups all connected Google locations as the
+official whitelist. A bounded Places API scan searches the brand keywords in the
+brand's region/radius, ignores results whose name is not the brand, matches
+known official place ids, and raises alerts for:
+  * FAKE_LISTING  - brand-name result with an unknown place id.
+  * DATA_TAMPERED - an official branch whose public name/phone/website changed.
+
+Alerts are deduplicated per (brand, place, type) while OPEN/REPORTED, recorded on
+the dashboard, and optionally queued to the brand's alert email through the
+existing durable email outbox. Scanning is idempotent and bounded so workers can
+run replicas safely.
+"""
+from __future__ import annotations
+
+import difflib
+import html
+import json
+import logging
+import math
+import re
+import unicodedata
+import uuid
+from datetime import datetime, timedelta, timezone
+from typing import Any, Awaitable, Callable
+from urllib.parse import urlsplit
+
+import httpx
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ...config import settings
+from ..channels.models import Channel
+from ..email.outbox import enqueue_email, normalize_email
+from ..notifications.service import notify
+from .models import (
+    GuardAlert,
+    GuardBrand,
+    GuardBrandKeyword,
+    GuardWhitelistLocation,
+)
+
+logger = logging.getLogger(__name__)
+
+GOOGLE_REDRESSAL_FORM_URL = (
+    "https://support.google.com/business/contact/business_redressal_form"
+)
+PLACES_TEXT_SEARCH_URL = "https://places.googleapis.com/v1/places:searchText"
+PLACES_FIELD_MASK = (
+    "places.id,places.displayName,places.formattedAddress,places.location,"
+    "places.nationalPhoneNumber,places.websiteUri,places.googleMapsUri"
+)
+PLACES_TIMEOUT_SECONDS = 10.0
+
+ALERT_TYPE_FAKE = "FAKE_LISTING"
+ALERT_TYPE_TAMPER = "DATA_TAMPERED"
+ALERT_TYPES = (ALERT_TYPE_FAKE, ALERT_TYPE_TAMPER)
+STATUS_OPEN = "OPEN"
+STATUS_REPORTED = "REPORTED"
+STATUS_RESOLVED = "RESOLVED"
+STATUS_IGNORED = "IGNORED"
+ACTIVE_STATUSES = (STATUS_OPEN, STATUS_REPORTED)
+ALERT_STATUSES = (STATUS_OPEN, STATUS_REPORTED, STATUS_RESOLVED, STATUS_IGNORED)
+
+# Fields whose unexpected change is an immediate security threat.
+TAMPER_SENSITIVE_FIELDS = frozenset({
+    "title",
+    "phone_primary",
+    "phone_additional",
+    "website",
+})
+
+BRAND_MATCH_THRESHOLD = 0.80
+FUZZY_MATCH_THRESHOLD = 0.86
+MAX_KEYWORD_LENGTH = 160
+
+_ARABIC_DIACRITICS = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]")
+_NON_WORD = re.compile(r"[^0-9a-z\u0600-\u06FF]+", re.UNICODE)
+_ARABIC_TRANSLATION = str.maketrans({
+    "أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا",
+    "ى": "ي", "ئ": "ي", "ؤ": "و", "ة": "ه",
+    "پ": "ب", "چ": "ج", "گ": "ك", "ک": "ك", "ی": "ي",
+})
+
+
+class PlacesNotConfiguredError(RuntimeError):
+    """GOOGLE_PLACES_API_KEY is not set."""
+
+
+class PlacesSearchError(RuntimeError):
+    """Places Text Search failed; callers record backoff and retry later."""
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _as_aware(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+def _truncate(value: str | None, limit: int) -> str | None:
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text[:limit] if text else None
+
+
+def normalize_name(value: str | None) -> str:
+    """Case/diacritic/orthography-normalized brand/search name."""
+    raw = unicodedata.normalize("NFKC", str(value or "")).lower()
+    raw = _ARABIC_DIACRITICS.sub("", raw).translate(_ARABIC_TRANSLATION)
+    raw = _NON_WORD.sub(" ", raw)
+    return re.sub(r"\s+", " ", raw).strip()[:MAX_KEYWORD_LENGTH]
+
+
+def _compact(value: str | None) -> str:
+    return normalize_name(value).replace(" ", "")
+
+
+def normalize_place_id(value: str | None) -> str:
+    raw = str(value or "").strip()
+    if raw.startswith("places/"):
+        raw = raw[len("places/"):]
+    return raw.strip()[:255]
+
+
+def normalize_phone(value: str | None, region_code: str = "SA") -> str | None:
+    raw = str(value or "").strip()
+    if not raw:
+        return None
+    try:
+        import phonenumbers
+
+        parsed = phonenumbers.parse(raw, region_code or "SA")
+        if phonenumbers.is_valid_number(parsed):
+            return phonenumbers.format_number(
+                parsed, phonenumbers.PhoneNumberFormat.E164
+            )
+    except Exception:  # noqa: BLE001 - malformed input falls back to digits
+        pass
+    digits = re.sub(r"\D", "", raw)
+    if not digits:
+        return None
+    if digits.startswith("00"):
+        digits = digits[2:]
+    return digits[:40]
+
+
+def phones_match(left: str | None, right: str | None) -> bool:
+    if not left or not right:
+        return False
+    if left == right:
+        return True
+    # Country-code prefix variants (+9665... vs 05...): compare the national
+    # significant tail when both have enough digits.
+    if len(left) >= 9 and len(right) >= 9:
+        return left[-9:] == right[-9:]
+    return False
+
+
+def website_host(value: str | None) -> str | None:
+    raw = str(value or "").strip()
+    if not raw:
+        return None
+    if "://" not in raw:
+        raw = "https://" + raw
+    try:
+        parsed = urlsplit(raw)
+    except ValueError:
+        return None
+    host = (parsed.hostname or "").lower().strip(".")
+    if host.startswith("www."):
+        host = host[4:]
+    return host[:255] or None
+
+
+def host_matches_official(host: str | None, official_hosts: set[str]) -> bool:
+    if not host:
+        return False
+    for official in official_hosts:
+        if host == official or host.endswith("." + official):
+            return True
+    return False
+
+
+def _haversine_meters(
+    lat1: float | None, lng1: float | None,
+    lat2: float | None, lng2: float | None,
+) -> float | None:
+    if None in (lat1, lng1, lat2, lng2):
+        return None
+    try:
+        p1, p2 = math.radians(float(lat1)), math.radians(float(lat2))
+        dp = p2 - p1
+        dl = math.radians(float(lng2) - float(lng1))
+        a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+        return 6_371_000 * 2 * math.asin(min(1.0, math.sqrt(a)))
+    except (TypeError, ValueError):
+        return None
+
+
+# ── Brand helpers ───────────────────────────────────────────────────────────
+
+
+def _channel_meta(channel: Channel) -> dict:
+    try:
+        raw = json.loads(channel.metadata_json or "{}")
+    except (TypeError, ValueError):
+        return {}
+    return raw if isinstance(raw, dict) else {}
+
+
+def _default_brand_name(user: Any, channels: list[Channel]) -> str:
+    for candidate in (
+        getattr(user, "business_name", None) if user is not None else None,
+        *[c.display_name for c in channels],
+    ):
+        text = str(candidate or "").strip()
+        if text:
+            return text[:160]
+    return "My business"
+
+
+async def _create_brand_in_session(
+    db: AsyncSession, tenant_id: str
+) -> GuardBrand:
+    """Create brand + default keyword in a savepoint; caller owns commit."""
+    from ..users.models import User
+
+    user = await db.get(User, tenant_id)
+    channels = list(
+        (
+            await db.execute(
+                select(Channel)
+                .where(
+                    Channel.user_id == tenant_id,
+                    Channel.platform == "google_reviews",
+                    Channel.status.in_(("active", "expired")),
+                )
+                .order_by(Channel.created_at)
+            )
+        ).scalars().all()
+    )
+    name = _default_brand_name(user, channels)
+    now = _utcnow()
+    brand = GuardBrand(
+        id=str(uuid.uuid4()),
+        tenant_id=tenant_id,
+        name=name,
+        normalized_name=normalize_name(name) or "business",
+        region_code="SA",
+        radius_meters=max(
+            1000,
+            min(
+                50000,
+                int(getattr(settings, "GUARD_BRAND_DEFAULT_RADIUS_METERS", 15000) or 15000),
+            ),
+        ),
+        official_domains=[],
+        alert_email=(str(user.email).strip()[:254] if user and getattr(user, "email", None) else None),
+        scan_enabled=bool(getattr(settings, "GUARD_BRAND_SCANNING_ENABLED", True)),
+        scan_interval_hours=max(
+            1, min(168, int(getattr(settings, "GUARD_BRAND_SCAN_INTERVAL_HOURS", 12) or 12))
+        ),
+        next_scan_at=now,
+        consecutive_failures=0,
+    )
+    db.add(brand)
+    normalized_keyword = normalize_name(name)
+    if normalized_keyword:
+        db.add(
+            GuardBrandKeyword(
+                id=str(uuid.uuid4()),
+                brand_id=brand.id,
+                keyword=name[:MAX_KEYWORD_LENGTH],
+                normalized_keyword=normalized_keyword[:MAX_KEYWORD_LENGTH],
+                language=None,
+            )
+        )
+    return brand
+
+
+async def _get_or_create_brand(db: AsyncSession, tenant_id: str) -> GuardBrand:
+    brand = (
+        await db.execute(select(GuardBrand).where(GuardBrand.tenant_id == tenant_id))
+    ).scalar_one_or_none()
+    if brand is not None:
+        return brand
+    try:
+        async with db.begin_nested():
+            brand = await _create_brand_in_session(db, tenant_id)
+            await db.flush()
+        return brand
+    except IntegrityError:
+        brand = (
+            await db.execute(select(GuardBrand).where(GuardBrand.tenant_id == tenant_id))
+        ).scalar_one_or_none()
+        if brand is None:
+            raise
+        return brand
+
+
+async def ensure_brand_in_session(
+    db: AsyncSession, tenant_id: str
+) -> GuardBrand:
+    """Ensure brand + whitelist exist without committing the caller's txn."""
+    brand = await _get_or_create_brand(db, tenant_id)
+    await sync_whitelist_from_channels(db, brand, commit=False)
+    return brand
+
+
+async def ensure_brand(db: AsyncSession, tenant_id: str) -> GuardBrand:
+    """Idempotent brand bootstrap used by API/worker callers; commits."""
+    brand = await _get_or_create_brand(db, tenant_id)
+    await db.commit()
+    await db.refresh(brand)
+    await sync_whitelist_from_channels(db, brand, commit=True)
+    await db.refresh(brand)
+    return brand
+
+
+def _snapshot_fields(state: Any) -> dict:
+    fields = getattr(state, "fields", None) if state is not None else None
+    return dict(fields) if isinstance(fields, dict) else {}
+
+
+def _official_values_from_channel(
+    channel: Channel, fields: dict
+) -> dict[str, Any]:
+    meta = _channel_meta(channel)
+    place_id = normalize_place_id(
+        fields.get("place_id") or meta.get("place_id") or meta.get("placeId")
+    )
+    name = (
+        fields.get("title")
+        or channel.display_name
+        or channel.listing_key
+        or meta.get("name")
+    )
+    phone_raw = (
+        fields.get("phone_primary")
+        or fields.get("phone_additional")
+        or meta.get("phone")
+        or meta.get("national_phone")
+    )
+    if isinstance(phone_raw, list):
+        phone_raw = phone_raw[0] if phone_raw else None
+    website = fields.get("website") or meta.get("website") or meta.get("website_uri")
+    address = None
+    lines = fields.get("address_lines")
+    parts: list[str] = []
+    if isinstance(lines, list):
+        parts.extend(str(x).strip() for x in lines if str(x or "").strip())
+    elif isinstance(lines, str) and lines.strip():
+        parts.append(lines.strip())
+    for key in ("locality", "administrative_area", "postal_code", "region_code"):
+        value = fields.get(key)
+        if value:
+            parts.append(str(value).strip())
+    if parts:
+        address = ", ".join(parts)[:500]
+    else:
+        address = str(
+            meta.get("address") or meta.get("formatted_address") or ""
+        ).strip()[:500] or None
+    lat = fields.get("latitude", meta.get("latitude"))
+    lng = fields.get("longitude", meta.get("longitude"))
+    try:
+        lat = float(lat) if lat is not None and str(lat) != "" else None
+        lng = float(lng) if lng is not None and str(lng) != "" else None
+    except (TypeError, ValueError):
+        lat = lng = None
+    region = str(meta.get("region_code") or "SA")
+    return {
+        "place_id": place_id,
+        "official_name": _truncate(str(name) if name else None, 255),
+        "official_phone": normalize_phone(str(phone_raw) if phone_raw else None, region),
+        "official_website": _truncate(str(website) if website else None, 500),
+        "address": address,
+        "lat": lat,
+        "lng": lng,
+    }
+
+
+async def sync_whitelist_from_channels(
+    db: AsyncSession, brand: GuardBrand, *, commit: bool = True
+) -> int:
+    """Upsert connected Google channels as official branches.
+
+    Official values are not overwritten while an open DATA_TAMPERED alert
+    exists for that branch, so a hijacked profile cannot poison the whitelist.
+    """
+    from .models import GuardState
+
+    channels = list(
+        (
+            await db.execute(
+                select(Channel)
+                .where(
+                    Channel.user_id == brand.tenant_id,
+                    Channel.platform == "google_reviews",
+                    Channel.status.in_(("active", "expired")),
+                )
+                .order_by(Channel.created_at)
+            )
+        ).scalars().all()
+    )
+    channel_ids = [c.id for c in channels]
+    states: dict[str, GuardState] = {}
+    if channel_ids:
+        rows = (
+            await db.execute(
+                select(GuardState).where(GuardState.channel_id.in_(channel_ids))
+            )
+        ).scalars().all()
+        states = {row.channel_id: row for row in rows}
+    protected_channels: set[str] = set(
+        (
+            await db.execute(
+                select(GuardAlert.channel_id).where(
+                    GuardAlert.brand_id == brand.id,
+                    GuardAlert.alert_type == ALERT_TYPE_TAMPER,
+                    GuardAlert.status.in_(ACTIVE_STATUSES),
+                    GuardAlert.channel_id.isnot(None),
+                )
+            )
+        ).scalars().all()
+    )
+    existing_rows = list(
+        (
+            await db.execute(
+                select(GuardWhitelistLocation).where(
+                    GuardWhitelistLocation.brand_id == brand.id
+                )
+            )
+        ).scalars().all()
+    )
+    existing = {row.place_id: row for row in existing_rows}
+    now = _utcnow()
+    synced = 0
+    for channel in channels:
+        values = _official_values_from_channel(channel, _snapshot_fields(states.get(channel.id)))
+        place_id = values["place_id"]
+        if not place_id:
+            continue
+        row = existing.get(place_id)
+        if row is None:
+            row = GuardWhitelistLocation(
+                id=str(uuid.uuid4()),
+                brand_id=brand.id,
+                channel_id=channel.id,
+                place_id=place_id,
+                source="google_channel",
+                is_active=True,
+                created_at=now,
+                updated_at=now,
+                **{k: v for k, v in values.items() if k != "place_id"},
+            )
+            db.add(row)
+            existing[place_id] = row
+        else:
+            row.channel_id = channel.id
+            row.source = "google_channel"
+            row.is_active = True
+            row.updated_at = now
+            if channel.id not in protected_channels:
+                for key in (
+                    "official_name",
+                    "official_phone",
+                    "official_website",
+                    "address",
+                    "lat",
+                    "lng",
+                ):
+                    value = values.get(key)
+                    if value is not None:
+                        setattr(row, key, value)
+            db.add(row)
+        synced += 1
+    if commit:
+        await db.commit()
+    else:
+        await db.flush()
+    return synced
+
+
+async def update_brand(
+    db: AsyncSession, tenant_id: str, data: dict[str, Any]
+) -> GuardBrand:
+    brand = await ensure_brand(db, tenant_id)
+    if "name" in data and data["name"] is not None:
+        name = str(data["name"]).strip()[:160]
+        if not name:
+            raise ValueError("Brand name is required.")
+        brand.name = name
+        brand.normalized_name = normalize_name(name) or "business"
+    if "region_code" in data and data["region_code"] is not None:
+        region = str(data["region_code"]).strip().upper()[:8]
+        if not re.fullmatch(r"[A-Z]{2}", region):
+            raise ValueError("region_code must be a 2-letter country code.")
+        brand.region_code = region
+    if "alert_email" in data:
+        raw_email = str(data["alert_email"] or "").strip()
+        if not raw_email:
+            brand.alert_email = None
+        else:
+            normalized = normalize_email(raw_email)
+            if not normalized:
+                raise ValueError("Enter a valid alert email address.")
+            brand.alert_email = normalized
+    if "official_domains" in data and data["official_domains"] is not None:
+        domains: list[str] = []
+        for item in list(data["official_domains"])[:20]:
+            host = website_host(str(item))
+            if host and host not in domains:
+                domains.append(host[:255])
+        brand.official_domains = domains
+    if "scan_enabled" in data and data["scan_enabled"] is not None:
+        brand.scan_enabled = bool(data["scan_enabled"])
+        if brand.scan_enabled:
+            brand.next_scan_at = _utcnow()
+    if "scan_interval_hours" in data and data["scan_interval_hours"] is not None:
+        brand.scan_interval_hours = max(1, min(168, int(data["scan_interval_hours"])))
+    if data.get("center_lat") is not None and data.get("center_lng") is not None:
+        try:
+            lat = float(data["center_lat"])
+            lng = float(data["center_lng"])
+        except (TypeError, ValueError):
+            raise ValueError("center_lat and center_lng must be numbers.") from None
+        if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+            raise ValueError("center_lat/center_lng out of range.")
+        brand.center_lat, brand.center_lng = lat, lng
+    elif "center_lat" in data and data["center_lat"] is None:
+        brand.center_lat = brand.center_lng = None
+    if "radius_meters" in data and data["radius_meters"] is not None:
+        brand.radius_meters = max(1000, min(50000, int(data["radius_meters"])))
+    # Ensure the brand name itself is always searchable.
+    if brand.normalized_name:
+        existing_keyword = (
+            await db.execute(
+                select(GuardBrandKeyword).where(
+                    GuardBrandKeyword.brand_id == brand.id,
+                    GuardBrandKeyword.normalized_keyword == brand.normalized_name,
+                )
+            )
+        ).scalar_one_or_none()
+        if existing_keyword is None:
+            count = int(
+                (
+                    await db.execute(
+                        select(func.count(GuardBrandKeyword.id)).where(
+                            GuardBrandKeyword.brand_id == brand.id
+                        )
+                    )
+                ).scalar_one()
+                or 0
+            )
+            if count < int(getattr(settings, "GUARD_BRAND_MAX_KEYWORDS", 8) or 8):
+                db.add(
+                    GuardBrandKeyword(
+                        id=str(uuid.uuid4()),
+                        brand_id=brand.id,
+                        keyword=brand.name[:MAX_KEYWORD_LENGTH],
+                        normalized_keyword=brand.normalized_name,
+                    )
+                )
+    brand.updated_at = _utcnow()
+    db.add(brand)
+    await db.commit()
+    await db.refresh(brand)
+    return brand
+
+
+async def add_keyword(
+    db: AsyncSession, tenant_id: str, keyword: str, language: str | None = None
+) -> GuardBrandKeyword:
+    brand = await ensure_brand(db, tenant_id)
+    raw = str(keyword or "").strip()[:MAX_KEYWORD_LENGTH]
+    normalized = normalize_name(raw)
+    if not raw or not normalized:
+        raise ValueError("Enter a brand name or alias to search.")
+    max_keywords = max(1, min(20, int(getattr(settings, "GUARD_BRAND_MAX_KEYWORDS", 8) or 8)))
+    current = int(
+        (
+            await db.execute(
+                select(func.count(GuardBrandKeyword.id)).where(
+                    GuardBrandKeyword.brand_id == brand.id
+                )
+            )
+        ).scalar_one()
+        or 0
+    )
+    existing = (
+        await db.execute(
+            select(GuardBrandKeyword).where(
+                GuardBrandKeyword.brand_id == brand.id,
+                GuardBrandKeyword.normalized_keyword == normalized,
+            )
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        raise ValueError("That keyword is already in the list.")
+    if current >= max_keywords:
+        raise ValueError(f"At most {max_keywords} search keywords are allowed.")
+    row = GuardBrandKeyword(
+        id=str(uuid.uuid4()),
+        brand_id=brand.id,
+        keyword=raw,
+        normalized_keyword=normalized,
+        language=(str(language).strip()[:8] or None) if language else None,
+        enabled=True,
+    )
+    db.add(row)
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise ValueError("That keyword is already in the list.") from None
+    await db.refresh(row)
+    return row
+
+
+async def remove_keyword(db: AsyncSession, tenant_id: str, keyword_id: str) -> bool:
+    brand = await ensure_brand(db, tenant_id)
+    row = (
+        await db.execute(
+            select(GuardBrandKeyword).where(
+                GuardBrandKeyword.id == str(keyword_id),
+                GuardBrandKeyword.brand_id == brand.id,
+            )
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        return False
+    # Keep at least the brand's own name as a scan term.
+    if row.normalized_keyword == brand.normalized_name:
+        raise ValueError("The brand name keyword cannot be removed.")
+    await db.delete(row)
+    await db.commit()
+    return True
+
+
+async def add_whitelist_location(
+    db: AsyncSession, tenant_id: str, data: dict[str, Any]
+) -> GuardWhitelistLocation:
+    brand = await ensure_brand(db, tenant_id)
+    place_id = normalize_place_id(data.get("place_id"))
+    if not place_id:
+        raise ValueError("place_id is required.")
+    existing = (
+        await db.execute(
+            select(GuardWhitelistLocation).where(
+                GuardWhitelistLocation.brand_id == brand.id,
+                GuardWhitelistLocation.place_id == place_id,
+            )
+        )
+    ).scalar_one_or_none()
+    now = _utcnow()
+    phone_raw = data.get("official_phone")
+    phone = normalize_phone(str(phone_raw) if phone_raw else None, brand.region_code)
+    website = _truncate(str(data.get("official_website") or "") or None, 500)
+    if existing is not None:
+        row = existing
+        row.official_name = _truncate(str(data.get("official_name") or row.official_name or "") or None, 255)
+        row.official_phone = phone or row.official_phone
+        row.official_website = website or row.official_website
+        row.address = _truncate(str(data.get("address") or row.address or "") or None, 1000)
+        if data.get("lat") is not None:
+            try:
+                row.lat = float(data["lat"])
+                row.lng = float(data["lng"]) if data.get("lng") is not None else row.lng
+            except (TypeError, ValueError):
+                raise ValueError("lat/lng must be numbers.") from None
+        row.is_active = True
+        row.updated_at = now
+        if row.source != "google_channel":
+            row.source = "manual"
+    else:
+        try:
+            lat = float(data["lat"]) if data.get("lat") is not None else None
+            lng = float(data["lng"]) if data.get("lng") is not None else None
+        except (TypeError, ValueError):
+            raise ValueError("lat/lng must be numbers.") from None
+        row = GuardWhitelistLocation(
+            id=str(uuid.uuid4()),
+            brand_id=brand.id,
+            channel_id=None,
+            place_id=place_id,
+            official_name=_truncate(str(data.get("official_name") or "") or None, 255),
+            official_phone=phone,
+            official_website=website,
+            address=_truncate(str(data.get("address") or "") or None, 1000),
+            lat=lat,
+            lng=lng,
+            source="manual",
+            is_active=True,
+            created_at=now,
+            updated_at=now,
+        )
+        db.add(row)
+    await db.commit()
+    await db.refresh(row)
+    return row
+
+
+async def remove_whitelist_location(
+    db: AsyncSession, tenant_id: str, whitelist_id: str
+) -> bool:
+    brand = await ensure_brand(db, tenant_id)
+    row = (
+        await db.execute(
+            select(GuardWhitelistLocation).where(
+                GuardWhitelistLocation.id == str(whitelist_id),
+                GuardWhitelistLocation.brand_id == brand.id,
+            )
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        return False
+    if row.source == "google_channel":
+        raise ValueError(
+            "Connected Google branches stay official. Disconnect the channel to remove it."
+        )
+    await db.delete(row)
+    await db.commit()
+    return True
+
+
+# ── Serialization ───────────────────────────────────────────────────────────
+
+
+def serialize_brand(brand: GuardBrand) -> dict[str, Any]:
+    return {
+        "id": brand.id,
+        "name": brand.name,
+        "region_code": brand.region_code,
+        "center_lat": brand.center_lat,
+        "center_lng": brand.center_lng,
+        "radius_meters": brand.radius_meters,
+        "official_domains": list(brand.official_domains or []),
+        "alert_email": brand.alert_email,
+        "scan_enabled": bool(brand.scan_enabled),
+        "scan_interval_hours": int(brand.scan_interval_hours or 12),
+        "last_scan_at": brand.last_scan_at,
+        "next_scan_at": brand.next_scan_at,
+        "last_scan_error": brand.last_scan_error,
+        "consecutive_failures": int(brand.consecutive_failures or 0),
+        "places_configured": places_configured(),
+    }
+
+
+def serialize_keyword(row: GuardBrandKeyword) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "keyword": row.keyword,
+        "language": row.language,
+        "enabled": bool(row.enabled),
+        "created_at": row.created_at,
+    }
+
+
+def serialize_whitelist(row: GuardWhitelistLocation) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "place_id": row.place_id,
+        "channel_id": row.channel_id,
+        "official_name": row.official_name,
+        "official_phone": row.official_phone,
+        "official_website": row.official_website,
+        "address": row.address,
+        "lat": row.lat,
+        "lng": row.lng,
+        "source": row.source,
+        "is_active": bool(row.is_active),
+        "removable": row.source != "google_channel",
+    }
+
+
+def serialize_alert(row: GuardAlert) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "alert_type": row.alert_type,
+        "status": row.status,
+        "place_id": row.place_id,
+        "channel_id": row.channel_id,
+        "guard_change_id": row.guard_change_id,
+        "listing_name": row.listing_name,
+        "address": row.address,
+        "google_maps_uri": row.google_maps_uri,
+        "report_url": GOOGLE_REDRESSAL_FORM_URL,
+        "detected_value": row.detected_value or {},
+        "expected_value": row.expected_value or {},
+        "severity": row.severity,
+        "confidence": row.confidence,
+        "source": row.source,
+        "source_keyword": row.source_keyword,
+        "first_seen_at": row.first_seen_at,
+        "last_seen_at": row.last_seen_at,
+        "alerted_at": row.alerted_at,
+        "reported_at": row.reported_at,
+        "resolved_at": row.resolved_at,
+        "resolved_by": row.resolved_by,
+        "notes": row.notes,
+    }
+
+
+async def brand_overview(db: AsyncSession, tenant_id: str) -> dict[str, Any]:
+    brand = await ensure_brand(db, tenant_id)
+    keywords = list(
+        (
+            await db.execute(
+                select(GuardBrandKeyword)
+                .where(GuardBrandKeyword.brand_id == brand.id)
+                .order_by(GuardBrandKeyword.created_at, GuardBrandKeyword.id)
+            )
+        ).scalars().all()
+    )
+    whitelist = list(
+        (
+            await db.execute(
+                select(GuardWhitelistLocation)
+                .where(
+                    GuardWhitelistLocation.brand_id == brand.id,
+                    GuardWhitelistLocation.is_active.is_(True),
+                )
+                .order_by(GuardWhitelistLocation.official_name, GuardWhitelistLocation.id)
+            )
+        ).scalars().all()
+    )
+    counts = (
+        await db.execute(
+            select(
+                func.count(GuardAlert.id),
+                func.count(GuardAlert.id).filter(GuardAlert.status == STATUS_OPEN),
+                func.count(GuardAlert.id).filter(
+                    GuardAlert.status == STATUS_OPEN,
+                    GuardAlert.alert_type == ALERT_TYPE_FAKE,
+                ),
+                func.count(GuardAlert.id).filter(
+                    GuardAlert.status == STATUS_OPEN,
+                    GuardAlert.alert_type == ALERT_TYPE_TAMPER,
+                ),
+            ).where(GuardAlert.brand_id == brand.id)
+        )
+    ).one()
+    return {
+        "brand": serialize_brand(brand),
+        "keywords": [serialize_keyword(row) for row in keywords],
+        "whitelist": [serialize_whitelist(row) for row in whitelist],
+        "alerts_summary": {
+            "total": int(counts[0] or 0),
+            "open": int(counts[1] or 0),
+            "open_fake": int(counts[2] or 0),
+            "open_tampered": int(counts[3] or 0),
+        },
+    }
+
+
+async def list_alerts(
+    db: AsyncSession,
+    tenant_id: str,
+    *,
+    alert_type: str | None = None,
+    status: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> tuple[list[GuardAlert], int]:
+    limit = max(1, min(int(limit or 50), 200))
+    offset = max(0, int(offset or 0))
+    base = select(GuardAlert).where(GuardAlert.tenant_id == tenant_id)
+    if alert_type:
+        base = base.where(GuardAlert.alert_type == alert_type.upper())
+    if status:
+        base = base.where(GuardAlert.status == status.upper())
+    total = int(
+        (
+            await db.execute(select(func.count()).select_from(base.subquery()))
+        ).scalar_one()
+        or 0
+    )
+    rows = list(
+        (
+            await db.execute(
+                base.order_by(GuardAlert.last_seen_at.desc(), GuardAlert.id.desc())
+                .limit(limit)
+                .offset(offset)
+            )
+        ).scalars().all()
+    )
+    return rows, total
+
+
+async def update_alert_status(
+    db: AsyncSession,
+    tenant_id: str,
+    alert_id: str,
+    *,
+    status: str,
+    actor_id: str | None = None,
+    notes: str | None = None,
+) -> GuardAlert | None:
+    wanted = str(status or "").upper()
+    if wanted not in (STATUS_REPORTED, STATUS_RESOLVED, STATUS_IGNORED):
+        raise ValueError("status must be REPORTED, RESOLVED or IGNORED.")
+    row = (
+        await db.execute(
+            select(GuardAlert).where(
+                GuardAlert.id == str(alert_id),
+                GuardAlert.tenant_id == tenant_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        return None
+    now = _utcnow()
+    row.status = wanted
+    if wanted == STATUS_REPORTED:
+        row.reported_at = now
+    else:
+        row.resolved_at = now
+        row.resolved_by = actor_id
+    if notes is not None:
+        row.notes = str(notes).strip()[:1000] or None
+    row.updated_at = now
+    db.add(row)
+    await db.commit()
+    await db.refresh(row)
+    return row
+
+
+async def whitelist_alert_location(
+    db: AsyncSession, tenant_id: str, alert_id: str, actor_id: str | None = None
+) -> GuardAlert | None:
+    row = (
+        await db.execute(
+            select(GuardAlert).where(
+                GuardAlert.id == str(alert_id),
+                GuardAlert.tenant_id == tenant_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        return None
+    detected = row.detected_value or {}
+    await add_whitelist_location(
+        db,
+        tenant_id,
+        {
+            "place_id": row.place_id,
+            "official_name": row.listing_name,
+            "official_phone": detected.get("phone") or detected.get("national_phone"),
+            "official_website": detected.get("website"),
+            "address": row.address or detected.get("address"),
+            "lat": detected.get("latitude"),
+            "lng": detected.get("longitude"),
+        },
+    )
+    now = _utcnow()
+    row.status = STATUS_IGNORED
+    row.resolved_at = now
+    row.resolved_by = actor_id
+    row.notes = row.notes or "Marked as an official branch and added to the whitelist."
+    row.updated_at = now
+    db.add(row)
+    await db.commit()
+    await db.refresh(row)
+    return row
+
+
+# ── Alerts helpers ──────────────────────────────────────────────────────────
+
+
+def _alert_title_body(
+    alert: GuardAlert,
+) -> tuple[str, str, str]:
+    href = "/dashboard/guard#brand-protection"
+    if alert.alert_type == ALERT_TYPE_TAMPER:
+        title = f"Unauthorized Google edit: {alert.listing_name or alert.place_id}"
+        changes = (alert.detected_value or {}).get("changes") or []
+        parts = []
+        for item in changes[:4]:
+            if isinstance(item, dict):
+                parts.append(
+                    f"{item.get('label') or item.get('field')}: "
+                    f"{item.get('old')} → {item.get('new')}"
+                )
+        body = "; ".join(parts)[:500] or "A branch profile field changed unexpectedly."
+    else:
+        title = f"Suspected fake Google listing: {alert.listing_name or alert.place_id}"
+        detected = alert.detected_value or {}
+        bits = []
+        if detected.get("address"):
+            bits.append(str(detected["address"]))
+        if detected.get("phone"):
+            bits.append(f"phone {detected['phone']}")
+        if detected.get("website"):
+            bits.append(f"website {detected['website']}")
+        body = " · ".join(bits)[:500] or "A brand-name listing is not in your official locations."
+    return title, body, href
+
+
+async def _notify_alert_in_app(db: AsyncSession, alert: GuardAlert) -> None:
+    title, body, href = _alert_title_body(alert)
+    await notify(
+        db,
+        alert.tenant_id,
+        "guard_threat",
+        title,
+        body,
+        data={
+            "alert_id": alert.id,
+            "alert_type": alert.alert_type,
+            "place_id": alert.place_id,
+            "google_maps_uri": alert.google_maps_uri,
+            "report_url": GOOGLE_REDRESSAL_FORM_URL,
+        },
+        href=href,
+    )
+
+
+async def _upsert_alert(
+    db: AsyncSession,
+    brand: GuardBrand,
+    *,
+    alert_type: str,
+    place_id: str,
+    channel_id: str | None = None,
+    guard_change_id: str | None = None,
+    listing_name: str | None = None,
+    address: str | None = None,
+    google_maps_uri: str | None = None,
+    detected_value: dict | None = None,
+    expected_value: dict | None = None,
+    severity: str = "high",
+    confidence: float | None = None,
+    source: str = "scheduled",
+    source_keyword: str | None = None,
+    now: datetime | None = None,
+) -> tuple[GuardAlert, bool]:
+    stamp = now or _utcnow()
+    place_id = normalize_place_id(place_id)
+    existing = (
+        await db.execute(
+            select(GuardAlert).where(
+                GuardAlert.brand_id == brand.id,
+                GuardAlert.place_id == place_id,
+                GuardAlert.alert_type == alert_type,
+                GuardAlert.status.in_(ACTIVE_STATUSES),
+            )
+        )
+    ).scalar_one_or_none()
+    if existing is None:
+        row = GuardAlert(
+            id=str(uuid.uuid4()),
+            tenant_id=brand.tenant_id,
+            brand_id=brand.id,
+            alert_type=alert_type,
+            status=STATUS_OPEN,
+            place_id=place_id,
+            channel_id=channel_id,
+            guard_change_id=guard_change_id,
+            listing_name=_truncate(listing_name, 255),
+            address=_truncate(address, 1000),
+            google_maps_uri=_truncate(google_maps_uri, 1000),
+            detected_value=detected_value or {},
+            expected_value=expected_value or {},
+            severity=severity[:16],
+            confidence=float(confidence) if confidence is not None else None,
+            source=(source or "scheduled")[:16],
+            source_keyword=_truncate(source_keyword, MAX_KEYWORD_LENGTH),
+            first_seen_at=stamp,
+            last_seen_at=stamp,
+            alerted_at=stamp,
+            created_at=stamp,
+            updated_at=stamp,
+        )
+        try:
+            async with db.begin_nested():
+                db.add(row)
+                await db.flush()
+        except IntegrityError:
+            existing = (
+                await db.execute(
+                    select(GuardAlert).where(
+                        GuardAlert.brand_id == brand.id,
+                        GuardAlert.place_id == place_id,
+                        GuardAlert.alert_type == alert_type,
+                        GuardAlert.status.in_(ACTIVE_STATUSES),
+                    )
+                )
+            ).scalar_one_or_none()
+            if existing is None:
+                raise
+            return existing, False
+        await _notify_alert_in_app(db, row)
+        return row, True
+    existing.last_seen_at = stamp
+    existing.updated_at = stamp
+    if listing_name:
+        existing.listing_name = _truncate(listing_name, 255)
+    if address:
+        existing.address = _truncate(address, 1000)
+    if google_maps_uri:
+        existing.google_maps_uri = _truncate(google_maps_uri, 1000)
+    if detected_value:
+        merged = dict(existing.detected_value or {})
+        merged.update(detected_value)
+        # Keep tamper change history bounded and deduplicated by field.
+        if "changes" in merged and isinstance(merged["changes"], list):
+            merged["changes"] = merged["changes"][-20:]
+        existing.detected_value = merged
+    if expected_value:
+        merged = dict(existing.expected_value or {})
+        merged.update(expected_value)
+        existing.expected_value = merged
+    if confidence is not None:
+        existing.confidence = max(float(existing.confidence or 0), float(confidence))
+    if channel_id and not existing.channel_id:
+        existing.channel_id = channel_id
+    if guard_change_id and not existing.guard_change_id:
+        existing.guard_change_id = guard_change_id
+    existing.source = (source or existing.source)[:16]
+    if source_keyword:
+        existing.source_keyword = _truncate(source_keyword, MAX_KEYWORD_LENGTH)
+    db.add(existing)
+    return existing, False
+
+
+def _email_html(alert: GuardAlert) -> tuple[str, str, str]:
+    title, body, _href = _alert_title_body(alert)
+    maps = alert.google_maps_uri if alert.google_maps_uri and alert.google_maps_uri.startswith("https://") else None
+    safe_title = html.escape(title)
+    safe_body = html.escape(body)
+    links = []
+    if maps:
+        links.append(
+            f'<a href="{html.escape(maps, quote=True)}" '
+            'style="display:inline-block;margin-right:12px;padding:8px 12px;'
+            'background:#1A73E8;color:#fff;border-radius:6px;text-decoration:none">'
+            'Open on Google Maps</a>'
+        )
+    links.append(
+        f'<a href="{html.escape(GOOGLE_REDRESSAL_FORM_URL, quote=True)}" '
+        'style="display:inline-block;padding:8px 12px;background:#3d1d6e;'
+        'color:#fff;border-radius:6px;text-decoration:none">'
+        'Open Google report form</a>'
+    )
+    html_body = (
+        f"<h2>{safe_title}</h2>"
+        f"<p>{safe_body}</p>"
+        f"<p>{''.join(links)}</p>"
+        f'<p style="color:#666;font-size:12px">Open Sayvors Guard to mark this '
+        f"alert reported or resolved.</p>"
+    )
+    text = (
+        f"{title}\n\n{body}\n\n"
+        f"Google Maps: {maps or 'not available'}\n"
+        f"Google report form: {GOOGLE_REDRESSAL_FORM_URL}\n\n"
+        f"Manage in Sayvors Guard: /dashboard/guard#brand-protection"
+    )
+    return title, html_body, text
+
+
+async def dispatch_alert_emails(
+    db: AsyncSession, brand: GuardBrand, alerts: list[GuardAlert]
+) -> None:
+    """Queue one email per new alert via the durable outbox; never breaks scan."""
+    recipient = normalize_email(brand.alert_email)
+    if not recipient:
+        return
+    for alert in alerts:
+        try:
+            title, html_body, text = _email_html(alert)
+            await enqueue_email(
+                db,
+                to=recipient,
+                subject=f"[Sayvors Guard] {title}"[:500],
+                html=html_body,
+                text=text,
+                kind="security",
+                tenant_id=brand.tenant_id,
+                idempotency_key=f"guard-alert:{alert.id}",
+            )
+        except Exception as exc:  # noqa: BLE001 - alert already saved; log and continue
+            logger.warning(
+                "Guard alert email queue failed alert=%s: %s", alert.id, exc
+            )
+
+
+async def dispatch_alert_emails_for_tenant(
+    db: AsyncSession, tenant_id: str, alerts: list[GuardAlert]
+) -> None:
+    if not alerts:
+        return
+    brand = (
+        await db.execute(select(GuardBrand).where(GuardBrand.tenant_id == tenant_id))
+    ).scalar_one_or_none()
+    if brand is not None:
+        await dispatch_alert_emails(db, brand, alerts)
+
+
+# ── Tamper detection integration ────────────────────────────────────────────
+
+
+def _fields_address(fields: dict) -> str | None:
+    parts: list[str] = []
+    lines = fields.get("address_lines")
+    if isinstance(lines, list):
+        parts.extend(str(x).strip() for x in lines if str(x or "").strip())
+    elif isinstance(lines, str) and lines.strip():
+        parts.append(lines.strip())
+    for key in ("locality", "administrative_area", "postal_code", "region_code"):
+        value = fields.get(key)
+        if value:
+            parts.append(str(value).strip())
+    if not parts:
+        return None
+    return ", ".join(parts)[:1000]
+
+
+async def record_tamper_alerts(
+    db: AsyncSession,
+    channel: Channel,
+    *,
+    previous_fields: dict,
+    new_fields: dict,
+    change_rows: list[Any],
+    now: datetime | None = None,
+) -> list[GuardAlert]:
+    """Create/update DATA_TAMPERED alert for sensitive Guard field changes."""
+    sensitive = [
+        row for row in change_rows
+        if getattr(row, "field", None) in TAMPER_SENSITIVE_FIELDS
+    ]
+    if not sensitive:
+        return []
+    stamp = now or _utcnow()
+    brand = await ensure_brand_in_session(db, channel.user_id)
+    meta = _channel_meta(channel)
+    place_id = normalize_place_id(
+        new_fields.get("place_id")
+        or previous_fields.get("place_id")
+        or meta.get("place_id")
+        or channel.id
+    )
+    changes = [
+        {
+            "field": row.field,
+            "label": row.label,
+            "old": row.old_value,
+            "new": row.new_value,
+            "change_id": row.id,
+        }
+        for row in sensitive[:20]
+    ]
+    detected = {
+        "changes": changes,
+        "name": new_fields.get("title"),
+        "phone": new_fields.get("phone_primary") or new_fields.get("phone_additional"),
+        "website": new_fields.get("website"),
+    }
+    expected = {
+        "name": previous_fields.get("title"),
+        "phone": previous_fields.get("phone_primary") or previous_fields.get("phone_additional"),
+        "website": previous_fields.get("website"),
+    }
+    row, created = await _upsert_alert(
+        db,
+        brand,
+        alert_type=ALERT_TYPE_TAMPER,
+        place_id=place_id,
+        channel_id=channel.id,
+        guard_change_id=sensitive[0].id,
+        listing_name=str(
+            new_fields.get("title") or previous_fields.get("title") or channel.display_name or channel.id
+        )[:255],
+        address=_fields_address(new_fields) or _fields_address(previous_fields),
+        google_maps_uri=_truncate(
+            str(new_fields.get("maps_url") or previous_fields.get("maps_url") or "") or None,
+            1000,
+        ),
+        detected_value=detected,
+        expected_value=expected,
+        severity="high",
+        confidence=1.0,
+        source=getattr(sensitive[0], "source", "scheduled") or "scheduled",
+        now=stamp,
+    )
+    return [row] if created else []
+
+
+# ── Places API ──────────────────────────────────────────────────────────────
+
+
+def places_configured() -> bool:
+    return bool((getattr(settings, "GOOGLE_PLACES_API_KEY", "") or "").strip())
+
+
+SearchFn = Callable[..., Awaitable[list[dict[str, Any]]]]
+
+
+async def search_places_text(
+    query: str,
+    *,
+    language: str = "en",
+    region_code: str = "SA",
+    location_bias: tuple[float, float, int] | None = None,
+    max_results: int = 20,
+) -> list[dict[str, Any]]:
+    """One bounded Places API (New) Text Search request."""
+    key = (getattr(settings, "GOOGLE_PLACES_API_KEY", "") or "").strip()
+    if not key:
+        raise PlacesNotConfiguredError("GOOGLE_PLACES_API_KEY is not configured.")
+    text = str(query or "").strip()[:255]
+    if not text:
+        return []
+    body: dict[str, Any] = {
+        "textQuery": text,
+        "languageCode": (language or "en")[:8],
+        "regionCode": (region_code or "SA")[:8],
+        "maxResultCount": max(1, min(int(max_results or 20), 20)),
+    }
+    if location_bias is not None:
+        lat, lng, radius = location_bias
+        body["locationBias"] = {
+            "circle": {
+                "center": {"latitude": float(lat), "longitude": float(lng)},
+                "radius": float(max(1000, min(int(radius), 50000))),
+            }
+        }
+    try:
+        async with httpx.AsyncClient(timeout=PLACES_TIMEOUT_SECONDS) as client:
+            resp = await client.post(
+                PLACES_TEXT_SEARCH_URL,
+                headers={
+                    "Content-Type": "application/json",
+                    "X-Goog-Api-Key": key,
+                    "X-Goog-FieldMask": PLACES_FIELD_MASK,
+                },
+                json=body,
+            )
+    except httpx.HTTPError as exc:
+        logger.warning("Guard Places search transport failed: %s", type(exc).__name__)
+        raise PlacesSearchError("Places search is temporarily unavailable.") from exc
+    if resp.status_code != 200:
+        logger.warning("Guard Places search failed status=%s", resp.status_code)
+        raise PlacesSearchError("Places search is temporarily unavailable.")
+    try:
+        places = (resp.json() or {}).get("places") or []
+    except ValueError as exc:
+        raise PlacesSearchError("Places search returned invalid JSON.") from exc
+    out: list[dict[str, Any]] = []
+    for place in places[:20]:
+        if not isinstance(place, dict):
+            continue
+        place_id = normalize_place_id(place.get("id"))
+        if not place_id:
+            continue
+        display = place.get("displayName")
+        name = (
+            str(display.get("text") or "").strip()
+            if isinstance(display, dict)
+            else str(display or "").strip()
+        )
+        loc = place.get("location") or {}
+        lat = lng = None
+        if isinstance(loc, dict):
+            try:
+                lat = float(loc["latitude"]) if loc.get("latitude") is not None else None
+                lng = float(loc["longitude"]) if loc.get("longitude") is not None else None
+            except (TypeError, ValueError):
+                lat = lng = None
+        out.append({
+            "place_id": place_id,
+            "name": name[:255] or None,
+            "address": str(place.get("formattedAddress") or "").strip()[:500] or None,
+            "phone": str(place.get("nationalPhoneNumber") or "").strip()[:40] or None,
+            "website": str(place.get("websiteUri") or "").strip()[:500] or None,
+            "google_maps_uri": str(place.get("googleMapsUri") or "").strip()[:1000] or None,
+            "latitude": lat,
+            "longitude": lng,
+        })
+    return out
+
+
+# ── Matching and scan ───────────────────────────────────────────────────────
+
+
+def brand_aliases(
+    brand: GuardBrand, keywords: list[GuardBrandKeyword]
+) -> list[tuple[str, str]]:
+    """Normalized aliases paired with their display keyword."""
+    aliases: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for keyword in [brand.name, *[kw.keyword for kw in keywords if kw.enabled]]:
+        normalized = normalize_name(keyword)
+        if normalized and normalized not in seen:
+            aliases.append((normalized, keyword))
+            seen.add(normalized)
+    return aliases
+
+
+def match_brand_name(
+    candidate_name: str | None, aliases: list[tuple[str, str]]
+) -> tuple[str | None, float]:
+    """Return best matching alias display value and confidence (0-1)."""
+    candidate = normalize_name(candidate_name)
+    if not candidate:
+        return None, 0.0
+    candidate_compact = candidate.replace(" ", "")
+    candidate_tokens = candidate.split()
+    best_alias: str | None = None
+    best = 0.0
+    for alias_norm, alias_display in aliases:
+        alias_compact = alias_norm.replace(" ", "")
+        if not alias_compact:
+            continue
+        if candidate == alias_norm:
+            score = 1.0
+        elif len(alias_compact) >= 4 and alias_compact in candidate_compact:
+            score = 0.93
+        elif len(alias_norm.split()) == 1 and len(alias_compact) >= 3 and alias_compact in candidate_tokens:
+            score = 0.90
+        else:
+            alias_tokens = alias_norm.split()
+            if len(alias_tokens) >= 2 and all(tok in candidate_tokens for tok in alias_tokens):
+                score = 0.90
+            elif len(alias_compact) >= 4:
+                ratio = difflib.SequenceMatcher(
+                    None, alias_compact, candidate_compact
+                ).ratio()
+                score = 0.70 + max(0.0, ratio - 0.75) * 0.8 if ratio >= FUZZY_MATCH_THRESHOLD else 0.0
+            else:
+                score = 0.0
+        if score > best:
+            best = score
+            best_alias = alias_display
+            if best >= 1.0:
+                break
+    if best < BRAND_MATCH_THRESHOLD:
+        return None, 0.0
+    return best_alias, round(min(best, 1.0), 3)
+
+
+def _location_bias(
+    brand: GuardBrand, whitelist: list[GuardWhitelistLocation]
+) -> tuple[float, float, int] | None:
+    if brand.center_lat is not None and brand.center_lng is not None:
+        return (
+            float(brand.center_lat),
+            float(brand.center_lng),
+            max(1000, min(int(brand.radius_meters or 15000), 50000)),
+        )
+    coords = [
+        (float(row.lat), float(row.lng))
+        for row in whitelist
+        if row.lat is not None and row.lng is not None
+    ]
+    if not coords:
+        return None
+    avg_lat = sum(c[0] for c in coords) / len(coords)
+    avg_lng = sum(c[1] for c in coords) / len(coords)
+    max_dist = max(
+        (_haversine_meters(avg_lat, avg_lng, lat, lng) or 0.0) for lat, lng in coords
+    )
+    if max_dist > 45000:
+        # Branches span multiple cities: don't bias one city's circle and miss
+        # another. regionCode still bounds the query to the country.
+        return None
+    radius = int(min(50000, max(5000, max_dist + 15000)))
+    return avg_lat, avg_lng, radius
+
+
+def _nearest_branch_distance(
+    candidate: dict, whitelist: list[GuardWhitelistLocation]
+) -> float | None:
+    distances = [
+        _haversine_meters(
+            candidate.get("latitude"), candidate.get("longitude"), row.lat, row.lng
+        )
+        for row in whitelist
+        if row.lat is not None and row.lng is not None
+    ]
+    valid = [d for d in distances if d is not None]
+    return round(min(valid)) if valid else None
+
+
+def _compare_candidate_to_whitelist(
+    candidate: dict, official: GuardWhitelistLocation, region_code: str
+) -> tuple[dict, dict]:
+    changes: list[dict[str, Any]] = []
+    if candidate.get("name") and official.official_name:
+        if normalize_name(candidate.get("name")) != normalize_name(official.official_name):
+            changes.append({
+                "field": "title",
+                "label": "Business name",
+                "old": official.official_name,
+                "new": candidate.get("name"),
+            })
+    candidate_phone = normalize_phone(candidate.get("phone"), region_code)
+    if candidate_phone and official.official_phone and not phones_match(
+        candidate_phone, official.official_phone
+    ):
+        changes.append({
+            "field": "phone_primary",
+            "label": "Primary phone",
+            "old": official.official_phone,
+            "new": candidate.get("phone"),
+        })
+    candidate_host = website_host(candidate.get("website"))
+    official_host = website_host(official.official_website)
+    if candidate_host and official_host and not (
+        candidate_host == official_host or candidate_host.endswith("." + official_host)
+    ):
+        changes.append({
+            "field": "website",
+            "label": "Website",
+            "old": official.official_website,
+            "new": candidate.get("website"),
+        })
+    detected = {
+        "changes": changes,
+        "name": candidate.get("name"),
+        "phone": candidate.get("phone"),
+        "website": candidate.get("website"),
+    }
+    expected = {
+        "name": official.official_name,
+        "phone": official.official_phone,
+        "website": official.official_website,
+    }
+    return detected, expected
+
+
+def _failure_backoff_seconds(consecutive_failures: int, interval_hours: int) -> int:
+    failures = max(1, int(consecutive_failures or 1))
+    interval = max(3600, interval_hours * 3600)
+    return int(min(interval, 300 * (2 ** min(failures - 1, 7))))
+
+
+async def scan_brand(
+    db: AsyncSession,
+    brand: GuardBrand,
+    *,
+    source: str = "scheduled",
+    now: datetime | None = None,
+    search_fn: SearchFn | None = None,
+) -> dict[str, Any]:
+    """Search brand keywords, classify candidates, upsert alerts, schedule next."""
+    if not places_configured() and search_fn is None:
+        return {
+            "configured": False,
+            "brand_id": brand.id,
+            "queries": 0,
+            "candidates": 0,
+            "alerts_created": 0,
+            "reason": "GOOGLE_PLACES_API_KEY is not set",
+        }
+    stamp = now or _utcnow()
+    brand_id = brand.id
+    interval_hours = max(1, min(168, int(brand.scan_interval_hours or 12)))
+    try:
+        keywords = list(
+            (
+                await db.execute(
+                    select(GuardBrandKeyword)
+                    .where(
+                        GuardBrandKeyword.brand_id == brand.id,
+                        GuardBrandKeyword.enabled.is_(True),
+                    )
+                    .order_by(GuardBrandKeyword.created_at, GuardBrandKeyword.id)
+                )
+            ).scalars().all()
+        )
+        if not keywords:
+            keywords = [
+                GuardBrandKeyword(
+                    brand_id=brand.id,
+                    keyword=brand.name,
+                    normalized_keyword=brand.normalized_name,
+                    enabled=True,
+                )
+            ]
+        whitelist = list(
+            (
+                await db.execute(
+                    select(GuardWhitelistLocation).where(
+                        GuardWhitelistLocation.brand_id == brand.id,
+                        GuardWhitelistLocation.is_active.is_(True),
+                    )
+                )
+            ).scalars().all()
+        )
+        wl_by_place = {row.place_id: row for row in whitelist}
+        aliases = brand_aliases(brand, keywords)
+        official_phones = {
+            phone
+            for row in whitelist
+            if (phone := normalize_phone(row.official_phone, brand.region_code))
+        }
+        official_hosts = {
+            host
+            for row in whitelist
+            if (host := website_host(row.official_website))
+        }
+        official_hosts.update(
+            host for host in (website_host(d) for d in (brand.official_domains or []))
+            if host
+        )
+        official_names = [row.official_name for row in whitelist if row.official_name][:20]
+        bias = _location_bias(brand, whitelist)
+        max_keywords = max(
+            1, min(20, int(getattr(settings, "GUARD_BRAND_MAX_KEYWORDS", 8) or 8))
+        )
+        max_results = max(
+            1, min(20, int(getattr(settings, "GUARD_BRAND_MAX_RESULTS", 20) or 20))
+        )
+        max_places = max(
+            1,
+            min(
+                500,
+                int(getattr(settings, "GUARD_BRAND_MAX_PLACES_PER_SCAN", 100) or 100),
+            ),
+        )
+        search = search_fn or search_places_text
+        checked: set[str] = set()
+        new_alerts: list[GuardAlert] = []
+        queries = 0
+        for kw in keywords[:max_keywords]:
+            results = await search(
+                kw.keyword,
+                language=kw.language or "en",
+                region_code=brand.region_code,
+                location_bias=bias,
+                max_results=max_results,
+            )
+            queries += 1
+            for candidate in results or []:
+                place_id = normalize_place_id(candidate.get("place_id") or candidate.get("id"))
+                if not place_id or place_id in checked:
+                    continue
+                if len(checked) >= max_places:
+                    break
+                checked.add(place_id)
+                official = wl_by_place.get(place_id)
+                if official is not None:
+                    detected, expected = _compare_candidate_to_whitelist(
+                        candidate, official, brand.region_code
+                    )
+                    if not detected["changes"]:
+                        continue
+                    alert, created = await _upsert_alert(
+                        db,
+                        brand,
+                        alert_type=ALERT_TYPE_TAMPER,
+                        place_id=place_id,
+                        channel_id=official.channel_id,
+                        listing_name=candidate.get("name") or official.official_name,
+                        address=candidate.get("address") or official.address,
+                        google_maps_uri=candidate.get("google_maps_uri"),
+                        detected_value=detected,
+                        expected_value=expected,
+                        severity="high",
+                        confidence=0.99,
+                        source=source,
+                        source_keyword=kw.keyword,
+                        now=stamp,
+                    )
+                    if created:
+                        new_alerts.append(alert)
+                    continue
+                matched_alias, confidence = match_brand_name(
+                    candidate.get("name"), aliases
+                )
+                if matched_alias is None:
+                    continue
+                phone = normalize_phone(candidate.get("phone"), brand.region_code)
+                host = website_host(candidate.get("website"))
+                phone_official = (
+                    any(phones_match(phone, official_phone) for official_phone in official_phones)
+                    if phone and official_phones
+                    else None
+                )
+                website_official = (
+                    host_matches_official(host, official_hosts)
+                    if host and official_hosts
+                    else None
+                )
+                reasons: list[str] = ["brand_name_match", "unknown_place_id"]
+                suspicious = False
+                if phone and official_phones and not phone_official:
+                    reasons.append("phone_not_official")
+                    suspicious = True
+                elif not phone:
+                    reasons.append("phone_missing")
+                if host and official_hosts and not website_official:
+                    reasons.append("website_not_official")
+                    suspicious = True
+                elif not host:
+                    reasons.append("website_missing")
+                if phone and not official_phones:
+                    reasons.append("no_official_phone_to_compare")
+                if host and not official_hosts:
+                    reasons.append("no_official_website_to_compare")
+                distance = _nearest_branch_distance(candidate, whitelist)
+                severity = "high" if suspicious else "medium"
+                detected = {
+                    "name": candidate.get("name"),
+                    "phone": candidate.get("phone"),
+                    "website": candidate.get("website"),
+                    "address": candidate.get("address"),
+                    "latitude": candidate.get("latitude"),
+                    "longitude": candidate.get("longitude"),
+                    "matched_alias": matched_alias,
+                    "search_keyword": kw.keyword,
+                    "confidence": confidence,
+                    "reasons": reasons[:10],
+                    "nearest_official_meters": distance,
+                }
+                expected = {
+                    "official_names": official_names,
+                    "official_phones": sorted(official_phones)[:20],
+                    "official_websites": sorted(official_hosts)[:20],
+                    "official_place_ids": sorted(wl_by_place)[:20],
+                }
+                alert, created = await _upsert_alert(
+                    db,
+                    brand,
+                    alert_type=ALERT_TYPE_FAKE,
+                    place_id=place_id,
+                    listing_name=candidate.get("name"),
+                    address=candidate.get("address"),
+                    google_maps_uri=candidate.get("google_maps_uri"),
+                    detected_value=detected,
+                    expected_value=expected,
+                    severity=severity,
+                    confidence=confidence,
+                    source=source,
+                    source_keyword=kw.keyword,
+                    now=stamp,
+                )
+                if created:
+                    new_alerts.append(alert)
+        brand.last_scan_at = stamp
+        brand.next_scan_at = stamp + timedelta(hours=interval_hours)
+        brand.last_scan_error = None
+        brand.consecutive_failures = 0
+        brand.updated_at = stamp
+        db.add(brand)
+        await db.commit()
+        if new_alerts:
+            await dispatch_alert_emails(db, brand, new_alerts)
+        return {
+            "configured": True,
+            "brand_id": brand_id,
+            "queries": queries,
+            "candidates": len(checked),
+            "alerts_created": len(new_alerts),
+            "alerts": [
+                {"id": row.id, "type": row.alert_type, "place_id": row.place_id}
+                for row in new_alerts
+            ],
+        }
+    except Exception as exc:
+        try:
+            await db.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            fresh = await db.get(GuardBrand, brand_id)
+            if fresh is not None:
+                failures = int(fresh.consecutive_failures or 0) + 1
+                fresh.consecutive_failures = failures
+                fresh.last_scan_error = str(exc)[:1000]
+                fresh.next_scan_at = stamp + timedelta(
+                    seconds=_failure_backoff_seconds(failures, interval_hours)
+                )
+                fresh.updated_at = stamp
+                db.add(fresh)
+                await db.commit()
+        except Exception as record_error:  # noqa: BLE001
+            logger.warning("Guard brand scan failure state failed: %s", record_error)
+        raise

@@ -98,3 +98,134 @@ class GuardCheckOut(BaseModel):
     concurrent: bool = False
     last_checked_at: datetime | None = None
     performance: dict[str, Any] | None = None
+    alert_ids: list[str] = []
+
+
+class GuardBrandOut(BaseModel):
+    id: str
+    name: str
+    region_code: str
+    center_lat: float | None = None
+    center_lng: float | None = None
+    radius_meters: int
+    official_domains: list[str] = []
+    alert_email: str | None = None
+    scan_enabled: bool = True
+    scan_interval_hours: int = 12
+    last_scan_at: datetime | None = None
+    next_scan_at: datetime | None = None
+    last_scan_error: str | None = None
+    consecutive_failures: int = 0
+    places_configured: bool = False
+
+
+class GuardBrandKeywordOut(BaseModel):
+    id: str
+    keyword: str
+    language: str | None = None
+    enabled: bool = True
+    created_at: datetime
+
+
+class GuardWhitelistLocationOut(BaseModel):
+    id: str
+    place_id: str
+    channel_id: str | None = None
+    official_name: str | None = None
+    official_phone: str | None = None
+    official_website: str | None = None
+    address: str | None = None
+    lat: float | None = None
+    lng: float | None = None
+    source: str
+    is_active: bool = True
+    removable: bool = False
+
+
+class GuardAlertsSummaryOut(BaseModel):
+    total: int = 0
+    open: int = 0
+    open_fake: int = 0
+    open_tampered: int = 0
+
+
+class GuardBrandOverviewOut(BaseModel):
+    brand: GuardBrandOut
+    keywords: list[GuardBrandKeywordOut] = []
+    whitelist: list[GuardWhitelistLocationOut] = []
+    alerts_summary: GuardAlertsSummaryOut
+
+
+class GuardBrandUpdateIn(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=160)
+    region_code: str | None = Field(default=None, max_length=8)
+    center_lat: float | None = None
+    center_lng: float | None = None
+    radius_meters: int | None = Field(default=None, ge=1000, le=50000)
+    official_domains: list[str] | None = Field(default=None, max_length=20)
+    alert_email: str | None = Field(default=None, max_length=254)
+    scan_enabled: bool | None = None
+    scan_interval_hours: int | None = Field(default=None, ge=1, le=168)
+
+
+class GuardBrandKeywordIn(BaseModel):
+    keyword: str = Field(min_length=1, max_length=160)
+    language: str | None = Field(default=None, max_length=8)
+
+
+class GuardWhitelistLocationIn(BaseModel):
+    place_id: str = Field(min_length=1, max_length=255)
+    official_name: str | None = Field(default=None, max_length=255)
+    official_phone: str | None = Field(default=None, max_length=40)
+    official_website: str | None = Field(default=None, max_length=500)
+    address: str | None = Field(default=None, max_length=1000)
+    lat: float | None = None
+    lng: float | None = None
+
+
+class GuardAlertOut(BaseModel):
+    id: str
+    alert_type: str
+    status: str
+    place_id: str
+    channel_id: str | None = None
+    guard_change_id: str | None = None
+    listing_name: str | None = None
+    address: str | None = None
+    google_maps_uri: str | None = None
+    report_url: str
+    detected_value: dict[str, Any] = {}
+    expected_value: dict[str, Any] = {}
+    severity: str
+    confidence: float | None = None
+    source: str
+    source_keyword: str | None = None
+    first_seen_at: datetime
+    last_seen_at: datetime
+    alerted_at: datetime | None = None
+    reported_at: datetime | None = None
+    resolved_at: datetime | None = None
+    resolved_by: str | None = None
+    notes: str | None = None
+
+
+class GuardAlertsOut(BaseModel):
+    items: list[GuardAlertOut]
+    total: int
+    limit: int
+    offset: int
+
+
+class GuardAlertStatusIn(BaseModel):
+    status: str = Field(pattern="^(REPORTED|RESOLVED|IGNORED)$")
+    notes: str | None = Field(default=None, max_length=1000)
+
+
+class GuardBrandScanOut(BaseModel):
+    configured: bool = True
+    brand_id: str | None = None
+    queries: int = 0
+    candidates: int = 0
+    alerts_created: int = 0
+    alerts: list[dict[str, Any]] = []
+    reason: str | None = None
