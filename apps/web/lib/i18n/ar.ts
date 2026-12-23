@@ -4936,6 +4936,11 @@ const ar: Dict = {
   dashboard: {
     greetingFallback: "صديقنا",
     subtitle: "إليك ما يحدث مع مساعدك الذكي.",
+    brandProtection: {
+      title: "حماية النشاط متاحة الآن",
+      body: "احمِ هوية نشاطك من القوائم المزيفة على Google والتعديلات غير المصرح بها على اسم فرعك أو هاتفه أو موقعه.",
+      cta: "افتح حماية النشاط",
+    },
     reviewTickets: {
       title: "تذاكر المراجعات",
       unresolvedWaiting: (u: number, w: number) => `${u} غير محلولة · ${w} في انتظارك`,

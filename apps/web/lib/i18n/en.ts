@@ -4932,6 +4932,11 @@ const en = {
   dashboard: {
     greetingFallback: "there",
     subtitle: "Here's what's happening with your AI assistant.",
+    brandProtection: {
+      title: "Brand Protection is out",
+      body: "Protect your brand identity from fake Google listings and unauthorized changes to your branch's name, phone, or website.",
+      cta: "Open Brand Protection",
+    },
     reviewTickets: {
       title: "Review tickets",
       unresolvedWaiting: (u: number, w: number) => `${u} unresolved · ${w} waiting on you`,

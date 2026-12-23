@@ -1275,14 +1275,12 @@ export default function DashboardPage() {
 
   return (
     <div className="h-full overflow-y-auto p-4 sm:p-6 space-y-5 bg-[#f3f0ff] dark:bg-[#14101f]">
-      {/* Same announcement id as the Benchmark page: dismissing it anywhere
-          retires it everywhere, and it appears once per browser. */}
       <NewFeatureBanner
-        id="focused-keywords-v1"
-        title={t.benchmark.newFeature.title}
-        body={t.benchmark.newFeature.body}
-        href="/dashboard/benchmark"
-        linkLabel={t.benchmark.newFeature.openCta}
+        id="brand-protection-v1"
+        title={t.dashboard.brandProtection.title}
+        body={t.dashboard.brandProtection.body}
+        href="/dashboard/guard#brand-protection"
+        linkLabel={t.dashboard.brandProtection.cta}
         compact
       />
 
