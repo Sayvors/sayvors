@@ -30,6 +30,7 @@ from .schemas import (
     GuardAlertStatusIn,
     GuardBrandKeywordIn,
     GuardBrandOverviewOut,
+    GuardBrandScanDetailOut,
     GuardBrandScanOut,
     GuardBrandUpdateIn,
     GuardChangeOut,
@@ -394,6 +395,19 @@ async def update_guard_brand(
     return GuardBrandOverviewOut(
         **(await brand_protection.brand_overview(db, tenant_id_of(user)))
     )
+
+
+@router.get("/brand/scans/{scan_id}", response_model=GuardBrandScanDetailOut)
+async def get_guard_brand_scan(
+    scan_id: str,
+    ctx: TenantContext = Depends(require_perm("locations.view")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    detail = await brand_protection.get_scan_detail(db, tenant_id_of(user), scan_id)
+    if detail is None:
+        raise HTTPException(status_code=404, detail="Scan not found")
+    return GuardBrandScanDetailOut(**detail)
 
 
 @router.post("/brand/keywords", response_model=GuardBrandOverviewOut, status_code=201)

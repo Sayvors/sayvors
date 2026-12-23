@@ -162,6 +162,20 @@ class GuardBrandScanOut(BaseModel):
     created_at: datetime
 
 
+class GuardBrandScanDetailOut(BaseModel):
+    id: str
+    brand_id: str
+    brand_name: str
+    source: str
+    status: str
+    queries: int = 0
+    candidates: int = 0
+    alerts_created: int = 0
+    alerts: list[GuardAlertOut] = []
+    error: str | None = None
+    created_at: datetime
+
+
 class GuardAlertsSummaryOut(BaseModel):
     total: int = 0
     open: int = 0

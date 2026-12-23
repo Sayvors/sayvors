@@ -855,6 +855,7 @@ def serialize_alert(row: GuardAlert) -> dict[str, Any]:
         "confidence": row.confidence,
         "source": row.source,
         "source_keyword": row.source_keyword,
+        "scan_id": getattr(row, "scan_id", None),
         "first_seen_at": row.first_seen_at,
         "last_seen_at": row.last_seen_at,
         "alerted_at": row.alerted_at,
@@ -925,6 +926,69 @@ async def brand_overview(db: AsyncSession, tenant_id: str) -> dict[str, Any]:
             "open_fake": int(counts[2] or 0),
             "open_tampered": int(counts[3] or 0),
         },
+    }
+
+
+async def get_scan_detail(
+    db: AsyncSession, tenant_id: str, scan_id: str
+) -> dict[str, Any] | None:
+    """Scan metadata plus full alert details created by that scan."""
+    scan = (
+        await db.execute(
+            select(GuardBrandScan).where(
+                GuardBrandScan.id == str(scan_id),
+                GuardBrandScan.tenant_id == tenant_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if scan is None:
+        return None
+    brand = await db.get(GuardBrand, scan.brand_id)
+    rows = list(
+        (
+            await db.execute(
+                select(GuardAlert)
+                .where(
+                    GuardAlert.tenant_id == tenant_id,
+                    GuardAlert.scan_id == scan.id,
+                )
+                .order_by(GuardAlert.first_seen_at, GuardAlert.id)
+            )
+        ).scalars().all()
+    )
+    if not rows:
+        # Legacy scans created before guard_alerts.scan_id existed: resolve the
+        # bounded alert id references stored in the scan summary.
+        ref_ids = [
+            str(item.get("id"))
+            for item in (scan.alerts or [])
+            if isinstance(item, dict) and item.get("id")
+        ]
+        if ref_ids:
+            found = list(
+                (
+                    await db.execute(
+                        select(GuardAlert).where(
+                            GuardAlert.tenant_id == tenant_id,
+                            GuardAlert.id.in_(ref_ids),
+                        )
+                    )
+                ).scalars().all()
+            )
+            by_id = {row.id: row for row in found}
+            rows = [by_id[ref_id] for ref_id in ref_ids if ref_id in by_id]
+    return {
+        "id": scan.id,
+        "brand_id": scan.brand_id,
+        "brand_name": brand.name if brand is not None else "",
+        "source": scan.source,
+        "status": scan.status,
+        "queries": int(scan.queries or 0),
+        "candidates": int(scan.candidates or 0),
+        "alerts_created": int(scan.alerts_created or 0),
+        "alerts": [serialize_alert(row) for row in rows],
+        "error": scan.error,
+        "created_at": scan.created_at,
     }
 
 
@@ -1304,6 +1368,7 @@ async def _upsert_alert(
     confidence: float | None = None,
     source: str = "scheduled",
     source_keyword: str | None = None,
+    scan_id: str | None = None,
     now: datetime | None = None,
 ) -> tuple[GuardAlert, bool]:
     stamp = now or _utcnow()
@@ -1337,6 +1402,7 @@ async def _upsert_alert(
             confidence=float(confidence) if confidence is not None else None,
             source=(source or "scheduled")[:16],
             source_keyword=_truncate(source_keyword, MAX_KEYWORD_LENGTH),
+            scan_id=scan_id,
             first_seen_at=stamp,
             last_seen_at=stamp,
             alerted_at=stamp,
@@ -2054,6 +2120,7 @@ async def scan_brand(
             ),
         )
         search = search_fn or search_brand_places
+        scan_id = str(uuid.uuid4())
         checked: set[str] = set()
         new_alerts: list[GuardAlert] = []
         queries = 0
@@ -2095,6 +2162,7 @@ async def scan_brand(
                         confidence=0.99,
                         source=source,
                         source_keyword=kw.keyword,
+                        scan_id=scan_id,
                         now=stamp,
                     )
                     if created:
@@ -2168,6 +2236,7 @@ async def scan_brand(
                     confidence=confidence,
                     source=source,
                     source_keyword=kw.keyword,
+                    scan_id=scan_id,
                     now=stamp,
                 )
                 if created:
@@ -2181,7 +2250,6 @@ async def scan_brand(
             }
             for row in new_alerts[:BRAND_SCAN_ALERTS_IN_SUMMARY]
         ]
-        scan_id = str(uuid.uuid4())
         brand.last_scan_at = stamp
         brand.next_scan_at = stamp + timedelta(hours=interval_hours)
         brand.last_scan_error = None

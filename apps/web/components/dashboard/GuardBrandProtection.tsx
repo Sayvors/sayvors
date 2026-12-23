@@ -1,6 +1,7 @@
 "use client";
 
 import { type ReactNode, useEffect, useState } from "react";
+import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiFetch } from "@/lib/api-rag";
@@ -235,6 +236,8 @@ const COPY = {
     statusFailed: "Failed",
     scanResultClean: "No new alerts",
     scanResultAlerts: "{n} new alert(s)",
+    scanDetails: "Details",
+    viewScanDetails: "View details",
     alertsTitle: "Suspicious listings & unauthorized edits",
     alertsHint:
       "Suspected fake listings using your brand name and unauthorized changes to official branches. Report to Google manually; Sayvors never auto-reports.",
@@ -392,6 +395,8 @@ const COPY = {
     statusFailed: "فشل",
     scanResultClean: "لا توجد تنبيهات جديدة",
     scanResultAlerts: "{n} تنبيه جديد",
+    scanDetails: "التفاصيل",
+    viewScanDetails: "عرض التفاصيل",
     alertsTitle: "القوائم المشبوهة والتعديلات غير المصرح بها",
     alertsHint:
       "قوائم مزيفة محتملة تستخدم اسم نشاطك وتغييرات غير مصرح بها على الفروع الرسمية. أبلغ Google يدوياً؛ سيفورز لا يرسل بلاغات تلقائياً.",
@@ -1300,6 +1305,7 @@ export default function GuardBrandProtection() {
                     <th className="px-3 py-2.5 text-start font-bold">{c.scanCandidates}</th>
                     <th className="px-3 py-2.5 text-start font-bold">{c.scanNewAlerts}</th>
                     <th className="px-3 py-2.5 text-start font-bold">{c.scanResult}</th>
+                    <th className="px-3 py-2.5 text-start font-bold">{c.scanDetails}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1368,6 +1374,14 @@ export default function GuardBrandProtection() {
                               </ul>
                             </div>
                           )}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5 align-top">
+                          <Link
+                            href={`/dashboard/guard/scans/${encodeURIComponent(scan.id)}`}
+                            className="inline-flex h-8 items-center rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-2.5 text-[11px] font-bold text-deep-violet transition hover:bg-deep-violet/5"
+                          >
+                            {c.viewScanDetails} →
+                          </Link>
                         </td>
                       </tr>
                     );

@@ -267,6 +267,7 @@ class GuardAlert(Base):
         Index("ix_guard_alerts_tenant_status", "tenant_id", "status", "first_seen_at"),
         Index("ix_guard_alerts_brand_place_type", "brand_id", "place_id", "alert_type"),
         Index("ix_guard_alerts_channel", "channel_id"),
+        Index("ix_guard_alerts_scan_id", "scan_id"),
         Index(
             "uq_guard_alerts_active",
             "brand_id",
@@ -297,6 +298,7 @@ class GuardAlert(Base):
     confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
     source: Mapped[str] = mapped_column(String(16), default="scheduled", server_default="scheduled", nullable=False)
     source_keyword: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    scan_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
     alerted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

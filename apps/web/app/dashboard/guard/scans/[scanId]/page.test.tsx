@@ -1,0 +1,109 @@
+import type { ComponentProps } from "react";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const queries = vi.hoisted(() => ({ useQuery: vi.fn() }));
+
+vi.mock("next/link", () => ({
+  default: ({ href, children, ...props }: ComponentProps<"a">) => (
+    <a href={String(href)} {...props}>{children}</a>
+  ),
+}));
+vi.mock("next/navigation", () => ({
+  useParams: () => ({ scanId: "scan-1" }),
+}));
+vi.mock("@tanstack/react-query", () => ({
+  useQuery: queries.useQuery,
+}));
+vi.mock("@/lib/api-rag", () => ({ apiFetch: vi.fn() }));
+vi.mock("@/lib/i18n/I18nProvider", () => ({
+  useI18n: () => ({ locale: "en", dir: "ltr" }),
+}));
+
+import GuardScanDetailPage from "./page";
+
+const SCAN = {
+  id: "scan-1",
+  brand_id: "brand-1",
+  brand_name: "Tamkeen HR",
+  source: "manual",
+  status: "ok",
+  queries: 2,
+  candidates: 39,
+  alerts_created: 1,
+  error: null,
+  created_at: "2026-12-23T11:46:00Z",
+  alerts: [
+    {
+      id: "alert-1",
+      alert_type: "FAKE_LISTING",
+      status: "OPEN",
+      place_id: "ChIJ-fake-1",
+      channel_id: null,
+      guard_change_id: null,
+      listing_name: "Tamkeen HR Clone",
+      address: "Olaya, Riyadh",
+      google_maps_uri: "https://maps.google.com/?cid=ChIJ-fake-1",
+      report_url:
+        "https://support.google.com/business/contact/business_redressal_form",
+      detected_value: {
+        name: "Tamkeen HR Clone",
+        phone: "+966555555555",
+        website: "https://scam.example",
+        reasons: ["brand_name_match", "phone_not_official"],
+      },
+      expected_value: {
+        official_names: ["Tamkeen HR"],
+        official_phones: ["+966500000001"],
+        official_websites: ["tamkeen.example"],
+        official_place_ids: ["ChIJ-official-1"],
+      },
+      severity: "high",
+      confidence: 0.95,
+      source_keyword: "Tamkeen HR",
+      first_seen_at: "2026-12-23T11:46:00Z",
+      last_seen_at: "2026-12-23T11:46:00Z",
+      notes: null,
+    },
+  ],
+};
+
+afterEach(() => {
+  cleanup();
+});
+
+describe("Guard scan detail page", () => {
+  it("shows scan metadata and full alert details", () => {
+    queries.useQuery.mockReturnValue({
+      data: SCAN,
+      isPending: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    render(<GuardScanDetailPage />);
+
+    expect(screen.getByRole("heading", { name: "Scan details" })).toBeInTheDocument();
+    expect(screen.getAllByText(/Tamkeen HR/).length).toBeGreaterThan(0);
+    expect(screen.getByText("Completed")).toBeInTheDocument();
+    expect(screen.getByText("Manual")).toBeInTheDocument();
+    expect(screen.getByText("39")).toBeInTheDocument();
+    expect(screen.getAllByText("Tamkeen HR Clone").length).toBeGreaterThan(0);
+    expect(screen.getByText("+966555555555")).toBeInTheDocument();
+    expect(screen.getByText("Phone is not an official number")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Open on Google Maps" }),
+    ).toHaveAttribute(
+      "href",
+      "https://www.google.com/maps/place/?q=place_id:ChIJ-fake-1",
+    );
+    expect(
+      screen.getByRole("link", { name: "Open Google report form" }),
+    ).toHaveAttribute(
+      "href",
+      "https://support.google.com/business/contact/business_redressal_form",
+    );
+    expect(
+      screen.getByRole("link", { name: /Back to Brand protection/ }),
+    ).toHaveAttribute("href", "/dashboard/guard#brand-protection");
+  });
+});

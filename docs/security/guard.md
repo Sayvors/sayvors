@@ -240,8 +240,14 @@ API routes, and the Guard dashboard):
   `POST /api/v1/guard/alerts/{id}/status`,
   `POST /api/v1/guard/alerts/bulk-status` (bounded 200 ids, one transaction),
   `POST /api/v1/guard/alerts/bulk-whitelist` (bounded 200 ids, active
-  FAKE_LISTING alerts only), and
-  `POST /api/v1/guard/alerts/{id}/whitelist`.
+  FAKE_LISTING alerts only), `GET /api/v1/guard/brand/scans/{scan_id}`
+  (tenant-scoped scan details with every alert created by that scan; legacy
+  scans fall back to their stored alert ids), and
+  `POST /api/v1/guard/alerts/{id}/whitelist`. Migration
+  `20261231320200_guard_alert_scan_link.py` adds nullable indexed
+  `guard_alerts.scan_id` so new scans link alerts directly. The Guard dashboard
+  Scans & results table links each row to `/dashboard/guard/scans/<scan_id>` with
+  full scan metadata and alert details.
 - Guard dashboard separates the page into two tabs:
   `Monitoring & edits` (Guard mode, how-monitoring-works guide, monitored
   locations, performance trend, change history, competitor changes) and

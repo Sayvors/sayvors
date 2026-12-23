@@ -243,7 +243,7 @@ async def test_brand_api_auto_whitelists_connected_channel_and_manages_settings(
 
 
 async def test_brand_scan_creates_deduped_fake_and_tamper_alerts(
-    db, user_id, monkeypatch
+    client, db, user_id, monkeypatch
 ):
     await _seed_official(db, user_id)
     brand = await bp.ensure_brand(db, user_id)
@@ -409,6 +409,31 @@ async def test_brand_scan_creates_deduped_fake_and_tamper_alerts(
     assert scans[0].alerts[0]["name"]
     assert scans[1].source == "scheduled"
     assert scans[1].alerts_created == 0
+    assert scans[0].alerts[0]["id"]
+
+    # Full scan detail endpoint: metadata + full alert details, tenant-scoped.
+    detail_res = client.get(f"/api/v1/guard/brand/scans/{scans[0].id}")
+    assert detail_res.status_code == 200, detail_res.text
+    detail = detail_res.json()
+    assert detail["id"] == scans[0].id
+    assert detail["brand_name"] == "Tamkeen HR"
+    assert detail["status"] == "ok"
+    assert detail["queries"] == 1
+    assert detail["candidates"] == 3
+    assert detail["alerts_created"] == 2
+    assert len(detail["alerts"]) == 2
+    assert {row["alert_type"] for row in detail["alerts"]} == {
+        "FAKE_LISTING",
+        "DATA_TAMPERED",
+    }
+    fake_detail = next(
+        row for row in detail["alerts"] if row["alert_type"] == "FAKE_LISTING"
+    )
+    assert fake_detail["detected_value"]["phone"] == "+966555555555"
+    assert fake_detail["google_maps_uri"].startswith(
+        "https://www.google.com/maps/place/?q=place_id:"
+    )
+    assert client.get("/api/v1/guard/brand/scans/does-not-exist").status_code == 404
 
 
 async def test_brand_scan_no_key_or_places_failure_records_backoff(
