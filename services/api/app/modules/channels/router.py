@@ -1626,8 +1626,6 @@ async def inbox_ws(websocket: WebSocket):
             from ..auth.rate_limit import is_token_blacklisted
             if await is_token_blacklisted(payload.get("jti", "")):
                 raise ValueError("token revoked")
-            from sqlalchemy import select
-            from ..users.models import User
             from ..team.models import TeamMember
             async with _async_session() as _chk:
                 _tv = (await _chk.execute(
@@ -1655,8 +1653,6 @@ async def inbox_ws(websocket: WebSocket):
     await websocket.accept()
 
     # Resolve user to get tenant for workspace-level realtime
-    from sqlalchemy import select
-    from sqlalchemy.ext.asyncio import AsyncSession
     async with _async_session() as session:
         result = await session.execute(select(User).where(User.id == user_id))
         user_row = result.scalar_one_or_none()

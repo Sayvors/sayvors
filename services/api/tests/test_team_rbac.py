@@ -130,17 +130,49 @@ async def test_system_roles_seeded_idempotently(client):
 
 @pytest.mark.asyncio
 async def test_custom_role_crud_and_guards(client):
+    # Unknown permissions are rejected, never silently dropped into an empty role.
+    bad = client.post("/api/v1/team/roles", json={
+        "name": "Bad", "permissions": ["bogus.perm"],
+    })
+    assert bad.status_code == 422
+    assert "bogus.perm" in bad.json()["detail"]
+    mixed = client.post("/api/v1/team/roles", json={
+        "name": "Mixed", "permissions": ["inbox.view", "bogus.perm"],
+    })
+    assert mixed.status_code == 422
+    roles_after_bad = client.get("/api/v1/team/roles").json()["roles"]
+    assert not any(r["name"] in {"Bad", "Mixed"} for r in roles_after_bad)
+
     created = client.post("/api/v1/team/roles", json={
-        "name": "Support", "permissions": ["inbox.view", "inbox.reply", "bogus.perm"],
+        "name": "Support", "permissions": ["inbox.view", "inbox.reply"],
     })
     assert created.status_code == 201
     role = created.json()
-    assert role["permissions"] == ["inbox.view", "inbox.reply"]  # unknown dropped
+    assert role["permissions"] == ["inbox.view", "inbox.reply"]
     role_id = role["id"]
+
+    # Custom roles must be returned by the list endpoint immediately.
+    listed = client.get("/api/v1/team/roles").json()["roles"]
+    support = next(r for r in listed if r["id"] == role_id)
+    assert support["name"] == "Support"
+    assert support["is_system"] is False
+    assert support["permissions"] == ["inbox.view", "inbox.reply"]
 
     assert client.post("/api/v1/team/roles", json={
         "name": "Support", "permissions": ["inbox.view"],
     }).status_code == 409
+
+    bad_patch = client.patch(f"/api/v1/team/roles/{role_id}", json={
+        "permissions": ["bogus.perm"],
+    })
+    assert bad_patch.status_code == 422
+    assert "bogus.perm" in bad_patch.json()["detail"]
+    # Rejected patch leaves the role untouched.
+    unchanged = next(
+        r for r in client.get("/api/v1/team/roles").json()["roles"]
+        if r["id"] == role_id
+    )
+    assert unchanged["permissions"] == ["inbox.view", "inbox.reply"]
 
     patched = client.patch(f"/api/v1/team/roles/{role_id}", json={
         "permissions": ["inbox.view"],

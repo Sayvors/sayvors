@@ -502,6 +502,64 @@ async def test_a_google_review_is_its_own_thread_and_can_be_important(client, db
 
 
 @pytest.mark.asyncio
+async def test_inbox_ws_accepts_ticket_auth_without_token(
+    client, db, user_id, monkeypatch
+):
+    """Regression: ticket auth must not hit UnboundLocalError on User."""
+    from app.modules.channels import realtime, router as channels_router
+    from app.modules.redis import client as redis_client
+
+    class _FakeRedis:
+        async def get(self, key):
+            return user_id.encode() if key == "ws:ticket:test-ticket" else None
+
+        async def delete(self, key):
+            return 1
+
+    async def _fake_get_redis():
+        return _FakeRedis()
+
+    class _FakePubSub:
+        _queue = None
+
+        def listen(self):
+            async def _gen():
+                if False:  # pragma: no cover - empty async iterator
+                    yield {}
+
+            return _gen()
+
+    async def _fake_subscribe(tenant_key):
+        return object(), _FakePubSub()
+
+    async def _fake_unsubscribe(tenant_key, queue=None):
+        return None
+
+    class _FakeResult:
+        def scalar_one_or_none(self):
+            return None
+
+    class _FakeSession:
+        async def execute(self, _stmt):
+            return _FakeResult()
+
+    class _FakeSessionCtx:
+        async def __aenter__(self):
+            return _FakeSession()
+
+        async def __aexit__(self, *args):
+            return False
+
+    monkeypatch.setattr(redis_client, "get_redis", _fake_get_redis)
+    monkeypatch.setattr(realtime, "subscribe_inbox", _fake_subscribe)
+    monkeypatch.setattr(realtime, "unsubscribe_inbox", _fake_unsubscribe)
+    monkeypatch.setattr(channels_router, "_async_session", lambda: _FakeSessionCtx())
+
+    with client.websocket_connect("/api/v1/inbox/ws?ticket=test-ticket") as ws:
+        assert ws is not None
+
+
+@pytest.mark.asyncio
 async def test_inbox_requires_auth(client, db, user_id):
     """Unauthenticated callers get 401, not thread contents."""
     from app.main import app as fastapi_app
