@@ -442,6 +442,9 @@ class Settings(BaseSettings):
     GUARD_BRAND_MAX_RESULTS: int = 20
     GUARD_BRAND_MAX_PLACES_PER_SCAN: int = 100
     GUARD_BRAND_DEFAULT_RADIUS_METERS: int = 15000
+    # When GOOGLE_PLACES_API_KEY is missing or a Places call fails, fall back
+    # to the free Google Maps search endpoint so scans still run (less detail).
+    GUARD_BRAND_FREE_MAPS_FALLBACK: bool = True
     GUARD_ALERT_RETENTION_DAYS: int = 365
     # Persisted chart rollups (monthly rating movement) are reused for this
     # long before a fresh source aggregation runs.

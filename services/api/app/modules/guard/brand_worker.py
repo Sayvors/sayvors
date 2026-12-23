@@ -88,7 +88,7 @@ async def run_brand_scan_sweep(
     current = now or _utcnow()
     factory = session_factory or async_session
     totals = {
-        "configured": brand_protection.places_configured(),
+        "configured": brand_protection.search_available(),
         "due": 0,
         "scanned": 0,
         "queries": 0,
@@ -99,7 +99,7 @@ async def run_brand_scan_sweep(
     }
     if not getattr(settings, "GUARD_BRAND_SCANNING_ENABLED", True):
         return totals
-    if not brand_protection.places_configured():
+    if not brand_protection.search_available():
         return totals
     size = max(
         1,

@@ -22,6 +22,7 @@ interface GuardBrand {
   last_scan_error: string | null;
   consecutive_failures: number;
   places_configured: boolean;
+  free_fallback_enabled?: boolean;
 }
 
 interface BrandKeyword {
@@ -131,7 +132,11 @@ const COPY = {
     loadFailed: "Could not load brand protection.",
     retry: "Retry",
     placesOff:
-      "Google Places API is not configured on this deployment. Add GOOGLE_PLACES_API_KEY on the server to enable scheduled scans and Scan Google now. You can still configure your brand and official branches below.",
+      "Neither Google Places API nor the free Maps fallback is enabled on this deployment. Set GOOGLE_PLACES_API_KEY on the server to enable scans. You can still configure your brand and official branches below.",
+    placesOffFallback:
+      "Google Places API is not configured on this deployment. Scans will use the free Google Maps estimate fallback — fewer details (no phone/website) and less reliable. Add GOOGLE_PLACES_API_KEY for official Google Places data.",
+    fallbackActive:
+      "Using the free Google Maps estimate fallback. Add GOOGLE_PLACES_API_KEY for official Google Places results.",
     howTitle: "How brand protection works",
     howSteps: [
       "Set your brand name and search keywords/aliases in Configuration below.",
@@ -214,7 +219,7 @@ const COPY = {
     scheduledOff:
       "Scheduled scanning is off. Turn it on in Brand settings or run a manual scan.",
     scheduleUnavailable:
-      "Scheduled scans are unavailable until Google Places API is configured.",
+      "Scanning is unavailable until a Google search provider is configured.",
     scansEmpty: "No scans yet. Run Scan Google now to check Google Places.",
     scanWhen: "When",
     scanSource: "Trigger",
@@ -264,7 +269,11 @@ const COPY = {
     loadFailed: "تعذّر تحميل حماية النشاط.",
     retry: "إعادة المحاولة",
     placesOff:
-      "واجهة Google Places غير مهيأة على هذا النشر. أضف GOOGLE_PLACES_API_KEY على الخادم لتفعيل المسح المجدول وزر «افحص Google الآن». يمكنك ضبط النشاط والفروع الرسمية من الأسفل.",
+      "واجهة Google Places وبديل Google Maps المجاني غير مفعّلين على هذا النشر. اضبط GOOGLE_PLACES_API_KEY على الخادم لتفعيل المسح. يمكنك ضبط النشاط والفروع الرسمية من الأسفل.",
+    placesOffFallback:
+      "واجهة Google Places غير مهيأة على هذا النشر. سيستخدم المسح بديل تقدير Google Maps المجاني — تفاصيل أقل (بدون الهاتف/الموقع) وموثوقية أقل. أضف GOOGLE_PLACES_API_KEY للحصول على بيانات Google Places الرسمية.",
+    fallbackActive:
+      "يُستخدم بديل تقدير Google Maps المجاني حالياً. أضف GOOGLE_PLACES_API_KEY للحصول على نتائج Google Places الرسمية.",
     howTitle: "كيف تعمل حماية النشاط",
     howSteps: [
       "اضبط اسم النشاط وكلمات البحث والأسماء البديلة في الإعدادات بالأسفل.",
@@ -347,7 +356,7 @@ const COPY = {
     scheduledOff:
       "المسح المجدول متوقف. فعّله من إعدادات النشاط أو شغّل فحصاً يدوياً.",
     scheduleUnavailable:
-      "المسح المجدول غير متاح حتى يتم ضبط Google Places API.",
+      "المسح غير متاح حتى يتم ضبط مزوّد بحث Google.",
     scansEmpty: "لا توجد فحوصات بعد. اضغط «افحص Google الآن» لفحص Google Places.",
     scanWhen: "الوقت",
     scanSource: "المصدر",
@@ -510,6 +519,8 @@ export default function GuardBrandProtection() {
   const brand = overview?.brand;
   const alerts = alertsQuery.data?.items ?? [];
   const summary = overview?.alerts_summary;
+  const fallbackEnabled = brand?.free_fallback_enabled !== false;
+  const canScan = Boolean(brand?.places_configured || fallbackEnabled);
 
   const formName = name ?? brand?.name ?? "";
   const formEmail = alertEmail ?? brand?.alert_email ?? "";
@@ -753,7 +764,7 @@ export default function GuardBrandProtection() {
 
       {!brand.places_configured && (
         <p className="rounded-[8px] border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[12px] leading-relaxed text-amber-900">
-          {c.placesOff}
+          {fallbackEnabled ? c.placesOffFallback : c.placesOff}
         </p>
       )}
       {notice && (
@@ -1102,7 +1113,7 @@ export default function GuardBrandProtection() {
             <button
               type="button"
               onClick={() => void scanNow()}
-              disabled={busy !== null || !brand.places_configured}
+              disabled={busy !== null || !canScan}
               className={PRIMARY_BUTTON}
             >
               {busy === "brand-scan" ? c.scanning : c.scanNow}
@@ -1110,7 +1121,7 @@ export default function GuardBrandProtection() {
           }
         />
 
-        {!brand.places_configured ? (
+        {!canScan ? (
           <p className="mt-3 text-[11.5px] text-[var(--ui-ink-2)]">
             {c.scheduleUnavailable}
           </p>
@@ -1146,7 +1157,10 @@ export default function GuardBrandProtection() {
             </div>
           </div>
         )}
-        {brand.places_configured && !brand.scan_enabled && (
+        {canScan && !brand.places_configured && fallbackEnabled && (
+          <p className="mt-2 text-[11.5px] text-[var(--ui-ink-2)]">{c.fallbackActive}</p>
+        )}
+        {canScan && !brand.scan_enabled && (
           <p className="mt-2 text-[11.5px] text-[var(--ui-ink-2)]">{c.scheduledOff}</p>
         )}
         {brand.last_scan_error && (

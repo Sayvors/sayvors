@@ -36,6 +36,7 @@ const OVERVIEW = {
     last_scan_error: null as string | null,
     consecutive_failures: 0,
     places_configured: true,
+    free_fallback_enabled: true,
   },
   keywords: [
     {
@@ -224,12 +225,13 @@ describe("GuardBrandProtection", () => {
     ).toBeTruthy();
   });
 
-  it("hides next scan and disables scanning when Places is not configured", () => {
+  it("keeps scanning available through the free Maps fallback when Places is not configured", () => {
     overview = {
       ...OVERVIEW,
       brand: {
         ...OVERVIEW.brand,
         places_configured: false,
+        free_fallback_enabled: true,
         last_scan_at: null,
         next_scan_at: null,
       },
@@ -239,13 +241,42 @@ describe("GuardBrandProtection", () => {
     render(<GuardBrandProtection />);
 
     expect(
-      screen.getByText(/Google Places API is not configured/),
+      screen.getByText(/Scans will use the free Google Maps estimate fallback/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Last scan")).toBeInTheDocument();
+    expect(screen.getByText("Not scanned yet")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Using the free Google Maps estimate fallback/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Scan Google now" })).toBeEnabled();
+    expect(
+      screen.getByText("No scans yet. Run Scan Google now to check Google Places."),
+    ).toBeInTheDocument();
+  });
+
+  it("disables scanning only when both Places and the free fallback are off", () => {
+    overview = {
+      ...OVERVIEW,
+      brand: {
+        ...OVERVIEW.brand,
+        places_configured: false,
+        free_fallback_enabled: false,
+        last_scan_at: null,
+        next_scan_at: null,
+      },
+      scans: [],
+    };
+    mockQueries();
+    render(<GuardBrandProtection />);
+
+    expect(
+      screen.getByText(/Neither Google Places API nor the free Maps fallback is enabled/),
     ).toBeInTheDocument();
     expect(screen.queryByText("Next scan")).not.toBeInTheDocument();
     expect(screen.queryByText("Last scan")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Scan Google now" })).toBeDisabled();
     expect(
-      screen.getByText("No scans yet. Run Scan Google now to check Google Places."),
+      screen.getByText("Scanning is unavailable until a Google search provider is configured."),
     ).toBeInTheDocument();
   });
 

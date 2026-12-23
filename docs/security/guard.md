@@ -199,8 +199,14 @@ API routes, and the Guard dashboard):
   channel whitelist, runs at most `GUARD_BRAND_MAX_KEYWORDS` bounded Places
   Text Search calls (field mask: id, displayName, formattedAddress, location,
   nationalPhoneNumber, websiteUri, googleMapsUri), caps candidates per scan,
-  and records failure backoff on the brand row. Dormant when
-  `GOOGLE_PLACES_API_KEY` is unset.
+  and records failure backoff on the brand row. When `GOOGLE_PLACES_API_KEY`
+  is unset or a Places call fails, `GUARD_BRAND_FREE_MAPS_FALLBACK` (default
+  true) falls back to `benchmark.mapsearch.search_places` (free Google Maps
+  endpoint, fewer fields — no phone/website). Manual `scan-now` and the worker
+  therefore still run without a Places key; setting the fallback to false
+  restores the official-only behavior. The brand overview exposes both
+  `places_configured` and `free_fallback_enabled`, and the dashboard labels
+  fallback mode clearly.
 - Matching is deterministic: NFKC/Arabic diacritic+letter normalization,
   exact/alias token containment and bounded fuzzy ratio; unrelated results are
   ignored. Candidate phone is normalized with `phonenumbers`; website hosts are

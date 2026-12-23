@@ -397,6 +397,10 @@ async def test_brand_scan_no_key_or_places_failure_records_backoff(
     await _seed_official(db, user_id)
     brand = await bp.ensure_brand(db, user_id)
     monkeypatch.setattr("app.modules.guard.brand_protection.settings.GOOGLE_PLACES_API_KEY", "")
+    monkeypatch.setattr(
+        "app.modules.guard.brand_protection.settings.GUARD_BRAND_FREE_MAPS_FALLBACK",
+        False,
+    )
     missing = await bp.scan_brand(db, brand, now=NOW)
     assert missing["configured"] is False
 
@@ -416,6 +420,84 @@ async def test_brand_scan_no_key_or_places_failure_records_backoff(
     assert scans[0].status == "failed"
     assert scans[0].error
     assert scans[0].alerts_created == 0
+
+
+async def test_brand_scan_uses_free_maps_fallback_without_places_key(
+    db, user_id, monkeypatch
+):
+    await _seed_official(db, user_id)
+    brand = await bp.ensure_brand(db, user_id)
+    monkeypatch.setattr("app.modules.guard.brand_protection.settings.GOOGLE_PLACES_API_KEY", "")
+    monkeypatch.setattr(
+        "app.modules.guard.brand_protection.settings.GUARD_BRAND_FREE_MAPS_FALLBACK",
+        True,
+    )
+    calls: list[dict] = []
+
+    async def fake_free_search(query, **kwargs):
+        calls.append({"query": query, **kwargs})
+        return [
+            {
+                "place_id": "ChIJ-free-fake-1",
+                "name": "Tamkeen HR Riyadh clone",
+                "address": "Olaya, Riyadh",
+                "latitude": 24.7,
+                "longitude": 46.67,
+                "maps_url": "https://maps.google.com/?cid=free-fake",
+            }
+        ]
+
+    monkeypatch.setattr(
+        "app.modules.benchmark.mapsearch.search_places", fake_free_search
+    )
+    result = await bp.scan_brand(db, brand, source="manual", now=NOW)
+    assert result["configured"] is True
+    assert result["queries"] == 1
+    assert result["alerts_created"] == 1
+    assert calls and calls[0]["query"] == "Tamkeen HR"
+    assert calls[0]["latitude"] is not None
+    assert calls[0]["longitude"] is not None
+    scan = (await db.execute(select(GuardBrandScan))).scalars().one()
+    assert scan.status == "ok"
+    assert scan.alerts_created == 1
+
+
+async def test_scan_now_endpoint_allows_free_fallback_when_places_missing(
+    client, db, user_id, monkeypatch
+):
+    await _seed_official(db, user_id)
+    monkeypatch.setattr("app.modules.guard.brand_protection.settings.GOOGLE_PLACES_API_KEY", "")
+    monkeypatch.setattr(
+        "app.modules.guard.brand_protection.settings.GUARD_BRAND_FREE_MAPS_FALLBACK",
+        True,
+    )
+
+    async def fake_free_search(query, **kwargs):
+        return [
+            {
+                "place_id": "ChIJ-free-api-1",
+                "name": "Tamkeen HR Free Clone",
+                "address": "Riyadh",
+                "latitude": 24.7,
+                "longitude": 46.67,
+                "maps_url": "https://maps.google.com/?cid=free-api",
+            }
+        ]
+
+    monkeypatch.setattr(
+        "app.modules.benchmark.mapsearch.search_places", fake_free_search
+    )
+    res = client.post("/api/v1/guard/brand/scan-now")
+    assert res.status_code == 200, res.text
+    out = res.json()
+    assert out["configured"] is True
+    assert out["alerts_created"] == 1
+    overview = client.get("/api/v1/guard/brand")
+    assert overview.status_code == 200, overview.text
+    body = overview.json()
+    assert body["brand"]["places_configured"] is False
+    assert body["brand"]["free_fallback_enabled"] is True
+    assert len(body["scans"]) == 1
 
 
 async def test_alerts_api_status_whitelist_and_tenant_scope(

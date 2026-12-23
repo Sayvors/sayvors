@@ -767,6 +767,7 @@ def serialize_brand(brand: GuardBrand) -> dict[str, Any]:
         "last_scan_error": brand.last_scan_error,
         "consecutive_failures": int(brand.consecutive_failures or 0),
         "places_configured": places_configured(),
+        "free_fallback_enabled": free_maps_fallback_enabled(),
     }
 
 
@@ -1342,6 +1343,15 @@ def places_configured() -> bool:
     return bool((getattr(settings, "GOOGLE_PLACES_API_KEY", "") or "").strip())
 
 
+def free_maps_fallback_enabled() -> bool:
+    return bool(getattr(settings, "GUARD_BRAND_FREE_MAPS_FALLBACK", True))
+
+
+def search_available() -> bool:
+    """True when official Places or the free Maps fallback can run scans."""
+    return places_configured() or free_maps_fallback_enabled()
+
+
 SearchFn = Callable[..., Awaitable[list[dict[str, Any]]]]
 
 
@@ -1427,6 +1437,94 @@ async def search_places_text(
             "longitude": lng,
         })
     return out
+
+
+async def _search_free_maps(
+    query: str,
+    *,
+    region_code: str,
+    location_bias: tuple[float, float, int] | None,
+    max_results: int,
+) -> list[dict[str, Any]]:
+    """Free Google Maps search fallback. Less detail than Places (no phone/website)."""
+    from ..benchmark import mapsearch
+
+    text = str(query or "").strip()[:255]
+    if not text:
+        return []
+    lat = lng = None
+    radius_km = 15.0
+    if location_bias is not None:
+        lat = float(location_bias[0])
+        lng = float(location_bias[1])
+        radius_km = max(0.5, min(50.0, float(location_bias[2]) / 1000.0))
+    try:
+        found = await mapsearch.search_places(
+            text,
+            limit=max(1, min(int(max_results or 20), 20)),
+            latitude=lat,
+            longitude=lng,
+            radius_km=radius_km,
+            country_code=(region_code or "SA")[:2],
+        )
+    except Exception as exc:  # noqa: BLE001 - free endpoint is best effort
+        logger.warning("Guard free Maps fallback failed: %s", type(exc).__name__)
+        raise PlacesSearchError("Google Maps search is temporarily unavailable.") from exc
+    out: list[dict[str, Any]] = []
+    for item in found[:20]:
+        if not isinstance(item, dict):
+            continue
+        place_id = normalize_place_id(item.get("place_id"))
+        if not place_id:
+            continue
+        out.append({
+            "place_id": place_id,
+            "name": _truncate(str(item.get("name") or "") or None, 255),
+            "address": _truncate(str(item.get("address") or "") or None, 500),
+            "phone": _truncate(str(item.get("phone") or "") or None, 40),
+            "website": _truncate(str(item.get("website") or "") or None, 500),
+            "google_maps_uri": _truncate(
+                str(item.get("maps_url") or item.get("google_maps_uri") or "") or None,
+                1000,
+            ),
+            "latitude": item.get("latitude"),
+            "longitude": item.get("longitude"),
+        })
+    return out
+
+
+async def search_brand_places(
+    query: str,
+    *,
+    language: str = "en",
+    region_code: str = "SA",
+    location_bias: tuple[float, float, int] | None = None,
+    max_results: int = 20,
+) -> list[dict[str, Any]]:
+    """Official Places Text Search first; free Maps fallback when unavailable."""
+    if places_configured():
+        try:
+            return await search_places_text(
+                query,
+                language=language,
+                region_code=region_code,
+                location_bias=location_bias,
+                max_results=max_results,
+            )
+        except (PlacesNotConfiguredError, PlacesSearchError) as exc:
+            if not free_maps_fallback_enabled():
+                raise
+            logger.warning(
+                "Guard Places search failed (%s); using free Maps fallback", exc
+            )
+    elif not free_maps_fallback_enabled():
+        raise PlacesNotConfiguredError("GOOGLE_PLACES_API_KEY is not configured.")
+    return await _search_free_maps(
+        query,
+        region_code=region_code,
+        location_bias=location_bias,
+        max_results=max_results,
+    )
 
 
 # ── Matching and scan ───────────────────────────────────────────────────────
@@ -1593,14 +1691,14 @@ async def scan_brand(
     search_fn: SearchFn | None = None,
 ) -> dict[str, Any]:
     """Search brand keywords, classify candidates, upsert alerts, schedule next."""
-    if not places_configured() and search_fn is None:
+    if search_fn is None and not search_available():
         return {
             "configured": False,
             "brand_id": brand.id,
             "queries": 0,
             "candidates": 0,
             "alerts_created": 0,
-            "reason": "GOOGLE_PLACES_API_KEY is not set",
+            "reason": "No Google search provider is configured",
         }
     stamp = now or _utcnow()
     brand_id = brand.id
@@ -1676,7 +1774,7 @@ async def scan_brand(
                 int(getattr(settings, "GUARD_BRAND_MAX_PLACES_PER_SCAN", 100) or 100),
             ),
         )
-        search = search_fn or search_places_text
+        search = search_fn or search_brand_places
         checked: set[str] = set()
         new_alerts: list[GuardAlert] = []
         queries = 0

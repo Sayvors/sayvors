@@ -476,10 +476,10 @@ async def scan_guard_brand_now(
     db: AsyncSession = Depends(get_db),
 ):
     tenant_id = tenant_id_of(user)
-    if not brand_protection.places_configured():
+    if not brand_protection.search_available():
         raise HTTPException(
             status_code=503,
-            detail="Google Places API is not configured on this deployment.",
+            detail="No Google search provider is configured on this deployment.",
         )
     if not await rate_limit(
         f"guard:brand-scan:{tenant_id}",
@@ -497,12 +497,12 @@ async def scan_guard_brand_now(
     except brand_protection.PlacesNotConfiguredError:
         raise HTTPException(
             status_code=503,
-            detail="Google Places API is not configured on this deployment.",
+            detail="No Google search provider is configured on this deployment.",
         ) from None
     except brand_protection.PlacesSearchError:
         raise HTTPException(
             status_code=502,
-            detail="Google Places search is temporarily unavailable. Try again later.",
+            detail="Google search is temporarily unavailable. Try again later.",
         ) from None
     except Exception:
         logger.exception("Guard brand manual scan failed tenant=%s", tenant_id)

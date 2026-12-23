@@ -117,6 +117,7 @@ class GuardBrandOut(BaseModel):
     last_scan_error: str | None = None
     consecutive_failures: int = 0
     places_configured: bool = False
+    free_fallback_enabled: bool = True
 
 
 class GuardBrandKeywordOut(BaseModel):
