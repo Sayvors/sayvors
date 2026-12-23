@@ -986,6 +986,39 @@ async def test_website_protection_domain_scoring_and_page_analysis():
     assert hosts == ["tamkeen-login.xyz", "tamkeen-portal.top"]
 
 
+async def test_ct_outage_is_non_blocking_when_web_search_runs(monkeypatch):
+    monkeypatch.setattr(wp, "website_scan_enabled", lambda: True)
+
+    async def fake_search(tenant_id, query):
+        return [
+            {
+                "url": "https://tamkeen-login.xyz/",
+                "title": "Tamkeen HR Login",
+                "snippet": "",
+            }
+        ]
+
+    async def broken_ct(token):
+        raise ValueError("fetch failed with status 502")
+
+    async def fake_fetch(url):
+        return b"not html", "image/png"
+
+    result = await wp.scan_websites(
+        tenant_id="tenant-ct",
+        brand_id="brand-ct",
+        brand_name="Tamkeen HR",
+        search_fn=fake_search,
+        ct_fn=broken_ct,
+        fetch_fn=fake_fetch,
+        max_search_queries=1,
+    )
+    assert result.error is None
+    assert "certificate_transparency_unavailable" in result.warnings
+    assert result.findings
+    assert result.findings[0]["alert_type"] == wp.ALERT_TYPE_LOOKALIKE
+
+
 async def test_certificate_transparency_retries_and_error_wording(monkeypatch):
     calls: list[str] = []
 

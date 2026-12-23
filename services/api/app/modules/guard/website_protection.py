@@ -1195,6 +1195,7 @@ async def scan_websites(
 
     discovery_errors: list[str] = []
     search_succeeded = False
+    discovery_succeeded = False
     search_callable = search_fn or (
         lambda tid, query: _default_search(tid, query, tokens)
     )
@@ -1205,6 +1206,7 @@ async def scan_websites(
         try:
             rows = await search_callable(tenant_id, query)
             search_succeeded = True
+            discovery_succeeded = True
             result.search_queries += 1
             result.queries += 1
         except asyncio.CancelledError:
@@ -1256,7 +1258,7 @@ async def scan_websites(
                 break
             try:
                 hosts = await ct_callable(token)
-                search_succeeded = True
+                discovery_succeeded = True
                 result.ct_queries += 1
                 result.queries += 1
             except asyncio.CancelledError:
@@ -1284,11 +1286,21 @@ async def scan_websites(
                     source="certificate_transparency",
                 )
 
-    if discovery_errors and not search_succeeded:
+    if discovery_errors and not discovery_succeeded:
         result.error = _source_error_message(discovery_errors, complete=True)
         return result
-    if result.warnings:
-        result.error = _source_error_message(result.warnings, complete=False)
+    visible_warnings = list(result.warnings)
+    if search_succeeded and "certificate_transparency_unavailable" in visible_warnings:
+        # CT is a best-effort discovery source. When public web search ran,
+        # keep its outage in logs but do not mark every scan as partially
+        # failed in the owner's UI.
+        visible_warnings = [
+            code
+            for code in visible_warnings
+            if code != "certificate_transparency_unavailable"
+        ]
+    if visible_warnings:
+        result.error = _source_error_message(visible_warnings, complete=False)
 
     ordered = sorted(
         candidates.values(),
