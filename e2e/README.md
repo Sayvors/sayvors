@@ -1,7 +1,7 @@
 # Local E2E smoke tests (Playwright, Python)
 
 These tests run **locally only** — they are intentionally not wired into
-GitHub Actions or deploy workflows. They use the existing Python Playwright
+GitHub Actions or deploy workflows yet. They use the Python Playwright
 dependency from `services/api/pyproject.toml` and a Chromium browser.
 
 ## Prerequisites
@@ -17,8 +17,7 @@ dependency from `services/api/pyproject.toml` and a Chromium browser.
    `--web-url http://localhost:3000` or `E2E_WEB_URL=http://localhost:3000`.
 3. Admin app: either already running on `http://localhost:3001`, or let the
    runner start it temporarily (`apps/admin`, stopped when the run finishes).
-4. Playwright Chromium installed in the repo venv (already cached on this
-   machine):
+4. Playwright Chromium installed in the repo venv:
    ```bash
    .venv\Scripts\python.exe -m playwright install chromium
    ```
@@ -28,67 +27,102 @@ dependency from `services/api/pyproject.toml` and a Chromium browser.
 From the repo root:
 
 ```bash
-.venv\Scripts\python.exe e2e\local_e2e.py
+python e2e                 # every check
+python e2e --mcp           # one area (see the suite table below)
+python e2e --list          # print every check name
+python e2e --only mcp-oauth-flow,reports-media
+python e2e --skip inbox-ws-realtime
 ```
 
-Optional overrides:
+Debugging options:
 
-```powershell
-$env:E2E_WEB_URL = "https://dev-web.sayvors.com"  # or http://localhost:3000 with COOKIE_DOMAIN cleared
-$env:E2E_API_URL = "http://127.0.0.1:8000"
-$env:E2E_ADMIN_URL = "http://localhost:3001"
-$env:E2E_NO_START_ADMIN = "1"   # require admin already running
-.venv\Scripts\python.exe e2e\local_e2e.py --headed
-.venv\Scripts\python.exe e2e\local_e2e.py --verbose  # echo step log to stdout too
+```bash
+python e2e --headed                  # watch the browser
+python e2e --headed --slow-mo 300    # slow every action down
+python e2e --trace                  # Playwright trace per context (playwright show-trace)
+python e2e --video                  # browser video per context
+python e2e -v                       # echo the step log to stdout
+```
+
+Environment overrides: `E2E_WEB_URL`, `E2E_API_URL`, `E2E_ADMIN_URL`,
+`E2E_NO_START_ADMIN=1`, `E2E_ARTIFACTS_DIR`, `E2E_ADMIN_API_URL`,
+`E2E_SLOW_MO_MS`.
+
+## Suites (`--<area>`)
+
+| Flag | Checks |
+|---|---|
+| `--surfaces` | api-readyz, web-feature-surfaces |
+| `--auth` | web-auth-flow, web-onboarding-flow, auth-lifecycle-flow, oauth-callbacks |
+| `--admin` | admin-console-flow |
+| `--mcp` | mcp-oauth-flow, mcp-pat-tokens, mcp-read-tools |
+| `--inbox` | inbox-thread-actions, inbox-ws-realtime |
+| `--reviews` | reviews-management, review-requests |
+| `--account` | account-export, account-settings |
+| `--posts` | posts-drafts |
+| `--rag` | databank-upload |
+| `--team` | team-role-crud, web-forms |
+| `--tenant` | tenant-feature-mutations |
+| `--isolation` | tenant-isolation |
+| `--validation` | validation-contract |
+| `--guard` | guard-changes |
+| `--reports` | reports-media |
+
+## Package layout
+
+```
+e2e/
+  __main__.py   # python e2e / python -m e2e
+  cli.py        # flags, suite selection, orchestration
+  core.py       # logging, artifacts, browser contexts, HTTP/MCP clients, fixtures
+  e2e_<area>.py # feature checks (mcp, account, inbox, reviews, ...)
+  local_e2e.py  # backwards-compatible shim
+  artifacts/    # run logs, results JSON, traces, videos, screenshots (gitignored)
 ```
 
 ## Logs and artifacts
 
 - Every run writes a timestamped step log to
   `e2e/artifacts/local-e2e-<UTC>.log` (fixture ids, each check start/end, each
-  API/route/invite/OAuth step, cleanup status, and full tracebacks on failure).
-  The path is printed as `Run log:` at the start and `Log:` at the end.
-- Pass `--verbose` (`-v`) to also print those step lines to stdout.
+  API/route step, cleanup status, and full tracebacks on failure).
+- A machine-readable summary is written next to it:
+  `e2e/artifacts/local-e2e-<UTC>.results.json`.
+- `--trace` / `--video` add per-context artifacts under `e2e/artifacts/traces/`
+  and `e2e/artifacts/videos/`.
+- Failure screenshots are written to `e2e/artifacts/` (gitignored).
 - The runner only controls the temporary admin dev server log
   (`e2e/artifacts/admin-dev.log`). Local API and web server logs stay in the
   terminals that started them.
-- Failure screenshots are written to `e2e/artifacts/` (gitignored).
 
 ## Safety
 
 - Refuses to run unless `ENVIRONMENT` is `development`/`test` and the
   `DATABASE_URL` host is localhost/127.0.0.1.
-- Creates a temporary verified user and admin operator in the local DB and
-  deletes them in a `finally` block.
-- Failure screenshots are written to `e2e/artifacts/` (gitignored).
+- Creates temporary tenants, channels, reviews, posts, databanks and tokens in
+  the local DB and deletes them in a `finally` block.
 
-## Current coverage
+## Coverage highlights
 
-| Check | Flow |
-|---|---|
-| `api-readyz` | `GET /readyz` is 200 and database/redis are `ok`; public OAuth/MCP discovery metadata + `/api/v1/mcp/docs` return 200; unauthenticated `/api/v1/mcp` returns 401 |
-| `web-auth-flow` | unauthenticated `/dashboard` → `/login`; invalid login inline error; seeded user login → dashboard with sidebar and user name; reload keeps session; profile menu Sign out → `/login` |
-| `web-feature-surfaces` | authenticated API contracts (`/auth/me`, `/channels`, `/billing/budget`, `/billing/entitlements`, `/team/context`, `/onboarding`, MCP pending count, unread count) and route smoke across channels, inbox, reviews, locations, databank, approvals, billing, plans, team, business-intake, usage, settings, analytics, reports |
-| `web-onboarding-flow` | newly verified non-onboarded user logs in → `/onboarding`; clicks “Let’s go” then “Skip for now” → `/dashboard`; verifies `/auth/me.onboarded == true` |
-| `auth-lifecycle-flow` | multi-step signup UI → verify-otp UI (known local Redis OTP, real email suppressed) → onboarding; forgot-password UI endpoint; seeded reset token → reset-password UI → login in a fresh context with the new password |
-| `tenant-feature-mutations` | onboarding checklist PUT/GET merge; profile/intake PUT + GET persistence; billing request create/dedupe/list; MCP draft approval + executable approval queuing a durable `mcp.execute_action` job; team roles/invite create → invite preview UI → accept/create-account UI → active member check; inbox `/send` failure-row path + thread history |
-| `oauth-callbacks` | Google/X/Meta callback endpoints reject missing/invalid/denied state with safe allowlisted redirect errors (missing-code, invalid-state, access-denied, unknown-provider) |
-| `admin-console-flow` | superadmin login → `/overview` loads without error state; route smoke across tenants (sees seeded tenant), revenue, plans-pricing, usage, jobs, logs, backups, meta-events, llms, voice, asr, embeddings, operators, audit-log; Sign out → `/login` |
-
-App-level browser errors (uncaught `pageerror` / unexpected console errors) and
-5xx API responses during route smoke fail the run. Failure screenshots are
-saved as artifacts; the step log is saved on every run.
+- **API**: `/readyz` + dependencies, public MCP/OAuth discovery and docs.
+- **Auth**: login/logout/reload, signup → OTP → onboarding, forgot/reset
+  password, provider callback safety redirects.
+- **MCP**: full OAuth 2.1 consent UI → PKCE → real tool calls → refresh/revoke;
+  PAT lifecycle; every advertised read tool, resource and prompt answered over
+  a token.
+- **Product surfaces**: tenant route smoke, onboarding/intake/billing/MCP
+  approvals/team invite/inbox mutations, review management + requests, account
+  export/settings/deletion, posts drafts, databank upload/search, Guard changes
+  and restore requests, reports + media processing, team role CRUD.
+- **Security invariants**: cross-tenant isolation, invalid payloads rejected
+  with 422, owner-only endpoints refused to members, no fabricated
+  approval/publish states, one-time WebSocket tickets.
 
 ## Not covered yet
 
-- Real provider OAuth consent/token exchange (callbacks are tested for safe
-  rejection; successful Google/Meta/X linking needs provider accounts/creds).
-- Real Resend email delivery (local runner suppresses OTP email and installs a
-  known code in local Redis; forgot-password still calls the real endpoint).
-- Successful outbound provider send in the inbox (local runner tests the
-  persisted failed-send path with no connected WhatsApp account; success needs
-  a provider adapter mock/live account).
-- Actual background worker execution of the MCP-approved job (approval is
-  verified to queue the durable job; worker handlers are covered by backend
-  tests).
-- Data-rich seeded review/databank/report dashboards and multi-language UI.
+- Real provider OAuth consent/token exchange and live sends (need provider
+  accounts/credentials; callbacks and refusal paths are tested instead).
+- Real Resend email delivery (the runner suppresses OTP email and installs a
+  known code in local Redis).
+- Actual worker execution of MCP-approved jobs (queueing is verified; handlers
+  are covered by backend tests).
+- CI wiring (intentionally deferred).

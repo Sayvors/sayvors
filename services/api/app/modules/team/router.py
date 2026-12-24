@@ -179,7 +179,7 @@ def _validated_role_permissions(permissions: list[str]) -> list[str]:
     valid = validate_role_permissions([str(p) for p in permissions])
     if not valid:
         raise HTTPException(status_code=422, detail="A role needs at least one permission")
-    return valid
+    return valid or []
 
 
 @router.get("/roles")
@@ -241,7 +241,7 @@ async def patch_role(
     if body.permissions is not None:
         if not body.permissions:
             raise HTTPException(status_code=422, detail="A role needs at least one permission")
-        role.permissions = _validated_role_permissions(body.permissions)
+        role.permissions = _validated_role_permissions(body.permissions) or []
     if role.is_system:
         if body.name is not None and body.name.strip() != role.name:
             raise HTTPException(status_code=400, detail="Built-in roles keep their names — clone it to rename")
