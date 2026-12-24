@@ -20,6 +20,7 @@ import logging
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
+from urllib.parse import urlsplit
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -28,7 +29,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ...config import settings
 from ..channels.google_business import (
     GoogleBusinessClient,
+    masks_to_sections,
     parse_attribute_values,
+    parse_edit_status,
 )
 from ..channels.google_reviews import GoogleReviewsError, location_attributes
 from ..channels.models import Channel
@@ -52,6 +55,27 @@ PERFORMANCE_WINDOW_DAYS = 7
 MAX_RESTORE_FIELDS = 20
 MIN_RETRY_SECONDS = 300
 MAX_FAILURE_BACKOFF_SECONDS = 6 * 3600
+# Owners get 4 days to accept/reject Google suggested edits before Google may
+# publish them, so a pending consumer-visible edit carries that deadline.
+CONSUMER_EDIT_DEADLINE_DAYS = 4
+# Edit-status sections (channels.google_business.GOOGLE_FIELD_TO_SECTION and
+# the stable mask parser) → canonical Guard field keys.
+CONSUMER_SECTION_TO_FIELD = {
+    "name": "title",
+    "phone": "phone_primary",
+    "website": "website",
+    "description": "description",
+    "categories": "primary_category",
+    "hours.regular": "regular_hours",
+    "hours.special": "special_hours",
+    "hours.more": "more_hours",
+    "service_area": "service_area",
+    "opening_date": "opening_date",
+    "address": "address_lines",
+    "services": "services",
+    "attributes": "attributes",
+    "open_status": "open_status",
+}
 
 
 def _utcnow() -> datetime:
@@ -164,6 +188,162 @@ async def fetch_live_snapshot(
     return guard_fields.extract_fields(
         loc, attributes=attributes, services=services
     )
+
+
+def _consumer_key(field: str, value: Any) -> str:
+    """Comparison key for merchant-vs-consumer values (normalisation only).
+
+    Formatting differences (phone punctuation, https/www, case) must not look
+    like an unauthorized edit; real value changes still differ.
+    """
+    if value in (None, "", [], {}):
+        return ""
+    if field in {"phone_primary", "phone_additional"}:
+        digits = "".join(ch for ch in str(value) if ch.isdigit())
+        return digits[-9:] if len(digits) >= 9 else digits
+    if field == "website":
+        try:
+            host = (urlsplit(str(value)).hostname or "").lower()
+        except ValueError:
+            host = str(value).lower()
+        return host.removeprefix("www.")
+    if isinstance(value, str):
+        return " ".join(value.lower().split())
+    if isinstance(value, list):
+        return guard_fields.canonical(
+            sorted(
+                " ".join(str(item).lower().split())
+                for item in value
+                if str(item).strip()
+            )
+        )
+    return guard_fields.canonical(value)
+
+
+async def fetch_consumer_view(
+    client: GoogleBusinessClient,
+    location_id: str,
+    *,
+    merchant_fields: dict | None = None,
+) -> dict[str, Any]:
+    """Best-effort consumer-facing view and per-field edit lifecycle.
+
+    ``locations.get`` returns the merchant view, which cannot see
+    Google-applied edits or suggested edits. ``getGoogleUpdated`` adds the
+    consumer-visible location plus ``diffMask``/``pendingMask``, and
+    ``getExtended`` (v1alpha, optional) adds the per-field lifecycle stage.
+    Every call is best-effort: failures are recorded and never fail capture.
+    """
+    merchant = merchant_fields if isinstance(merchant_fields, dict) else {}
+    consumer_fields: dict[str, Any] = {}
+    diff_fields: set[str] = set()
+    pending_fields: set[str] = set()
+    edit_status: dict[str, str] = {}
+    sources: list[str] = []
+    errors: list[str] = []
+
+    try:
+        data = await client.get_google_updated(
+            location_id, GUARD_LOCATION_READ_MASK
+        )
+        sources.append("google_updated")
+        data = data if isinstance(data, dict) else {}
+        location = data.get("location")
+        if isinstance(location, dict) and location:
+            consumer_fields.update(
+                guard_fields.extract_fields(
+                    location,
+                    attributes=None,
+                    services=location.get("serviceItems"),
+                )
+            )
+        for section in masks_to_sections(data.get("diffMask")):
+            field = CONSUMER_SECTION_TO_FIELD.get(section)
+            if field:
+                diff_fields.add(field)
+        for section in masks_to_sections(data.get("pendingMask")):
+            field = CONSUMER_SECTION_TO_FIELD.get(section)
+            if field:
+                pending_fields.add(field)
+    except Exception as exc:  # noqa: BLE001 - consumer view is best effort
+        errors.append(f"google_updated:{type(exc).__name__}")
+        logger.debug(
+            "Guard consumer view unavailable for %s: %s", location_id, exc
+        )
+
+    try:
+        extended = await client.get_extended_location(location_id)
+        sources.append("extended")
+        extended = extended if isinstance(extended, dict) else {}
+        for section, entry in parse_edit_status(extended).items():
+            stage = str((entry or {}).get("stage") or "")
+            field = CONSUMER_SECTION_TO_FIELD.get(section)
+            if not field or not stage:
+                continue
+            edit_status[field] = stage
+            if stage in {"pending", "draft"}:
+                pending_fields.add(field)
+            elif stage == "google_updated":
+                diff_fields.add(field)
+        consumer = extended.get("locationSeenByConsumers")
+        if isinstance(consumer, dict) and consumer:
+            consumer_fields.update(
+                guard_fields.extract_fields(
+                    consumer,
+                    attributes=None,
+                    services=consumer.get("serviceItems"),
+                )
+            )
+    except Exception as exc:  # noqa: BLE001 - v1alpha may not be enabled
+        errors.append(f"extended:{type(exc).__name__}")
+        logger.debug(
+            "Guard extended edit status unavailable for %s: %s", location_id, exc
+        )
+
+    deviations: list[dict[str, Any]] = []
+    for field, label in guard_fields.FIELD_SPECS:
+        if field not in merchant or field not in consumer_fields:
+            continue
+        merchant_key = _consumer_key(field, merchant[field])
+        consumer_key = _consumer_key(field, consumer_fields[field])
+        if not merchant_key or not consumer_key or merchant_key == consumer_key:
+            continue
+        deviations.append({
+            "field": field,
+            "label": label,
+            "merchant": merchant[field],
+            "consumer": consumer_fields[field],
+            "origin": "consumer_view",
+        })
+    seen = {str(item.get("field")) for item in deviations}
+    for field in sorted(pending_fields | diff_fields):
+        if field in seen or field not in merchant:
+            continue
+        deviations.append({
+            "field": field,
+            "label": guard_fields.FIELD_LABELS.get(field, field),
+            "merchant": merchant[field],
+            "consumer": consumer_fields.get(field),
+            # Google's own mask is the evidence here, not a value comparison:
+            # the field is pending review or already differs on Maps.
+            "origin": "pending_edit" if field in pending_fields else "diff_mask",
+        })
+
+    pending_sorted = sorted(pending_fields)
+    return {
+        "available": bool(sources),
+        "sources": sources,
+        "diff_fields": sorted(diff_fields),
+        "pending_fields": pending_sorted,
+        "edit_status": edit_status,
+        "deviations": deviations[:20],
+        "deadline_at": (
+            (_utcnow() + timedelta(days=CONSUMER_EDIT_DEADLINE_DAYS)).isoformat()
+            if pending_sorted
+            else None
+        ),
+        "error": "; ".join(errors) or None,
+    }
 
 
 async def fetch_performance_summary(
@@ -363,6 +543,9 @@ async def capture_channel(
         new_fields = await fetch_live_snapshot(
             client, location_id, previous_fields=previous_fields
         )
+        consumer_view = await fetch_consumer_view(
+            client, location_id, merchant_fields=new_fields
+        )
         performance = await fetch_performance_summary(client, location_id)
     except Exception as exc:
         await _record_failure(db, channel, exc)
@@ -425,17 +608,15 @@ async def capture_channel(
             )
             db.add(row)
             change_rows.append(row)
-        new_alerts = (
-            await brand_protection.record_tamper_alerts(
-                db,
-                channel,
-                previous_fields=current_fields,
-                new_fields=new_fields,
-                change_rows=change_rows,
-                now=now,
-            )
-            if change_rows
-            else []
+        new_alerts = await brand_protection.record_tamper_alerts(
+            db,
+            channel,
+            previous_fields=current_fields,
+            new_fields=new_fields,
+            change_rows=change_rows,
+            consumer_view=consumer_view,
+            source=source,
+            now=now,
         )
         state.location_id = location_id
         state.fields = new_fields
@@ -472,6 +653,9 @@ async def capture_channel(
             "concurrent": False,
             "last_checked_at": state.last_checked_at,
             "performance": state.performance,
+            "consumer_view_available": bool(consumer_view.get("available")),
+            "pending_fields": list(consumer_view.get("pending_fields") or []),
+            "diff_fields": list(consumer_view.get("diff_fields") or []),
         }
     except Exception:
         await db.rollback()

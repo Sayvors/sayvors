@@ -188,15 +188,19 @@ Guard API routes, and the Guard dashboard):
   while a `DATA_TAMPERED` alert is active for that branch. Operators can add
   unconnected official branches manually; connected branches cannot be removed.
 - `guard_alerts`: unified threat log for `FAKE_LISTING` (brand-name result with
-  an unknown `place_id`) and `DATA_TAMPERED` (name/phone/website mismatch on an
-  official branch). Statuses are `OPEN`, `REPORTED`, `RESOLVED`, `IGNORED`.
-  A partial unique index (`brand_id`, `place_id`, `alert_type` where status is
-  `OPEN`/`REPORTED`) prevents duplicate active alerts; repeat scans update
-  `last_seen_at` and the latest detected values instead of alerting again.
+  an unknown `place_id`), `DUPLICATE_LISTING` (unknown place whose official
+  phone matches a branch, or same normalized name + address) and
+  `DATA_TAMPERED` (sensitive field mismatch on an official branch, from the
+  merchant snapshot or the consumer view). Statuses are `OPEN`, `REPORTED`,
+  `RESOLVED`, `IGNORED`. A partial unique index (`brand_id`, `place_id`,
+  `alert_type` where status is `OPEN`/`REPORTED`) prevents duplicate active
+  alerts; repeat scans update `last_seen_at` and the latest detected values
+  instead of alerting again.
 - `guard_brand_scans`: append-only, bounded scan history (manual/scheduled
   source, `ok`/`failed` status, keyword/candidate/new-alert counts, compact new
-  alert refs, error text). Failed scans after backoff record a `failed` row;
-  the overview returns the latest 15 scans ordered by time.
+  alert refs, error text, `website_review`, `candidate_log`). Failed scans after
+  backoff record a `failed` row; the overview returns the latest 15 scans
+  ordered by time.
 
 ### Scanning and matching
 
@@ -213,16 +217,31 @@ Guard API routes, and the Guard dashboard):
   restores the official-only behavior. The brand overview exposes both
   `places_configured` and `free_fallback_enabled`, and the dashboard labels
   fallback mode clearly.
+- Each keyword keeps its configured language; Arabic-script terms always run
+  as `ar`, and for Arabic-speaking countries (`ARABIC_COUNTRY_CODES`) an
+  English term runs as `ar` too when the brand has Arabic script in its name
+  or an alias. One official-phone query is added per scan (not per country).
 - Matching is deterministic: NFKC/Arabic diacritic+letter normalization,
   exact/alias token containment and bounded fuzzy ratio; unrelated results are
   ignored. Candidate phone is normalized with `phonenumbers`; website hosts are
   normalized and official subdomains accepted. High severity requires a
   suspicious phone/website mismatch; ambiguous brand-name duplicates are
-  `medium` for owner review. LLM classification is not in the critical path.
-- Sensitive connected-location changes in `capture_channel` (`title`,
-  `phone_primary`, `phone_additional`, `website`) also create/update one
-  `DATA_TAMPERED` alert linked to the `guard_changes` rows; restore remains the
-  existing human-approval pipeline.
+  `medium` for owner review. A candidate matching an official branch phone
+  (or identical normalized name + address) becomes `DUPLICATE_LISTING`
+  instead of `FAKE_LISTING`, with the official place id stored for the merge
+  guide. LLM classification is not in the critical path.
+- `capture_channel` reads the **consumer-facing** location too:
+  `getGoogleUpdated` (`location` + `diffMask` + `pendingMask`) and the optional
+  v1alpha `getExtended` (per-field edit lifecycle). Both are best-effort and
+  never fail the capture. Merchant-vs-consumer value differences, pending
+  edits and Google-updated fields create/update one `DATA_TAMPERED` alert with
+  `origin` (`consumer_view` / `pending_edit` / `diff_mask` / `merchant_edit`),
+  `pending_fields`, `edit_status` and `deadline_at` (detected + 4 days while an
+  edit is pending). Sensitive merchant changes cover the core identity fields
+  (`title`, phones, `website`, severity high) plus `description`, categories,
+  hours, `open_status`, address components, `service_area`, `attributes` and
+  `services` (severity medium). Restore remains the existing human-approval
+  pipeline.
 - Owner actions never auto-report: alerts expose the Google Maps URI, the
   official Business Redressal Complaint Form URL, mark `REPORTED`/`RESOLVED`/
   `IGNORED`, and "this is my official branch" which whitelists the place.
@@ -481,7 +500,10 @@ CT fallback and subdomain alerts, query rotation/aliases/Arabic, review pass
 (unverified typo suppression, registrar-parking suppression, scheme fallback
 with exact fetch errors), candidate log persistence for locations and
 websites, shadow mode, low-severity notification gating, CT retries, website
-batching/escalation, whitelisting, report guide, retention) and
+batching/escalation, whitelisting, report guide, retention, consumer-view
+tamper with pending-edit deadline, medium severity for non-identity fields,
+duplicate-listing detection, Arabic-market language selection and the
+official-phone query) and
 `services/api/tests/test_mcp_brand_protection.py` (MCP read/write/profile/
 scope).
 

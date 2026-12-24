@@ -122,6 +122,7 @@ const COPY = {
     noAlertsHint: "No new suspicious listings, websites or unauthorized edits were found in this run.",
     openBrandProtection: "Open Brand protection",
     fakeListing: "Suspected fake listing",
+    duplicateListing: "Duplicate listing",
     tampered: "Unauthorized edit",
     lookalike: "Lookalike domain",
     impersonation: "Impersonation website",
@@ -342,6 +343,7 @@ const COPY = {
     noAlertsHint: "لم تُعثر في هذا التشغيل على قوائم أو مواقع مشبوهة جديدة أو تعديلات غير مصرح بها.",
     openBrandProtection: "فتح حماية النشاط",
     fakeListing: "قائمة مزيفة محتملة",
+    duplicateListing: "قائمة مكررة",
     tampered: "تعديل غير مصرح به",
     lookalike: "نطاق مشابه",
     impersonation: "موقع انتحال",
@@ -1206,6 +1208,7 @@ export default function GuardScanDetailPage() {
                 <ul className="mt-4 space-y-3">
                   {scan.alerts.map((alert) => {
                     const fake = alert.alert_type === "FAKE_LISTING";
+                    const duplicate = alert.alert_type === "DUPLICATE_LISTING";
                     const isWebsite = [
                       "LOOKALIKE_DOMAIN",
                       "WEBSITE_IMPERSONATION",
@@ -1217,8 +1220,10 @@ export default function GuardScanDetailPage() {
                     const typeLabel =
                       alert.alert_type === "FAKE_LISTING"
                         ? copy.fakeListing
-                        : alert.alert_type === "DATA_TAMPERED"
-                          ? copy.tampered
+                        : alert.alert_type === "DUPLICATE_LISTING"
+                          ? copy.duplicateListing
+                          : alert.alert_type === "DATA_TAMPERED"
+                            ? copy.tampered
                           : alert.alert_type === "LOOKALIKE_DOMAIN"
                             ? copy.lookalike
                             : alert.alert_type === "WEBSITE_IMPERSONATION"
@@ -1416,7 +1421,7 @@ export default function GuardScanDetailPage() {
                                   {copy.googleMaps}
                                 </a>
                               )}
-                              {report && (
+                              {report && !duplicate && (
                                 <a
                                   href={report}
                                   target="_blank"

@@ -275,6 +275,212 @@ async def test_brand_api_auto_whitelists_connected_channel_and_manages_settings(
     ).status_code == 200
 
 
+async def test_consumer_view_detects_deviations_and_pending_edits():
+    class FakeClient:
+        async def get_google_updated(self, location_id, read_mask):
+            assert location_id == "loc-1"
+            return {
+                "location": {
+                    "title": "Sayvors Fake",
+                    "phoneNumbers": {"primaryPhone": "+966500000009"},
+                    "websiteUri": "https://www.sayvors.com/",
+                },
+                "diffMask": "title,websiteUri",
+                "pendingMask": "phoneNumbers",
+            }
+
+        async def get_extended_location(self, location_id):
+            raise RuntimeError("alpha not enabled")
+
+    merchant = {
+        "title": "Sayvors",
+        "phone_primary": "+966500000001",
+        "website": "https://sayvors.com",
+        "description": "Official site",
+    }
+    info = await guard_service.fetch_consumer_view(
+        FakeClient(), "loc-1", merchant_fields=merchant
+    )
+    assert info["available"] is True
+    assert "google_updated" in info["sources"]
+    assert info["diff_fields"] == ["title", "website"]
+    assert info["pending_fields"] == ["phone_primary"]
+    assert info["deadline_at"]
+    by_field = {item["field"]: item for item in info["deviations"]}
+    assert by_field["title"]["origin"] == "consumer_view"
+    assert by_field["phone_primary"]["origin"] == "consumer_view"
+    # Website is reported by Google's diffMask even though our normalized
+    # value (host) matches; the mask itself is the evidence.
+    assert by_field["website"]["origin"] == "diff_mask"
+    assert "extended:RuntimeError" in str(info["error"])
+
+
+async def test_capture_records_consumer_view_tamper_with_deadline(
+    db, user_id, monkeypatch
+):
+    channel = await _seed_official(db, user_id)
+    state = (
+        await db.execute(select(GuardState).where(GuardState.channel_id == channel.id))
+    ).scalar_one()
+    state.fields = {}
+    await db.commit()
+    merchant = {
+        "title": "Tamkeen HR",
+        "phone_primary": "+966500000001",
+        "website": "https://tamkeen.example",
+        "place_id": "ChIJ-official-1",
+        "region_code": "SA",
+    }
+
+    async def fake_snapshot(client, location_id, *, previous_fields=None):
+        return dict(merchant)
+
+    async def fake_consumer(client, location_id, *, merchant_fields=None):
+        return {
+            "available": True,
+            "sources": ["google_updated"],
+            "diff_fields": ["title"],
+            "pending_fields": ["phone_primary"],
+            "edit_status": {"phone_primary": "pending"},
+            "deviations": [
+                {
+                    "field": "title",
+                    "label": "Business name",
+                    "merchant": "Tamkeen HR",
+                    "consumer": "Tamkeen HR Scam",
+                    "origin": "consumer_view",
+                }
+            ],
+            "deadline_at": "2026-12-28T00:00:00+00:00",
+            "error": None,
+        }
+
+    async def fake_perf(client, location_id):
+        return None
+
+    async def empty_consumer(client, location_id, *, merchant_fields=None):
+        return {
+            "available": False,
+            "sources": [],
+            "diff_fields": [],
+            "pending_fields": [],
+            "edit_status": {},
+            "deviations": [],
+            "deadline_at": None,
+            "error": None,
+        }
+
+    monkeypatch.setattr(guard_service, "fetch_live_snapshot", fake_snapshot)
+    monkeypatch.setattr(guard_service, "fetch_consumer_view", empty_consumer)
+    monkeypatch.setattr(guard_service, "fetch_performance_summary", fake_perf)
+    await guard_service.capture_channel(
+        db, channel, client=object(), source="scheduled"
+    )
+    monkeypatch.setattr(guard_service, "fetch_consumer_view", fake_consumer)
+    changed = await guard_service.capture_channel(
+        db, channel, client=object(), source="scheduled"
+    )
+    assert changed["changed"] == 0
+    assert len(changed["alert_ids"]) == 1
+    assert changed["pending_fields"] == ["phone_primary"]
+    alert = await db.get(GuardAlert, changed["alert_ids"][0])
+    assert alert is not None
+    assert alert.alert_type == "DATA_TAMPERED"
+    assert alert.severity == "high"
+    detected = alert.detected_value
+    assert detected["origin"] == "consumer_view"
+    assert detected["pending_fields"] == ["phone_primary"]
+    assert detected["deadline_at"] == "2026-12-28T00:00:00+00:00"
+    assert detected["changes"][0]["field"] == "title"
+
+
+async def test_tamper_alert_severity_for_non_identity_fields(db, user_id):
+    channel = await _seed_official(db, user_id)
+
+    class ChangeRow:
+        id = "change-hours-1"
+        field = "regular_hours"
+        label = "Regular hours"
+        old_value = {"mon": {"open": "09:00", "close": "17:00"}}
+        new_value = {"mon": {"open": "10:00", "close": "16:00"}}
+        source = "scheduled"
+
+    alerts = await bp.record_tamper_alerts(
+        db,
+        channel,
+        previous_fields={"place_id": "ChIJ-official-1", "regular_hours": ChangeRow.old_value},
+        new_fields={"place_id": "ChIJ-official-1", "regular_hours": ChangeRow.new_value},
+        change_rows=[ChangeRow()],
+        source="scheduled",
+        now=NOW,
+    )
+    assert len(alerts) == 1
+    assert alerts[0].alert_type == "DATA_TAMPERED"
+    assert alerts[0].severity == "medium"
+
+
+async def test_duplicate_listing_detected_by_official_phone(db, user_id):
+    await _seed_official(db, user_id)
+    brand = await bp.ensure_brand(db, user_id)
+
+    async def fake_search(query, **kwargs):
+        return [
+            _place(
+                "ChIJ-dup-1",
+                "Tamkeen HR Riyadh",
+                phone="+966500000001",
+            )
+        ]
+
+    result = await bp.scan_brand(
+        db, brand, source="manual", now=NOW, search_fn=fake_search
+    )
+    assert result["alerts_created"] == 1
+    alert = (
+        await db.execute(
+            select(GuardAlert).where(GuardAlert.place_id == "ChIJ-dup-1")
+        )
+    ).scalars().one()
+    assert alert.alert_type == "DUPLICATE_LISTING"
+    assert alert.severity == "medium"
+    assert alert.detected_value["duplicate_of_place_id"] == "ChIJ-official-1"
+    assert "duplicate_of_official_branch" in alert.detected_value["reasons"]
+    assert bp.serialize_alert(alert)["report_url"].startswith(
+        "https://www.google.com/maps/place/?q=place_id:"
+    )
+
+
+async def test_scan_uses_arabic_language_for_arabic_markets_and_phone_query(
+    db, user_id
+):
+    await _seed_official(db, user_id)
+    brand = await bp.ensure_brand(db, user_id)
+    brand.region_codes = ["SA"]
+    db.add(
+        GuardBrandKeyword(
+            brand_id=brand.id,
+            keyword="تمكين",
+            normalized_keyword="تمكين",
+            language=None,
+            enabled=True,
+        )
+    )
+    await db.commit()
+    calls: list[dict] = []
+
+    async def fake_search(query, **kwargs):
+        calls.append({"query": query, **kwargs})
+        return []
+
+    await bp.scan_brand(db, brand, source="manual", now=NOW, search_fn=fake_search)
+    pairs = [(call["query"], call["language"]) for call in calls]
+    assert ("تمكين", "ar") in pairs
+    # English brand name is searched in Arabic for an Arabic market when the
+    # brand has Arabic script somewhere.
+    assert ("Tamkeen HR", "ar") in pairs
+    assert any(call["query"] == "+966500000001" for call in calls)
+
+
 async def test_brand_scan_creates_deduped_fake_and_tamper_alerts(
     client, db, user_id, monkeypatch
 ):
@@ -317,7 +523,7 @@ async def test_brand_scan_creates_deduped_fake_and_tamper_alerts(
         db, brand, source="manual", now=NOW, search_fn=fake_search
     )
     assert result["configured"] is True
-    assert result["queries"] == 1
+    assert result["queries"] == 2  # brand name + official phone
     assert result["alerts_created"] == 2
     assert calls and calls[0]["query"] == "Tamkeen HR"
     # Default brand scope is worldwide: no country or location bias.
@@ -434,7 +640,7 @@ async def test_brand_scan_creates_deduped_fake_and_tamper_alerts(
     )
     assert [row.status for row in scans] == ["ok", "ok"]
     assert scans[0].source == "manual"
-    assert scans[0].queries == 1
+    assert scans[0].queries == 2
     assert scans[0].candidates == 3
     assert scans[0].alerts_created == 2
     assert {row["type"] for row in scans[0].alerts} == {
@@ -453,7 +659,7 @@ async def test_brand_scan_creates_deduped_fake_and_tamper_alerts(
     assert detail["id"] == scans[0].id
     assert detail["brand_name"] == "Tamkeen HR"
     assert detail["status"] == "ok"
-    assert detail["queries"] == 1
+    assert detail["queries"] == 2
     assert detail["candidates"] == 3
     assert detail["alerts_created"] == 2
     assert len(detail["alerts"]) == 2
@@ -488,12 +694,17 @@ async def test_brand_scan_runs_each_selected_country_without_area_bias(
     result = await bp.scan_brand(
         db, brand, source="manual", now=NOW, search_fn=fake_search
     )
-    assert result["queries"] == 2
-    assert [call["query"] for call in calls] == ["Tamkeen HR", "Tamkeen HR"]
-    assert [call["region_code"] for call in calls] == ["SA", "AE"]
+    assert result["queries"] == 3
+    official_phone = "+966500000001"
+    assert [call["query"] for call in calls] == [
+        "Tamkeen HR",
+        "Tamkeen HR",
+        official_phone,
+    ]
+    assert [call["region_code"] for call in calls] == ["SA", "AE", "SA"]
     assert all(call["location_bias"] is None for call in calls)
     scan = (await db.execute(select(GuardBrandScan))).scalars().one()
-    assert scan.queries == 2
+    assert scan.queries == 3
 
 
 async def test_brand_scan_no_key_or_places_failure_records_backoff(
@@ -557,7 +768,7 @@ async def test_brand_scan_uses_free_maps_fallback_without_places_key(
     )
     result = await bp.scan_brand(db, brand, source="manual", now=NOW)
     assert result["configured"] is True
-    assert result["queries"] == 1
+    assert result["queries"] == 2  # brand name + official phone
     assert result["alerts_created"] == 1
     assert calls and calls[0]["query"] == "Tamkeen HR"
     assert calls[0]["latitude"] is None

@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..users.models import User
 from . import website_protection as web_protection
 from .brand_protection import (
+    ALERT_TYPE_DUPLICATE,
     ALERT_TYPE_FAKE,
     ALERT_TYPE_TAMPER,
     GOOGLE_REDRESSAL_FORM_URL,
@@ -701,6 +702,89 @@ def _choose_category(alert: GuardAlert, changes: list[dict[str, Any]]) -> tuple[
     )
 
 
+def _duplicate_guide(alert: GuardAlert, brand_name: str) -> dict[str, Any]:
+    """Google Maps duplicate-listing remedy (not the Redressal form).
+
+    A duplicate is usually a Google-created copy of an official branch. The
+    correct path is a Maps edit ("Duplicate of another place"), not an
+    impersonation complaint, and merging has side effects the owner must know.
+    """
+    detected = alert.detected_value or {}
+    listing_name = _clean(alert.listing_name or detected.get("name")) or None
+    official_name = _clean(detected.get("duplicate_of_name")) or None
+    official_place = _clean(detected.get("duplicate_of_place_id")) or None
+    maps_url = _place_maps_url(alert.place_id, alert.google_maps_uri)
+    official_url = _place_maps_url(official_place) if official_place else None
+    address = _clean(alert.address) or None
+    phone = _clean(detected.get("phone")) or None
+    brand_part = f" of {brand_name}" if brand_name else ""
+    explanation = (
+        f'This Google listing ("{listing_name or alert.place_id}") duplicates one of '
+        f"our official branches{brand_part}. "
+        + (f"Official branch: {official_name}. " if official_name else "")
+        + (f"Official listing: {official_url}. " if official_url else "")
+        + (f"The duplicate shows {address}. " if address else "")
+        + (f"The duplicate shows phone {phone}. " if phone else "")
+        + "Please mark it as a duplicate of the official place and merge it, so "
+        "customers are not split between two listings."
+    )
+    fields = [
+        {
+            "key": "maps_url",
+            "label": "Duplicate listing URL",
+            "value": maps_url or "",
+            "hint": "Open this listing on Google Maps and use Suggest an edit.",
+            "multiline": False,
+            "copyable": bool(maps_url),
+        },
+        {
+            "key": "official_url",
+            "label": "Official branch URL",
+            "value": official_url or "",
+            "hint": "The official listing the duplicate should merge into.",
+            "multiline": False,
+            "copyable": bool(official_url),
+        },
+        {
+            "key": "explanation",
+            "label": "Why this is a duplicate",
+            "value": explanation,
+            "hint": "Paste this into the edit note if Google asks for details.",
+            "multiline": True,
+            "copyable": True,
+        },
+    ]
+    return {
+        "alert_id": alert.id,
+        "alert_type": alert.alert_type,
+        "brand_name": brand_name,
+        "listing_name": listing_name,
+        "category": "Duplicate listing",
+        "category_reason": (
+            "This listing matches an official branch, so it needs the duplicate "
+            "remedy instead of a fake-listing report."
+        ),
+        "form_url": maps_url or "",
+        "maps_url": maps_url,
+        "fields": fields,
+        "explanation": explanation,
+        "checklist": [
+            "Open the duplicate listing on Google Maps.",
+            "Choose Suggest an edit → Close or remove → Duplicate of another place.",
+            "Select the official branch as the place this duplicates.",
+            "Add the explanation below if Google asks for a note.",
+            "Return to Sayvors Guard and mark this alert reported.",
+        ],
+        "notes": [
+            "Merging is done by Google; it may take days or weeks and can be refused.",
+            "Reviews usually combine into the surviving listing, but owner replies on "
+            "the duplicate can be lost. Export any important replies first.",
+            "Do not use the Business Redressal form for a duplicate: it is for "
+            "fraudulent or misleading content, not for merging your own listings.",
+        ],
+    }
+
+
 async def build_report_guide(
     db: AsyncSession,
     tenant_id: str,
@@ -723,6 +807,10 @@ async def build_report_guide(
         brand = await db.get(GuardBrand, alert.brand_id)
         brand_name = _clean(brand.name if brand is not None else "")
         return _website_guide(alert, brand_name)
+    if alert.alert_type == ALERT_TYPE_DUPLICATE:
+        brand = await db.get(GuardBrand, alert.brand_id)
+        brand_name = _clean(brand.name if brand is not None else "")
+        return _duplicate_guide(alert, brand_name)
     if alert.alert_type not in (ALERT_TYPE_FAKE, ALERT_TYPE_TAMPER):
         raise ValueError("This alert type does not use the Google Business Redressal form.")
 

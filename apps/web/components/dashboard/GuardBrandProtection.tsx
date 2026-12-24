@@ -315,6 +315,7 @@ const COPY = {
     noAlerts: "No suspicious listings, websites or unauthorized edits yet.",
     noAlertsFiltered: "No alerts match these filters.",
     fakeListing: "Suspected fake listing",
+    duplicateListing: "Duplicate listing",
     tampered: "Unauthorized edit",
     lookalike: "Lookalike domain",
     impersonation: "Impersonation website",
@@ -562,6 +563,7 @@ const COPY = {
     noAlerts: "لا توجد قوائم أو مواقع مشبوهة أو تعديلات غير مصرح بها بعد.",
     noAlertsFiltered: "لا توجد تنبيهات تطابق هذه الفلاتر.",
     fakeListing: "قائمة مزيفة محتملة",
+    duplicateListing: "قائمة مكررة",
     tampered: "تعديل غير مصرح به",
     lookalike: "نطاق مشابه",
     impersonation: "موقع انتحال",
@@ -685,6 +687,7 @@ function isWebsiteAlert(alertType: string): boolean {
 
 interface AlertTypeCopy {
   fakeListing: string;
+  duplicateListing: string;
   tampered: string;
   lookalike: string;
   impersonation: string;
@@ -696,6 +699,8 @@ function alertTypeLabel(alertType: string, copy: AlertTypeCopy): string {
   switch (alertType) {
     case "FAKE_LISTING":
       return copy.fakeListing;
+    case "DUPLICATE_LISTING":
+      return copy.duplicateListing;
     case "DATA_TAMPERED":
       return copy.tampered;
     case "LOOKALIKE_DOMAIN":
@@ -1806,6 +1811,7 @@ export default function GuardBrandProtection() {
             {[
               ["", c.all],
               ["FAKE_LISTING", c.fakeListing],
+              ["DUPLICATE_LISTING", c.duplicateListing],
               ["DATA_TAMPERED", c.tampered],
               ["LOOKALIKE_DOMAIN", c.lookalike],
               ["WEBSITE_IMPERSONATION", c.impersonation],
@@ -1950,6 +1956,7 @@ export default function GuardBrandProtection() {
                 : [];
               const isWebsite = isWebsiteAlert(alert.alert_type);
               const fake = alert.alert_type === "FAKE_LISTING";
+              const duplicate = alert.alert_type === "DUPLICATE_LISTING";
               const impersonation =
                 alert.alert_type === "WEBSITE_IMPERSONATION";
               const maps = isWebsite
@@ -2328,7 +2335,7 @@ export default function GuardBrandProtection() {
                             {c.googleMaps}
                           </a>
                         )}
-                        {report && (
+                        {report && !duplicate && (
                           <a
                             href={report}
                             target="_blank"

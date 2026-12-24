@@ -381,6 +381,7 @@ def guard_alert_email(
     fake_count: int,
     tamper_count: int,
     summary: str,
+    duplicate_count: int = 0,
     dashboard_url: str,
     report_url: str,
     frontend_url: str,
@@ -426,6 +427,9 @@ def guard_alert_email(
         elif is_fake:
             kind_label = "Suspected fake listing"
             kind_color = "#B42318"
+        elif kind == "DUPLICATE_LISTING":
+            kind_label = "Duplicate listing"
+            kind_color = "#6B3FB5"
         else:
             kind_label = "Unauthorized edit"
             kind_color = "#9A6700"
@@ -496,7 +500,7 @@ def guard_alert_email(
       {safe_summary}. Review each item below — report fake listings, unauthorized edits or suspicious websites yourself, then mark them in Sayvors.
     </p>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 14px;">
-      <tr>{_tile(total, "New alerts")}{_tile(fake_count, "Fake listings")}{_tile(tamper_count, "Unauthorized edits")}{_tile(website_count, "Website risks")}</tr>
+      <tr>{_tile(total, "New alerts")}{_tile(fake_count, "Fake listings")}{_tile(tamper_count, "Unauthorized edits")}{_tile(website_count, "Website risks")}{_tile(duplicate_count, "Duplicate listings") if duplicate_count else ""}</tr>
     </table>
     {cta}
     <p style="font-family:{SANS};margin:0 0 22px;font-size:12px;line-height:18px;color:{MUTED};text-align:center;">

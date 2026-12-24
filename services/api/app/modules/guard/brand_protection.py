@@ -66,6 +66,7 @@ PLACES_TIMEOUT_SECONDS = 10.0
 
 ALERT_TYPE_FAKE = "FAKE_LISTING"
 ALERT_TYPE_TAMPER = "DATA_TAMPERED"
+ALERT_TYPE_DUPLICATE = "DUPLICATE_LISTING"
 ALERT_TYPE_LOOKALIKE = web_protection.ALERT_TYPE_LOOKALIKE
 ALERT_TYPE_IMPERSONATION = web_protection.ALERT_TYPE_IMPERSONATION
 ALERT_TYPE_AGENT = web_protection.ALERT_TYPE_AGENT
@@ -73,6 +74,7 @@ WEBSITE_ALERT_TYPES = web_protection.WEBSITE_ALERT_TYPES
 ALERT_TYPES = (
     ALERT_TYPE_FAKE,
     ALERT_TYPE_TAMPER,
+    ALERT_TYPE_DUPLICATE,
     *WEBSITE_ALERT_TYPES,
 )
 SAFE_BROWSING_REPORT_URL = web_protection.SAFE_BROWSING_REPORT_URL
@@ -83,12 +85,32 @@ STATUS_IGNORED = "IGNORED"
 ACTIVE_STATUSES = (STATUS_OPEN, STATUS_REPORTED)
 ALERT_STATUSES = (STATUS_OPEN, STATUS_REPORTED, STATUS_RESOLVED, STATUS_IGNORED)
 
-# Fields whose unexpected change is an immediate security threat.
-TAMPER_SENSITIVE_FIELDS = frozenset({
+# Fields whose unexpected change is the core identity/contact threat: these
+# keep a "high" severity tamper alert.
+CORE_TAMPER_FIELDS = frozenset({
     "title",
     "phone_primary",
     "phone_additional",
     "website",
+})
+# Fields whose unexpected change still matters (Google-applied or suggested
+# edits): hours, category, address, description, services, attributes. These
+# produce a "medium" tamper alert instead of being invisible.
+TAMPER_SENSITIVE_FIELDS = CORE_TAMPER_FIELDS | frozenset({
+    "description",
+    "primary_category",
+    "additional_categories",
+    "regular_hours",
+    "special_hours",
+    "open_status",
+    "service_area",
+    "attributes",
+    "services",
+    "address_lines",
+    "locality",
+    "administrative_area",
+    "postal_code",
+    "region_code",
 })
 
 BRAND_MATCH_THRESHOLD = 0.80
@@ -101,6 +123,13 @@ MAX_APPROVED_DOMAINS = 50
 
 _ARABIC_DIACRITICS = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]")
 _NON_WORD = re.compile(r"[^0-9a-z\u0600-\u06FF]+", re.UNICODE)
+_ARABIC_SCRIPT = re.compile(r"[\u0600-\u06FF]")
+# Countries where searching in Arabic changes what Google returns. Only used
+# when the brand itself has Arabic script (name or an alias).
+ARABIC_COUNTRY_CODES = frozenset({
+    "SA", "AE", "EG", "QA", "KW", "BH", "OM", "JO", "IQ", "MA", "DZ", "TN",
+    "LY", "LB", "PS", "SD", "YE",
+})
 _ARABIC_TRANSLATION = str.maketrans({
     "أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا",
     "ى": "ي", "ئ": "ي", "ؤ": "و", "ة": "ه",
@@ -262,6 +291,13 @@ def _add_approved_domain(brand: GuardBrand, value: str | None) -> str | None:
 def _report_url_for_alert(alert: GuardAlert) -> str:
     if is_website_alert_type(alert.alert_type):
         return SAFE_BROWSING_REPORT_URL
+    if alert.alert_type == ALERT_TYPE_DUPLICATE:
+        # Duplicates are fixed from the listing itself (Suggest an edit →
+        # Duplicate of another place), not the Redressal form.
+        return (
+            _place_maps_url(alert.place_id, alert.google_maps_uri)
+            or GOOGLE_REDRESSAL_FORM_URL
+        )
     return GOOGLE_REDRESSAL_FORM_URL
 
 
@@ -1413,6 +1449,22 @@ def _alert_title_body(
         if url:
             bits.append(f"Website: {url}")
         body = ("; ".join(bits) or "This website uses your brand outside your official domains.")[:500]
+    elif alert.alert_type == ALERT_TYPE_DUPLICATE:
+        title = f"Duplicate Google listing: {alert.listing_name or alert.place_id}"
+        detected = alert.detected_value or {}
+        official = detected.get("duplicate_of_name") or detected.get(
+            "duplicate_of_place_id"
+        )
+        bits = []
+        if official:
+            bits.append(f"matches official branch {official}")
+        if detected.get("phone"):
+            bits.append(f"phone {detected['phone']}")
+        if detected.get("address"):
+            bits.append(str(detected["address"]))
+        body = " · ".join(bits)[:500] or (
+            "This listing duplicates one of your official branches."
+        )
     else:
         title = f"Suspected fake Google listing: {alert.listing_name or alert.place_id}"
         detected = alert.detected_value or {}
@@ -1427,11 +1479,14 @@ def _alert_title_body(
     return title, body, href
 
 
-def _alert_counts(alerts: list[GuardAlert]) -> tuple[int, int, int]:
+def _alert_counts(alerts: list[GuardAlert]) -> tuple[int, int, int, int]:
     fake = sum(1 for alert in alerts if alert.alert_type == ALERT_TYPE_FAKE)
     tamper = sum(1 for alert in alerts if alert.alert_type == ALERT_TYPE_TAMPER)
     website = sum(1 for alert in alerts if is_website_alert_type(alert.alert_type))
-    return fake, tamper, website
+    duplicate = sum(
+        1 for alert in alerts if alert.alert_type == ALERT_TYPE_DUPLICATE
+    )
+    return fake, tamper, website, duplicate
 
 
 def _batch_notification_text(
@@ -1442,20 +1497,24 @@ def _batch_notification_text(
     if total == 1:
         title, body, _ = _alert_title_body(alerts[0])
         return title[:255], body[:1000]
-    fake, tamper, website = _alert_counts(alerts)
+    fake, tamper, website, duplicate = _alert_counts(alerts)
     parts: list[str] = []
     if fake:
         parts.append(f"{fake} suspected fake listing{'s' if fake != 1 else ''}")
+    if duplicate:
+        parts.append(f"{duplicate} duplicate listing{'s' if duplicate != 1 else ''}")
     if tamper:
         parts.append(f"{tamper} unauthorized edit{'s' if tamper != 1 else ''}")
     if website:
         parts.append(f"{website} suspicious website{'s' if website != 1 else ''}")
     summary = " and ".join(parts) or f"{total} issue{'s' if total != 1 else ''}"
-    if fake and not tamper and not website:
+    if fake and not tamper and not website and not duplicate:
         title = f"{total} suspicious Google listings found for {brand.name}"
-    elif tamper and not fake and not website:
+    elif duplicate and not fake and not tamper and not website:
+        title = f"{total} duplicate Google listings found for {brand.name}"
+    elif tamper and not fake and not website and not duplicate:
         title = f"{total} unauthorized Google edits detected for {brand.name}"
-    elif website and not fake and not tamper:
+    elif website and not fake and not tamper and not duplicate:
         title = f"{total} suspicious website{'s' if website != 1 else ''} found for {brand.name}"
     else:
         title = f"{total} new Guard alerts for {brand.name}"
@@ -1473,12 +1532,13 @@ async def _notify_alerts_batch(
     if not alerts:
         return
     title, body = _batch_notification_text(brand, alerts)
-    fake, tamper, website = _alert_counts(alerts)
-    website_only = website > 0 and fake == 0 and tamper == 0
+    fake, tamper, website, duplicate = _alert_counts(alerts)
+    website_only = website > 0 and fake == 0 and tamper == 0 and duplicate == 0
     data: dict[str, Any] = {
         "batch": len(alerts) > 1,
         "alert_count": len(alerts),
         "fake_listing_count": fake,
+        "duplicate_listing_count": duplicate,
         "tamper_count": tamper,
         "website_count": website,
         "alert_ids": [alert.id for alert in alerts[:100]],
@@ -1626,19 +1686,24 @@ def _batch_email_content(
 ) -> tuple[str, str, str]:
     """One email listing all alerts in a scan/batch, with the total count."""
     total = len(alerts)
-    fake_count, tamper_count, website_count = _alert_counts(alerts)
+    fake_count, tamper_count, website_count, duplicate_count = _alert_counts(alerts)
     brand_name = brand.name or "your brand"
-    if fake_count and not tamper_count and not website_count:
+    if fake_count and not tamper_count and not website_count and not duplicate_count:
         subject = (
             f"[Sayvors Guard] {total} suspicious Google listing"
             f"{'s' if total != 1 else ''} found for {brand_name}"
         )
-    elif tamper_count and not fake_count and not website_count:
+    elif duplicate_count and not fake_count and not tamper_count and not website_count:
+        subject = (
+            f"[Sayvors Guard] {total} duplicate Google listing"
+            f"{'s' if total != 1 else ''} found for {brand_name}"
+        )
+    elif tamper_count and not fake_count and not website_count and not duplicate_count:
         subject = (
             f"[Sayvors Guard] {total} unauthorized Google edit"
             f"{'s' if total != 1 else ''} detected for {brand_name}"
         )
-    elif website_count and not fake_count and not tamper_count:
+    elif website_count and not fake_count and not tamper_count and not duplicate_count:
         subject = (
             f"[Sayvors Guard] {total} suspicious website"
             f"{'s' if total != 1 else ''} found for {brand_name}"
@@ -1652,6 +1717,10 @@ def _batch_email_content(
     if fake_count:
         summary_parts.append(
             f"{fake_count} suspected fake listing{'s' if fake_count != 1 else ''}"
+        )
+    if duplicate_count:
+        summary_parts.append(
+            f"{duplicate_count} duplicate listing{'s' if duplicate_count != 1 else ''}"
         )
     if tamper_count:
         summary_parts.append(
@@ -1706,6 +1775,7 @@ def _batch_email_content(
         alerts=html_items,
         total=total,
         fake_count=fake_count,
+        duplicate_count=duplicate_count,
         tamper_count=tamper_count,
         website_count=website_count,
         summary=summary,
@@ -1801,14 +1871,32 @@ async def record_tamper_alerts(
     previous_fields: dict,
     new_fields: dict,
     change_rows: list[Any],
+    consumer_view: dict | None = None,
+    source: str = "scheduled",
     now: datetime | None = None,
 ) -> list[GuardAlert]:
-    """Create/update DATA_TAMPERED alert for sensitive Guard field changes."""
+    """Create/update DATA_TAMPERED for sensitive changes or consumer-view edits.
+
+    Two sources feed one alert per place:
+    - merchant-view snapshot diffs (``change_rows``): the value we submitted
+      changed, including Google-applied edits;
+    - consumer view / edit lifecycle (``consumer_view``): what Google shows
+      now differs from the merchant view, or a field is pending / updated by
+      Google. Pending edits carry Google's 4-day owner deadline.
+    """
+    consumer = consumer_view if isinstance(consumer_view, dict) else {}
+    deviations = [
+        item
+        for item in (consumer.get("deviations") or [])
+        if isinstance(item, dict) and item.get("field")
+    ]
+    pending_fields = [str(item) for item in (consumer.get("pending_fields") or [])][:20]
+    diff_fields = [str(item) for item in (consumer.get("diff_fields") or [])][:20]
     sensitive = [
         row for row in change_rows
         if getattr(row, "field", None) in TAMPER_SENSITIVE_FIELDS
     ]
-    if not sensitive:
+    if not sensitive and not deviations:
         return []
     stamp = now or _utcnow()
     brand = await ensure_brand_in_session(db, channel.user_id)
@@ -1819,7 +1907,7 @@ async def record_tamper_alerts(
         or meta.get("place_id")
         or channel.id
     )
-    changes = [
+    changes: list[dict[str, Any]] = [
         {
             "field": row.field,
             "label": row.label,
@@ -1829,24 +1917,58 @@ async def record_tamper_alerts(
         }
         for row in sensitive[:20]
     ]
-    detected = {
+    for item in deviations:
+        if len(changes) >= 20:
+            break
+        changes.append({
+            "field": item.get("field"),
+            "label": item.get("label"),
+            "old": item.get("merchant"),
+            "new": item.get("consumer"),
+            "origin": item.get("origin"),
+        })
+    touched = {str(item.get("field")) for item in changes if item.get("field")}
+    severity = "high" if touched & CORE_TAMPER_FIELDS else "medium"
+    origins = {str(item.get("origin")) for item in changes if item.get("origin")}
+    origin = (
+        "consumer_view"
+        if "consumer_view" in origins
+        else (
+            "pending_edit"
+            if "pending_edit" in origins
+            else ("diff_mask" if "diff_mask" in origins else "merchant_edit")
+        )
+    )
+    detected: dict[str, Any] = {
         "changes": changes,
         "name": new_fields.get("title"),
         "phone": new_fields.get("phone_primary") or new_fields.get("phone_additional"),
         "website": new_fields.get("website"),
+        "origin": origin,
+        # Always set (even empty/None) so _upsert_alert clears stale values
+        # once the pending edit is accepted or rejected.
+        "pending_fields": pending_fields,
+        "diff_fields": diff_fields,
+        "deadline_at": consumer.get("deadline_at"),
+        "edit_status": dict(consumer.get("edit_status") or {}),
+        "consumer_sources": list(consumer.get("sources") or []),
     }
-    expected = {
+    expected: dict[str, Any] = {
         "name": previous_fields.get("title"),
         "phone": previous_fields.get("phone_primary") or previous_fields.get("phone_additional"),
         "website": previous_fields.get("website"),
     }
+    for item in deviations:
+        field = str(item.get("field") or "")
+        if field and field not in expected:
+            expected[field] = item.get("merchant")
     row, created = await _upsert_alert(
         db,
         brand,
         alert_type=ALERT_TYPE_TAMPER,
         place_id=place_id,
         channel_id=channel.id,
-        guard_change_id=sensitive[0].id,
+        guard_change_id=sensitive[0].id if sensitive else None,
         listing_name=str(
             new_fields.get("title") or previous_fields.get("title") or channel.display_name or channel.id
         )[:255],
@@ -1857,9 +1979,12 @@ async def record_tamper_alerts(
         ),
         detected_value=detected,
         expected_value=expected,
-        severity="high",
-        confidence=1.0,
-        source=getattr(sensitive[0], "source", "scheduled") or "scheduled",
+        severity=severity,
+        confidence=0.99 if sensitive else 0.9,
+        source=(
+            source
+            or (getattr(sensitive[0], "source", "scheduled") if sensitive else "scheduled")
+        ),
         now=stamp,
     )
     if not created:
@@ -2155,6 +2280,49 @@ def _location_bias(
         return None
     radius = int(min(50000, max(5000, max_dist + 15000)))
     return avg_lat, avg_lng, radius
+
+
+def _normalized_address(value: str | None) -> str:
+    text = unicodedata.normalize("NFKC", str(value or "")).lower()
+    text = re.sub(r"[^\w\u0600-\u06FF]+", " ", text, flags=re.UNICODE)
+    return " ".join(text.split())
+
+
+def _duplicate_official_match(
+    candidate: dict,
+    whitelist: list[GuardWhitelistLocation],
+    region_code: str,
+) -> tuple[GuardWhitelistLocation | None, str | None]:
+    """Official branch the unknown place duplicates (phone or address).
+
+    Duplicates split reviews/ranking and need Google's "duplicate of another
+    place" remedy instead of an impersonation report, so they must be told
+    apart from fakes.
+    """
+    candidate_phone = normalize_phone(candidate.get("phone"), region_code)
+    if candidate_phone:
+        for row in whitelist:
+            official_phone = normalize_phone(row.official_phone, region_code)
+            if official_phone and phones_match(candidate_phone, official_phone):
+                return row, "same_official_phone"
+    candidate_address = _normalized_address(candidate.get("address"))
+    candidate_name = normalize_name(candidate.get("name"))
+    # Address alone is not enough: a different business can share a building.
+    # Require the same normalized name too, per the duplicate-listing rule.
+    if len(candidate_address) >= 12 and candidate_name:
+        for row in whitelist:
+            official_address = _normalized_address(row.address)
+            if not official_address or len(official_address) < 12:
+                continue
+            if normalize_name(row.official_name) != candidate_name:
+                continue
+            if (
+                candidate_address == official_address
+                or candidate_address in official_address
+                or official_address in candidate_address
+            ):
+                return row, "same_official_name_and_address"
+    return None, None
 
 
 def _nearest_branch_distance(
@@ -2474,13 +2642,43 @@ async def scan_brand(
                 return
             location_log.append(entry)
         place_keywords = keywords[:max_keywords] if places_available else []
+        # (query, language) pairs: configured keywords keep their language,
+        # Arabic-script terms force Arabic, and one official-phone query is
+        # added so listings using only the phone number are found too.
+        place_terms: list[tuple[str, str]] = []
         for kw in place_keywords:
+            term_language = str(kw.language or "").strip().lower()[:8]
+            if not term_language:
+                term_language = (
+                    "ar" if _ARABIC_SCRIPT.search(str(kw.keyword or "")) else "en"
+                )
+            place_terms.append((str(kw.keyword), term_language))
+        # One official-phone query (not per country): the number is
+        # language-neutral and a worldwide search still finds the listing.
+        phone_query = (
+            sorted(official_phones)[0]
+            if places_available and official_phones
+            else None
+        )
+        if phone_query:
+            place_terms.append((phone_query, "en"))
+        arabic_brand = bool(_ARABIC_SCRIPT.search(str(brand.name or ""))) or any(
+            _ARABIC_SCRIPT.search(str(item.keyword or "")) for item in keywords
+        )
+        for keyword, term_language in place_terms:
             for country in countries:
                 if queries >= max_queries or len(checked) >= max_places:
                     break
+                if phone_query and keyword == phone_query and country != countries[0]:
+                    continue
+                language = term_language
+                if language == "en" and arabic_brand and country in ARABIC_COUNTRY_CODES:
+                    # Arabic-speaking markets: Google ranks Arabic-language
+                    # listings differently, so search in Arabic too.
+                    language = "ar"
                 results = await search(
-                    kw.keyword,
-                    language=kw.language or "en",
+                    keyword,
+                    language=language,
                     region_code=country or "",
                     location_bias=None,
                     max_results=max_results,
@@ -2522,7 +2720,7 @@ async def scan_brand(
                             severity="high",
                             confidence=0.99,
                             source=source,
-                            source_keyword=kw.keyword,
+                            source_keyword=keyword,
                             scan_id=scan_id,
                             now=stamp,
                         )
@@ -2584,7 +2782,18 @@ async def scan_brand(
                     if host and not allowed_hosts:
                         reasons.append("no_official_website_to_compare")
                     distance = _nearest_branch_distance(candidate, whitelist)
-                    severity = "high" if suspicious else "medium"
+                    duplicate, duplicate_reason = _duplicate_official_match(
+                        candidate, whitelist, brand.region_code
+                    )
+                    if duplicate is not None:
+                        reasons = [
+                            item for item in reasons if item != "unknown_place_id"
+                        ] + ["duplicate_of_official_branch", duplicate_reason]
+                        severity = "medium"
+                        alert_type = ALERT_TYPE_DUPLICATE
+                    else:
+                        severity = "high" if suspicious else "medium"
+                        alert_type = ALERT_TYPE_FAKE
                     detected = {
                         "name": candidate.get("name"),
                         "phone": candidate.get("phone"),
@@ -2593,11 +2802,13 @@ async def scan_brand(
                         "latitude": candidate.get("latitude"),
                         "longitude": candidate.get("longitude"),
                         "matched_alias": matched_alias,
-                        "search_keyword": kw.keyword,
+                        "search_keyword": keyword,
                         "search_country": country or "worldwide",
                         "confidence": confidence,
                         "reasons": reasons[:10],
                         "nearest_official_meters": distance,
+                        "duplicate_of_place_id": duplicate.place_id if duplicate else None,
+                        "duplicate_of_name": duplicate.official_name if duplicate else None,
                     }
                     expected = {
                         "official_names": official_names,
@@ -2608,7 +2819,7 @@ async def scan_brand(
                     alert, created = await _upsert_alert(
                         db,
                         brand,
-                        alert_type=ALERT_TYPE_FAKE,
+                        alert_type=alert_type,
                         place_id=place_id,
                         listing_name=candidate.get("name"),
                         address=candidate.get("address"),
@@ -2627,7 +2838,7 @@ async def scan_brand(
                     _log_location({
                         "kind": "location",
                         "verdict": "alert",
-                        "alert_type": ALERT_TYPE_FAKE,
+                        "alert_type": alert_type,
                         "alert_status": "created" if created else "already_open",
                         "place_id": place_id,
                         "name": candidate.get("name"),
@@ -2635,7 +2846,7 @@ async def scan_brand(
                         "severity": severity,
                         "reasons": reasons[:10],
                         "nearest_official_meters": distance,
-                        "search_keyword": kw.keyword,
+                        "search_keyword": keyword,
                         "search_country": country or "worldwide",
                     })
         if len(checked) >= max_places or queries >= max_queries:
