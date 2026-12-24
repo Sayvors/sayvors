@@ -279,7 +279,9 @@ describe("Guard scan detail page", () => {
     render(<GuardScanDetailPage />);
 
     expect(screen.getByText("All candidates checked")).toBeInTheDocument();
-    expect(screen.getByText(/187 permutations \(12 registered\)/)).toBeInTheDocument();
+    expect(screen.getByText(/187 permutations/)).toBeInTheDocument();
+    expect(screen.getByText(/12 registered/)).toBeInTheDocument();
+    expect(screen.getByText(/5 official subdomains/)).toBeInTheDocument();
     expect(screen.getByText("Tamkeen HR Official Branch")).toBeInTheDocument();
     expect(screen.getByText("syvors.com")).toBeInTheDocument();
     expect(
@@ -290,7 +292,7 @@ describe("Guard scan detail page", () => {
       screen.getByText("Some rows were omitted at the per-scan cap."),
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Suppressed" }));
+    fireEvent.click(screen.getByRole("button", { name: /Suppressed/ }));
     expect(screen.queryByText("Tamkeen HR Official Branch")).not.toBeInTheDocument();
     expect(screen.queryByText("Tamkeen HR Riyadh Branch X")).not.toBeInTheDocument();
     expect(screen.getByText("syvors.com")).toBeInTheDocument();

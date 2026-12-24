@@ -142,8 +142,22 @@ const COPY = {
     candidateLogFilterOk: "OK / not suspicious",
     candidateLogTruncated: "Some rows were omitted at the per-scan cap.",
     candidateLogEmpty: "No candidates match this filter.",
-    candidateLogSummary:
-      "Discovery: {perm} permutations ({res} registered) · {sub} official subdomains checked · {sq} search queries · {ct} CT queries",
+    candidateLogStatPermutations: "permutations",
+    candidateLogStatRegistered: "registered",
+    candidateLogStatSubdomains: "official subdomains",
+    candidateLogStatSearch: "search queries",
+    candidateLogStatCt: "CT queries",
+    candidateLogFetchOk: "Loaded",
+    candidateLogFetchUnreachable: "Unreachable",
+    candidateLogFetchNotFetched: "Not fetched",
+    candidateLogFetchNonHtml: "Not a page",
+    candidateLogFetchTooLarge: "Too large",
+    candidateLogParked: "Parked",
+    alertStatuses: {
+      created: "New alert",
+      already_open: "Existing alert",
+      escalated: "Escalated",
+    } as Record<string, string>,
     candidateLogHost: "Host / place",
     candidateLogVerdict: "Verdict",
     candidateLogType: "Type",
@@ -348,8 +362,22 @@ const COPY = {
     candidateLogFilterOk: "سليم / غير مشبوه",
     candidateLogTruncated: "تم حذف بعض الصفوف عند حد الفحص.",
     candidateLogEmpty: "لا توجد نتائج مطابقة لهذا التصفية.",
-    candidateLogSummary:
-      "الاكتشاف: {perm} نطاقاً مُولّداً ({res} مسجل) · {sub} نطاقاً فرعياً رسمياً · {sq} استعلام بحث · {ct} استعلام شفافية",
+    candidateLogStatPermutations: "احتمال نطاق",
+    candidateLogStatRegistered: "مسجل",
+    candidateLogStatSubdomains: "نطاق فرعي رسمي",
+    candidateLogStatSearch: "استعلام بحث",
+    candidateLogStatCt: "استعلام شفافية",
+    candidateLogFetchOk: "تم التحميل",
+    candidateLogFetchUnreachable: "غير قابل للوصول",
+    candidateLogFetchNotFetched: "لم يُجلب",
+    candidateLogFetchNonHtml: "ليس صفحة",
+    candidateLogFetchTooLarge: "كبير جداً",
+    candidateLogParked: "موقوف",
+    alertStatuses: {
+      created: "تنبيه جديد",
+      already_open: "تنبيه قائم",
+      escalated: "تم التصعيد",
+    } as Record<string, string>,
     candidateLogHost: "المضيف / المكان",
     candidateLogVerdict: "النتيجة",
     candidateLogType: "النوع",
@@ -513,6 +541,7 @@ type Copy = {
     | "signalLabels"
     | "reviewReasons"
     | "verdicts"
+    | "alertStatuses"
     ? Record<string, string>
     : string;
 };
@@ -659,6 +688,52 @@ function verdictChipClass(verdict: string): string {
   return "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)]";
 }
 
+const VERDICT_RANK: Record<string, number> = {
+  alert: 0,
+  shadow: 1,
+  suppressed: 2,
+  not_suspicious: 3,
+  official: 4,
+  approved_partner: 5,
+  not_brand: 6,
+  skipped: 7,
+};
+
+function sortCandidateRows(rows: CandidateRow[]): CandidateRow[] {
+  return [...rows].sort(
+    (a, b) =>
+      (VERDICT_RANK[String(a.verdict)] ?? 9) -
+        (VERDICT_RANK[String(b.verdict)] ?? 9) ||
+      Number(b.score ?? 0) - Number(a.score ?? 0),
+  );
+}
+
+function fetchChipClass(status?: string | null): string {
+  if (status === "ok") return "bg-emerald-100 text-emerald-900";
+  if (status === "unreachable") return "bg-red-100 text-red-800";
+  if (status === "not_fetched") {
+    return "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)]";
+  }
+  return "bg-amber-100 text-amber-900";
+}
+
+function fetchLabel(status: string | null | undefined, copy: Copy): string {
+  switch (status) {
+    case "ok":
+      return copy.candidateLogFetchOk;
+    case "unreachable":
+      return copy.candidateLogFetchUnreachable;
+    case "not_fetched":
+      return copy.candidateLogFetchNotFetched;
+    case "non_html":
+      return copy.candidateLogFetchNonHtml;
+    case "too_large":
+      return copy.candidateLogFetchTooLarge;
+    default:
+      return status || "—";
+  }
+}
+
 function CandidateLogSection({
   log,
   copy,
@@ -674,12 +749,15 @@ function CandidateLogSection({
   const summary =
     (log.websites ?? []).find((row) => row.verdict === "summary") ?? null;
   if (!locationsAll.length && !websitesAll.length) return null;
-  const locations = locationsAll.filter((row) =>
-    candidateMatchesFilter(row, filter),
+  const locations = sortCandidateRows(
+    locationsAll.filter((row) => candidateMatchesFilter(row, filter)),
   );
-  const websites = websitesAll.filter((row) =>
-    candidateMatchesFilter(row, filter),
+  const websites = sortCandidateRows(
+    websitesAll.filter((row) => candidateMatchesFilter(row, filter)),
   );
+  const allRows = [...locationsAll, ...websitesAll];
+  const countFor = (value: CandidateFilter) =>
+    allRows.filter((row) => candidateMatchesFilter(row, value)).length;
   const filters: Array<[CandidateFilter, string]> = [
     ["all", copy.candidateLogFilterAll],
     ["alerts", copy.candidateLogFilterAlerts],
@@ -704,14 +782,24 @@ function CandidateLogSection({
         {copy.candidateLogHint}
       </p>
       {summary && (
-        <p className="mt-1.5 text-[11px] text-[var(--ui-ink-2)]">
-          {copy.candidateLogSummary
-            .replace("{perm}", String(summary.permutations_generated ?? 0))
-            .replace("{res}", String(summary.permutations_resolved ?? 0))
-            .replace("{sub}", String(summary.official_subdomains_checked ?? 0))
-            .replace("{sq}", String(summary.search_queries ?? 0))
-            .replace("{ct}", String(summary.ct_queries ?? 0))}
-        </p>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {(
+            [
+              [summary.permutations_generated, copy.candidateLogStatPermutations],
+              [summary.permutations_resolved, copy.candidateLogStatRegistered],
+              [summary.official_subdomains_checked, copy.candidateLogStatSubdomains],
+              [summary.search_queries, copy.candidateLogStatSearch],
+              [summary.ct_queries, copy.candidateLogStatCt],
+            ] as Array<[number | undefined, string]>
+          ).map(([value, label]) => (
+            <span
+              key={label}
+              className="rounded-full bg-[var(--ui-sunken)] px-2.5 py-1 text-[10.5px] font-semibold text-[var(--ui-ink-2)]"
+            >
+              {Number(value ?? 0)} {label}
+            </span>
+          ))}
+        </div>
       )}
       <div className="mt-3 flex flex-wrap gap-1.5">
         {filters.map(([value, label]) => (
@@ -727,6 +815,7 @@ function CandidateLogSection({
             }`}
           >
             {label}
+            <span className="ms-1 opacity-70">{countFor(value)}</span>
           </button>
         ))}
       </div>
@@ -763,7 +852,10 @@ function CandidateLogSection({
                         {verdictLabel(row.verdict)}
                       </span>
                       {row.alert_status && (
-                        <p className="mt-1 text-[10px] text-[var(--ui-ink-2)]">{row.alert_status}</p>
+                        <p className="mt-1 text-[10px] text-[var(--ui-ink-2)]">
+                          {copy.alertStatuses[String(row.alert_status)] ||
+                            row.alert_status}
+                        </p>
                       )}
                     </td>
                     <td className="px-3 py-2 align-top text-[var(--ui-ink-2)]">
@@ -825,7 +917,10 @@ function CandidateLogSection({
                         {verdictLabel(row.verdict)}
                       </span>
                       {row.alert_status && (
-                        <p className="mt-1 text-[10px] text-[var(--ui-ink-2)]">{row.alert_status}</p>
+                        <p className="mt-1 text-[10px] text-[var(--ui-ink-2)]">
+                          {copy.alertStatuses[String(row.alert_status)] ||
+                            row.alert_status}
+                        </p>
                       )}
                     </td>
                     <td className="px-3 py-2 align-top font-semibold text-[var(--ui-ink)]">
@@ -836,15 +931,23 @@ function CandidateLogSection({
                       {row.alert_type && (
                         <p className="mt-0.5">{row.alert_type}</p>
                       )}
-                      {row.parked && <p className="mt-0.5">parked</p>}
+                      {row.parked && (
+                        <span className="mt-1 inline-block rounded-full bg-[var(--ui-sunken)] px-2 py-0.5 text-[10px] font-bold text-[var(--ui-ink-2)]">
+                          {copy.candidateLogParked}
+                        </span>
+                      )}
                     </td>
                     <td className="break-all px-3 py-2 align-top text-[var(--ui-ink-2)]">
-                      <p>{row.fetch_status || "—"}</p>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${fetchChipClass(row.fetch_status)}`}
+                      >
+                        {fetchLabel(row.fetch_status, copy)}
+                      </span>
                       {row.fetch_fallback_url && (
-                        <p className="text-[10px]">{row.fetch_fallback_url}</p>
+                        <p className="mt-1 text-[10px]">{row.fetch_fallback_url}</p>
                       )}
                       {row.fetch_error && (
-                        <p className="text-[10px] text-amber-800">{row.fetch_error}</p>
+                        <p className="mt-1 text-[10px] text-amber-800">{row.fetch_error}</p>
                       )}
                     </td>
                     <td className="px-3 py-2 align-top text-[var(--ui-ink-2)]">
@@ -1022,7 +1125,10 @@ export default function GuardScanDetailPage() {
               )}
             </section>
 
-            {(scan.website_review?.length ?? 0) > 0 && (
+            {!(scan.candidate_log &&
+              ((scan.candidate_log.locations?.length ?? 0) > 0 ||
+                (scan.candidate_log.websites?.length ?? 0) > 0)) &&
+              (scan.website_review?.length ?? 0) > 0 && (
               <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-4 shadow-[0_16px_40px_-36px_rgba(26,18,48,0.5)] sm:p-5 dark:shadow-none">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <h2 className="text-[14.5px] font-bold tracking-tight text-[var(--ui-ink)]">

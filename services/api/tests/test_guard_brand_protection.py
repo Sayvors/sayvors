@@ -1270,6 +1270,33 @@ async def test_website_review_pass_suppresses_weak_lookalikes_but_keeps_risky(mo
     assert result.suppressed >= 1
 
 
+async def test_default_search_is_called_with_brand_tokens(monkeypatch):
+    monkeypatch.setattr(wp, "website_scan_enabled", lambda: True)
+    captured: dict = {}
+
+    async def fake_default_search(tenant_id, query, tokens):
+        captured["tokens"] = list(tokens)
+        return []
+
+    monkeypatch.setattr(wp, "_default_search", fake_default_search)
+
+    async def fake_ct(token):
+        return []
+
+    # fetch_fn omitted => live path; no candidates are returned so no network
+    # fetch happens. This reproduces the live wiring that raised
+    # "_default_search() missing 1 required positional argument: 'tokens'".
+    await wp.scan_websites(
+        tenant_id="tenant-wiring",
+        brand_id="brand-wiring",
+        brand_name="Sayvors",
+        ct_fn=fake_ct,
+        max_search_queries=1,
+        max_permutations=0,
+    )
+    assert captured["tokens"] == ["sayvors"]
+
+
 async def test_unverified_typo_domain_is_logged_not_alerted(monkeypatch):
     monkeypatch.setattr(wp, "website_scan_enabled", lambda: True)
 

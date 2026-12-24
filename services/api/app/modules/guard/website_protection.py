@@ -1159,13 +1159,15 @@ async def _default_favicon(host: str) -> str | None:
     return hashlib.sha256(body).hexdigest()
 
 
-async def _default_search(tenant_id: str, query: str, tokens: list[str]) -> list[Any]:
+async def _default_search(
+    tenant_id: str, query: str, tokens: list[str] | None = None
+) -> list[Any]:
     from ..ai_visibility.search import search_public_web
 
     return await search_public_web(
         tenant_id,
         query,
-        distinctive=set(tokens) or None,
+        distinctive=set(tokens or ()) or None,
     )
 
 
@@ -1664,7 +1666,13 @@ async def scan_websites(
         high=50,
     )
 
-    search_callable = search_fn or (_default_search if live_sources else None)
+    # Bind the brand tokens for the default searcher; injected search seams keep
+    # their two-argument (tenant_id, query) contract.
+    search_callable = search_fn or (
+        (lambda tenant_id, query: _default_search(tenant_id, query, tokens))
+        if live_sources
+        else None
+    )
     ct_callable = ct_fn or (_default_ct if live_sources else None)
     official_ct_callable = official_ct_fn or (
         web_discovery.cached_official_ct_lookup() if live_sources else None
