@@ -19,10 +19,12 @@ from ...core.upstream_errors import upstream_http_error
 from ..auth.rate_limit import rate_limit
 from ..team.context import TenantContext, require_perm, tenant_id_of
 from ..users.models import User
-from . import brand_protection, report_guide, service
+from . import brand_protection, evidence_packet, report_guide, service
 from .schemas import (
     GuardAcknowledgeIn,
+    GuardAlertCaseIn,
     GuardAlertOut,
+    GuardEvidencePacketOut,
     GuardAlertsBulkOut,
     GuardAlertsBulkStatusIn,
     GuardAlertsBulkWhitelistIn,
@@ -596,6 +598,28 @@ async def get_guard_alert_report_guide(
     return GuardReportGuideOut(**guide)
 
 
+@router.get(
+    "/alerts/{alert_id}/evidence-packet",
+    response_model=GuardEvidencePacketOut,
+)
+async def get_guard_alert_evidence_packet(
+    alert_id: str,
+    locale: str = "en",
+    ctx: TenantContext = Depends(require_perm("locations.view")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        packet = await evidence_packet.build_evidence_packet(
+            db, tenant_id_of(user), alert_id, locale=locale
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    if packet is None:
+        raise HTTPException(status_code=404, detail="Alert not found")
+    return GuardEvidencePacketOut(**packet)
+
+
 @router.post("/alerts/bulk-status", response_model=GuardAlertsBulkOut)
 async def bulk_update_guard_alert_status(
     body: GuardAlertsBulkStatusIn,
@@ -648,6 +672,32 @@ async def update_guard_alert_status(
             alert_id,
             status=body.status,
             actor_id=user.id,
+            notes=body.notes,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    if row is None:
+        raise HTTPException(status_code=404, detail="Alert not found")
+    return GuardAlertOut(**brand_protection.serialize_alert(row))
+
+
+@router.post("/alerts/{alert_id}/case", response_model=GuardAlertOut)
+async def update_guard_alert_case(
+    alert_id: str,
+    body: GuardAlertCaseIn,
+    ctx: TenantContext = Depends(require_perm("locations.manage")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        row = await brand_protection.update_alert_case(
+            db,
+            tenant_id_of(user),
+            alert_id,
+            case_id=body.case_id,
+            submission_channel=body.submission_channel,
+            outcome=body.outcome,
+            submitted=body.submitted,
             notes=body.notes,
         )
     except ValueError as exc:

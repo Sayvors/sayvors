@@ -812,7 +812,7 @@ The same explanation is shown to users in Help & guides → "AI connections
   (google performance/reviews/rating/sentiment/tickets/location comparison/
   local rank) and channel-scope isolation, artifact retention cleanup, and
   server instructions/skills/llms auto-visualization guidance.
-- `tests/test_mcp_tooling.py`: annotations on the 113-tool catalog (67 read +
+- `tests/test_mcp_tooling.py`: annotations on the 114-tool catalog (68 read +
   7 draft + 13 write + 26 publish request), audit row content/credential/args,
   scope denial (tool never runs, denied audit), granted draft scope runs,
   rate-limit refusal + fail-closed policy differs by scope class, output

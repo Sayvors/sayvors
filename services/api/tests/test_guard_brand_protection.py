@@ -321,6 +321,8 @@ async def test_capture_records_consumer_view_tamper_with_deadline(
     db, user_id, monkeypatch
 ):
     channel = await _seed_official(db, user_id)
+    brand = await bp.ensure_brand(db, user_id)
+    brand.alert_email = "owner@example.com"
     state = (
         await db.execute(select(GuardState).where(GuardState.channel_id == channel.id))
     ).scalar_one()
@@ -394,6 +396,14 @@ async def test_capture_records_consumer_view_tamper_with_deadline(
     assert detected["pending_fields"] == ["phone_primary"]
     assert detected["deadline_at"] == "2026-12-28T00:00:00+00:00"
     assert detected["changes"][0]["field"] == "title"
+
+    emails = (
+        await db.execute(select(EmailOutbox).where(EmailOutbox.tenant_id == user_id))
+    ).scalars().all()
+    assert emails
+    assert any("Act before Google" in (email.html or "") for email in emails)
+    assert any("2026-12-28" in (email.html or "") for email in emails)
+    assert any("not legal advice" in (email.html or "") for email in emails)
 
 
 async def test_tamper_alert_severity_for_non_identity_fields(db, user_id):
@@ -574,6 +584,100 @@ async def test_review_health_and_anomaly_alert(db, user_id):
         alert.detected_value["reasons"]
     )
     assert bp.serialize_alert(alert)["report_url"] == bp.MERCHANT_EXTORTION_FORM_URL
+
+
+async def test_evidence_packet_and_case_tracking(db, user_id, client):
+    from app.modules.guard import evidence_packet
+
+    await _seed_official(db, user_id)
+    brand = await bp.ensure_brand(db, user_id)
+    alert, created = await bp._upsert_alert(
+        db,
+        brand,
+        alert_type=bp.ALERT_TYPE_FAKE,
+        place_id="ChIJ-fake-evidence-1",
+        listing_name="Tamkeen HR Clone",
+        address="Olaya, Riyadh",
+        detected_value={
+            "name": "Tamkeen HR Clone",
+            "phone": "+966555555555",
+            "website": "https://scam.example",
+            "reasons": ["brand_name_match", "phone_not_official"],
+            "evidence": {
+                "rdap": {
+                    "registrar": "Example Registrar",
+                    "abuse_email": "abuse@example-registrar.example",
+                    "created_at": "2026-12-01T00:00:00Z",
+                    "nameservers": ["ns1.example"],
+                    "raw_sha256": "a" * 64,
+                },
+                "dns": {"a": ["203.0.113.5"], "mx": []},
+                "tls": {"sha256": "b" * 64, "issuer": "CN=Example"},
+                "http": {
+                    "status": 200,
+                    "final_url": "https://scam.example/",
+                    "redirect_chain": ["https://scam.example/"],
+                    "content_sha256": "c" * 64,
+                },
+            },
+        },
+        expected_value={"official_place_ids": ["ChIJ-official-1"]},
+        severity="high",
+        confidence=0.95,
+        now=NOW,
+    )
+    assert created is True
+    await db.commit()
+
+    packet = await evidence_packet.build_evidence_packet(
+        db, user_id, alert.id, now=NOW
+    )
+    assert packet is not None
+    assert packet["complaint_text"]
+    assert packet["maps_urls"][0]["role"] == "suspected"
+    assert any(
+        row["place_id"] == "ChIJ-official-1" and row["role"] == "official"
+        for row in packet["maps_urls"]
+    )
+    assert packet["maps_urls_csv"].startswith("role,place_id,name,url")
+    assert "ChIJ-official-1" in packet["maps_urls_csv"]
+    manifest = packet["manifest"]
+    assert manifest["rdap"]["registrar"] == "Example Registrar"
+    assert manifest["tls"]["sha256"] == "b" * 64
+    assert manifest["fingerprints"]["detected_value_sha256"]
+    assert [row["weeks"] for row in packet["recheck_reminders"]] == [2, 4, 6]
+    assert packet["submission_log"]["status"] == "OPEN"
+
+    res = client.get(f"/api/v1/guard/alerts/{alert.id}/evidence-packet")
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["alert_id"] == alert.id
+    assert body["maps_urls_csv"]
+    assert body["manifest"]["http"]["content_sha256"] == "c" * 64
+
+    case_res = client.post(
+        f"/api/v1/guard/alerts/{alert.id}/case",
+        json={
+            "case_id": "1-234567890123",
+            "submission_channel": "google_redressal",
+            "outcome": "pending",
+            "submitted": True,
+            "notes": "Submitted with 3 listing URLs.",
+        },
+    )
+    assert case_res.status_code == 200, case_res.text
+    case = case_res.json()
+    assert case["status"] == "REPORTED"
+    assert case["case_id"] == "1-234567890123"
+    assert case["submission_channel"] == "google_redressal"
+    assert case["outcome"] == "pending"
+    assert case["submitted_at"]
+
+    bad = client.post(
+        f"/api/v1/guard/alerts/{alert.id}/case",
+        json={"submission_channel": "not-a-channel"},
+    )
+    assert bad.status_code == 422
 
 
 async def test_brand_scan_creates_deduped_fake_and_tamper_alerts(

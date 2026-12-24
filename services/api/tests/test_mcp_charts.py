@@ -527,6 +527,6 @@ async def test_chart_instructions_and_public_docs_mention_auto_visualization():
     assert "sayvors_create_chart" in build_llms_txt("https://api.example")
     tools = {tool.name for tool in await mcp.list_tools()}
     assert "sayvors_create_chart" in tools
-    # Tracks the registered MCP catalog (113: 67 read, 7 draft, 13 write,
+    # Tracks the registered MCP catalog (114: 68 read, 7 draft, 13 write,
     # 26 publish-request). Update deliberately when tools are added.
-    assert len(tools) == 113
+    assert len(tools) == 114

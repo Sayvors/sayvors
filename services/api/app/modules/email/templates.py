@@ -483,6 +483,28 @@ def guard_alert_email(
             </td></tr>"""
         )
 
+    deadlines = [
+        str(item.get("deadline_at"))
+        for item in alerts
+        if isinstance(item, dict) and item.get("deadline_at")
+    ]
+    deadline_html = ""
+    if deadlines:
+        soonest = min(deadlines)[:10]
+        deadline_html = f"""
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
+      style="margin:0 0 14px;background-color:#FEF2F2;border:1px solid #FCA5A5;border-radius:14px;">
+      <tr><td style="padding:14px 16px;">
+        <p style="font-family:{SANS};margin:0 0 4px;font-size:13px;line-height:19px;font-weight:700;color:#B42318;">
+          Act before Google's deadline
+        </p>
+        <p style="font-family:{SANS};margin:0;font-size:12.5px;line-height:20px;color:{NOTE_TEXT};">
+          A suggested or Google-applied edit may be published after
+          <strong>{escape(soonest)}</strong> (4 days from detection). Review the
+          changed fields and accept or restore them from Sayvors Guard.
+        </p>
+      </td></tr>
+    </table>"""
     cta = _cta("Open Sayvors Guard", dashboard_url)
     report_href = escape(report_url, quote=True)
     website_report_html = (
@@ -503,6 +525,7 @@ def guard_alert_email(
     <p style="font-family:{SANS};margin:0 0 18px;font-size:13px;line-height:21px;color:{BODY};">
       {safe_summary}. Review each item below — report fake listings, unauthorized edits or suspicious websites yourself, then mark them in Sayvors.
     </p>
+    {deadline_html}
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 14px;">
       <tr>{_tile(total, "New alerts")}{_tile(fake_count, "Fake listings")}{_tile(tamper_count, "Unauthorized edits")}{_tile(website_count, "Website risks")}{_tile(duplicate_count, "Duplicate listings") if duplicate_count else ""}{_tile(review_count, "Review anomalies") if review_count else ""}</tr>
     </table>
@@ -518,6 +541,9 @@ def guard_alert_email(
         <p style="font-family:{SANS};margin:0 0 8px;font-size:13px;line-height:19px;font-weight:700;color:{NOTE_TEXT};">Report manually — Sayvors never auto-reports</p>
         <p style="font-family:{SANS};margin:0 0 12px;font-size:12.5px;line-height:20px;color:{NOTE_TEXT};">
           Open the listing on Google Maps or use the Google Business Redressal Complaint Form for Google threats. For suspicious websites, open the site, report it to Google Safe Browsing and your registrar/host, then return to Sayvors Guard and mark the alert reported or resolved.
+        </p>
+        <p style="font-family:{SANS};margin:0 0 12px;font-size:12px;line-height:19px;color:{NOTE_TEXT};">
+          Sayvors cannot guarantee Google's action or response time. Keep the case id, and re-check the listing or website after 2, 4 and 6 weeks. This is not legal advice.
         </p>
         <a href="{report_href}" style="display:inline-block;padding:10px 16px;border-radius:999px;background-color:{HERO_TO};color:#FFFFFF;font-family:{SANS};font-size:12.5px;line-height:18px;font-weight:700;text-decoration:none;">Open Google report form</a>{website_report_html}
       </td></tr>

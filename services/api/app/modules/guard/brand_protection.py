@@ -103,6 +103,16 @@ STATUS_OPEN = "OPEN"
 STATUS_REPORTED = "REPORTED"
 STATUS_RESOLVED = "RESOLVED"
 STATUS_IGNORED = "IGNORED"
+# Manual submission tracking on alerts.
+CASE_SUBMISSION_CHANNELS = (
+    "google_redressal",
+    "google_maps_edit",
+    "safe_browsing",
+    "registrar",
+    "extortion_form",
+    "other",
+)
+CASE_OUTCOMES = ("pending", "accepted", "rejected", "resolved", "no_response")
 ACTIVE_STATUSES = (STATUS_OPEN, STATUS_REPORTED)
 ALERT_STATUSES = (STATUS_OPEN, STATUS_REPORTED, STATUS_RESOLVED, STATUS_IGNORED)
 
@@ -1197,6 +1207,10 @@ def serialize_alert(row: GuardAlert) -> dict[str, Any]:
         "resolved_at": row.resolved_at,
         "resolved_by": row.resolved_by,
         "notes": row.notes,
+        "submitted_at": getattr(row, "submitted_at", None),
+        "case_id": getattr(row, "case_id", None),
+        "submission_channel": getattr(row, "submission_channel", None),
+        "outcome": getattr(row, "outcome", None),
     }
 
 
@@ -1578,6 +1592,63 @@ async def update_alert_status(
     return row
 
 
+async def update_alert_case(
+    db: AsyncSession,
+    tenant_id: str,
+    alert_id: str,
+    *,
+    case_id: str | None = None,
+    submission_channel: str | None = None,
+    outcome: str | None = None,
+    submitted: bool = False,
+    notes: str | None = None,
+) -> GuardAlert | None:
+    """Record a manual submission (case id, channel, outcome) on one alert."""
+    row = (
+        await db.execute(
+            select(GuardAlert).where(
+                GuardAlert.id == str(alert_id),
+                GuardAlert.tenant_id == tenant_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        return None
+    now = _utcnow()
+    if submitted:
+        if row.submitted_at is None:
+            row.submitted_at = now
+        if row.status == STATUS_OPEN:
+            row.status = STATUS_REPORTED
+            row.reported_at = now
+    if case_id is not None:
+        cleaned = str(case_id).strip()[:120]
+        row.case_id = cleaned or None
+    if submission_channel is not None:
+        channel = str(submission_channel).strip().lower()
+        if channel and channel not in CASE_SUBMISSION_CHANNELS:
+            raise ValueError(
+                "submission_channel must be one of "
+                + ", ".join(CASE_SUBMISSION_CHANNELS)
+                + "."
+            )
+        row.submission_channel = channel or None
+    if outcome is not None:
+        wanted = str(outcome).strip().lower()
+        if wanted and wanted not in CASE_OUTCOMES:
+            raise ValueError(
+                "outcome must be one of " + ", ".join(CASE_OUTCOMES) + "."
+            )
+        row.outcome = wanted or None
+    if notes is not None:
+        row.notes = str(notes).strip()[:1000] or None
+    row.updated_at = now
+    db.add(row)
+    await db.commit()
+    await db.refresh(row)
+    return row
+
+
 async def whitelist_alert_location(
     db: AsyncSession, tenant_id: str, alert_id: str, actor_id: str | None = None
 ) -> GuardAlert | None:
@@ -1602,7 +1673,7 @@ async def whitelist_alert_location(
             "Marked as an official/partner website and added to the approved domains."
         )
     else:
-        if row.alert_type != ALERT_TYPE_FAKE:
+        if row.alert_type not in (ALERT_TYPE_FAKE, ALERT_TYPE_DUPLICATE):
             raise ValueError("Only fake-listing or website alerts can be whitelisted.")
         await _upsert_whitelist_row(
             db,
@@ -2028,6 +2099,7 @@ def _batch_email_content(
             "maps_url": maps or "",
             "website_url": website_url,
             "report_url": _report_url_for_alert(alert),
+            "deadline_at": (alert.detected_value or {}).get("deadline_at"),
         })
         if website:
             text_items.append(

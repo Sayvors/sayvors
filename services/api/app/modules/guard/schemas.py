@@ -277,6 +277,10 @@ class GuardAlertOut(BaseModel):
     resolved_at: datetime | None = None
     resolved_by: str | None = None
     notes: str | None = None
+    submitted_at: datetime | None = None
+    case_id: str | None = None
+    submission_channel: str | None = None
+    outcome: str | None = None
 
 
 class GuardReportGuideFieldOut(BaseModel):
@@ -313,6 +317,54 @@ class GuardAlertsOut(BaseModel):
 class GuardAlertStatusIn(BaseModel):
     status: str = Field(pattern="^(REPORTED|RESOLVED|IGNORED)$")
     notes: str | None = Field(default=None, max_length=1000)
+
+
+class GuardAlertCaseIn(BaseModel):
+    case_id: str | None = Field(default=None, max_length=120)
+    submission_channel: str | None = Field(
+        default=None,
+        pattern=(
+            "^(google_redressal|google_maps_edit|safe_browsing|registrar|"
+            "extortion_form|other)$"
+        ),
+    )
+    outcome: str | None = Field(
+        default=None,
+        pattern="^(pending|accepted|rejected|resolved|no_response)$",
+    )
+    submitted: bool = False
+    notes: str | None = Field(default=None, max_length=1000)
+
+
+class GuardEvidencePacketMapsRowOut(BaseModel):
+    role: str
+    place_id: str = ""
+    name: str = ""
+    url: str
+
+
+class GuardEvidencePacketRecheckOut(BaseModel):
+    weeks: int
+    due_at: str
+    label: str
+
+
+class GuardEvidencePacketOut(BaseModel):
+    alert_id: str
+    alert_type: str
+    brand_name: str = ""
+    locale: str = "en"
+    generated_at: str
+    complaint_text: str = ""
+    form_url: str = ""
+    fields: list[GuardReportGuideFieldOut] = []
+    maps_urls: list[GuardEvidencePacketMapsRowOut] = []
+    maps_urls_csv: str = ""
+    manifest: dict[str, Any] = {}
+    submission_log: dict[str, Any] = {}
+    recheck_reminders: list[GuardEvidencePacketRecheckOut] = []
+    checklist: list[str] = []
+    notes: list[str] = []
 
 
 class GuardAlertsBulkStatusIn(BaseModel):

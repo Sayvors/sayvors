@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const queries = vi.hoisted(() => ({ useQuery: vi.fn() }));
 const clipboard = vi.hoisted(() => ({ copyToClipboard: vi.fn() }));
+const api = vi.hoisted(() => ({ apiFetch: vi.fn() }));
 
 vi.mock("next/link", () => ({
   default: ({ href, children, ...props }: ComponentProps<"a">) => (
@@ -16,7 +17,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@tanstack/react-query", () => ({
   useQuery: queries.useQuery,
 }));
-vi.mock("@/lib/api-rag", () => ({ apiFetch: vi.fn() }));
+vi.mock("@/lib/api-rag", () => api);
 vi.mock("@/lib/clipboard", () => clipboard);
 vi.mock("@/lib/i18n/I18nProvider", () => ({
   useI18n: () => ({ locale: "en", dir: "ltr" }),
@@ -224,6 +225,50 @@ describe("Guard report guide page", () => {
     expect(
       screen.getByText("رسالة البلاغ للشركة المسجّلة / المستضيف (العربية)"),
     ).toBeInTheDocument();
+  });
+
+  it("builds and shows the evidence packet on demand", async () => {
+    api.apiFetch.mockResolvedValue({
+      alert_id: "alert-1",
+      alert_type: "FAKE_LISTING",
+      brand_name: "Sayvors",
+      generated_at: "2026-12-24T10:00:00Z",
+      complaint_text: "Complaint body",
+      form_url:
+        "https://support.google.com/business/contact/business_redressal_form",
+      maps_urls: [
+        {
+          role: "suspected",
+          place_id: "ChIJ-fake-1",
+          name: "Sayvors Riyadh clone",
+          url: "https://www.google.com/maps/place/?q=place_id:ChIJ-fake-1",
+        },
+      ],
+      maps_urls_csv:
+        "role,place_id,name,url\nsuspected,ChIJ-fake-1,Sayvors Riyadh clone,https://www.google.com/maps/place/?q=place_id:ChIJ-fake-1\n",
+      manifest: {
+        rdap: { registrar: "Example Registrar" },
+        http: { status: 200, content_sha256: "c".repeat(64) },
+        fingerprints: { detected_value_sha256: "d".repeat(64) },
+      },
+      submission_log: { status: "OPEN", case_id: "CASE-1" },
+      recheck_reminders: [
+        { weeks: 2, due_at: "2027-01-07T10:00:00Z", label: "2-week re-check" },
+      ],
+    });
+    render(<GuardReportGuidePage />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Build evidence packet" }));
+    await waitFor(() =>
+      expect(api.apiFetch).toHaveBeenCalledWith(
+        "/api/v1/guard/alerts/alert-1/evidence-packet",
+      ),
+    );
+    expect(await screen.findByText("Complaint body")).toBeInTheDocument();
+    expect(screen.getByText("Example Registrar")).toBeInTheDocument();
+    expect(screen.getByText(/role,place_id,name,url/)).toBeInTheDocument();
+    expect(screen.getByText("CASE-1")).toBeInTheDocument();
+    expect(screen.getByText("2-week re-check")).toBeInTheDocument();
   });
 
   it("shows a load error with retry", () => {

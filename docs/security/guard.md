@@ -272,8 +272,10 @@ Guard API routes, and the Guard dashboard):
   summary tiles, "Open Sayvors Guard" CTA, support/footer links) and lists
   every new listing/edit with canonical Google Maps links
   (`google.com/maps/place/?q=place_id:<place_id>`) and the Google Business
-  Redressal Complaint Form link. Batch idempotency key is
-  `guard-scan:<scan_id>`; tamper captures use `guard-alert:<alert_id>`.
+  Redressal Complaint Form link. High-risk tamper emails include the 4-day
+  owner deadline banner and no-guarantee/not-legal-advice wording.
+  Batch idempotency key is `guard-scan:<scan_id>`; tamper captures use
+  `guard-alert:<alert_id>`.
 - Guard API additions (tenant-scoped, `locations.view` read /
   `locations.manage` write): `GET/PUT /api/v1/guard/brand`,
   `POST/DELETE /api/v1/guard/brand/keywords`, `POST/DELETE
@@ -285,10 +287,15 @@ Guard API routes, and the Guard dashboard):
   `POST /api/v1/guard/alerts/bulk-whitelist` (bounded 200 ids, active
   FAKE_LISTING alerts only), `GET /api/v1/guard/brand/scans/{scan_id}`
   (tenant-scoped scan details with every alert created by that scan; legacy
-  scans fall back to their stored alert ids), and
-  `POST /api/v1/guard/alerts/{id}/whitelist`. Migration
-  `20261231320200_guard_alert_scan_link.py` adds nullable indexed
-  `guard_alerts.scan_id` so new scans link alerts directly. The Guard dashboard
+  scans fall back to their stored alert ids),
+  `POST /api/v1/guard/alerts/{id}/whitelist`,
+  `POST /api/v1/guard/alerts/{id}/case` (case id/channel/outcome/submitted/notes),
+  and `GET /api/v1/guard/alerts/{id}/evidence-packet` (complaint text, Maps
+  URL CSV, evidence manifest with hashes, submission log, 2/4/6-week
+  re-check reminders). Migration `20261231320200_guard_alert_scan_link.py`
+  adds nullable indexed `guard_alerts.scan_id`; migration
+  `20261231350000_guard_alert_case_tracking.py` adds case-tracking fields.
+  The Guard dashboard
   Scans & results table links each row to `/dashboard/guard/scans/<scan_id>` with
   full scan metadata and alert details.
 - Guard dashboard separates the page into two tabs:

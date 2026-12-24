@@ -18,6 +18,38 @@ interface GuideField {
   copyable: boolean;
 }
 
+interface EvidencePacketManifest {
+  domain?: { domain?: string | null };
+  rdap?: {
+    registrar?: string | null;
+    abuse_email?: string | null;
+    created_at?: string | null;
+    raw_sha256?: string | null;
+  };
+  tls?: { sha256?: string | null };
+  http?: { status?: number | null; content_sha256?: string | null };
+  fingerprints?: { detected_value_sha256?: string | null };
+}
+
+interface EvidencePacket {
+  alert_id: string;
+  alert_type: string;
+  brand_name: string;
+  generated_at: string;
+  complaint_text: string;
+  form_url: string;
+  maps_urls: Array<{
+    role: string;
+    place_id: string;
+    name: string;
+    url: string;
+  }>;
+  maps_urls_csv: string;
+  manifest: EvidencePacketManifest;
+  submission_log: Record<string, unknown>;
+  recheck_reminders: Array<{ weeks: number; due_at: string; label: string }>;
+}
+
 interface ReportGuide {
   alert_id: string;
   alert_type: string;
@@ -78,6 +110,19 @@ const COPY = {
     bottomCta: "Open Google form",
     backToGuard: "Back to Brand protection",
     explanationLabel: "Why you believe the content is malicious",
+    packetTitle: "Evidence packet",
+    packetHint:
+      "Complaint text, Google Maps URL CSV, technical manifest, submission log and re-check reminders.",
+    packetBuild: "Build evidence packet",
+    packetBuilding: "Building…",
+    packetFailed: "Could not build the evidence packet.",
+    packetComplaint: "Complaint text",
+    packetCsv: "Google Maps URLs CSV",
+    packetDownloadCsv: "Download CSV",
+    packetManifest: "Evidence manifest",
+    packetSubmission: "Submission log",
+    packetReminders: "Re-check reminders",
+    packetEmptyLog: "Nothing submitted yet.",
   },
   ar: {
     eyebrow: "حماية النشاط · دليل الإبلاغ",
@@ -112,6 +157,19 @@ const COPY = {
     bottomCta: "فتح نموذج Google",
     backToGuard: "العودة إلى حماية النشاط",
     explanationLabel: "لماذا تعتقد أن المحتوى ضار",
+    packetTitle: "حزمة الأدلة",
+    packetHint:
+      "نص الشكوى، ملف CSV لروابط Google Maps، البيان التقني، سجل الإرسال وتذكيرات إعادة الفحص.",
+    packetBuild: "إنشاء حزمة الأدلة",
+    packetBuilding: "جارٍ الإنشاء…",
+    packetFailed: "تعذّر إنشاء حزمة الأدلة.",
+    packetComplaint: "نص الشكوى",
+    packetCsv: "CSV روابط Google Maps",
+    packetDownloadCsv: "تنزيل CSV",
+    packetManifest: "بيان الأدلة",
+    packetSubmission: "سجل الإرسال",
+    packetReminders: "تذكيرات إعادة الفحص",
+    packetEmptyLog: "لم يتم إرسال شيء بعد.",
   },
 } as const;
 
@@ -125,6 +183,9 @@ export default function GuardReportGuidePage() {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [packet, setPacket] = useState<EvidencePacket | null>(null);
+  const [packetBusy, setPacketBusy] = useState(false);
+  const [packetError, setPacketError] = useState<string | null>(null);
 
   const guideQuery = useQuery({
     queryKey: ["guard", "report-guide", alertId],
@@ -150,6 +211,55 @@ export default function GuardReportGuidePage() {
       setCopiedKey((current) => (current === key ? null : current));
     }, 2000);
   };
+
+  const loadPacket = async () => {
+    setPacketBusy(true);
+    setPacketError(null);
+    try {
+      const out = (await apiFetch(
+        `/api/v1/guard/alerts/${encodeURIComponent(alertId)}/evidence-packet`,
+      )) as EvidencePacket;
+      setPacket(out);
+    } catch {
+      setPacketError(copy.packetFailed);
+    } finally {
+      setPacketBusy(false);
+    }
+  };
+
+  const downloadCsv = () => {
+    if (!packet?.maps_urls_csv) return;
+    const blob = new Blob([packet.maps_urls_csv], {
+      type: "text/csv;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `guard-evidence-${alertId}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const manifestEntries: Array<[string, string | number | null | undefined]> =
+    packet
+      ? [
+          ["domain", packet.manifest.domain?.domain],
+          ["registrar", packet.manifest.rdap?.registrar],
+          ["abuse_email", packet.manifest.rdap?.abuse_email],
+          ["domain_created_at", packet.manifest.rdap?.created_at],
+          ["rdap_sha256", packet.manifest.rdap?.raw_sha256],
+          ["tls_sha256", packet.manifest.tls?.sha256],
+          ["http_status", packet.manifest.http?.status],
+          ["content_sha256", packet.manifest.http?.content_sha256],
+          [
+            "detected_value_sha256",
+            packet.manifest.fingerprints?.detected_value_sha256,
+          ],
+        ]
+      : [];
+  const manifestRows = manifestEntries.filter(
+    ([, value]) => value !== null && value !== undefined && value !== "",
+  );
 
   return (
     <div className="team-ui h-full overflow-y-auto">
@@ -304,6 +414,158 @@ export default function GuardReportGuidePage() {
                   </li>
                 ))}
               </ul>
+            </section>
+
+            <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-4 shadow-[0_16px_40px_-36px_rgba(26,18,48,0.5)] sm:p-5 dark:shadow-none">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 className="text-[14.5px] font-bold tracking-tight text-[var(--ui-ink)]">
+                    {copy.packetTitle}
+                  </h2>
+                  <p className="mt-1 text-[11.5px] text-[var(--ui-ink-2)]">
+                    {copy.packetHint}
+                  </p>
+                </div>
+                {!packet && (
+                  <button
+                    type="button"
+                    onClick={() => void loadPacket()}
+                    disabled={packetBusy}
+                    className="inline-flex h-8 shrink-0 items-center justify-center rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-3 text-[11.5px] font-bold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)] active:translate-y-px disabled:opacity-50"
+                  >
+                    {packetBusy ? copy.packetBuilding : copy.packetBuild}
+                  </button>
+                )}
+              </div>
+              {packetError && (
+                <p className="mt-3 rounded-[8px] border border-red-200 bg-red-50 px-3 py-2 text-[11.5px] font-semibold text-red-700">
+                  {packetError}
+                </p>
+              )}
+              {packet && (
+                <div className="mt-4 space-y-3">
+                  <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3.5">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <h3 className="text-[12px] font-bold text-[var(--ui-ink)]">
+                        {copy.packetComplaint}
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleCopy("packet-complaint", packet.complaint_text)
+                        }
+                        className="inline-flex h-7 items-center rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-2.5 text-[10.5px] font-bold text-deep-violet transition hover:bg-deep-violet/5 active:translate-y-px"
+                      >
+                        {copiedKey === "packet-complaint" ? copy.copied : copy.copy}
+                      </button>
+                    </div>
+                    <p className="mt-2 whitespace-pre-wrap break-words text-[12px] leading-relaxed text-[var(--ui-ink)]">
+                      {packet.complaint_text}
+                    </p>
+                  </div>
+
+                  <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3.5">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <h3 className="text-[12px] font-bold text-[var(--ui-ink)]">
+                        {copy.packetCsv}
+                      </h3>
+                      <div className="flex gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleCopy("packet-csv", packet.maps_urls_csv)
+                          }
+                          className="inline-flex h-7 items-center rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-2.5 text-[10.5px] font-bold text-deep-violet transition hover:bg-deep-violet/5 active:translate-y-px"
+                        >
+                          {copiedKey === "packet-csv" ? copy.copied : copy.copy}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={downloadCsv}
+                          className="inline-flex h-7 items-center rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-2.5 text-[10.5px] font-bold text-deep-violet transition hover:bg-deep-violet/5 active:translate-y-px"
+                        >
+                          {copy.packetDownloadCsv}
+                        </button>
+                      </div>
+                    </div>
+                    <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3 font-mono text-[10.5px] leading-relaxed text-[var(--ui-ink)]">
+                      {packet.maps_urls_csv}
+                    </pre>
+                  </div>
+
+                  <div className="grid gap-3 md:grid-cols-2">
+                    <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3.5">
+                      <h3 className="text-[12px] font-bold text-[var(--ui-ink)]">
+                        {copy.packetManifest}
+                      </h3>
+                      <dl className="mt-2 space-y-1 text-[11px]">
+                        {manifestRows.map(([key, value]) => (
+                          <div key={key} className="flex gap-2">
+                            <dt className="w-[150px] shrink-0 font-semibold text-[var(--ui-ink-2)]">
+                              {key}
+                            </dt>
+                            <dd className="min-w-0 break-all text-[var(--ui-ink)]">
+                              {String(value)}
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </div>
+                    <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3.5">
+                      <h3 className="text-[12px] font-bold text-[var(--ui-ink)]">
+                        {copy.packetSubmission}
+                      </h3>
+                      <ul className="mt-2 space-y-1 text-[11px] text-[var(--ui-ink)]">
+                        {Object.entries(packet.submission_log).filter(
+                          ([, value]) =>
+                            value !== null && value !== undefined && value !== "",
+                        ).length === 0 ? (
+                          <li className="text-[var(--ui-ink-2)]">
+                            {copy.packetEmptyLog}
+                          </li>
+                        ) : (
+                          Object.entries(packet.submission_log)
+                            .filter(
+                              ([, value]) =>
+                                value !== null &&
+                                value !== undefined &&
+                                value !== "",
+                            )
+                            .map(([key, value]) => (
+                              <li key={key} className="flex gap-2">
+                                <span className="w-[130px] shrink-0 font-semibold text-[var(--ui-ink-2)]">
+                                  {key}
+                                </span>
+                                <span className="min-w-0 break-words">
+                                  {String(value)}
+                                </span>
+                              </li>
+                            ))
+                        )}
+                      </ul>
+                    </div>
+                  </div>
+
+                  <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3.5">
+                    <h3 className="text-[12px] font-bold text-[var(--ui-ink)]">
+                      {copy.packetReminders}
+                    </h3>
+                    <ul className="mt-2 space-y-1 text-[11px] text-[var(--ui-ink)]">
+                      {packet.recheck_reminders.map((item) => (
+                        <li key={item.weeks} className="flex flex-wrap gap-2">
+                          <span className="font-semibold text-[var(--ui-ink-2)]">
+                            {new Date(item.due_at).toLocaleDateString(
+                              locale === "ar" ? "ar-SA" : "en-US",
+                              { dateStyle: "medium" },
+                            )}
+                          </span>
+                          <span>{item.label}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              )}
             </section>
 
             <div className="grid gap-3 md:grid-cols-2">

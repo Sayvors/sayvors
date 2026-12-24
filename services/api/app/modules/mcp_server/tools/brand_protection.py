@@ -797,6 +797,84 @@ async def sayvors_guard_alert_report_guide(alert_id: str) -> str:
     return "\n".join(lines)
 
 
+@register_read_tool
+async def sayvors_guard_alert_evidence_packet(alert_id: str) -> str:
+    """Evidence packet export for one Guard alert.
+
+    Args:
+        alert_id: alert id from sayvors_guard_brand_alerts.
+
+    Returns:
+        Markdown with the ready complaint text, a CSV of Google Maps URLs,
+        the technical evidence manifest (registrar/DNS/TLS/page hashes),
+        the submission log and 2/4/6-week re-check reminders. Nothing is
+        submitted automatically.
+    """
+    from ...guard import evidence_packet
+
+    tenant = current_tenant()
+    ident = str(alert_id or "").strip()
+    if not ident:
+        return "An alert_id is required. Use sayvors_guard_brand_alerts."
+    async with session() as db:
+        try:
+            packet = await evidence_packet.build_evidence_packet(db, tenant, ident)
+        except ValueError as exc:
+            return str(exc)
+    if packet is None:
+        return (
+            f"Alert '{ident}' not found in this workspace. "
+            "Use sayvors_guard_brand_alerts."
+        )
+    lines = [
+        f"# Guard evidence packet - {escape_cell(packet.get('brand_name') or packet['alert_id'])}",
+        as_of_line(),
+        f"- Alert id: {packet['alert_id']}",
+        f"- Alert type: {packet['alert_type']}",
+        f"- Generated: {packet['generated_at']}",
+        f"- Form / report URL: {packet['form_url']}",
+        "",
+        "## Complaint text",
+        _code_block(str(packet.get("complaint_text") or "")),
+        "",
+        "## Google Maps URLs CSV",
+        _code_block(str(packet.get("maps_urls_csv") or "")),
+        "",
+        "## Evidence manifest",
+    ]
+    manifest = packet.get("manifest") or {}
+    domain = manifest.get("domain") or {}
+    rdap = manifest.get("rdap") or {}
+    tls = manifest.get("tls") or {}
+    http = manifest.get("http") or {}
+    fingerprints = manifest.get("fingerprints") or {}
+    for label, value in (
+        ("Domain", domain.get("domain")),
+        ("Registrar", rdap.get("registrar")),
+        ("Registrar abuse email", rdap.get("abuse_email")),
+        ("Domain created", rdap.get("created_at")),
+        ("RDAP SHA-256", rdap.get("raw_sha256")),
+        ("TLS SHA-256", tls.get("sha256")),
+        ("HTTP status", http.get("status")),
+        ("Page content SHA-256", http.get("content_sha256")),
+        ("Detected value SHA-256", fingerprints.get("detected_value_sha256")),
+    ):
+        if value not in (None, "", [], {}):
+            lines.append(f"- {label}: {value}")
+    lines.extend(["", "## Submission log"])
+    log = packet.get("submission_log") or {}
+    entries = [
+        f"- {key}: {value}"
+        for key, value in log.items()
+        if value not in (None, "", [], {})
+    ]
+    lines.extend(entries or ["- Nothing submitted yet."])
+    lines.extend(["", "## Re-check reminders"])
+    for item in packet.get("recheck_reminders") or []:
+        lines.append(f"- {item.get('label')}: {item.get('due_at')}")
+    return "\n".join(lines)
+
+
 @register_write_tool
 async def sayvors_run_guard_brand_scan() -> str:
     """Run one manual Sayvors Guard Brand Protection scan now.

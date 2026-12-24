@@ -443,6 +443,37 @@ describe("GuardBrandProtection", () => {
     ).toBeInTheDocument();
   });
 
+  it("records a manual submission on an alert", async () => {
+    render(<GuardBrandProtection />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Record submission" }));
+    fireEvent.change(screen.getByLabelText(/Case \/ ticket id/), {
+      target: { value: "CASE-9" },
+    });
+    fireEvent.change(screen.getByLabelText(/Submitted to/), {
+      target: { value: "google_redressal" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save submission" }));
+
+    await waitFor(() =>
+      expect(api.apiFetch).toHaveBeenCalledWith(
+        "/api/v1/guard/alerts/alert-1/case",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({
+            case_id: "CASE-9",
+            submission_channel: "google_redressal",
+            outcome: null,
+            submitted: true,
+          }),
+        }),
+      ),
+    );
+    expect(
+      await screen.findByText("Submission details saved."),
+    ).toBeInTheDocument();
+  });
+
   it("renders website impersonation alerts with evidence and safe actions", async () => {
     const websiteAlert = {
       ...ALERTS.items[0],

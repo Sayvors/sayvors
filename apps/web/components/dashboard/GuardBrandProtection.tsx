@@ -99,6 +99,10 @@ interface AlertRow {
   reported_at: string | null;
   resolved_at: string | null;
   notes: string | null;
+  submitted_at?: string | null;
+  case_id?: string | null;
+  submission_channel?: string | null;
+  outcome?: string | null;
 }
 
 interface BrandOverview {
@@ -184,6 +188,16 @@ const COPY = {
     branchStatusMoved: "Moved",
     branchesEmpty:
       "No official branches yet. Connect a Google location or add one manually below.",
+    setupTitle: "Finish your brand setup",
+    setupHint:
+      "Prefilled from your workspace and connected Google branches. Complete these to get useful scans.",
+    setupName: "Confirm your brand name",
+    setupBranches: "Connect or add at least one official branch",
+    setupDomains: "Add your official domains",
+    setupEmail: "Set an alert email",
+    setupScan: "Run your first scan",
+    setupDetectedDomains: "Detected from branches",
+    setupUseDetected: "Use detected domains",
     connected: "Connected Google branch",
     manual: "Added manually",
     remove: "Remove",
@@ -339,6 +353,31 @@ const COPY = {
     findRegistrar: "Registrar lookup",
     markReported: "Mark reported",
     markResolved: "Mark resolved",
+    caseAdd: "Record submission",
+    caseEdit: "Edit submission",
+    caseCancel: "Close",
+    caseRecorded: "Submission recorded",
+    caseIdLabel: "Case / ticket id",
+    caseChannelLabel: "Submitted to",
+    caseOutcomeLabel: "Outcome",
+    caseNone: "Not set",
+    caseSave: "Save submission",
+    caseSaved: "Submission details saved.",
+    caseChannels: {
+      google_redressal: "Google Redressal form",
+      google_maps_edit: "Google Maps edit",
+      safe_browsing: "Safe Browsing",
+      registrar: "Registrar / host",
+      extortion_form: "Google extortion form",
+      other: "Other",
+    } as Record<string, string>,
+    caseOutcomes: {
+      pending: "Pending",
+      accepted: "Accepted",
+      rejected: "Rejected",
+      resolved: "Resolved",
+      no_response: "No response",
+    } as Record<string, string>,
     whitelistAlert: "This is my official branch",
     websiteWhitelist: "This is my official/partner website",
     viewChanges: "View change history",
@@ -440,6 +479,16 @@ const COPY = {
     branchStatusMoved: "منتقل",
     branchesEmpty:
       "لا توجد فروع رسمية بعد. اربط موقع Google أو أضف فرعاً يدوياً بالأسفل.",
+    setupTitle: "أكمل إعداد علامتك",
+    setupHint:
+      "معبأة من مساحة عملك وفروع Google المتصلة. أكملها لتحصل على فحوصات مفيدة.",
+    setupName: "أكّد اسم علامتك",
+    setupBranches: "اربط أو أضف فرعاً رسمياً واحداً على الأقل",
+    setupDomains: "أضف نطاقاتك الرسمية",
+    setupEmail: "حدّد بريد التنبيهات",
+    setupScan: "شغّل أول فحص",
+    setupDetectedDomains: "نطاقات مكتشفة من الفروع",
+    setupUseDetected: "استخدام النطاقات المكتشفة",
     connected: "فرع Google متصل",
     manual: "مضاف يدوياً",
     remove: "إزالة",
@@ -595,6 +644,31 @@ const COPY = {
     findRegistrar: "بحث المسجّل",
     markReported: "تحديد كمُبلَغ",
     markResolved: "تحديد كمحلول",
+    caseAdd: "تسجيل الإرسال",
+    caseEdit: "تعديل الإرسال",
+    caseCancel: "إغلاق",
+    caseRecorded: "تم تسجيل الإرسال",
+    caseIdLabel: "رقم القضية / التذكرة",
+    caseChannelLabel: "أُرسل إلى",
+    caseOutcomeLabel: "النتيجة",
+    caseNone: "غير محدد",
+    caseSave: "حفظ الإرسال",
+    caseSaved: "تم حفظ تفاصيل الإرسال.",
+    caseChannels: {
+      google_redressal: "نموذج Google Redressal",
+      google_maps_edit: "تعديل Google Maps",
+      safe_browsing: "Safe Browsing",
+      registrar: "المسجّل / المستضيف",
+      extortion_form: "نموذج الابتزاز في Google",
+      other: "أخرى",
+    } as Record<string, string>,
+    caseOutcomes: {
+      pending: "قيد الانتظار",
+      accepted: "مقبول",
+      rejected: "مرفوض",
+      resolved: "تم الحل",
+      no_response: "لا رد",
+    } as Record<string, string>,
     whitelistAlert: "هذا فرعي الرسمي",
     websiteWhitelist: "هذا موقعي الرسمي/موقع شريك",
     viewChanges: "عرض سجل التغييرات",
@@ -658,6 +732,8 @@ const COPY = {
     automatedChecks: "فحوصات آلية",
   },
 } as const;
+
+type Copy = (typeof COPY.en) | (typeof COPY.ar);
 
 function safeHttpUrl(raw: string | null | undefined): string | null {
   if (!raw) return null;
@@ -735,6 +811,130 @@ function alertTypeLabel(alertType: string, copy: AlertTypeCopy): string {
     default:
       return alertType;
   }
+}
+
+interface CasePayload {
+  case_id: string | null;
+  submission_channel: string | null;
+  outcome: string | null;
+  submitted: boolean;
+}
+
+function AlertCaseEditor({
+  alert,
+  copy,
+  busy,
+  onSave,
+}: {
+  alert: AlertRow;
+  copy: Copy;
+  busy: boolean;
+  onSave: (payload: CasePayload) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [caseId, setCaseId] = useState(alert.case_id ?? "");
+  const [channel, setChannel] = useState(alert.submission_channel ?? "");
+  const [outcome, setOutcome] = useState(alert.outcome ?? "");
+  const hasCase = Boolean(
+    alert.case_id || alert.submitted_at || alert.submission_channel || alert.outcome,
+  );
+  const inputClass =
+    "mt-1 h-8 w-full rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-2.5 text-[11.5px] text-[var(--ui-ink)] outline-none focus-visible:border-deep-violet";
+  return (
+    <div className="mt-3 border-t border-[var(--ui-line)] pt-2.5">
+      <div className="flex flex-wrap items-center gap-2 text-[10.5px]">
+        {hasCase && (
+          <>
+            <span className="rounded-full bg-[var(--ui-sunken)] px-2 py-0.5 font-bold text-[var(--ui-ink-2)]">
+              {copy.caseRecorded}
+            </span>
+            {alert.case_id && (
+              <span className="font-mono text-[var(--ui-ink)]">{alert.case_id}</span>
+            )}
+            {alert.submission_channel && (
+              <span className="text-[var(--ui-ink-2)]">
+                {copy.caseChannels[alert.submission_channel] ||
+                  alert.submission_channel}
+              </span>
+            )}
+            {alert.outcome && (
+              <span className="text-[var(--ui-ink-2)]">
+                {copy.caseOutcomes[alert.outcome] || alert.outcome}
+              </span>
+            )}
+          </>
+        )}
+        <button
+          type="button"
+          onClick={() => setOpen((value) => !value)}
+          className="ms-auto font-bold text-deep-violet hover:underline"
+        >
+          {open ? copy.caseCancel : hasCase ? copy.caseEdit : copy.caseAdd}
+        </button>
+      </div>
+      {open && (
+        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+          <label className="text-[10.5px] font-semibold text-[var(--ui-ink-2)]">
+            {copy.caseIdLabel}
+            <input
+              value={caseId}
+              onChange={(event) => setCaseId(event.target.value)}
+              maxLength={120}
+              className={inputClass}
+            />
+          </label>
+          <label className="text-[10.5px] font-semibold text-[var(--ui-ink-2)]">
+            {copy.caseChannelLabel}
+            <select
+              value={channel}
+              onChange={(event) => setChannel(event.target.value)}
+              className={inputClass}
+            >
+              <option value="">{copy.caseNone}</option>
+              {Object.entries(copy.caseChannels).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="text-[10.5px] font-semibold text-[var(--ui-ink-2)]">
+            {copy.caseOutcomeLabel}
+            <select
+              value={outcome}
+              onChange={(event) => setOutcome(event.target.value)}
+              className={inputClass}
+            >
+              <option value="">{copy.caseNone}</option>
+              {Object.entries(copy.caseOutcomes).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="flex items-end">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                onSave({
+                  case_id: caseId.trim() || null,
+                  submission_channel: channel || null,
+                  outcome: outcome || null,
+                  submitted: Boolean(caseId.trim() || channel),
+                });
+                setOpen(false);
+              }}
+              className="inline-flex h-8 items-center justify-center rounded-[8px] bg-deep-violet px-3 text-[11.5px] font-bold text-white transition hover:bg-deep-violet/90 active:translate-y-px disabled:opacity-50"
+            >
+              {copy.caseSave}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
 
 function SectionHeader({
@@ -855,6 +1055,27 @@ export default function GuardBrandProtection() {
   const formRegionCodes = regionCodes ?? brand?.region_codes ?? [];
   const formInterval = intervalHours ?? brand?.scan_interval_hours ?? 12;
   const formScanEnabled = scanEnabled ?? brand?.scan_enabled ?? true;
+  const detectedDomains = useMemo(() => {
+    const out = new Set<string>();
+    for (const row of overview?.whitelist ?? []) {
+      const raw = row.official_website || "";
+      try {
+        const host = new URL(raw).hostname.toLowerCase().replace(/^www\./, "");
+        if (host && host.includes(".")) out.add(host);
+      } catch {
+        // ignore non-URL values
+      }
+    }
+    return [...out];
+  }, [overview?.whitelist]);
+  const setupDone = {
+    name: formName.trim().length > 0,
+    branches: (overview?.whitelist?.length ?? 0) > 0,
+    domains: formDomains.trim().length > 0,
+    email: formEmail.trim().length > 0,
+    scan: Boolean(brand?.last_scan_at),
+  };
+  const setupCount = Object.values(setupDone).filter(Boolean).length;
   const countryOptions = useMemo(
     () =>
       GUARD_COUNTRY_CODES.map((code) => ({
@@ -1023,6 +1244,18 @@ export default function GuardBrandProtection() {
         body: JSON.stringify({ status }),
       });
     });
+
+  const saveCase = (id: string, payload: CasePayload) =>
+    run(
+      `alert-case-${id}`,
+      async () => {
+        await apiFetch(`/api/v1/guard/alerts/${encodeURIComponent(id)}/case`, {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+      },
+      c.caseSaved,
+    );
 
   const whitelistAlert = (id: string) =>
     run(`alert-${id}-white`, async () => {
@@ -1440,6 +1673,67 @@ export default function GuardBrandProtection() {
       {/* 02. Configuration */}
       <div className={CARD_CLASS}>
         <SectionHeader step="02" title={c.configTitle} description={c.configHint} />
+        {setupCount < 5 && (
+          <div className="mt-4 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3.5">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h4 className="text-[12.5px] font-bold text-[var(--ui-ink)]">
+                  {c.setupTitle}
+                </h4>
+                <p className="mt-0.5 text-[11px] text-[var(--ui-ink-2)]">
+                  {c.setupHint}
+                </p>
+              </div>
+              <span className="ui-chip px-2.5 py-1 text-[10.5px] font-bold text-[var(--ui-ink-2)]">
+                {setupCount}/5
+              </span>
+            </div>
+            <ul className="mt-3 grid gap-1.5 sm:grid-cols-2">
+              {(
+                [
+                  [setupDone.name, c.setupName],
+                  [setupDone.branches, c.setupBranches],
+                  [setupDone.domains, c.setupDomains],
+                  [setupDone.email, c.setupEmail],
+                  [setupDone.scan, c.setupScan],
+                ] as const
+              ).map(([done, label]) => (
+                <li key={label} className="flex items-center gap-2 text-[11.5px]">
+                  <span
+                    className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
+                      done
+                        ? "bg-emerald-100 text-emerald-700"
+                        : "border border-[var(--ui-line)] bg-[var(--ui-surface)] text-[var(--ui-ink-2)]"
+                    }`}
+                    aria-hidden="true"
+                  >
+                    {done ? "✓" : ""}
+                  </span>
+                  <span className={done ? "text-[var(--ui-ink-2)]" : "text-[var(--ui-ink)]"}>
+                    {label}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {detectedDomains.length > 0 && !setupDone.domains && (
+              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--ui-line)] pt-3">
+                <p className="text-[10.5px] text-[var(--ui-ink-2)]">
+                  {c.setupDetectedDomains}:{" "}
+                  <span className="font-semibold text-[var(--ui-ink)]">
+                    {detectedDomains.join(", ")}
+                  </span>
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setDomains(detectedDomains.join(", "))}
+                  className={SECONDARY_BUTTON}
+                >
+                  {c.setupUseDetected}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
         <div className="mt-4 grid gap-3 lg:grid-cols-5">
           <div className={`${INNER_CARD_CLASS} lg:col-span-3`}>
             <h4 className="text-[12.5px] font-bold text-[var(--ui-ink)]">{c.settingsTitle}</h4>
@@ -2461,6 +2755,12 @@ export default function GuardBrandProtection() {
                     )}
                   </div>
                     </div>
+                    <AlertCaseEditor
+                      alert={alert}
+                      copy={c}
+                      busy={busy !== null}
+                      onSave={(payload) => void saveCase(alert.id, payload)}
+                    />
                   </div>
                 </li>
               );
