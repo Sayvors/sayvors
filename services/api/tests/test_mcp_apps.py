@@ -167,7 +167,7 @@ async def test_mcp_apps_catalog_and_html_resources():
     from app.modules.mcp_server.widgets import WIDGET_RESOURCE_BY_TOOL, WIDGET_URIS
 
     tools = {tool.name: tool for tool in await mcp.list_tools()}
-    assert len(tools) == 113
+    assert len(tools) == 114
     for name, uri in WIDGET_RESOURCE_BY_TOOL.items():
         meta = (tools[name].meta or {}).get("ui") or {}
         assert meta["resourceUri"] == uri
