@@ -908,6 +908,7 @@ def serialize_scan(row: GuardBrandScan) -> dict[str, Any]:
         "alerts": list(row.alerts or []),
         "error": row.error,
         "website_error": getattr(row, "website_error", None),
+        "website_review": list(getattr(row, "website_review", None) or []),
         "created_at": row.created_at,
     }
 
@@ -1085,6 +1086,7 @@ async def get_scan_detail(
         "alerts": [serialize_alert(row) for row in rows],
         "error": scan.error,
         "website_error": getattr(scan, "website_error", None),
+        "website_review": list(getattr(scan, "website_review", None) or []),
         "created_at": scan.created_at,
     }
 
@@ -1398,6 +1400,8 @@ def _alert_title_body(
             title = f"Suspected brand impersonation website: {domain}"
         elif alert.alert_type == ALERT_TYPE_AGENT:
             title = f"Unauthorized official/agent website: {domain}"
+        elif alert.alert_type == web_protection.ALERT_TYPE_SUBDOMAIN:
+            title = f"Unexpected subdomain on your official domain: {domain}"
         else:
             title = f"Lookalike brand domain: {domain}"
         labels = detected.get("signal_labels") or web_protection.signal_labels(
@@ -2320,7 +2324,14 @@ async def scan_brand(
     search_fn: SearchFn | None = None,
     website_search_fn: web_protection.SearchFn | None = None,
     website_ct_fn: web_protection.CtFn | None = None,
+    website_official_ct_fn: web_protection.OfficialCtFn | None = None,
     website_fetch_fn: web_protection.FetchPageFn | None = None,
+    website_resolve_fn: web_protection.ResolveFn | None = None,
+    website_rdap_fn: Any | None = None,
+    website_dns_fn: Any | None = None,
+    website_tls_fn: Any | None = None,
+    website_web_risk_fn: Any | None = None,
+    website_favicon_fn: web_protection.FaviconFn | None = None,
 ) -> dict[str, Any]:
     """Search brand keywords, classify candidates, upsert alerts, schedule next."""
     places_available = search_fn is not None or search_available()
@@ -2576,6 +2587,7 @@ async def scan_brand(
         website_queries = 0
         website_candidates = 0
         website_suppressed = 0
+        website_review: list[dict[str, Any]] = []
         website_error: str | None = None
         if website_available:
             alias_terms = [
@@ -2605,8 +2617,16 @@ async def scan_brand(
                     official_addresses=official_addresses,
                     search_fn=website_search_fn,
                     ct_fn=website_ct_fn,
+                    official_ct_fn=website_official_ct_fn,
                     fetch_fn=website_fetch_fn,
+                    resolve_fn=website_resolve_fn,
+                    rdap_fn=website_rdap_fn,
+                    dns_fn=website_dns_fn,
+                    tls_fn=website_tls_fn,
+                    web_risk_fn=website_web_risk_fn,
+                    favicon_fn=website_favicon_fn,
                     scan_ordinal=prior_scans,
+                    monitor_since=getattr(brand, "created_at", None),
                     now=stamp,
                 )
             except asyncio.CancelledError:
@@ -2625,6 +2645,9 @@ async def scan_brand(
                 website_queries = int(web_result.queries or 0)
                 website_candidates = int(web_result.candidates or 0)
                 website_suppressed = int(getattr(web_result, "suppressed", 0) or 0)
+                website_review = list(
+                    getattr(web_result, "review_suppressed", None) or []
+                )
                 website_error = web_result.error
                 if (
                     not places_available
@@ -2637,19 +2660,42 @@ async def scan_brand(
                     # the run as a clean result.
                     raise RuntimeError(website_error)
                 if web_result.findings:
-                    for finding in web_result.findings:
-                        alert, created, escalated = await _upsert_website_alert(
-                            db,
-                            brand,
-                            finding,
-                            source=source,
-                            scan_id=scan_id,
-                            now=stamp,
-                        )
-                        if created:
-                            new_alerts.append(alert)
-                        elif escalated:
-                            escalated_alerts.append(alert)
+                    if web_protection.website_shadow_enabled():
+                        # Shadow mode records would-be findings for review/tuning
+                        # without creating alerts or sending notifications.
+                        shadow_rows = [
+                            {
+                                "host": (finding.get("detected_value") or {}).get("host"),
+                                "domain": (finding.get("detected_value") or {}).get("domain"),
+                                "alert_type": finding.get("alert_type"),
+                                "reason": "shadow_mode",
+                                "score": int(
+                                    ((finding.get("detected_value") or {}).get("score"))
+                                    or 0
+                                ),
+                            }
+                            for finding in web_result.findings
+                        ]
+                        website_review.extend(shadow_rows[:100])
+                        if website_error is None:
+                            website_error = (
+                                f"Shadow mode: {len(shadow_rows)} website finding(s) "
+                                "recorded but not alerted."
+                            )
+                    else:
+                        for finding in web_result.findings:
+                            alert, created, escalated = await _upsert_website_alert(
+                                db,
+                                brand,
+                                finding,
+                                source=source,
+                                scan_id=scan_id,
+                                now=stamp,
+                            )
+                            if created:
+                                new_alerts.append(alert)
+                            elif escalated:
+                                escalated_alerts.append(alert)
                 if website_suppressed:
                     logger.info(
                         "Guard website review pass suppressed=%d brand=%s scan=%s",
@@ -2689,18 +2735,26 @@ async def scan_brand(
                 alerts=alert_refs,
                 error=None,
                 website_error=website_error,
+                website_review=website_review[:100],
                 created_at=stamp,
             )
         )
         batch_alerts = [*new_alerts, *escalated_alerts]
-        if batch_alerts:
-            await _notify_alerts_batch(db, brand, batch_alerts)
+        # Low-risk findings stay on the dashboard; notifications and emails are
+        # reserved for medium/high alerts so owners don't get noise.
+        notify_alerts = [
+            alert
+            for alert in batch_alerts
+            if str(alert.severity or "").lower() != "low"
+        ]
+        if notify_alerts:
+            await _notify_alerts_batch(db, brand, notify_alerts)
         await db.commit()
-        if batch_alerts:
+        if notify_alerts:
             await dispatch_alert_emails(
                 db,
                 brand,
-                batch_alerts,
+                notify_alerts,
                 batch_key=f"guard-scan:{scan_id}",
             )
         return {
@@ -2712,6 +2766,7 @@ async def scan_brand(
             "website_queries": website_queries,
             "website_candidates": website_candidates,
             "website_suppressed": website_suppressed,
+            "website_review": website_review[:100],
             "alerts_created": len(new_alerts),
             "alerts_escalated": len(escalated_alerts),
             "alerts": alert_refs,

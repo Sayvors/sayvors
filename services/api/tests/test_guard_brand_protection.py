@@ -12,6 +12,8 @@ from app.modules.channels.models import Channel
 from app.modules.email.models import EmailOutbox
 from app.modules.guard import brand_protection as bp
 from app.modules.guard import brand_worker, service as guard_service
+from app.modules.guard import website_discovery as wd
+from app.modules.guard import website_evidence as we
 from app.modules.guard import website_protection as wp
 from app.modules.guard.models import (
     GuardAlert,
@@ -1671,11 +1673,21 @@ async def test_report_guide_website_alert_builds_safe_browsing_and_registrar_gui
         detected_value={
             "domain": "tamkeen-login.xyz",
             "url": "https://tamkeen-login.xyz/",
+            "registrar": "Example Registrar, Inc.",
+            "abuse_email": "abuse@example-registrar.example",
+            "domain_created_at": "2026-12-01T00:00:00Z",
             "signals": ["brand_in_domain", "login_form"],
             "signal_labels": [
                 "Brand name appears in the domain",
                 "Page contains a login form or password field",
             ],
+            "evidence": {
+                "rdap": {
+                    "registrar": "Example Registrar, Inc.",
+                    "abuse_email": "abuse@example-registrar.example",
+                    "created_at": "2026-12-01T00:00:00Z",
+                }
+            },
         },
         expected_value={"official_domains": ["tamkeen.example"]},
         severity="medium",
@@ -1694,6 +1706,9 @@ async def test_report_guide_website_alert_builds_safe_browsing_and_registrar_gui
     assert fields["domain"]["value"] == "tamkeen-login.xyz"
     assert fields["website_url"]["value"] == "https://tamkeen-login.xyz/"
     assert fields["safe_browsing_url"]["value"] == bp.SAFE_BROWSING_REPORT_URL
+    assert "Example Registrar, Inc." in fields["registrar_contact"]["value"]
+    assert "abuse@example-registrar.example" in fields["registrar_contact"]["value"]
+    assert fields["domain_created_at"]["value"] == "2026-12-01T00:00:00Z"
     assert (
         fields["registrar_lookup_url"]["value"]
         == "https://lookup.icann.org/en/lookup?q=tamkeen-login.xyz"
@@ -2012,3 +2027,587 @@ async def test_guard_alert_and_scan_retention_prunes_only_terminal_old_rows(
         ).scalars().all()
     )
     assert remaining_scans == {"ret-scan-recent"}
+
+
+# ── Phase 1: evidence-grade website protection ─────────────────────────────
+
+
+async def test_website_idn_homoglyph_permutations_and_ct_parsers():
+    assert wd.idn_skeleton("xn--mnich-kva.com") == ("munich.com", True)
+    assert wd.idn_skeleton("sayvors.com") == ("sayvors.com", False)
+    assert wd.idn_skeleton("sayv0rs.com") == ("sayvors.com", True)
+
+    cyrillic_host = wp.normalize_host("sаyvors.com")  # Cyrillic 'а'
+    assert cyrillic_host is not None and cyrillic_host.startswith("xn--")
+    skeleton, changed = wd.idn_skeleton(cyrillic_host)
+    assert changed is True
+    assert "sayvors" in skeleton
+    scored = wp.score_domain(
+        cyrillic_host,
+        ["sayvors"],
+        official_hosts=set(),
+        approved_hosts=set(),
+    )
+    assert scored is not None
+    assert scored["lookalike"] is True
+    assert "homoglyph_domain" in scored["signals"]
+
+    perms = wd.generate_domain_permutations(
+        "Tamkeen HR", ["tamkeenhr", "tamkeen"], max_domains=200
+    )
+    assert len(perms) == 200
+    assert "tamkeen-login.com" in perms
+    assert "tamkeenhr-login.com" in perms
+    assert "tamkeen.xyz" in perms
+    assert (
+        len(
+            wd.generate_domain_permutations(
+                "Tamkeen HR", ["tamkeenhr"], max_domains=5
+            )
+        )
+        == 5
+    )
+
+    ct_hosts = wd.parse_certspotter_hosts(
+        json.dumps(
+            [
+                {
+                    "dns_names": ["*.tamkeen.example", "login.tamkeen.example"],
+                    "not_before": "2026-12-20T00:00:00Z",
+                },
+                {
+                    "dns_names": ["login.tamkeen.example", "api.tamkeen.example"],
+                    "not_before": "2026-12-10T00:00:00Z",
+                },
+            ]
+        )
+    )
+    assert ct_hosts[0] == {
+        "host": "login.tamkeen.example",
+        "first_seen": "2026-12-10T00:00:00Z",
+    }
+    assert {row["host"] for row in ct_hosts} == {
+        "login.tamkeen.example",
+        "api.tamkeen.example",
+    }
+    assert wd.parse_ctlogs_hosts(
+        json.dumps(
+            {
+                "hosts": [
+                    {
+                        "host": "secure.tamkeen.example",
+                        "first_seen": "2026-12-21T00:00:00Z",
+                    },
+                    {"host": "*.tamkeen.example", "first_seen": "2026-12-21T00:00:00Z"},
+                ]
+            }
+        )
+    ) == [
+        {
+            "host": "secure.tamkeen.example",
+            "first_seen": "2026-12-21T00:00:00Z",
+        }
+    ]
+    assert wd.parse_ctlogs_org_hosts(
+        json.dumps(
+            {
+                "rows": [
+                    {
+                        "domains": ["tamkeen-login.xyz"],
+                        "subject_cn": "ignored.example",
+                    }
+                ]
+            }
+        )
+    ) == ["tamkeen-login.xyz", "ignored.example"]
+
+
+async def test_official_ct_falls_back_from_ctlogs_to_certspotter(monkeypatch):
+    calls: list[str] = []
+
+    async def fake_fetch(url, headers=None):
+        calls.append(url)
+        if "ctlogs.dev" in url:
+            raise ValueError("fetch failed with status 503")
+        return (
+            json.dumps(
+                [
+                    {
+                        "dns_names": ["login.tamkeen.example"],
+                        "not_before": "2026-12-21T00:00:00Z",
+                    }
+                ]
+            ).encode(),
+            "application/json",
+        )
+
+    monkeypatch.setattr(wd, "_fetch_ct_json", fake_fetch)
+    rows = await wd.lookup_official_ct("tamkeen.example")
+    assert rows == [
+        {"host": "login.tamkeen.example", "first_seen": "2026-12-21T00:00:00Z"}
+    ]
+    assert any("api.ctlogs.dev/v1/hosts/tamkeen.example" in call for call in calls)
+    assert any("api.certspotter.com/v1/issuances" in call for call in calls)
+
+
+async def test_website_evidence_rdap_dns_parked_and_web_risk():
+    rdap_payload = {
+        "ldhName": "tamkeen-login.xyz",
+        "status": ["client transfer prohibited"],
+        "events": [
+            {"eventAction": "registration", "eventDate": "2026-12-01T00:00:00Z"},
+            {"eventAction": "expiration", "eventDate": "2027-12-01T00:00:00Z"},
+        ],
+        "nameservers": [
+            {"ldhName": "ns1.example"},
+            {"ldhName": "ns2.example"},
+        ],
+        "entities": [
+            {
+                "roles": ["registrar"],
+                "vcardArray": [
+                    "vcard",
+                    [
+                        ["version", {}, "text", "4.0"],
+                        ["fn", {}, "text", "Example Registrar"],
+                        ["email", {}, "text", "support@example-registrar.example"],
+                    ],
+                ],
+            },
+            {
+                "roles": ["abuse"],
+                "vcardArray": [
+                    "vcard",
+                    [
+                        ["fn", {}, "text", "Abuse Desk"],
+                        ["email", {}, "text", "abuse@example-registrar.example"],
+                    ],
+                ],
+            },
+        ],
+    }
+    summary = we.extract_rdap_summary(rdap_payload, "tamkeen-login.xyz")
+    assert summary["looked_up"] is True
+    assert summary["registrar"] == "Example Registrar"
+    assert summary["abuse_email"] == "abuse@example-registrar.example"
+    assert summary["created_at"] == "2026-12-01T00:00:00Z"
+    assert summary["expires_at"] == "2027-12-01T00:00:00Z"
+    assert summary["nameservers"] == ["ns1.example", "ns2.example"]
+    assert len(summary["raw_sha256"]) == 64
+    assert we.domain_age_days("2026-12-01T00:00:00Z", NOW) is not None
+
+    async def fake_rdap_fetch(url, headers):
+        assert url == "https://rdap.org/domain/tamkeen-login.xyz"
+        return rdap_payload
+
+    via_lookup = await we.lookup_rdap(
+        "tamkeen-login.xyz", fetch_fn=fake_rdap_fetch
+    )
+    assert via_lookup["registrar"] == "Example Registrar"
+    assert via_lookup["raw_sha256"] == summary["raw_sha256"]
+
+    async def fake_resolver(host):
+        return {"a": ["203.0.113.5"], "mx": [], "ns": ["ns1.example"]}
+
+    dns = await we.lookup_dns("login.tamkeen.example", resolver=fake_resolver)
+    assert dns["looked_up"] is True
+    assert dns["a"] == ["203.0.113.5"]
+    assert dns["mx"] == []
+
+    assert we.is_parked_domain(
+        {"nameservers": ["ns1.sedoparking.com"]}, None, None
+    ) is True
+    assert we.is_parked_domain(
+        None, None, {"title": "This domain is for sale"}
+    ) is True
+    assert we.is_parked_domain(
+        {"nameservers": ["ns1.cloudflare.com"]},
+        {"mx": []},
+        {"title": "Tamkeen HR"},
+    ) is False
+
+    async def fake_webrisk(url, headers):
+        assert headers == {"X-Goog-Api-Key": "test-key"}
+        return {"threat": {"threatTypes": ["SOCIAL_ENGINEERING"]}}
+
+    risk = await we.web_risk_lookup(
+        "https://tamkeen-login.xyz/",
+        api_key="test-key",
+        fetch_fn=fake_webrisk,
+    )
+    assert risk == {
+        "checked": True,
+        "flagged": True,
+        "threat_types": ["SOCIAL_ENGINEERING"],
+    }
+    assert (
+        await we.web_risk_lookup("https://x.example/", api_key="")
+    )["checked"] is False
+
+
+async def test_website_scan_collects_rdap_dns_tls_web_risk_and_rules(monkeypatch):
+    from app.core.pinned_http import PinnedFetchResult
+
+    monkeypatch.setattr(wp, "website_scan_enabled", lambda: True)
+    shared_words = (
+        "welcome to tamkeen human resources official portal for saudi arabia payroll services "
+        "and employee management with fast online onboarding support and secure electronic "
+        "invoices for every company branch in riyadh and jeddah and dammam"
+    )
+    official_html = (
+        f"<html><head><title>Tamkeen HR</title></head>"
+        f"<body><p>{shared_words}</p></body></html>"
+    )
+    login_html = (
+        f"<html><head><title>Tamkeen HR Secure Login</title></head>"
+        f"<body><p>{shared_words}</p>"
+        "<form action='/login'><input name='email' type='email'>"
+        "<input name='password' type='password'></form>"
+        "<p>Official website of Tamkeen HR</p></body></html>"
+    )
+    created = (NOW - timedelta(days=10)).isoformat()
+
+    async def fake_search(tenant_id, query):
+        return [
+            {
+                "url": "https://tamkeen-login.xyz/account",
+                "title": "Tamkeen HR Secure Login",
+                "snippet": "Sign in",
+            }
+        ]
+
+    async def fake_ct(token):
+        return []
+
+    async def fake_official_ct(root):
+        return []
+
+    async def fake_resolve(host):
+        return False
+
+    async def fake_fetch(url):
+        if url == "https://tamkeen.example/":
+            return PinnedFetchResult(
+                status=200,
+                headers={"server": "official-server", "content-type": "text/html"},
+                body=official_html.encode(),
+                content_type="text/html",
+                final_url=url,
+                redirect_chain=[url],
+            )
+        return PinnedFetchResult(
+            status=200,
+            headers={"server": "nginx/1.27", "content-type": "text/html"},
+            body=login_html.encode(),
+            content_type="text/html",
+            final_url="https://tamkeen-login.xyz/account",
+            redirect_chain=[
+                "https://tamkeen-login.xyz/",
+                "https://tamkeen-login.xyz/account",
+            ],
+        )
+
+    async def fake_rdap(domain):
+        return {
+            "looked_up": True,
+            "domain": domain,
+            "registrar": "Example Registrar",
+            "abuse_email": "abuse@example-registrar.example",
+            "created_at": created,
+            "expires_at": (NOW + timedelta(days=300)).isoformat(),
+            "statuses": ["client transfer prohibited"],
+            "nameservers": ["ns1.example"],
+            "raw_sha256": "a" * 64,
+            "error": None,
+        }
+
+    async def fake_dns(host):
+        return {
+            "looked_up": True,
+            "host": host,
+            "a": ["203.0.113.10"],
+            "aaaa": [],
+            "mx": [],
+            "ns": ["ns1.example"],
+            "txt": [],
+            "error": None,
+        }
+
+    async def fake_tls(host):
+        return {"available": True, "sha256": "b" * 64, "issuer": "CN=Test CA"}
+
+    async def fake_web_risk(url):
+        return {
+            "checked": True,
+            "flagged": True,
+            "threat_types": ["SOCIAL_ENGINEERING"],
+        }
+
+    async def fake_favicon(host):
+        return "favicon-hash"
+
+    result = await wp.scan_websites(
+        tenant_id="tenant-evidence",
+        brand_id="brand-evidence",
+        brand_name="Tamkeen HR",
+        official_hosts={"tamkeen.example"},
+        search_fn=fake_search,
+        ct_fn=fake_ct,
+        official_ct_fn=fake_official_ct,
+        fetch_fn=fake_fetch,
+        resolve_fn=fake_resolve,
+        rdap_fn=fake_rdap,
+        dns_fn=fake_dns,
+        tls_fn=fake_tls,
+        web_risk_fn=fake_web_risk,
+        favicon_fn=fake_favicon,
+        max_search_queries=1,
+        now=NOW,
+    )
+    assert result.candidates == 1
+    assert len(result.findings) == 1
+    finding = result.findings[0]
+    assert finding["alert_type"] == wp.ALERT_TYPE_IMPERSONATION
+    assert finding["severity"] == "high"
+    detected = finding["detected_value"]
+    assert detected["rule_version"] == wp.RULE_VERSION
+    assert detected["score"] == sum(rule["weight"] for rule in detected["rules"])
+    rule_ids = {rule["rule_id"]: rule["weight"] for rule in detected["rules"]}
+    assert rule_ids["login_form"] == 25
+    assert rule_ids["newly_registered_domain"] == 15
+    assert rule_ids["web_risk_flagged"] == 30
+    assert detected["registrar"] == "Example Registrar"
+    assert detected["abuse_email"] == "abuse@example-registrar.example"
+    assert detected["domain_age_days"] == 10
+    assert detected["web_risk_flagged"] is True
+    assert detected["favicon_matches_official"] is True
+    assert detected["page_cloned_from_official"] is True
+    assert detected["review_pass"] == "accepted"
+    assert detected["http_status"] == 200
+    assert detected["final_url"] == "https://tamkeen-login.xyz/account"
+    assert detected["redirect_chain"] == [
+        "https://tamkeen-login.xyz/",
+        "https://tamkeen-login.xyz/account",
+    ]
+    assert detected["server"] == "nginx/1.27"
+    evidence = detected["evidence"]
+    assert evidence["rdap"]["registrar"] == "Example Registrar"
+    assert evidence["dns"]["a"] == ["203.0.113.10"]
+    assert evidence["tls"]["sha256"] == "b" * 64
+    assert evidence["web_risk"]["flagged"] is True
+    assert evidence["http"]["status"] == 200
+    assert evidence["http"]["content_sha256"]
+    assert evidence["clone_similarity"] >= 0.4
+
+
+async def test_brand_scan_flags_new_official_subdomain_from_ct(
+    db, user_id, monkeypatch
+):
+    await _seed_official(db, user_id)
+    brand = await bp.ensure_brand(db, user_id)
+    brand.official_domains = ["tamkeen.example"]
+    brand.created_at = NOW - timedelta(days=30)
+    await db.commit()
+    monkeypatch.setattr(wp, "website_scan_enabled", lambda: True)
+    monkeypatch.setattr(
+        "app.modules.guard.brand_protection.settings.GOOGLE_PLACES_API_KEY", ""
+    )
+    monkeypatch.setattr(
+        "app.modules.guard.brand_protection.settings.GUARD_BRAND_FREE_MAPS_FALLBACK",
+        False,
+    )
+    monkeypatch.setattr(
+        "app.modules.guard.website_protection.settings.GUARD_BRAND_WEBSITE_MAX_SEARCH_QUERIES",
+        1,
+    )
+
+    async def empty_search(tenant_id, query):
+        return []
+
+    async def empty_ct(token):
+        return []
+
+    async def official_ct(root):
+        assert root == "tamkeen.example"
+        return [
+            {
+                "host": "login.tamkeen.example",
+                "first_seen": (NOW - timedelta(days=1)).isoformat(),
+            },
+            {
+                "host": "staging.tamkeen.example",
+                "first_seen": (NOW - timedelta(days=1)).isoformat(),
+            },
+            {
+                "host": "secure.tamkeen.example",
+                "first_seen": (NOW - timedelta(days=60)).isoformat(),
+            },
+            {"host": "unknown.tamkeen.example", "first_seen": None},
+        ]
+
+    async def fake_fetch(url):
+        if url == "https://tamkeen.example/":
+            return b"not html", "image/png"
+        html = (
+            "<html><head><title>Tamkeen HR Login</title></head>"
+            "<body><form action='/login'><input name='password' type='password'></form>"
+            "<p>Sign in to Tamkeen HR</p></body></html>"
+        )
+        return html.encode(), "text/html"
+
+    result = await bp.scan_brand(
+        db,
+        brand,
+        source="manual",
+        now=NOW,
+        website_search_fn=empty_search,
+        website_ct_fn=empty_ct,
+        website_official_ct_fn=official_ct,
+        website_fetch_fn=fake_fetch,
+    )
+    assert result["alerts_created"] == 1
+    alert = (await db.execute(select(GuardAlert))).scalars().one()
+    assert alert.alert_type == wp.ALERT_TYPE_SUBDOMAIN
+    assert alert.place_id == "web:login.tamkeen.example"
+    assert alert.detected_value["official_root"] == "tamkeen.example"
+    assert alert.detected_value["subdomain_label"] == "login"
+    assert alert.detected_value["ct_first_seen"]
+    assert alert.severity == "high"
+    notes = list(
+        (
+            await db.execute(
+                select(Notification).where(
+                    Notification.user_id == user_id,
+                    Notification.type == "guard_threat",
+                )
+            )
+        ).scalars().all()
+    )
+    assert len(notes) == 1
+    assert "subdomain" in (notes[0].title or "").lower()
+
+
+async def test_website_scan_shadow_mode_records_review_without_alerts(
+    client, db, user_id, monkeypatch
+):
+    await _seed_official(db, user_id)
+    brand = await bp.ensure_brand(db, user_id)
+    monkeypatch.setattr(wp, "website_scan_enabled", lambda: True)
+    monkeypatch.setattr(
+        "app.modules.guard.brand_protection.settings.GOOGLE_PLACES_API_KEY", ""
+    )
+    monkeypatch.setattr(
+        "app.modules.guard.brand_protection.settings.GUARD_BRAND_FREE_MAPS_FALLBACK",
+        False,
+    )
+    monkeypatch.setattr(
+        "app.modules.guard.website_protection.settings.GUARD_BRAND_WEBSITE_SHADOW",
+        True,
+    )
+    monkeypatch.setattr(
+        "app.modules.guard.website_protection.settings.GUARD_BRAND_WEBSITE_MAX_SEARCH_QUERIES",
+        1,
+    )
+
+    async def fake_search(tenant_id, query):
+        return [
+            {
+                "url": "https://tamkeen-login.xyz/",
+                "title": "Tamkeen HR Login",
+                "snippet": "",
+            }
+        ]
+
+    async def fake_ct(token):
+        return []
+
+    async def fake_fetch(url):
+        return b"not html", "image/png"
+
+    result = await bp.scan_brand(
+        db,
+        brand,
+        source="manual",
+        now=NOW,
+        website_search_fn=fake_search,
+        website_ct_fn=fake_ct,
+        website_fetch_fn=fake_fetch,
+    )
+    assert result["alerts_created"] == 0
+    assert result["website_review"][0]["reason"] == "shadow_mode"
+    assert result["website_review"][0]["domain"] == "tamkeen-login.xyz"
+    assert "Shadow mode" in (result["website_error"] or "")
+    assert int(
+        (await db.execute(select(func.count(GuardAlert.id)))).scalar_one()
+    ) == 0
+    scan = (await db.execute(select(GuardBrandScan))).scalars().one()
+    assert scan.website_review
+    assert scan.website_review[0]["reason"] == "shadow_mode"
+    detail = client.get(f"/api/v1/guard/brand/scans/{scan.id}")
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["website_review"][0]["reason"] == "shadow_mode"
+    overview = client.get("/api/v1/guard/brand")
+    assert overview.status_code == 200, overview.text
+    assert overview.json()["scans"][0]["website_review"][0]["reason"] == "shadow_mode"
+
+
+async def test_website_scan_low_severity_is_dashboard_only(
+    db, user_id, monkeypatch
+):
+    await _seed_official(db, user_id)
+    brand = await bp.ensure_brand(db, user_id)
+    brand.alert_email = "owner@example.com"
+    await db.commit()
+    monkeypatch.setattr(wp, "website_scan_enabled", lambda: True)
+    monkeypatch.setattr(
+        "app.modules.guard.brand_protection.settings.GOOGLE_PLACES_API_KEY", ""
+    )
+    monkeypatch.setattr(
+        "app.modules.guard.brand_protection.settings.GUARD_BRAND_FREE_MAPS_FALLBACK",
+        False,
+    )
+    monkeypatch.setattr(
+        "app.modules.guard.website_protection.settings.GUARD_BRAND_WEBSITE_MAX_SEARCH_QUERIES",
+        1,
+    )
+
+    async def fake_search(tenant_id, query):
+        return [
+            {
+                "url": "https://tamkean.com/",
+                "title": "Tamkean",
+                "snippet": "Blog",
+            }
+        ]
+
+    async def fake_ct(token):
+        return []
+
+    async def fake_fetch(url):
+        return b"not html", "image/png"
+
+    result = await bp.scan_brand(
+        db,
+        brand,
+        source="manual",
+        now=NOW,
+        website_search_fn=fake_search,
+        website_ct_fn=fake_ct,
+        website_fetch_fn=fake_fetch,
+    )
+    assert result["alerts_created"] == 1
+    alert = (await db.execute(select(GuardAlert))).scalars().one()
+    assert alert.alert_type == wp.ALERT_TYPE_LOOKALIKE
+    assert alert.severity == "low"
+    assert int(
+        (
+            await db.execute(
+                select(func.count(Notification.id)).where(
+                    Notification.type == "guard_threat"
+                )
+            )
+        ).scalar_one()
+    ) == 0
+    assert int(
+        (await db.execute(select(func.count(EmailOutbox.id)))).scalar_one()
+    ) == 0

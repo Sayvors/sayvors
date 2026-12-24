@@ -166,6 +166,7 @@ class GuardBrandScanHistoryOut(BaseModel):
     alerts: list[GuardBrandScanAlertOut] = []
     error: str | None = None
     website_error: str | None = None
+    website_review: list[dict[str, Any]] = []
     created_at: datetime
 
 
@@ -183,6 +184,7 @@ class GuardBrandScanDetailOut(BaseModel):
     alerts: list[GuardAlertOut] = []
     error: str | None = None
     website_error: str | None = None
+    website_review: list[dict[str, Any]] = []
     created_at: datetime
 
 

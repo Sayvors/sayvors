@@ -459,6 +459,15 @@ class Settings(BaseSettings):
     GUARD_BRAND_WEBSITE_CT_TIMEOUT_SECONDS: float = 8.0
     GUARD_BRAND_WEBSITE_CT_MAX_BYTES: int = 2097152
     GUARD_BRAND_WEBSITE_CT_ATTEMPTS: int = 2
+    # Phase 1: permutations + DNS prefilter, RDAP/DNS/TLS evidence, CT fallback.
+    GUARD_BRAND_WEBSITE_MAX_PERMUTATIONS: int = 200
+    GUARD_BRAND_WEBSITE_PERMUTATION_DNS_CONCURRENCY: int = 20
+    GUARD_BRAND_WEBSITE_SHADOW: bool = False
+    GUARD_BRAND_WEBSITE_CTLOGS_ENABLED: bool = True
+    GUARD_BRAND_WEBSITE_CERTSPOTTER_ENABLED: bool = True
+    SSL_MATE_CT_API_KEY: str = ""
+    CTLOGS_API_KEY: str = ""
+    GOOGLE_WEB_RISK_API_KEY: str = ""
     GUARD_ALERT_RETENTION_DAYS: int = 365
     # Persisted chart rollups (monthly rating movement) are reused for this
     # long before a fresh source aggregation runs.

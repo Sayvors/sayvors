@@ -28,16 +28,24 @@ def _code_block(value: str) -> str:
     return f"{fence}text\n{text}\n{fence}"
 
 
+_WEBSITE_TYPES = {
+    "LOOKALIKE_DOMAIN",
+    "WEBSITE_IMPERSONATION",
+    "UNAUTHORIZED_AGENT_SITE",
+    "UNEXPECTED_SUBDOMAIN",
+}
+
+
 def _target(row) -> str:
     detected = row.detected_value or {}
-    if row.alert_type in {"LOOKALIKE_DOMAIN", "WEBSITE_IMPERSONATION", "UNAUTHORIZED_AGENT_SITE"}:
+    if row.alert_type in _WEBSITE_TYPES:
         return str(detected.get("domain") or row.address or row.place_id or "-")
     return str(row.listing_name or detected.get("name") or row.place_id or "-")
 
 
 def _reference(row) -> str:
     detected = row.detected_value or {}
-    if row.alert_type in {"LOOKALIKE_DOMAIN", "WEBSITE_IMPERSONATION", "UNAUTHORIZED_AGENT_SITE"}:
+    if row.alert_type in _WEBSITE_TYPES:
         return str(detected.get("url") or row.place_id or "-")
     return str(row.place_id or "-")
 
@@ -54,7 +62,7 @@ def _evidence(row) -> str:
             ]
             return ", ".join(item for item in labels if item) or "-"
         return "-"
-    if row.alert_type in {"LOOKALIKE_DOMAIN", "WEBSITE_IMPERSONATION", "UNAUTHORIZED_AGENT_SITE"}:
+    if row.alert_type in _WEBSITE_TYPES:
         signals = detected.get("signals")
         if isinstance(signals, list):
             return ", ".join(str(item) for item in signals) or "-"
@@ -637,6 +645,12 @@ async def sayvors_guard_brand_scan(scan_id: str) -> str:
         lines.append(f"- Error: {short(detail['error'], 300)}")
     if detail.get("website_error"):
         lines.append(f"- Website warning: {short(detail['website_error'], 300)}")
+    review = detail.get("website_review") or []
+    if review:
+        lines.append(
+            f"- Website candidates not alerted: {len(review)} "
+            "(suppressed by review pass or recorded in shadow mode)"
+        )
     scan_path = "/dashboard/guard/scans/" + str(detail["id"])
     lines.append(f"- Dashboard: {dashboard_url(scan_path)}")
     if not alerts:

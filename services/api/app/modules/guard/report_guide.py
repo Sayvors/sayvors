@@ -274,9 +274,12 @@ GOOGLE_ADS_TRADEMARK_URL = "https://support.google.com/google-ads/answer/176378"
 _WEBSITE_SIGNAL_LABELS_AR = {
     "brand_in_domain": "اسم العلامة يظهر في النطاق",
     "brand_in_url_path": "اسم العلامة يظهر في مسار الرابط",
+    "brand_in_subdomain": "اسم العلامة يظهر في النطاق الفرعي",
+    "homoglyph_domain": "النطاق يستخدم حروفاً متشابهة (homoglyph)",
     "shared_hosting": "مستضاف على منصة استضافة مجانية/مشتركة",
     "typo_domain": "النطاق يشبه علامتك (خطأ إملائي)",
     "suspicious_keyword": "النطاق يحتوي كلمة مشبوهة (login/support/secure)",
+    "multiple_suspicious_keywords": "النطاق يحتوي عدة كلمات مشبوهة",
     "high_risk_keyword": "النطاق يحتوي كلمة عالية الخطورة (login/payment/verify)",
     "suspicious_tld": "النطاق يستخدم امتداداً كثير الإساءة",
     "hyphenated_domain": "النطاق يستخدم صياغة العلامة بشرطة",
@@ -284,10 +287,19 @@ _WEBSITE_SIGNAL_LABELS_AR = {
     "brand_in_title": "العلامة تظهر في عنوان الصفحة",
     "login_form": "الصفحة تحتوي نموذج دخول أو حقل كلمة مرور",
     "payment_form": "الصفحة تحتوي حقول دفع/بطاقة",
+    "otp_form": "الصفحة تطلب رمز تحقق (OTP)",
     "official_claim": "الصفحة تدّعي أنها الموقع الرسمي",
     "agent_claim": "الصفحة تدّعي أنها فرع/وكيل/موزع رسمي",
     "official_phone_found": "الصفحة تعرض هاتفاً رسمياً",
     "official_address_found": "الصفحة تعرض عنواناً رسمياً",
+    "favicon_matches_official": "أيقونة الموقع تطابق موقعك الرسمي",
+    "page_cloned_from_official": "نص الصفحة مشابه لموقعك الرسمي",
+    "newly_registered_domain": "النطاق مسجّل حديثاً (أقل من 90 يوماً)",
+    "parked_domain": "النطاق يبدو موقوفاً أو معروضاً للبيع",
+    "no_mx_record": "لا يوجد سجل بريد (MX) للنطاق",
+    "redirects_to_official": "الموقع يعيد التوجيه إلى نطاقك الرسمي",
+    "web_risk_flagged": "Google Web Risk يشير إلى أن الرابط خطر",
+    "unexpected_official_subdomain": "نطاق فرعي على نطاقك الرسمي وُجد في سجلات الشفافية",
 }
 
 
@@ -358,9 +370,22 @@ def _website_abuse_message(
 def _website_guide(alert: GuardAlert, brand_name: str) -> dict[str, Any]:
     detected = alert.detected_value or {}
     expected = alert.expected_value or {}
+    evidence = (
+        detected.get("evidence")
+        if isinstance(detected.get("evidence"), dict)
+        else {}
+    )
+    rdap = evidence.get("rdap") if isinstance(evidence.get("rdap"), dict) else {}
+    registrar = _clean(detected.get("registrar") or (rdap or {}).get("registrar"))
+    abuse_email = _clean(detected.get("abuse_email") or (rdap or {}).get("abuse_email"))
+    domain_created = _clean(
+        detected.get("domain_created_at") or (rdap or {}).get("created_at")
+    )
     domain = _clean(detected.get("domain")) or str(alert.place_id or "").removeprefix("web:")
     url = _clean(detected.get("url")) or (f"https://{domain}/" if domain else "")
     title = _clean(alert.listing_name or detected.get("title")) or domain
+    is_subdomain = alert.alert_type == web_protection.ALERT_TYPE_SUBDOMAIN
+    official_root = _clean(detected.get("official_root"))
     signals = [
         str(item)
         for item in (detected.get("signals") or [])
@@ -397,100 +422,208 @@ def _website_guide(alert: GuardAlert, brand_name: str) -> dict[str, Any]:
         official_domains=official_domains,
         arabic=True,
     )
-    fields = [
-        {
-            "key": "domain",
-            "label": "Suspicious domain",
-            "value": domain,
-            "hint": "The domain that uses your brand name without permission.",
-            "multiline": False,
-            "copyable": bool(domain),
-        },
-        {
+    if is_subdomain:
+        fields: list[dict[str, Any]] = [
+            {
+                "key": "subdomain",
+                "label": "Subdomain found in Certificate Transparency logs",
+                "value": domain,
+                "hint": "This hostname sits under your official domain.",
+                "multiline": False,
+                "copyable": bool(domain),
+            },
+        ]
+        if official_root:
+            fields.append({
+                "key": "official_root",
+                "label": "Official domain",
+                "value": official_root,
+                "hint": "The parent domain registered to your business.",
+                "multiline": False,
+                "copyable": True,
+            })
+        fields.append({
             "key": "website_url",
-            "label": "Suspicious website URL",
+            "label": "Subdomain URL",
             "value": url,
-            "hint": "Submit this exact URL to Google Safe Browsing and your registrar/host.",
+            "hint": "Open this URL and verify whether it is yours.",
             "multiline": False,
             "copyable": bool(url),
-        },
-        {
+        })
+        if registrar:
+            fields.append({
+                "key": "registrar",
+                "label": "Registrar",
+                "value": registrar,
+                "hint": "The registrar for the domain.",
+                "multiline": False,
+                "copyable": True,
+            })
+        if abuse_email:
+            fields.append({
+                "key": "abuse_email",
+                "label": "Registrar abuse email",
+                "value": abuse_email,
+                "hint": "Contact the registrar if this subdomain is not yours.",
+                "multiline": False,
+                "copyable": True,
+            })
+        fields.append({
+            "key": "safe_browsing_url",
+            "label": "Google Safe Browsing report page",
+            "value": SAFE_BROWSING_REPORT_URL,
+            "hint": "Only use this if the page is impersonating your brand without permission.",
+            "multiline": False,
+            "copyable": True,
+        })
+        fields.append({
             "key": "why_flagged",
             "label": "Why it was flagged",
             "value": "; ".join(labels),
             "hint": "Deterministic evidence from the scan.",
             "multiline": True,
             "copyable": bool(labels),
-        },
-        {
-            "key": "safe_browsing_url",
-            "label": "Google Safe Browsing report page",
-            "value": SAFE_BROWSING_REPORT_URL,
-            "hint": "Open this page, paste the suspicious URL and submit the report yourself.",
-            "multiline": False,
-            "copyable": True,
-        },
-        {
+        })
+        checklist = [
+            "Confirm whether you or your team created this subdomain.",
+            "Check your DNS A/CNAME records and hosting for this exact hostname.",
+            "If it is NOT yours: remove any dangling DNS record, revoke unused hosting, "
+            "change your DNS/registrar passwords, enable 2FA, and report the URL to Safe Browsing.",
+            "If it IS yours: go back to Sayvors Guard and click "
+            "\"This is my official/partner website\" to approve it and stop future alerts.",
+        ]
+        notes = [
+            "Sayvors never changes your DNS or reports on your behalf.",
+            "Subdomains of your official domain normally count as official; this alert "
+            "means a new high-risk subdomain certificate appeared after your brand profile "
+            "was created.",
+            "If you did not create this subdomain, treat it as a possible DNS or hosting "
+            "compromise and rotate credentials.",
+        ]
+        category_reason = (
+            "This is a newly seen subdomain of your official domain from Certificate "
+            "Transparency logs. Verify it is yours; approve it in Sayvors if it is, or "
+            "investigate your DNS/hosting if it is not."
+        )
+    else:
+        fields = [
+            {
+                "key": "domain",
+                "label": "Suspicious domain",
+                "value": domain,
+                "hint": "The domain that uses your brand name without permission.",
+                "multiline": False,
+                "copyable": bool(domain),
+            },
+            {
+                "key": "website_url",
+                "label": "Suspicious website URL",
+                "value": url,
+                "hint": "Submit this exact URL to Google Safe Browsing and your registrar/host.",
+                "multiline": False,
+                "copyable": bool(url),
+            },
+            {
+                "key": "why_flagged",
+                "label": "Why it was flagged",
+                "value": "; ".join(labels),
+                "hint": "Deterministic evidence from the scan.",
+                "multiline": True,
+                "copyable": bool(labels),
+            },
+            {
+                "key": "safe_browsing_url",
+                "label": "Google Safe Browsing report page",
+                "value": SAFE_BROWSING_REPORT_URL,
+                "hint": "Open this page, paste the suspicious URL and submit the report yourself.",
+                "multiline": False,
+                "copyable": True,
+            },
+        ]
+        if registrar or abuse_email:
+            fields.append({
+                "key": "registrar_contact",
+                "label": "Registrar / abuse contact (from RDAP)",
+                "value": " · ".join(
+                    part for part in (registrar, abuse_email) if part
+                ),
+                "hint": "Send the abuse report below to this registrar abuse contact.",
+                "multiline": False,
+                "copyable": True,
+            })
+        fields.append({
             "key": "registrar_lookup_url",
             "label": "Find the registrar / abuse contact (ICANN Lookup)",
             "value": registrar_url,
             "hint": "Look up the domain's registrar and send the abuse message to its abuse contact.",
             "multiline": False,
             "copyable": bool(registrar_url),
-        },
-        {
-            "key": "abuse_report_en",
-            "label": "Abuse report message (English)",
-            "value": english,
-            "hint": "Paste this into the registrar's or hosting provider's abuse form/email.",
-            "multiline": True,
-            "copyable": True,
-        },
-        {
-            "key": "abuse_report_ar",
-            "label": "رسالة البلاغ للشركة المسجّلة / المستضيف (العربية)",
-            "value": arabic,
-            "hint": "Arabic version of the same abuse report.",
-            "multiline": True,
-            "copyable": True,
-        },
-        {
-            "key": "apwg_email",
-            "label": "Optional: forward the URL to APWG",
-            "value": APWG_REPORT_EMAIL,
-            "hint": "The Anti-Phishing Working Group accepts phishing URLs by email.",
-            "multiline": False,
-            "copyable": True,
-        },
-    ]
-    checklist = [
-        "Open the Google Safe Browsing report page and submit the suspicious URL.",
-        "Find the registrar and its abuse contact on ICANN Lookup.",
-        "Send the English or Arabic abuse report message below to the registrar's abuse address "
-        "(and to the hosting provider if it is different).",
-        "Never enter your password, OTP or card details on the suspicious website.",
-        "Optionally forward the URL to reportphishing@apwg.org.",
-        "Come back to Sayvors Guard and mark this alert reported.",
-    ]
-    notes = [
-        "Sayvors never reports on your behalf. You submit every report yourself.",
-        "Google and the registrar decide what action to take; Sayvors cannot guarantee removal.",
-        "If the website was reached through a Google Ad, you can also use Google's trademark "
-        f"complaint form: {GOOGLE_ADS_TRADEMARK_URL}",
-        "For persistent impersonation, consider a UDRP or .sa domain dispute with your "
-        "trademark evidence.",
-    ]
+        })
+        if domain_created:
+            fields.append({
+                "key": "domain_created_at",
+                "label": "Domain registered on",
+                "value": domain_created,
+                "hint": "Registration date from RDAP.",
+                "multiline": False,
+                "copyable": True,
+            })
+        fields.extend([
+            {
+                "key": "abuse_report_en",
+                "label": "Abuse report message (English)",
+                "value": english,
+                "hint": "Paste this into the registrar's or hosting provider's abuse form/email.",
+                "multiline": True,
+                "copyable": True,
+            },
+            {
+                "key": "abuse_report_ar",
+                "label": "رسالة البلاغ للشركة المسجّلة / المستضيف (العربية)",
+                "value": arabic,
+                "hint": "Arabic version of the same abuse report.",
+                "multiline": True,
+                "copyable": True,
+            },
+            {
+                "key": "apwg_email",
+                "label": "Optional: forward the URL to APWG",
+                "value": APWG_REPORT_EMAIL,
+                "hint": "The Anti-Phishing Working Group accepts phishing URLs by email.",
+                "multiline": False,
+                "copyable": True,
+            },
+        ])
+        checklist = [
+            "Open the Google Safe Browsing report page and submit the suspicious URL.",
+            "Find the registrar and its abuse contact on ICANN Lookup "
+            "(or use the RDAP contact above when present).",
+            "Send the English or Arabic abuse report message below to the registrar's abuse address "
+            "(and to the hosting provider if it is different).",
+            "Never enter your password, OTP or card details on the suspicious website.",
+            "Optionally forward the URL to reportphishing@apwg.org.",
+            "Come back to Sayvors Guard and mark this alert reported.",
+        ]
+        notes = [
+            "Sayvors never reports on your behalf. You submit every report yourself.",
+            "Google and the registrar decide what action to take; Sayvors cannot guarantee removal.",
+            "If the website was reached through a Google Ad, you can also use Google's trademark "
+            f"complaint form: {GOOGLE_ADS_TRADEMARK_URL}",
+            "For persistent impersonation, consider a UDRP or .sa domain dispute with your "
+            "trademark evidence.",
+        ]
+        category_reason = (
+            "This is a website impersonation alert, not a Google Maps listing. "
+            "Use Google Safe Browsing and the domain registrar/host abuse contact instead of "
+            "the Business Redressal Complaint Form."
+        )
     return {
         "alert_id": alert.id,
         "alert_type": alert.alert_type,
         "brand_name": brand_name,
         "listing_name": title,
         "category": "Website",
-        "category_reason": (
-            "This is a website impersonation alert, not a Google Maps listing. "
-            "Use Google Safe Browsing and the domain registrar/host abuse contact instead of "
-            "the Business Redressal Complaint Form."
-        ),
+        "category_reason": category_reason,
         "form_url": SAFE_BROWSING_REPORT_URL,
         "maps_url": None,
         "fields": fields,

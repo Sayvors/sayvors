@@ -114,6 +114,22 @@ describe("Guard scan detail page", () => {
         website_queries: 3,
         website_candidates: 5,
         website_error: "Partial website coverage: web_search_unavailable",
+        website_review: [
+          {
+            host: "tamkeenblog.com",
+            domain: "tamkeenblog.com",
+            alert_type: "LOOKALIKE_DOMAIN",
+            reason: "lookalike_evidence_too_weak",
+            score: 35,
+          },
+          {
+            host: "tamkeen-shadow.xyz",
+            domain: "tamkeen-shadow.xyz",
+            alert_type: "LOOKALIKE_DOMAIN",
+            reason: "shadow_mode",
+            score: 65,
+          },
+        ],
         alerts: [
           {
             ...SCAN.alerts[0],
@@ -131,8 +147,18 @@ describe("Guard scan detail page", () => {
               url: "https://tamkeen-login.xyz/account",
               title: "Tamkeen HR - Secure Login",
               description: "Sign in to your Tamkeen HR account",
-              signals: ["brand_in_domain", "login_form"],
+              signals: [
+                "brand_in_domain",
+                "login_form",
+                "newly_registered_domain",
+              ],
               fetch_status: "ok",
+              registrar: "Example Registrar, Inc.",
+              abuse_email: "abuse@example-registrar.example",
+              domain_age_days: 12,
+              web_risk_flagged: true,
+              rules: [{ rule_id: "login_form", weight: 25 }],
+              evidence: { rdap: { registrar: "Example Registrar, Inc." } },
             },
             expected_value: {
               official_domains: ["tamkeen.example"],
@@ -157,6 +183,22 @@ describe("Guard scan detail page", () => {
     expect(
       screen.getByText("Page contains a login form or password field"),
     ).toBeInTheDocument();
+    expect(
+      screen.getByText("Domain was registered recently (under 90 days)"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Registrar")).toBeInTheDocument();
+    expect(screen.getByText("Example Registrar, Inc.")).toBeInTheDocument();
+    expect(screen.getByText("abuse@example-registrar.example")).toBeInTheDocument();
+    expect(screen.getByText("Website candidates not alerted")).toBeInTheDocument();
+    expect(screen.getByText("tamkeenblog.com")).toBeInTheDocument();
+    expect(screen.getByText("Lookalike evidence too weak")).toBeInTheDocument();
+    expect(screen.getByText("tamkeen-shadow.xyz")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Report guide" }),
+    ).toHaveAttribute(
+      "href",
+      "/dashboard/guard/alerts/web-alert-1/report-guide",
+    );
     expect(
       screen.getByRole("link", { name: "Open website" }),
     ).toHaveAttribute("href", "https://tamkeen-login.xyz/account");

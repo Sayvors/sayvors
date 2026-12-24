@@ -21,31 +21,51 @@ from __future__ import annotations
 
 import asyncio
 import difflib
-import ipaddress
+import hashlib
 import json
 import logging
 import re
 import unicodedata
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from html.parser import HTMLParser
 from typing import Any, Awaitable, Callable
-from urllib.parse import quote, urlsplit, urlunsplit
+from urllib.parse import quote, urlsplit
 
 from ...config import settings
+
+from . import website_discovery as web_discovery
+from . import website_evidence as web_evidence
+from .website_discovery import (
+    IGNORED_DOMAIN_SUFFIXES,
+    PATH_HOSTS,
+    PRIVATE_SUFFIXES,
+    SECOND_LEVEL_SUFFIXES,
+    SHARED_HOSTING_SUFFIXES,
+    host_matches_set,
+    idn_skeleton,
+    is_ignored_host,
+    is_shared_hosting_host,
+    normalize_host,
+    normalize_web_url,
+    registrable_domain,
+)
 
 logger = logging.getLogger(__name__)
 
 ALERT_TYPE_LOOKALIKE = "LOOKALIKE_DOMAIN"
 ALERT_TYPE_IMPERSONATION = "WEBSITE_IMPERSONATION"
 ALERT_TYPE_AGENT = "UNAUTHORIZED_AGENT_SITE"
+ALERT_TYPE_SUBDOMAIN = "UNEXPECTED_SUBDOMAIN"
 WEBSITE_ALERT_TYPES = (
     ALERT_TYPE_LOOKALIKE,
     ALERT_TYPE_IMPERSONATION,
     ALERT_TYPE_AGENT,
+    ALERT_TYPE_SUBDOMAIN,
 )
 WEBSITE_ALERT_TYPE_RANK = {
     ALERT_TYPE_LOOKALIKE: 1,
+    ALERT_TYPE_SUBDOMAIN: 1,
     ALERT_TYPE_AGENT: 2,
     ALERT_TYPE_IMPERSONATION: 3,
 }
@@ -55,121 +75,47 @@ SAFE_BROWSING_REPORT_URL = (
 )
 REGISTRAR_LOOKUP_URL = "https://lookup.icann.org/en/lookup?q={domain}"
 
+# Deterministic scoring rules (stored on every website alert for explainability).
+RULE_VERSION = "brand_website_rules_v1"
+SIGNAL_WEIGHTS: dict[str, int] = {
+    "brand_in_domain": 35,
+    "brand_in_url_path": 35,
+    "typo_domain": 35,
+    "homoglyph_domain": 15,
+    "shared_hosting": 10,
+    "suspicious_keyword": 15,
+    "multiple_suspicious_keywords": 15,
+    "suspicious_tld": 15,
+    "hyphenated_domain": 5,
+    "brand_mentioned_on_page": 10,
+    "brand_in_title": 10,
+    "login_form": 25,
+    "payment_form": 25,
+    "otp_form": 25,
+    "official_claim": 15,
+    "agent_claim": 20,
+    "official_phone_found": 10,
+    "official_address_found": 10,
+    "favicon_matches_official": 15,
+    "page_cloned_from_official": 20,
+    "newly_registered_domain": 15,
+    "web_risk_flagged": 30,
+    "parked_domain": -25,
+    "redirects_to_official": -20,
+    "unexpected_official_subdomain": 45,
+    "brand_in_subdomain": 10,
+}
+# Severity bands: >= HIGH is high, >= MEDIUM is medium, below is low (dashboard only).
+HIGH_SEVERITY_SCORE = 70
+MEDIUM_SEVERITY_SCORE = 40
+NEW_DOMAIN_AGE_DAYS = 90
+
 ALLOWED_CONTENT_TYPES = {
     "text/html",
     "application/xhtml+xml",
     "text/plain",
 }
 USER_AGENT = "SayvorsGuardBot/1.0 (+https://sayvors.com/bot)"
-
-# Social/search/directory hosts are not useful impersonation targets for this
-# layer: their pages are usually login-walled, are legitimate reviews/news, or
-# are handled by platform reporting separately. Free hosting subdomains (e.g.
-# sites.google.com, blogspot.com) are intentionally handled by
-# SHARED_HOSTING_SUFFIXES below and are never ignored, because they are
-# frequently used for phishing pages.
-IGNORED_DOMAIN_SUFFIXES = frozenset({
-    "google.com",
-    "googleusercontent.com",
-    "gstatic.com",
-    "youtube.com",
-    "bing.com",
-    "microsoft.com",
-    "apple.com",
-    "amazon.com",
-    "facebook.com",
-    "instagram.com",
-    "linkedin.com",
-    "x.com",
-    "twitter.com",
-    "tiktok.com",
-    "snapchat.com",
-    "pinterest.com",
-    "reddit.com",
-    "wikipedia.org",
-    "yelp.com",
-    "tripadvisor.com",
-    "trustpilot.com",
-    "yellowpages.com",
-    "crunchbase.com",
-    "glassdoor.com",
-    "indeed.com",
-    "booking.com",
-    "airbnb.com",
-    "goo.gl",
-    "maps.app.goo.gl",
-    "bit.ly",
-    "t.co",
-    "tinyurl.com",
-})
-
-# Free/user-content hosting platforms where brand impersonation pages commonly
-# live. These override the parent-domain ignore rules above (e.g.
-# sites.google.com is user content while google.com is ignored).
-SHARED_HOSTING_SUFFIXES = frozenset({
-    "sites.google.com",
-    "pages.dev",
-    "vercel.app",
-    "netlify.app",
-    "github.io",
-    "workers.dev",
-    "web.app",
-    "firebaseapp.com",
-    "blogspot.com",
-    "glitch.me",
-})
-
-# Shared-hosting suffixes whose label before the suffix is tenant-controlled
-# (brand-login.pages.dev, brand.blogspot.com). Used by registrable_domain so
-# each tenant subdomain is its own identity instead of the platform root.
-PRIVATE_SUFFIXES = frozenset({
-    "pages.dev",
-    "vercel.app",
-    "netlify.app",
-    "github.io",
-    "workers.dev",
-    "web.app",
-    "firebaseapp.com",
-    "blogspot.com",
-    "glitch.me",
-})
-
-# User-content hosts where the brand typically appears in the URL path
-# (sites.google.com/view/<brand>) rather than in the hostname.
-PATH_HOSTS = frozenset({"sites.google.com"})
-
-# Common multi-label public suffixes. This is a bounded heuristic rather than
-# a full PSL dependency: it only needs to group subdomains for deduplication.
-SECOND_LEVEL_SUFFIXES = frozenset({
-    "co.uk",
-    "org.uk",
-    "ac.uk",
-    "gov.uk",
-    "com.sa",
-    "net.sa",
-    "org.sa",
-    "gov.sa",
-    "edu.sa",
-    "com.eg",
-    "com.ae",
-    "com.au",
-    "net.au",
-    "org.au",
-    "co.jp",
-    "ne.jp",
-    "or.jp",
-    "com.br",
-    "com.mx",
-    "com.tr",
-    "com.pk",
-    "com.ng",
-    "co.za",
-    "co.in",
-    "com.cn",
-    "com.hk",
-    "com.sg",
-    "co.kr",
-})
 
 SUSPICIOUS_TLDS = frozenset({
     "xyz",
@@ -374,6 +320,11 @@ def website_scan_enabled() -> bool:
     return bool(getattr(settings, "GUARD_BRAND_WEBSITE_ENABLED", True))
 
 
+def website_shadow_enabled() -> bool:
+    """When true, website findings are recorded for review but never alerted."""
+    return bool(getattr(settings, "GUARD_BRAND_WEBSITE_SHADOW", False))
+
+
 def _clamp(value: Any, default: int, *, low: int, high: int) -> int:
     try:
         parsed = int(value if value is not None else default)
@@ -445,94 +396,24 @@ def _dedupe_signals(signals: list[str]) -> list[str]:
     return out
 
 
-def normalize_host(value: str | None) -> str | None:
-    raw = str(value or "").strip().lower().strip(".")
-    if not raw or len(raw) > 253:
-        return None
-    if "://" in raw:
-        try:
-            raw = (urlsplit(raw).hostname or "").lower().strip(".")
-        except ValueError:
-            return None
-    if raw.startswith("www."):
-        raw = raw[4:]
-    if ":" in raw:
-        raw = raw.split(":", 1)[0]
-    if not raw or raw == "localhost" or raw.endswith(".local"):
-        return None
-    try:
-        fixed = raw.encode("idna").decode("ascii").lower()
-    except (UnicodeError, ValueError):
-        return None
-    if _HTTP_URL.match(fixed) or len(fixed) > 253 or "." not in fixed:
-        return None
-    try:
-        ipaddress.ip_address(fixed)
-        return None
-    except ValueError:
-        pass
-    labels = fixed.split(".")
-    if any(not _HOST_LABEL.match(label) for label in labels):
-        return None
-    return fixed
+def _signal_score(signals: list[str]) -> int:
+    return sum(
+        SIGNAL_WEIGHTS.get(signal, 0) for signal in _dedupe_signals(signals)
+    )
 
 
-def registrable_domain(host: str | None) -> str | None:
-    normalized = normalize_host(host)
-    if not normalized:
-        return None
-    if normalized in PATH_HOSTS:
-        return normalized
-    parts = normalized.split(".")
-    for suffix in PRIVATE_SUFFIXES:
-        suffix_parts = suffix.split(".")
-        if len(parts) > len(suffix_parts) and ".".join(parts[-len(suffix_parts):]) == suffix:
-            return ".".join(parts[-(len(suffix_parts) + 1):])
-    if len(parts) <= 2:
-        return normalized
-    if ".".join(parts[-2:]) in SECOND_LEVEL_SUFFIXES:
-        return ".".join(parts[-3:])
-    return ".".join(parts[-2:])
-
-
-def host_matches_set(host: str | None, allowed: set[str] | frozenset[str]) -> bool:
-    if not host:
-        return False
-    for item in allowed:
-        if host == item or host.endswith("." + item):
-            return True
-    return False
-
-
-def is_shared_hosting_host(host: str | None) -> bool:
-    """True for user-content/free-hosting hosts (brand.pages.dev, sites.google.com)."""
-    return host_matches_set(host, SHARED_HOSTING_SUFFIXES)
-
-
-def is_ignored_host(host: str) -> bool:
-    # Shared hosting wins over parent-domain ignore rules: sites.google.com is
-    # user content even though google.com is ignored.
-    if is_shared_hosting_host(host):
-        return False
-    return host_matches_set(host, IGNORED_DOMAIN_SUFFIXES)
-
-
-def normalize_web_url(value: str | None) -> str | None:
-    raw = str(value or "").strip()
-    if not raw or not _HTTP_URL.match(raw):
-        return None
-    try:
-        parts = urlsplit(raw)
-    except ValueError:
-        return None
-    if parts.username or parts.password:
-        return None
-    host = normalize_host(parts.hostname)
-    if not host:
-        return None
-    path = parts.path or "/"
-    query = parts.query[:1500]
-    return urlunsplit((parts.scheme.lower(), host, path[:2000], query, ""))
+def build_rules(signals: list[str]) -> list[dict[str, Any]]:
+    """Explainable rule list for one finding (rule id, weight, explanation)."""
+    rules: list[dict[str, Any]] = []
+    for signal in _dedupe_signals(signals):
+        if signal not in SIGNAL_WEIGHTS:
+            continue
+        rules.append({
+            "rule_id": signal,
+            "weight": SIGNAL_WEIGHTS[signal],
+            "explanation": _signal_labels([signal])[0],
+        })
+    return rules
 
 
 def _deobfuscate(value: str) -> str:
@@ -581,26 +462,36 @@ def score_domain(
     sld_compact = re.sub(r"[^a-z0-9]+", "", sld)
     deobfuscated = _deobfuscate(name_compact)
     deobf_sld = _deobfuscate(sld_compact)
+    skeleton, skeleton_changed = idn_skeleton(normalized)
+    skeleton_compact = _compact(skeleton)
     tld = parts[-1]
     path_compact = _ascii_compact(url_path or "")[:400]
     path_host = normalized in PATH_HOSTS
     shared_hosting = is_shared_hosting_host(normalized)
 
     signals: list[str] = []
-    score = 0
     brand_in_domain = False
     brand_in_url_path = False
     typo_domain = False
+    homoglyph_domain = False
     for token in tokens:
         if not token or len(token) < 4:
             continue
-        if path_host:
-            if path_compact and (token in path_compact or token in _deobfuscate(path_compact)):
-                brand_in_url_path = True
-        if token in name_compact or token in deobfuscated:
+        if path_host and path_compact and (
+            token in path_compact or token in _deobfuscate(path_compact)
+        ):
+            brand_in_url_path = True
+        if (
+            token in name_compact
+            or token in deobfuscated
+            or token in sld_compact
+            or token in deobf_sld
+        ):
             brand_in_domain = True
-        if token in sld_compact or token in deobf_sld:
-            brand_in_domain = True
+        elif skeleton_changed and token in skeleton_compact:
+            # Brand appears only after IDN/confusable folding (punycode,
+            # Cyrillic/Greek lookalikes, digit substitutions).
+            homoglyph_domain = True
         if len(token) >= 5 and len(sld_compact) >= 4:
             ratio = difflib.SequenceMatcher(None, sld_compact, token).ratio()
             ratio_deobf = difflib.SequenceMatcher(None, deobf_sld, token).ratio()
@@ -609,20 +500,20 @@ def score_domain(
 
     if brand_in_domain:
         signals.append("brand_in_domain")
-        score += 35
+    if homoglyph_domain:
+        signals.append("homoglyph_domain")
     if brand_in_url_path:
         signals.append("brand_in_url_path")
-        score += 35
     if typo_domain:
         signals.append("typo_domain")
-        score += 35
     if shared_hosting:
         signals.append("shared_hosting")
-        score += 10
 
     host_tokens = set(re.split(r"[^a-z0-9]+", normalized))
     compact_for_keywords = (
-        f"{name_compact}{path_compact}" if path_host else name_compact
+        f"{name_compact}{path_compact}{skeleton_compact}"
+        if path_host
+        else f"{name_compact}{skeleton_compact}"
     )
     keyword_hits: list[str] = []
     for keyword in SUSPICIOUS_KEYWORDS:
@@ -633,27 +524,99 @@ def score_domain(
             keyword_hits.append(clean)
     if keyword_hits:
         signals.append("suspicious_keyword")
-        if any(hit in HIGH_RISK_KEYWORDS or hit.replace("-", "") in HIGH_RISK_KEYWORDS for hit in keyword_hits):
+        if len(set(keyword_hits)) >= 2:
+            signals.append("multiple_suspicious_keywords")
+        if any(
+            hit in HIGH_RISK_KEYWORDS or hit.replace("-", "") in HIGH_RISK_KEYWORDS
+            for hit in keyword_hits
+        ):
             signals.append("high_risk_keyword")
-        score += min(30, 15 * len(set(keyword_hits)))
 
     if tld in SUSPICIOUS_TLDS:
         signals.append("suspicious_tld")
-        score += 15
 
     if "-" in name_compact or "-" in sld:
         signals.append("hyphenated_domain")
-        score += 5
 
-    lookalike = brand_in_domain or typo_domain or brand_in_url_path
+    signals = _dedupe_signals(signals)
+    lookalike = (
+        brand_in_domain or typo_domain or brand_in_url_path or homoglyph_domain
+    )
     return {
         "host": normalized,
         "registrable": registrable_domain(normalized) or normalized,
         "lookalike": lookalike,
         "shared_hosting": shared_hosting,
         "path_host": path_host,
-        "signals": _dedupe_signals(signals),
-        "score": score,
+        "skeleton": skeleton,
+        "signals": signals,
+        "score": _signal_score(signals),
+    }
+
+
+def score_official_subdomain(
+    host: str | None,
+    tokens: list[str],
+    *,
+    official_hosts: set[str],
+    approved_hosts: set[str],
+) -> dict[str, Any] | None:
+    """Score a CT-discovered subdomain of an official domain.
+
+    Subdomains of official domains are normally treated as official. This
+    only runs for CT-discovered subdomains that are not explicitly listed and
+    requires a high-risk keyword, or a brand token plus a suspicious keyword,
+    so generic infrastructure hosts (www, api, staging, mail) stay quiet.
+    """
+    normalized = normalize_host(host)
+    if not normalized or not official_hosts:
+        return None
+    if normalized in official_hosts or host_matches_set(normalized, approved_hosts):
+        return None
+    root = None
+    for official in official_hosts:
+        if normalized.endswith("." + official) and len(normalized) > len(official) + 1:
+            if root is None or len(official) > len(root):
+                root = official
+    if root is None:
+        return None
+    prefix = normalized[: -(len(root) + 1)]
+    prefix_compact = re.sub(r"[^a-z0-9]+", "", prefix)
+    if not prefix_compact:
+        return None
+    high_risk = any(
+        keyword.replace("-", "").replace("_", "") in prefix_compact
+        for keyword in HIGH_RISK_KEYWORDS
+    )
+    keyword_hits = [
+        keyword.replace("-", "").replace("_", "")
+        for keyword in SUSPICIOUS_KEYWORDS
+        if keyword.replace("-", "").replace("_", "") in prefix_compact
+    ]
+    brand_hit = any(
+        token and len(token) >= 4 and token in prefix_compact for token in tokens
+    )
+    if not (high_risk or (brand_hit and keyword_hits)):
+        return None
+    signals = ["unexpected_official_subdomain"]
+    if brand_hit:
+        signals.append("brand_in_subdomain")
+    if keyword_hits:
+        signals.append("suspicious_keyword")
+        if high_risk:
+            signals.append("high_risk_keyword")
+    signals = _dedupe_signals(signals)
+    return {
+        "host": normalized,
+        "registrable": normalized,
+        "lookalike": False,
+        "shared_hosting": False,
+        "path_host": False,
+        "official_subdomain": True,
+        "official_root": root,
+        "subdomain_label": prefix[:120],
+        "signals": signals,
+        "score": _signal_score(signals),
     }
 
 
@@ -669,12 +632,18 @@ class _PageParser(HTMLParser):
         self.form_count = 0
         self.form_fields: list[str] = []
         self.tel_links: list[str] = []
+        self.hrefs: list[str] = []
+        self.iframes: list[str] = []
+        self.has_script = False
+        self.meta_refresh = ""
         self.has_password = False
         self.in_title = False
         self.skip_depth = 0
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         lower = tag.lower()
+        if lower == "script":
+            self.has_script = True
         if lower in {"script", "style", "noscript", "svg", "template"}:
             self.skip_depth += 1
             return
@@ -686,6 +655,16 @@ class _PageParser(HTMLParser):
             name = (attr_map.get("name") or attr_map.get("property") or "").lower()
             if name in {"description", "og:description"} and not self.description:
                 self.description = attr_map.get("content", "").strip()[:1000]
+            elif name == "refresh" and not self.meta_refresh:
+                content = attr_map.get("content", "")
+                match = re.search(r"url\s*=\s*['\"]?([^'\";]+)", content, re.I)
+                if match:
+                    self.meta_refresh = match.group(1).strip()[:300]
+            return
+        if lower == "iframe":
+            src = attr_map.get("src", "").strip()
+            if src and len(self.iframes) < 20:
+                self.iframes.append(src[:300])
             return
         if lower == "form":
             self.form_count += 1
@@ -706,8 +685,11 @@ class _PageParser(HTMLParser):
             return
         if lower == "a":
             href = attr_map.get("href", "").strip()
-            if href.lower().startswith("tel:"):
-                self.tel_links.append(href[4:][:60])
+            if href:
+                if len(self.hrefs) < 100:
+                    self.hrefs.append(href[:300])
+                if href.lower().startswith("tel:"):
+                    self.tel_links.append(href[4:][:60])
 
     def handle_endtag(self, tag: str) -> None:
         lower = tag.lower()
@@ -777,10 +759,17 @@ def analyze_html(html: str, *, match_terms: list[str], official_phones: set[str]
         or any(keyword in form_blob for keyword in login_keywords)
     )
     payment_keywords = (
-        "card", "cc-number", "ccnum", "cvv", "cvc", "expiry", "expiration",
-        "billing", "iban", "payment", "checkout", "pay now",
+        "card", "cc-number", "ccnum", "cardnumber", "card_number", "card-number",
+        "cvv", "cvc", "expiry", "expiration", "exp-date", "billing", "iban",
+        "payment", "checkout", "pay now",
     )
     payment_form = any(keyword in form_blob for keyword in payment_keywords)
+    otp_keywords = (
+        "otp", "one-time", "one time", "one_time", "verification code",
+        "verification-code", "verification_code", "verify code", "sms code",
+        "security code", "2fa", "mfa",
+    )
+    otp_form = any(keyword in form_blob for keyword in otp_keywords)
 
     official_phrases = [
         normalize_text(item)
@@ -815,16 +804,28 @@ def analyze_html(html: str, *, match_terms: list[str], official_phones: set[str]
             if len(addr_compact) >= 12 and addr_compact in compact:
                 official_address_found = True
                 break
+    whatsapp_link = any(
+        marker in href.lower()
+        for href in parser.hrefs
+        for marker in ("wa.me/", "api.whatsapp.com", "whatsapp://", "whatsapp.com/send")
+    ) or "wa.me/" in normalized
 
     return {
         "fetched": True,
         "title": title,
         "description": description,
         "page_excerpt": text[:280],
+        "page_text": text[:4000],
         "forms": parser.form_count,
         "has_password": parser.has_password,
         "login_form": login_form,
         "payment_form": payment_form,
+        "otp_form": otp_form,
+        "whatsapp_link": whatsapp_link,
+        "iframes": parser.iframes[:10],
+        "meta_refresh": parser.meta_refresh or None,
+        "has_script": parser.has_script,
+        "js_only": bool(parser.has_script and len(text) < 120),
         "brand_mentioned": brand_mentioned,
         "brand_in_title": brand_in_title,
         "official_claim": official_claim,
@@ -838,9 +839,12 @@ def _signal_labels(signals: list[str]) -> list[str]:
     labels = {
         "brand_in_domain": "Brand name appears in the domain",
         "brand_in_url_path": "Brand name appears in the URL path",
+        "brand_in_subdomain": "Brand name appears in the subdomain",
+        "homoglyph_domain": "Domain uses lookalike/homoglyph characters",
         "shared_hosting": "Hosted on a free/shared hosting platform",
         "typo_domain": "Domain resembles your brand (typo)",
         "suspicious_keyword": "Domain contains a suspicious keyword (login/support/secure)",
+        "multiple_suspicious_keywords": "Domain contains multiple suspicious keywords",
         "high_risk_keyword": "Domain contains a high-risk keyword (login/payment/verify)",
         "suspicious_tld": "Domain uses a frequently abused TLD",
         "hyphenated_domain": "Domain uses hyphenated brand wording",
@@ -848,10 +852,19 @@ def _signal_labels(signals: list[str]) -> list[str]:
         "brand_in_title": "Brand appears in the page title",
         "login_form": "Page contains a login form or password field",
         "payment_form": "Page contains payment/card fields",
+        "otp_form": "Page asks for an OTP/verification code",
         "official_claim": "Page claims to be the official website",
         "agent_claim": "Page claims to be an official branch/agent/dealer",
         "official_phone_found": "Page shows an official phone number",
         "official_address_found": "Page shows an official address",
+        "favicon_matches_official": "Favicon matches your official website",
+        "page_cloned_from_official": "Page text is similar to your official website",
+        "newly_registered_domain": "Domain was registered recently (under 90 days)",
+        "parked_domain": "Domain appears to be parked or for sale",
+        "no_mx_record": "Domain has no mail (MX) record",
+        "redirects_to_official": "Website redirects to your official domain",
+        "web_risk_flagged": "Google Web Risk flags this URL",
+        "unexpected_official_subdomain": "Subdomain of your official domain found in Certificate Transparency logs",
     }
     return [labels.get(code, code.replace("_", " ")) for code in signals]
 
@@ -892,15 +905,24 @@ def review_website_finding(
     fetched = bool(page.get("fetched"))
     lookalike = bool(domain.get("lookalike"))
     has_brand_domain = bool(
-        {"brand_in_domain", "typo_domain", "brand_in_url_path"} & signals
+        {
+            "brand_in_domain",
+            "typo_domain",
+            "brand_in_url_path",
+            "homoglyph_domain",
+            "brand_in_subdomain",
+        } & signals
     )
     has_high_risk = bool(
-        signals.intersection({"high_risk_keyword", "login_form", "payment_form"})
+        signals.intersection(
+            {"high_risk_keyword", "login_form", "payment_form", "otp_form"}
+        )
     )
     has_supporting_context = bool(
         signals.intersection(
             {
                 "suspicious_keyword",
+                "multiple_suspicious_keywords",
                 "suspicious_tld",
                 "official_claim",
                 "agent_claim",
@@ -909,9 +931,20 @@ def review_website_finding(
                 "official_phone_found",
                 "official_address_found",
                 "hyphenated_domain",
+                "newly_registered_domain",
+                "favicon_matches_official",
+                "page_cloned_from_official",
+                "web_risk_flagged",
             }
         )
     )
+    if "parked_domain" in signals and not has_high_risk:
+        return None, "parked_domain"
+    if "redirects_to_official" in signals and not has_high_risk:
+        return None, "redirects_to_official"
+
+    if alert_type == ALERT_TYPE_SUBDOMAIN:
+        return finding, None
 
     if alert_type == ALERT_TYPE_LOOKALIKE:
         if "typo_domain" in signals:
@@ -939,7 +972,7 @@ def review_website_finding(
         if confidence < MIN_IMPERSONATION_CONFIDENCE:
             return None, "impersonation_confidence_too_low"
         if has_high_risk:
-            # Login/payment collection on a lookalike or brand-mentioned page
+            # Login/payment/OTP collection on a lookalike or brand-mentioned page
             # is actionable even when the text is sparse.
             if lookalike or page.get("brand_mentioned"):
                 return finding, None
@@ -948,9 +981,12 @@ def review_website_finding(
         if not (
             page.get("login_form")
             or page.get("payment_form")
+            or page.get("otp_form")
             or page.get("official_claim")
             or page.get("official_phone_found")
             or page.get("official_address_found")
+            or page.get("favicon_matches_official")
+            or page.get("page_cloned_from_official")
         ):
             return None, "impersonation_missing_strong_signal"
         # If we could not fetch the page, require lookalike+high-risk evidence.
@@ -965,41 +1001,57 @@ def _classify(
     *,
     domain: dict[str, Any],
     analysis: dict[str, Any] | None,
+    evidence: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
+    del evidence  # evidence is folded into `analysis` flags by the scan loop
     signals = list(domain.get("signals") or [])
     lookalike = bool(domain.get("lookalike"))
     page = analysis or {}
     fetched = bool(page.get("fetched"))
+    page_signal_flags = (
+        ("brand_mentioned", "brand_mentioned_on_page"),
+        ("brand_in_title", "brand_in_title"),
+        ("login_form", "login_form"),
+        ("payment_form", "payment_form"),
+        ("otp_form", "otp_form"),
+        ("official_claim", "official_claim"),
+        ("agent_claim", "agent_claim"),
+        ("official_phone_found", "official_phone_found"),
+        ("official_address_found", "official_address_found"),
+    )
     if fetched:
-        if page.get("brand_mentioned"):
-            signals.append("brand_mentioned_on_page")
-        if page.get("brand_in_title"):
-            signals.append("brand_in_title")
-        if page.get("login_form"):
-            signals.append("login_form")
-        if page.get("payment_form"):
-            signals.append("payment_form")
-        if page.get("official_claim"):
-            signals.append("official_claim")
-        if page.get("agent_claim"):
-            signals.append("agent_claim")
-        if page.get("official_phone_found"):
-            signals.append("official_phone_found")
-        if page.get("official_address_found"):
-            signals.append("official_address_found")
+        for key, signal in page_signal_flags:
+            if page.get(key):
+                signals.append(signal)
+    for key, signal in (
+        ("favicon_matches_official", "favicon_matches_official"),
+        ("page_cloned_from_official", "page_cloned_from_official"),
+        ("redirects_to_official", "redirects_to_official"),
+        ("parked_domain", "parked_domain"),
+        ("no_mx_record", "no_mx_record"),
+        ("newly_registered_domain", "newly_registered_domain"),
+        ("web_risk_flagged", "web_risk_flagged"),
+    ):
+        if page.get(key):
+            signals.append(signal)
     signals = _dedupe_signals(signals)
 
     brand_mentioned = bool(page.get("brand_mentioned")) if fetched else False
-    login_or_payment = bool(page.get("login_form") or page.get("payment_form"))
+    login_or_payment = bool(
+        page.get("login_form") or page.get("payment_form") or page.get("otp_form")
+    )
     official_signal = bool(
         page.get("official_claim")
         or page.get("official_phone_found")
         or page.get("official_address_found")
     )
     agent_signal = bool(page.get("agent_claim"))
+    score = _signal_score(signals)
 
     alert_type: str | None = None
-    if brand_mentioned and login_or_payment:
+    if domain.get("official_subdomain"):
+        alert_type = ALERT_TYPE_SUBDOMAIN
+    elif brand_mentioned and login_or_payment:
         alert_type = ALERT_TYPE_IMPERSONATION
     elif brand_mentioned and agent_signal:
         alert_type = ALERT_TYPE_AGENT
@@ -1010,6 +1062,7 @@ def _classify(
         # if the brand text is hidden in an image or client-side script.
         alert_type = ALERT_TYPE_IMPERSONATION
     elif lookalike:
+        # Weak lookalikes still go to the review pass (which keeps typos).
         alert_type = ALERT_TYPE_LOOKALIKE
 
     if alert_type is None:
@@ -1017,16 +1070,19 @@ def _classify(
 
     if alert_type == ALERT_TYPE_IMPERSONATION:
         confidence = 0.94 if login_or_payment else 0.87
-        severity = "high" if (login_or_payment or official_signal) else "medium"
-        score = max(int(domain.get("score") or 0), 60 if login_or_payment else 50)
     elif alert_type == ALERT_TYPE_AGENT:
         confidence = 0.82
-        severity = "high" if (official_signal and page.get("brand_in_title")) else "medium"
-        score = max(int(domain.get("score") or 0), 45)
+    elif alert_type == ALERT_TYPE_SUBDOMAIN:
+        confidence = 0.85
     else:
         confidence = min(0.9, 0.55 + 0.05 * max(0, len(signals) - 1))
-        severity = "high" if (domain.get("score") or 0) >= 60 else "medium"
-        score = int(domain.get("score") or 0) or 30
+
+    if score >= HIGH_SEVERITY_SCORE:
+        severity = "high"
+    elif score >= MEDIUM_SEVERITY_SCORE:
+        severity = "medium"
+    else:
+        severity = "low"
 
     return {
         "alert_type": alert_type,
@@ -1034,16 +1090,21 @@ def _classify(
         "score": score,
         "confidence": round(float(confidence), 4),
         "severity": severity,
+        "rule_version": RULE_VERSION,
+        "rules": build_rules(signals),
     }
 
 
-FetchPageFn = Callable[[str], Awaitable[tuple[bytes, str]]]
+FetchPageFn = Callable[[str], Awaitable[Any]]
 SearchFn = Callable[[str, str], Awaitable[list[Any]]]
 CtFn = Callable[[str], Awaitable[list[str]]]
+OfficialCtFn = Callable[[str], Awaitable[list[Any]]]
+ResolveFn = Callable[[str], Awaitable[bool]]
+FaviconFn = Callable[[str], Awaitable[str | None]]
 
 
-async def _default_fetch_page(url: str) -> tuple[bytes, str]:
-    from ...core.pinned_http import fetch_pinned_media
+async def _default_fetch_page(url: str) -> Any:
+    from ...core.pinned_http import fetch_pinned_evidence
 
     timeout = _float_setting(
         "GUARD_BRAND_WEBSITE_FETCH_TIMEOUT_SECONDS", 6.0, low=2.0, high=20.0
@@ -1055,12 +1116,34 @@ async def _default_fetch_page(url: str) -> tuple[bytes, str]:
         high=2 * 1024 * 1024,
     )
     return await asyncio.to_thread(
-        fetch_pinned_media,
+        fetch_pinned_evidence,
         url,
         timeout=timeout,
         max_bytes=max_bytes,
         user_agent=USER_AGENT,
     )
+
+
+async def _default_favicon(host: str) -> str | None:
+    """SHA-256 of ``https://<host>/favicon.ico`` (bounded), or None."""
+    from ...core.pinned_http import fetch_pinned_media
+
+    normalized = normalize_host(host)
+    if not normalized:
+        return None
+    try:
+        body, _content_type = await asyncio.to_thread(
+            fetch_pinned_media,
+            f"https://{normalized}/favicon.ico",
+            timeout=4.0,
+            max_bytes=64 * 1024,
+            user_agent=USER_AGENT,
+        )
+    except Exception:  # noqa: BLE001 - favicon is optional evidence
+        return None
+    if not body:
+        return None
+    return hashlib.sha256(body).hexdigest()
 
 
 async def _default_search(tenant_id: str, query: str, tokens: list[str]) -> list[Any]:
@@ -1206,20 +1289,45 @@ async def _fetch_and_analyze(
     fetch_fn: FetchPageFn | None,
 ) -> dict[str, Any]:
     try:
-        body, content_type = await (fetch_fn or _default_fetch_page)(url)
+        raw = await (fetch_fn or _default_fetch_page)(url)
     except Exception as exc:  # noqa: BLE001 - one bad candidate must not fail scan
-        logger.debug("Guard website fetch failed host=%s err=%s", urlsplit(url).hostname, type(exc).__name__)
+        logger.debug(
+            "Guard website fetch failed host=%s err=%s",
+            urlsplit(url).hostname,
+            type(exc).__name__,
+        )
         return {"fetched": False, "fetch_status": "unreachable"}
+    meta: dict[str, Any] = {}
+    if isinstance(raw, tuple):
+        body = raw[0] if raw else b""
+        content_type = raw[1] if len(raw) > 1 else ""
+    else:
+        body = getattr(raw, "body", b"") or b""
+        content_type = getattr(raw, "content_type", "") or ""
+        meta = {
+            "http_status": getattr(raw, "status", None),
+            "final_url": getattr(raw, "final_url", None) or url,
+            "redirect_chain": list(getattr(raw, "redirect_chain", None) or []),
+            "server": (getattr(raw, "headers", None) or {}).get("server"),
+        }
+    if not isinstance(body, (bytes, bytearray)):
+        body = str(body).encode("utf-8")
+    body = bytes(body)
     base_type = (content_type or "").split(";", 1)[0].strip().lower()
     if base_type not in ALLOWED_CONTENT_TYPES:
-        return {"fetched": False, "fetch_status": "non_html", "content_type": base_type[:80]}
+        return {
+            "fetched": False,
+            "fetch_status": "non_html",
+            "content_type": base_type[:80],
+            **meta,
+        }
     if len(body) > _clamp(
         getattr(settings, "GUARD_BRAND_WEBSITE_MAX_PAGE_BYTES", 512 * 1024),
         512 * 1024,
         low=32 * 1024,
         high=2 * 1024 * 1024,
     ):
-        return {"fetched": False, "fetch_status": "too_large"}
+        return {"fetched": False, "fetch_status": "too_large", **meta}
     html = _decode_html(body, base_type)
     analysis = analyze_html(
         html,
@@ -1228,6 +1336,8 @@ async def _fetch_and_analyze(
         official_addresses=official_addresses,
     )
     analysis["fetch_status"] = "ok"
+    analysis["content_sha256"] = hashlib.sha256(body).hexdigest()
+    analysis.update(meta)
     return analysis
 
 
@@ -1241,6 +1351,10 @@ class WebsiteScanResult:
     search_queries: int = 0
     ct_queries: int = 0
     suppressed: int = 0
+    review_suppressed: list[dict[str, Any]] = field(default_factory=list)
+    permutations_generated: int = 0
+    permutations_resolved: int = 0
+    official_subdomains_checked: int = 0
 
 
 _SOURCE_ERROR_LABELS = {
@@ -1338,6 +1452,63 @@ def _search_query_plan(
     return [name, *picked]
 
 
+def _as_utc(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def _text_shingles(text: str, *, size: int = 5, limit: int = 4000) -> set[str]:
+    words = re.findall(r"[0-9a-z\u0600-\u06ff]+", normalize_text(text))
+    if len(words) < size:
+        return set()
+    return {
+        " ".join(words[index:index + size])
+        for index in range(min(len(words) - size + 1, limit))
+    }
+
+
+def _clone_similarity(official: set[str], candidate_text: str) -> float:
+    if len(official) < 20:
+        return 0.0
+    candidate = _text_shingles(candidate_text)
+    if len(candidate) < 20:
+        return 0.0
+    overlap = len(official & candidate)
+    union = len(official | candidate)
+    return round(overlap / union, 4) if union else 0.0
+
+
+async def _safe_call(fn, *args, **kwargs):
+    try:
+        return await fn(*args, **kwargs)
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - evidence failure is not scan failure
+        logger.debug("Guard website evidence lookup failed: %s", type(exc).__name__)
+        return None
+
+
+def _compact_rdap(rdap: dict[str, Any] | None) -> dict[str, Any] | None:
+    if not isinstance(rdap, dict):
+        return None
+    return {
+        "looked_up": bool(rdap.get("looked_up")),
+        "domain": rdap.get("domain"),
+        "registrar": rdap.get("registrar"),
+        "abuse_email": rdap.get("abuse_email"),
+        "created_at": rdap.get("created_at"),
+        "updated_at": rdap.get("updated_at"),
+        "expires_at": rdap.get("expires_at"),
+        "statuses": list(rdap.get("statuses") or [])[:10],
+        "nameservers": list(rdap.get("nameservers") or [])[:10],
+        "raw_sha256": rdap.get("raw_sha256"),
+        "error": rdap.get("error"),
+    }
+
+
 async def scan_websites(
     *,
     tenant_id: str,
@@ -1352,23 +1523,40 @@ async def scan_websites(
     max_candidates: int | None = None,
     max_fetches: int | None = None,
     fetch_concurrency: int | None = None,
+    max_permutations: int | None = None,
     search_fn: SearchFn | None = None,
     ct_fn: CtFn | None = None,
+    official_ct_fn: OfficialCtFn | None = None,
+    org_ct_fn: Callable[[str], Awaitable[list[str]]] | None = None,
     fetch_fn: FetchPageFn | None = None,
+    resolve_fn: ResolveFn | None = None,
+    rdap_fn: Callable[..., Awaitable[dict[str, Any]]] | None = None,
+    dns_fn: Callable[..., Awaitable[dict[str, Any]]] | None = None,
+    tls_fn: Callable[..., Awaitable[dict[str, Any]]] | None = None,
+    web_risk_fn: Callable[..., Awaitable[dict[str, Any]]] | None = None,
+    favicon_fn: FaviconFn | None = None,
     scan_ordinal: int = 0,
+    monitor_since: datetime | None = None,
     now: datetime | None = None,
 ) -> WebsiteScanResult:
-    """Run one bounded website-protection scan and return alert findings."""
-    del now  # findings are stamped by the caller's scan transaction
+    """Run one bounded website-protection scan and return alert findings.
+
+    Production (``fetch_fn=None``) uses live sources: public web search,
+    crt.sh, ctlogs.dev/Cert Spotter, permutations + DNS, RDAP, DNS, TLS,
+    favicon and optional Web Risk. Tests inject the seams they need; live
+    lookups are only used for a seam when ``fetch_fn`` is not injected or the
+    specific function was injected.
+    """
     result = WebsiteScanResult()
     if not website_scan_enabled():
         return result
+    stamp = _as_utc(now) or datetime.now(timezone.utc)
+    live_sources = fetch_fn is None
 
     official = {h for h in (normalize_host(x) for x in (official_hosts or set())) if h}
     approved = {
         h for h in (normalize_host(x) for x in (approved_domains or [])) if h
     }
-    allowed = official | approved
     phones = {str(p) for p in (official_phones or set()) if p}
     addresses = [str(a) for a in (official_addresses or []) if a]
     alias_list = [str(a) for a in (aliases or []) if str(a or "").strip()]
@@ -1407,6 +1595,41 @@ async def scan_websites(
         low=1,
         high=8,
     )
+    max_perms = _clamp(
+        max_permutations
+        if max_permutations is not None
+        else getattr(settings, "GUARD_BRAND_WEBSITE_MAX_PERMUTATIONS", 200),
+        200,
+        low=0,
+        high=1000,
+    )
+    perm_concurrency = _clamp(
+        getattr(settings, "GUARD_BRAND_WEBSITE_PERMUTATION_DNS_CONCURRENCY", 20),
+        20,
+        low=1,
+        high=50,
+    )
+
+    search_callable = search_fn or (_default_search if live_sources else None)
+    ct_callable = ct_fn or (_default_ct if live_sources else None)
+    official_ct_callable = official_ct_fn or (
+        web_discovery.cached_official_ct_lookup() if live_sources else None
+    )
+    org_ct_callable = org_ct_fn or (
+        web_discovery.lookup_ctlogs_org if live_sources else None
+    )
+    resolve_callable = resolve_fn or (
+        web_discovery.default_resolve_host if live_sources else None
+    )
+    rdap_lookup = rdap_fn or (web_evidence.lookup_rdap if live_sources else None)
+    dns_lookup = dns_fn or (web_evidence.lookup_dns if live_sources else None)
+    tls_lookup = tls_fn or (
+        web_evidence.lookup_tls_certificate if live_sources else None
+    )
+    web_risk_lookup = web_risk_fn or (
+        web_evidence.web_risk_lookup if live_sources else None
+    )
+    favicon_lookup = favicon_fn or (_default_favicon if live_sources else None)
 
     candidates: dict[str, dict[str, Any]] = {}
 
@@ -1418,8 +1641,10 @@ async def scan_websites(
         title: str = "",
         snippet: str = "",
         search_query: str = "",
+        domain_override: dict[str, Any] | None = None,
+        ct_first_seen: str | None = None,
     ) -> None:
-        domain = score_domain(
+        domain = domain_override or score_domain(
             host,
             tokens,
             official_hosts=official,
@@ -1428,7 +1653,7 @@ async def scan_websites(
         )
         if domain is None:
             return
-        if domain.get("path_host") and not (
+        if domain_override is None and domain.get("path_host") and not (
             "brand_in_url_path" in domain["signals"]
             or "suspicious_keyword" in domain["signals"]
             or any(token in _compact(f"{title} {snippet}") for token in tokens if token)
@@ -1443,7 +1668,11 @@ async def scan_websites(
             "url": url,
             "host": domain["host"],
             "domain": domain["registrable"],
-            "lookalike": domain["lookalike"],
+            "lookalike": bool(domain["lookalike"]),
+            "official_subdomain": bool(domain.get("official_subdomain")),
+            "official_root": domain.get("official_root"),
+            "subdomain_label": domain.get("subdomain_label"),
+            "ct_first_seen": ct_first_seen,
             "signals": list(domain["signals"]),
             "score": int(domain["score"]),
             "sources": [source],
@@ -1456,15 +1685,26 @@ async def scan_websites(
             return
         sources = list(dict.fromkeys([*existing["sources"], source]))
         # Prefer the search result page (usually has title/snippet and a deep
-        # path) over a bare CT root URL; otherwise keep the higher score.
+        # path) over a bare CT/permutation root URL; otherwise keep the higher
+        # score.
         replace_url = source == "search" and "search" not in existing["sources"]
         replace_url = replace_url or (
             source == existing["sources"][0] and payload["score"] > existing["score"]
         )
         if payload["score"] > existing["score"]:
             existing["score"] = payload["score"]
-            existing["signals"] = _dedupe_signals([*existing["signals"], *payload["signals"]])
+            existing["signals"] = _dedupe_signals(
+                [*existing["signals"], *payload["signals"]]
+            )
             existing["lookalike"] = existing["lookalike"] or payload["lookalike"]
+        for optional in (
+            "official_subdomain",
+            "official_root",
+            "subdomain_label",
+            "ct_first_seen",
+        ):
+            if payload.get(optional) and not existing.get(optional):
+                existing[optional] = payload[optional]
         if title and not existing.get("title"):
             existing["title"] = title[:300]
         if snippet and not existing.get("snippet"):
@@ -1475,45 +1715,18 @@ async def scan_websites(
             existing["url"] = url
         existing["sources"] = sources
 
-    discovery_errors: list[str] = []
-    search_succeeded = False
-    discovery_succeeded = False
-    search_callable = search_fn or (
-        lambda tid, query: _default_search(tid, query, tokens)
-    )
-    queries = _search_query_plan(
-        brand_name,
-        max_search,
-        aliases=alias_list,
-        scan_ordinal=scan_ordinal,
-        official_phones=phones,
-    )
-    for query in queries:
-        if len(candidates) >= max_cand:
-            break
-        try:
-            rows = await search_callable(tenant_id, query)
-            search_succeeded = True
-            discovery_succeeded = True
-            result.search_queries += 1
-            result.queries += 1
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:  # noqa: BLE001 - isolate source failure
-            logger.warning(
-                "Guard website search failed brand=%s query=%r err=%s: %s",
-                brand_id,
-                query[:80],
-                type(exc).__name__,
-                str(exc)[:200],
-            )
-            discovery_errors.append("web_search_unavailable")
-            result.warnings.append("web_search_unavailable")
-            # A tenant/global search rate limit will not recover on the next
-            # query in the same scan; stop burning calls.
-            break
+    def _ingest_rows(
+        rows: list[Any] | None,
+        *,
+        source: str,
+        search_query: str = "",
+        max_items: int | None = None,
+    ) -> int:
+        added = 0
         for row in rows or []:
-            if len(candidates) >= max_cand:
+            if len(candidates) >= max_cand or (
+                max_items is not None and added >= max_items
+            ):
                 break
             if isinstance(row, dict):
                 url_raw = row.get("url")
@@ -1532,15 +1745,52 @@ async def scan_websites(
             _add_candidate(
                 url=url,
                 host=host,
-                source="search",
+                source=source,
                 title=title,
                 snippet=snippet,
-                search_query=query,
+                search_query=search_query,
             )
+            added += 1
+        return added
 
+    discovery_errors: list[str] = []
+    discovery_succeeded = False
+
+    if search_callable is not None:
+        for query in _search_query_plan(
+            brand_name,
+            max_search,
+            aliases=alias_list,
+            scan_ordinal=scan_ordinal,
+            official_phones=phones,
+        ):
+            if len(candidates) >= max_cand:
+                break
+            try:
+                rows = await search_callable(tenant_id, query)
+                discovery_succeeded = True
+                result.search_queries += 1
+                result.queries += 1
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # noqa: BLE001 - isolate source failure
+                logger.warning(
+                    "Guard website search failed brand=%s query=%r err=%s: %s",
+                    brand_id,
+                    query[:80],
+                    type(exc).__name__,
+                    str(exc)[:200],
+                )
+                discovery_errors.append("web_search_unavailable")
+                result.warnings.append("web_search_unavailable")
+                # A tenant/global search rate limit will not recover on the next
+                # query in the same scan; stop burning calls.
+                break
+            _ingest_rows(rows, source="search", search_query=query)
+
+    ct_failed = False
     ct_enabled = bool(getattr(settings, "GUARD_BRAND_WEBSITE_CT_ENABLED", True))
-    if ct_enabled and tokens:
-        ct_callable = ct_fn or _default_ct
+    if ct_callable is not None and ct_enabled and tokens:
         for token in tokens[:2]:
             if len(candidates) >= max_cand:
                 break
@@ -1552,6 +1802,7 @@ async def scan_websites(
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # noqa: BLE001 - CT is best effort
+                ct_failed = True
                 logger.warning(
                     "Guard website CT lookup failed brand=%s token=%r err=%s: %s",
                     brand_id,
@@ -1574,11 +1825,127 @@ async def scan_websites(
                     source="certificate_transparency",
                 )
 
+    if ct_failed and org_ct_callable is not None and brand_name:
+        # Optional brand-level CT fallback when crt.sh failed. Only when a
+        # ctlogs.dev key is configured (lookup_ctlogs_org is key-gated by the
+        # caller); failures stay non-fatal.
+        try:
+            org_hosts = await org_ct_callable(brand_name)
+            if org_hosts:
+                if "certificate_transparency_unavailable" in result.warnings:
+                    result.warnings = [
+                        item
+                        for item in result.warnings
+                        if item != "certificate_transparency_unavailable"
+                    ]
+                result.ct_queries += 1
+                result.queries += 1
+                discovery_succeeded = True
+                _ingest_rows(
+                    [
+                        {"url": f"https://{host}/", "title": "", "snippet": ""}
+                        for host in org_hosts
+                        if normalize_host(host)
+                    ],
+                    source="ctlogs_org",
+                )
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - optional fallback
+            logger.warning(
+                "Guard ctlogs org CT fallback failed brand=%s err=%s: %s",
+                brand_id,
+                type(exc).__name__,
+                str(exc)[:160],
+            )
+
+    # Official-domain subdomains from CT (only new enough subdomains).
+    if official_ct_callable is not None and official:
+        official_roots: list[str] = []
+        for host in sorted(official):
+            root = registrable_domain(host) or host
+            if root and root not in official_roots:
+                official_roots.append(root)
+        for root in official_roots[:2]:
+            if len(candidates) >= max_cand:
+                break
+            try:
+                rows = await official_ct_callable(root)
+                result.ct_queries += 1
+                result.queries += 1
+                discovery_succeeded = True
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # noqa: BLE001 - official CT is optional
+                logger.warning(
+                    "Guard official-domain CT lookup failed domain=%s err=%s: %s",
+                    root,
+                    type(exc).__name__,
+                    str(exc)[:160],
+                )
+                continue
+            for row in rows or []:
+                if len(candidates) >= max_cand:
+                    break
+                if isinstance(row, dict):
+                    raw_host = row.get("host")
+                    first_seen_raw = row.get("first_seen")
+                else:
+                    raw_host = row
+                    first_seen_raw = None
+                host = normalize_host(str(raw_host or ""))
+                if not host or host == root or not host.endswith("." + root):
+                    continue
+                if host in official or host_matches_set(host, approved):
+                    continue
+                first_seen = web_evidence.parse_datetime(first_seen_raw)
+                if monitor_since is not None:
+                    since = _as_utc(monitor_since)
+                    if first_seen is None or (since is not None and first_seen <= since):
+                        continue
+                subdomain = score_official_subdomain(
+                    host,
+                    tokens,
+                    official_hosts=official,
+                    approved_hosts=approved,
+                )
+                if subdomain is None:
+                    continue
+                result.official_subdomains_checked += 1
+                _add_candidate(
+                    url=f"https://{host}/",
+                    host=host,
+                    source="official_ct",
+                    domain_override=subdomain,
+                    ct_first_seen=first_seen.isoformat() if first_seen else None,
+                )
+
+    # Bounded permutation discovery, DNS-prefiltered.
+    if resolve_callable is not None and max_perms > 0 and tokens:
+        permutations = web_discovery.generate_domain_permutations(
+            brand_name, tokens, max_domains=max_perms
+        )
+        result.permutations_generated = len(permutations)
+        registered = await web_discovery.filter_registered_domains(
+            permutations,
+            resolve_fn=resolve_callable,
+            max_concurrency=perm_concurrency,
+        )
+        result.permutations_resolved = len(registered)
+        for domain in registered:
+            if len(candidates) >= max_cand:
+                break
+            _add_candidate(
+                url=f"https://{domain}/",
+                host=domain,
+                source="permutation",
+            )
+
     if discovery_errors and not discovery_succeeded:
         result.error = _source_error_message(discovery_errors, complete=True)
         return result
     visible_warnings = list(result.warnings)
-    if search_succeeded and "certificate_transparency_unavailable" in visible_warnings:
+    if search_callable is not None and "certificate_transparency_unavailable" in visible_warnings:
         # CT is a best-effort discovery source. When public web search ran,
         # keep its outage in logs but do not mark every scan as partially
         # failed in the owner's UI.
@@ -1593,7 +1960,7 @@ async def scan_websites(
     ordered = sorted(
         candidates.values(),
         key=lambda item: (
-            0 if item.get("lookalike") else 1,
+            0 if (item.get("lookalike") or item.get("official_subdomain")) else 1,
             -int(item.get("score") or 0),
             0 if "search" in item.get("sources", []) else 1,
             item.get("domain") or "",
@@ -1601,12 +1968,57 @@ async def scan_websites(
     )[:max_cand]
     result.candidates = len(ordered)
 
-    # Fetch the highest-priority candidates only; the rest still get a
-    # domain-level lookalike alert if applicable.
+    # Official homepage baseline for text similarity / favicon comparison.
+    official_shingles: set[str] = set()
+    official_favicon: str | None = None
+    if official and ordered:
+        baseline_host = sorted(official)[0]
+        baseline = await _fetch_and_analyze(
+            f"https://{baseline_host}/",
+            match_terms=match_terms,
+            official_phones=phones,
+            official_addresses=addresses,
+            fetch_fn=fetch_fn,
+        )
+        if baseline.get("fetched"):
+            official_shingles = _text_shingles(
+                str(baseline.get("page_text") or "")
+            )
+        if favicon_lookup is not None:
+            official_favicon = await _safe_call(favicon_lookup, baseline_host)
+
     fetch_targets = ordered[:max_fetch]
     semaphore = asyncio.Semaphore(concurrency)
 
-    async def _one(candidate: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    async def _evidence(candidate: dict[str, Any], page: dict[str, Any]) -> dict[str, Any]:
+        host = candidate["host"]
+        url = candidate["url"]
+        tasks: dict[str, Any] = {}
+        if rdap_lookup is not None:
+            tasks["rdap"] = _safe_call(rdap_lookup, candidate["domain"])
+        if dns_lookup is not None:
+            tasks["dns"] = _safe_call(dns_lookup, host)
+        if tls_lookup is not None and url.startswith("https://") and page.get("fetched"):
+            tasks["tls"] = _safe_call(tls_lookup, host)
+        if web_risk_lookup is not None and page.get("fetched"):
+            tasks["web_risk"] = _safe_call(web_risk_lookup, url)
+        if favicon_lookup is not None and page.get("fetched"):
+            tasks["favicon"] = _safe_call(favicon_lookup, host)
+        out: dict[str, Any] = {
+            "rdap": None,
+            "dns": None,
+            "tls": None,
+            "web_risk": None,
+            "favicon": None,
+        }
+        if tasks:
+            keys = list(tasks)
+            values = await asyncio.gather(*(tasks[key] for key in keys))
+            for key, value in zip(keys, values):
+                out[key] = value
+        return out
+
+    async def _one(candidate: dict[str, Any]):
         async with semaphore:
             page = await _fetch_and_analyze(
                 candidate["url"],
@@ -1615,9 +2027,11 @@ async def scan_websites(
                 official_addresses=addresses,
                 fetch_fn=fetch_fn,
             )
-            return candidate, page
+            page_dict = page or {}
+            evidence = await _evidence(candidate, page_dict)
+            return candidate, page_dict, evidence
 
-    fetched_map: dict[str, dict[str, Any]] = {}
+    fetched_map: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {}
     if fetch_targets:
         fetched = await asyncio.gather(
             *[_one(candidate) for candidate in fetch_targets],
@@ -1627,21 +2041,75 @@ async def scan_websites(
             if isinstance(item, BaseException):
                 if isinstance(item, asyncio.CancelledError):
                     raise item
-                logger.warning("Guard website fetch task failed: %s", type(item).__name__)
+                logger.warning(
+                    "Guard website fetch task failed: %s", type(item).__name__
+                )
                 continue
-            candidate, page = item
-            fetched_map[candidate["domain"]] = page or {}
+            candidate, page, evidence = item
+            fetched_map[candidate["domain"]] = (page or {}, evidence or {})
 
     findings: list[dict[str, Any]] = []
     expected_official = sorted(official)[:30]
     expected_approved = sorted(approved)[:30]
     suppressed = 0
+    review_suppressed: list[dict[str, Any]] = []
     for candidate in ordered:
-        page = fetched_map.get(candidate["domain"])
+        page, evidence = fetched_map.get(candidate["domain"], ({}, {}))
+        page = dict(page or {})
+        evidence = evidence or {}
+        rdap = evidence.get("rdap") if isinstance(evidence.get("rdap"), dict) else None
+        dns = evidence.get("dns") if isinstance(evidence.get("dns"), dict) else None
+        tls = evidence.get("tls") if isinstance(evidence.get("tls"), dict) else None
+        web_risk = (
+            evidence.get("web_risk")
+            if isinstance(evidence.get("web_risk"), dict)
+            else None
+        )
+        favicon = (
+            evidence.get("favicon")
+            if isinstance(evidence.get("favicon"), str)
+            else None
+        )
+
+        created_at = (rdap or {}).get("created_at")
+        age_days = (
+            web_evidence.domain_age_days(created_at, stamp)
+            if created_at
+            else None
+        )
+        page["newly_registered_domain"] = bool(
+            age_days is not None and age_days <= NEW_DOMAIN_AGE_DAYS
+        )
+        page["parked_domain"] = web_evidence.is_parked_domain(rdap, dns, page)
+        page["no_mx_record"] = bool(
+            dns and dns.get("looked_up") and not (dns.get("mx") or [])
+        )
+        final_host = normalize_host(
+            urlsplit(str(page.get("final_url") or candidate["url"])).hostname
+        )
+        page["redirects_to_official"] = bool(
+            final_host
+            and final_host != candidate["host"]
+            and host_matches_set(final_host, official)
+        )
+        page["favicon_matches_official"] = bool(
+            favicon and official_favicon and favicon == official_favicon
+        )
+        similarity = (
+            _clone_similarity(
+                official_shingles, str(page.get("page_text") or "")
+            )
+            if official_shingles
+            else 0.0
+        )
+        page["page_cloned_from_official"] = bool(similarity >= 0.4)
+        page["web_risk_flagged"] = bool(web_risk and web_risk.get("flagged"))
+
         domain_payload = {
             "host": candidate["host"],
             "registrable": candidate["domain"],
             "lookalike": candidate["lookalike"],
+            "official_subdomain": candidate.get("official_subdomain"),
             "signals": candidate["signals"],
             "score": candidate["score"],
         }
@@ -1657,38 +2125,85 @@ async def scan_websites(
         if reviewed is None:
             if classified is not None and suppression_reason:
                 suppressed += 1
-                logger.debug(
-                    "Guard website finding suppressed brand=%s host=%s type=%s reason=%s",
-                    brand_id,
-                    candidate.get("host"),
-                    classified.get("alert_type"),
-                    suppression_reason,
-                )
+                if len(review_suppressed) < 100:
+                    review_suppressed.append({
+                        "host": candidate["host"],
+                        "domain": candidate["domain"],
+                        "alert_type": classified.get("alert_type"),
+                        "reason": suppression_reason,
+                        "score": int(classified.get("score") or 0),
+                    })
             continue
-        page = page or {}
-        title = str(page.get("title") or candidate.get("title") or candidate["domain"])
+
+        title = str(
+            page.get("title") or candidate.get("title") or candidate["domain"]
+        )
         signals = reviewed["signals"]
+        evidence_payload = {
+            "rdap": _compact_rdap(rdap),
+            "dns": dns,
+            "tls": tls,
+            "web_risk": web_risk,
+            "favicon_sha256": favicon,
+            "clone_similarity": similarity,
+            "http": {
+                "status": page.get("http_status"),
+                "final_url": page.get("final_url"),
+                "redirect_chain": list(page.get("redirect_chain") or []),
+                "server": page.get("server"),
+                "content_sha256": page.get("content_sha256"),
+            },
+        }
         detected: dict[str, Any] = {
             "domain": candidate["domain"],
             "host": candidate["host"],
             "url": candidate["url"],
             "title": title[:300],
-            "description": str(page.get("description") or candidate.get("snippet") or "")[:1000],
+            "description": str(
+                page.get("description") or candidate.get("snippet") or ""
+            )[:1000],
             "signals": signals,
             "signal_labels": _signal_labels(signals),
             "score": reviewed["score"],
-            "fetch_status": page.get("fetch_status") or ("not_fetched" if page is None else "unreachable"),
+            "severity": reviewed["severity"],
+            "rule_version": reviewed["rule_version"],
+            "rules": reviewed["rules"],
+            "fetch_status": page.get("fetch_status")
+            or ("not_fetched" if not page else "unreachable"),
+            "http_status": page.get("http_status"),
+            "final_url": page.get("final_url"),
+            "redirect_chain": list(page.get("redirect_chain") or []),
+            "server": page.get("server"),
+            "content_sha256": page.get("content_sha256"),
             "page_excerpt": str(page.get("page_excerpt") or "")[:280],
             "forms": int(page.get("forms") or 0),
             "has_login_form": bool(page.get("login_form")),
             "has_payment_form": bool(page.get("payment_form")),
+            "has_otp_form": bool(page.get("otp_form")),
             "claims_official": bool(page.get("official_claim")),
             "claims_agent": bool(page.get("agent_claim")),
             "brand_mentioned": bool(page.get("brand_mentioned")),
             "official_phone_found": bool(page.get("official_phone_found")),
             "official_address_found": bool(page.get("official_address_found")),
+            "favicon_matches_official": bool(
+                page.get("favicon_matches_official")
+            ),
+            "page_cloned_from_official": bool(
+                page.get("page_cloned_from_official")
+            ),
+            "registrar": (rdap or {}).get("registrar"),
+            "abuse_email": (rdap or {}).get("abuse_email"),
+            "domain_created_at": created_at,
+            "domain_expires_at": (rdap or {}).get("expires_at"),
+            "domain_age_days": age_days,
+            "nameservers": list((rdap or {}).get("nameservers") or []),
+            "web_risk_flagged": bool(page.get("web_risk_flagged")),
             "discovery": list(candidate.get("sources") or []),
             "search_query": candidate.get("search_query") or None,
+            "official_root": candidate.get("official_root"),
+            "subdomain_label": candidate.get("subdomain_label"),
+            "ct_first_seen": candidate.get("ct_first_seen"),
+            "evidence": evidence_payload,
             "review_pass": "accepted",
         }
         expected: dict[str, Any] = {
@@ -1706,9 +2221,14 @@ async def scan_websites(
             "confidence": reviewed["confidence"],
             "source_keyword": (
                 candidate.get("search_query")
-                or ("certificate_transparency" if "certificate_transparency" in candidate.get("sources", []) else None)
+                or (
+                    "certificate_transparency"
+                    if "certificate_transparency" in candidate.get("sources", [])
+                    else None
+                )
             ),
         })
     result.findings = findings
     result.suppressed = suppressed
+    result.review_suppressed = review_suppressed
     return result

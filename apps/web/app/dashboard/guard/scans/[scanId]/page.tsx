@@ -44,6 +44,13 @@ interface ScanDetail {
   alerts: ScanAlert[];
   error: string | null;
   website_error?: string | null;
+  website_review?: Array<{
+    host?: string | null;
+    domain?: string | null;
+    alert_type?: string | null;
+    reason?: string | null;
+    score?: number | null;
+  }>;
   created_at: string;
 }
 
@@ -81,6 +88,11 @@ const COPY = {
     lookalike: "Lookalike domain",
     impersonation: "Impersonation website",
     agentSite: "Unauthorized agent site",
+    unexpectedSubdomain: "Unexpected subdomain",
+    websiteReviewTitle: "Website candidates not alerted",
+    websiteReviewHint:
+      "Suppressed by the deterministic review pass or recorded in shadow mode for tuning.",
+    websiteReviewReasonShadow: "Shadow mode",
     severity: "Severity",
     placeId: "Place ID",
     sourceKeyword: "Search keyword",
@@ -142,13 +154,27 @@ const COPY = {
       search_query: "Search query",
       official_domains: "Official domains",
       approved_domains: "Approved partner domains",
+      registrar: "Registrar",
+      abuse_email: "Registrar abuse email",
+      domain_created_at: "Domain registered",
+      domain_age_days: "Domain age (days)",
+      domain_expires_at: "Domain expires",
+      nameservers: "Nameservers",
+      web_risk_flagged: "Google Web Risk flagged",
+      http_status: "HTTP status",
+      final_url: "Final URL",
+      content_sha256: "Page content SHA-256",
+      server: "Server",
     } as Record<string, string>,
     signalLabels: {
       brand_in_domain: "Brand name appears in the domain",
       brand_in_url_path: "Brand name appears in the URL path",
+      brand_in_subdomain: "Brand name appears in the subdomain",
+      homoglyph_domain: "Domain uses lookalike/homoglyph characters",
       shared_hosting: "Hosted on a free/shared hosting platform",
       typo_domain: "Domain resembles your brand (typo)",
       suspicious_keyword: "Domain contains a suspicious keyword",
+      multiple_suspicious_keywords: "Domain contains multiple suspicious keywords",
       high_risk_keyword: "Domain contains a high-risk keyword",
       suspicious_tld: "Domain uses a frequently abused TLD",
       hyphenated_domain: "Domain uses hyphenated brand wording",
@@ -156,10 +182,34 @@ const COPY = {
       brand_in_title: "Brand appears in the page title",
       login_form: "Page contains a login form or password field",
       payment_form: "Page contains payment/card fields",
+      otp_form: "Page asks for an OTP/verification code",
       official_claim: "Page claims to be the official website",
       agent_claim: "Page claims to be an official branch/agent/dealer",
       official_phone_found: "Page shows an official phone number",
       official_address_found: "Page shows an official address",
+      favicon_matches_official: "Favicon matches your official website",
+      page_cloned_from_official: "Page text is similar to your official website",
+      newly_registered_domain: "Domain was registered recently (under 90 days)",
+      parked_domain: "Domain appears to be parked or for sale",
+      no_mx_record: "Domain has no mail (MX) record",
+      redirects_to_official: "Website redirects to your official domain",
+      web_risk_flagged: "Google Web Risk flags this URL",
+      unexpected_official_subdomain: "Subdomain of your official domain found in Certificate Transparency logs",
+    } as Record<string, string>,
+    reviewReasons: {
+      shadow_mode: "Shadow mode",
+      parked_domain: "Parked or for-sale domain",
+      redirects_to_official: "Redirects to your official domain",
+      lookalike_missing_brand_domain: "No brand evidence in the domain",
+      lookalike_score_too_low: "Lookalike score below threshold",
+      lookalike_evidence_too_weak: "Lookalike evidence too weak",
+      agent_confidence_too_low: "Agent-site confidence below threshold",
+      agent_missing_brand_or_claim: "Missing brand mention or agent claim",
+      impersonation_confidence_too_low: "Impersonation confidence below threshold",
+      impersonation_missing_brand_mention: "Page does not mention your brand",
+      impersonation_missing_strong_signal: "No login/payment/official-site signal",
+      impersonation_unverified: "Page could not be verified",
+      unknown_alert_type: "Unrecognized finding type",
     } as Record<string, string>,
     reasons: {
       brand_name_match: "Brand name matched",
@@ -205,6 +255,11 @@ const COPY = {
     lookalike: "نطاق مشابه",
     impersonation: "موقع انتحال",
     agentSite: "موقع وكيل غير مصرح به",
+    unexpectedSubdomain: "نطاق فرعي غير متوقع",
+    websiteReviewTitle: "مرشحو مواقع لم يتم التنبيه عنها",
+    websiteReviewHint:
+      "تم استبعادها بواسطة فحص المراجعة الحتمي أو تسجيلها في وضع الظل للمعايرة.",
+    websiteReviewReasonShadow: "وضع الظل",
     severity: "الخطورة",
     placeId: "معرّف المكان",
     sourceKeyword: "كلمة البحث",
@@ -266,13 +321,27 @@ const COPY = {
       search_query: "استعلام البحث",
       official_domains: "النطاقات الرسمية",
       approved_domains: "نطاقات الشركاء المعتمدة",
+      registrar: "المسجّل",
+      abuse_email: "بريد الإساءة لدى المسجّل",
+      domain_created_at: "تاريخ تسجيل النطاق",
+      domain_age_days: "عمر النطاق (أيام)",
+      domain_expires_at: "انتهاء النطاق",
+      nameservers: "خوادم الأسماء",
+      web_risk_flagged: "مُشار إليه من Google Web Risk",
+      http_status: "رمز HTTP",
+      final_url: "الرابط النهائي",
+      content_sha256: "بصمة محتوى الصفحة SHA-256",
+      server: "الخادم",
     } as Record<string, string>,
     signalLabels: {
       brand_in_domain: "اسم العلامة يظهر في النطاق",
       brand_in_url_path: "اسم العلامة يظهر في مسار الرابط",
+      brand_in_subdomain: "اسم العلامة يظهر في النطاق الفرعي",
+      homoglyph_domain: "النطاق يستخدم حروفاً متشابهة (homoglyph)",
       shared_hosting: "مستضاف على منصة استضافة مجانية/مشتركة",
       typo_domain: "النطاق يشبه علامتك (خطأ إملائي)",
       suspicious_keyword: "النطاق يحتوي كلمة مشبوهة",
+      multiple_suspicious_keywords: "النطاق يحتوي عدة كلمات مشبوهة",
       high_risk_keyword: "النطاق يحتوي كلمة عالية الخطورة",
       suspicious_tld: "النطاق يستخدم امتداداً كثير الإساءة",
       hyphenated_domain: "النطاق يستخدم صياغة العلامة بشرطة",
@@ -280,10 +349,34 @@ const COPY = {
       brand_in_title: "العلامة تظهر في عنوان الصفحة",
       login_form: "الصفحة تحتوي نموذج دخول أو حقل كلمة مرور",
       payment_form: "الصفحة تحتوي حقول دفع/بطاقة",
+      otp_form: "الصفحة تطلب رمز تحقق (OTP)",
       official_claim: "الصفحة تدّعي أنها الموقع الرسمي",
       agent_claim: "الصفحة تدّعي أنها فرع/وكيل/موزع رسمي",
       official_phone_found: "الصفحة تعرض هاتفاً رسمياً",
       official_address_found: "الصفحة تعرض عنواناً رسمياً",
+      favicon_matches_official: "أيقونة الموقع تطابق موقعك الرسمي",
+      page_cloned_from_official: "نص الصفحة مشابه لموقعك الرسمي",
+      newly_registered_domain: "النطاق مسجّل حديثاً (أقل من 90 يوماً)",
+      parked_domain: "النطاق يبدو موقوفاً أو معروضاً للبيع",
+      no_mx_record: "لا يوجد سجل بريد (MX) للنطاق",
+      redirects_to_official: "الموقع يعيد التوجيه إلى نطاقك الرسمي",
+      web_risk_flagged: "Google Web Risk يشير إلى أن الرابط خطر",
+      unexpected_official_subdomain: "نطاق فرعي على نطاقك الرسمي وُجد في سجلات الشفافية",
+    } as Record<string, string>,
+    reviewReasons: {
+      shadow_mode: "وضع الظل",
+      parked_domain: "نطاق موقوف أو معروض للبيع",
+      redirects_to_official: "يعيد التوجيه إلى موقعك الرسمي",
+      lookalike_missing_brand_domain: "لا يوجد دليل على العلامة في النطاق",
+      lookalike_score_too_low: "درجة التشابه أقل من الحد المطلوب",
+      lookalike_evidence_too_weak: "أدلة التشابه ضعيفة",
+      agent_confidence_too_low: "ثقة موقع الوكيل أقل من الحد",
+      agent_missing_brand_or_claim: "لا توجد إشارة للعلامة أو ادعاء وكالة",
+      impersonation_confidence_too_low: "ثقة الانتحال أقل من الحد",
+      impersonation_missing_brand_mention: "الصفحة لا تذكر علامتك",
+      impersonation_missing_strong_signal: "لا يوجد نموذج دخول/دفع أو ادعاء رسمي",
+      impersonation_unverified: "تعذّر التحقق من الصفحة",
+      unknown_alert_type: "نوع تنبيه غير معروف",
     } as Record<string, string>,
     reasons: {
       brand_name_match: "تطابق اسم العلامة",
@@ -299,7 +392,11 @@ const COPY = {
 } as const;
 
 type Copy = {
-  [K in keyof (typeof COPY)["en"]]: K extends "labels" | "reasons" | "signalLabels"
+  [K in keyof (typeof COPY)["en"]]: K extends
+    | "labels"
+    | "reasons"
+    | "signalLabels"
+    | "reviewReasons"
     ? Record<string, string>
     : string;
 };
@@ -363,6 +460,8 @@ function DetailBlock({
     ([key, value]) =>
       key !== "changes" &&
       key !== "signal_labels" &&
+      key !== "rules" &&
+      key !== "evidence" &&
       value !== false &&
       hasValue(value),
   );
@@ -568,6 +667,57 @@ export default function GuardScanDetailPage() {
               )}
             </section>
 
+            {(scan.website_review?.length ?? 0) > 0 && (
+              <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-4 shadow-[0_16px_40px_-36px_rgba(26,18,48,0.5)] sm:p-5 dark:shadow-none">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <h2 className="text-[14.5px] font-bold tracking-tight text-[var(--ui-ink)]">
+                    {copy.websiteReviewTitle}
+                  </h2>
+                  <span className="rounded-full bg-[var(--ui-sunken)] px-2.5 py-1 text-[10.5px] font-bold text-[var(--ui-ink-2)]">
+                    {scan.website_review?.length ?? 0}
+                  </span>
+                </div>
+                <p className="mt-1 text-[11.5px] leading-relaxed text-[var(--ui-ink-2)]">
+                  {copy.websiteReviewHint}
+                </p>
+                <div className="mt-3 overflow-x-auto rounded-[8px] border border-[var(--ui-line)]">
+                  <table className="w-full min-w-[560px] border-collapse text-start text-[11.5px]">
+                    <thead className="bg-[var(--ui-sunken)]/50">
+                      <tr className="border-b border-[var(--ui-line)] text-[10px] uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
+                        <th className="px-3 py-2 text-start font-bold">Host</th>
+                        <th className="px-3 py-2 text-start font-bold">Type</th>
+                        <th className="px-3 py-2 text-start font-bold">Score</th>
+                        <th className="px-3 py-2 text-start font-bold">Reason</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(scan.website_review ?? []).map((item, index) => (
+                        <tr
+                          key={`${item.host || item.domain || index}`}
+                          className="border-b border-[var(--ui-line)]/70 last:border-0"
+                        >
+                          <td className="break-all px-3 py-2 align-top text-[var(--ui-ink)]">
+                            {item.host || item.domain || "—"}
+                          </td>
+                          <td className="px-3 py-2 align-top text-[var(--ui-ink-2)]">
+                            {item.alert_type || "—"}
+                          </td>
+                          <td className="px-3 py-2 align-top font-semibold text-[var(--ui-ink)]">
+                            {item.score ?? 0}
+                          </td>
+                          <td className="px-3 py-2 align-top text-[var(--ui-ink-2)]">
+                            {copy.reviewReasons[String(item.reason || "")] ||
+                              item.reason ||
+                              "—"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            )}
+
             <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-4 shadow-[0_16px_40px_-36px_rgba(26,18,48,0.5)] sm:p-5 dark:shadow-none">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <h2 className="text-[14.5px] font-bold tracking-tight text-[var(--ui-ink)]">
@@ -595,6 +745,7 @@ export default function GuardScanDetailPage() {
                       "LOOKALIKE_DOMAIN",
                       "WEBSITE_IMPERSONATION",
                       "UNAUTHORIZED_AGENT_SITE",
+                      "UNEXPECTED_SUBDOMAIN",
                     ].includes(alert.alert_type);
                     const impersonation =
                       alert.alert_type === "WEBSITE_IMPERSONATION";
@@ -609,7 +760,9 @@ export default function GuardScanDetailPage() {
                               ? copy.impersonation
                               : alert.alert_type === "UNAUTHORIZED_AGENT_SITE"
                                 ? copy.agentSite
-                                : alert.alert_type;
+                                : alert.alert_type === "UNEXPECTED_SUBDOMAIN"
+                                  ? copy.unexpectedSubdomain
+                                  : alert.alert_type;
                     const detected = alert.detected_value || {};
                     const expected = alert.expected_value || {};
                     const websiteDomain = String(

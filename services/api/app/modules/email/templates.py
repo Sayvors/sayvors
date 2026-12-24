@@ -399,6 +399,10 @@ def guard_alert_email(
         "LOOKALIKE_DOMAIN": ("Lookalike brand domain", "#9A6700"),
         "WEBSITE_IMPERSONATION": ("Suspected impersonation website", "#B42318"),
         "UNAUTHORIZED_AGENT_SITE": ("Unauthorized agent website", "#B45309"),
+        "UNEXPECTED_SUBDOMAIN": (
+            "Unexpected subdomain on your official domain",
+            "#9A6700",
+        ),
     }
 
     def _tile(value: int, label: str, width: str = "25%") -> str:

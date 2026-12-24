@@ -126,6 +126,7 @@ const WEBSITE_ALERT_TYPES = [
   "LOOKALIKE_DOMAIN",
   "WEBSITE_IMPERSONATION",
   "UNAUTHORIZED_AGENT_SITE",
+  "UNEXPECTED_SUBDOMAIN",
 ];
 const REGISTRAR_LOOKUP_URL = "https://lookup.icann.org/en/lookup?q=";
 
@@ -318,6 +319,7 @@ const COPY = {
     lookalike: "Lookalike domain",
     impersonation: "Impersonation website",
     agentSite: "Unauthorized agent site",
+    unexpectedSubdomain: "Unexpected subdomain",
     googleMaps: "Open on Google Maps",
     googleReport: "Open Google report form",
     reportGuide: "Report guide",
@@ -340,6 +342,17 @@ const COPY = {
     approvedDomainsLabel: "Approved partner domains",
     pageTitle: "Page title",
     pageDescription: "Page description",
+    registrar: "Registrar",
+    registrarAbuse: "Registrar abuse email",
+    domainCreated: "Domain registered",
+    domainAge: "Domain age",
+    domainAgeDays: "{n} days",
+    webRiskStatus: "Google Web Risk",
+    webRiskFlagged: "Flagged",
+    webRiskClear: "Not flagged",
+    finalUrl: "Final URL",
+    httpStatus: "HTTP status",
+    redirectChain: "Redirects",
     searchQuery: "Search query",
     phone: "Phone",
     website: "Website",
@@ -348,9 +361,12 @@ const COPY = {
     signalLabels: {
       brand_in_domain: "Brand name appears in the domain",
       brand_in_url_path: "Brand name appears in the URL path",
+      brand_in_subdomain: "Brand name appears in the subdomain",
+      homoglyph_domain: "Domain uses lookalike/homoglyph characters",
       shared_hosting: "Hosted on a free/shared hosting platform",
       typo_domain: "Domain resembles your brand (typo)",
       suspicious_keyword: "Domain contains a suspicious keyword (login/support/secure)",
+      multiple_suspicious_keywords: "Domain contains multiple suspicious keywords",
       high_risk_keyword: "Domain contains a high-risk keyword (login/payment/verify)",
       suspicious_tld: "Domain uses a frequently abused TLD",
       hyphenated_domain: "Domain uses hyphenated brand wording",
@@ -358,10 +374,19 @@ const COPY = {
       brand_in_title: "Brand appears in the page title",
       login_form: "Page contains a login form or password field",
       payment_form: "Page contains payment/card fields",
+      otp_form: "Page asks for an OTP/verification code",
       official_claim: "Page claims to be the official website",
       agent_claim: "Page claims to be an official branch/agent/dealer",
       official_phone_found: "Page shows an official phone number",
       official_address_found: "Page shows an official address",
+      favicon_matches_official: "Favicon matches your official website",
+      page_cloned_from_official: "Page text is similar to your official website",
+      newly_registered_domain: "Domain was registered recently (under 90 days)",
+      parked_domain: "Domain appears to be parked or for sale",
+      no_mx_record: "Domain has no mail (MX) record",
+      redirects_to_official: "Website redirects to your official domain",
+      web_risk_flagged: "Google Web Risk flags this URL",
+      unexpected_official_subdomain: "Subdomain of your official domain found in Certificate Transparency logs",
     } as Record<string, string>,
     automatedChecks: "Automated checks",
   },
@@ -541,6 +566,7 @@ const COPY = {
     lookalike: "نطاق مشابه",
     impersonation: "موقع انتحال",
     agentSite: "موقع وكيل غير مصرح به",
+    unexpectedSubdomain: "نطاق فرعي غير متوقع",
     googleMaps: "فتح في Google Maps",
     googleReport: "فتح نموذج بلاغ Google",
     reportGuide: "دليل الإبلاغ",
@@ -563,6 +589,17 @@ const COPY = {
     approvedDomainsLabel: "نطاقات الشركاء المعتمدة",
     pageTitle: "عنوان الصفحة",
     pageDescription: "وصف الصفحة",
+    registrar: "المسجّل",
+    registrarAbuse: "بريد الإساءة لدى المسجّل",
+    domainCreated: "تاريخ تسجيل النطاق",
+    domainAge: "عمر النطاق",
+    domainAgeDays: "{n} يوم",
+    webRiskStatus: "Google Web Risk",
+    webRiskFlagged: "مُشار إليه",
+    webRiskClear: "غير مُشار إليه",
+    finalUrl: "الرابط النهائي",
+    httpStatus: "رمز HTTP",
+    redirectChain: "إعادة التوجيه",
     searchQuery: "استعلام البحث",
     phone: "الهاتف",
     website: "الموقع",
@@ -571,9 +608,12 @@ const COPY = {
     signalLabels: {
       brand_in_domain: "اسم العلامة يظهر في النطاق",
       brand_in_url_path: "اسم العلامة يظهر في مسار الرابط",
+      brand_in_subdomain: "اسم العلامة يظهر في النطاق الفرعي",
+      homoglyph_domain: "النطاق يستخدم حروفاً متشابهة (homoglyph)",
       shared_hosting: "مستضاف على منصة استضافة مجانية/مشتركة",
       typo_domain: "النطاق يشبه علامتك (خطأ إملائي)",
       suspicious_keyword: "النطاق يحتوي كلمة مشبوهة (login/support/secure)",
+      multiple_suspicious_keywords: "النطاق يحتوي عدة كلمات مشبوهة",
       high_risk_keyword: "النطاق يحتوي كلمة عالية الخطورة (login/payment/verify)",
       suspicious_tld: "النطاق يستخدم امتداداً كثير الإساءة",
       hyphenated_domain: "النطاق يستخدم صياغة العلامة بشرطة",
@@ -581,10 +621,19 @@ const COPY = {
       brand_in_title: "العلامة تظهر في عنوان الصفحة",
       login_form: "الصفحة تحتوي نموذج دخول أو حقل كلمة مرور",
       payment_form: "الصفحة تحتوي حقول دفع/بطاقة",
+      otp_form: "الصفحة تطلب رمز تحقق (OTP)",
       official_claim: "الصفحة تدّعي أنها الموقع الرسمي",
       agent_claim: "الصفحة تدّعي أنها فرع/وكيل/موزع رسمي",
       official_phone_found: "الصفحة تعرض هاتفاً رسمياً",
       official_address_found: "الصفحة تعرض عنواناً رسمياً",
+      favicon_matches_official: "أيقونة الموقع تطابق موقعك الرسمي",
+      page_cloned_from_official: "نص الصفحة مشابه لموقعك الرسمي",
+      newly_registered_domain: "النطاق مسجّل حديثاً (أقل من 90 يوماً)",
+      parked_domain: "النطاق يبدو موقوفاً أو معروضاً للبيع",
+      no_mx_record: "لا يوجد سجل بريد (MX) للنطاق",
+      redirects_to_official: "الموقع يعيد التوجيه إلى نطاقك الرسمي",
+      web_risk_flagged: "Google Web Risk يشير إلى أن الرابط خطر",
+      unexpected_official_subdomain: "نطاق فرعي على نطاقك الرسمي وُجد في سجلات الشفافية",
     } as Record<string, string>,
     automatedChecks: "فحوصات آلية",
   },
@@ -640,6 +689,7 @@ interface AlertTypeCopy {
   lookalike: string;
   impersonation: string;
   agentSite: string;
+  unexpectedSubdomain: string;
 }
 
 function alertTypeLabel(alertType: string, copy: AlertTypeCopy): string {
@@ -654,6 +704,8 @@ function alertTypeLabel(alertType: string, copy: AlertTypeCopy): string {
       return copy.impersonation;
     case "UNAUTHORIZED_AGENT_SITE":
       return copy.agentSite;
+    case "UNEXPECTED_SUBDOMAIN":
+      return copy.unexpectedSubdomain;
     default:
       return alertType;
   }
@@ -1758,6 +1810,7 @@ export default function GuardBrandProtection() {
               ["LOOKALIKE_DOMAIN", c.lookalike],
               ["WEBSITE_IMPERSONATION", c.impersonation],
               ["UNAUTHORIZED_AGENT_SITE", c.agentSite],
+              ["UNEXPECTED_SUBDOMAIN", c.unexpectedSubdomain],
             ].map(([value, label]) => (
               <button
                 key={value}
@@ -2091,6 +2144,81 @@ export default function GuardBrandProtection() {
                             {websiteDomain || "—"}
                           </dd>
                         </div>
+                        {typeof detected.registrar === "string" && detected.registrar && (
+                          <div className="min-w-0">
+                            <dt className="font-bold text-[var(--ui-ink)]">{c.registrar}</dt>
+                            <dd className="mt-0.5 break-words leading-relaxed text-[var(--ui-ink-2)]">
+                              {detected.registrar}
+                            </dd>
+                          </div>
+                        )}
+                        {typeof detected.abuse_email === "string" && detected.abuse_email && (
+                          <div className="min-w-0">
+                            <dt className="font-bold text-[var(--ui-ink)]">
+                              {c.registrarAbuse}
+                            </dt>
+                            <dd className="mt-0.5 break-all leading-relaxed text-[var(--ui-ink-2)]">
+                              {detected.abuse_email}
+                            </dd>
+                          </div>
+                        )}
+                        {typeof detected.domain_created_at === "string" &&
+                          detected.domain_created_at && (
+                            <div className="min-w-0">
+                              <dt className="font-bold text-[var(--ui-ink)]">
+                                {c.domainCreated}
+                              </dt>
+                              <dd className="mt-0.5 break-words leading-relaxed text-[var(--ui-ink-2)]">
+                                {detected.domain_created_at}
+                                {typeof detected.domain_age_days === "number"
+                                  ? ` · ${c.domainAgeDays.replace(
+                                      "{n}",
+                                      String(detected.domain_age_days),
+                                    )}`
+                                  : ""}
+                              </dd>
+                            </div>
+                          )}
+                        {typeof detected.web_risk_flagged === "boolean" && (
+                          <div className="min-w-0">
+                            <dt className="font-bold text-[var(--ui-ink)]">
+                              {c.webRiskStatus}
+                            </dt>
+                            <dd
+                              className={`mt-0.5 leading-relaxed ${
+                                detected.web_risk_flagged
+                                  ? "font-semibold text-red-700"
+                                  : "text-[var(--ui-ink-2)]"
+                              }`}
+                            >
+                              {detected.web_risk_flagged
+                                ? c.webRiskFlagged
+                                : c.webRiskClear}
+                            </dd>
+                          </div>
+                        )}
+                        {typeof detected.final_url === "string" &&
+                          detected.final_url &&
+                          detected.final_url !== websiteUrl && (
+                            <div className="min-w-0">
+                              <dt className="font-bold text-[var(--ui-ink)]">
+                                {c.finalUrl}
+                              </dt>
+                              <dd className="mt-0.5 break-all leading-relaxed text-[var(--ui-ink-2)]">
+                                {detected.final_url}
+                              </dd>
+                            </div>
+                          )}
+                        {typeof detected.http_status === "number" && (
+                          <div className="min-w-0">
+                            <dt className="font-bold text-[var(--ui-ink)]">
+                              {c.httpStatus}
+                            </dt>
+                            <dd className="mt-0.5 leading-relaxed text-[var(--ui-ink-2)]">
+                              {detected.http_status}
+                            </dd>
+                          </div>
+                        )}
                         {typeof detected.title === "string" && detected.title && (
                           <div className="min-w-0">
                             <dt className="font-bold text-[var(--ui-ink)]">{c.pageTitle}</dt>

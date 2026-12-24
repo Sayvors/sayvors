@@ -272,17 +272,29 @@ Migration `20261231320400_guard_brand_website_protection.py` adds
 `guard_brands.approved_domains` (JSON, partner/agency domains),
 `guard_brands.website_scan_enabled` (BOOLEAN, default true) and scan metrics
 `guard_brand_scans.website_queries`, `website_candidates`, `website_error`.
+Migration `20261231320500_guard_brand_website_review.py` adds
+`guard_brand_scans.website_review` JSON (bounded list of suppressed candidates
+or shadow-mode findings with `host`, `domain`, `alert_type`, `reason`, `score`).
 Website protection lives in
-`services/api/app/modules/guard/website_protection.py` and runs inside the same
-`scan_brand` run as Google listing checks (scheduled worker and manual/MCP
-scan). It never auto-reports to Google, registrars or hosting providers.
+`services/api/app/modules/guard/website_protection.py` (scoring, page analysis,
+classification, review pass, scan orchestration), `website_discovery.py` (host
+normalization, IDN skeletons, permutations, CT sources, DNS prefilter) and
+`website_evidence.py` (RDAP, DNS, TLS, parked-domain heuristics, Google Web
+Risk). It runs inside the same `scan_brand` run as Google listing checks
+(scheduled worker and manual/MCP scan). It never auto-reports to Google,
+registrars or hosting providers.
 
-Alert types (place id `web:<registrable-domain>`):
+Alert types (place id `web:<registrable-domain>`, or `web:<host>` for official
+subdomains):
 - `LOOKALIKE_DOMAIN` - suspicious domain using/resembling the brand outside
   official/approved domains.
-- `WEBSITE_IMPERSONATION` - page claims to be official or collects login/payment.
+- `WEBSITE_IMPERSONATION` - page claims to be official or collects
+  login/payment/OTP.
 - `UNAUTHORIZED_AGENT_SITE` - unapproved site claiming to be an official
   branch/agent/dealer/distributor.
+- `UNEXPECTED_SUBDOMAIN` - a high-risk subdomain certificate (e.g.
+  `login.<official-domain>`) appeared in Certificate Transparency logs after
+  the brand profile was created and is not in official/approved domains.
 
 Discovery and analysis (deterministic, no LLM in the decision path):
 - Public web search through `ai_visibility.search.search_public_web`
@@ -308,26 +320,82 @@ Discovery and analysis (deterministic, no LLM in the decision path):
   `guard_brands.approved_domains` (max 50). Approved domains are never flagged
   and are treated as official for listing checks too.
 
-Domain scoring (`score_domain`) is explainable and bounded: `brand_in_domain`
-(+35), `brand_in_url_path` (+35), `typo_domain` (+35, SequenceMatcher >= 0.82
-for tokens >= 5 chars), `shared_hosting` (+10), `suspicious_keyword`
-(+15 each, max +30; `high_risk_keyword` sub-signal), `suspicious_tld` (+15),
-`hyphenated_domain` (+5). Shared-hosting user content is a candidate even when
-its parent domain is ignored (`sites.google.com`, `*.pages.dev`,
-`*.vercel.app`, `*.netlify.app`, `*.github.io`, `*.workers.dev`, `*.web.app`,
-`*.firebaseapp.com`, `*.blogspot.com`, `*.glitch.me`); private suffixes are
-grouped per tenant subdomain and `sites.google.com` reads the brand from the
-URL path. Real Google/social/search hosts stay ignored.
+Phase 1 discovery and evidence (all bounded, fail-soft, no LLM):
+- **Official-domain CT:** `website_discovery.lookup_official_ct` queries
+  ctlogs.dev `/v1/hosts/{domain}` (default) and falls back to Cert Spotter
+  `/v1/issuances?domain=...&include_subdomains=true` (optional bearer
+  `SSL_MATE_CT_API_KEY`). Subdomains that are not official/approved, whose
+  earliest certificate is **after** `guard_brands.created_at`, and whose label
+  contains a high-risk keyword (or brand + suspicious keyword) are checked and
+  can raise `UNEXPECTED_SUBDOMAIN` (`score_official_subdomain`). Generic hosts
+  (`www`, `api`, `staging`, `mail`) stay quiet. Optional ctlogs.dev org search
+  (`CTLOGS_API_KEY`) runs as a brand CT fallback when crt.sh fails.
+- **Permutations:** `website_discovery.generate_domain_permutations` builds a
+  bounded list (default max 200, `GUARD_BRAND_WEBSITE_MAX_PERMUTATIONS`) of
+  typo variants, TLD swaps and brand+keyword domains (login/verify/support/
+  official/care/service/agent/order/pay/payment/account/sa/ksa/gulf/admin) for
+  the brand's ASCII tokens, interleaved across tokens. Each candidate is DNS
+  resolved first (`resolve_public_ips` through `filter_registered_domains`,
+  concurrency `GUARD_BRAND_WEBSITE_PERMUTATION_DNS_CONCURRENCY`, default 20)
+  and only publicly resolving domains become candidates (`source=permutation`).
+- **IDN / homoglyphs:** `website_discovery.idn_skeleton` decodes `xn--` labels
+  and folds common confusables/digits (e.g. Cyrillic `а` -> `a`,
+  `0` -> `o`, `1` -> `l`). A brand match found only after folding adds
+  `homoglyph_domain`.
+- **RDAP / DNS / TLS / favicon / clone similarity:** for the fetched candidates
+  (`website_evidence.py`) we look up RDAP (IANA bootstrap, fallback
+  `rdap.org`, cached bootstrap, raw JSON SHA-256), DNS A/AAAA/MX/NS/TXT, the
+  TLS certificate summary (SHA-256, issuer, subject, SAN, validity), the
+  favicon SHA-256 (bounded 64 KB), and compare page text shingles with the
+  official homepage. Signals: `newly_registered_domain` (< 90 days),
+  `parked_domain`, `no_mx_record`, `redirects_to_official`,
+  `favicon_matches_official`, `page_cloned_from_official`.
+- **Google Web Risk (optional):** when `GOOGLE_WEB_RISK_API_KEY` is set,
+  fetched candidate URLs are checked with the Web Risk Lookup API (`URIs`
+  search over MALWARE/SOCIAL_ENGINEERING/UNWANTED_SOFTWARE, 100k calls/month
+  free) and flagged as `web_risk_flagged`. The non-commercial Safe Browsing API
+  is never called.
+- **Richer page evidence:** HTTPS fetches use
+  `core.pinned_http.fetch_pinned_evidence` (same SSRF + DNS-pinning
+  guarantees) and record HTTP status, final URL, redirect chain and a curated
+  header subset. Parsed signals add OTP prompts, IBAN/card/CVV fields, WhatsApp
+  links, iframes, meta refresh and JS-only pages.
+- **Review/suppression data:** suppression reasons are stored per scan in
+  `guard_brand_scans.website_review` (and returned by the scan APIs); low
+  severity findings (< 40) are created on the dashboard but never emailed or
+  notified. `GUARD_BRAND_WEBSITE_SHADOW=true` records would-be findings in
+  `website_review` with reason `shadow_mode` and creates no alerts.
+
+Domain scoring (`score_domain` + `SIGNAL_WEIGHTS`, rule version
+`brand_website_rules_v1`) is explainable: `brand_in_domain` (+35),
+`brand_in_url_path` (+35), `typo_domain` (+35, SequenceMatcher >= 0.82 for
+tokens >= 5 chars), `homoglyph_domain` (+15), `shared_hosting` (+10),
+`suspicious_keyword` (+15), `multiple_suspicious_keywords` (+15),
+`suspicious_tld` (+15), `hyphenated_domain` (+5), `brand_mentioned_on_page`
+(+10), `brand_in_title` (+10), `login_form` (+25), `payment_form` (+25),
+`otp_form` (+25), `official_claim` (+15), `agent_claim` (+20),
+`official_phone_found` (+10), `official_address_found` (+10),
+`favicon_matches_official` (+15), `page_cloned_from_official` (+20),
+`newly_registered_domain` (+15), `web_risk_flagged` (+30), `parked_domain`
+(-25), `redirects_to_official` (-20), `unexpected_official_subdomain` (+45),
+`brand_in_subdomain` (+10). Severity: high >= 70, medium 40-69, low < 40. Each
+finding stores `rule_version` and `rules: [{rule_id, weight, explanation}]`.
+Shared-hosting user content is a candidate even when its parent domain is
+ignored (`sites.google.com`, `*.pages.dev`, `*.vercel.app`, `*.netlify.app`,
+`*.github.io`, `*.workers.dev`, `*.web.app`, `*.firebaseapp.com`,
+`*.blogspot.com`, `*.glitch.me`); private suffixes are grouped per tenant
+subdomain and `sites.google.com` reads the brand from the URL path. Real
+Google/social/search hosts stay ignored.
 
 Classification (`_classify`) and review pass (`review_website_finding`): page
-evidence with brand mention + login/payment form -> `WEBSITE_IMPERSONATION`
+evidence with brand mention + login/payment/OTP form -> `WEBSITE_IMPERSONATION`
 (high); brand + official claim/phone/address -> `WEBSITE_IMPERSONATION`;
-brand + agent claim -> `UNAUTHORIZED_AGENT_SITE`; lookalike without page
-evidence -> `LOOKALIKE_DOMAIN`. The review pass suppresses weak lookalike-only
-matches (score < 45, or < 60 without suspicious context), requires supporting
-evidence for impersonation/agent findings and records a suppressed count
-(logged as `Guard website review pass suppressed=N` and returned as
-`website_suppressed`). One active website alert per domain is kept; escalating
+brand + agent claim -> `UNAUTHORIZED_AGENT_SITE`; official-domain CT
+subdomain -> `UNEXPECTED_SUBDOMAIN`; lookalike without page evidence ->
+`LOOKALIKE_DOMAIN`. The review pass suppresses weak lookalike-only matches
+(score < 45, or < 60 without suspicious context), parked/redirecting pages,
+and weak impersonation/agent findings; suppression reasons are stored in
+`website_review`. One active website alert per domain is kept; escalating
 lookalike -> agent -> impersonation updates the same alert in place and
 triggers a fresh batched notification/email.
 
@@ -340,13 +408,14 @@ Actions:
   `approved_domains` and mark it `IGNORED`.
 - `GET /api/v1/guard/alerts/{id}/report-guide` (`guard/report_guide.py`) returns
   the Google Business Redressal guide for listing/edit alerts, and for website
-  alerts returns Safe Browsing + registrar/ICANN links, the domain/URL/signals,
-  and copy-ready English and Arabic abuse report messages.
+  alerts returns Safe Browsing + registrar/ICANN links, RDAP registrar and
+  abuse email when available, the domain/URL/signals, and copy-ready English
+  and Arabic abuse report messages (subdomain alerts get their own checklist).
 - Alerts, scan details and the report guide page are shown on
   `/dashboard/guard#brand-protection` and
   `/dashboard/guard/alerts/[alertId]/report-guide`; scan history links to
-  `/dashboard/guard/scans/[scanId]` (including website query/candidate counts
-  and warnings).
+  `/dashboard/guard/scans/[scanId]` (including website query/candidate counts,
+  warnings and the review/suppressed list).
 
 Configuration (`services/api/app/config.py`):
 `GUARD_BRAND_WEBSITE_ENABLED` (true), `GUARD_BRAND_WEBSITE_MAX_SEARCH_QUERIES`
@@ -358,7 +427,14 @@ Configuration (`services/api/app/config.py`):
 `GUARD_BRAND_WEBSITE_CT_ENABLED` (true),
 `GUARD_BRAND_WEBSITE_CT_TIMEOUT_SECONDS` (8.0),
 `GUARD_BRAND_WEBSITE_CT_MAX_BYTES` (2097152),
-`GUARD_BRAND_WEBSITE_CT_ATTEMPTS` (2).
+`GUARD_BRAND_WEBSITE_CT_ATTEMPTS` (2),
+`GUARD_BRAND_WEBSITE_MAX_PERMUTATIONS` (200),
+`GUARD_BRAND_WEBSITE_PERMUTATION_DNS_CONCURRENCY` (20),
+`GUARD_BRAND_WEBSITE_SHADOW` (false),
+`GUARD_BRAND_WEBSITE_CTLOGS_ENABLED` (true),
+`GUARD_BRAND_WEBSITE_CERTSPOTTER_ENABLED` (true),
+`SSL_MATE_CT_API_KEY` (empty), `CTLOGS_API_KEY` (empty),
+`GOOGLE_WEB_RISK_API_KEY` (empty).
 
 Retention: `retention.cleanup_guard_alerts` and `retention.cleanup_guard_scans`
 (registered in `cleanup_all`) prune `RESOLVED`/`IGNORED` `guard_alerts` and
@@ -366,10 +442,9 @@ Retention: `retention.cleanup_guard_alerts` and `retention.cleanup_guard_scans`
 `OPEN`/`REPORTED` alerts are never pruned.
 
 Not yet implemented (planned in `readiness-report.html#brand-protection-plan`):
-domain permutations, RDAP/DNS/registrar evidence, IDN confusables, screenshot/
-rendered DOM capture, Cert Spotter/SSLMate CT fallbacks, Places pagination and
-consumer-alert fields, duplicate-listing alert type, review/anomaly alerts,
-evidence packet export and plan metering.
+rendered screenshot capture (Playwright), Places pagination and consumer-alert
+fields, duplicate-listing alert type, review/anomaly alerts, evidence packet
+export, plan metering and Places API caching compliance decisions.
 
 MCP Brand Protection tools (`services/api/app/modules/mcp_server/tools/brand_protection.py`):
 - Read (`sayvors:read`): `sayvors_guard_brand_profile`,
@@ -384,8 +459,10 @@ MCP Brand Protection tools (`services/api/app/modules/mcp_server/tools/brand_pro
   denied fail-closed by the standard scoped-tool wrapper.
 
 Tests: `services/api/tests/test_guard_brand_protection.py` (shared-hosting and
-IDN/path-host scoring, query rotation/aliases/Arabic, review pass, CT retries,
-website batching/escalation, whitelisting, report guide, retention) and
+IDN/path-host scoring, permutations, RDAP/DNS/Web Risk evidence, official-domain
+CT fallback and subdomain alerts, query rotation/aliases/Arabic, review pass,
+shadow mode, low-severity notification gating, CT retries, website batching/
+escalation, whitelisting, report guide, retention) and
 `services/api/tests/test_mcp_brand_protection.py` (MCP read/write/profile/
 scope).
 

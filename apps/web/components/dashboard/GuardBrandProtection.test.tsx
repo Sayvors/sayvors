@@ -429,8 +429,18 @@ describe("GuardBrandProtection", () => {
           "suspicious_keyword",
           "login_form",
           "official_claim",
+          "newly_registered_domain",
+          "web_risk_flagged",
+          "homoglyph_domain",
         ],
         fetch_status: "ok",
+        registrar: "Example Registrar, Inc.",
+        abuse_email: "abuse@example-registrar.example",
+        domain_created_at: "2026-12-01T00:00:00Z",
+        domain_age_days: 23,
+        web_risk_flagged: true,
+        final_url: "https://tamkeen-login.xyz/account",
+        http_status: 200,
       },
       expected_value: {
         official_domains: ["tamkeen.example"],
@@ -447,6 +457,15 @@ describe("GuardBrandProtection", () => {
     expect(
       screen.getByText("Page contains a login form or password field"),
     ).toBeInTheDocument();
+    expect(
+      screen.getByText("Domain uses lookalike/homoglyph characters"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Example Registrar, Inc.")).toBeInTheDocument();
+    expect(screen.getByText("abuse@example-registrar.example")).toBeInTheDocument();
+    expect(screen.getByText(/23 days/)).toBeInTheDocument();
+    expect(screen.getByText("Google Web Risk")).toBeInTheDocument();
+    expect(screen.getByText("Flagged")).toBeInTheDocument();
+    expect(screen.getByText("HTTP status")).toBeInTheDocument();
     const openWebsite = screen.getByRole("link", { name: "Open website" });
     expect(openWebsite).toHaveAttribute(
       "href",
@@ -518,6 +537,9 @@ describe("GuardBrandProtection", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Unauthorized agent site" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Unexpected subdomain" }),
     ).toBeInTheDocument();
 
     fireEvent.click(

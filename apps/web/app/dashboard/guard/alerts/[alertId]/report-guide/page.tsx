@@ -37,6 +37,7 @@ const WEBSITE_ALERT_TYPES = [
   "LOOKALIKE_DOMAIN",
   "WEBSITE_IMPERSONATION",
   "UNAUTHORIZED_AGENT_SITE",
+  "UNEXPECTED_SUBDOMAIN",
 ];
 
 function isWebsiteAlert(alertType: string | undefined): boolean {

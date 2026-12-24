@@ -242,6 +242,11 @@ class GuardBrandScan(Base):
     alerts: Mapped[list] = mapped_column(JSON, default=list, server_default="[]", nullable=False)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     website_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Bounded list of website candidates suppressed by the review pass (or
+    # shadow mode) for tuning visibility: [{host, domain, alert_type, reason, score}]
+    website_review: Mapped[list] = mapped_column(
+        JSON, default=list, server_default="[]", nullable=False
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
     )
