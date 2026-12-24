@@ -167,5 +167,11 @@ describe("Guard scan detail page", () => {
       "https://safebrowsing.google.com/safebrowsing/report_phish/",
     );
     expect(screen.queryByRole("link", { name: "Open on Google Maps" })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Report guide" }),
+    ).toHaveAttribute(
+      "href",
+      "/dashboard/guard/alerts/web-alert-1/report-guide",
+    );
   });
 });

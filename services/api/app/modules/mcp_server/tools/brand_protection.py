@@ -701,14 +701,14 @@ async def sayvors_guard_alert_report_guide(alert_id: str) -> str:
     """Copy-ready Google Business Redressal complaint guide for one alert.
 
     Args:
-        alert_id: listing or unauthorized-edit alert id from
-            sayvors_guard_brand_alerts. Website alerts use Safe Browsing and
-            the registrar instead.
+        alert_id: listing, unauthorized-edit or website alert id from
+            sayvors_guard_brand_alerts.
 
     Returns:
         Markdown with the recommended "Select one" category, exact Google
         Maps URL, every form field, the factual complaint explanation and a
-        before-you-submit checklist.
+        before-you-submit checklist. Website alerts return Safe Browsing and
+        registrar/host abuse links plus English/Arabic abuse messages.
     """
     from ...guard import report_guide
     from ...users.models import User

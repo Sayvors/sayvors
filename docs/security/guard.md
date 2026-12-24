@@ -266,6 +266,129 @@ Guard API routes, and the Guard dashboard):
   protection works" information section at the bottom. `/dashboard/guard#brand-protection`
   opens the Brand Protection tab.
 
+### Website protection: lookalike domains & impersonation pages
+
+Migration `20261231320400_guard_brand_website_protection.py` adds
+`guard_brands.approved_domains` (JSON, partner/agency domains),
+`guard_brands.website_scan_enabled` (BOOLEAN, default true) and scan metrics
+`guard_brand_scans.website_queries`, `website_candidates`, `website_error`.
+Website protection lives in
+`services/api/app/modules/guard/website_protection.py` and runs inside the same
+`scan_brand` run as Google listing checks (scheduled worker and manual/MCP
+scan). It never auto-reports to Google, registrars or hosting providers.
+
+Alert types (place id `web:<registrable-domain>`):
+- `LOOKALIKE_DOMAIN` - suspicious domain using/resembling the brand outside
+  official/approved domains.
+- `WEBSITE_IMPERSONATION` - page claims to be official or collects login/payment.
+- `UNAUTHORIZED_AGENT_SITE` - unapproved site claiming to be an official
+  branch/agent/dealer/distributor.
+
+Discovery and analysis (deterministic, no LLM in the decision path):
+- Public web search through `ai_visibility.search.search_public_web`
+  (Bing RSS -> Bing HTML -> DuckDuckGo; 6h cache, tenant/global rate limits).
+- `_search_query_plan` always queries the brand name first, then rotates extra
+  queries by the brand's prior scan count: brand/alias + login/support/official/
+  verify account in the script of each term (English or Arabic) plus the first
+  official phone number. Configured aliases are included (bounded per scan by
+  `GUARD_BRAND_WEBSITE_MAX_SEARCH_QUERIES`, default 3).
+- Certificate Transparency via `crt.sh` JSON with two URL forms and bounded
+  retries (`GUARD_BRAND_WEBSITE_CT_ATTEMPTS`, default 2). CT outage is logged
+  and does not fail a scan when public web search succeeded; if all discovery
+  sources fail and website protection is the only source, the scan is marked
+  failed.
+- Up to `GUARD_BRAND_WEBSITE_MAX_FETCHES` (default 8) candidates are fetched
+  through the SSRF-guarded, DNS-pinned `core.pinned_http.fetch_pinned_media`
+  (timeout 6s, 512 KB cap, content types HTML/XHTML/plain text). Parsed signals:
+  title, meta description, bounded visible text, forms/inputs, password field,
+  payment fields, `tel:` links, official/agent claim phrases (English + Arabic),
+  brand mention/title, official phone/address presence.
+- Official domains come from `guard_brands.official_domains` and whitelist
+  `official_website`; partner/agency domains from
+  `guard_brands.approved_domains` (max 50). Approved domains are never flagged
+  and are treated as official for listing checks too.
+
+Domain scoring (`score_domain`) is explainable and bounded: `brand_in_domain`
+(+35), `brand_in_url_path` (+35), `typo_domain` (+35, SequenceMatcher >= 0.82
+for tokens >= 5 chars), `shared_hosting` (+10), `suspicious_keyword`
+(+15 each, max +30; `high_risk_keyword` sub-signal), `suspicious_tld` (+15),
+`hyphenated_domain` (+5). Shared-hosting user content is a candidate even when
+its parent domain is ignored (`sites.google.com`, `*.pages.dev`,
+`*.vercel.app`, `*.netlify.app`, `*.github.io`, `*.workers.dev`, `*.web.app`,
+`*.firebaseapp.com`, `*.blogspot.com`, `*.glitch.me`); private suffixes are
+grouped per tenant subdomain and `sites.google.com` reads the brand from the
+URL path. Real Google/social/search hosts stay ignored.
+
+Classification (`_classify`) and review pass (`review_website_finding`): page
+evidence with brand mention + login/payment form -> `WEBSITE_IMPERSONATION`
+(high); brand + official claim/phone/address -> `WEBSITE_IMPERSONATION`;
+brand + agent claim -> `UNAUTHORIZED_AGENT_SITE`; lookalike without page
+evidence -> `LOOKALIKE_DOMAIN`. The review pass suppresses weak lookalike-only
+matches (score < 45, or < 60 without suspicious context), requires supporting
+evidence for impersonation/agent findings and records a suppressed count
+(logged as `Guard website review pass suppressed=N` and returned as
+`website_suppressed`). One active website alert per domain is kept; escalating
+lookalike -> agent -> impersonation updates the same alert in place and
+triggers a fresh batched notification/email.
+
+Actions:
+- Owner reports go to Google Safe Browsing
+  (`https://safebrowsing.google.com/safebrowsing/report_phish/`) or the
+  registrar lookup (`https://lookup.icann.org/en/lookup?q=<domain>`), never
+  automatically. `POST /api/v1/guard/alerts/{id}/whitelist` and
+  `POST /api/v1/guard/alerts/bulk-whitelist` add a website alert's domain to
+  `approved_domains` and mark it `IGNORED`.
+- `GET /api/v1/guard/alerts/{id}/report-guide` (`guard/report_guide.py`) returns
+  the Google Business Redressal guide for listing/edit alerts, and for website
+  alerts returns Safe Browsing + registrar/ICANN links, the domain/URL/signals,
+  and copy-ready English and Arabic abuse report messages.
+- Alerts, scan details and the report guide page are shown on
+  `/dashboard/guard#brand-protection` and
+  `/dashboard/guard/alerts/[alertId]/report-guide`; scan history links to
+  `/dashboard/guard/scans/[scanId]` (including website query/candidate counts
+  and warnings).
+
+Configuration (`services/api/app/config.py`):
+`GUARD_BRAND_WEBSITE_ENABLED` (true), `GUARD_BRAND_WEBSITE_MAX_SEARCH_QUERIES`
+(3), `GUARD_BRAND_WEBSITE_MAX_CANDIDATES` (30),
+`GUARD_BRAND_WEBSITE_MAX_FETCHES` (8),
+`GUARD_BRAND_WEBSITE_FETCH_CONCURRENCY` (4),
+`GUARD_BRAND_WEBSITE_FETCH_TIMEOUT_SECONDS` (6.0),
+`GUARD_BRAND_WEBSITE_MAX_PAGE_BYTES` (524288),
+`GUARD_BRAND_WEBSITE_CT_ENABLED` (true),
+`GUARD_BRAND_WEBSITE_CT_TIMEOUT_SECONDS` (8.0),
+`GUARD_BRAND_WEBSITE_CT_MAX_BYTES` (2097152),
+`GUARD_BRAND_WEBSITE_CT_ATTEMPTS` (2).
+
+Retention: `retention.cleanup_guard_alerts` and `retention.cleanup_guard_scans`
+(registered in `cleanup_all`) prune `RESOLVED`/`IGNORED` `guard_alerts` and
+`guard_brand_scans` older than `GUARD_ALERT_RETENTION_DAYS` (default 365).
+`OPEN`/`REPORTED` alerts are never pruned.
+
+Not yet implemented (planned in `readiness-report.html#brand-protection-plan`):
+domain permutations, RDAP/DNS/registrar evidence, IDN confusables, screenshot/
+rendered DOM capture, Cert Spotter/SSLMate CT fallbacks, Places pagination and
+consumer-alert fields, duplicate-listing alert type, review/anomaly alerts,
+evidence packet export and plan metering.
+
+MCP Brand Protection tools (`services/api/app/modules/mcp_server/tools/brand_protection.py`):
+- Read (`sayvors:read`): `sayvors_guard_brand_profile`,
+  `sayvors_guard_brand_status`, `sayvors_guard_brand_alerts`,
+  `sayvors_guard_brand_scans`, `sayvors_guard_brand_scan`,
+  `sayvors_guard_alert_report_guide`.
+- Write (`sayvors:write`): `sayvors_update_guard_brand_profile`,
+  `sayvors_add_guard_brand_keyword`, `sayvors_remove_guard_brand_keyword`,
+  `sayvors_run_guard_brand_scan`, `sayvors_update_guard_alert_status`,
+  `sayvors_whitelist_guard_alert`.
+- Brand Protection is workspace-wide; location-restricted MCP credentials are
+  denied fail-closed by the standard scoped-tool wrapper.
+
+Tests: `services/api/tests/test_guard_brand_protection.py` (shared-hosting and
+IDN/path-host scoring, query rotation/aliases/Arabic, review pass, CT retries,
+website batching/escalation, whitelisting, report guide, retention) and
+`services/api/tests/test_mcp_brand_protection.py` (MCP read/write/profile/
+scope).
+
 ## Not In Scope (Yet)
 
 - Google-managed identity fields (`latitude`, `longitude`, `place_id`,

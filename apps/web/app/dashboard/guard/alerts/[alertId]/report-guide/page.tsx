@@ -33,12 +33,24 @@ interface ReportGuide {
   notes: string[];
 }
 
+const WEBSITE_ALERT_TYPES = [
+  "LOOKALIKE_DOMAIN",
+  "WEBSITE_IMPERSONATION",
+  "UNAUTHORIZED_AGENT_SITE",
+];
+
+function isWebsiteAlert(alertType: string | undefined): boolean {
+  return Boolean(alertType && WEBSITE_ALERT_TYPES.includes(alertType));
+}
+
 const COPY = {
   en: {
     eyebrow: "BRAND PROTECTION · REPORT GUIDE",
     title: "Google report guide",
     subtitle:
       "Use these exact details in the Google Business Redressal Complaint Form. Specific facts and quoted listing content help reviewers act faster.",
+    websiteSubtitle:
+      "Use these exact details to report this website to Google Safe Browsing and to the domain registrar/host. Specific facts help reviewers act faster.",
     back: "Back to Brand protection",
     loading: "Loading report guide…",
     loadFailed: "Could not load this report guide.",
@@ -47,7 +59,12 @@ const COPY = {
     categoryTitle: "Select this in Google's form",
     categoryHint:
       "Under “Identify the content that might lead to fraudulent activity”, choose:",
+    websiteCategoryTitle: "How to report this website",
+    websiteCategoryHint:
+      "This is a website impersonation alert. Report it to Google Safe Browsing and to the registrar/host abuse contact below.",
+    websiteCategoryChip: "Safe Browsing + Registrar abuse",
     formCta: "Open Google Business Redressal Complaint Form",
+    safeBrowsingCta: "Open Google Safe Browsing report",
     mapsCta: "Open the Google Maps listing",
     fieldsTitle: "What to put in each field",
     fieldsHint: "Copy each value into the matching field on Google's form.",
@@ -66,6 +83,8 @@ const COPY = {
     title: "دليل الإبلاغ إلى Google",
     subtitle:
       "استخدم هذه التفاصيل نفسها في نموذج شكوى Google Business Redressal. الحقائق المحددة ونصوص القائمة المقتبسة تساعد المراجعين على التصرف بسرعة.",
+    websiteSubtitle:
+      "استخدم هذه التفاصيل للإبلاغ عن هذا الموقع إلى Google Safe Browsing وإلى الشركة المسجّلة/المستضيف. الحقائق المحددة تساعد المراجعين على التصرف بسرعة.",
     back: "العودة إلى حماية النشاط",
     loading: "جارٍ تحميل دليل الإبلاغ…",
     loadFailed: "تعذّر تحميل دليل الإبلاغ.",
@@ -74,7 +93,12 @@ const COPY = {
     categoryTitle: "اختر هذا في نموذج Google",
     categoryHint:
       "ضمن «حدد المحتوى الذي قد يؤدي إلى نشاط احتيالي»، اختر:",
+    websiteCategoryTitle: "كيفية الإبلاغ عن هذا الموقع",
+    websiteCategoryHint:
+      "هذا تنبيه انتحال موقع. أبلغ عنه إلى Google Safe Browsing وإلى جهة اتصال الإساءة لدى المسجّل/المستضيف بالأسفل.",
+    websiteCategoryChip: "Safe Browsing + إساءة المسجّل",
     formCta: "فتح نموذج شكوى Google Business Redressal",
+    safeBrowsingCta: "فتح نموذج الإبلاغ في Google Safe Browsing",
     mapsCta: "فتح القائمة في Google Maps",
     fieldsTitle: "ما تكتبه في كل حقل",
     fieldsHint: "انسخ كل قيمة إلى الحقل المطابق في نموذج Google.",
@@ -110,6 +134,7 @@ export default function GuardReportGuidePage() {
       ) as Promise<ReportGuide>,
   });
   const guide = guideQuery.data;
+  const websiteGuide = isWebsiteAlert(guide?.alert_type);
 
   const handleCopy = async (key: string, value: string) => {
     setError(null);
@@ -137,7 +162,7 @@ export default function GuardReportGuidePage() {
               {copy.title}
             </h1>
             <p className="mt-1 max-w-2xl text-[12px] leading-relaxed text-[var(--ui-ink-2)]">
-              {copy.subtitle}
+              {websiteGuide ? copy.websiteSubtitle : copy.subtitle}
             </p>
             {guide && (
               <p className="mt-2 text-[12px] font-semibold text-[var(--ui-ink-2)]">
@@ -193,13 +218,13 @@ export default function GuardReportGuidePage() {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
-                    {copy.categoryTitle}
+                    {websiteGuide ? copy.websiteCategoryTitle : copy.categoryTitle}
                   </p>
                   <p className="mt-1 text-[11.5px] text-[var(--ui-ink-2)]">
-                    {copy.categoryHint}
+                    {websiteGuide ? copy.websiteCategoryHint : copy.categoryHint}
                   </p>
                   <span className="mt-2 inline-flex rounded-full bg-deep-violet px-3 py-1 text-[12px] font-bold text-white">
-                    {guide.category}
+                    {websiteGuide ? copy.websiteCategoryChip : guide.category}
                   </span>
                   <p className="mt-2 max-w-2xl text-[11.5px] leading-relaxed text-[var(--ui-ink-2)]">
                     {guide.category_reason}
@@ -212,7 +237,7 @@ export default function GuardReportGuidePage() {
                     rel="noreferrer"
                     className="inline-flex h-8 items-center justify-center rounded-[8px] bg-deep-violet px-3 text-[11.5px] font-bold text-white transition hover:bg-deep-violet/90 active:translate-y-px"
                   >
-                    {copy.formCta} ↗
+                    {websiteGuide ? copy.safeBrowsingCta : copy.formCta} ↗
                   </a>
                   {guide.maps_url && (
                     <a
@@ -326,7 +351,7 @@ export default function GuardReportGuidePage() {
                 rel="noreferrer"
                 className="inline-flex h-8 items-center rounded-[8px] bg-deep-violet px-3 text-[11.5px] font-bold text-white transition hover:bg-deep-violet/90 active:translate-y-px"
               >
-                {copy.bottomCta} ↗
+                {websiteGuide ? copy.safeBrowsingCta : copy.bottomCta} ↗
               </a>
             </div>
           </>

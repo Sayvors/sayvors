@@ -65,8 +65,9 @@ USER_AGENT = "SayvorsGuardBot/1.0 (+https://sayvors.com/bot)"
 # Social/search/directory hosts are not useful impersonation targets for this
 # layer: their pages are usually login-walled, are legitimate reviews/news, or
 # are handled by platform reporting separately. Free hosting subdomains (e.g.
-# sites.google.com, blogspot.com) are intentionally NOT ignored because those
-# are frequently used for phishing pages.
+# sites.google.com, blogspot.com) are intentionally handled by
+# SHARED_HOSTING_SUFFIXES below and are never ignored, because they are
+# frequently used for phishing pages.
 IGNORED_DOMAIN_SUFFIXES = frozenset({
     "google.com",
     "googleusercontent.com",
@@ -101,6 +102,41 @@ IGNORED_DOMAIN_SUFFIXES = frozenset({
     "t.co",
     "tinyurl.com",
 })
+
+# Free/user-content hosting platforms where brand impersonation pages commonly
+# live. These override the parent-domain ignore rules above (e.g.
+# sites.google.com is user content while google.com is ignored).
+SHARED_HOSTING_SUFFIXES = frozenset({
+    "sites.google.com",
+    "pages.dev",
+    "vercel.app",
+    "netlify.app",
+    "github.io",
+    "workers.dev",
+    "web.app",
+    "firebaseapp.com",
+    "blogspot.com",
+    "glitch.me",
+})
+
+# Shared-hosting suffixes whose label before the suffix is tenant-controlled
+# (brand-login.pages.dev, brand.blogspot.com). Used by registrable_domain so
+# each tenant subdomain is its own identity instead of the platform root.
+PRIVATE_SUFFIXES = frozenset({
+    "pages.dev",
+    "vercel.app",
+    "netlify.app",
+    "github.io",
+    "workers.dev",
+    "web.app",
+    "firebaseapp.com",
+    "blogspot.com",
+    "glitch.me",
+})
+
+# User-content hosts where the brand typically appears in the URL path
+# (sites.google.com/view/<brand>) rather than in the hostname.
+PATH_HOSTS = frozenset({"sites.google.com"})
 
 # Common multi-label public suffixes. This is a bounded heuristic rather than
 # a full PSL dependency: it only needs to group subdomains for deduplication.
@@ -445,7 +481,13 @@ def registrable_domain(host: str | None) -> str | None:
     normalized = normalize_host(host)
     if not normalized:
         return None
+    if normalized in PATH_HOSTS:
+        return normalized
     parts = normalized.split(".")
+    for suffix in PRIVATE_SUFFIXES:
+        suffix_parts = suffix.split(".")
+        if len(parts) > len(suffix_parts) and ".".join(parts[-len(suffix_parts):]) == suffix:
+            return ".".join(parts[-(len(suffix_parts) + 1):])
     if len(parts) <= 2:
         return normalized
     if ".".join(parts[-2:]) in SECOND_LEVEL_SUFFIXES:
@@ -462,7 +504,16 @@ def host_matches_set(host: str | None, allowed: set[str] | frozenset[str]) -> bo
     return False
 
 
+def is_shared_hosting_host(host: str | None) -> bool:
+    """True for user-content/free-hosting hosts (brand.pages.dev, sites.google.com)."""
+    return host_matches_set(host, SHARED_HOSTING_SUFFIXES)
+
+
 def is_ignored_host(host: str) -> bool:
+    # Shared hosting wins over parent-domain ignore rules: sites.google.com is
+    # user content even though google.com is ignored.
+    if is_shared_hosting_host(host):
+        return False
     return host_matches_set(host, IGNORED_DOMAIN_SUFFIXES)
 
 
@@ -509,6 +560,7 @@ def score_domain(
     *,
     official_hosts: set[str],
     approved_hosts: set[str],
+    url_path: str | None = None,
 ) -> dict[str, Any] | None:
     """Deterministic domain-only signals. Returns None for allowed hosts."""
     normalized = normalize_host(host)
@@ -530,20 +582,25 @@ def score_domain(
     deobfuscated = _deobfuscate(name_compact)
     deobf_sld = _deobfuscate(sld_compact)
     tld = parts[-1]
+    path_compact = _ascii_compact(url_path or "")[:400]
+    path_host = normalized in PATH_HOSTS
+    shared_hosting = is_shared_hosting_host(normalized)
 
     signals: list[str] = []
     score = 0
     brand_in_domain = False
+    brand_in_url_path = False
     typo_domain = False
     for token in tokens:
         if not token or len(token) < 4:
             continue
+        if path_host:
+            if path_compact and (token in path_compact or token in _deobfuscate(path_compact)):
+                brand_in_url_path = True
         if token in name_compact or token in deobfuscated:
             brand_in_domain = True
-            break
         if token in sld_compact or token in deobf_sld:
             brand_in_domain = True
-            break
         if len(token) >= 5 and len(sld_compact) >= 4:
             ratio = difflib.SequenceMatcher(None, sld_compact, token).ratio()
             ratio_deobf = difflib.SequenceMatcher(None, deobf_sld, token).ratio()
@@ -553,12 +610,20 @@ def score_domain(
     if brand_in_domain:
         signals.append("brand_in_domain")
         score += 35
+    if brand_in_url_path:
+        signals.append("brand_in_url_path")
+        score += 35
     if typo_domain:
         signals.append("typo_domain")
         score += 35
+    if shared_hosting:
+        signals.append("shared_hosting")
+        score += 10
 
     host_tokens = set(re.split(r"[^a-z0-9]+", normalized))
-    compact_for_keywords = name_compact
+    compact_for_keywords = (
+        f"{name_compact}{path_compact}" if path_host else name_compact
+    )
     keyword_hits: list[str] = []
     for keyword in SUSPICIOUS_KEYWORDS:
         clean = keyword.replace("-", "").replace("_", "")
@@ -580,11 +645,13 @@ def score_domain(
         signals.append("hyphenated_domain")
         score += 5
 
-    lookalike = brand_in_domain or typo_domain
+    lookalike = brand_in_domain or typo_domain or brand_in_url_path
     return {
         "host": normalized,
         "registrable": registrable_domain(normalized) or normalized,
         "lookalike": lookalike,
+        "shared_hosting": shared_hosting,
+        "path_host": path_host,
         "signals": _dedupe_signals(signals),
         "score": score,
     }
@@ -770,6 +837,8 @@ def analyze_html(html: str, *, match_terms: list[str], official_phones: set[str]
 def _signal_labels(signals: list[str]) -> list[str]:
     labels = {
         "brand_in_domain": "Brand name appears in the domain",
+        "brand_in_url_path": "Brand name appears in the URL path",
+        "shared_hosting": "Hosted on a free/shared hosting platform",
         "typo_domain": "Domain resembles your brand (typo)",
         "suspicious_keyword": "Domain contains a suspicious keyword (login/support/secure)",
         "high_risk_keyword": "Domain contains a high-risk keyword (login/payment/verify)",
@@ -822,7 +891,9 @@ def review_website_finding(
     page = analysis or {}
     fetched = bool(page.get("fetched"))
     lookalike = bool(domain.get("lookalike"))
-    has_brand_domain = "brand_in_domain" in signals or "typo_domain" in signals
+    has_brand_domain = bool(
+        {"brand_in_domain", "typo_domain", "brand_in_url_path"} & signals
+    )
     has_high_risk = bool(
         signals.intersection({"high_risk_keyword", "login_form", "payment_form"})
     )
@@ -1192,18 +1263,79 @@ def _source_error_message(codes: list[str], *, complete: bool) -> str:
     return f"Partial website coverage: {joined}. Other website checks still ran."
 
 
-def _search_query_plan(brand_name: str, max_queries: int) -> list[str]:
+_ARABIC_SCRIPT = re.compile(r"[\u0600-\u06FF]")
+
+
+def _has_arabic(value: str) -> bool:
+    return bool(_ARABIC_SCRIPT.search(value or ""))
+
+
+def _search_query_plan(
+    brand_name: str,
+    max_queries: int,
+    *,
+    aliases: list[str] | None = None,
+    scan_ordinal: int = 0,
+    official_phones: set[str] | None = None,
+) -> list[str]:
+    """Bounded search queries for one scan.
+
+    The brand name is always query 1. Extra queries include aliases, Arabic or
+    English variants depending on the script of each term, and the first
+    official phone number. Extra queries rotate by ``scan_ordinal`` (the number
+    of prior scans) so the small per-scan cap covers different terms over time.
+    """
     name = " ".join(str(brand_name or "").split())[:140]
     if not name:
         return []
-    plans = [
-        name,
-        f'"{name}" login',
-        f'"{name}" support',
-        f'"{name}" official',
-        f'"{name}" verify account',
+    limit = max(1, int(max_queries or 1))
+    terms: list[str] = [name]
+    seen_terms = {normalize_text(name)}
+    for raw in aliases or []:
+        alias = " ".join(str(raw or "").split())[:140]
+        if not alias:
+            continue
+        key = normalize_text(alias)
+        if not key or key in seen_terms:
+            continue
+        seen_terms.add(key)
+        terms.append(alias)
+        if len(terms) >= 2:
+            break
+    extras: list[str] = []
+    for term in terms:
+        if _has_arabic(term):
+            extras.extend([
+                f'"{term}" تسجيل الدخول',
+                f'"{term}" الدعم',
+                f'"{term}" الموقع الرسمي',
+                f'"{term}" التحقق من الحساب',
+            ])
+        else:
+            extras.extend([
+                f'"{term}" login',
+                f'"{term}" support',
+                f'"{term}" official',
+                f'"{term}" verify account',
+            ])
+    phones = sorted(
+        {str(p).strip() for p in (official_phones or set()) if str(p or "").strip()}
+    )
+    if phones:
+        extras.append(f'"{phones[0]}"')
+    deduped: list[str] = []
+    for item in extras:
+        if item not in deduped:
+            deduped.append(item)
+    if limit == 1 or not deduped:
+        return [name]
+    window = limit - 1
+    start = (max(0, int(scan_ordinal or 0)) * window) % len(deduped)
+    picked = [
+        deduped[(start + index) % len(deduped)]
+        for index in range(min(window, len(deduped)))
     ]
-    return plans[:max(1, min(len(plans), max_queries))]
+    return [name, *picked]
 
 
 async def scan_websites(
@@ -1223,6 +1355,7 @@ async def scan_websites(
     search_fn: SearchFn | None = None,
     ct_fn: CtFn | None = None,
     fetch_fn: FetchPageFn | None = None,
+    scan_ordinal: int = 0,
     now: datetime | None = None,
 ) -> WebsiteScanResult:
     """Run one bounded website-protection scan and return alert findings."""
@@ -1291,8 +1424,18 @@ async def scan_websites(
             tokens,
             official_hosts=official,
             approved_hosts=approved,
+            url_path=urlsplit(url).path or "/",
         )
         if domain is None:
+            return
+        if domain.get("path_host") and not (
+            "brand_in_url_path" in domain["signals"]
+            or "suspicious_keyword" in domain["signals"]
+            or any(token in _compact(f"{title} {snippet}") for token in tokens if token)
+        ):
+            # On path-based shared hosts (sites.google.com/view/<brand>) the
+            # platform hostname is generic, so require the brand in the URL
+            # path or in the search result text.
             return
         key = domain["registrable"]
         existing = candidates.get(key)
@@ -1338,7 +1481,13 @@ async def scan_websites(
     search_callable = search_fn or (
         lambda tid, query: _default_search(tid, query, tokens)
     )
-    queries = _search_query_plan(brand_name, max_search)
+    queries = _search_query_plan(
+        brand_name,
+        max_search,
+        aliases=alias_list,
+        scan_ordinal=scan_ordinal,
+        official_phones=phones,
+    )
     for query in queries:
         if len(candidates) >= max_cand:
             break

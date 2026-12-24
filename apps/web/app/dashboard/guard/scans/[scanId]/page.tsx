@@ -145,6 +145,8 @@ const COPY = {
     } as Record<string, string>,
     signalLabels: {
       brand_in_domain: "Brand name appears in the domain",
+      brand_in_url_path: "Brand name appears in the URL path",
+      shared_hosting: "Hosted on a free/shared hosting platform",
       typo_domain: "Domain resembles your brand (typo)",
       suspicious_keyword: "Domain contains a suspicious keyword",
       high_risk_keyword: "Domain contains a high-risk keyword",
@@ -267,6 +269,8 @@ const COPY = {
     } as Record<string, string>,
     signalLabels: {
       brand_in_domain: "اسم العلامة يظهر في النطاق",
+      brand_in_url_path: "اسم العلامة يظهر في مسار الرابط",
+      shared_hosting: "مستضاف على منصة استضافة مجانية/مشتركة",
       typo_domain: "النطاق يشبه علامتك (خطأ إملائي)",
       suspicious_keyword: "النطاق يحتوي كلمة مشبوهة",
       high_risk_keyword: "النطاق يحتوي كلمة عالية الخطورة",
@@ -749,6 +753,12 @@ export default function GuardScanDetailPage() {
                         <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--ui-line)] pt-3 text-[11.5px]">
                           {isWebsite ? (
                             <>
+                              <Link
+                                href={`/dashboard/guard/alerts/${encodeURIComponent(alert.id)}/report-guide`}
+                                className="inline-flex h-8 items-center justify-center rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-3 text-[11.5px] font-bold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)]"
+                              >
+                                {copy.reportGuide}
+                              </Link>
                               {websiteUrl && (
                                 <a
                                   href={websiteUrl}

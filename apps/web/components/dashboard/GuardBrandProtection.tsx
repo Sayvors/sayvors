@@ -347,6 +347,8 @@ const COPY = {
     actionFailed: "That action failed.",
     signalLabels: {
       brand_in_domain: "Brand name appears in the domain",
+      brand_in_url_path: "Brand name appears in the URL path",
+      shared_hosting: "Hosted on a free/shared hosting platform",
       typo_domain: "Domain resembles your brand (typo)",
       suspicious_keyword: "Domain contains a suspicious keyword (login/support/secure)",
       high_risk_keyword: "Domain contains a high-risk keyword (login/payment/verify)",
@@ -568,6 +570,8 @@ const COPY = {
     actionFailed: "فشل الإجراء.",
     signalLabels: {
       brand_in_domain: "اسم العلامة يظهر في النطاق",
+      brand_in_url_path: "اسم العلامة يظهر في مسار الرابط",
+      shared_hosting: "مستضاف على منصة استضافة مجانية/مشتركة",
       typo_domain: "النطاق يشبه علامتك (خطأ إملائي)",
       suspicious_keyword: "النطاق يحتوي كلمة مشبوهة (login/support/secure)",
       high_risk_keyword: "النطاق يحتوي كلمة عالية الخطورة (login/payment/verify)",
@@ -2127,6 +2131,12 @@ export default function GuardBrandProtection() {
                   <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--ui-line)] pt-3 text-[11.5px]">
                     {isWebsite ? (
                       <>
+                        <Link
+                          href={`/dashboard/guard/alerts/${encodeURIComponent(alert.id)}/report-guide`}
+                          className={SECONDARY_BUTTON}
+                        >
+                          {c.reportGuide}
+                        </Link>
                         {websiteUrl && (
                           <a
                             href={websiteUrl}

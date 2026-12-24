@@ -1469,6 +1469,7 @@ async def _notify_alerts_batch(
         return
     title, body = _batch_notification_text(brand, alerts)
     fake, tamper, website = _alert_counts(alerts)
+    website_only = website > 0 and fake == 0 and tamper == 0
     data: dict[str, Any] = {
         "batch": len(alerts) > 1,
         "alert_count": len(alerts),
@@ -1476,7 +1477,9 @@ async def _notify_alerts_batch(
         "tamper_count": tamper,
         "website_count": website,
         "alert_ids": [alert.id for alert in alerts[:100]],
-        "report_url": GOOGLE_REDRESSAL_FORM_URL,
+        "report_url": (
+            SAFE_BROWSING_REPORT_URL if website_only else GOOGLE_REDRESSAL_FORM_URL
+        ),
     }
     if len(alerts) == 1:
         alert = alerts[0]
@@ -2224,13 +2227,17 @@ async def _upsert_website_alert(
     source: str,
     scan_id: str,
     now: datetime,
-) -> tuple[GuardAlert, bool]:
+) -> tuple[GuardAlert, bool, bool]:
     """Keep one active website alert per domain, escalating its type if needed.
 
     The DB unique index is per (brand, place_id, alert_type), so a domain that
     was first a lookalike and later confirmed as impersonation would otherwise
     create a second alert. Collapsing website types here keeps the alert list
     actionable while preserving the higher-severity classification.
+
+    Returns ``(alert, created, escalated)``. ``escalated`` is True when an
+    existing active alert moved to a more serious type or severity, so the
+    caller can notify the owner about the upgrade.
     """
     place_id = normalize_place_id(finding.get("place_id"))
     alert_type = str(finding.get("alert_type") or "")
@@ -2247,7 +2254,7 @@ async def _upsert_website_alert(
         ).scalars().all()
     )
     if not existing_rows:
-        return await _upsert_alert(
+        alert, created = await _upsert_alert(
             db,
             brand,
             alert_type=alert_type,
@@ -2263,6 +2270,7 @@ async def _upsert_website_alert(
             scan_id=scan_id,
             now=now,
         )
+        return alert, created, False
 
     def _rank(row: GuardAlert) -> int:
         return web_protection.WEBSITE_ALERT_TYPE_RANK.get(row.alert_type, 0)
@@ -2270,8 +2278,11 @@ async def _upsert_website_alert(
     row = next((item for item in existing_rows if item.alert_type == alert_type), None)
     if row is None:
         row = max(existing_rows, key=_rank)
+    previous_type_rank = _rank(row)
+    severity_rank = {"low": 1, "medium": 2, "high": 3}
+    previous_severity_rank = severity_rank.get(str(row.severity or "low").lower(), 0)
     new_rank = web_protection.WEBSITE_ALERT_TYPE_RANK.get(alert_type, 0)
-    if new_rank > _rank(row):
+    if new_rank > previous_type_rank:
         row.alert_type = alert_type
     row.listing_name = _truncate(finding.get("listing_name"), 255) or row.listing_name
     row.address = _truncate(finding.get("address"), 1000) or row.address
@@ -2281,11 +2292,8 @@ async def _upsert_website_alert(
     expected = dict(row.expected_value or {})
     expected.update(finding.get("expected_value") or {})
     row.expected_value = expected
-    severity_rank = {"low": 1, "medium": 2, "high": 3}
     new_severity = str(finding.get("severity") or row.severity or "medium")[:16]
-    if severity_rank.get(new_severity, 0) >= severity_rank.get(
-        str(row.severity or "").lower(), 0
-    ):
+    if severity_rank.get(new_severity, 0) >= previous_severity_rank:
         row.severity = new_severity
     confidence = finding.get("confidence")
     if confidence is not None:
@@ -2296,8 +2304,11 @@ async def _upsert_website_alert(
         row.source_keyword = _truncate(str(keyword), MAX_KEYWORD_LENGTH)
     row.last_seen_at = now
     row.updated_at = now
+    escalated = new_rank > previous_type_rank or (
+        severity_rank.get(str(row.severity or "").lower(), 0) > previous_severity_rank
+    )
     db.add(row)
-    return row, False
+    return row, False, escalated
 
 
 async def scan_brand(
@@ -2436,6 +2447,7 @@ async def scan_brand(
         scan_id = str(uuid.uuid4())
         checked: set[str] = set()
         new_alerts: list[GuardAlert] = []
+        escalated_alerts: list[GuardAlert] = []
         queries = 0
         place_keywords = keywords[:max_keywords] if places_available else []
         for kw in place_keywords:
@@ -2571,6 +2583,16 @@ async def scan_brand(
                 for term in keywords[:max_keywords]
                 if str(term.keyword or "").strip()
             ]
+            prior_scans = int(
+                (
+                    await db.execute(
+                        select(func.count(GuardBrandScan.id)).where(
+                            GuardBrandScan.brand_id == brand_id
+                        )
+                    )
+                ).scalar_one()
+                or 0
+            )
             try:
                 web_result = await web_protection.scan_websites(
                     tenant_id=tenant_id,
@@ -2584,6 +2606,7 @@ async def scan_brand(
                     search_fn=website_search_fn,
                     ct_fn=website_ct_fn,
                     fetch_fn=website_fetch_fn,
+                    scan_ordinal=prior_scans,
                     now=stamp,
                 )
             except asyncio.CancelledError:
@@ -2615,7 +2638,7 @@ async def scan_brand(
                     raise RuntimeError(website_error)
                 if web_result.findings:
                     for finding in web_result.findings:
-                        alert, created = await _upsert_website_alert(
+                        alert, created, escalated = await _upsert_website_alert(
                             db,
                             brand,
                             finding,
@@ -2625,6 +2648,8 @@ async def scan_brand(
                         )
                         if created:
                             new_alerts.append(alert)
+                        elif escalated:
+                            escalated_alerts.append(alert)
                 if website_suppressed:
                     logger.info(
                         "Guard website review pass suppressed=%d brand=%s scan=%s",
@@ -2667,14 +2692,15 @@ async def scan_brand(
                 created_at=stamp,
             )
         )
-        if new_alerts:
-            await _notify_alerts_batch(db, brand, new_alerts)
+        batch_alerts = [*new_alerts, *escalated_alerts]
+        if batch_alerts:
+            await _notify_alerts_batch(db, brand, batch_alerts)
         await db.commit()
-        if new_alerts:
+        if batch_alerts:
             await dispatch_alert_emails(
                 db,
                 brand,
-                new_alerts,
+                batch_alerts,
                 batch_key=f"guard-scan:{scan_id}",
             )
         return {
@@ -2687,6 +2713,7 @@ async def scan_brand(
             "website_candidates": website_candidates,
             "website_suppressed": website_suppressed,
             "alerts_created": len(new_alerts),
+            "alerts_escalated": len(escalated_alerts),
             "alerts": alert_refs,
             "website_error": website_error,
         }

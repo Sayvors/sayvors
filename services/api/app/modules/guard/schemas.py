@@ -154,7 +154,7 @@ class GuardBrandScanAlertOut(BaseModel):
     name: str | None = None
 
 
-class GuardBrandScanOut(BaseModel):
+class GuardBrandScanHistoryOut(BaseModel):
     id: str
     source: str
     status: str
@@ -198,7 +198,7 @@ class GuardBrandOverviewOut(BaseModel):
     brand: GuardBrandOut
     keywords: list[GuardBrandKeywordOut] = []
     whitelist: list[GuardWhitelistLocationOut] = []
-    scans: list[GuardBrandScanOut] = []
+    scans: list[GuardBrandScanHistoryOut] = []
     alerts_summary: GuardAlertsSummaryOut
 
 
@@ -250,6 +250,7 @@ class GuardAlertOut(BaseModel):
     confidence: float | None = None
     source: str
     source_keyword: str | None = None
+    scan_id: str | None = None
     first_seen_at: datetime
     last_seen_at: datetime
     alerted_at: datetime | None = None
@@ -310,7 +311,7 @@ class GuardAlertsBulkOut(BaseModel):
     skipped: int = 0
 
 
-class GuardBrandScanOut(BaseModel):
+class GuardBrandScanNowOut(BaseModel):
     configured: bool = True
     brand_id: str | None = None
     scan_id: str | None = None

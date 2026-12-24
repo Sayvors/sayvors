@@ -466,6 +466,12 @@ describe("GuardBrandProtection", () => {
     );
     expect(screen.queryByRole("link", { name: "Open on Google Maps" })).not.toBeInTheDocument();
     expect(
+      screen.getByRole("link", { name: "Report guide" }),
+    ).toHaveAttribute(
+      "href",
+      "/dashboard/guard/alerts/web-alert-1/report-guide",
+    );
+    expect(
       screen.getByRole("button", { name: "This is my official/partner website" }),
     ).toBeInTheDocument();
 
@@ -478,5 +484,63 @@ describe("GuardBrandProtection", () => {
         expect.objectContaining({ method: "POST" }),
       ),
     );
+  });
+
+  it("filters website alerts and bulk-whitelists website domains", async () => {
+    const websiteAlert = {
+      ...ALERTS.items[0],
+      id: "web-alert-1",
+      alert_type: "WEBSITE_IMPERSONATION",
+      place_id: "web:tamkeen-login.xyz",
+      listing_name: "Tamkeen HR - Secure Login",
+      address: "tamkeen-login.xyz",
+      google_maps_uri: null,
+      website_url: "https://tamkeen-login.xyz/account",
+      report_url:
+        "https://safebrowsing.google.com/safebrowsing/report_phish/",
+      detected_value: {
+        domain: "tamkeen-login.xyz",
+        signals: ["brand_in_domain"],
+      },
+      expected_value: { official_domains: ["tamkeen.example"] },
+    };
+    alertsPayload = { ...ALERTS, items: [websiteAlert], total: 1 };
+    mockQueries();
+    api.apiFetch.mockResolvedValue({ updated: 1, skipped: 0 });
+    render(<GuardBrandProtection />);
+
+    const filter = screen.getByRole("button", { name: "Impersonation website" });
+    expect(filter).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(filter);
+    expect(filter).toHaveAttribute("aria-pressed", "true");
+    expect(
+      screen.getByRole("button", { name: "Lookalike domain" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Unauthorized agent site" }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Select Tamkeen HR - Secure Login" }),
+    );
+    const toolbar = screen.getByRole("toolbar");
+    fireEvent.click(
+      within(toolbar).getByRole("button", {
+        name: "This is my official/partner website",
+      }),
+    );
+
+    await waitFor(() =>
+      expect(api.apiFetch).toHaveBeenCalledWith(
+        "/api/v1/guard/alerts/bulk-whitelist",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({ alert_ids: ["web-alert-1"] }),
+        }),
+      ),
+    );
+    expect(
+      await screen.findByText("1 website(s) added to approved domains."),
+    ).toBeInTheDocument();
   });
 });

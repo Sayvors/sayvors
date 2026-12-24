@@ -147,6 +147,85 @@ describe("Guard report guide page", () => {
     expect(screen.getByRole("button", { name: "Copied" })).toBeInTheDocument();
   });
 
+  it("shows website-specific guidance with Safe Browsing and registrar abuse links", () => {
+    queries.useQuery.mockReturnValue({
+      data: {
+        ...GUIDE,
+        alert_type: "WEBSITE_IMPERSONATION",
+        category: "Website",
+        category_reason:
+          "This is a website impersonation alert, not a Google Maps listing. Use Google Safe Browsing and the domain registrar/host abuse contact instead of the Business Redressal Complaint Form.",
+        form_url:
+          "https://safebrowsing.google.com/safebrowsing/report_phish/",
+        maps_url: null,
+        fields: [
+          {
+            key: "domain",
+            label: "Suspicious domain",
+            value: "sayvors-login.xyz",
+            hint: "The domain that uses your brand name without permission.",
+            multiline: false,
+            copyable: true,
+          },
+          {
+            key: "registrar_lookup_url",
+            label: "Find the registrar / abuse contact (ICANN Lookup)",
+            value: "https://lookup.icann.org/en/lookup?q=sayvors-login.xyz",
+            hint: "Look up the domain's registrar.",
+            multiline: false,
+            copyable: true,
+          },
+          {
+            key: "abuse_report_en",
+            label: "Abuse report message (English)",
+            value:
+              "Hello,\n\nWe are Sayvors. This website uses our brand name without permission.",
+            hint: "Paste this into the registrar's abuse form/email.",
+            multiline: true,
+            copyable: true,
+          },
+          {
+            key: "abuse_report_ar",
+            label: "رسالة البلاغ للشركة المسجّلة / المستضيف (العربية)",
+            value: "السلام عليكم،\n\nنحن Sayvors.",
+            hint: "Arabic version of the same abuse report.",
+            multiline: true,
+            copyable: true,
+          },
+        ],
+      },
+      isPending: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    render(<GuardReportGuidePage />);
+
+    expect(
+      screen.getByText("How to report this website"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Safe Browsing + Registrar abuse")).toBeInTheDocument();
+    expect(
+      screen.getByText(/not a Google Maps listing/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("link", { name: /Open Google Safe Browsing report/ })[0],
+    ).toHaveAttribute(
+      "href",
+      "https://safebrowsing.google.com/safebrowsing/report_phish/",
+    );
+    expect(screen.queryByRole("link", { name: /Open the Google Maps listing/ })).not.toBeInTheDocument();
+    expect(screen.getByText("sayvors-login.xyz")).toBeInTheDocument();
+    expect(
+      screen.getByText("https://lookup.icann.org/en/lookup?q=sayvors-login.xyz"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/This website uses our brand name without permission/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("رسالة البلاغ للشركة المسجّلة / المستضيف (العربية)"),
+    ).toBeInTheDocument();
+  });
+
   it("shows a load error with retry", () => {
     const refetch = vi.fn();
     queries.useQuery.mockReturnValue({

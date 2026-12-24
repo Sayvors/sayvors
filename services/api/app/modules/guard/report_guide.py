@@ -3,6 +3,10 @@
 Builds deterministic, copy-ready field values from the alert's own evidence.
 No LLM is involved: every sentence is assembled from the listing/branch values
 already recorded in the alert so complaints stay specific, factual and short.
+
+Listing and unauthorized-edit alerts get Business Redressal Complaint Form
+guidance. Website alerts get Safe Browsing + registrar/host abuse guidance
+with English and Arabic abuse messages.
 """
 from __future__ import annotations
 
@@ -13,10 +17,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..users.models import User
+from . import website_protection as web_protection
 from .brand_protection import (
     ALERT_TYPE_FAKE,
     ALERT_TYPE_TAMPER,
     GOOGLE_REDRESSAL_FORM_URL,
+    SAFE_BROWSING_REPORT_URL,
     _place_maps_url,
     is_website_alert_type,
 )
@@ -262,6 +268,238 @@ def _tamper_explanation(
     return "\n\n".join(lines)
 
 
+APWG_REPORT_EMAIL = "reportphishing@apwg.org"
+GOOGLE_ADS_TRADEMARK_URL = "https://support.google.com/google-ads/answer/176378"
+
+_WEBSITE_SIGNAL_LABELS_AR = {
+    "brand_in_domain": "اسم العلامة يظهر في النطاق",
+    "brand_in_url_path": "اسم العلامة يظهر في مسار الرابط",
+    "shared_hosting": "مستضاف على منصة استضافة مجانية/مشتركة",
+    "typo_domain": "النطاق يشبه علامتك (خطأ إملائي)",
+    "suspicious_keyword": "النطاق يحتوي كلمة مشبوهة (login/support/secure)",
+    "high_risk_keyword": "النطاق يحتوي كلمة عالية الخطورة (login/payment/verify)",
+    "suspicious_tld": "النطاق يستخدم امتداداً كثير الإساءة",
+    "hyphenated_domain": "النطاق يستخدم صياغة العلامة بشرطة",
+    "brand_mentioned_on_page": "الصفحة تذكر علامتك",
+    "brand_in_title": "العلامة تظهر في عنوان الصفحة",
+    "login_form": "الصفحة تحتوي نموذج دخول أو حقل كلمة مرور",
+    "payment_form": "الصفحة تحتوي حقول دفع/بطاقة",
+    "official_claim": "الصفحة تدّعي أنها الموقع الرسمي",
+    "agent_claim": "الصفحة تدّعي أنها فرع/وكيل/موزع رسمي",
+    "official_phone_found": "الصفحة تعرض هاتفاً رسمياً",
+    "official_address_found": "الصفحة تعرض عنواناً رسمياً",
+}
+
+
+def _website_abuse_message(
+    *,
+    brand_name: str,
+    domain: str,
+    url: str,
+    title: str,
+    signals: list[str],
+    labels: list[str],
+    official_domains: list[str],
+    arabic: bool,
+) -> str:
+    org = brand_name or ("our business" if not arabic else "نشاطنا التجاري")
+    if arabic:
+        reason_text = "; ".join(
+            _WEBSITE_SIGNAL_LABELS_AR.get(code, code.replace("_", " "))
+            for code in signals
+        ) or "يستخدم اسم علامتنا التجارية خارج نطاقاتنا الرسمية"
+        lines = [
+            "السلام عليكم،",
+            "",
+            f"أنا مفوّض بإرسال هذا البلاغ باسم {org}.",
+            "",
+            "هذا الموقع يستخدم اسم علامتنا التجارية دون إذن وليس من مواقعنا الرسمية:",
+            f"- الرابط: {url or '-'}",
+            f"- النطاق: {domain or '-'}",
+            f"- عنوان الصفحة: {title or '-'}",
+            f"- سبب الإشارة: {reason_text}",
+        ]
+        if official_domains:
+            lines.append(f"- مواقعنا الرسمية: {', '.join(official_domains)}")
+        lines.extend([
+            "",
+            "لم نصرّح بهذا الموقع ولم نأذن لأي جهة باستخدام اسمنا عليه. "
+            "نرجو مراجعة النطاق واتخاذ الإجراء المناسب وفق سياسة الاستخدام المقبول.",
+            "",
+            "شكراً.",
+        ])
+        return "\n".join(lines)
+    reason_text = "; ".join(labels) or (
+        "it uses our brand name outside our official domains"
+    )
+    lines = [
+        "Hello,",
+        "",
+        f"I am authorised to submit this abuse report on behalf of {org}.",
+        "",
+        "This website uses our brand name without permission and is not one of our official websites:",
+        f"- URL: {url or '-'}",
+        f"- Domain: {domain or '-'}",
+        f"- Page title: {title or '-'}",
+        f"- Why it was flagged: {reason_text}",
+    ]
+    if official_domains:
+        lines.append(f"- Our official website(s): {', '.join(official_domains)}")
+    lines.extend([
+        "",
+        "We did not authorise this website or anyone to use our name on it. "
+        "Please review the domain and take appropriate action under your acceptable use policy.",
+        "",
+        "Thank you.",
+    ])
+    return "\n".join(lines)
+
+
+def _website_guide(alert: GuardAlert, brand_name: str) -> dict[str, Any]:
+    detected = alert.detected_value or {}
+    expected = alert.expected_value or {}
+    domain = _clean(detected.get("domain")) or str(alert.place_id or "").removeprefix("web:")
+    url = _clean(detected.get("url")) or (f"https://{domain}/" if domain else "")
+    title = _clean(alert.listing_name or detected.get("title")) or domain
+    signals = [
+        str(item)
+        for item in (detected.get("signals") or [])
+        if str(item or "").strip()
+    ]
+    labels = [
+        str(item)
+        for item in (detected.get("signal_labels") or [])
+        if str(item or "").strip()
+    ]
+    if not labels:
+        labels = web_protection.signal_labels(signals)
+    official_domains = _unique_strings(expected.get("official_domains"), limit=10)
+    registrar_url = (
+        web_protection.REGISTRAR_LOOKUP_URL.format(domain=domain) if domain else ""
+    )
+    english = _website_abuse_message(
+        brand_name=brand_name,
+        domain=domain,
+        url=url,
+        title=title,
+        signals=signals,
+        labels=labels,
+        official_domains=official_domains,
+        arabic=False,
+    )
+    arabic = _website_abuse_message(
+        brand_name=brand_name,
+        domain=domain,
+        url=url,
+        title=title,
+        signals=signals,
+        labels=labels,
+        official_domains=official_domains,
+        arabic=True,
+    )
+    fields = [
+        {
+            "key": "domain",
+            "label": "Suspicious domain",
+            "value": domain,
+            "hint": "The domain that uses your brand name without permission.",
+            "multiline": False,
+            "copyable": bool(domain),
+        },
+        {
+            "key": "website_url",
+            "label": "Suspicious website URL",
+            "value": url,
+            "hint": "Submit this exact URL to Google Safe Browsing and your registrar/host.",
+            "multiline": False,
+            "copyable": bool(url),
+        },
+        {
+            "key": "why_flagged",
+            "label": "Why it was flagged",
+            "value": "; ".join(labels),
+            "hint": "Deterministic evidence from the scan.",
+            "multiline": True,
+            "copyable": bool(labels),
+        },
+        {
+            "key": "safe_browsing_url",
+            "label": "Google Safe Browsing report page",
+            "value": SAFE_BROWSING_REPORT_URL,
+            "hint": "Open this page, paste the suspicious URL and submit the report yourself.",
+            "multiline": False,
+            "copyable": True,
+        },
+        {
+            "key": "registrar_lookup_url",
+            "label": "Find the registrar / abuse contact (ICANN Lookup)",
+            "value": registrar_url,
+            "hint": "Look up the domain's registrar and send the abuse message to its abuse contact.",
+            "multiline": False,
+            "copyable": bool(registrar_url),
+        },
+        {
+            "key": "abuse_report_en",
+            "label": "Abuse report message (English)",
+            "value": english,
+            "hint": "Paste this into the registrar's or hosting provider's abuse form/email.",
+            "multiline": True,
+            "copyable": True,
+        },
+        {
+            "key": "abuse_report_ar",
+            "label": "رسالة البلاغ للشركة المسجّلة / المستضيف (العربية)",
+            "value": arabic,
+            "hint": "Arabic version of the same abuse report.",
+            "multiline": True,
+            "copyable": True,
+        },
+        {
+            "key": "apwg_email",
+            "label": "Optional: forward the URL to APWG",
+            "value": APWG_REPORT_EMAIL,
+            "hint": "The Anti-Phishing Working Group accepts phishing URLs by email.",
+            "multiline": False,
+            "copyable": True,
+        },
+    ]
+    checklist = [
+        "Open the Google Safe Browsing report page and submit the suspicious URL.",
+        "Find the registrar and its abuse contact on ICANN Lookup.",
+        "Send the English or Arabic abuse report message below to the registrar's abuse address "
+        "(and to the hosting provider if it is different).",
+        "Never enter your password, OTP or card details on the suspicious website.",
+        "Optionally forward the URL to reportphishing@apwg.org.",
+        "Come back to Sayvors Guard and mark this alert reported.",
+    ]
+    notes = [
+        "Sayvors never reports on your behalf. You submit every report yourself.",
+        "Google and the registrar decide what action to take; Sayvors cannot guarantee removal.",
+        "If the website was reached through a Google Ad, you can also use Google's trademark "
+        f"complaint form: {GOOGLE_ADS_TRADEMARK_URL}",
+        "For persistent impersonation, consider a UDRP or .sa domain dispute with your "
+        "trademark evidence.",
+    ]
+    return {
+        "alert_id": alert.id,
+        "alert_type": alert.alert_type,
+        "brand_name": brand_name,
+        "listing_name": title,
+        "category": "Website",
+        "category_reason": (
+            "This is a website impersonation alert, not a Google Maps listing. "
+            "Use Google Safe Browsing and the domain registrar/host abuse contact instead of "
+            "the Business Redressal Complaint Form."
+        ),
+        "form_url": SAFE_BROWSING_REPORT_URL,
+        "maps_url": None,
+        "fields": fields,
+        "explanation": english,
+        "checklist": checklist,
+        "notes": notes,
+    }
+
+
 def _choose_category(alert: GuardAlert, changes: list[dict[str, Any]]) -> tuple[str, str]:
     detected = alert.detected_value or {}
     reasons = set(
@@ -349,10 +587,9 @@ async def build_report_guide(
     if alert is None:
         return None
     if is_website_alert_type(alert.alert_type):
-        raise ValueError(
-            "Report guides are only available for Google Maps listing alerts. "
-            "Website alerts use Google Safe Browsing and the domain registrar."
-        )
+        brand = await db.get(GuardBrand, alert.brand_id)
+        brand_name = _clean(brand.name if brand is not None else "")
+        return _website_guide(alert, brand_name)
     if alert.alert_type not in (ALERT_TYPE_FAKE, ALERT_TYPE_TAMPER):
         raise ValueError("This alert type does not use the Google Business Redressal form.")
 

@@ -31,7 +31,7 @@ from .schemas import (
     GuardBrandKeywordIn,
     GuardBrandOverviewOut,
     GuardBrandScanDetailOut,
-    GuardBrandScanOut,
+    GuardBrandScanNowOut,
     GuardBrandUpdateIn,
     GuardChangeOut,
     GuardChangesOut,
@@ -487,7 +487,7 @@ async def remove_guard_whitelist_location(
     )
 
 
-@router.post("/brand/scan-now", response_model=GuardBrandScanOut)
+@router.post("/brand/scan-now", response_model=GuardBrandScanNowOut)
 async def scan_guard_brand_now(
     ctx: TenantContext = Depends(require_perm("locations.manage")),
     user: User = Depends(get_current_user),
@@ -528,7 +528,7 @@ async def scan_guard_brand_now(
             status_code=502,
             detail="Guard brand scan failed. Try again later.",
         ) from None
-    return GuardBrandScanOut(**result)
+    return GuardBrandScanNowOut(**result)
 
 
 @router.get("/alerts", response_model=GuardAlertsOut)
