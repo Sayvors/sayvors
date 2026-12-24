@@ -67,6 +67,7 @@ async def test_read_tools_are_annotated_read_only():
         "sayvors_google_performance_live",
         "sayvors_guard_performance_history",
         "sayvors_guard_brand_status",
+        "sayvors_guard_brand_profile",
         "sayvors_guard_brand_alerts",
         "sayvors_guard_brand_scans",
         "sayvors_guard_brand_scan",
@@ -97,6 +98,9 @@ async def test_read_tools_are_annotated_read_only():
         "sayvors_run_guard_brand_scan",
         "sayvors_update_guard_alert_status",
         "sayvors_whitelist_guard_alert",
+        "sayvors_update_guard_brand_profile",
+        "sayvors_add_guard_brand_keyword",
+        "sayvors_remove_guard_brand_keyword",
     }
     publish_names = {
         "sayvors_request_review_reply_publish",
@@ -127,7 +131,7 @@ async def test_read_tools_are_annotated_read_only():
         "sayvors_request_ai_visibility_scan",
     }
     assert draft_names <= names and write_names <= names and publish_names <= names
-    assert len(names) == 109
+    assert len(names) == 113
     for tool in tools:
         annotations = getattr(tool, "annotations", None)
         assert annotations is not None, tool.name

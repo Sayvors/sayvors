@@ -97,7 +97,7 @@ def build_llms_txt(base_url: str | None = None) -> str:
         "- Location scope (optional): PAT creation or OAuth consent can restrict a",
         "  credential to selected owned locations/channels (`channel_scope`); tools,",
         "  resources and approvals then stay inside those branches. Omitted = all locations.",
-        "- The MCP server has 109 tools: 66 read, 7 draft, 10 write and 26 publish-request tools.",
+        "- The MCP server has 113 tools: 67 read, 7 draft, 13 write and 26 publish-request tools.",
         "- Public review links: `sayvors_list_locations` (and review-request drafts)",
         "  return the Sayvors-hosted `/review/<token>` URL for a location. Share that",
         "  URL with customers or friends — anyone can open it without signing in —",

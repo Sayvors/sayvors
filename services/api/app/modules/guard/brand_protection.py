@@ -2563,6 +2563,7 @@ async def scan_brand(
 
         website_queries = 0
         website_candidates = 0
+        website_suppressed = 0
         website_error: str | None = None
         if website_available:
             alias_terms = [
@@ -2600,6 +2601,7 @@ async def scan_brand(
             else:
                 website_queries = int(web_result.queries or 0)
                 website_candidates = int(web_result.candidates or 0)
+                website_suppressed = int(getattr(web_result, "suppressed", 0) or 0)
                 website_error = web_result.error
                 if (
                     not places_available
@@ -2623,6 +2625,13 @@ async def scan_brand(
                         )
                         if created:
                             new_alerts.append(alert)
+                if website_suppressed:
+                    logger.info(
+                        "Guard website review pass suppressed=%d brand=%s scan=%s",
+                        website_suppressed,
+                        brand_id,
+                        scan_id,
+                    )
                 queries += website_queries
 
         alert_refs = [
@@ -2676,6 +2685,7 @@ async def scan_brand(
             "candidates": len(checked) + website_candidates,
             "website_queries": website_queries,
             "website_candidates": website_candidates,
+            "website_suppressed": website_suppressed,
             "alerts_created": len(new_alerts),
             "alerts": alert_refs,
             "website_error": website_error,

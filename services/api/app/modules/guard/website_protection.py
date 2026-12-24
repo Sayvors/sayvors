@@ -792,6 +792,104 @@ def signal_labels(signals: list[str]) -> list[str]:
     return _signal_labels(signals)
 
 
+# Review-pass thresholds. These keep lookalike alerts actionable while still
+# catching typosquats and high-risk impersonation pages.
+MIN_LOOKALIKE_SCORE = 45
+MIN_WEAK_LOOKALIKE_SCORE = 60
+MIN_IMPERSONATION_CONFIDENCE = 0.80
+MIN_AGENT_CONFIDENCE = 0.75
+
+
+def review_website_finding(
+    finding: dict[str, Any] | None,
+    *,
+    domain: dict[str, Any],
+    analysis: dict[str, Any] | None,
+) -> tuple[dict[str, Any] | None, str | None]:
+    """Deterministic allow/deny review pass for one candidate finding.
+
+    Returns (finding_or_none, suppression_reason). The pass is intentionally
+    conservative: high-risk impersonation/login/payment evidence is kept, while
+    weak lookalike-only matches are suppressed to reduce false positives.
+    """
+    if finding is None:
+        return None, None
+
+    alert_type = str(finding.get("alert_type") or "")
+    signals = set(finding.get("signals") or [])
+    score = int(finding.get("score") or 0)
+    confidence = float(finding.get("confidence") or 0)
+    page = analysis or {}
+    fetched = bool(page.get("fetched"))
+    lookalike = bool(domain.get("lookalike"))
+    has_brand_domain = "brand_in_domain" in signals or "typo_domain" in signals
+    has_high_risk = bool(
+        signals.intersection({"high_risk_keyword", "login_form", "payment_form"})
+    )
+    has_supporting_context = bool(
+        signals.intersection(
+            {
+                "suspicious_keyword",
+                "suspicious_tld",
+                "official_claim",
+                "agent_claim",
+                "brand_mentioned_on_page",
+                "brand_in_title",
+                "official_phone_found",
+                "official_address_found",
+                "hyphenated_domain",
+            }
+        )
+    )
+
+    if alert_type == ALERT_TYPE_LOOKALIKE:
+        if "typo_domain" in signals:
+            return finding, None
+        if not lookalike or not has_brand_domain:
+            return None, "lookalike_missing_brand_domain"
+        if has_high_risk or "suspicious_keyword" in signals or "suspicious_tld" in signals:
+            if score < MIN_LOOKALIKE_SCORE:
+                return None, "lookalike_score_too_low"
+            return finding, None
+        # Brand token alone on an ordinary domain is too weak (common false
+        # positive for unrelated businesses/blogs with a similar name token).
+        if score < MIN_WEAK_LOOKALIKE_SCORE or not has_supporting_context:
+            return None, "lookalike_evidence_too_weak"
+        return finding, None
+
+    if alert_type == ALERT_TYPE_AGENT:
+        if confidence < MIN_AGENT_CONFIDENCE:
+            return None, "agent_confidence_too_low"
+        if not (page.get("brand_mentioned") and page.get("agent_claim")):
+            return None, "agent_missing_brand_or_claim"
+        return finding, None
+
+    if alert_type == ALERT_TYPE_IMPERSONATION:
+        if confidence < MIN_IMPERSONATION_CONFIDENCE:
+            return None, "impersonation_confidence_too_low"
+        if has_high_risk:
+            # Login/payment collection on a lookalike or brand-mentioned page
+            # is actionable even when the text is sparse.
+            if lookalike or page.get("brand_mentioned"):
+                return finding, None
+        if not page.get("brand_mentioned"):
+            return None, "impersonation_missing_brand_mention"
+        if not (
+            page.get("login_form")
+            or page.get("payment_form")
+            or page.get("official_claim")
+            or page.get("official_phone_found")
+            or page.get("official_address_found")
+        ):
+            return None, "impersonation_missing_strong_signal"
+        # If we could not fetch the page, require lookalike+high-risk evidence.
+        if not fetched and not (lookalike and has_high_risk):
+            return None, "impersonation_unverified"
+        return finding, None
+
+    return None, "unknown_alert_type"
+
+
 def _classify(
     *,
     domain: dict[str, Any],
@@ -920,18 +1018,39 @@ async def _default_ct(token: str) -> list[str]:
         low=1,
         high=3,
     )
-    url = f"https://crt.sh/?q={quote('%' + token + '%', safe='')}&output=json"
+    # crt.sh is public and occasionally returns 429/502/504 or empty HTML.
+    # Try a deduped query first, then the plain query. Bounded retries keep
+    # scans responsive while improving reliability during transient outages.
+    encoded = quote("%" + token + "%", safe="")
+    urls = [
+        f"https://crt.sh/?q={encoded}&output=json&exclude=expired&deduplicate=Y",
+        f"https://crt.sh/?q={encoded}&output=json",
+    ]
     last_error: Exception | None = None
-    for attempt in range(attempts):
-        try:
-            body, _content_type = await asyncio.to_thread(
-                _fetch_ct_body, url, timeout, max_bytes
-            )
-            return parse_ct_hosts(body)
-        except Exception as exc:  # noqa: BLE001 - retry once for 502/429/timeouts
-            last_error = exc
-            if attempt + 1 < attempts:
-                await asyncio.sleep(0.6)
+    for index, url in enumerate(urls):
+        for attempt in range(attempts):
+            try:
+                body, content_type = await asyncio.to_thread(
+                    _fetch_ct_body, url, timeout, max_bytes
+                )
+                hosts = parse_ct_hosts(body)
+                # A valid JSON response (possibly empty) is authoritative for
+                # this query; do not fail over to another URL variant.
+                if hosts or _looks_like_ct_json(body, content_type):
+                    return hosts
+            except Exception as exc:  # noqa: BLE001 - retry for 429/5xx/timeouts
+                message = str(exc)
+                # Some crt.sh query forms return 404 for "no results"/bad form.
+                # Treat as empty for that URL variant and try the next form.
+                if "status 404" in message:
+                    last_error = None
+                    break
+                last_error = exc
+                if attempt + 1 < attempts:
+                    await asyncio.sleep(0.4 * (attempt + 1))
+        # Different URL form may succeed where the first form 404s/500s.
+        if index + 1 < len(urls):
+            await asyncio.sleep(0.2)
     if last_error is not None:
         raise last_error
     return []
@@ -946,6 +1065,25 @@ def _fetch_ct_body(url: str, timeout: float, max_bytes: int) -> tuple[bytes, str
         max_bytes=max_bytes,
         user_agent=USER_AGENT,
     )
+
+
+def _looks_like_ct_json(body: bytes | str, content_type: str = "") -> bool:
+    """True when the response is a JSON array, even if it contains no hosts."""
+    if isinstance(body, bytes):
+        try:
+            text = body.decode("utf-8")
+        except UnicodeDecodeError:
+            text = body.decode("latin-1", errors="replace")
+    else:
+        text = body
+    stripped = text.lstrip()
+    if stripped.startswith("["):
+        try:
+            return isinstance(json.loads(text), list)
+        except (TypeError, ValueError):
+            return False
+    base_type = (content_type or "").split(";", 1)[0].strip().lower()
+    return base_type in {"application/json", "text/json"}
 
 
 def parse_ct_hosts(body: bytes | str) -> list[str]:
@@ -1031,6 +1169,7 @@ class WebsiteScanResult:
     warnings: list[str] = field(default_factory=list)
     search_queries: int = 0
     ct_queries: int = 0
+    suppressed: int = 0
 
 
 _SOURCE_ERROR_LABELS = {
@@ -1347,6 +1486,7 @@ async def scan_websites(
     findings: list[dict[str, Any]] = []
     expected_official = sorted(official)[:30]
     expected_approved = sorted(approved)[:30]
+    suppressed = 0
     for candidate in ordered:
         page = fetched_map.get(candidate["domain"])
         domain_payload = {
@@ -1360,11 +1500,25 @@ async def scan_websites(
             domain=domain_payload,
             analysis=page,
         )
-        if classified is None:
+        reviewed, suppression_reason = review_website_finding(
+            classified,
+            domain=domain_payload,
+            analysis=page,
+        )
+        if reviewed is None:
+            if classified is not None and suppression_reason:
+                suppressed += 1
+                logger.debug(
+                    "Guard website finding suppressed brand=%s host=%s type=%s reason=%s",
+                    brand_id,
+                    candidate.get("host"),
+                    classified.get("alert_type"),
+                    suppression_reason,
+                )
             continue
         page = page or {}
         title = str(page.get("title") or candidate.get("title") or candidate["domain"])
-        signals = classified["signals"]
+        signals = reviewed["signals"]
         detected: dict[str, Any] = {
             "domain": candidate["domain"],
             "host": candidate["host"],
@@ -1373,7 +1527,7 @@ async def scan_websites(
             "description": str(page.get("description") or candidate.get("snippet") or "")[:1000],
             "signals": signals,
             "signal_labels": _signal_labels(signals),
-            "score": classified["score"],
+            "score": reviewed["score"],
             "fetch_status": page.get("fetch_status") or ("not_fetched" if page is None else "unreachable"),
             "page_excerpt": str(page.get("page_excerpt") or "")[:280],
             "forms": int(page.get("forms") or 0),
@@ -1386,24 +1540,26 @@ async def scan_websites(
             "official_address_found": bool(page.get("official_address_found")),
             "discovery": list(candidate.get("sources") or []),
             "search_query": candidate.get("search_query") or None,
+            "review_pass": "accepted",
         }
         expected: dict[str, Any] = {
             "official_domains": expected_official,
             "approved_domains": expected_approved,
         }
         findings.append({
-            "alert_type": classified["alert_type"],
+            "alert_type": reviewed["alert_type"],
             "place_id": f"web:{candidate['domain']}"[:255],
             "listing_name": title[:255],
             "address": candidate["domain"][:255],
             "detected_value": detected,
             "expected_value": expected,
-            "severity": classified["severity"],
-            "confidence": classified["confidence"],
+            "severity": reviewed["severity"],
+            "confidence": reviewed["confidence"],
             "source_keyword": (
                 candidate.get("search_query")
                 or ("certificate_transparency" if "certificate_transparency" in candidate.get("sources", []) else None)
             ),
         })
     result.findings = findings
+    result.suppressed = suppressed
     return result

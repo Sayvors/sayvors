@@ -65,6 +65,222 @@ def _evidence(row) -> str:
     return "-"
 
 
+def _format_domain_list(values: list[str] | None) -> str:
+    items = [str(item).strip() for item in (values or []) if str(item).strip()]
+    return ", ".join(items) if items else "-"
+
+
+def _normalize_country_codes(values: list[str] | None) -> list[str] | None:
+    if values is None:
+        return None
+    codes: list[str] = []
+    for raw in values:
+        code = str(raw or "").strip().upper()
+        if not code:
+            continue
+        if code in {"WORLDWIDE", "WORLD", "GLOBAL", "ALL"}:
+            return []
+        codes.append(code)
+    # Deduplicate while preserving order.
+    seen: set[str] = set()
+    out: list[str] = []
+    for code in codes:
+        if code in seen:
+            continue
+        seen.add(code)
+        out.append(code)
+    return out
+
+
+@register_read_tool
+async def sayvors_guard_brand_profile() -> str:
+    """Brand Protection profile settings for this workspace.
+
+    Returns:
+        Markdown with the editable brand profile: name, alert email, scan
+        schedule, website-scan toggle, countries (empty means worldwide),
+        official domains, approved partner domains, extra keywords, and the
+        current official branch whitelist summary.
+    """
+    from ...guard import brand_protection as bp
+
+    tenant = current_tenant()
+    async with session() as db:
+        overview = await bp.brand_overview(db, tenant)
+    brand = overview["brand"]
+    keywords = overview.get("keywords") or []
+    whitelist = overview.get("whitelist") or []
+    countries = [str(code).upper() for code in (brand.get("region_codes") or []) if code]
+    lines = [
+        f"# Sayvors Guard Brand Protection profile - {escape_cell(brand.get('name') or 'Brand')}",
+        as_of_line(),
+        f"- Brand name: {escape_cell(brand.get('name') or '-')}",
+        f"- Alert email: {escape_cell(brand.get('alert_email') or '-')}",
+        f"- Scheduled scanning: {'ON' if brand.get('scan_enabled') else 'OFF'} every {int(brand.get('scan_interval_hours') or 12)}h",
+        f"- Website protection: {'ON' if brand.get('website_scan_enabled') else 'OFF'}",
+        f"- Search countries: {', '.join(countries) if countries else 'Worldwide'}",
+        f"- Official domains: {_format_domain_list(brand.get('official_domains'))}",
+        f"- Approved partner domains: {_format_domain_list(brand.get('approved_domains'))}",
+        f"- Extra search names: "
+        + (
+            ", ".join(
+                f"{row.get('keyword')} ({row.get('id')})" for row in keywords
+            )
+            if keywords
+            else "none (brand name is always searched)"
+        ),
+        f"- Official branches: {len(whitelist)}",
+    ]
+    if whitelist:
+        lines.extend(["", "## Official branches"])
+        lines.extend(
+            table(
+                ["name", "place id", "source", "website"],
+                [
+                    [
+                        short(row.get("official_name") or "-", 40),
+                        short(row.get("place_id") or "-", 40),
+                        row.get("source") or "-",
+                        short(row.get("official_website") or "-", 50),
+                    ]
+                    for row in whitelist[:20]
+                ],
+            )
+        )
+    lines.append("")
+    lines.append(f"Dashboard: {dashboard_url('/dashboard/guard#brand-protection')}")
+    return "\n".join(lines)
+
+
+@register_write_tool
+async def sayvors_update_guard_brand_profile(
+    name: str | None = None,
+    alert_email: str | None = None,
+    official_domains: list[str] | None = None,
+    approved_domains: list[str] | None = None,
+    region_codes: list[str] | None = None,
+    scan_enabled: bool | None = None,
+    website_scan_enabled: bool | None = None,
+    scan_interval_hours: int | None = None,
+) -> str:
+    """Update Brand Protection profile settings for this workspace.
+
+    Args:
+        name: brand/business name. The brand name is always searched.
+        alert_email: email address for Guard alert summaries (empty string clears).
+        official_domains: domains treated as official (e.g. ["example.com"]).
+        approved_domains: partner/agency domains that are allowed to use the brand.
+        region_codes: ISO 2-letter country codes to scan (e.g. ["SA","AE"]).
+            Pass ["WORLDWIDE"] or [] to scan worldwide. Omit to leave unchanged.
+        scan_enabled: enable/disable scheduled scanning.
+        website_scan_enabled: enable/disable website protection scans.
+        scan_interval_hours: scan interval (1-168 hours).
+
+    Returns:
+        Confirmation with the saved profile values.
+    """
+    from ...guard import brand_protection as bp
+
+    tenant = current_tenant()
+    data: dict[str, object] = {}
+    if name is not None:
+        data["name"] = name
+    if alert_email is not None:
+        data["alert_email"] = alert_email
+    if official_domains is not None:
+        data["official_domains"] = [str(item) for item in official_domains]
+    if approved_domains is not None:
+        data["approved_domains"] = [str(item) for item in approved_domains]
+    normalized_countries = _normalize_country_codes(region_codes)
+    if region_codes is not None:
+        data["region_codes"] = normalized_countries or []
+    if scan_enabled is not None:
+        data["scan_enabled"] = bool(scan_enabled)
+    if website_scan_enabled is not None:
+        data["website_scan_enabled"] = bool(website_scan_enabled)
+    if scan_interval_hours is not None:
+        data["scan_interval_hours"] = int(scan_interval_hours)
+    if not data:
+        return "No brand profile fields were provided to update."
+
+    async with session() as db:
+        try:
+            brand = await bp.update_brand(db, tenant, data)
+            await db.refresh(brand)
+        except ValueError as exc:
+            return str(exc)
+
+    countries = [str(code).upper() for code in (brand.region_codes or []) if code]
+    return "\n".join([
+        f"# Brand Protection profile updated - {escape_cell(brand.name)}",
+        as_of_line(),
+        f"- Alert email: {escape_cell(brand.alert_email or '-')}",
+        f"- Scheduled scanning: {'ON' if brand.scan_enabled else 'OFF'} every {int(brand.scan_interval_hours or 12)}h",
+        f"- Website protection: {'ON' if getattr(brand, 'website_scan_enabled', True) else 'OFF'}",
+        f"- Search countries: {', '.join(countries) if countries else 'Worldwide'}",
+        f"- Official domains: {_format_domain_list(brand.official_domains)}",
+        f"- Approved partner domains: {_format_domain_list(getattr(brand, 'approved_domains', None) or [])}",
+        f"- Dashboard: {dashboard_url('/dashboard/guard#brand-protection')}",
+    ])
+
+
+@register_write_tool
+async def sayvors_add_guard_brand_keyword(
+    keyword: str,
+    language: str | None = None,
+) -> str:
+    """Add an extra Brand Protection search name/alias.
+
+    The brand name is always searched automatically. Add only other names
+    people may use (Arabic/English spelling, abbreviation, common misspelling).
+
+    Args:
+        keyword: the extra name/alias to search for.
+        language: optional language hint (e.g. "ar" or "en").
+
+    Returns:
+        Confirmation with the saved keyword, or a clear validation message.
+    """
+    from ...guard import brand_protection as bp
+
+    tenant = current_tenant()
+    text = str(keyword or "").strip()
+    if not text:
+        return "A keyword is required."
+    async with session() as db:
+        try:
+            row = await bp.add_keyword(db, tenant, text, language)
+        except ValueError as exc:
+            return str(exc)
+    return f"Added Brand Protection keyword '{row.keyword}' ({row.id})."
+
+
+@register_write_tool
+async def sayvors_remove_guard_brand_keyword(keyword_id: str) -> str:
+    """Remove an extra Brand Protection search name/alias.
+
+    Args:
+        keyword_id: keyword id from sayvors_guard_brand_profile.
+
+    Returns:
+        Confirmation, or a not-found message.
+    """
+    from ...guard import brand_protection as bp
+
+    tenant = current_tenant()
+    ident = str(keyword_id or "").strip()
+    if not ident:
+        return "A keyword_id is required."
+    async with session() as db:
+        try:
+            removed = await bp.remove_keyword(db, tenant, ident)
+        except ValueError as exc:
+            return str(exc)
+    if not removed:
+        return f"Keyword '{ident}' not found. Use sayvors_guard_brand_profile."
+    return f"Removed Brand Protection keyword {ident}."
+
+
 @register_read_tool
 async def sayvors_guard_brand_status() -> str:
     """Brand Protection status: brand profile, domains, alerts and last scan.
@@ -597,6 +813,7 @@ async def sayvors_run_guard_brand_scan() -> str:
         f"(website: {int(result.get('website_queries') or 0)})",
         f"- Candidates checked: {int(result.get('candidates') or 0)} "
         f"(website: {int(result.get('website_candidates') or 0)})",
+        f"- Weak website findings suppressed by review pass: {int(result.get('website_suppressed') or 0)}",
         f"- New alerts: {int(result.get('alerts_created') or 0)}",
     ]
     if result.get("website_error"):

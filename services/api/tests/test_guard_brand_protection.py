@@ -1035,6 +1035,79 @@ async def test_certificate_transparency_retries_and_error_wording(monkeypatch):
     hosts = await wp._default_ct("tamkeen")
     assert hosts == ["tamkeen-login.xyz"]
     assert len(calls) == 2
+    assert "exclude=expired" in calls[0]
+
+
+async def test_certificate_transparency_tries_next_url_when_first_variant_fails(monkeypatch):
+    calls: list[str] = []
+
+    def fake_fetch_ct_body(url, timeout, max_bytes):
+        calls.append(url)
+        if "exclude=expired" in url:
+            raise ValueError("fetch failed with status 404")
+        return (
+            json.dumps([{"name_value": "tamkeen-verify.top"}]).encode(),
+            "application/json",
+        )
+
+    monkeypatch.setattr(wp, "_fetch_ct_body", fake_fetch_ct_body)
+    hosts = await wp._default_ct("tamkeen")
+    assert hosts == ["tamkeen-verify.top"]
+    assert len(calls) == 2
+    assert calls[0] != calls[1]
+
+
+async def test_website_review_pass_suppresses_weak_lookalikes_but_keeps_risky(monkeypatch):
+    monkeypatch.setattr(wp, "website_scan_enabled", lambda: True)
+
+    async def fake_search(tenant_id, query):
+        return [
+            {
+                "url": "https://tamkeenblog.com/",
+                "title": "Tamkeen blog",
+                "snippet": "Blog about something",
+            },
+            {
+                "url": "https://tamkeen-login.xyz/account",
+                "title": "Tamkeen HR login",
+                "snippet": "Sign in",
+            },
+            {
+                "url": "https://tamkean.com/",
+                "title": "Tamkean",
+                "snippet": "Typo domain",
+            },
+        ]
+
+    async def fake_ct(token):
+        return []
+
+    async def fake_fetch(url):
+        if "tamkeen-login" in url:
+            return (
+                b"<html><head><title>Tamkeen HR</title></head>"
+                b"<body><form><input type='password'></form>"
+                b"<p>Official website of Tamkeen HR</p></body></html>",
+                "text/html",
+            )
+        return b"<html><head><title>Blog</title></head><body>nothing</body></html>", "text/html"
+
+    result = await wp.scan_websites(
+        tenant_id="tenant-review",
+        brand_id="brand-review",
+        brand_name="Tamkeen HR",
+        search_fn=fake_search,
+        ct_fn=fake_ct,
+        fetch_fn=fake_fetch,
+        max_search_queries=1,
+    )
+    domains = {(item["detected_value"] or {}).get("domain") for item in result.findings}
+    # Weak brand-in-domain-only candidate is suppressed.
+    assert "tamkeenblog.com" not in domains
+    # Risky login impersonation and typo domain are kept.
+    assert "tamkeen-login.xyz" in domains
+    assert "tamkean.com" in domains
+    assert result.suppressed >= 1
 
     partial = wp._source_error_message(
         ["certificate_transparency_unavailable"], complete=False

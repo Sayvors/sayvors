@@ -364,6 +364,58 @@ async def test_mcp_brand_write_tools_scan_status_and_whitelist(
         assert "sayvors-login.xyz" in brand_row.approved_domains
 
 
+async def test_mcp_brand_profile_settings_and_keywords(db, user_id, monkeypatch):
+    _factory(db, monkeypatch)
+    _allow_rate_limit(monkeypatch)
+    await _seed(db, user_id)
+    from app.modules.mcp_server.tools.brand_protection import (
+        sayvors_add_guard_brand_keyword,
+        sayvors_guard_brand_profile,
+        sayvors_remove_guard_brand_keyword,
+        sayvors_update_guard_brand_profile,
+    )
+
+    with _mcp_context(user_id):
+        profile = await sayvors_guard_brand_profile()
+        assert "Brand Protection profile - Sayvors" in profile
+        assert "Official domains: sayvors.com" in profile
+        assert "Search countries: Worldwide" in profile
+        assert "Website protection: ON" in profile
+
+        updated = await sayvors_update_guard_brand_profile(
+            name="Sayvors HR",
+            alert_email="owner@sayvors.com",
+            official_domains=["sayvors.com", "www.sayvors.com"],
+            approved_domains=["partner.sayvors.com"],
+            region_codes=["SA", "AE"],
+            scan_enabled=True,
+            website_scan_enabled=False,
+            scan_interval_hours=6,
+        )
+        assert "Brand Protection profile updated - Sayvors HR" in updated
+        assert "Search countries: SA, AE" in updated
+        assert "Website protection: OFF" in updated
+        assert "partner.sayvors.com" in updated
+
+        keyword = await sayvors_add_guard_brand_keyword("سيفورز", "ar")
+        assert "Added Brand Protection keyword" in keyword
+        profile_after = await sayvors_guard_brand_profile()
+        assert "سيفورز" in profile_after
+        # keyword line includes id in parentheses
+        keyword_id = profile_after.split("سيفورز (", 1)[1].split(")", 1)[0]
+
+        removed = await sayvors_remove_guard_brand_keyword(keyword_id)
+        assert "Removed Brand Protection keyword" in removed
+        missing = await sayvors_remove_guard_brand_keyword(keyword_id)
+        assert "not found" in missing
+
+        cleared = await sayvors_update_guard_brand_profile(region_codes=["WORLDWIDE"])
+        assert "Search countries: Worldwide" in cleared
+
+        invalid = await sayvors_update_guard_brand_profile(region_codes=["SAX"])
+        assert "2-letter country code" in invalid
+
+
 async def test_mcp_brand_tools_are_denied_for_location_scoped_credentials(
     db, user_id, monkeypatch
 ):
@@ -372,11 +424,17 @@ async def test_mcp_brand_tools_are_denied_for_location_scoped_credentials(
     _allow_rate_limit(monkeypatch)
     from app.modules.mcp_server.tools.brand_protection import (
         sayvors_guard_brand_alerts,
+        sayvors_guard_brand_profile,
         sayvors_guard_brand_status,
+        sayvors_update_guard_brand_profile,
     )
 
     with _mcp_context(user_id, channel_scope={"ch-a"}):
         with pytest.raises(ToolError, match="Location-restricted MCP connection"):
             await sayvors_guard_brand_status()
         with pytest.raises(ToolError, match="Location-restricted MCP connection"):
+            await sayvors_guard_brand_profile()
+        with pytest.raises(ToolError, match="Location-restricted MCP connection"):
             await sayvors_guard_brand_alerts()
+        with pytest.raises(ToolError, match="Location-restricted MCP connection"):
+            await sayvors_update_guard_brand_profile(name="Nope")

@@ -318,6 +318,7 @@ class GuardBrandScanOut(BaseModel):
     candidates: int = 0
     website_queries: int = 0
     website_candidates: int = 0
+    website_suppressed: int = 0
     alerts_created: int = 0
     alerts: list[dict[str, Any]] = []
     website_error: str | None = None
