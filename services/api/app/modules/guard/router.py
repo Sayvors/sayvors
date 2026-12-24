@@ -33,6 +33,7 @@ from .schemas import (
     GuardBrandScanDetailOut,
     GuardBrandScanNowOut,
     GuardBrandUpdateIn,
+    GuardWhitelistValidationOut,
     GuardChangeOut,
     GuardChangesOut,
     GuardCheckOut,
@@ -464,6 +465,22 @@ async def add_guard_whitelist_location(
         raise HTTPException(status_code=400, detail=str(exc)) from None
     return GuardBrandOverviewOut(
         **(await brand_protection.brand_overview(db, tenant_id_of(user)))
+    )
+
+
+@router.post(
+    "/brand/whitelist/validate", response_model=GuardWhitelistValidationOut
+)
+async def validate_guard_whitelist_locations(
+    ctx: TenantContext = Depends(require_perm("locations.manage")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Re-check official branches against Google and flag dead/moved ids."""
+    return GuardWhitelistValidationOut(
+        **(await brand_protection.validate_whitelist_locations(
+            db, tenant_id_of(user)
+        ))
     )
 
 

@@ -21,8 +21,10 @@ from . import website_protection as web_protection
 from .brand_protection import (
     ALERT_TYPE_DUPLICATE,
     ALERT_TYPE_FAKE,
+    ALERT_TYPE_REVIEW_ANOMALY,
     ALERT_TYPE_TAMPER,
     GOOGLE_REDRESSAL_FORM_URL,
+    MERCHANT_EXTORTION_FORM_URL,
     SAFE_BROWSING_REPORT_URL,
     _place_maps_url,
     is_website_alert_type,
@@ -785,6 +787,72 @@ def _duplicate_guide(alert: GuardAlert, brand_name: str) -> dict[str, Any]:
     }
 
 
+def _review_anomaly_guide(alert: GuardAlert, brand_name: str) -> dict[str, Any]:
+    """Review-bombing/extortion guidance (extortion form, not Redressal)."""
+    detected = alert.detected_value or {}
+    current = detected.get("current") or {}
+    previous = detected.get("previous") or {}
+    reasons = [str(item) for item in (detected.get("reasons") or [])]
+    maps_url = _place_maps_url(alert.place_id)
+    explanation = (
+        f"A sudden review change was detected for {brand_name or 'our business'}"
+        f"{' (' + ', '.join(reasons) + ')' if reasons else ''}. "
+        f"Rating went from {previous.get('rating')} to {current.get('rating')} and "
+        f"the review count from {previous.get('count')} to {current.get('count')}, "
+        f"with {current.get('low_star_24h') or 0} low-star review(s) in 24 hours. "
+        "We believe this is coordinated fake review activity"
+        + (
+            " and we received a demand for payment to stop or remove it."
+            if "extortion" in str(detected.get("summary") or "").lower()
+            else "."
+        )
+    )
+    return {
+        "alert_id": alert.id,
+        "alert_type": alert.alert_type,
+        "brand_name": brand_name,
+        "listing_name": alert.listing_name,
+        "category": "Review anomaly / extortion",
+        "category_reason": (
+            "Sudden low-star reviews or a rating/count drop need Google's "
+            "review-integrity or merchant-extortion path."
+        ),
+        "form_url": MERCHANT_EXTORTION_FORM_URL,
+        "maps_url": maps_url,
+        "fields": [
+            {
+                "key": "public_url",
+                "label": "Public URL for the location",
+                "value": maps_url or "",
+                "hint": "Paste your official Google Maps listing URL.",
+                "multiline": False,
+                "copyable": bool(maps_url),
+            },
+            {
+                "key": "explanation",
+                "label": "What happened",
+                "value": explanation,
+                "hint": "Describe the review burst, any demand for payment, and dates.",
+                "multiline": True,
+                "copyable": True,
+            },
+        ],
+        "explanation": explanation,
+        "checklist": [
+            "Open the reviews page in Sayvors and note the new 1-2 star reviews (dates, names, text).",
+            "Report each fake review to Google from the review itself (Report review).",
+            "If someone demanded payment, open Google's merchant extortion form.",
+            "Keep evidence: screenshots, reviewer names, dates, and any message you received.",
+            "Return to Sayvors Guard and mark this alert reported.",
+        ],
+        "notes": [
+            "Google's Redressal form is for listing content, not review attacks.",
+            "Never pay the attacker; paying often increases the abuse.",
+            "If you feel unsafe, contact local authorities as well.",
+        ],
+    }
+
+
 async def build_report_guide(
     db: AsyncSession,
     tenant_id: str,
@@ -811,6 +879,10 @@ async def build_report_guide(
         brand = await db.get(GuardBrand, alert.brand_id)
         brand_name = _clean(brand.name if brand is not None else "")
         return _duplicate_guide(alert, brand_name)
+    if alert.alert_type == ALERT_TYPE_REVIEW_ANOMALY:
+        brand = await db.get(GuardBrand, alert.brand_id)
+        brand_name = _clean(brand.name if brand is not None else "")
+        return _review_anomaly_guide(alert, brand_name)
     if alert.alert_type not in (ALERT_TYPE_FAKE, ALERT_TYPE_TAMPER):
         raise ValueError("This alert type does not use the Google Business Redressal form.")
 

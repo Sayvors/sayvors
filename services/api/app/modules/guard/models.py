@@ -61,6 +61,11 @@ class GuardState(Base):
     fields: Mapped[dict] = mapped_column(JSON, default=dict, server_default=_EMPTY_OBJECT)
     # Best-effort performance summary captured with the snapshot.
     performance: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Aggregate review health snapshot for anomaly detection:
+    # {rating, count, low_star_24h, captured_at}
+    review_health: Mapped[dict] = mapped_column(
+        JSON, default=dict, server_default=_EMPTY_OBJECT, nullable=False
+    )
     last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     next_check_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -281,6 +286,13 @@ class GuardWhitelistLocation(Base):
     lng: Mapped[float | None] = mapped_column(Float, nullable=True)
     source: Mapped[str] = mapped_column(String(16), default="google_channel", server_default="google_channel", nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true", nullable=False)
+    # unchecked | valid | not_found | moved (Google place-id validation)
+    validation_status: Mapped[str] = mapped_column(
+        String(16), default="unchecked", server_default="unchecked", nullable=False
+    )
+    last_validated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False)
 

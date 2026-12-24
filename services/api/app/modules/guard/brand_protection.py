@@ -60,13 +60,26 @@ GOOGLE_REDRESSAL_FORM_URL = (
 PLACES_TEXT_SEARCH_URL = "https://places.googleapis.com/v1/places:searchText"
 PLACES_FIELD_MASK = (
     "places.id,places.displayName,places.formattedAddress,places.location,"
-    "places.nationalPhoneNumber,places.websiteUri,places.googleMapsUri"
+    "places.nationalPhoneNumber,places.internationalPhoneNumber,"
+    "places.websiteUri,places.googleMapsUri,places.businessStatus,"
+    "places.consumerAlert,places.movedPlaceId,places.rating,"
+    "places.userRatingCount,places.primaryType,places.pureServiceAreaBusiness"
 )
+# Google-recommended max for one Text Search pagination run.
+PLACES_MAX_RESULTS = 60
+PLACES_DETAILS_URL = "https://places.googleapis.com/v1/places/"
+# Enough to prove the place exists, resolve its display name/address and
+# follow a moved place id. No phone/website/rating (Enterprise SKU).
+WHITELIST_VALIDATION_FIELD_MASK = (
+    "id,displayName,formattedAddress,location,movedPlaceId"
+)
+WHITELIST_VALIDATE_LIMIT = 50
 PLACES_TIMEOUT_SECONDS = 10.0
 
 ALERT_TYPE_FAKE = "FAKE_LISTING"
 ALERT_TYPE_TAMPER = "DATA_TAMPERED"
 ALERT_TYPE_DUPLICATE = "DUPLICATE_LISTING"
+ALERT_TYPE_REVIEW_ANOMALY = "REVIEW_ANOMALY"
 ALERT_TYPE_LOOKALIKE = web_protection.ALERT_TYPE_LOOKALIKE
 ALERT_TYPE_IMPERSONATION = web_protection.ALERT_TYPE_IMPERSONATION
 ALERT_TYPE_AGENT = web_protection.ALERT_TYPE_AGENT
@@ -75,9 +88,17 @@ ALERT_TYPES = (
     ALERT_TYPE_FAKE,
     ALERT_TYPE_TAMPER,
     ALERT_TYPE_DUPLICATE,
+    ALERT_TYPE_REVIEW_ANOMALY,
     *WEBSITE_ALERT_TYPES,
 )
 SAFE_BROWSING_REPORT_URL = web_protection.SAFE_BROWSING_REPORT_URL
+MERCHANT_EXTORTION_FORM_URL = (
+    "https://support.google.com/business/contact/merchant_extortion"
+)
+# Review-bombing / extortion thresholds.
+REVIEW_ANOMALY_RATING_DROP = 0.3
+REVIEW_ANOMALY_COUNT_DROP = 3
+REVIEW_ANOMALY_LOW_STAR_BURST = 3
 STATUS_OPEN = "OPEN"
 STATUS_REPORTED = "REPORTED"
 STATUS_RESOLVED = "RESOLVED"
@@ -289,6 +310,8 @@ def _add_approved_domain(brand: GuardBrand, value: str | None) -> str | None:
 
 
 def _report_url_for_alert(alert: GuardAlert) -> str:
+    if alert.alert_type == ALERT_TYPE_REVIEW_ANOMALY:
+        return MERCHANT_EXTORTION_FORM_URL
     if is_website_alert_type(alert.alert_type):
         return SAFE_BROWSING_REPORT_URL
     if alert.alert_type == ALERT_TYPE_DUPLICATE:
@@ -774,6 +797,166 @@ async def remove_keyword(db: AsyncSession, tenant_id: str, keyword_id: str) -> b
     return True
 
 
+async def lookup_place_for_whitelist(place_id: str | None) -> dict[str, Any]:
+    """Resolve one place id for whitelist validation (bounded, fail-soft).
+
+    Returns ``{"checked": bool, "found": bool, ...}``. ``checked=False`` means
+    validation could not run (no Places key, network/API failure) and callers
+    must accept the id rather than pretend it is invalid.
+    """
+    clean = normalize_place_id(place_id)
+    if not clean:
+        return {"checked": False, "reason": "invalid_place_id"}
+    key = (getattr(settings, "GOOGLE_PLACES_API_KEY", "") or "").strip()
+    if not key:
+        return {"checked": False, "reason": "places_not_configured"}
+    url = f"{PLACES_DETAILS_URL}{quote(clean, safe='')}"
+    try:
+        async with httpx.AsyncClient(timeout=PLACES_TIMEOUT_SECONDS) as client:
+            resp = await client.get(
+                url,
+                headers={
+                    "X-Goog-Api-Key": key,
+                    "X-Goog-FieldMask": WHITELIST_VALIDATION_FIELD_MASK,
+                },
+            )
+    except httpx.HTTPError:
+        return {"checked": False, "reason": "places_unavailable"}
+    if resp.status_code == 404:
+        return {"checked": True, "found": False}
+    if resp.status_code != 200:
+        return {
+            "checked": False,
+            "reason": f"places_status_{resp.status_code}",
+        }
+    try:
+        payload = resp.json() or {}
+    except ValueError:
+        return {"checked": False, "reason": "invalid_json"}
+    if not isinstance(payload, dict):
+        return {"checked": False, "reason": "invalid_json"}
+    display = payload.get("displayName")
+    name = (
+        str(display.get("text") or "").strip()
+        if isinstance(display, dict)
+        else str(display or "").strip()
+    )
+    loc = payload.get("location") or {}
+    lat = lng = None
+    if isinstance(loc, dict):
+        try:
+            lat = float(loc["latitude"]) if loc.get("latitude") is not None else None
+            lng = float(loc["longitude"]) if loc.get("longitude") is not None else None
+        except (TypeError, ValueError):
+            lat = lng = None
+    return {
+        "checked": True,
+        "found": True,
+        "place_id": normalize_place_id(payload.get("id")) or clean,
+        "name": name[:255] or None,
+        "address": str(payload.get("formattedAddress") or "").strip()[:1000]
+        or None,
+        "latitude": lat,
+        "longitude": lng,
+        "moved_place_id": normalize_place_id(payload.get("movedPlaceId")),
+    }
+
+
+async def _validated_whitelist_data(
+    data: dict[str, Any], brand: GuardBrand, now: datetime
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Validate + enrich one whitelist payload. Raises on a NOT_FOUND id."""
+    clean = dict(data or {})
+    place_id = normalize_place_id(clean.get("place_id"))
+    lookup = await lookup_place_for_whitelist(place_id)
+    if not lookup.get("checked"):
+        return clean, {
+            "validation_status": "unchecked",
+            "last_validated_at": None,
+            "lookup": lookup,
+        }
+    if not lookup.get("found"):
+        raise ValueError(
+            f"Place ID {place_id} was not found on Google. Check the ID and try again."
+        )
+    moved = normalize_place_id(lookup.get("moved_place_id"))
+    moved_away = bool(moved and moved != place_id)
+    if moved_away:
+        clean["place_id"] = moved
+    for key, source in (
+        ("official_name", "name"),
+        ("address", "address"),
+        ("lat", "latitude"),
+        ("lng", "longitude"),
+    ):
+        if not clean.get(key) and lookup.get(source) is not None:
+            clean[key] = lookup[source]
+    return clean, {
+        "validation_status": "moved" if moved_away else "valid",
+        "last_validated_at": now,
+        "lookup": lookup,
+    }
+
+
+async def validate_whitelist_locations(
+    db: AsyncSession,
+    tenant_id: str,
+    *,
+    limit: int = WHITELIST_VALIDATE_LIMIT,
+) -> dict[str, Any]:
+    """Re-check active official branches against Google and flag dead ids."""
+    brand = await ensure_brand(db, tenant_id)
+    bounded = max(1, min(int(limit or WHITELIST_VALIDATE_LIMIT), 200))
+    rows = list(
+        (
+            await db.execute(
+                select(GuardWhitelistLocation)
+                .where(
+                    GuardWhitelistLocation.brand_id == brand.id,
+                    GuardWhitelistLocation.is_active.is_(True),
+                )
+                .order_by(
+                    GuardWhitelistLocation.last_validated_at.asc().nullsfirst(),
+                    GuardWhitelistLocation.id,
+                )
+                .limit(bounded)
+            )
+        ).scalars().all()
+    )
+    now = _utcnow()
+    counts: dict[str, int] = {}
+    items: list[dict[str, Any]] = []
+    for row in rows:
+        lookup = await lookup_place_for_whitelist(row.place_id)
+        if not lookup.get("checked"):
+            status = str(row.validation_status or "unchecked")
+        elif not lookup.get("found"):
+            status = "not_found"
+        elif lookup.get("moved_place_id"):
+            status = "moved"
+        else:
+            status = "valid"
+        row.validation_status = status[:16]
+        if lookup.get("checked"):
+            row.last_validated_at = now
+            row.updated_at = now
+        db.add(row)
+        counts[status] = counts.get(status, 0) + 1
+        items.append({
+            "id": row.id,
+            "place_id": row.place_id,
+            "status": status,
+            "resolved_name": lookup.get("name"),
+            "moved_place_id": lookup.get("moved_place_id"),
+        })
+    await db.commit()
+    return {
+        "checked": len(rows),
+        "counts": counts,
+        "items": items,
+    }
+
+
 async def _upsert_whitelist_row(
     db: AsyncSession,
     brand: GuardBrand,
@@ -781,11 +964,20 @@ async def _upsert_whitelist_row(
     *,
     now: datetime,
     known: dict[str, GuardWhitelistLocation] | None = None,
+    validate: bool = False,
 ) -> GuardWhitelistLocation:
-    """Insert or update one official branch without committing."""
+    """Insert or update one official branch without committing.
+
+    ``validate`` resolves the place id against Google first (when a Places key
+    is configured), rejects NOT_FOUND and follows ``movedPlaceId``.
+    """
     place_id = normalize_place_id(data.get("place_id"))
     if not place_id:
         raise ValueError("place_id is required.")
+    validation: dict[str, Any] | None = None
+    if validate:
+        data, validation = await _validated_whitelist_data(data, brand, now)
+        place_id = normalize_place_id(data.get("place_id")) or place_id
     existing = known.get(place_id) if known is not None else None
     if existing is None:
         existing = (
@@ -813,6 +1005,12 @@ async def _upsert_whitelist_row(
                 raise ValueError("lat/lng must be numbers.") from None
         row.is_active = True
         row.updated_at = now
+        if validation:
+            row.validation_status = str(
+                validation.get("validation_status") or row.validation_status
+            )[:16]
+            if validation.get("last_validated_at"):
+                row.last_validated_at = validation["last_validated_at"]
         if row.source != "google_channel":
             row.source = "manual"
     else:
@@ -834,6 +1032,10 @@ async def _upsert_whitelist_row(
             lng=lng,
             source="manual",
             is_active=True,
+            validation_status=str(
+                (validation or {}).get("validation_status") or "unchecked"
+            )[:16],
+            last_validated_at=(validation or {}).get("last_validated_at"),
             created_at=now,
             updated_at=now,
         )
@@ -847,7 +1049,9 @@ async def add_whitelist_location(
     db: AsyncSession, tenant_id: str, data: dict[str, Any]
 ) -> GuardWhitelistLocation:
     brand = await ensure_brand(db, tenant_id)
-    row = await _upsert_whitelist_row(db, brand, data, now=_utcnow())
+    row = await _upsert_whitelist_row(
+        db, brand, data, now=_utcnow(), validate=True
+    )
     await db.commit()
     await db.refresh(row)
     return row
@@ -927,6 +1131,10 @@ def serialize_whitelist(row: GuardWhitelistLocation) -> dict[str, Any]:
         "lng": row.lng,
         "source": row.source,
         "is_active": bool(row.is_active),
+        "validation_status": str(
+            getattr(row, "validation_status", "unchecked") or "unchecked"
+        ),
+        "last_validated_at": getattr(row, "last_validated_at", None),
         "removable": row.source != "google_channel",
     }
 
@@ -1285,22 +1493,33 @@ async def bulk_whitelist_alerts(
             )
             if not _add_approved_domain(brand, domain):
                 continue
-        elif alert.alert_type == ALERT_TYPE_FAKE:
-            await _upsert_whitelist_row(
-                db,
-                brand,
-                {
-                    "place_id": alert.place_id,
-                    "official_name": alert.listing_name,
-                    "official_phone": detected.get("phone") or detected.get("national_phone"),
-                    "official_website": detected.get("website"),
-                    "address": alert.address or detected.get("address"),
-                    "lat": detected.get("latitude"),
-                    "lng": detected.get("longitude"),
-                },
-                now=now,
-                known=known,
-            )
+        elif alert.alert_type in (ALERT_TYPE_FAKE, ALERT_TYPE_DUPLICATE):
+            try:
+                await _upsert_whitelist_row(
+                    db,
+                    brand,
+                    {
+                        "place_id": alert.place_id,
+                        "official_name": alert.listing_name,
+                        "official_phone": detected.get("phone") or detected.get("national_phone"),
+                        "official_website": detected.get("website"),
+                        "address": alert.address or detected.get("address"),
+                        "lat": detected.get("latitude"),
+                        "lng": detected.get("longitude"),
+                    },
+                    now=now,
+                    known=known,
+                    validate=True,
+                )
+            except ValueError as exc:
+                # A dead/moved place id must not be whitelisted silently; the
+                # alert stays open and the owner sees the reason in logs.
+                logger.info(
+                    "Guard bulk whitelist skipped place=%s: %s",
+                    alert.place_id,
+                    str(exc)[:200],
+                )
+                continue
         else:
             continue
         alert.status = STATUS_IGNORED
@@ -1449,6 +1668,27 @@ def _alert_title_body(
         if url:
             bits.append(f"Website: {url}")
         body = ("; ".join(bits) or "This website uses your brand outside your official domains.")[:500]
+    elif alert.alert_type == ALERT_TYPE_REVIEW_ANOMALY:
+        title = f"Review anomaly: {alert.listing_name or alert.place_id}"
+        detected = alert.detected_value or {}
+        reasons = [str(item) for item in (detected.get("reasons") or [])]
+        current = detected.get("current") or {}
+        previous = detected.get("previous") or {}
+        bits = []
+        if previous.get("rating") is not None or current.get("rating") is not None:
+            bits.append(
+                f"rating {previous.get('rating')} → {current.get('rating')}"
+            )
+        if previous.get("count") is not None or current.get("count") is not None:
+            bits.append(
+                f"reviews {previous.get('count')} → {current.get('count')}"
+            )
+        if current.get("low_star_24h"):
+            bits.append(f"{current['low_star_24h']} low-star in 24h")
+        body = (
+            "; ".join(bits)
+            + (" · " + ", ".join(reasons) if reasons else "")
+        )[:500] or "A sudden review change was detected on this location."
     elif alert.alert_type == ALERT_TYPE_DUPLICATE:
         title = f"Duplicate Google listing: {alert.listing_name or alert.place_id}"
         detected = alert.detected_value or {}
@@ -1479,14 +1719,27 @@ def _alert_title_body(
     return title, body, href
 
 
-def _alert_counts(alerts: list[GuardAlert]) -> tuple[int, int, int, int]:
-    fake = sum(1 for alert in alerts if alert.alert_type == ALERT_TYPE_FAKE)
-    tamper = sum(1 for alert in alerts if alert.alert_type == ALERT_TYPE_TAMPER)
-    website = sum(1 for alert in alerts if is_website_alert_type(alert.alert_type))
-    duplicate = sum(
-        1 for alert in alerts if alert.alert_type == ALERT_TYPE_DUPLICATE
-    )
-    return fake, tamper, website, duplicate
+def _alert_counts(alerts: list[GuardAlert]) -> dict[str, int]:
+    counts = {
+        "fake": 0,
+        "tamper": 0,
+        "website": 0,
+        "duplicate": 0,
+        "review": 0,
+    }
+    for alert in alerts:
+        kind = alert.alert_type
+        if kind == ALERT_TYPE_FAKE:
+            counts["fake"] += 1
+        elif kind == ALERT_TYPE_TAMPER:
+            counts["tamper"] += 1
+        elif kind == ALERT_TYPE_DUPLICATE:
+            counts["duplicate"] += 1
+        elif kind == ALERT_TYPE_REVIEW_ANOMALY:
+            counts["review"] += 1
+        elif is_website_alert_type(kind):
+            counts["website"] += 1
+    return counts
 
 
 def _batch_notification_text(
@@ -1497,7 +1750,9 @@ def _batch_notification_text(
     if total == 1:
         title, body, _ = _alert_title_body(alerts[0])
         return title[:255], body[:1000]
-    fake, tamper, website, duplicate = _alert_counts(alerts)
+    counts = _alert_counts(alerts)
+    fake, tamper, website = counts["fake"], counts["tamper"], counts["website"]
+    duplicate, review = counts["duplicate"], counts["review"]
     parts: list[str] = []
     if fake:
         parts.append(f"{fake} suspected fake listing{'s' if fake != 1 else ''}")
@@ -1505,16 +1760,20 @@ def _batch_notification_text(
         parts.append(f"{duplicate} duplicate listing{'s' if duplicate != 1 else ''}")
     if tamper:
         parts.append(f"{tamper} unauthorized edit{'s' if tamper != 1 else ''}")
+    if review:
+        parts.append(f"{review} review anomal{'ies' if review != 1 else 'y'}")
     if website:
         parts.append(f"{website} suspicious website{'s' if website != 1 else ''}")
     summary = " and ".join(parts) or f"{total} issue{'s' if total != 1 else ''}"
-    if fake and not tamper and not website and not duplicate:
+    if fake and not tamper and not website and not duplicate and not review:
         title = f"{total} suspicious Google listings found for {brand.name}"
-    elif duplicate and not fake and not tamper and not website:
+    elif duplicate and not fake and not tamper and not website and not review:
         title = f"{total} duplicate Google listings found for {brand.name}"
-    elif tamper and not fake and not website and not duplicate:
+    elif tamper and not fake and not website and not duplicate and not review:
         title = f"{total} unauthorized Google edits detected for {brand.name}"
-    elif website and not fake and not tamper and not duplicate:
+    elif review and not fake and not tamper and not website and not duplicate:
+        title = f"{total} review anomal{'ies' if review != 1 else 'y'} detected for {brand.name}"
+    elif website and not fake and not tamper and not duplicate and not review:
         title = f"{total} suspicious website{'s' if website != 1 else ''} found for {brand.name}"
     else:
         title = f"{total} new Guard alerts for {brand.name}"
@@ -1532,15 +1791,18 @@ async def _notify_alerts_batch(
     if not alerts:
         return
     title, body = _batch_notification_text(brand, alerts)
-    fake, tamper, website, duplicate = _alert_counts(alerts)
-    website_only = website > 0 and fake == 0 and tamper == 0 and duplicate == 0
+    counts = _alert_counts(alerts)
+    website_only = counts["website"] > 0 and not any(
+        counts[key] for key in ("fake", "tamper", "duplicate", "review")
+    )
     data: dict[str, Any] = {
         "batch": len(alerts) > 1,
         "alert_count": len(alerts),
-        "fake_listing_count": fake,
-        "duplicate_listing_count": duplicate,
-        "tamper_count": tamper,
-        "website_count": website,
+        "fake_listing_count": counts["fake"],
+        "duplicate_listing_count": counts["duplicate"],
+        "review_anomaly_count": counts["review"],
+        "tamper_count": counts["tamper"],
+        "website_count": counts["website"],
         "alert_ids": [alert.id for alert in alerts[:100]],
         "report_url": (
             SAFE_BROWSING_REPORT_URL if website_only else GOOGLE_REDRESSAL_FORM_URL
@@ -1686,24 +1948,31 @@ def _batch_email_content(
 ) -> tuple[str, str, str]:
     """One email listing all alerts in a scan/batch, with the total count."""
     total = len(alerts)
-    fake_count, tamper_count, website_count, duplicate_count = _alert_counts(alerts)
+    counts = _alert_counts(alerts)
+    fake_count, tamper_count = counts["fake"], counts["tamper"]
+    website_count, duplicate_count = counts["website"], counts["duplicate"]
+    review_count = counts["review"]
     brand_name = brand.name or "your brand"
-    if fake_count and not tamper_count and not website_count and not duplicate_count:
+    if fake_count and not tamper_count and not website_count and not duplicate_count and not review_count:
         subject = (
             f"[Sayvors Guard] {total} suspicious Google listing"
             f"{'s' if total != 1 else ''} found for {brand_name}"
         )
-    elif duplicate_count and not fake_count and not tamper_count and not website_count:
+    elif duplicate_count and not fake_count and not tamper_count and not website_count and not review_count:
         subject = (
             f"[Sayvors Guard] {total} duplicate Google listing"
             f"{'s' if total != 1 else ''} found for {brand_name}"
         )
-    elif tamper_count and not fake_count and not website_count and not duplicate_count:
+    elif review_count and not fake_count and not tamper_count and not website_count and not duplicate_count:
+        subject = (
+            f"[Sayvors Guard] Review anomaly detected for {brand_name}"
+        )
+    elif tamper_count and not fake_count and not website_count and not duplicate_count and not review_count:
         subject = (
             f"[Sayvors Guard] {total} unauthorized Google edit"
             f"{'s' if total != 1 else ''} detected for {brand_name}"
         )
-    elif website_count and not fake_count and not tamper_count and not duplicate_count:
+    elif website_count and not fake_count and not tamper_count and not duplicate_count and not review_count:
         subject = (
             f"[Sayvors Guard] {total} suspicious website"
             f"{'s' if total != 1 else ''} found for {brand_name}"
@@ -1721,6 +1990,10 @@ def _batch_email_content(
     if duplicate_count:
         summary_parts.append(
             f"{duplicate_count} duplicate listing{'s' if duplicate_count != 1 else ''}"
+        )
+    if review_count:
+        summary_parts.append(
+            f"{review_count} review anomal{'ies' if review_count != 1 else 'y'}"
         )
     if tamper_count:
         summary_parts.append(
@@ -1776,6 +2049,7 @@ def _batch_email_content(
         total=total,
         fake_count=fake_count,
         duplicate_count=duplicate_count,
+        review_count=review_count,
         tamper_count=tamper_count,
         website_count=website_count,
         summary=summary,
@@ -1993,6 +2267,86 @@ async def record_tamper_alerts(
     return [row]
 
 
+async def record_review_anomaly(
+    db: AsyncSession,
+    channel: Channel,
+    *,
+    previous: dict | None,
+    current: dict | None,
+    now: datetime | None = None,
+) -> list[GuardAlert]:
+    """Create/update REVIEW_ANOMALY for review bombing or a sudden drop.
+
+    A burst of 1-2 star reviews needs no baseline; a rating/count drop is only
+    reported against the previous snapshot so the first capture is quiet.
+    """
+    previous = previous if isinstance(previous, dict) else {}
+    current = current if isinstance(current, dict) else {}
+    if not current:
+        return []
+    reasons: list[str] = []
+    prev_rating, cur_rating = previous.get("rating"), current.get("rating")
+    if (
+        isinstance(prev_rating, (int, float))
+        and isinstance(cur_rating, (int, float))
+        and float(prev_rating) - float(cur_rating) >= REVIEW_ANOMALY_RATING_DROP
+    ):
+        reasons.append("rating_drop")
+    prev_count, cur_count = previous.get("count"), current.get("count")
+    if (
+        isinstance(prev_count, (int, float))
+        and isinstance(cur_count, (int, float))
+        and float(prev_count) - float(cur_count) >= REVIEW_ANOMALY_COUNT_DROP
+    ):
+        reasons.append("review_count_drop")
+    if int(current.get("low_star_24h") or 0) >= REVIEW_ANOMALY_LOW_STAR_BURST:
+        reasons.append("low_star_burst")
+    if not reasons:
+        return []
+    stamp = now or _utcnow()
+    brand = await ensure_brand_in_session(db, channel.user_id)
+    meta = _channel_meta(channel)
+    place_id = normalize_place_id(meta.get("place_id") or channel.id)
+    severity = (
+        "high"
+        if {"rating_drop", "low_star_burst"} & set(reasons)
+        else "medium"
+    )
+    detected = {
+        "reasons": reasons,
+        "previous": previous,
+        "current": current,
+        "extortion_form_url": MERCHANT_EXTORTION_FORM_URL,
+        "reviews_url": "/dashboard/reviews",
+        "summary": (
+            "Sudden review activity detected. If the reviews are fake or "
+            "someone is demanding payment to remove them, use Google's "
+            "merchant extortion form and keep evidence (screenshots, dates, "
+            "reviewer names, any message you received)."
+        ),
+    }
+    row, created = await _upsert_alert(
+        db,
+        brand,
+        alert_type=ALERT_TYPE_REVIEW_ANOMALY,
+        place_id=place_id,
+        channel_id=channel.id,
+        listing_name=str(channel.display_name or channel.listing_key or channel.id)[:255],
+        address=None,
+        google_maps_uri=None,
+        detected_value=detected,
+        expected_value={"previous": previous},
+        severity=severity,
+        confidence=0.75,
+        source="scheduled",
+        now=stamp,
+    )
+    if not created:
+        return []
+    await _notify_alerts_batch(db, brand, [row])
+    return [row]
+
+
 # ── Places API ──────────────────────────────────────────────────────────────
 
 
@@ -2032,10 +2386,10 @@ async def search_places_text(
     text = str(query or "").strip()[:255]
     if not text:
         return []
+    limit = max(1, min(int(max_results or 20), PLACES_MAX_RESULTS))
     body: dict[str, Any] = {
         "textQuery": text,
         "languageCode": (language or "en")[:8],
-        "maxResultCount": max(1, min(int(max_results or 20), 20)),
     }
     region = str(region_code or "").strip().upper()
     if re.fullmatch(r"[A-Z]{2}", region):
@@ -2048,59 +2402,113 @@ async def search_places_text(
                 "radius": float(max(1000, min(int(radius), 50000))),
             }
         }
+    out: list[dict[str, Any]] = []
+    page_token: str | None = None
     try:
         async with httpx.AsyncClient(timeout=PLACES_TIMEOUT_SECONDS) as client:
-            resp = await client.post(
-                PLACES_TEXT_SEARCH_URL,
-                headers={
-                    "Content-Type": "application/json",
-                    "X-Goog-Api-Key": key,
-                    "X-Goog-FieldMask": PLACES_FIELD_MASK,
-                },
-                json=body,
-            )
+            while len(out) < limit:
+                body["maxResultCount"] = min(20, limit - len(out))
+                if page_token:
+                    body["pageToken"] = page_token
+                else:
+                    body.pop("pageToken", None)
+                resp = await client.post(
+                    PLACES_TEXT_SEARCH_URL,
+                    headers={
+                        "Content-Type": "application/json",
+                        "X-Goog-Api-Key": key,
+                        "X-Goog-FieldMask": PLACES_FIELD_MASK,
+                    },
+                    json=body,
+                )
+                if resp.status_code != 200:
+                    logger.warning(
+                        "Guard Places search failed status=%s", resp.status_code
+                    )
+                    if out:
+                        # Keep the pages already fetched: partial results are
+                        # better than discarding a successful first page.
+                        break
+                    raise PlacesSearchError(
+                        "Places search is temporarily unavailable."
+                    )
+                try:
+                    payload = resp.json() or {}
+                except ValueError as exc:
+                    raise PlacesSearchError(
+                        "Places search returned invalid JSON."
+                    ) from exc
+                places = payload.get("places") or []
+                for place in places:
+                    if len(out) >= limit:
+                        break
+                    parsed = _parse_places_result(place)
+                    if parsed:
+                        out.append(parsed)
+                page_token = str(payload.get("nextPageToken") or "") or None
+                if not page_token or not places:
+                    break
     except httpx.HTTPError as exc:
         logger.warning("Guard Places search transport failed: %s", type(exc).__name__)
-        raise PlacesSearchError("Places search is temporarily unavailable.") from exc
-    if resp.status_code != 200:
-        logger.warning("Guard Places search failed status=%s", resp.status_code)
-        raise PlacesSearchError("Places search is temporarily unavailable.")
-    try:
-        places = (resp.json() or {}).get("places") or []
-    except ValueError as exc:
-        raise PlacesSearchError("Places search returned invalid JSON.") from exc
-    out: list[dict[str, Any]] = []
-    for place in places[:20]:
-        if not isinstance(place, dict):
-            continue
-        place_id = normalize_place_id(place.get("id"))
-        if not place_id:
-            continue
-        display = place.get("displayName")
-        name = (
-            str(display.get("text") or "").strip()
-            if isinstance(display, dict)
-            else str(display or "").strip()
-        )
-        loc = place.get("location") or {}
-        lat = lng = None
-        if isinstance(loc, dict):
-            try:
-                lat = float(loc["latitude"]) if loc.get("latitude") is not None else None
-                lng = float(loc["longitude"]) if loc.get("longitude") is not None else None
-            except (TypeError, ValueError):
-                lat = lng = None
-        out.append({
-            "place_id": place_id,
-            "name": name[:255] or None,
-            "address": str(place.get("formattedAddress") or "").strip()[:500] or None,
-            "phone": str(place.get("nationalPhoneNumber") or "").strip()[:40] or None,
-            "website": str(place.get("websiteUri") or "").strip()[:500] or None,
-            "google_maps_uri": str(place.get("googleMapsUri") or "").strip()[:1000] or None,
-            "latitude": lat,
-            "longitude": lng,
-        })
+        if not out:
+            raise PlacesSearchError("Places search is temporarily unavailable.") from exc
     return out
+
+
+def _parse_places_result(place: Any) -> dict[str, Any] | None:
+    if not isinstance(place, dict):
+        return None
+    place_id = normalize_place_id(place.get("id"))
+    if not place_id:
+        return None
+    display = place.get("displayName")
+    name = (
+        str(display.get("text") or "").strip()
+        if isinstance(display, dict)
+        else str(display or "").strip()
+    )
+    loc = place.get("location") or {}
+    lat = lng = None
+    if isinstance(loc, dict):
+        try:
+            lat = float(loc["latitude"]) if loc.get("latitude") is not None else None
+            lng = float(loc["longitude"]) if loc.get("longitude") is not None else None
+        except (TypeError, ValueError):
+            lat = lng = None
+    consumer_alert = place.get("consumerAlert")
+    rating = place.get("rating")
+    rating_count = place.get("userRatingCount")
+    return {
+        "place_id": place_id,
+        "name": name[:255] or None,
+        "address": str(place.get("formattedAddress") or "").strip()[:500] or None,
+        "phone": (
+            str(
+                place.get("nationalPhoneNumber")
+                or place.get("internationalPhoneNumber")
+                or ""
+            ).strip()[:40]
+            or None
+        ),
+        "international_phone": str(
+            place.get("internationalPhoneNumber") or ""
+        ).strip()[:40] or None,
+        "website": str(place.get("websiteUri") or "").strip()[:500] or None,
+        "google_maps_uri": str(place.get("googleMapsUri") or "").strip()[:1000] or None,
+        "latitude": lat,
+        "longitude": lng,
+        "business_status": str(place.get("businessStatus") or "").strip()[:40] or None,
+        "consumer_alert": (
+            consumer_alert if isinstance(consumer_alert, dict) and consumer_alert else None
+        ),
+        "moved_place_id": normalize_place_id(place.get("movedPlaceId")),
+        "rating": float(rating) if isinstance(rating, (int, float)) else None,
+        "user_rating_count": (
+            int(rating_count) if isinstance(rating_count, (int, float)) else None
+        ),
+        "primary_type": str(place.get("primaryType") or "").strip()[:120] or None,
+        "pure_service_area": bool(place.get("pureServiceAreaBusiness")),
+    }
 
 
 async def _search_free_maps(
@@ -2156,6 +2564,8 @@ async def _search_free_maps(
             ),
             "latitude": item.get("latitude"),
             "longitude": item.get("longitude"),
+            "rating": item.get("rating"),
+            "user_rating_count": item.get("review_count"),
         })
     return out
 
@@ -2614,7 +3024,11 @@ async def scan_brand(
             ),
         )
         max_results = max(
-            1, min(20, int(getattr(settings, "GUARD_BRAND_MAX_RESULTS", 20) or 20))
+            1,
+            min(
+                PLACES_MAX_RESULTS,
+                int(getattr(settings, "GUARD_BRAND_MAX_RESULTS", 20) or 20),
+            ),
         )
         max_places = max(
             1,
@@ -2767,6 +3181,14 @@ async def scan_brand(
                     )
                     reasons: list[str] = ["brand_name_match", "unknown_place_id"]
                     suspicious = False
+                    consumer_alert = candidate.get("consumer_alert")
+                    if isinstance(consumer_alert, dict) and consumer_alert:
+                        # Google's own risk flag on this listing is a strong,
+                        # free signal (IDs-only SKU).
+                        reasons.append("google_consumer_alert")
+                        suspicious = True
+                    if candidate.get("moved_place_id"):
+                        reasons.append("place_moved")
                     if phone and official_phones and not phone_official:
                         reasons.append("phone_not_official")
                         suspicious = True
@@ -2809,6 +3231,13 @@ async def scan_brand(
                         "nearest_official_meters": distance,
                         "duplicate_of_place_id": duplicate.place_id if duplicate else None,
                         "duplicate_of_name": duplicate.official_name if duplicate else None,
+                        "business_status": candidate.get("business_status"),
+                        "consumer_alert": consumer_alert,
+                        "moved_place_id": candidate.get("moved_place_id"),
+                        "rating": candidate.get("rating"),
+                        "user_rating_count": candidate.get("user_rating_count"),
+                        "primary_type": candidate.get("primary_type"),
+                        "pure_service_area": candidate.get("pure_service_area"),
                     }
                     expected = {
                         "official_names": official_names,
@@ -2829,7 +3258,7 @@ async def scan_brand(
                         severity=severity,
                         confidence=confidence,
                         source=source,
-                        source_keyword=kw.keyword,
+                        source_keyword=keyword,
                         scan_id=scan_id,
                         now=stamp,
                     )

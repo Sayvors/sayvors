@@ -50,6 +50,8 @@ interface WhitelistLocation {
   address: string | null;
   source: string;
   is_active: boolean;
+  validation_status?: string;
+  last_validated_at?: string | null;
   removable: boolean;
 }
 
@@ -173,6 +175,13 @@ const COPY = {
       "Connected Google locations are added automatically as official branches. Add official branches that are not connected to Sayvors yet so they are protected and never flagged as fake.",
     branchesCountOne: "1 official branch",
     branchesCountMany: "{n} official branches",
+    validateBranches: "Validate branches",
+    validatingBranches: "Validating…",
+    branchesValidated:
+      "{n} branch(es) checked: {valid} valid, {notFound} not found, {moved} moved.",
+    branchStatusValid: "Valid",
+    branchStatusNotFound: "Not found on Google",
+    branchStatusMoved: "Moved",
     branchesEmpty:
       "No official branches yet. Connect a Google location or add one manually below.",
     connected: "Connected Google branch",
@@ -316,6 +325,7 @@ const COPY = {
     noAlertsFiltered: "No alerts match these filters.",
     fakeListing: "Suspected fake listing",
     duplicateListing: "Duplicate listing",
+    reviewAnomaly: "Review anomaly",
     tampered: "Unauthorized edit",
     lookalike: "Lookalike domain",
     impersonation: "Impersonation website",
@@ -421,6 +431,13 @@ const COPY = {
       "تُضاف مواقع Google المتصلة تلقائياً كفروع رسمية. أضف الفروع الرسمية غير المتصلة بسيفورز بعد حتى تكون محمية ولا تُصنّف كقوائم مزيفة.",
     branchesCountOne: "فرع رسمي واحد",
     branchesCountMany: "{n} فروع رسمية",
+    validateBranches: "التحقق من الفروع",
+    validatingBranches: "جارٍ التحقق…",
+    branchesValidated:
+      "تم فحص {n} فرعاً: {valid} سليم، {notFound} غير موجود، {moved} منتقل.",
+    branchStatusValid: "سليم",
+    branchStatusNotFound: "غير موجود على Google",
+    branchStatusMoved: "منتقل",
     branchesEmpty:
       "لا توجد فروع رسمية بعد. اربط موقع Google أو أضف فرعاً يدوياً بالأسفل.",
     connected: "فرع Google متصل",
@@ -564,6 +581,7 @@ const COPY = {
     noAlertsFiltered: "لا توجد تنبيهات تطابق هذه الفلاتر.",
     fakeListing: "قائمة مزيفة محتملة",
     duplicateListing: "قائمة مكررة",
+    reviewAnomaly: "خلل في التقييمات",
     tampered: "تعديل غير مصرح به",
     lookalike: "نطاق مشابه",
     impersonation: "موقع انتحال",
@@ -688,6 +706,7 @@ function isWebsiteAlert(alertType: string): boolean {
 interface AlertTypeCopy {
   fakeListing: string;
   duplicateListing: string;
+  reviewAnomaly: string;
   tampered: string;
   lookalike: string;
   impersonation: string;
@@ -701,6 +720,8 @@ function alertTypeLabel(alertType: string, copy: AlertTypeCopy): string {
       return copy.fakeListing;
     case "DUPLICATE_LISTING":
       return copy.duplicateListing;
+    case "REVIEW_ANOMALY":
+      return copy.reviewAnomaly;
     case "DATA_TAMPERED":
       return copy.tampered;
     case "LOOKALIKE_DOMAIN":
@@ -980,6 +1001,21 @@ export default function GuardBrandProtection() {
       c.branchRemoved,
     );
 
+  const validateBranches = () =>
+    run("branch-validate", async () => {
+      const out = (await apiFetch("/api/v1/guard/brand/whitelist/validate", {
+        method: "POST",
+      })) as { checked?: number; counts?: Record<string, number> };
+      const counts = out.counts || {};
+      setNotice(
+        c.branchesValidated
+          .replace("{n}", String(out.checked ?? 0))
+          .replace("{valid}", String(counts.valid ?? 0))
+          .replace("{notFound}", String(counts.not_found ?? 0))
+          .replace("{moved}", String(counts.moved ?? 0)),
+      );
+    });
+
   const setAlert = (id: string, status: "REPORTED" | "RESOLVED" | "IGNORED") =>
     run(`alert-${id}-${status}`, async () => {
       await apiFetch(`/api/v1/guard/alerts/${encodeURIComponent(id)}/status`, {
@@ -1197,9 +1233,21 @@ export default function GuardBrandProtection() {
           title={c.branchesTitle}
           description={c.branchesHint}
           action={
-            <span className="ui-chip shrink-0 px-2.5 py-1 text-[10.5px] font-bold text-[var(--ui-ink-2)]">
-              {branchCountLabel}
-            </span>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => void validateBranches()}
+                disabled={busy !== null || whitelistRows.length === 0}
+                className={SECONDARY_BUTTON}
+              >
+                {busy === "branch-validate"
+                  ? c.validatingBranches
+                  : c.validateBranches}
+              </button>
+              <span className="ui-chip shrink-0 px-2.5 py-1 text-[10.5px] font-bold text-[var(--ui-ink-2)]">
+                {branchCountLabel}
+              </span>
+            </div>
           }
         />
 
@@ -1232,6 +1280,24 @@ export default function GuardBrandProtection() {
                         >
                           {row.source === "google_channel" ? c.connected : c.manual}
                         </span>
+                        {row.validation_status &&
+                          row.validation_status !== "unchecked" && (
+                            <span
+                              className={`mt-1 ms-1 inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                row.validation_status === "valid"
+                                  ? "bg-emerald-500/10 text-emerald-700"
+                                  : row.validation_status === "not_found"
+                                    ? "bg-red-100 text-red-700"
+                                    : "bg-amber-100 text-amber-900"
+                              }`}
+                            >
+                              {row.validation_status === "valid"
+                                ? c.branchStatusValid
+                                : row.validation_status === "moved"
+                                  ? c.branchStatusMoved
+                                  : c.branchStatusNotFound}
+                            </span>
+                          )}
                       </div>
                     </div>
                     {row.removable && (
@@ -1812,6 +1878,7 @@ export default function GuardBrandProtection() {
               ["", c.all],
               ["FAKE_LISTING", c.fakeListing],
               ["DUPLICATE_LISTING", c.duplicateListing],
+              ["REVIEW_ANOMALY", c.reviewAnomaly],
               ["DATA_TAMPERED", c.tampered],
               ["LOOKALIKE_DOMAIN", c.lookalike],
               ["WEBSITE_IMPERSONATION", c.impersonation],

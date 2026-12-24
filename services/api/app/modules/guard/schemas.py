@@ -144,7 +144,23 @@ class GuardWhitelistLocationOut(BaseModel):
     lng: float | None = None
     source: str
     is_active: bool = True
+    validation_status: str = "unchecked"
+    last_validated_at: datetime | None = None
     removable: bool = False
+
+
+class GuardWhitelistValidationItemOut(BaseModel):
+    id: str
+    place_id: str
+    status: str
+    resolved_name: str | None = None
+    moved_place_id: str | None = None
+
+
+class GuardWhitelistValidationOut(BaseModel):
+    checked: int = 0
+    counts: dict[str, int] = {}
+    items: list[GuardWhitelistValidationItemOut] = []
 
 
 class GuardBrandScanAlertOut(BaseModel):

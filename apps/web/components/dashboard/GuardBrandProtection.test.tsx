@@ -61,6 +61,8 @@ const OVERVIEW = {
       address: "King Fahd Rd, Riyadh",
       source: "google_channel",
       is_active: true,
+      validation_status: "unchecked" as string,
+      last_validated_at: null as string | null,
       removable: false,
     },
     {
@@ -73,6 +75,8 @@ const OVERVIEW = {
       address: null,
       source: "manual",
       is_active: true,
+      validation_status: "unchecked" as string,
+      last_validated_at: null as string | null,
       removable: true,
     },
   ],
@@ -403,6 +407,38 @@ describe("GuardBrandProtection", () => {
     expect(
       await screen.findByText(
         "Scan finished: 1 query(s), 2 candidate(s) checked, 1 new alert(s).",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("validates official branches and shows the result", async () => {
+    overview = {
+      ...OVERVIEW,
+      whitelist: [
+        { ...OVERVIEW.whitelist[0], validation_status: "not_found" },
+        OVERVIEW.whitelist[1],
+      ],
+    };
+    mockQueries();
+    api.apiFetch.mockResolvedValueOnce({
+      checked: 2,
+      counts: { valid: 1, not_found: 1, moved: 0 },
+      items: [],
+    });
+    render(<GuardBrandProtection />);
+
+    expect(screen.getByText("Not found on Google")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Validate branches" }));
+
+    await waitFor(() =>
+      expect(api.apiFetch).toHaveBeenCalledWith(
+        "/api/v1/guard/brand/whitelist/validate",
+        { method: "POST" },
+      ),
+    );
+    expect(
+      await screen.findByText(
+        "2 branch(es) checked: 1 valid, 1 not found, 0 moved.",
       ),
     ).toBeInTheDocument();
   });

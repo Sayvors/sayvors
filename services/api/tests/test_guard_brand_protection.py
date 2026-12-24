@@ -193,6 +193,8 @@ async def test_brand_api_auto_whitelists_connected_channel_and_manages_settings(
             "lng": 46.6753,
             "source": "google_channel",
             "is_active": True,
+            "validation_status": "unchecked",
+            "last_validated_at": None,
             "removable": False,
         }
     ]
@@ -479,6 +481,99 @@ async def test_scan_uses_arabic_language_for_arabic_markets_and_phone_query(
     # brand has Arabic script somewhere.
     assert ("Tamkeen HR", "ar") in pairs
     assert any(call["query"] == "+966500000001" for call in calls)
+
+
+async def test_whitelist_add_validates_place_and_rejects_not_found(
+    db, user_id, monkeypatch
+):
+    async def fake_lookup(place_id):
+        if place_id == "ChIJ-dead":
+            return {"checked": True, "found": False}
+        return {
+            "checked": True,
+            "found": True,
+            "place_id": "ChIJ-new",
+            "name": "Tamkeen Branch",
+            "address": "Olaya, Riyadh",
+            "latitude": 24.7,
+            "longitude": 46.67,
+            "moved_place_id": "ChIJ-new",
+        }
+
+    monkeypatch.setattr(bp, "lookup_place_for_whitelist", fake_lookup)
+    with pytest.raises(ValueError):
+        await bp.add_whitelist_location(db, user_id, {"place_id": "ChIJ-dead"})
+    row = await bp.add_whitelist_location(db, user_id, {"place_id": "ChIJ-old"})
+    assert row.place_id == "ChIJ-new"
+    assert row.validation_status == "moved"
+    assert row.official_name == "Tamkeen Branch"
+    assert row.address == "Olaya, Riyadh"
+
+
+async def test_whitelist_add_without_places_key_stays_unchecked(
+    db, user_id, monkeypatch
+):
+    monkeypatch.setattr(bp.settings, "GOOGLE_PLACES_API_KEY", "")
+    row = await bp.add_whitelist_location(db, user_id, {"place_id": "ChIJ-any-1"})
+    assert row.validation_status == "unchecked"
+    assert row.last_validated_at is None
+
+
+async def test_validate_whitelist_flags_not_found(db, user_id, monkeypatch):
+    monkeypatch.setattr(bp.settings, "GOOGLE_PLACES_API_KEY", "")
+    row = await bp.add_whitelist_location(
+        db, user_id, {"place_id": "ChIJ-dead-2", "official_name": "Dead Branch"}
+    )
+    async def fake_lookup(place_id):
+        return {"checked": True, "found": False}
+
+    monkeypatch.setattr(bp, "lookup_place_for_whitelist", fake_lookup)
+    out = await bp.validate_whitelist_locations(db, user_id)
+    assert out["counts"] == {"not_found": 1}
+    await db.refresh(row)
+    assert row.validation_status == "not_found"
+    assert row.last_validated_at is not None
+
+
+async def test_review_health_and_anomaly_alert(db, user_id):
+    from app.modules.analytics.models import ReviewInsight
+
+    channel = await _seed_official(db, user_id)
+    now = datetime.now(timezone.utc)
+    for index, rating in enumerate([1, 1, 2, 5]):
+        db.add(
+            ReviewInsight(
+                id=str(uuid.uuid4()),
+                user_id=user_id,
+                channel_id=channel.id,
+                review_id=f"review-{index}",
+                rating=rating,
+                created_at=(
+                    now if rating <= 2 else now - timedelta(days=10)
+                ),
+            )
+        )
+    await db.commit()
+    health = await guard_service.fetch_review_health(db, channel)
+    assert health["count"] == 4
+    assert health["rating"] == 2.25
+    assert health["low_star_24h"] == 3
+
+    alerts = await bp.record_review_anomaly(
+        db,
+        channel,
+        previous={"rating": 4.6, "count": 10},
+        current=health,
+        now=NOW,
+    )
+    assert len(alerts) == 1
+    alert = alerts[0]
+    assert alert.alert_type == "REVIEW_ANOMALY"
+    assert alert.severity == "high"
+    assert {"rating_drop", "review_count_drop", "low_star_burst"} <= set(
+        alert.detected_value["reasons"]
+    )
+    assert bp.serialize_alert(alert)["report_url"] == bp.MERCHANT_EXTORTION_FORM_URL
 
 
 async def test_brand_scan_creates_deduped_fake_and_tamper_alerts(
@@ -1479,6 +1574,99 @@ async def test_website_review_pass_suppresses_weak_lookalikes_but_keeps_risky(mo
     assert "tamkeen-login.xyz" in domains
     assert "tamkean.com" in domains
     assert result.suppressed >= 1
+
+
+class _PlacesResponse:
+    def __init__(self, payload: dict, status: int = 200):
+        self._payload = payload
+        self.status_code = status
+        self.text = ""
+
+    def json(self) -> dict:
+        return self._payload
+
+
+class _PlacesClient:
+    def __init__(self, responses: list[_PlacesResponse]):
+        self.responses = list(responses)
+        self.calls: list[dict] = []
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    async def post(self, url, headers=None, json=None):
+        self.calls.append({"url": url, "headers": headers, "json": dict(json or {})})
+        return self.responses.pop(0)
+
+
+async def test_places_text_search_paginates_and_parses_risk_fields(monkeypatch):
+    monkeypatch.setattr(bp.settings, "GOOGLE_PLACES_API_KEY", "test-key")
+    client = _PlacesClient([
+        _PlacesResponse({
+            "places": [
+                {
+                    "id": "p1",
+                    "displayName": {"text": "Branch One"},
+                    "consumerAlert": {"alertType": "SUSPENDED"},
+                    "rating": 4.5,
+                    "userRatingCount": 10,
+                    "businessStatus": "OPERATIONAL",
+                    "primaryType": "restaurant",
+                }
+            ],
+            "nextPageToken": "t2",
+        }),
+        _PlacesResponse({
+            "places": [
+                {"id": "p2", "displayName": {"text": "Branch Two"}, "movedPlaceId": "p3"}
+            ]
+        }),
+    ])
+    monkeypatch.setattr(bp.httpx, "AsyncClient", lambda **kwargs: client)
+    rows = await bp.search_places_text("Tamkeen HR", max_results=40)
+    assert [row["place_id"] for row in rows] == ["p1", "p2"]
+    assert rows[0]["consumer_alert"] == {"alertType": "SUSPENDED"}
+    assert rows[0]["rating"] == 4.5
+    assert rows[0]["user_rating_count"] == 10
+    assert rows[0]["business_status"] == "OPERATIONAL"
+    assert rows[1]["moved_place_id"] == "p3"
+    assert len(client.calls) == 2
+    assert client.calls[0]["json"]["maxResultCount"] == 20
+    assert "pageToken" not in client.calls[0]["json"]
+    assert client.calls[1]["json"]["pageToken"] == "t2"
+
+
+async def test_consumer_alert_raises_high_severity_fake_listing(db, user_id):
+    await _seed_official(db, user_id)
+    brand = await bp.ensure_brand(db, user_id)
+
+    async def fake_search(query, **kwargs):
+        return [
+            {
+                **_place("ChIJ-risk-1", "Tamkeen HR Riyadh"),
+                "consumer_alert": {"alertType": "SUSPENDED"},
+                "rating": 1.2,
+                "user_rating_count": 3,
+                "business_status": "OPERATIONAL",
+            }
+        ]
+
+    result = await bp.scan_brand(
+        db, brand, source="manual", now=NOW, search_fn=fake_search
+    )
+    assert result["alerts_created"] == 1
+    alert = (
+        await db.execute(
+            select(GuardAlert).where(GuardAlert.place_id == "ChIJ-risk-1")
+        )
+    ).scalars().one()
+    assert alert.alert_type == "FAKE_LISTING"
+    assert alert.severity == "high"
+    assert "google_consumer_alert" in alert.detected_value["reasons"]
+    assert alert.detected_value["consumer_alert"] == {"alertType": "SUSPENDED"}
 
 
 async def test_default_search_is_called_with_brand_tokens(monkeypatch):

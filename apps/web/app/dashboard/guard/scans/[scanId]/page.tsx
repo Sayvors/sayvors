@@ -123,6 +123,7 @@ const COPY = {
     openBrandProtection: "Open Brand protection",
     fakeListing: "Suspected fake listing",
     duplicateListing: "Duplicate listing",
+    reviewAnomaly: "Review anomaly",
     tampered: "Unauthorized edit",
     lookalike: "Lookalike domain",
     impersonation: "Impersonation website",
@@ -344,6 +345,7 @@ const COPY = {
     openBrandProtection: "فتح حماية النشاط",
     fakeListing: "قائمة مزيفة محتملة",
     duplicateListing: "قائمة مكررة",
+    reviewAnomaly: "خلل في التقييمات",
     tampered: "تعديل غير مصرح به",
     lookalike: "نطاق مشابه",
     impersonation: "موقع انتحال",
@@ -1222,8 +1224,10 @@ export default function GuardScanDetailPage() {
                         ? copy.fakeListing
                         : alert.alert_type === "DUPLICATE_LISTING"
                           ? copy.duplicateListing
-                          : alert.alert_type === "DATA_TAMPERED"
-                            ? copy.tampered
+                          : alert.alert_type === "REVIEW_ANOMALY"
+                            ? copy.reviewAnomaly
+                            : alert.alert_type === "DATA_TAMPERED"
+                              ? copy.tampered
                           : alert.alert_type === "LOOKALIKE_DOMAIN"
                             ? copy.lookalike
                             : alert.alert_type === "WEBSITE_IMPERSONATION"

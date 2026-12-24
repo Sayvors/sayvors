@@ -346,6 +346,47 @@ async def fetch_consumer_view(
     }
 
 
+async def fetch_review_health(
+    db: AsyncSession, channel: Channel
+) -> dict[str, Any]:
+    """Aggregate review snapshot for anomaly detection (bounded SQL only).
+
+    Uses the synced ``review_insights`` rows: aggregate rating/count plus how
+    many 1-2 star reviews were first stored in the last 24 hours (review
+    bombing / extortion is typically several low stars in a burst).
+    """
+    from ..analytics.models import ReviewInsight
+
+    now = _utcnow()
+    since = now - timedelta(hours=24)
+    base = (
+        ReviewInsight.channel_id == channel.id,
+        ReviewInsight.skipped.is_(False),
+    )
+    total, average = (
+        await db.execute(
+            select(func.count(ReviewInsight.id), func.avg(ReviewInsight.rating)).where(
+                *base
+            )
+        )
+    ).one()
+    low_star = (
+        await db.execute(
+            select(func.count(ReviewInsight.id)).where(
+                *base,
+                ReviewInsight.rating <= 2,
+                ReviewInsight.created_at >= since,
+            )
+        )
+    ).scalar_one()
+    return {
+        "captured_at": now.isoformat(),
+        "rating": round(float(average), 2) if average is not None else None,
+        "count": int(total or 0),
+        "low_star_24h": int(low_star or 0),
+    }
+
+
 async def fetch_performance_summary(
     client: GoogleBusinessClient, location_id: str
 ) -> dict[str, Any] | None:
@@ -546,6 +587,7 @@ async def capture_channel(
         consumer_view = await fetch_consumer_view(
             client, location_id, merchant_fields=new_fields
         )
+        review_health = await fetch_review_health(db, channel)
         performance = await fetch_performance_summary(client, location_id)
     except Exception as exc:
         await _record_failure(db, channel, exc)
@@ -618,8 +660,21 @@ async def capture_channel(
             source=source,
             now=now,
         )
+        review_alerts = await brand_protection.record_review_anomaly(
+            db,
+            channel,
+            previous=(
+                dict(state.review_health)
+                if isinstance(state.review_health, dict)
+                else {}
+            ),
+            current=review_health,
+            now=now,
+        )
+        new_alerts = [*new_alerts, *review_alerts]
         state.location_id = location_id
         state.fields = new_fields
+        state.review_health = review_health
         if performance is not None:
             state.performance = performance
         state.last_checked_at = now

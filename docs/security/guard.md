@@ -187,12 +187,19 @@ Guard API routes, and the Guard dashboard):
   automatically synced into the whitelist; canonical values are not overwritten
   while a `DATA_TAMPERED` alert is active for that branch. Operators can add
   unconnected official branches manually; connected branches cannot be removed.
+  Manual adds are validated against Google when a Places key is configured:
+  `NOT_FOUND` ids are rejected with a 400, `movedPlaceId` is followed, and the
+  resolved name/address fill empty fields. `validation_status`
+  (`unchecked`/`valid`/`not_found`/`moved`) and `last_validated_at` are stored;
+  `POST /api/v1/guard/brand/whitelist/validate` re-checks active branches
+  (bounded) and flags dead/moved ids without deleting them.
 - `guard_alerts`: unified threat log for `FAKE_LISTING` (brand-name result with
   an unknown `place_id`), `DUPLICATE_LISTING` (unknown place whose official
   phone matches a branch, or same normalized name + address) and
   `DATA_TAMPERED` (sensitive field mismatch on an official branch, from the
-  merchant snapshot or the consumer view). Statuses are `OPEN`, `REPORTED`,
-  `RESOLVED`, `IGNORED`. A partial unique index (`brand_id`, `place_id`,
+  merchant snapshot or the consumer view), `REVIEW_ANOMALY` (sudden rating/
+  review-count drop or a 1-2 star review burst). Statuses are `OPEN`,
+  `REPORTED`, `RESOLVED`, `IGNORED`. A partial unique index (`brand_id`, `place_id`,
   `alert_type` where status is `OPEN`/`REPORTED`) prevents duplicate active
   alerts; repeat scans update `last_seen_at` and the latest detected values
   instead of alerting again.
@@ -208,8 +215,12 @@ Guard API routes, and the Guard dashboard):
   batch 50, concurrency 4) leases each due brand in Redis, syncs the connected
   channel whitelist, runs at most `GUARD_BRAND_MAX_KEYWORDS` bounded Places
   Text Search calls (field mask: id, displayName, formattedAddress, location,
-  nationalPhoneNumber, websiteUri, googleMapsUri), caps candidates per scan,
-  and records failure backoff on the brand row. When `GOOGLE_PLACES_API_KEY`
+  national/international phone, websiteUri, googleMapsUri, businessStatus,
+  consumerAlert, movedPlaceId, rating, userRatingCount, primaryType,
+  pureServiceAreaBusiness; up to 60 results via `nextPageToken` pagination),
+  caps candidates per scan, and records failure backoff on the brand row. A
+  Google `consumerAlert` on a brand-matching listing adds the
+  `google_consumer_alert` reason and raises it to high severity. When `GOOGLE_PLACES_API_KEY`
   is unset or a Places call fails, `GUARD_BRAND_FREE_MAPS_FALLBACK` (default
   true) falls back to `benchmark.mapsearch.search_places` (free Google Maps
   endpoint, fewer fields — no phone/website). Manual `scan-now` and the worker
@@ -242,6 +253,12 @@ Guard API routes, and the Guard dashboard):
   hours, `open_status`, address components, `service_area`, `attributes` and
   `services` (severity medium). Restore remains the existing human-approval
   pipeline.
+- `capture_channel` also snapshots review health (`review_insights` aggregate
+  rating/count plus 1-2 star reviews first stored in 24h) into
+  `guard_states.review_health`. A rating drop (>= 0.3), review-count drop
+  (>= 3) or low-star burst (>= 3) creates/updates `REVIEW_ANOMALY` with the
+  previous/current snapshot and links to the reviews page and Google's
+  merchant extortion form. Never auto-reports.
 - Owner actions never auto-report: alerts expose the Google Maps URI, the
   official Business Redressal Complaint Form URL, mark `REPORTED`/`RESOLVED`/
   `IGNORED`, and "this is my official branch" which whitelists the place.
@@ -260,7 +277,8 @@ Guard API routes, and the Guard dashboard):
 - Guard API additions (tenant-scoped, `locations.view` read /
   `locations.manage` write): `GET/PUT /api/v1/guard/brand`,
   `POST/DELETE /api/v1/guard/brand/keywords`, `POST/DELETE
-  /api/v1/guard/brand/whitelist`, `POST /api/v1/guard/brand/scan-now`
+  /api/v1/guard/brand/whitelist`,
+  `POST /api/v1/guard/brand/whitelist/validate`, `POST /api/v1/guard/brand/scan-now`
   (10/hour/tenant, fail-closed), `GET /api/v1/guard/alerts`,
   `POST /api/v1/guard/alerts/{id}/status`,
   `POST /api/v1/guard/alerts/bulk-status` (bounded 200 ids, one transaction),
@@ -503,7 +521,9 @@ websites, shadow mode, low-severity notification gating, CT retries, website
 batching/escalation, whitelisting, report guide, retention, consumer-view
 tamper with pending-edit deadline, medium severity for non-identity fields,
 duplicate-listing detection, Arabic-market language selection and the
-official-phone query) and
+official-phone query, Places pagination/consumer-alert fields, whitelist
+validation (rejected NOT_FOUND, moved ids, stored status), and review-health
+anomaly alerts with the extortion guide) and
 `services/api/tests/test_mcp_brand_protection.py` (MCP read/write/profile/
 scope).
 
