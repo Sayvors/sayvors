@@ -99,6 +99,24 @@ describe("rank grid page", () => {
     expect(await screen.findByText("No grid yet")).toBeInTheDocument();
   });
 
+  it("explains grid sizes and how each point is searched below the grid", async () => {
+    renderPage();
+
+    expect(
+      await screen.findByRole("heading", { name: "How to read this grid" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("What 3×3, 5×5 and 7×7 mean")).toBeInTheDocument();
+    expect(
+      screen.getByText(/same 6 km × 6 km square around the branch/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("How Sayvors searches each point")).toBeInTheDocument();
+    expect(screen.getByText("What the numbers mean")).toBeInTheDocument();
+    expect(screen.getByText(/Top row = north, bottom row = south/)).toBeInTheDocument();
+    expect(screen.getByText("3 km")).toBeInTheDocument();
+    expect(screen.getByText("1.5 km")).toBeInTheDocument();
+    expect(screen.getByText("1 km")).toBeInTheDocument();
+  });
+
   it("overlays a tracked competitor rank when selected", async () => {
     const RUN_WITH_COMPETITOR = {
       ...RUN,

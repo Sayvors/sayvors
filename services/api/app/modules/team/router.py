@@ -168,13 +168,28 @@ async def team_context(
 # ── roles ────────────────────────────────────────────────
 
 
+def _validated_role_permissions(permissions: list[str]) -> list[str]:
+    """Reject unknown permissions instead of silently dropping them."""
+    unknown = sorted({str(p) for p in permissions if not is_valid_permission(str(p))})
+    if unknown:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Unknown permission(s): {', '.join(unknown)}",
+        )
+    valid = validate_role_permissions([str(p) for p in permissions])
+    if not valid:
+        raise HTTPException(status_code=422, detail="A role needs at least one permission")
+    return valid or []
+
+
 @router.get("/roles")
 async def list_roles(
     ctx: TenantContext = Depends(require_perm("team.view")),
     db: AsyncSession = Depends(get_db),
 ):
-    roles = await service.ensure_system_roles(db, ctx.tenant_id)
+    await service.ensure_system_roles(db, ctx.tenant_id)
     await db.commit()
+    roles = await service.list_roles(db, ctx.tenant_id)
     return {
         "roles": [
             {"id": r.id, "name": r.name, "is_system": r.is_system,
@@ -192,7 +207,7 @@ async def create_role(
 ):
     if not body.permissions:
         raise HTTPException(status_code=422, detail="A role needs at least one permission")
-    perms = validate_role_permissions(body.permissions)
+    perms = _validated_role_permissions(body.permissions)
     dup = (
         await db.execute(
             select(TeamRole).where(TeamRole.tenant_id == ctx.tenant_id, TeamRole.name == body.name.strip())
@@ -226,7 +241,7 @@ async def patch_role(
     if body.permissions is not None:
         if not body.permissions:
             raise HTTPException(status_code=422, detail="A role needs at least one permission")
-        role.permissions = validate_role_permissions(body.permissions)
+        role.permissions = _validated_role_permissions(body.permissions) or []
     if role.is_system:
         if body.name is not None and body.name.strip() != role.name:
             raise HTTPException(status_code=400, detail="Built-in roles keep their names — clone it to rename")

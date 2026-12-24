@@ -162,6 +162,11 @@ def _channel_response(
         meta = {}
     if not isinstance(meta, dict):
         meta = {}
+    review_link = None
+    if channel.platform == "google_reviews":
+        from ..analytics.review_requests import review_share_link_for_channel
+
+        review_link = review_share_link_for_channel(channel)
     return ChannelResponse(
         id=channel.id,
         platform=channel.platform,
@@ -182,6 +187,7 @@ def _channel_response(
             if meta.get("maps_url")
             else None
         ),
+        review_link=review_link,
         phone=(
             str(meta.get("phone")).strip()
             if meta.get("phone")
@@ -1620,8 +1626,6 @@ async def inbox_ws(websocket: WebSocket):
             from ..auth.rate_limit import is_token_blacklisted
             if await is_token_blacklisted(payload.get("jti", "")):
                 raise ValueError("token revoked")
-            from sqlalchemy import select
-            from ..users.models import User
             from ..team.models import TeamMember
             async with _async_session() as _chk:
                 _tv = (await _chk.execute(
@@ -1649,8 +1653,6 @@ async def inbox_ws(websocket: WebSocket):
     await websocket.accept()
 
     # Resolve user to get tenant for workspace-level realtime
-    from sqlalchemy import select
-    from sqlalchemy.ext.asyncio import AsyncSession
     async with _async_session() as session:
         result = await session.execute(select(User).where(User.id == user_id))
         user_row = result.scalar_one_or_none()

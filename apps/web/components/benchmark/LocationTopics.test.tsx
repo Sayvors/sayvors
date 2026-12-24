@@ -15,6 +15,7 @@ vi.mock("@/lib/api-benchmark", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api-benchmark")>();
   return { ...actual, ...api };
 });
+vi.mock("@/lib/api-billing", () => ({ getEntitlements: vi.fn() }));
 
 vi.mock("@tanstack/react-query", () => ({
   useQuery: vi.fn(),
@@ -56,18 +57,46 @@ const data: ReviewTopicsResponse = {
   ],
 };
 
-function mockTracked(keywords: { id: string; keyword: string }[]) {
-  vi.mocked(useQuery).mockReturnValue({
-    data: keywords.map((item) => ({
-      ...item,
-      created_at: null,
-      updated_at: null,
-    })),
-    isPending: false,
-    isSuccess: true,
-    isError: false,
-    refetch: vi.fn(),
-  } as never);
+function mockTracked(
+  keywords: { id: string; keyword: string }[],
+  options: { benchmarking?: boolean; isOwner?: boolean } = {},
+) {
+  vi.mocked(useQuery).mockImplementation((queryOptions: { queryKey: readonly unknown[] }) => {
+    const key = queryOptions.queryKey.join(":");
+    if (key === "billing:entitlements") {
+      return {
+        data: { features: { benchmarking: options.benchmarking ?? true } },
+        isPending: false,
+        isSuccess: true,
+        isError: false,
+        refetch: vi.fn(),
+      } as never;
+    }
+    if (key === "team:context") {
+      return {
+        data: {
+          is_owner: options.isOwner ?? true,
+          permissions: [],
+          channel_overrides: {},
+        },
+        isPending: false,
+        isSuccess: true,
+        isError: false,
+        refetch: vi.fn(),
+      } as never;
+    }
+    return {
+      data: keywords.map((item) => ({
+        ...item,
+        created_at: null,
+        updated_at: null,
+      })),
+      isPending: false,
+      isSuccess: true,
+      isError: false,
+      refetch: vi.fn(),
+    } as never;
+  });
 }
 
 beforeEach(() => {
@@ -106,6 +135,32 @@ describe("LocationTopics focused-keyword button", () => {
         queryKey: ["benchmark", "focused-keywords"],
       }),
     );
+  });
+
+  it("hides focused-keyword actions when the plan lacks benchmarking", () => {
+    mockTracked([], { benchmarking: false });
+    render(
+      <LocationTopics
+        data={data}
+        mainKey="saved:peer"
+        loading={false}
+        fetching={false}
+        error={null}
+        onRetry={vi.fn()}
+        embedded
+      />,
+    );
+    expect(
+      screen.queryByRole("button", { name: 'Add "parking" to focused keywords' }),
+    ).not.toBeInTheDocument();
+    const call = vi
+      .mocked(useQuery)
+      .mock.calls.find(
+        ([queryOptions]) =>
+          (queryOptions as { queryKey: readonly unknown[] }).queryKey.join(":") ===
+          "benchmark:focused-keywords",
+      );
+    expect((call?.[0] as { enabled?: boolean }).enabled).toBe(false);
   });
 
   it("marks an already-tracked topic as added and disables the button", () => {

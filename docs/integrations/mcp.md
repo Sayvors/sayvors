@@ -125,9 +125,9 @@ The credential layer supports four scopes (`constants.py`):
 
 | Scope | Grants | Current use |
 |---|---|---|
-| `sayvors:read` | Read-only tools | Default; advertised in OAuth discovery; 61 read-only tools |
+| `sayvors:read` | Read-only tools | Default; advertised in OAuth discovery; 67 read-only tools |
 | `sayvors:draft` | Create drafts / approval requests inside Sayvors (no external effect) | Advertised in OAuth discovery; 7 draft tools (Phase 2) |
-| `sayvors:write` | Routine internal ticket writes + cancel own pending draft + Guard monitoring actions | Advertised in OAuth discovery; 7 write tools |
+| `sayvors:write` | Routine internal ticket writes + cancel own pending draft + Guard monitoring and Brand Protection actions | Advertised in OAuth discovery; 13 write tools |
 | `sayvors:publish` | Request publish/send/moderation/report/profile-update actions (human approval required in Sayvors; approval executes through existing pipelines) | Advertised in OAuth discovery; 26 request-only tools |
 
 - OAuth discovery (`scopes_supported`) advertises all four scopes. The
@@ -243,15 +243,15 @@ Migrations `20261229120000_mcp_oauth.py`,
   `mcp_tool_calls`, `mcp_approval_requests` and `mcp_approval_events` are
   covered by tenant export/purge and retention pruning.
 
-## Read tools (`sayvors:read`, 61 tools)
+## Read tools (`sayvors:read`, 67 tools)
 
 Read tools cannot mutate data. Draft, write and approval-gated publish tools
 are separate scopes described below; no external publish/send runs from an MCP
-call without a human approval in Sayvors. There are **61 read-only tools** across fourteen
+call without a human approval in Sayvors. There are **67 read-only tools** across fifteen
 modules under `mcp_server/tools/` (`overview.py`, `locations.py`,
 `reviews.py`, `inbox.py`, `social.py`, `insights.py`, `foodics.py`,
-`guard.py`, `google_live.py`, `competitors.py`, `google_place_actions.py`,
-`local_rank.py`, `ai_visibility.py`, `charts.py`):
+`guard.py`, `brand_protection.py`, `google_live.py`, `competitors.py`,
+`google_place_actions.py`, `local_rank.py`, `ai_visibility.py`, `charts.py`):
 
 **Visualization**
 - `sayvors_create_chart` - server-rendered professional PNG chart (line, bar,
@@ -328,6 +328,16 @@ modules under `mcp_server/tools/` (`overview.py`, `locations.py`,
 - `sayvors_guard_status` - per-location monitoring status, last/next check, open changes, last error and latest 7-day performance summary
 - `sayvors_guard_performance_history` - persisted daily Google performance trend (map/search views, calls, website clicks, directions) for one location or all locations
 - `sayvors_list_guard_changes` - bounded field-level GBP change history (window/field/location filters) with previous/current values and restore eligibility
+
+**Sayvors Guard Brand Protection (workspace-wide; denied to location-scoped credentials)**
+- `sayvors_guard_brand_profile` - full editable brand profile: brand name, alert email, schedule, website-scan toggle, countries, official/approved domains, keywords and official branches
+- `sayvors_guard_brand_status` - brand profile summary, open alerts by category, last scan result/error and next scheduled scan
+- `sayvors_guard_brand_alerts` - Brand Protection alerts (fake listings, unauthorized edits, lookalike domains, impersonation/agent websites) with optional `alert_type`, `status`, `limit`, `offset`
+- `sayvors_guard_brand_scans` - recent scan history (queries, candidates, website counts, new alerts, errors)
+- `sayvors_guard_brand_scan` - one scan with full alert evidence, changes and signals
+- `sayvors_guard_alert_report_guide` - copy-ready Google Business Redressal complaint guide for listing/edit alerts, or Safe Browsing + registrar abuse guidance for website alerts
+
+Website alerts carry deterministic evidence in `detected_value` (signals, `rule_version`, `rules`, RDAP registrar/abuse email/domain age, DNS/TLS/Web Risk summaries) and scan details include `website_review` (suppressed candidates with reasons or shadow-mode findings) plus `candidate_log` (bounded per-candidate verdicts for locations and websites: official, alert, suppressed, not suspicious, approved partner, not brand).
 
 **Live Google Business Profile reads (P2 parity)**
 - `sayvors_google_profile` - live GBP fields for one owned location (readMask profile, hours, categories, address, service area, links, services)
@@ -487,6 +497,12 @@ original seven functions. Every registration passes through one guard:
 | `sayvors_monitor_location` | Enables or pauses Sayvors Guard twice-daily monitoring for one Google location. |
 | `sayvors_check_guard_now` | Captures one live Guard snapshot now (`source="mcp"`), records field-level changes/notifications and shares the workspace limit of 30 manual checks/hour (fail-closed). |
 | `sayvors_acknowledge_guard_changes` | Marks 1-100 tenant-scoped Guard changes as acknowledged; history and restore eligibility are preserved. |
+| `sayvors_update_guard_brand_profile` | Updates Brand Protection profile: brand name, alert email, official/approved domains, `region_codes` (`WORLDWIDE` = worldwide), `scan_enabled`, `website_scan_enabled`, `scan_interval_hours`. |
+| `sayvors_add_guard_brand_keyword` | Adds an extra Brand Protection search alias/keyword (the brand name is always searched). |
+| `sayvors_remove_guard_brand_keyword` | Removes an extra Brand Protection search alias/keyword by id. |
+| `sayvors_run_guard_brand_scan` | Runs one manual Brand Protection scan now (Google listings + websites, `source="mcp"`); shares the workspace limit of 10 scans/hour (fail-closed). |
+| `sayvors_update_guard_alert_status` | Marks one Brand Protection alert `REPORTED`, `RESOLVED` or `IGNORED` with an optional note. |
+| `sayvors_whitelist_guard_alert` | Marks one fake-listing or website alert as an official branch / approved partner website and ignores future alerts for it. |
 
 **Approval-gated action requests (`sayvors:publish`, request-only):**
 
@@ -796,8 +812,8 @@ The same explanation is shown to users in Help & guides → "AI connections
   (google performance/reviews/rating/sentiment/tickets/location comparison/
   local rank) and channel-scope isolation, artifact retention cleanup, and
   server instructions/skills/llms auto-visualization guidance.
-- `tests/test_mcp_tooling.py`: annotations on the 101-tool catalog (61 read +
-  7 draft + 7 write + 26 publish request), audit row content/credential/args,
+- `tests/test_mcp_tooling.py`: annotations on the 114-tool catalog (68 read +
+  7 draft + 13 write + 26 publish request), audit row content/credential/args,
   scope denial (tool never runs, denied audit), granted draft scope runs,
   rate-limit refusal + fail-closed policy differs by scope class, output
   truncation note, audit failure never breaks reads, no-tenant RuntimeError,

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "@/lib/api-rag";
+import { copyToClipboard } from "@/lib/clipboard";
 import { QRCodeSVG } from "qrcode.react";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
@@ -20,6 +21,7 @@ interface BusinessProfile {
   phone_number?: string | null;
   website_url?: string | null;
   maps_url?: string | null;
+  review_link?: string | null;
   total_reviews?: number;
   average_rating?: number;
 }
@@ -35,6 +37,8 @@ export default function QRCodeGenerator() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
   const qrRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -51,18 +55,20 @@ export default function QRCodeGenerator() {
           listing_id?: string | null;
           place_id?: string | null;
           maps_url?: string | null;
+          review_link?: string | null;
         }[])
           .filter(
             (c) =>
               c.platform === "google_reviews" &&
               c.status === "active" &&
-              (c.place_id || c.maps_url)
+              (c.review_link || c.place_id || c.maps_url)
           )
           .map((c) => ({
             listing_id: c.listing_id ?? c.id,
             listing_name: c.display_name ?? r.locationFallback,
             listing_google_id: c.place_id ?? null,
             maps_url: c.maps_url ?? null,
+            review_link: c.review_link ?? null,
           }));
         setProfiles(list);
         if (list.length > 0) {
@@ -82,6 +88,9 @@ export default function QRCodeGenerator() {
   const selected = profiles.find((p) => p.listing_id === selectedId);
 
   const getReviewUrl = (profile: BusinessProfile): string => {
+    // Prefer the Sayvors-hosted landing page so scans track the visit and
+    // collect private feedback for low ratings before handing off to Google.
+    if (profile.review_link) return profile.review_link;
     if (profile.listing_google_id) {
       // The place_id link opens Google's rate-and-review composer directly.
       // The maps/profile URLs land the customer on the listing, where they'd
@@ -90,6 +99,20 @@ export default function QRCodeGenerator() {
     }
     if (profile.maps_url) return profile.maps_url;
     return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(profile.listing_name)}`;
+  };
+
+  const copyReviewLink = async () => {
+    if (!selected) return;
+    const link = selected.review_link || getReviewUrl(selected);
+    if (!link) return;
+    setLinkError(null);
+    const ok = await copyToClipboard(link);
+    if (ok) {
+      setLinkCopied(true);
+      window.setTimeout(() => setLinkCopied(false), 1600);
+    } else {
+      setLinkError(r.copyFailed);
+    }
   };
 
   const handleDownload = async () => {
@@ -222,6 +245,31 @@ export default function QRCodeGenerator() {
                   <span>{selected.total_reviews != null ? fill(r.reviewsLine, { n: fmt(selected.total_reviews) }) : ""}</span>
                 </div>
               )}
+            </div>
+          )}
+
+          {selected && (
+            <div className="rounded-[8px] border border-ink/[0.06] bg-white px-3 py-2.5">
+              <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-ink/40">
+                {r.publicLink}
+              </p>
+              <div className="flex items-center gap-2">
+                <input
+                  readOnly
+                  value={getReviewUrl(selected)}
+                  aria-label={r.publicLink}
+                  onFocus={(e) => e.currentTarget.select()}
+                  className="input-field min-w-0 flex-1 text-[11px]"
+                />
+                <button
+                  type="button"
+                  onClick={() => void copyReviewLink()}
+                  className="shrink-0 rounded-[8px] bg-deep-violet px-3 py-1.5 text-[11px] font-bold text-white shadow-sm shadow-deep-violet/25 outline-none transition hover:bg-deep-violet/90 focus-visible:ring-2 focus-visible:ring-deep-violet/40 active:scale-[0.98]"
+                >
+                  {linkCopied ? r.copied : r.copyLink}
+                </button>
+              </div>
+              {linkError && <p className="mt-1 text-[10px] text-coral">{linkError}</p>}
             </div>
           )}
 

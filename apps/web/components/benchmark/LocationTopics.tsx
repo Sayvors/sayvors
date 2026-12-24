@@ -10,7 +10,11 @@ import {
   type ReviewTopicSubject,
   type ReviewTopicsResponse,
 } from "@/lib/api-benchmark";
+import { getEntitlements } from "@/lib/api-billing";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import { canAccess } from "@/lib/permissions";
+import { queryKeys } from "@/lib/query-keys";
+import { useTeamContext } from "@/lib/use-team-context";
 import type { Dict } from "@/lib/i18n/en";
 import { topicLabelWithArabic } from "@/lib/topic-translations";
 
@@ -196,9 +200,18 @@ export default function LocationTopics({
   const [sortBy, setSortBy] = useState<TopicSort>("discussed");
   const [savingKeyword, setSavingKeyword] = useState<string | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
+  const entitlementsQuery = useQuery({
+    queryKey: queryKeys.billing.entitlements(),
+    queryFn: getEntitlements,
+  });
+  const teamContextQuery = useTeamContext();
+  const canTrackFocused =
+    entitlementsQuery.data?.features?.benchmarking === true &&
+    canAccess(teamContextQuery.data, "benchmark.view");
   const focusedQuery = useQuery({
     queryKey: ["benchmark", "focused-keywords"],
     queryFn: fetchFocusedKeywords,
+    enabled: canTrackFocused,
   });
   const tracked = new Set(
     (focusedQuery.data ?? []).map((item) => item.keyword.toLocaleLowerCase()),
@@ -206,7 +219,7 @@ export default function LocationTopics({
   const focusedFull = tracked.size >= 10;
 
   async function addTopic(keyword: string) {
-    if (savingKeyword || focusedFull) return;
+    if (!canTrackFocused || savingKeyword || focusedFull) return;
     setSavingKeyword(keyword);
     setAddError(null);
     try {
@@ -353,14 +366,16 @@ export default function LocationTopics({
                                   <p dir="auto" className="break-words text-[13px] font-semibold leading-snug text-[#14101F]">
                                     {topicLabelWithArabic(topic.keyword, locale, aiLabels)}
                                   </p>
-                                  <FocusButton
-                                    keyword={topic.keyword}
-                                    tracked={isTracked}
-                                    full={focusedFull}
-                                    busy={savingKeyword === topic.keyword}
-                                    copy={c}
-                                    onAdd={() => void addTopic(topic.keyword)}
-                                  />
+                                  {canTrackFocused ? (
+                                    <FocusButton
+                                      keyword={topic.keyword}
+                                      tracked={isTracked}
+                                      full={focusedFull}
+                                      busy={savingKeyword === topic.keyword}
+                                      copy={c}
+                                      onAdd={() => void addTopic(topic.keyword)}
+                                    />
+                                  ) : null}
                                 </div>
                                 <div
                                   role="img"

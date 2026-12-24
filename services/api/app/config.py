@@ -431,6 +431,44 @@ class Settings(BaseSettings):
     GUARD_BATCH_SIZE: int = 50
     GUARD_CONCURRENCY: int = 8
     GUARD_CHANGE_RETENTION_DAYS: int = 365
+    # Brand protection / fake-listing scan. Bounded keyword queries and one
+    # Places Text Search page per keyword keep cost predictable at scale.
+    GUARD_BRAND_SCANNING_ENABLED: bool = True
+    GUARD_BRAND_SCAN_INTERVAL_HOURS: int = 12
+    GUARD_BRAND_SCAN_TICK_SECONDS: int = 300
+    GUARD_BRAND_SCAN_BATCH_SIZE: int = 50
+    GUARD_BRAND_SCAN_CONCURRENCY: int = 4
+    GUARD_BRAND_MAX_KEYWORDS: int = 8
+    GUARD_BRAND_MAX_QUERIES_PER_SCAN: int = 40
+    GUARD_BRAND_MAX_RESULTS: int = 20
+    GUARD_BRAND_MAX_PLACES_PER_SCAN: int = 100
+    GUARD_BRAND_DEFAULT_RADIUS_METERS: int = 15000
+    # When GOOGLE_PLACES_API_KEY is missing or a Places call fails, fall back
+    # to the free Google Maps search endpoint so scans still run (less detail).
+    GUARD_BRAND_FREE_MAPS_FALLBACK: bool = True
+    # Website protection runs inside the same scheduled/manual brand scan.
+    # Discovery is bounded per scan; page fetches are SSRF-safe and capped.
+    GUARD_BRAND_WEBSITE_ENABLED: bool = True
+    GUARD_BRAND_WEBSITE_MAX_SEARCH_QUERIES: int = 3
+    GUARD_BRAND_WEBSITE_MAX_CANDIDATES: int = 30
+    GUARD_BRAND_WEBSITE_MAX_FETCHES: int = 8
+    GUARD_BRAND_WEBSITE_FETCH_CONCURRENCY: int = 4
+    GUARD_BRAND_WEBSITE_FETCH_TIMEOUT_SECONDS: float = 6.0
+    GUARD_BRAND_WEBSITE_MAX_PAGE_BYTES: int = 524288
+    GUARD_BRAND_WEBSITE_CT_ENABLED: bool = True
+    GUARD_BRAND_WEBSITE_CT_TIMEOUT_SECONDS: float = 8.0
+    GUARD_BRAND_WEBSITE_CT_MAX_BYTES: int = 2097152
+    GUARD_BRAND_WEBSITE_CT_ATTEMPTS: int = 2
+    # Phase 1: permutations + DNS prefilter, RDAP/DNS/TLS evidence, CT fallback.
+    GUARD_BRAND_WEBSITE_MAX_PERMUTATIONS: int = 200
+    GUARD_BRAND_WEBSITE_PERMUTATION_DNS_CONCURRENCY: int = 20
+    GUARD_BRAND_WEBSITE_SHADOW: bool = False
+    GUARD_BRAND_WEBSITE_CTLOGS_ENABLED: bool = True
+    GUARD_BRAND_WEBSITE_CERTSPOTTER_ENABLED: bool = True
+    SSL_MATE_CT_API_KEY: str = ""
+    CTLOGS_API_KEY: str = ""
+    GOOGLE_WEB_RISK_API_KEY: str = ""
+    GUARD_ALERT_RETENTION_DAYS: int = 365
     # Persisted chart rollups (monthly rating movement) are reused for this
     # long before a fresh source aggregation runs.
     ANALYTICS_ROLLUP_TTL_SECONDS: int = 300

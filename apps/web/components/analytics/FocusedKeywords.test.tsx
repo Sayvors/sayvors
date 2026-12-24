@@ -15,6 +15,7 @@ const query = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/api-benchmark", () => api);
+vi.mock("@/lib/api-billing", () => ({ getEntitlements: vi.fn() }));
 
 vi.mock("@tanstack/react-query", () => ({
   useQuery: vi.fn(),
@@ -61,14 +62,36 @@ function mockQueries({
   insights = [],
   available = [],
   pending = false,
+  entitlementsFeatures = { benchmarking: true },
+  teamContext = { is_owner: true, permissions: [], channel_overrides: {} },
 }: {
   keywords: Keyword[];
   insights?: Insight[];
   available?: { keyword: string; total: number; locations: number }[];
   pending?: boolean;
+  entitlementsFeatures?: Record<string, boolean>;
+  teamContext?: { is_owner: boolean; permissions: string[]; channel_overrides: Record<string, string> };
 }) {
   vi.mocked(useQuery).mockImplementation((options: { queryKey: readonly unknown[] }) => {
     const key = options.queryKey.join(":");
+    if (key === "billing:entitlements") {
+      return {
+        data: { features: entitlementsFeatures },
+        isPending: false,
+        isSuccess: true,
+        isError: false,
+        refetch: query.refetch,
+      } as never;
+    }
+    if (key === "team:context") {
+      return {
+        data: teamContext,
+        isPending: false,
+        isSuccess: true,
+        isError: false,
+        refetch: query.refetch,
+      } as never;
+    }
     if (key === "benchmark:focused-keywords") {
       return {
         data: keywords,
@@ -193,6 +216,32 @@ describe("FocusedKeywords", () => {
       screen.queryByRole("button", { name: "Remove parking" }),
     ).not.toBeInTheDocument();
     expect(screen.getByText("parking")).toBeInTheDocument();
+  });
+
+  it("does not fetch when the plan lacks the benchmarking feature", () => {
+    mockQueries({
+      keywords: [],
+      entitlementsFeatures: { benchmarking: false },
+    });
+    const { container } = render(<FocusedKeywords />);
+    expect(container).toBeEmptyDOMElement();
+    const call = vi
+      .mocked(useQuery)
+      .mock.calls.find(
+        ([options]) =>
+          (options as { queryKey: readonly unknown[] }).queryKey.join(":") ===
+          "benchmark:focused-keywords",
+      );
+    expect((call?.[0] as { enabled?: boolean }).enabled).toBe(false);
+  });
+
+  it("does not fetch when the role lacks benchmark.view", () => {
+    mockQueries({
+      keywords: [],
+      teamContext: { is_owner: false, permissions: [], channel_overrides: {} },
+    });
+    const { container } = render(<FocusedKeywords />);
+    expect(container).toBeEmptyDOMElement();
   });
 
   it("removes a tracked topic", async () => {

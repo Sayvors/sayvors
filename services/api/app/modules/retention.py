@@ -18,7 +18,7 @@ not history.
 import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 
 from ..database import async_session
 from .admin.models import RetentionConfig
@@ -211,6 +211,42 @@ async def cleanup_guard_changes() -> int:
             GuardDailyCount.day < cutoff.date(),
         )
         return deleted
+
+
+async def cleanup_guard_alerts() -> int:
+    """Delete terminal Guard brand-protection alerts older than retention.
+
+    OPEN and REPORTED alerts are live work and are never touched. RESOLVED and
+    IGNORED alerts are pruned once their resolved/updated timestamp is older
+    than ``GUARD_ALERT_RETENTION_DAYS`` (default 365).
+    """
+    from ..config import settings
+    from .guard.models import GuardAlert
+
+    days = max(1, int(getattr(settings, "GUARD_ALERT_RETENTION_DAYS", 365) or 365))
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    async with async_session() as db:
+        return await _batched_delete(
+            db,
+            GuardAlert,
+            GuardAlert.status.in_(("RESOLVED", "IGNORED")),
+            func.coalesce(GuardAlert.resolved_at, GuardAlert.updated_at) < cutoff,
+        )
+
+
+async def cleanup_guard_scans() -> int:
+    """Delete Guard Brand Protection scan history older than retention."""
+    from ..config import settings
+    from .guard.models import GuardBrandScan
+
+    days = max(1, int(getattr(settings, "GUARD_ALERT_RETENTION_DAYS", 365) or 365))
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    async with async_session() as db:
+        return await _batched_delete(
+            db,
+            GuardBrandScan,
+            GuardBrandScan.created_at < cutoff,
+        )
 
 
 async def cleanup_whatsapp_send_claims() -> int:
@@ -491,6 +527,8 @@ async def cleanup_all() -> dict[str, int]:
         ("competitor_history", cleanup_competitor_history),
         ("mcp_tool_calls", cleanup_mcp_tool_calls),
         ("guard_changes", cleanup_guard_changes),
+        ("guard_alerts", cleanup_guard_alerts),
+        ("guard_scans", cleanup_guard_scans),
         ("mcp_approval_requests", cleanup_mcp_approval_requests),
         ("mcp_chart_artifacts", cleanup_mcp_chart_artifacts),
         ("whatsapp_send_claims", cleanup_whatsapp_send_claims),

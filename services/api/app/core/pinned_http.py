@@ -10,6 +10,7 @@ Each redirect hop is re-validated AND re-pinned, so cross-host redirects
 can't smuggle a private target through a public start URL either.
 """
 from collections.abc import Sequence
+from dataclasses import dataclass, field
 from urllib.parse import urljoin, urlparse
 
 import httpcore
@@ -25,6 +26,52 @@ from .http import (
 _REDIRECTS = {301, 302, 303, 307, 308}
 _CRAWLABLE_TYPES = ("text/html", "application/xhtml+xml", "text/plain")
 _TIMEOUTS = {"connect": 10.0, "read": 20.0, "write": 10.0, "pool": 10.0}
+_EVIDENCE_HEADER_NAMES = frozenset({
+    "server",
+    "content-type",
+    "content-length",
+    "x-powered-by",
+    "via",
+    "location",
+})
+
+
+@dataclass(frozen=True)
+class PinnedFetchResult:
+    """SSRF-pinned GET result with evidence metadata.
+
+    ``redirect_chain`` is the sequence of validated URLs visited, starting
+    with the requested URL and ending with ``final_url``.
+    """
+
+    status: int
+    headers: dict[str, str] = field(default_factory=dict)
+    body: bytes = b""
+    content_type: str = ""
+    final_url: str = ""
+    redirect_chain: list[str] = field(default_factory=list)
+
+
+def _validated_header_pairs(
+    headers: dict[str, str] | None,
+) -> list[tuple[bytes, bytes]]:
+    pairs: list[tuple[bytes, bytes]] = []
+    for key, value in (headers or {}).items():
+        name = str(key or "").strip()
+        val = str(value or "").strip()
+        if (
+            not name
+            or "\r" in name
+            or "\n" in name
+            or "\r" in val
+            or "\n" in val
+        ):
+            raise ValueError("invalid request header")
+        try:
+            pairs.append((name.encode("latin-1"), val.encode("latin-1")))
+        except UnicodeEncodeError as exc:
+            raise ValueError("invalid request header") from exc
+    return pairs
 
 
 class _PinnedBackend(httpcore.SyncBackend):
@@ -344,6 +391,7 @@ def _fetch_pinned_body(
     timeout: float,
     user_agent: str,
     max_bytes: int,
+    extra_headers: dict[str, str] | None = None,
 ) -> tuple[bytes, str]:
     """Shared GET implementation for the pinned byte/media fetchers.
 
@@ -375,14 +423,16 @@ def _fetch_pinned_body(
             host_header = f"{host}:{port}"
         pool = httpcore.ConnectionPool(network_backend=_PinnedBackend(ips[0]))
         try:
+            req_headers = [
+                (b"user-agent", user_agent.encode("utf-8")),
+                (b"host", host_header.encode("utf-8")),
+                (b"accept", b"*/*"),
+            ]
+            req_headers.extend(_validated_header_pairs(extra_headers))
             req = httpcore.Request(
                 "GET",
                 current,
-                headers=[
-                    (b"user-agent", user_agent.encode("utf-8")),
-                    (b"host", host_header.encode("utf-8")),
-                    (b"accept", b"*/*"),
-                ],
+                headers=req_headers,
                 extensions={"timeout": timeouts},
             )
             resp = pool.handle_request(req)
@@ -438,7 +488,8 @@ def fetch_pinned_bytes(url: str, *, timeout: float = 20.0, user_agent: str = "Sa
 
 
 def fetch_pinned_media(url: str, *, timeout: float = 20.0, user_agent: str = "SayvorsBot/1.0",
-                       max_bytes: int = 8 * 1024 * 1024) -> tuple[bytes, str]:
+                       max_bytes: int = 8 * 1024 * 1024,
+                       headers: dict[str, str] | None = None) -> tuple[bytes, str]:
     """GET media with the same SSRF and DNS-pinning guarantees as fetch_pinned_bytes.
 
     Returns ``(body, content_type)``. The content type is the origin's declared
@@ -446,8 +497,108 @@ def fetch_pinned_media(url: str, *, timeout: float = 20.0, user_agent: str = "Sa
     against the media kind they intend to send.
     """
     return _fetch_pinned_body(
-        url, timeout=timeout, user_agent=user_agent, max_bytes=max_bytes
+        url,
+        timeout=timeout,
+        user_agent=user_agent,
+        max_bytes=max_bytes,
+        extra_headers=headers,
     )
+
+
+def fetch_pinned_evidence(
+    url: str,
+    *,
+    timeout: float = 20.0,
+    user_agent: str = "SayvorsBot/1.0",
+    max_bytes: int = 8 * 1024 * 1024,
+    headers: dict[str, str] | None = None,
+) -> PinnedFetchResult:
+    """GET a URL with SSRF validation + DNS pinning, returning evidence.
+
+    Same security guarantees as ``fetch_pinned_bytes`` (resolve once, dial the
+    resolved public IP, re-validate + re-pin every redirect hop, byte cap) but
+    also returns the final URL, redirect chain, HTTP status, content type and
+    a small curated subset of response headers. Raises ``UnsafeUrlError`` for
+    blocked URLs, ``ValueError`` for non-2xx/oversize/too-many-redirects, and
+    httpcore exceptions for transport failures.
+    """
+    timeouts = {
+        "connect": min(10.0, timeout),
+        "read": timeout,
+        "write": 10.0,
+        "pool": 10.0,
+    }
+    current = assert_public_http_url(url)
+    redirect_chain: list[str] = [current]
+    for _ in range(MAX_REDIRECT_HOPS + 1):
+        parts = urlparse(current)
+        host = (parts.hostname or "").rstrip(".")
+        ips = resolve_public_ips(host)
+        if not ips:
+            raise UnsafeUrlError(f"host {host!r} resolves to no public IP")
+        host_header = host
+        try:
+            port = parts.port or (443 if parts.scheme == "https" else 80)
+        except ValueError:
+            port = 443 if parts.scheme == "https" else 80
+        if (parts.scheme == "https" and port != 443) or (
+            parts.scheme == "http" and port != 80
+        ):
+            host_header = f"{host}:{port}"
+        pool = httpcore.ConnectionPool(network_backend=_PinnedBackend(ips[0]))
+        try:
+            req_headers = [
+                (b"user-agent", user_agent.encode("utf-8")),
+                (b"host", host_header.encode("utf-8")),
+                (
+                    b"accept",
+                    b"text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
+                ),
+            ]
+            req_headers.extend(_validated_header_pairs(headers))
+            req = httpcore.Request(
+                "GET",
+                current,
+                headers=req_headers,
+                extensions={"timeout": timeouts},
+            )
+            resp = pool.handle_request(req)
+            if resp.status in _REDIRECTS:
+                location = _header(resp.headers, "location")
+                if not location:
+                    raise ValueError("redirect without location")
+                current = assert_public_http_url(urljoin(current, location))
+                redirect_chain.append(current)
+                continue
+            if resp.status >= 400:
+                raise ValueError(f"fetch failed with status {resp.status}")
+            response_headers: dict[str, str] = {}
+            for name, value in resp.headers:
+                key = name.decode("latin-1").lower()
+                if key in _EVIDENCE_HEADER_NAMES:
+                    response_headers[key] = value.decode("latin-1").strip()
+            content_type = response_headers.get("content-type", "").split(";", 1)[
+                0
+            ].strip().lower()
+            declared = response_headers.get("content-length", "").strip()
+            if declared.isdigit() and int(declared) > max_bytes:
+                raise ValueError("response exceeds size limit")
+            body = bytearray()
+            for chunk in resp.stream:
+                body += chunk
+                if len(body) > max_bytes:
+                    raise ValueError("response exceeds size limit")
+            return PinnedFetchResult(
+                status=resp.status,
+                headers=response_headers,
+                body=bytes(body),
+                content_type=content_type,
+                final_url=current,
+                redirect_chain=redirect_chain,
+            )
+        finally:
+            pool.close()
+    raise ValueError("too many redirects")
 
 
 def fetch_pinned_conditional(

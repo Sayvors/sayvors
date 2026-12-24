@@ -2001,6 +2001,10 @@ const ar: Dict = {
       title: "طلب تقييم",
       sub: "تواصل مع العملاء مباشرة",
       selectBusiness: "اختر النشاط للتقييم",
+      publicLink: "رابط التقييم العام",
+      copyLink: "نسخ الرابط",
+      copied: "تم النسخ",
+      copyFailed: "تعذّر النسخ. حدد الرابط وانسخه يدوياً.",
       locationFallback: "الموقع",
       unknownContact: "غير معروف",
       waTitle: "WhatsApp",
@@ -2153,6 +2157,9 @@ const ar: Dict = {
       retry: "إعادة المحاولة",
       cancel: "إلغاء",
       link: "الرابط",
+      copyLink: "نسخ الرابط",
+      copied: "تم النسخ",
+      copyFailed: "تعذّر نسخ هذا الرابط.",
       feedbackTitle: "آراء العملاء",
       feedbackBody: "التقييمات والملاحظات الخاصة من صفحة التقييم في سيفورز.",
       feedbackLoading: "جارٍ تحميل الآراء…",
@@ -2200,6 +2207,10 @@ const ar: Dict = {
       download: "تنزيل رمز QR",
       generating: "جارٍ التوليد...",
       scanHint: "امسح لترك تقييم",
+      publicLink: "رابط التقييم العام",
+      copyLink: "نسخ الرابط",
+      copied: "تم النسخ",
+      copyFailed: "تعذّر النسخ. حدد الرابط وانسخه يدوياً.",
     },
     card: {
       ariaOpen: "تقييم من {reviewer}، {stars} نجوم. فتح التفاصيل.",
@@ -4925,6 +4936,11 @@ const ar: Dict = {
   dashboard: {
     greetingFallback: "صديقنا",
     subtitle: "إليك ما يحدث مع مساعدك الذكي.",
+    brandProtection: {
+      title: "حماية النشاط متاحة الآن",
+      body: "احمِ هوية نشاطك من القوائم المزيفة على Google والتعديلات غير المصرح بها على اسم فرعك أو هاتفه أو موقعه.",
+      cta: "افتح حماية النشاط",
+    },
     reviewTickets: {
       title: "تذاكر المراجعات",
       unresolvedWaiting: (u: number, w: number) => `${u} غير محلولة · ${w} في انتظارك`,

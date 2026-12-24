@@ -1,0 +1,635 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const api = vi.hoisted(() => ({ apiFetch: vi.fn() }));
+const queries = vi.hoisted(() => ({
+  invalidateQueries: vi.fn(),
+  useQuery: vi.fn(),
+}));
+
+vi.mock("@tanstack/react-query", () => ({
+  useQuery: queries.useQuery,
+  useQueryClient: () => ({ invalidateQueries: queries.invalidateQueries }),
+}));
+
+vi.mock("@/lib/api-rag", () => api);
+vi.mock("@/lib/i18n/I18nProvider", () => ({
+  useI18n: () => ({ locale: "en", dir: "ltr" }),
+}));
+
+import GuardBrandProtection from "./GuardBrandProtection";
+
+const OVERVIEW = {
+  brand: {
+    id: "brand-1",
+    name: "Tamkeen HR",
+    region_code: "SA",
+    center_lat: null as number | null,
+    center_lng: null as number | null,
+    radius_meters: 15000,
+    official_domains: ["tamkeen.example"],
+    approved_domains: [] as string[],
+    website_scan_enabled: true,
+    website_scan_available: true,
+    alert_email: "owner@example.com",
+    scan_enabled: true,
+    scan_interval_hours: 12,
+    last_scan_at: "2026-12-22T10:00:00Z" as string | null,
+    next_scan_at: "2026-12-22T22:00:00Z" as string | null,
+    last_scan_error: null as string | null,
+    consecutive_failures: 0,
+    places_configured: true,
+    free_fallback_enabled: true,
+  },
+  keywords: [
+    {
+      id: "kw-1",
+      keyword: "تمكين",
+      language: "ar",
+      enabled: true,
+      created_at: "2026-12-20T10:00:00Z",
+    },
+  ],
+  whitelist: [
+    {
+      id: "wl-1",
+      place_id: "ChIJ-official-1",
+      channel_id: "ch-1",
+      official_name: "Tamkeen HR Riyadh",
+      official_phone: "+966500000001",
+      official_website: "https://tamkeen.example",
+      address: "King Fahd Rd, Riyadh",
+      source: "google_channel",
+      is_active: true,
+      validation_status: "unchecked" as string,
+      last_validated_at: null as string | null,
+      removable: false,
+    },
+    {
+      id: "wl-2",
+      place_id: "ChIJ-manual-1",
+      channel_id: null,
+      official_name: "Tamkeen HR Jeddah",
+      official_phone: "+966500000002",
+      official_website: null,
+      address: null,
+      source: "manual",
+      is_active: true,
+      validation_status: "unchecked" as string,
+      last_validated_at: null as string | null,
+      removable: true,
+    },
+  ],
+  scans: [
+    {
+      id: "scan-1",
+      source: "manual",
+      status: "ok",
+      queries: 1,
+      candidates: 3,
+      alerts_created: 1,
+      alerts: [
+        {
+          id: "alert-1",
+          type: "FAKE_LISTING",
+          place_id: "ChIJ-fake-1",
+          name: "Tamkeen HR Riyadh clone",
+        },
+      ],
+      error: null,
+      created_at: "2026-12-22T10:00:00Z",
+    },
+    {
+      id: "scan-2",
+      source: "scheduled",
+      status: "failed",
+      queries: 0,
+      candidates: 0,
+      alerts_created: 0,
+      alerts: [],
+      error: "Places search is temporarily unavailable.",
+      created_at: "2026-12-21T22:00:00Z",
+    },
+  ],
+  alerts_summary: { total: 1, open: 1, open_fake: 1, open_tampered: 0 },
+};
+
+const ALERTS = {
+  items: [
+    {
+      id: "alert-1",
+      alert_type: "FAKE_LISTING",
+      status: "OPEN",
+      place_id: "ChIJ-fake-1",
+      channel_id: null,
+      guard_change_id: null,
+      listing_name: "Tamkeen HR Riyadh clone",
+      address: "Olaya, Riyadh",
+      google_maps_uri:
+        "https://maps.google.com/?cid=ChIJ-fake-1" as string | null,
+      report_url:
+        "https://support.google.com/business/contact/business_redressal_form",
+      detected_value: { phone: "+966555555555", website: "https://scam.example" },
+      expected_value: {
+        official_phones: ["+966500000001"],
+        official_websites: ["tamkeen.example"],
+      },
+      severity: "high",
+      confidence: 0.95,
+      source_keyword: "Tamkeen HR",
+      first_seen_at: "2026-12-22T10:00:00Z",
+      last_seen_at: "2026-12-22T10:00:00Z",
+      reported_at: null,
+      resolved_at: null,
+      notes: null,
+    },
+  ],
+  total: 1,
+  limit: 100,
+  offset: 0,
+};
+
+let overview = OVERVIEW;
+let alertsPayload: {
+  items: Array<Record<string, unknown>>;
+  total: number;
+  limit: number;
+  offset: number;
+} = ALERTS;
+
+function mockQueries() {
+  queries.useQuery.mockImplementation(
+    (options: { queryKey: readonly unknown[] }) => {
+      const key = options.queryKey;
+      if (key[0] === "guard" && key[1] === "brand") {
+        return {
+          data: overview,
+          isPending: false,
+          isError: false,
+          refetch: vi.fn(),
+        };
+      }
+      if (key[0] === "guard" && key[1] === "brand-alerts") {
+        return {
+          data: alertsPayload,
+          isPending: false,
+          isError: false,
+          refetch: vi.fn(),
+        };
+      }
+      throw new Error(`unexpected query ${JSON.stringify(key)}`);
+    },
+  );
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  overview = OVERVIEW;
+  alertsPayload = ALERTS;
+  mockQueries();
+  api.apiFetch.mockResolvedValue({
+    configured: true,
+    queries: 1,
+    candidates: 2,
+    alerts_created: 1,
+  });
+});
+
+afterEach(() => {
+  cleanup();
+});
+
+describe("GuardBrandProtection", () => {
+  it("shows instructions, official branches, configuration, scans and alerts separately", () => {
+    render(<GuardBrandProtection />);
+
+    expect(screen.getByText("How brand protection works")).toBeInTheDocument();
+    expect(screen.getByText("Official branches under your brand")).toBeInTheDocument();
+    expect(screen.getByText("Tamkeen HR Riyadh")).toBeInTheDocument();
+    expect(screen.getByText("Tamkeen HR Jeddah")).toBeInTheDocument();
+    expect(screen.getByText("Add a new official branch")).toBeInTheDocument();
+    expect(screen.getByText("Brand profile")).toBeInTheDocument();
+    expect(screen.getByText("Brand details")).toBeInTheDocument();
+    expect(screen.getByText("Extra search names")).toBeInTheDocument();
+    expect(screen.getByText("Always searched")).toBeInTheDocument();
+    expect(screen.getByText("Scans & results")).toBeInTheDocument();
+    expect(screen.getByText("Suspicious listings, websites & edits")).toBeInTheDocument();
+
+    // Scan results include both completed and failed rows with details.
+    expect(screen.getByText("Tamkeen HR Riyadh clone")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Places search is temporarily unavailable/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("1 new alert(s)")).toBeInTheDocument();
+
+    // Alert exposes manual Google Maps + report actions and no auto-report claim.
+    const report = screen.getByRole("link", { name: "Open Google report form" });
+    expect(report).toHaveAttribute(
+      "href",
+      "https://support.google.com/business/contact/business_redressal_form",
+    );
+    expect(
+      screen.getByRole("link", { name: "Open on Google Maps" }),
+    ).toHaveAttribute(
+      "href",
+      "https://www.google.com/maps/place/?q=place_id:ChIJ-fake-1",
+    );
+    expect(screen.getByText("Alert actions")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Open on Google Maps shows the exact listing/),
+    ).toBeInTheDocument();
+
+    // Explanatory info is shown after the working content, not above it.
+    const info = screen.getByText("How brand protection works");
+    const alerts = screen.getByText("Suspicious listings, websites & edits");
+    expect(
+      info.compareDocumentPosition(alerts) & Node.DOCUMENT_POSITION_PRECEDING,
+    ).toBeTruthy();
+  });
+
+  it("keeps scanning available through the free Maps fallback when Places is not configured", () => {
+    overview = {
+      ...OVERVIEW,
+      brand: {
+        ...OVERVIEW.brand,
+        places_configured: false,
+        free_fallback_enabled: true,
+        last_scan_at: null,
+        next_scan_at: null,
+      },
+      scans: [],
+    };
+    mockQueries();
+    render(<GuardBrandProtection />);
+
+    expect(
+      screen.getByText(/Listing scans will use the free Google Maps estimate fallback/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Last scan")).toBeInTheDocument();
+    expect(screen.getByText("Not scanned yet")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Using the free Google Maps estimate fallback/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Scan now" })).toBeEnabled();
+    expect(
+      screen.getByText("No scans yet. Run Scan now to check Google and the web."),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps scanning available through website protection when Places and fallback are off", () => {
+    overview = {
+      ...OVERVIEW,
+      brand: {
+        ...OVERVIEW.brand,
+        places_configured: false,
+        free_fallback_enabled: false,
+        website_scan_enabled: true,
+        website_scan_available: true,
+        last_scan_at: null,
+        next_scan_at: null,
+      },
+      scans: [],
+    };
+    mockQueries();
+    render(<GuardBrandProtection />);
+
+    expect(
+      screen.getByText(/Google listing checks are skipped; website protection/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Scan now" })).toBeEnabled();
+  });
+
+  it("disables scanning only when Places, fallback and website protection are off", () => {
+    overview = {
+      ...OVERVIEW,
+      brand: {
+        ...OVERVIEW.brand,
+        places_configured: false,
+        free_fallback_enabled: false,
+        website_scan_enabled: false,
+        website_scan_available: true,
+        last_scan_at: null,
+        next_scan_at: null,
+      },
+      scans: [],
+    };
+    mockQueries();
+    render(<GuardBrandProtection />);
+
+    expect(
+      screen.getByText(/Google Places API and the free Maps fallback are disabled/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Next scan")).not.toBeInTheDocument();
+    expect(screen.queryByText("Last scan")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Scan now" })).toBeDisabled();
+    expect(
+      screen.getByText("Scanning is unavailable until Google or website protection is configured."),
+    ).toBeInTheDocument();
+  });
+
+  it("selects multiple alerts and applies bulk actions", async () => {
+    const second = {
+      ...ALERTS.items[0],
+      id: "alert-2",
+      listing_name: "Tamkeen HR Jeddah clone",
+      place_id: "ChIJ-fake-2",
+      google_maps_uri: "https://maps.google.com/?cid=ChIJ-fake-2",
+    };
+    alertsPayload = {
+      ...ALERTS,
+      items: [ALERTS.items[0], second],
+      total: 2,
+    };
+    mockQueries();
+    api.apiFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === "/api/v1/guard/alerts/bulk-status" && init?.method === "POST") {
+        return { updated: 2, skipped: 0 };
+      }
+      if (url === "/api/v1/guard/alerts/bulk-whitelist" && init?.method === "POST") {
+        return { updated: 2, skipped: 0 };
+      }
+      return {};
+    });
+
+    render(<GuardBrandProtection />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select all" }));
+
+    const toolbar = screen.getByRole("toolbar");
+    expect(toolbar).toHaveTextContent("2 selected");
+    fireEvent.click(within(toolbar).getByRole("button", { name: "Mark resolved" }));
+
+    await waitFor(() =>
+      expect(api.apiFetch).toHaveBeenCalledWith(
+        "/api/v1/guard/alerts/bulk-status",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({
+            alert_ids: ["alert-1", "alert-2"],
+            status: "RESOLVED",
+          }),
+        }),
+      ),
+    );
+    expect(
+      await screen.findByText("2 alert(s) marked resolved."),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select all" }));
+    const toolbar2 = screen.getByRole("toolbar");
+    fireEvent.click(
+      within(toolbar2).getByRole("button", { name: "This is my official branch" }),
+    );
+    await waitFor(() =>
+      expect(api.apiFetch).toHaveBeenCalledWith(
+        "/api/v1/guard/alerts/bulk-whitelist",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({ alert_ids: ["alert-1", "alert-2"] }),
+        }),
+      ),
+    );
+    expect(
+      await screen.findByText("2 listing(s) whitelisted as official branches."),
+    ).toBeInTheDocument();
+  });
+
+  it("runs a manual scan and reports its result", async () => {
+    render(<GuardBrandProtection />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Scan now" }));
+
+    await waitFor(() =>
+      expect(api.apiFetch).toHaveBeenCalledWith(
+        "/api/v1/guard/brand/scan-now",
+        expect.objectContaining({ method: "POST" }),
+      ),
+    );
+    expect(
+      await screen.findByText(
+        "Scan finished: 1 query(s), 2 candidate(s) checked, 1 new alert(s).",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("validates official branches and shows the result", async () => {
+    overview = {
+      ...OVERVIEW,
+      whitelist: [
+        { ...OVERVIEW.whitelist[0], validation_status: "not_found" },
+        OVERVIEW.whitelist[1],
+      ],
+    };
+    mockQueries();
+    api.apiFetch.mockResolvedValueOnce({
+      checked: 2,
+      counts: { valid: 1, not_found: 1, moved: 0 },
+      items: [],
+    });
+    render(<GuardBrandProtection />);
+
+    expect(screen.getByText("Not found on Google")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Validate branches" }));
+
+    await waitFor(() =>
+      expect(api.apiFetch).toHaveBeenCalledWith(
+        "/api/v1/guard/brand/whitelist/validate",
+        { method: "POST" },
+      ),
+    );
+    expect(
+      await screen.findByText(
+        "2 branch(es) checked: 1 valid, 1 not found, 0 moved.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("records a manual submission on an alert", async () => {
+    render(<GuardBrandProtection />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Record submission" }));
+    fireEvent.change(screen.getByLabelText(/Case \/ ticket id/), {
+      target: { value: "CASE-9" },
+    });
+    fireEvent.change(screen.getByLabelText(/Submitted to/), {
+      target: { value: "google_redressal" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save submission" }));
+
+    await waitFor(() =>
+      expect(api.apiFetch).toHaveBeenCalledWith(
+        "/api/v1/guard/alerts/alert-1/case",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({
+            case_id: "CASE-9",
+            submission_channel: "google_redressal",
+            outcome: null,
+            submitted: true,
+          }),
+        }),
+      ),
+    );
+    expect(
+      await screen.findByText("Submission details saved."),
+    ).toBeInTheDocument();
+  });
+
+  it("renders website impersonation alerts with evidence and safe actions", async () => {
+    const websiteAlert = {
+      ...ALERTS.items[0],
+      id: "web-alert-1",
+      alert_type: "WEBSITE_IMPERSONATION",
+      place_id: "web:tamkeen-login.xyz",
+      listing_name: "Tamkeen HR - Secure Login",
+      address: "tamkeen-login.xyz",
+      google_maps_uri: null,
+      website_url: "https://tamkeen-login.xyz/account",
+      report_url:
+        "https://safebrowsing.google.com/safebrowsing/report_phish/",
+      detected_value: {
+        domain: "tamkeen-login.xyz",
+        url: "https://tamkeen-login.xyz/account",
+        title: "Tamkeen HR - Secure Login",
+        description: "Sign in to your Tamkeen HR account",
+        signals: [
+          "brand_in_domain",
+          "suspicious_keyword",
+          "login_form",
+          "official_claim",
+          "newly_registered_domain",
+          "web_risk_flagged",
+          "homoglyph_domain",
+        ],
+        fetch_status: "ok",
+        registrar: "Example Registrar, Inc.",
+        abuse_email: "abuse@example-registrar.example",
+        domain_created_at: "2026-12-01T00:00:00Z",
+        domain_age_days: 23,
+        web_risk_flagged: true,
+        final_url: "https://tamkeen-login.xyz/account",
+        http_status: 200,
+      },
+      expected_value: {
+        official_domains: ["tamkeen.example"],
+        approved_domains: ["partner.example"],
+      },
+      severity: "high",
+      confidence: 0.94,
+      source_keyword: '"Tamkeen HR" login',
+    };
+    alertsPayload = { ...ALERTS, items: [websiteAlert], total: 1 };
+    mockQueries();
+    render(<GuardBrandProtection />);
+
+    expect(
+      screen.getByText("Page contains a login form or password field"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Domain uses lookalike/homoglyph characters"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Example Registrar, Inc.")).toBeInTheDocument();
+    expect(screen.getByText("abuse@example-registrar.example")).toBeInTheDocument();
+    expect(screen.getByText(/23 days/)).toBeInTheDocument();
+    expect(screen.getByText("Google Web Risk")).toBeInTheDocument();
+    expect(screen.getByText("Flagged")).toBeInTheDocument();
+    expect(screen.getByText("HTTP status")).toBeInTheDocument();
+    const openWebsite = screen.getByRole("link", { name: "Open website" });
+    expect(openWebsite).toHaveAttribute(
+      "href",
+      "https://tamkeen-login.xyz/account",
+    );
+    const safeBrowsing = screen.getByRole("link", {
+      name: "Report to Google Safe Browsing",
+    });
+    expect(safeBrowsing).toHaveAttribute(
+      "href",
+      "https://safebrowsing.google.com/safebrowsing/report_phish/",
+    );
+    const registrar = screen.getByRole("link", { name: "Registrar lookup" });
+    expect(registrar).toHaveAttribute(
+      "href",
+      "https://lookup.icann.org/en/lookup?q=tamkeen-login.xyz",
+    );
+    expect(screen.queryByRole("link", { name: "Open on Google Maps" })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Report guide" }),
+    ).toHaveAttribute(
+      "href",
+      "/dashboard/guard/alerts/web-alert-1/report-guide",
+    );
+    expect(
+      screen.getByRole("button", { name: "This is my official/partner website" }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "This is my official/partner website" }),
+    );
+    await waitFor(() =>
+      expect(api.apiFetch).toHaveBeenCalledWith(
+        "/api/v1/guard/alerts/web-alert-1/whitelist",
+        expect.objectContaining({ method: "POST" }),
+      ),
+    );
+  });
+
+  it("filters website alerts and bulk-whitelists website domains", async () => {
+    const websiteAlert = {
+      ...ALERTS.items[0],
+      id: "web-alert-1",
+      alert_type: "WEBSITE_IMPERSONATION",
+      place_id: "web:tamkeen-login.xyz",
+      listing_name: "Tamkeen HR - Secure Login",
+      address: "tamkeen-login.xyz",
+      google_maps_uri: null,
+      website_url: "https://tamkeen-login.xyz/account",
+      report_url:
+        "https://safebrowsing.google.com/safebrowsing/report_phish/",
+      detected_value: {
+        domain: "tamkeen-login.xyz",
+        signals: ["brand_in_domain"],
+      },
+      expected_value: { official_domains: ["tamkeen.example"] },
+    };
+    alertsPayload = { ...ALERTS, items: [websiteAlert], total: 1 };
+    mockQueries();
+    api.apiFetch.mockResolvedValue({ updated: 1, skipped: 0 });
+    render(<GuardBrandProtection />);
+
+    const filter = screen.getByRole("button", { name: "Impersonation website" });
+    expect(filter).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(filter);
+    expect(filter).toHaveAttribute("aria-pressed", "true");
+    expect(
+      screen.getByRole("button", { name: "Lookalike domain" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Unauthorized agent site" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Unexpected subdomain" }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Select Tamkeen HR - Secure Login" }),
+    );
+    const toolbar = screen.getByRole("toolbar");
+    fireEvent.click(
+      within(toolbar).getByRole("button", {
+        name: "This is my official/partner website",
+      }),
+    );
+
+    await waitFor(() =>
+      expect(api.apiFetch).toHaveBeenCalledWith(
+        "/api/v1/guard/alerts/bulk-whitelist",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({ alert_ids: ["web-alert-1"] }),
+        }),
+      ),
+    );
+    expect(
+      await screen.findByText("1 website(s) added to approved domains."),
+    ).toBeInTheDocument();
+  });
+});

@@ -8,6 +8,7 @@ import {
   recordReviewRequest,
 } from "@/lib/api-analytics";
 import { sendInboxMessage } from "@/lib/api-inbox";
+import { copyToClipboard } from "@/lib/clipboard";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 function fill(s: string, vars: Record<string, string | number>): string {
@@ -34,6 +35,7 @@ interface BusinessProfile {
   id: string;
   name: string;
   reviewUrl: string;
+  reviewLink: string | null;
 }
 
 interface ContactGroup {
@@ -75,6 +77,8 @@ export default function AskForReview() {
   const [sendMsg, setSendMsg] = useState<string | null>(null);
   const [selectedContactIds, setSelectedContactIds] = useState<Set<string>>(new Set());
   const [selectedBusinessIds, setSelectedBusinessIds] = useState<Set<string>>(new Set());
+  const [linkCopied, setLinkCopied] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
   const [platformTab, setPlatformTab] = useState<PlatformTab>("all");
   const [contacts, setContacts] = useState<PlatformContact[]>([]);
   const [contactsLoading, setContactsLoading] = useState(true);
@@ -100,17 +104,24 @@ export default function AskForReview() {
           listing_id?: string | null;
           place_id?: string | null;
           maps_url?: string | null;
+          review_link?: string | null;
         }[];
         const businesses = channels
           .filter((c) => c.platform === "google_reviews" && c.status === "active")
           .flatMap((c) => {
-            // A Place ID opens Google's review composer directly. A Maps URL
-            // is a real listing link; never fall back to a name search.
+            // Prefer the stable Sayvors-hosted review page so the owner can
+            // copy a readable public link and track/attribute responses.
             const reviewUrl = c.place_id
               ? `https://search.google.com/local/writereview?placeid=${encodeURIComponent(c.place_id)}`
-              : c.maps_url;
-            if (!reviewUrl) return [];
-            return [{ id: c.id, name: c.display_name ?? a.locationFallback, reviewUrl }];
+              : c.maps_url ?? "";
+            const reviewLink = c.review_link?.trim() || null;
+            if (!reviewLink && !reviewUrl) return [];
+            return [{
+              id: c.id,
+              name: c.display_name ?? a.locationFallback,
+              reviewUrl,
+              reviewLink,
+            }];
           });
         setBusinesses(businesses);
       } catch {
@@ -207,6 +218,19 @@ export default function AskForReview() {
   const allBusinessesSelected = businesses.length > 0 && businesses.every((b) => selectedBusinessIds.has(b.id));
   const selectedBusiness =
     businesses.find((b) => selectedBusinessIds.has(b.id)) ?? businesses[0] ?? null;
+
+  const copyReviewLink = async () => {
+    const link = selectedBusiness?.reviewLink;
+    if (!link) return;
+    setLinkError(null);
+    const ok = await copyToClipboard(link);
+    if (ok) {
+      setLinkCopied(true);
+      window.setTimeout(() => setLinkCopied(false), 1600);
+    } else {
+      setLinkError(a.copyFailed);
+    }
+  };
 
   const toggleAllContacts = (list: PlatformContact[] = filteredContacts) => {
     const every = list.length > 0 && list.every((c) => selectedContactIds.has(c.id));
@@ -527,6 +551,30 @@ export default function AskForReview() {
             </label>
           ))}
         </div>
+        {selectedBusiness?.reviewLink && (
+          <div className="mt-3 rounded-lg border border-ink/[0.06] bg-white px-3 py-2.5">
+            <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-ink/40">
+              {a.publicLink}
+            </p>
+            <div className="flex items-center gap-2">
+              <input
+                readOnly
+                value={selectedBusiness.reviewLink}
+                aria-label={a.publicLink}
+                onFocus={(e) => e.currentTarget.select()}
+                className="input-field min-w-0 flex-1 text-[11px]"
+              />
+              <button
+                type="button"
+                onClick={() => void copyReviewLink()}
+                className="shrink-0 rounded-[8px] bg-deep-violet px-3 py-1.5 text-[11px] font-bold text-white shadow-sm shadow-deep-violet/25 outline-none transition hover:bg-deep-violet/90 focus-visible:ring-2 focus-visible:ring-deep-violet/40 active:scale-[0.98]"
+              >
+                {linkCopied ? a.copied : a.copyLink}
+              </button>
+            </div>
+            {linkError && <p className="mt-1 text-[10px] text-coral">{linkError}</p>}
+          </div>
+        )}
       </div>
 
       <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">

@@ -16,6 +16,7 @@ from sqlalchemy import (
     Boolean,
     Date,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -60,6 +61,11 @@ class GuardState(Base):
     fields: Mapped[dict] = mapped_column(JSON, default=dict, server_default=_EMPTY_OBJECT)
     # Best-effort performance summary captured with the snapshot.
     performance: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Aggregate review health snapshot for anomaly detection:
+    # {rating, count, low_star_24h, captured_at}
+    review_health: Mapped[dict] = mapped_column(
+        JSON, default=dict, server_default=_EMPTY_OBJECT, nullable=False
+    )
     last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     next_check_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -143,3 +149,208 @@ class GuardChange(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
     )
+
+
+class GuardBrand(Base):
+    """One workspace's public brand identity for fake-listing detection."""
+
+    __tablename__ = "guard_brands"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", name="uq_guard_brands_tenant"),
+        Index("ix_guard_brands_scan_due", "scan_enabled", "next_scan_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    tenant_id: Mapped[str] = mapped_column(String(36), index=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    normalized_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    region_code: Mapped[str] = mapped_column(String(8), default="SA", server_default="SA", nullable=False)
+    center_lat: Mapped[float | None] = mapped_column(Float, nullable=True)
+    center_lng: Mapped[float | None] = mapped_column(Float, nullable=True)
+    radius_meters: Mapped[int] = mapped_column(Integer, default=15000, server_default="15000", nullable=False)
+    official_domains: Mapped[list] = mapped_column(JSON, default=list, server_default="[]", nullable=False)
+    # Explicitly approved partner/agency domains. Never alerted on by the
+    # website protection scan and treated as official for listing checks.
+    approved_domains: Mapped[list] = mapped_column(JSON, default=list, server_default="[]", nullable=False)
+    # Website protection runs in the same brand scan when enabled.
+    website_scan_enabled: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default="true", nullable=False
+    )
+    # Selected ISO country codes for brand-name scans; [] means worldwide.
+    region_codes: Mapped[list] = mapped_column(JSON, default=list, server_default="[]", nullable=False)
+    alert_email: Mapped[str | None] = mapped_column(String(254), nullable=True)
+    scan_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true", nullable=False)
+    scan_interval_hours: Mapped[int] = mapped_column(Integer, default=12, server_default="12", nullable=False)
+    last_scan_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    next_scan_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_scan_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    consecutive_failures: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False)
+
+
+class GuardBrandKeyword(Base):
+    """Search term (Arabic/English/alias) scanned for a brand."""
+
+    __tablename__ = "guard_brand_keywords"
+    __table_args__ = (
+        UniqueConstraint("brand_id", "normalized_keyword", name="uq_guard_brand_keywords_term"),
+        Index("ix_guard_brand_keywords_brand", "brand_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    brand_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("guard_brands.id", ondelete="CASCADE"), nullable=False
+    )
+    keyword: Mapped[str] = mapped_column(String(160), nullable=False)
+    normalized_keyword: Mapped[str] = mapped_column(String(160), nullable=False)
+    language: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class GuardBrandScan(Base):
+    """Append-only result record for each brand-protection scan run.
+
+    Compact summary only (counts + new-alert refs) so the history stays small
+    at scale; full alert details live in ``guard_alerts``.
+    """
+
+    __tablename__ = "guard_brand_scans"
+    __table_args__ = (
+        Index("ix_guard_brand_scans_brand_created", "brand_id", "created_at"),
+        Index("ix_guard_brand_scans_tenant_created", "tenant_id", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    tenant_id: Mapped[str] = mapped_column(String(36), index=True, nullable=False)
+    brand_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("guard_brands.id", ondelete="CASCADE"), nullable=False
+    )
+    source: Mapped[str] = mapped_column(
+        String(16), default="scheduled", server_default="scheduled", nullable=False
+    )
+    status: Mapped[str] = mapped_column(
+        String(16), default="ok", server_default="ok", nullable=False
+    )
+    queries: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    candidates: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    website_queries: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
+    website_candidates: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
+    alerts_created: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
+    alerts: Mapped[list] = mapped_column(JSON, default=list, server_default="[]", nullable=False)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    website_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Bounded list of website candidates suppressed by the review pass (or
+    # shadow mode) for tuning visibility: [{host, domain, alert_type, reason, score}]
+    website_review: Mapped[list] = mapped_column(
+        JSON, default=list, server_default="[]", nullable=False
+    )
+    # Bounded per-candidate verdicts for the scan detail page:
+    # {"locations": [...], "websites": [...], "truncated": {...}}
+    candidate_log: Mapped[dict] = mapped_column(
+        JSON, default=dict, server_default=_EMPTY_OBJECT, nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+
+
+class GuardWhitelistLocation(Base):
+    """Official branch place id + canonical contact details for one brand."""
+
+    __tablename__ = "guard_whitelist_locations"
+    __table_args__ = (
+        UniqueConstraint("brand_id", "place_id", name="uq_guard_whitelist_brand_place"),
+        Index("ix_guard_whitelist_brand_active", "brand_id", "is_active"),
+        Index("ix_guard_whitelist_channel", "channel_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    brand_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("guard_brands.id", ondelete="CASCADE"), nullable=False
+    )
+    channel_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    place_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    official_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    official_phone: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    official_website: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    address: Mapped[str | None] = mapped_column(Text, nullable=True)
+    lat: Mapped[float | None] = mapped_column(Float, nullable=True)
+    lng: Mapped[float | None] = mapped_column(Float, nullable=True)
+    source: Mapped[str] = mapped_column(String(16), default="google_channel", server_default="google_channel", nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true", nullable=False)
+    # unchecked | valid | not_found | moved (Google place-id validation)
+    validation_status: Mapped[str] = mapped_column(
+        String(16), default="unchecked", server_default="unchecked", nullable=False
+    )
+    last_validated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False)
+
+
+class GuardAlert(Base):
+    """Unified threat alert: suspected fake listing or unauthorized edit."""
+
+    __tablename__ = "guard_alerts"
+    __table_args__ = (
+        Index("ix_guard_alerts_tenant_status", "tenant_id", "status", "first_seen_at"),
+        Index("ix_guard_alerts_brand_place_type", "brand_id", "place_id", "alert_type"),
+        Index("ix_guard_alerts_channel", "channel_id"),
+        Index("ix_guard_alerts_scan_id", "scan_id"),
+        Index(
+            "uq_guard_alerts_active",
+            "brand_id",
+            "place_id",
+            "alert_type",
+            unique=True,
+            postgresql_where=text("status IN ('OPEN', 'REPORTED')"),
+            sqlite_where=text("status IN ('OPEN', 'REPORTED')"),
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    tenant_id: Mapped[str] = mapped_column(String(36), index=True, nullable=False)
+    brand_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("guard_brands.id", ondelete="CASCADE"), nullable=False
+    )
+    alert_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default="OPEN", server_default="OPEN", nullable=False)
+    place_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    channel_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    guard_change_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    listing_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    address: Mapped[str | None] = mapped_column(Text, nullable=True)
+    google_maps_uri: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    detected_value: Mapped[dict] = mapped_column(JSON, default=dict, server_default=_EMPTY_OBJECT, nullable=False)
+    expected_value: Mapped[dict] = mapped_column(JSON, default=dict, server_default=_EMPTY_OBJECT, nullable=False)
+    severity: Mapped[str] = mapped_column(String(16), default="high", server_default="high", nullable=False)
+    confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    source: Mapped[str] = mapped_column(String(16), default="scheduled", server_default="scheduled", nullable=False)
+    source_keyword: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    scan_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    alerted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reported_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    resolved_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Case tracking for manual submissions (Google, registrar, host...):
+    # the owner records what they filed so outcomes and re-checks are auditable.
+    submitted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    case_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    submission_channel: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    outcome: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False)

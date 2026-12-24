@@ -116,8 +116,15 @@ revocation, privacy/security answers consistent with the policy.
   `sayvors_request_google_open_override`). Guard competitor change monitoring
   adds `sayvors_list_competitor_changes`; live posts/performance add
   `sayvors_list_google_posts_live` and `sayvors_google_performance_live`.
-  Current catalog: 101 tools (61 read + 7 draft + 7 write + 26 publish
-  requests); discovery advertises all four scopes, server-rendered PNG charts via
+  Guard Brand Protection adds 12 tools: 6 read (`sayvors_guard_brand_profile`,
+  `sayvors_guard_brand_status`, `sayvors_guard_brand_alerts`,
+  `sayvors_guard_brand_scans`, `sayvors_guard_brand_scan`,
+  `sayvors_guard_alert_report_guide`) and 6 write
+  (`sayvors_update_guard_brand_profile`, `sayvors_add_guard_brand_keyword`,
+  `sayvors_remove_guard_brand_keyword`, `sayvors_run_guard_brand_scan`,
+  `sayvors_update_guard_alert_status`, `sayvors_whitelist_guard_alert`), in
+  addition to the earlier 7 Guard monitoring tools. Current catalog: 114 tools
+  (68 read + 7 draft + 13 write + 26 publish requests); discovery advertises all four scopes, server-rendered PNG charts via
   <code>sayvors_create_chart</code> ship alongside the four read tools
   (`sayvors_today_brief`, `sayvors_local_rank_latest`,
   `sayvors_reviews_summary`, `sayvors_get_report`) also ship MCP Apps HTML

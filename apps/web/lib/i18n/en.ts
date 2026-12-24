@@ -1998,6 +1998,10 @@ const en = {
       title: "Ask for Review",
       sub: "Reach out to customers directly",
       selectBusiness: "Select business for review",
+      publicLink: "Public review link",
+      copyLink: "Copy link",
+      copied: "Copied",
+      copyFailed: "Could not copy. Select the link and copy it manually.",
       locationFallback: "Location",
       unknownContact: "Unknown",
       waTitle: "WhatsApp",
@@ -2150,6 +2154,9 @@ const en = {
       retry: "Retry",
       cancel: "Cancel",
       link: "Link",
+      copyLink: "Copy link",
+      copied: "Copied",
+      copyFailed: "Could not copy this link.",
       feedbackTitle: "Customer feedback",
       feedbackBody: "Star ratings and private notes from your Sayvors review page.",
       feedbackLoading: "Loading feedback…",
@@ -2197,6 +2204,10 @@ const en = {
       download: "Download QR Code",
       generating: "Generating...",
       scanHint: "Scan to leave a review",
+      publicLink: "Public review link",
+      copyLink: "Copy link",
+      copied: "Copied",
+      copyFailed: "Could not copy. Select the link and copy it manually.",
     },
     card: {
       ariaOpen: "Review by {reviewer}, {stars} stars. Open details.",      openGoogle: "Open this review on Google",
@@ -4921,6 +4932,11 @@ const en = {
   dashboard: {
     greetingFallback: "there",
     subtitle: "Here's what's happening with your AI assistant.",
+    brandProtection: {
+      title: "Brand Protection is out",
+      body: "Protect your brand identity from fake Google listings and unauthorized changes to your branch's name, phone, or website.",
+      cta: "Open Brand Protection",
+    },
     reviewTickets: {
       title: "Review tickets",
       unresolvedWaiting: (u: number, w: number) => `${u} unresolved · ${w} waiting on you`,

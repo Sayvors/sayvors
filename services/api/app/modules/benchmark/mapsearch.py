@@ -177,14 +177,17 @@ async def _search_on_client(
         per_page=MAX_RESULTS,
         offset=0,
     )
-    gl = str(country_code or "").strip().lower() or "us"
+    params: dict[str, str] = {
+        "tbm": "map", "authuser": "0", "hl": "en", "q": q, "pb": pb,
+    }
+    # Historical callers pass None (or omit country) and expect the old US
+    # default. Explicit empty string means worldwide: omit `gl` entirely.
+    if country_code != "":
+        params["gl"] = str(country_code or "").strip().lower() or "us"
     try:
         response = await session.get(
             SEARCH_URL,
-            params={
-                "tbm": "map", "authuser": "0", "hl": "en", "gl": gl,
-                "q": q, "pb": pb,
-            },
+            params=params,
             headers=_HEADERS,
         )
     except httpx.HTTPError as exc:

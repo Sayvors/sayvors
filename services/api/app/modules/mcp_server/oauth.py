@@ -1142,6 +1142,12 @@ _DOCS_HTML = """<!doctype html>
     <tr><td><code>sayvors_guard_status</code></td><td>Sayvors Guard monitoring status, open changes, last error and 7-day performance</td><td>Read</td></tr>
     <tr><td><code>sayvors_guard_performance_history</code></td><td>Persisted daily Google performance trend (map/search views, calls, clicks, directions) for one location or all</td><td>Read</td></tr>
     <tr><td><code>sayvors_list_guard_changes</code></td><td>Field-level Google Business Profile change history with restore eligibility</td><td>Read</td></tr>
+    <tr><td><code>sayvors_guard_brand_status</code></td><td>Brand Protection profile, domains, official branches, alert counts and scan schedule</td><td>Read</td></tr>
+    <tr><td><code>sayvors_guard_brand_profile</code></td><td>Full editable Brand Protection profile: domains, countries, keywords, scan settings and official branches</td><td>Read</td></tr>
+    <tr><td><code>sayvors_guard_brand_alerts</code></td><td>Brand Protection fake-listing, unauthorized-edit, lookalike and impersonation alerts</td><td>Read</td></tr>
+    <tr><td><code>sayvors_guard_brand_scans</code></td><td>Recent Brand Protection scan history with queries, candidates, website checks and errors</td><td>Read</td></tr>
+    <tr><td><code>sayvors_guard_brand_scan</code></td><td>One Brand Protection scan with full alert evidence and changes</td><td>Read</td></tr>
+    <tr><td><code>sayvors_guard_alert_report_guide</code></td><td>Copy-ready Google Business Redressal complaint guide for one listing or edit alert</td><td>Read</td></tr>
     <tr><td><code>sayvors_google_profile</code></td><td>Live Google Business Profile fields for one owned location</td><td>Read</td></tr>
     <tr><td><code>sayvors_google_attributes</code></td><td>Live attribute values, edit status and available attribute metadata</td><td>Read</td></tr>
     <tr><td><code>sayvors_google_verification</code></td><td>Live Voice of Merchant state, verification requests and optional eligible methods</td><td>Read</td></tr>
@@ -1173,6 +1179,12 @@ _DOCS_HTML = """<!doctype html>
     <tr><td><code>sayvors_monitor_location</code></td><td>Enable or pause Sayvors Guard monitoring for a Google location</td><td>Write</td></tr>
     <tr><td><code>sayvors_check_guard_now</code></td><td>Run one live Guard check now (30 per workspace/hour)</td><td>Write</td></tr>
     <tr><td><code>sayvors_acknowledge_guard_changes</code></td><td>Acknowledge Guard changes while keeping history and restore eligibility</td><td>Write</td></tr>
+    <tr><td><code>sayvors_run_guard_brand_scan</code></td><td>Run one manual Brand Protection scan now (Google + web; 10 per workspace/hour)</td><td>Write</td></tr>
+    <tr><td><code>sayvors_update_guard_alert_status</code></td><td>Mark one Brand Protection alert reported, resolved or ignored</td><td>Write</td></tr>
+    <tr><td><code>sayvors_whitelist_guard_alert</code></td><td>Mark one Brand Protection alert as an official branch or approved partner website</td><td>Write</td></tr>
+    <tr><td><code>sayvors_update_guard_brand_profile</code></td><td>Update Brand Protection profile: name, domains, countries, scan settings, website-scan toggle</td><td>Write</td></tr>
+    <tr><td><code>sayvors_add_guard_brand_keyword</code></td><td>Add an extra Brand Protection search alias/keyword</td><td>Write</td></tr>
+    <tr><td><code>sayvors_remove_guard_brand_keyword</code></td><td>Remove an extra Brand Protection search alias/keyword</td><td>Write</td></tr>
     <tr><td><code>sayvors_request_review_reply_publish</code></td><td>Request approval to publish a pending Google review reply</td><td>Publish request</td></tr>
     <tr><td><code>sayvors_request_comment_reply_publish</code></td><td>Request approval to post an IG/FB comment reply</td><td>Publish request</td></tr>
     <tr><td><code>sayvors_request_comment_moderation</code></td><td>Request approval to hide/delete an IG/FB comment for spam/abuse</td><td>Publish request</td></tr>

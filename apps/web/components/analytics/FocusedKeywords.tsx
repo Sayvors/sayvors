@@ -11,7 +11,11 @@ import {
   removeFocusedKeyword,
   type FocusedKeywordInsight,
 } from "@/lib/api-benchmark";
+import { getEntitlements } from "@/lib/api-billing";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import { canAccess } from "@/lib/permissions";
+import { queryKeys } from "@/lib/query-keys";
+import { useTeamContext } from "@/lib/use-team-context";
 import { topicLabelWithArabic } from "@/lib/topic-translations";
 
 const FOCUS =
@@ -161,16 +165,28 @@ export default function FocusedKeywords({ readOnly = false }: { readOnly?: boole
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // The API requires both the plan feature and the team permission. Gate the
+  // request here so a locked/under-permissioned surface never fires a 403.
+  const entitlementsQuery = useQuery({
+    queryKey: queryKeys.billing.entitlements(),
+    queryFn: getEntitlements,
+  });
+  const teamContextQuery = useTeamContext();
+  const canUseFocusedKeywords =
+    entitlementsQuery.data?.features?.benchmarking === true &&
+    canAccess(teamContextQuery.data, "benchmark.view");
+
   const keywordsQuery = useQuery({
     queryKey: ["benchmark", "focused-keywords"],
     queryFn: fetchFocusedKeywords,
+    enabled: canUseFocusedKeywords,
   });
   const keywords = keywordsQuery.data ?? [];
 
   const insightsQuery = useQuery({
     queryKey: ["benchmark", "focused-keywords", "insights"],
     queryFn: fetchFocusedKeywordInsights,
-    enabled: keywordsQuery.isSuccess,
+    enabled: canUseFocusedKeywords && keywordsQuery.isSuccess,
     // New syncs land in the background; refresh the radar without a reload.
     refetchInterval: 60_000,
   });
@@ -178,7 +194,7 @@ export default function FocusedKeywords({ readOnly = false }: { readOnly?: boole
   const availableQuery = useQuery({
     queryKey: ["benchmark", "focused-keywords", "available"],
     queryFn: fetchFocusedAvailableTopics,
-    enabled: keywordsQuery.isSuccess,
+    enabled: canUseFocusedKeywords && keywordsQuery.isSuccess,
     refetchInterval: 60_000,
   });
 
@@ -196,7 +212,7 @@ export default function FocusedKeywords({ readOnly = false }: { readOnly?: boole
   const labelsQuery = useQuery({
     queryKey: ["benchmark", "topic-labels", keywords.map((k) => k.keyword).join("|")],
     queryFn: () => fetchTopicLabels(keywords.map((k) => k.keyword)),
-    enabled: isArabic && keywords.length > 0,
+    enabled: canUseFocusedKeywords && isArabic && keywords.length > 0,
     staleTime: 30 * 24 * 60 * 60 * 1000,
     retry: false,
   });
@@ -248,6 +264,10 @@ export default function FocusedKeywords({ readOnly = false }: { readOnly?: boole
     } finally {
       setBusy(null);
     }
+  }
+
+  if (!canUseFocusedKeywords) {
+    return null;
   }
 
   if (keywordsQuery.isPending) {

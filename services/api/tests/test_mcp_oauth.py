@@ -120,6 +120,13 @@ async def test_oauth_discovery_and_docs_are_public(client):
     assert "sayvors_check_guard_now" in r.text
     assert "sayvors_acknowledge_guard_changes" in r.text
     assert "sayvors_request_guard_restore" in r.text
+    assert "sayvors_guard_brand_status" in r.text
+    assert "sayvors_guard_brand_alerts" in r.text
+    assert "sayvors_guard_alert_report_guide" in r.text
+    assert "sayvors_run_guard_brand_scan" in r.text
+    assert "sayvors_update_guard_alert_status" in r.text
+    assert "sayvors_update_guard_brand_profile" in r.text
+    assert "sayvors_add_guard_brand_keyword" in r.text
     assert "sayvors_google_profile" in r.text
     assert "sayvors_google_attributes" in r.text
     assert "sayvors_google_pending_edits" in r.text

@@ -26,7 +26,8 @@ numbers: every claim must come from a tool result.
 3. Check operations: `sayvors_list_tickets(status="open")`,
    `sayvors_inbox_summary(days=7)` and `sayvors_list_leads(limit=10)`.
 4. Check protection and visibility: `sayvors_guard_status`,
-   `sayvors_guard_performance_history(days=30)`, `sayvors_compare_benchmark`
+   `sayvors_guard_performance_history(days=30)`, `sayvors_guard_brand_status`,
+   `sayvors_guard_brand_alerts(status="OPEN")`, `sayvors_compare_benchmark`
    and `sayvors_competitor_report`.
 5. Read `sayvors://locations` if you need branch ids.
 6. Automatically visualize the most important trend or comparison with
