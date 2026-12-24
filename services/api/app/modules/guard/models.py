@@ -247,6 +247,11 @@ class GuardBrandScan(Base):
     website_review: Mapped[list] = mapped_column(
         JSON, default=list, server_default="[]", nullable=False
     )
+    # Bounded per-candidate verdicts for the scan detail page:
+    # {"locations": [...], "websites": [...], "truncated": {...}}
+    candidate_log: Mapped[dict] = mapped_column(
+        JSON, default=dict, server_default=_EMPTY_OBJECT, nullable=False
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
     )

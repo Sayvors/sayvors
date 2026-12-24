@@ -185,6 +185,7 @@ class GuardBrandScanDetailOut(BaseModel):
     error: str | None = None
     website_error: str | None = None
     website_review: list[dict[str, Any]] = []
+    candidate_log: dict[str, Any] = {}
     created_at: datetime
 
 

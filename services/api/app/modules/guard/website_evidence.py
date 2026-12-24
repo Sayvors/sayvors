@@ -59,6 +59,15 @@ PARKING_TEXT_PHRASES = (
     "this domain has expired",
     "hugedomains",
     "sedo domain parking",
+    # Registrar parking/lander pages (e.g. Namecheap's "has been recently
+    # registered with namecheap.com" page served for syvors.com).
+    "has been recently registered",
+    "recently registered with namecheap",
+    "namecheap url forward",
+    "this domain was recently registered",
+    "the domain name has been registered",
+    "parked domain",
+    "parked free",
 )
 
 RDAP_TIMEOUT_SECONDS = 8.0

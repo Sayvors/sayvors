@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -30,6 +31,42 @@ interface ScanAlert {
   notes: string | null;
 }
 
+interface CandidateRow {
+  kind?: string;
+  verdict?: string;
+  reason?: string | null;
+  alert_type?: string | null;
+  alert_status?: string | null;
+  place_id?: string | null;
+  name?: string | null;
+  host?: string | null;
+  domain?: string | null;
+  score?: number | null;
+  severity?: string | null;
+  sources?: string[];
+  fetch_status?: string | null;
+  fetch_error?: string | null;
+  fetch_fallback_url?: string | null;
+  parked?: boolean | null;
+  registrar?: string | null;
+  changes?: string[];
+  reasons?: string[];
+  search_keyword?: string | null;
+  search_country?: string | null;
+  permutations_generated?: number;
+  permutations_resolved?: number;
+  official_subdomains_checked?: number;
+  search_queries?: number;
+  ct_queries?: number;
+  candidates?: number;
+}
+
+interface CandidateLog {
+  locations?: CandidateRow[];
+  websites?: CandidateRow[];
+  truncated?: { locations?: boolean; websites?: boolean };
+}
+
 interface ScanDetail {
   id: string;
   brand_id: string;
@@ -51,6 +88,7 @@ interface ScanDetail {
     reason?: string | null;
     score?: number | null;
   }>;
+  candidate_log?: CandidateLog;
   created_at: string;
 }
 
@@ -93,6 +131,36 @@ const COPY = {
     websiteReviewHint:
       "Suppressed by the deterministic review pass or recorded in shadow mode for tuning.",
     websiteReviewReasonShadow: "Shadow mode",
+    candidateLogTitle: "All candidates checked",
+    candidateLogHint:
+      "Every location and website candidate this scan examined, with its verdict. Dashboard-only; email and notifications stay summary-only.",
+    candidateLogLocations: "Locations",
+    candidateLogWebsites: "Websites",
+    candidateLogFilterAll: "All",
+    candidateLogFilterAlerts: "Alerts",
+    candidateLogFilterSuppressed: "Suppressed",
+    candidateLogFilterOk: "OK / not suspicious",
+    candidateLogTruncated: "Some rows were omitted at the per-scan cap.",
+    candidateLogEmpty: "No candidates match this filter.",
+    candidateLogSummary:
+      "Discovery: {perm} permutations ({res} registered) · {sub} official subdomains checked · {sq} search queries · {ct} CT queries",
+    candidateLogHost: "Host / place",
+    candidateLogVerdict: "Verdict",
+    candidateLogType: "Type",
+    candidateLogScore: "Score",
+    candidateLogReason: "Reason",
+    candidateLogFetch: "Fetch",
+    candidateLogSources: "Sources",
+    verdicts: {
+      alert: "Alert",
+      shadow: "Shadow mode",
+      suppressed: "Suppressed",
+      official: "Official",
+      approved_partner: "Approved partner",
+      not_brand: "Not your brand",
+      not_suspicious: "Not suspicious",
+      skipped: "Skipped (limit)",
+    } as Record<string, string>,
     severity: "Severity",
     placeId: "Place ID",
     sourceKeyword: "Search keyword",
@@ -210,6 +278,15 @@ const COPY = {
       impersonation_missing_strong_signal: "No login/payment/official-site signal",
       impersonation_unverified: "Page could not be verified",
       unknown_alert_type: "Unrecognized finding type",
+      unverified_typo_domain:
+        "Typo lookalike unverified (unreachable, no extra evidence)",
+      fetch_limit_reached: "Not fetched: per-scan fetch limit",
+      no_risk_signals: "No risk signals",
+      official_domain: "Official domain",
+      approved_domain: "Approved partner domain",
+      matches_official_branch: "Matches an official branch",
+      brand_name_mismatch: "Name did not match your brand",
+      scan_limit_reached: "Per-scan limit reached",
     } as Record<string, string>,
     reasons: {
       brand_name_match: "Brand name matched",
@@ -260,6 +337,36 @@ const COPY = {
     websiteReviewHint:
       "تم استبعادها بواسطة فحص المراجعة الحتمي أو تسجيلها في وضع الظل للمعايرة.",
     websiteReviewReasonShadow: "وضع الظل",
+    candidateLogTitle: "جميع المرشحين المفحوصين",
+    candidateLogHint:
+      "كل قائمة أو موقع فحصه هذا التشغيل مع النتيجة. هذا السجل في لوحة التحكم فقط؛ البريد والتنبيهات تبقى ملخصة.",
+    candidateLogLocations: "القوائم",
+    candidateLogWebsites: "المواقع",
+    candidateLogFilterAll: "الكل",
+    candidateLogFilterAlerts: "التنبيهات",
+    candidateLogFilterSuppressed: "المستبعدة",
+    candidateLogFilterOk: "سليم / غير مشبوه",
+    candidateLogTruncated: "تم حذف بعض الصفوف عند حد الفحص.",
+    candidateLogEmpty: "لا توجد نتائج مطابقة لهذا التصفية.",
+    candidateLogSummary:
+      "الاكتشاف: {perm} نطاقاً مُولّداً ({res} مسجل) · {sub} نطاقاً فرعياً رسمياً · {sq} استعلام بحث · {ct} استعلام شفافية",
+    candidateLogHost: "المضيف / المكان",
+    candidateLogVerdict: "النتيجة",
+    candidateLogType: "النوع",
+    candidateLogScore: "الدرجة",
+    candidateLogReason: "السبب",
+    candidateLogFetch: "الجلب",
+    candidateLogSources: "المصادر",
+    verdicts: {
+      alert: "تنبيه",
+      shadow: "وضع الظل",
+      suppressed: "مستبعد",
+      official: "رسمي",
+      approved_partner: "شريك معتمد",
+      not_brand: "ليس علامتك",
+      not_suspicious: "غير مشبوه",
+      skipped: "تم التخطي (الحد)",
+    } as Record<string, string>,
     severity: "الخطورة",
     placeId: "معرّف المكان",
     sourceKeyword: "كلمة البحث",
@@ -377,6 +484,14 @@ const COPY = {
       impersonation_missing_strong_signal: "لا يوجد نموذج دخول/دفع أو ادعاء رسمي",
       impersonation_unverified: "تعذّر التحقق من الصفحة",
       unknown_alert_type: "نوع تنبيه غير معروف",
+      unverified_typo_domain: "تشابه إملائي غير مؤكد (غير قابل للوصول، دون أدلة إضافية)",
+      fetch_limit_reached: "لم تُجلب: بلغ التشغيل حد الجلب",
+      no_risk_signals: "لا توجد إشارات خطر",
+      official_domain: "نطاق رسمي",
+      approved_domain: "نطاق شريك معتمد",
+      matches_official_branch: "يطابق فرعاً رسمياً",
+      brand_name_mismatch: "الاسم لا يطابق علامتك",
+      scan_limit_reached: "بلغ التشغيل الحد الأقصى",
     } as Record<string, string>,
     reasons: {
       brand_name_match: "تطابق اسم العلامة",
@@ -397,6 +512,7 @@ type Copy = {
     | "reasons"
     | "signalLabels"
     | "reviewReasons"
+    | "verdicts"
     ? Record<string, string>
     : string;
 };
@@ -514,6 +630,245 @@ function DetailBlock({
         </dl>
       )}
     </div>
+  );
+}
+
+type CandidateFilter = "all" | "alerts" | "suppressed" | "ok";
+
+function candidateMatchesFilter(row: CandidateRow, filter: CandidateFilter): boolean {
+  const verdict = String(row.verdict || "");
+  if (filter === "all") return true;
+  if (filter === "alerts") return verdict === "alert" || verdict === "shadow";
+  if (filter === "suppressed") return verdict === "suppressed";
+  return [
+    "official",
+    "approved_partner",
+    "not_brand",
+    "not_suspicious",
+    "skipped",
+  ].includes(verdict);
+}
+
+function verdictChipClass(verdict: string): string {
+  if (verdict === "alert") return "bg-red-600 text-white";
+  if (verdict === "shadow") return "bg-amber-500 text-white";
+  if (verdict === "suppressed") return "bg-amber-100 text-amber-900";
+  if (verdict === "official" || verdict === "approved_partner") {
+    return "bg-violet-100 text-violet-900";
+  }
+  return "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)]";
+}
+
+function CandidateLogSection({
+  log,
+  copy,
+}: {
+  log: CandidateLog;
+  copy: Copy;
+}) {
+  const [filter, setFilter] = useState<CandidateFilter>("all");
+  const locationsAll = log.locations ?? [];
+  const websitesAll = (log.websites ?? []).filter(
+    (row) => row.verdict !== "summary",
+  );
+  const summary =
+    (log.websites ?? []).find((row) => row.verdict === "summary") ?? null;
+  if (!locationsAll.length && !websitesAll.length) return null;
+  const locations = locationsAll.filter((row) =>
+    candidateMatchesFilter(row, filter),
+  );
+  const websites = websitesAll.filter((row) =>
+    candidateMatchesFilter(row, filter),
+  );
+  const filters: Array<[CandidateFilter, string]> = [
+    ["all", copy.candidateLogFilterAll],
+    ["alerts", copy.candidateLogFilterAlerts],
+    ["suppressed", copy.candidateLogFilterSuppressed],
+    ["ok", copy.candidateLogFilterOk],
+  ];
+  const verdictLabel = (verdict?: string) =>
+    (verdict && copy.verdicts[verdict]) || verdict || "—";
+  const reasonLabel = (reason?: string | null) =>
+    (reason && copy.reviewReasons[reason]) || reason || "—";
+  return (
+    <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-4 shadow-[0_16px_40px_-36px_rgba(26,18,48,0.5)] sm:p-5 dark:shadow-none">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <h2 className="text-[14.5px] font-bold tracking-tight text-[var(--ui-ink)]">
+          {copy.candidateLogTitle}
+        </h2>
+        <span className="rounded-full bg-[var(--ui-sunken)] px-2.5 py-1 text-[10.5px] font-bold text-[var(--ui-ink-2)]">
+          {locationsAll.length + websitesAll.length}
+        </span>
+      </div>
+      <p className="mt-1 text-[11.5px] leading-relaxed text-[var(--ui-ink-2)]">
+        {copy.candidateLogHint}
+      </p>
+      {summary && (
+        <p className="mt-1.5 text-[11px] text-[var(--ui-ink-2)]">
+          {copy.candidateLogSummary
+            .replace("{perm}", String(summary.permutations_generated ?? 0))
+            .replace("{res}", String(summary.permutations_resolved ?? 0))
+            .replace("{sub}", String(summary.official_subdomains_checked ?? 0))
+            .replace("{sq}", String(summary.search_queries ?? 0))
+            .replace("{ct}", String(summary.ct_queries ?? 0))}
+        </p>
+      )}
+      <div className="mt-3 flex flex-wrap gap-1.5">
+        {filters.map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            onClick={() => setFilter(value)}
+            aria-pressed={filter === value}
+            className={`h-7 rounded-full px-2.5 text-[10.5px] font-bold transition ${
+              filter === value
+                ? "bg-deep-violet text-white"
+                : "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)] hover:text-[var(--ui-ink)]"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {locations.length > 0 && (
+        <div className="mt-3">
+          <h3 className="text-[11.5px] font-bold text-[var(--ui-ink)]">
+            {copy.candidateLogLocations}
+          </h3>
+          <div className="mt-1.5 overflow-x-auto rounded-[8px] border border-[var(--ui-line)]">
+            <table className="w-full min-w-[640px] border-collapse text-start text-[11.5px]">
+              <thead className="bg-[var(--ui-sunken)]/50">
+                <tr className="border-b border-[var(--ui-line)] text-[10px] uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
+                  <th className="px-3 py-2 text-start font-bold">{copy.candidateLogHost}</th>
+                  <th className="px-3 py-2 text-start font-bold">{copy.candidateLogVerdict}</th>
+                  <th className="px-3 py-2 text-start font-bold">{copy.candidateLogType}</th>
+                  <th className="px-3 py-2 text-start font-bold">{copy.candidateLogReason}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {locations.map((row, index) => (
+                  <tr
+                    key={`loc-${row.place_id || index}-${row.verdict || ""}`}
+                    className="border-b border-[var(--ui-line)]/70 last:border-0"
+                  >
+                    <td className="break-all px-3 py-2 align-top text-[var(--ui-ink)]">
+                      <p className="font-semibold">{row.name || row.place_id || "—"}</p>
+                      {row.place_id && row.name && (
+                        <p className="text-[10px] text-[var(--ui-ink-2)]">{row.place_id}</p>
+                      )}
+                    </td>
+                    <td className="px-3 py-2 align-top">
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${verdictChipClass(String(row.verdict || ""))}`}>
+                        {verdictLabel(row.verdict)}
+                      </span>
+                      {row.alert_status && (
+                        <p className="mt-1 text-[10px] text-[var(--ui-ink-2)]">{row.alert_status}</p>
+                      )}
+                    </td>
+                    <td className="px-3 py-2 align-top text-[var(--ui-ink-2)]">
+                      {row.alert_type || "—"}
+                      {row.severity ? ` · ${row.severity}` : ""}
+                    </td>
+                    <td className="px-3 py-2 align-top text-[var(--ui-ink-2)]">
+                      <p>{reasonLabel(row.reason)}</p>
+                      {Array.isArray(row.reasons) && row.reasons.length > 0 && (
+                        <p className="mt-0.5">
+                          {row.reasons
+                            .map((item) => copy.reasons[item] || item)
+                            .join(" · ")}
+                        </p>
+                      )}
+                      {Array.isArray(row.changes) && row.changes.length > 0 && (
+                        <p className="mt-0.5">{row.changes.join(" · ")}</p>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {websites.length > 0 && (
+        <div className="mt-3">
+          <h3 className="text-[11.5px] font-bold text-[var(--ui-ink)]">
+            {copy.candidateLogWebsites}
+          </h3>
+          <div className="mt-1.5 overflow-x-auto rounded-[8px] border border-[var(--ui-line)]">
+            <table className="w-full min-w-[720px] border-collapse text-start text-[11.5px]">
+              <thead className="bg-[var(--ui-sunken)]/50">
+                <tr className="border-b border-[var(--ui-line)] text-[10px] uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
+                  <th className="px-3 py-2 text-start font-bold">{copy.candidateLogHost}</th>
+                  <th className="px-3 py-2 text-start font-bold">{copy.candidateLogVerdict}</th>
+                  <th className="px-3 py-2 text-start font-bold">{copy.candidateLogScore}</th>
+                  <th className="px-3 py-2 text-start font-bold">{copy.candidateLogReason}</th>
+                  <th className="px-3 py-2 text-start font-bold">{copy.candidateLogFetch}</th>
+                  <th className="px-3 py-2 text-start font-bold">{copy.candidateLogSources}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {websites.map((row, index) => (
+                  <tr
+                    key={`web-${row.host || row.domain || index}-${row.verdict || ""}`}
+                    className="border-b border-[var(--ui-line)]/70 last:border-0"
+                  >
+                    <td className="break-all px-3 py-2 align-top text-[var(--ui-ink)]">
+                      <p className="font-semibold">{row.host || row.domain || "—"}</p>
+                      {row.registrar && (
+                        <p className="text-[10px] text-[var(--ui-ink-2)]">{row.registrar}</p>
+                      )}
+                    </td>
+                    <td className="px-3 py-2 align-top">
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${verdictChipClass(String(row.verdict || ""))}`}>
+                        {verdictLabel(row.verdict)}
+                      </span>
+                      {row.alert_status && (
+                        <p className="mt-1 text-[10px] text-[var(--ui-ink-2)]">{row.alert_status}</p>
+                      )}
+                    </td>
+                    <td className="px-3 py-2 align-top font-semibold text-[var(--ui-ink)]">
+                      {row.score ?? 0}
+                    </td>
+                    <td className="px-3 py-2 align-top text-[var(--ui-ink-2)]">
+                      <p>{reasonLabel(row.reason)}</p>
+                      {row.alert_type && (
+                        <p className="mt-0.5">{row.alert_type}</p>
+                      )}
+                      {row.parked && <p className="mt-0.5">parked</p>}
+                    </td>
+                    <td className="break-all px-3 py-2 align-top text-[var(--ui-ink-2)]">
+                      <p>{row.fetch_status || "—"}</p>
+                      {row.fetch_fallback_url && (
+                        <p className="text-[10px]">{row.fetch_fallback_url}</p>
+                      )}
+                      {row.fetch_error && (
+                        <p className="text-[10px] text-amber-800">{row.fetch_error}</p>
+                      )}
+                    </td>
+                    <td className="px-3 py-2 align-top text-[var(--ui-ink-2)]">
+                      {(row.sources ?? []).join(" · ") || "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {locations.length === 0 && websites.length === 0 && (
+        <p className="mt-3 rounded-[8px] border border-dashed border-[var(--ui-line)] p-3 text-center text-[11.5px] text-[var(--ui-ink-2)]">
+          {copy.candidateLogEmpty}
+        </p>
+      )}
+      {(log.truncated?.locations || log.truncated?.websites) && (
+        <p className="mt-2 text-[10.5px] text-[var(--ui-ink-2)]">
+          {copy.candidateLogTruncated}
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -716,6 +1071,10 @@ export default function GuardScanDetailPage() {
                   </table>
                 </div>
               </section>
+            )}
+
+            {scan.candidate_log && (
+              <CandidateLogSection log={scan.candidate_log} copy={copy} />
             )}
 
             <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-4 shadow-[0_16px_40px_-36px_rgba(26,18,48,0.5)] sm:p-5 dark:shadow-none">

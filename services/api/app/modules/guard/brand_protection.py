@@ -1087,6 +1087,7 @@ async def get_scan_detail(
         "error": scan.error,
         "website_error": getattr(scan, "website_error", None),
         "website_review": list(getattr(scan, "website_review", None) or []),
+        "candidate_log": dict(getattr(scan, "candidate_log", None) or {}),
         "created_at": scan.created_at,
     }
 
@@ -2460,6 +2461,18 @@ async def scan_brand(
         new_alerts: list[GuardAlert] = []
         escalated_alerts: list[GuardAlert] = []
         queries = 0
+        # Bounded per-candidate verdicts (official/alert/not-brand) so the scan
+        # detail page can answer "what was checked and what was fine", not only
+        # "what alerted".
+        location_log: list[dict[str, Any]] = []
+        location_log_truncated = False
+
+        def _log_location(entry: dict[str, Any]) -> None:
+            nonlocal location_log_truncated
+            if len(location_log) >= web_protection.MAX_CANDIDATE_LOG:
+                location_log_truncated = True
+                return
+            location_log.append(entry)
         place_keywords = keywords[:max_keywords] if places_available else []
         for kw in place_keywords:
             for country in countries:
@@ -2487,6 +2500,13 @@ async def scan_brand(
                         )
                         detected["search_country"] = country or "worldwide"
                         if not detected["changes"]:
+                            _log_location({
+                                "kind": "location",
+                                "verdict": "official",
+                                "reason": "matches_official_branch",
+                                "place_id": place_id,
+                                "name": candidate.get("name") or official.official_name,
+                            })
                             continue
                         alert, created = await _upsert_alert(
                             db,
@@ -2508,11 +2528,32 @@ async def scan_brand(
                         )
                         if created:
                             new_alerts.append(alert)
+                        _log_location({
+                            "kind": "location",
+                            "verdict": "alert",
+                            "alert_type": ALERT_TYPE_TAMPER,
+                            "alert_status": "created" if created else "already_open",
+                            "place_id": place_id,
+                            "name": candidate.get("name") or official.official_name,
+                            "reason": "official_branch_changed",
+                            "changes": [
+                                str(change.get("field"))
+                                for change in detected["changes"][:10]
+                                if change.get("field")
+                            ],
+                        })
                         continue
                     matched_alias, confidence = match_brand_name(
                         candidate.get("name"), aliases
                     )
                     if matched_alias is None:
+                        _log_location({
+                            "kind": "location",
+                            "verdict": "not_brand",
+                            "reason": "brand_name_mismatch",
+                            "place_id": place_id,
+                            "name": candidate.get("name"),
+                        })
                         continue
                     phone = normalize_phone(candidate.get("phone"), brand.region_code)
                     host = website_host(candidate.get("website"))
@@ -2583,11 +2624,35 @@ async def scan_brand(
                     )
                     if created:
                         new_alerts.append(alert)
+                    _log_location({
+                        "kind": "location",
+                        "verdict": "alert",
+                        "alert_type": ALERT_TYPE_FAKE,
+                        "alert_status": "created" if created else "already_open",
+                        "place_id": place_id,
+                        "name": candidate.get("name"),
+                        "reason": "brand_name_match",
+                        "severity": severity,
+                        "reasons": reasons[:10],
+                        "nearest_official_meters": distance,
+                        "search_keyword": kw.keyword,
+                        "search_country": country or "worldwide",
+                    })
+        if len(checked) >= max_places or queries >= max_queries:
+            _log_location({
+                "kind": "location",
+                "verdict": "skipped",
+                "reason": "scan_limit_reached",
+                "checked": len(checked),
+                "queries": queries,
+            })
 
         website_queries = 0
         website_candidates = 0
         website_suppressed = 0
         website_review: list[dict[str, Any]] = []
+        website_log: list[dict[str, Any]] = []
+        website_log_truncated = False
         website_error: str | None = None
         if website_available:
             alias_terms = [
@@ -2648,6 +2713,10 @@ async def scan_brand(
                 website_review = list(
                     getattr(web_result, "review_suppressed", None) or []
                 )
+                website_log = list(getattr(web_result, "candidate_log", None) or [])
+                website_log_truncated = bool(
+                    getattr(web_result, "candidate_log_truncated", False)
+                )
                 website_error = web_result.error
                 if (
                     not places_available
@@ -2677,6 +2746,10 @@ async def scan_brand(
                             for finding in web_result.findings
                         ]
                         website_review.extend(shadow_rows[:100])
+                        for entry in website_log:
+                            if entry.get("verdict") == "alert":
+                                entry["verdict"] = "shadow"
+                                entry["reason"] = "shadow_mode"
                         if website_error is None:
                             website_error = (
                                 f"Shadow mode: {len(shadow_rows)} website finding(s) "
@@ -2696,6 +2769,20 @@ async def scan_brand(
                                 new_alerts.append(alert)
                             elif escalated:
                                 escalated_alerts.append(alert)
+                            domain = (finding.get("detected_value") or {}).get(
+                                "domain"
+                            )
+                            for entry in website_log:
+                                if (
+                                    entry.get("verdict") == "alert"
+                                    and entry.get("domain") == domain
+                                ):
+                                    entry["alert_status"] = (
+                                        "created"
+                                        if created
+                                        else ("escalated" if escalated else "already_open")
+                                    )
+                                    break
                 if website_suppressed:
                     logger.info(
                         "Guard website review pass suppressed=%d brand=%s scan=%s",
@@ -2705,6 +2792,14 @@ async def scan_brand(
                     )
                 queries += website_queries
 
+        candidate_log = {
+            "locations": location_log,
+            "websites": website_log,
+            "truncated": {
+                "locations": location_log_truncated,
+                "websites": website_log_truncated,
+            },
+        }
         alert_refs = [
             {
                 "id": row.id,
@@ -2736,6 +2831,7 @@ async def scan_brand(
                 error=None,
                 website_error=website_error,
                 website_review=website_review[:100],
+                candidate_log=candidate_log,
                 created_at=stamp,
             )
         )
@@ -2767,6 +2863,7 @@ async def scan_brand(
             "website_candidates": website_candidates,
             "website_suppressed": website_suppressed,
             "website_review": website_review[:100],
+            "candidate_log": candidate_log,
             "alerts_created": len(new_alerts),
             "alerts_escalated": len(escalated_alerts),
             "alerts": alert_refs,

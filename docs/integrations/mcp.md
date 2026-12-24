@@ -337,7 +337,7 @@ modules under `mcp_server/tools/` (`overview.py`, `locations.py`,
 - `sayvors_guard_brand_scan` - one scan with full alert evidence, changes and signals
 - `sayvors_guard_alert_report_guide` - copy-ready Google Business Redressal complaint guide for listing/edit alerts, or Safe Browsing + registrar abuse guidance for website alerts
 
-Website alerts carry deterministic evidence in `detected_value` (signals, `rule_version`, `rules`, RDAP registrar/abuse email/domain age, DNS/TLS/Web Risk summaries) and scan details include `website_review` (suppressed candidates with reasons or shadow-mode findings).
+Website alerts carry deterministic evidence in `detected_value` (signals, `rule_version`, `rules`, RDAP registrar/abuse email/domain age, DNS/TLS/Web Risk summaries) and scan details include `website_review` (suppressed candidates with reasons or shadow-mode findings) plus `candidate_log` (bounded per-candidate verdicts for locations and websites: official, alert, suppressed, not suspicious, approved partner, not brand).
 
 **Live Google Business Profile reads (P2 parity)**
 - `sayvors_google_profile` - live GBP fields for one owned location (readMask profile, hours, categories, address, service area, links, services)

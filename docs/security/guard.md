@@ -275,6 +275,13 @@ Migration `20261231320400_guard_brand_website_protection.py` adds
 Migration `20261231320500_guard_brand_website_review.py` adds
 `guard_brand_scans.website_review` JSON (bounded list of suppressed candidates
 or shadow-mode findings with `host`, `domain`, `alert_type`, `reason`, `score`).
+Migration `20261231330000_guard_brand_candidate_log.py` adds
+`guard_brand_scans.candidate_log` JSON
+(`{"locations": [...], "websites": [...], "truncated": {...}}`): bounded
+per-candidate verdicts (official / alert / suppressed / not suspicious /
+approved partner / not brand) with reason, score, fetch status/error and
+discovery source, so the scan detail page shows what was checked and what was
+fine instead of only what alerted.
 Website protection lives in
 `services/api/app/modules/guard/website_protection.py` (scoring, page analysis,
 classification, review pass, scan orchestration), `website_discovery.py` (host
@@ -358,13 +365,21 @@ Phase 1 discovery and evidence (all bounded, fail-soft, no LLM):
 - **Richer page evidence:** HTTPS fetches use
   `core.pinned_http.fetch_pinned_evidence` (same SSRF + DNS-pinning
   guarantees) and record HTTP status, final URL, redirect chain and a curated
-  header subset. Parsed signals add OTP prompts, IBAN/card/CVV fields, WhatsApp
-  links, iframes, meta refresh and JS-only pages.
+  header subset. When the first fetch fails, one bounded fallback attempt uses
+  the other scheme on the root path (many parked/forwarded domains only answer
+  there) and the failure is recorded verbatim (`fetch_error`, `fetch_attempts`,
+  `fetch_fallback_url`) instead of a generic "unreachable". Parsed signals add
+  OTP prompts, IBAN/card/CVV fields, WhatsApp links, iframes, meta refresh and
+  JS-only pages.
 - **Review/suppression data:** suppression reasons are stored per scan in
-  `guard_brand_scans.website_review` (and returned by the scan APIs); low
-  severity findings (< 40) are created on the dashboard but never emailed or
-  notified. `GUARD_BRAND_WEBSITE_SHADOW=true` records would-be findings in
+  `guard_brand_scans.website_review` (and returned by the scan APIs); the full
+  bounded verdict list is stored in `guard_brand_scans.candidate_log` and
+  exposed on the scan detail API/page and MCP. Low severity findings (< 40) are
+  created on the dashboard but never emailed or notified.
+  `GUARD_BRAND_WEBSITE_SHADOW=true` records would-be findings in
   `website_review` with reason `shadow_mode` and creates no alerts.
+  Registrar parking landers (e.g. Namecheap's "has been recently registered"
+  page) are detected as `parked_domain` even when the first URL did not load.
 
 Domain scoring (`score_domain` + `SIGNAL_WEIGHTS`, rule version
 `brand_website_rules_v1`) is explainable: `brand_in_domain` (+35),
@@ -394,8 +409,10 @@ brand + agent claim -> `UNAUTHORIZED_AGENT_SITE`; official-domain CT
 subdomain -> `UNEXPECTED_SUBDOMAIN`; lookalike without page evidence ->
 `LOOKALIKE_DOMAIN`. The review pass suppresses weak lookalike-only matches
 (score < 45, or < 60 without suspicious context), parked/redirecting pages,
-and weak impersonation/agent findings; suppression reasons are stored in
-`website_review`. One active website alert per domain is kept; escalating
+typo-only domains that were neither reachable nor backed by extra evidence
+(`unverified_typo_domain`, or `fetch_limit_reached` when the per-scan fetch cap
+hit), and weak impersonation/agent findings; suppression reasons are stored in
+`website_review` and `candidate_log`. One active website alert per domain is kept; escalating
 lookalike -> agent -> impersonation updates the same alert in place and
 triggers a fresh batched notification/email.
 
@@ -460,9 +477,11 @@ MCP Brand Protection tools (`services/api/app/modules/mcp_server/tools/brand_pro
 
 Tests: `services/api/tests/test_guard_brand_protection.py` (shared-hosting and
 IDN/path-host scoring, permutations, RDAP/DNS/Web Risk evidence, official-domain
-CT fallback and subdomain alerts, query rotation/aliases/Arabic, review pass,
-shadow mode, low-severity notification gating, CT retries, website batching/
-escalation, whitelisting, report guide, retention) and
+CT fallback and subdomain alerts, query rotation/aliases/Arabic, review pass
+(unverified typo suppression, registrar-parking suppression, scheme fallback
+with exact fetch errors), candidate log persistence for locations and
+websites, shadow mode, low-severity notification gating, CT retries, website
+batching/escalation, whitelisting, report guide, retention) and
 `services/api/tests/test_mcp_brand_protection.py` (MCP read/write/profile/
 scope).
 

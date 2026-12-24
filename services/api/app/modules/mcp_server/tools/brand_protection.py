@@ -651,6 +651,29 @@ async def sayvors_guard_brand_scan(scan_id: str) -> str:
             f"- Website candidates not alerted: {len(review)} "
             "(suppressed by review pass or recorded in shadow mode)"
         )
+    log = detail.get("candidate_log") or {}
+    locations = [row for row in (log.get("locations") or []) if isinstance(row, dict)]
+    websites = [row for row in (log.get("websites") or []) if isinstance(row, dict)]
+    if locations or websites:
+        lines.append("")
+        lines.append("## Candidate log (checked, with verdicts)")
+        for entry in locations[:15]:
+            label = entry.get("name") or entry.get("place_id") or "-"
+            detail_text = entry.get("alert_type") or entry.get("reason") or ""
+            lines.append(
+                f"- Location [{entry.get('verdict')}] {escape_cell(str(label))}"
+                + (f" - {detail_text}" if detail_text else "")
+            )
+        for entry in websites[:15]:
+            label = entry.get("host") or entry.get("domain") or "-"
+            detail_text = entry.get("reason") or entry.get("alert_type") or ""
+            lines.append(
+                f"- Website [{entry.get('verdict')}] {escape_cell(str(label))}"
+                + (f" - {detail_text}" if detail_text else "")
+            )
+        truncated = log.get("truncated") or {}
+        if truncated.get("locations") or truncated.get("websites"):
+            lines.append("- Log truncated at the per-scan cap; counts are in the dashboard.")
     scan_path = "/dashboard/guard/scans/" + str(detail["id"])
     lines.append(f"- Dashboard: {dashboard_url(scan_path)}")
     if not alerts:

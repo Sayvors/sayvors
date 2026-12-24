@@ -109,6 +109,11 @@ SIGNAL_WEIGHTS: dict[str, int] = {
 HIGH_SEVERITY_SCORE = 70
 MEDIUM_SEVERITY_SCORE = 40
 NEW_DOMAIN_AGE_DAYS = 90
+# Bounded candidate log stored on each scan for the scan detail page. The
+# per-brand scan already caps discovery; this cap keeps the JSON column small
+# at 1M+ user scale (oldest entries are dropped, ``candidate_log_truncated``
+# tells the UI to say "showing first N of M").
+MAX_CANDIDATE_LOG = 150
 
 ALLOWED_CONTENT_TYPES = {
     "text/html",
@@ -948,7 +953,15 @@ def review_website_finding(
 
     if alert_type == ALERT_TYPE_LOOKALIKE:
         if "typo_domain" in signals:
-            return finding, None
+            # A typo-shaped domain alone proves nothing: it may be parked, a
+            # defensive registration or an unrelated business. Require a
+            # reachable page or independent risk context before alerting;
+            # otherwise it stays visible in the scan candidate log only.
+            if fetched or has_high_risk or has_supporting_context:
+                return finding, None
+            if page.get("fetch_status") == "not_fetched":
+                return None, "fetch_limit_reached"
+            return None, "unverified_typo_domain"
         if not lookalike or not has_brand_domain:
             return None, "lookalike_missing_brand_domain"
         if has_high_risk or "suspicious_keyword" in signals or "suspicious_tld" in signals:
@@ -1288,16 +1301,53 @@ async def _fetch_and_analyze(
     official_addresses: list[str],
     fetch_fn: FetchPageFn | None,
 ) -> dict[str, Any]:
-    try:
-        raw = await (fetch_fn or _default_fetch_page)(url)
-    except Exception as exc:  # noqa: BLE001 - one bad candidate must not fail scan
-        logger.debug(
-            "Guard website fetch failed host=%s err=%s",
-            urlsplit(url).hostname,
-            type(exc).__name__,
-        )
-        return {"fetched": False, "fetch_status": "unreachable"}
+    # Many parked/forwarded domains answer on the other scheme or only on the
+    # root path (syvors.com: https apex times out, http apex forwards to a
+    # parking page). One bounded fallback attempt turns "unreachable" into
+    # real evidence without doubling worst-case latency per candidate.
+    parsed = urlsplit(url)
+    host = parsed.hostname or ""
+    attempts = [url]
+    if host:
+        alt = f"{'http' if parsed.scheme == 'https' else 'https'}://{host}/"
+        if alt != url:
+            attempts.append(alt)
+    raw: Any = None
+    attempt_errors: list[dict[str, str]] = []
+    fallback_url: str | None = None
+    for index, attempt in enumerate(attempts):
+        try:
+            raw = await (fetch_fn or _default_fetch_page)(attempt)
+        except Exception as exc:  # noqa: BLE001 - one bad candidate must not fail scan
+            attempt_errors.append(
+                {
+                    "url": attempt,
+                    "error": f"{type(exc).__name__}: {str(exc)[:160]}",
+                }
+            )
+            logger.debug(
+                "Guard website fetch failed host=%s url=%s err=%s",
+                host,
+                attempt,
+                type(exc).__name__,
+            )
+            continue
+        if index > 0:
+            fallback_url = attempt
+        break
+    if raw is None:
+        return {
+            "fetched": False,
+            "fetch_status": "unreachable",
+            "fetch_error": (
+                attempt_errors[-1]["error"] if attempt_errors else "unreachable"
+            ),
+            "fetch_attempts": attempt_errors[:3],
+        }
     meta: dict[str, Any] = {}
+    if fallback_url:
+        meta["fetch_fallback_url"] = fallback_url
+        meta["http_fallback_error"] = attempt_errors[0]["error"] if attempt_errors else None
     if isinstance(raw, tuple):
         body = raw[0] if raw else b""
         content_type = raw[1] if len(raw) > 1 else ""
@@ -1355,6 +1405,10 @@ class WebsiteScanResult:
     permutations_generated: int = 0
     permutations_resolved: int = 0
     official_subdomains_checked: int = 0
+    # Bounded per-candidate verdicts for the scan detail page:
+    # [{kind, host, domain, verdict, reason, alert_type, score, ...}]
+    candidate_log: list[dict[str, Any]] = field(default_factory=list)
+    candidate_log_truncated: bool = False
 
 
 _SOURCE_ERROR_LABELS = {
@@ -1632,6 +1686,54 @@ async def scan_websites(
     favicon_lookup = favicon_fn or (_default_favicon if live_sources else None)
 
     candidates: dict[str, dict[str, Any]] = {}
+    candidate_log: list[dict[str, Any]] = []
+    log_seen: set[tuple[str, str, str]] = set()
+    log_truncated = False
+
+    def _log_website(
+        *,
+        host: str,
+        domain: str,
+        verdict: str,
+        reason: str | None = None,
+        alert_type: str | None = None,
+        score: int = 0,
+        severity: str | None = None,
+        sources: list[str] | None = None,
+        fetch_status: str | None = None,
+        fetch_error: str | None = None,
+        fetch_fallback_url: str | None = None,
+        parked: bool = False,
+        registrar: str | None = None,
+        official_subdomain: bool = False,
+    ) -> None:
+        nonlocal log_truncated
+        key = (verdict, host, reason or "")
+        if key in log_seen:
+            return
+        if len(candidate_log) >= MAX_CANDIDATE_LOG:
+            log_truncated = True
+            return
+        log_seen.add(key)
+        candidate_log.append(
+            {
+                "kind": "website",
+                "host": host,
+                "domain": domain,
+                "verdict": verdict,
+                "reason": reason,
+                "alert_type": alert_type,
+                "score": int(score or 0),
+                "severity": severity,
+                "sources": list(sources or [])[:6],
+                "fetch_status": fetch_status,
+                "fetch_error": fetch_error,
+                "fetch_fallback_url": fetch_fallback_url,
+                "parked": bool(parked),
+                "registrar": registrar,
+                "official_subdomain": bool(official_subdomain),
+            }
+        )
 
     def _add_candidate(
         *,
@@ -1644,6 +1746,25 @@ async def scan_websites(
         domain_override: dict[str, Any] | None = None,
         ct_first_seen: str | None = None,
     ) -> None:
+        if domain_override is None:
+            if host_matches_set(host, official):
+                _log_website(
+                    host=host,
+                    domain=registrable_domain(host) or host,
+                    verdict="official",
+                    reason="official_domain",
+                    sources=[source],
+                )
+                return
+            if host_matches_set(host, approved):
+                _log_website(
+                    host=host,
+                    domain=registrable_domain(host) or host,
+                    verdict="approved_partner",
+                    reason="approved_domain",
+                    sources=[source],
+                )
+                return
         domain = domain_override or score_domain(
             host,
             tokens,
@@ -1967,6 +2088,17 @@ async def scan_websites(
         ),
     )[:max_cand]
     result.candidates = len(ordered)
+    # Summary first so it survives the bounded log even on busy scans.
+    candidate_log.append({
+        "kind": "website",
+        "verdict": "summary",
+        "search_queries": result.search_queries,
+        "ct_queries": result.ct_queries,
+        "permutations_generated": result.permutations_generated,
+        "permutations_resolved": result.permutations_resolved,
+        "official_subdomains_checked": result.official_subdomains_checked,
+        "candidates": result.candidates,
+    })
 
     # Official homepage baseline for text similarity / favicon comparison.
     official_shingles: set[str] = set()
@@ -2054,8 +2186,11 @@ async def scan_websites(
     suppressed = 0
     review_suppressed: list[dict[str, Any]] = []
     for candidate in ordered:
+        was_fetched = candidate["domain"] in fetched_map
         page, evidence = fetched_map.get(candidate["domain"], ({}, {}))
         page = dict(page or {})
+        if not was_fetched:
+            page["fetch_status"] = "not_fetched"
         evidence = evidence or {}
         rdap = evidence.get("rdap") if isinstance(evidence.get("rdap"), dict) else None
         dns = evidence.get("dns") if isinstance(evidence.get("dns"), dict) else None
@@ -2123,7 +2258,18 @@ async def scan_websites(
             analysis=page,
         )
         if reviewed is None:
-            if classified is not None and suppression_reason:
+            if classified is None:
+                _log_website(
+                    host=candidate["host"],
+                    domain=candidate["domain"],
+                    verdict="not_suspicious",
+                    reason="no_risk_signals",
+                    sources=candidate.get("sources"),
+                    fetch_status=page.get("fetch_status"),
+                    fetch_error=page.get("fetch_error"),
+                    registrar=(rdap or {}).get("registrar"),
+                )
+            elif suppression_reason:
                 suppressed += 1
                 if len(review_suppressed) < 100:
                     review_suppressed.append({
@@ -2133,6 +2279,21 @@ async def scan_websites(
                         "reason": suppression_reason,
                         "score": int(classified.get("score") or 0),
                     })
+                _log_website(
+                    host=candidate["host"],
+                    domain=candidate["domain"],
+                    verdict="suppressed",
+                    reason=suppression_reason,
+                    alert_type=classified.get("alert_type"),
+                    score=int(classified.get("score") or 0),
+                    severity=classified.get("severity"),
+                    sources=candidate.get("sources"),
+                    fetch_status=page.get("fetch_status"),
+                    fetch_error=page.get("fetch_error"),
+                    fetch_fallback_url=page.get("fetch_fallback_url"),
+                    parked=bool(page.get("parked_domain")),
+                    registrar=(rdap or {}).get("registrar"),
+                )
             continue
 
         title = str(
@@ -2170,6 +2331,9 @@ async def scan_websites(
             "rules": reviewed["rules"],
             "fetch_status": page.get("fetch_status")
             or ("not_fetched" if not page else "unreachable"),
+            "fetch_error": page.get("fetch_error"),
+            "fetch_attempts": list(page.get("fetch_attempts") or []),
+            "fetch_fallback_url": page.get("fetch_fallback_url"),
             "http_status": page.get("http_status"),
             "final_url": page.get("final_url"),
             "redirect_chain": list(page.get("redirect_chain") or []),
@@ -2228,7 +2392,23 @@ async def scan_websites(
                 )
             ),
         })
+        _log_website(
+            host=candidate["host"],
+            domain=candidate["domain"],
+            verdict="alert",
+            alert_type=reviewed["alert_type"],
+            score=int(reviewed.get("score") or 0),
+            severity=reviewed.get("severity"),
+            sources=candidate.get("sources"),
+            fetch_status=page.get("fetch_status"),
+            fetch_error=page.get("fetch_error"),
+            parked=bool(page.get("parked_domain")),
+            registrar=(rdap or {}).get("registrar"),
+            official_subdomain=bool(candidate.get("official_subdomain")),
+        )
     result.findings = findings
     result.suppressed = suppressed
     result.review_suppressed = review_suppressed
+    result.candidate_log = candidate_log
+    result.candidate_log_truncated = log_truncated
     return result

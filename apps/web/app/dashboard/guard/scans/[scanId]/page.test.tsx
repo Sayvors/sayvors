@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const queries = vi.hoisted(() => ({ useQuery: vi.fn() }));
@@ -215,5 +215,84 @@ describe("Guard scan detail page", () => {
       "href",
       "/dashboard/guard/alerts/web-alert-1/report-guide",
     );
+  });
+
+  it("shows the bounded candidate log with verdicts and filters", () => {
+    queries.useQuery.mockReturnValue({
+      data: {
+        ...SCAN,
+        candidate_log: {
+          locations: [
+            {
+              kind: "location",
+              verdict: "official",
+              reason: "matches_official_branch",
+              place_id: "ChIJ-official-1",
+              name: "Tamkeen HR Official Branch",
+            },
+            {
+              kind: "location",
+              verdict: "alert",
+              alert_type: "FAKE_LISTING",
+              alert_status: "created",
+              place_id: "ChIJ-fake-9",
+              name: "Tamkeen HR Riyadh Branch X",
+              reasons: ["brand_name_match", "phone_not_official"],
+            },
+          ],
+          websites: [
+            {
+              kind: "website",
+              verdict: "summary",
+              permutations_generated: 187,
+              permutations_resolved: 12,
+              official_subdomains_checked: 5,
+              search_queries: 3,
+              ct_queries: 2,
+            },
+            {
+              kind: "website",
+              verdict: "suppressed",
+              reason: "unverified_typo_domain",
+              host: "syvors.com",
+              domain: "syvors.com",
+              score: 35,
+              fetch_status: "unreachable",
+              fetch_error: "TimeoutError: timed out",
+              sources: ["permutation"],
+            },
+            {
+              kind: "website",
+              verdict: "official",
+              reason: "official_domain",
+              host: "tamkeen.example",
+              domain: "tamkeen.example",
+            },
+          ],
+          truncated: { locations: false, websites: true },
+        },
+      },
+      isPending: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    render(<GuardScanDetailPage />);
+
+    expect(screen.getByText("All candidates checked")).toBeInTheDocument();
+    expect(screen.getByText(/187 permutations \(12 registered\)/)).toBeInTheDocument();
+    expect(screen.getByText("Tamkeen HR Official Branch")).toBeInTheDocument();
+    expect(screen.getByText("syvors.com")).toBeInTheDocument();
+    expect(
+      screen.getByText("Typo lookalike unverified (unreachable, no extra evidence)"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("TimeoutError: timed out")).toBeInTheDocument();
+    expect(
+      screen.getByText("Some rows were omitted at the per-scan cap."),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Suppressed" }));
+    expect(screen.queryByText("Tamkeen HR Official Branch")).not.toBeInTheDocument();
+    expect(screen.queryByText("Tamkeen HR Riyadh Branch X")).not.toBeInTheDocument();
+    expect(screen.getByText("syvors.com")).toBeInTheDocument();
   });
 });

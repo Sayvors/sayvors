@@ -1270,6 +1270,222 @@ async def test_website_review_pass_suppresses_weak_lookalikes_but_keeps_risky(mo
     assert result.suppressed >= 1
 
 
+async def test_unverified_typo_domain_is_logged_not_alerted(monkeypatch):
+    monkeypatch.setattr(wp, "website_scan_enabled", lambda: True)
+
+    async def fake_search(tenant_id, query):
+        return [{"url": "https://syvors.com/", "title": "", "snippet": ""}]
+
+    async def fake_ct(token):
+        return []
+
+    async def fake_fetch(url):
+        raise TimeoutError("timed out")
+
+    result = await wp.scan_websites(
+        tenant_id="tenant-typo",
+        brand_id="brand-typo",
+        brand_name="Sayvors",
+        search_fn=fake_search,
+        ct_fn=fake_ct,
+        fetch_fn=fake_fetch,
+        max_search_queries=1,
+    )
+    assert result.findings == []
+    assert any(
+        row.get("reason") == "unverified_typo_domain"
+        for row in result.review_suppressed
+    )
+    entry = next(
+        row
+        for row in result.candidate_log
+        if row.get("host") == "syvors.com" and row.get("verdict") == "suppressed"
+    )
+    assert entry["reason"] == "unverified_typo_domain"
+    assert str(entry["fetch_error"]).startswith("TimeoutError")
+
+
+async def test_typo_domain_with_recent_registration_still_alerts(monkeypatch):
+    monkeypatch.setattr(wp, "website_scan_enabled", lambda: True)
+
+    async def fake_search(tenant_id, query):
+        return [{"url": "https://syvors.com/", "title": "", "snippet": ""}]
+
+    async def fake_ct(token):
+        return []
+
+    async def fake_fetch(url):
+        raise TimeoutError("timed out")
+
+    async def fake_rdap(domain):
+        return {
+            "looked_up": True,
+            "domain": domain,
+            "registrar": "Example Registrar",
+            "created_at": (NOW - timedelta(days=5)).isoformat(),
+        }
+
+    result = await wp.scan_websites(
+        tenant_id="tenant-typo-new",
+        brand_id="brand-typo-new",
+        brand_name="Sayvors",
+        search_fn=fake_search,
+        ct_fn=fake_ct,
+        fetch_fn=fake_fetch,
+        rdap_fn=fake_rdap,
+        max_search_queries=1,
+    )
+    domains = {
+        (item["detected_value"] or {}).get("domain") for item in result.findings
+    }
+    assert "syvors.com" in domains
+
+
+async def test_parked_registrar_page_suppresses_typo_domain(monkeypatch):
+    monkeypatch.setattr(wp, "website_scan_enabled", lambda: True)
+
+    async def fake_search(tenant_id, query):
+        return [{"url": "https://syvors.com/", "title": "", "snippet": ""}]
+
+    async def fake_ct(token):
+        return []
+
+    async def fake_fetch(url):
+        return (
+            b"<html><head><title></title></head><body><p>syvors.com has been "
+            b"recently registered with namecheap.com</p></body></html>",
+            "text/html",
+        )
+
+    result = await wp.scan_websites(
+        tenant_id="tenant-parked",
+        brand_id="brand-parked",
+        brand_name="Sayvors",
+        search_fn=fake_search,
+        ct_fn=fake_ct,
+        fetch_fn=fake_fetch,
+        max_search_queries=1,
+    )
+    assert result.findings == []
+    entry = next(
+        row
+        for row in result.candidate_log
+        if row.get("host") == "syvors.com" and row.get("verdict") == "suppressed"
+    )
+    assert entry["reason"] == "parked_domain"
+    assert entry["parked"] is True
+
+
+async def test_fetch_falls_back_to_http_and_records_exact_error(monkeypatch):
+    monkeypatch.setattr(wp, "website_scan_enabled", lambda: True)
+    calls: list[str] = []
+
+    async def fake_search(tenant_id, query):
+        return [{"url": "https://syvors.com/", "title": "", "snippet": ""}]
+
+    async def fake_ct(token):
+        return []
+
+    async def fake_fetch(url):
+        calls.append(url)
+        if url.startswith("https://"):
+            raise ConnectionError("connection refused")
+        return (
+            b"<html><head><title></title></head><body><p>This domain is "
+            b"parked</p></body></html>",
+            "text/html",
+        )
+
+    result = await wp.scan_websites(
+        tenant_id="tenant-fallback",
+        brand_id="brand-fallback",
+        brand_name="Sayvors",
+        search_fn=fake_search,
+        ct_fn=fake_ct,
+        fetch_fn=fake_fetch,
+        max_search_queries=1,
+    )
+    assert calls == ["https://syvors.com/", "http://syvors.com/"]
+    entry = next(
+        row
+        for row in result.candidate_log
+        if row.get("host") == "syvors.com" and row.get("verdict") == "suppressed"
+    )
+    assert entry["fetch_status"] == "ok"
+    assert entry["fetch_fallback_url"] == "http://syvors.com/"
+    assert entry["reason"] == "parked_domain"
+
+
+async def test_brand_scan_persists_candidate_log_for_locations_and_websites(
+    client, db, user_id, monkeypatch
+):
+    await _seed_official(db, user_id)
+    brand = await bp.ensure_brand(db, user_id)
+    brand.official_domains = ["tamkeen.example"]
+    await db.commit()
+    monkeypatch.setattr(wp, "website_scan_enabled", lambda: True)
+    monkeypatch.setattr(
+        "app.modules.guard.website_protection.settings.GUARD_BRAND_WEBSITE_MAX_SEARCH_QUERIES",
+        1,
+    )
+
+    async def fake_search(keyword, **kwargs):
+        return [
+            _place(
+                "ChIJ-official-1",
+                "Tamkeen HR",
+                phone="+966500000001",
+                website="https://tamkeen.example",
+            ),
+            _place("ChIJ-fake-1", "Tamkeen HR Riyadh", phone="+966599999999"),
+        ]
+
+    async def fake_website_search(tenant_id, query):
+        return [
+            {"url": "https://www.tamkeen.example/", "title": "Official", "snippet": ""},
+            {"url": "https://tamkeen-login.xyz/", "title": "Tamkeen login", "snippet": ""},
+        ]
+
+    async def fake_ct(token):
+        return []
+
+    async def fake_fetch(url):
+        return (
+            b"<html><head><title>Tamkeen login</title></head><body>"
+            b"<form><input type='password'></form>"
+            b"<p>Official website of Tamkeen HR</p></body></html>",
+            "text/html",
+        )
+
+    result = await bp.scan_brand(
+        db,
+        brand,
+        source="manual",
+        now=NOW,
+        search_fn=fake_search,
+        website_search_fn=fake_website_search,
+        website_ct_fn=fake_ct,
+        website_fetch_fn=fake_fetch,
+    )
+    log = result["candidate_log"]
+    locations = {row.get("place_id"): row for row in log["locations"]}
+    assert locations["ChIJ-official-1"]["verdict"] == "official"
+    assert locations["ChIJ-fake-1"]["verdict"] == "alert"
+    assert locations["ChIJ-fake-1"]["alert_type"] == bp.ALERT_TYPE_FAKE
+    websites = {row.get("host"): row for row in log["websites"]}
+    # normalize_host strips the leading www.
+    assert websites["tamkeen.example"]["verdict"] == "official"
+    assert websites["tamkeen-login.xyz"]["verdict"] == "alert"
+    assert websites["tamkeen-login.xyz"]["alert_status"] == "created"
+
+    scan = (await db.execute(select(GuardBrandScan))).scalars().one()
+    assert scan.candidate_log["locations"]
+    assert scan.candidate_log["websites"]
+    detail = await bp.get_scan_detail(db, user_id, scan.id)
+    assert detail is not None
+    assert detail["candidate_log"]["locations"][0]["kind"] == "location"
+
+
 async def test_website_scan_batches_alerts_and_whitelists_domain(
     client, db, user_id, monkeypatch
 ):
@@ -2584,7 +2800,12 @@ async def test_website_scan_low_severity_is_dashboard_only(
         return []
 
     async def fake_fetch(url):
-        return b"not html", "image/png"
+        # Reachable page with no impersonation content: the typo finding is
+        # kept but stays low severity and dashboard-only.
+        return (
+            b"<html><head><title>Tamkean</title></head><body>hello</body></html>",
+            "text/html",
+        )
 
     result = await bp.scan_brand(
         db,
