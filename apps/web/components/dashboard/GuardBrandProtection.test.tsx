@@ -474,6 +474,54 @@ describe("GuardBrandProtection", () => {
     ).toBeInTheDocument();
   });
 
+  it("records a manual submission on an alert", async () => {
+    render(<GuardBrandProtection />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Record submission" }));
+    fireEvent.change(screen.getByLabelText(/Case \/ ticket id/), {
+      target: { value: "CASE-9" },
+    });
+    fireEvent.change(screen.getByLabelText(/Submitted to/), {
+      target: { value: "google_redressal" },
+    });
+    fireEvent.change(screen.getByLabelText(/Outcome/), {
+      target: { value: "pending" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save submission" }));
+
+    await waitFor(() =>
+      expect(api.apiFetch).toHaveBeenCalledWith(
+        "/api/v1/guard/alerts/alert-1/case",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({
+            case_id: "CASE-9",
+            submission_channel: "google_redressal",
+            outcome: "pending",
+            submitted: true,
+          }),
+        }),
+      ),
+    );
+    expect(
+      await screen.findByText("Submission details saved."),
+    ).toBeInTheDocument();
+
+    // Empty/invalid submissions are not sent.
+    const before = api.apiFetch.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Record submission" }));
+    fireEvent.change(screen.getByLabelText(/Case \/ ticket id/), {
+      target: { value: "   " },
+    });
+    fireEvent.change(screen.getByLabelText(/Submitted to/), {
+      target: { value: "" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save submission" }));
+    await waitFor(() => {
+      expect(api.apiFetch.mock.calls.length).toBe(before);
+    });
+  });
+
   it("renders website impersonation alerts with evidence and safe actions", async () => {
     const websiteAlert = {
       ...ALERTS.items[0],

@@ -918,6 +918,10 @@ function AlertCaseEditor({
               type="button"
               disabled={busy}
               onClick={() => {
+                if (!caseId.trim() && !channel) {
+                  setOpen(false);
+                  return;
+                }
                 onSave({
                   case_id: caseId.trim() || null,
                   submission_channel: channel || null,
