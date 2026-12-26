@@ -904,6 +904,9 @@ async def test_guard_api_lists_changes_and_creates_restore_request(client, db, u
     assert listed.status_code == 200, listed.text
     assert listed.json()["total"] == 1
     assert listed.json()["items"][0]["channel_id"] == channel.id
+    detail = client.get(f"/api/v1/guard/locations/{channel.id}")
+    assert detail.status_code == 200, detail.text
+    assert "fields" in detail.json()
 
     changes = client.get(
         "/api/v1/guard/changes", params={"channel_id": channel.id, "days": 30}

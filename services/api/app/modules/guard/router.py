@@ -554,6 +554,7 @@ async def scan_guard_brand_now(
 async def list_guard_alerts(
     alert_type: str | None = Query(None, max_length=32),
     status: str | None = Query(None, max_length=16),
+    channel_id: str | None = Query(None, max_length=64),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0, le=100000),
     ctx: TenantContext = Depends(require_perm("locations.view")),
@@ -569,6 +570,7 @@ async def list_guard_alerts(
         tenant_id_of(user),
         alert_type=alert_type,
         status=status,
+        channel_id=channel_id,
         limit=limit,
         offset=offset,
     )

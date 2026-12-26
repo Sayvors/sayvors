@@ -22,6 +22,7 @@ class GuardLocationOut(BaseModel):
     open_changes: int = 0
     performance: dict[str, Any] | None = None
     has_snapshot: bool = False
+    fields: dict[str, Any] | None = None
 
 
 class GuardModeOut(BaseModel):

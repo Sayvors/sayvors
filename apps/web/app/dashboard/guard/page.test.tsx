@@ -421,6 +421,122 @@ describe("Guard dashboard page", () => {
     ).toBeInTheDocument();
   });
 
+  it("links to per-location pages and surfaces open changes on other locations", async () => {
+    const second = {
+      ...LOCATION,
+      channel_id: "ch-2",
+      location_id: "loc-2",
+      name: "Makkah Branch",
+      open_changes: 1,
+      change_count: 1,
+    };
+    queries.useQuery.mockImplementation(
+      (options: { queryKey: readonly unknown[] }) => {
+        const key = options.queryKey;
+        if (key[0] === "guard" && key[1] === "locations") {
+          return {
+            data: {
+              items: [{ ...LOCATION, open_changes: 0 }, second],
+              total: 2,
+              mode: { ...MODE_ON, monitored_locations: 2, total_locations: 2 },
+            },
+            isPending: false,
+            isError: false,
+            isFetching: false,
+            refetch: vi.fn(),
+          };
+        }
+        if (key[0] === "guard" && key[1] === "changes") {
+          const channel = key[2];
+          return {
+            data:
+              channel === "ch-2"
+                ? { items: [RESTORABLE], total: 1 }
+                : { items: [], total: 0 },
+            isPending: false,
+            isError: false,
+            isFetching: false,
+            refetch: vi.fn(),
+          };
+        }
+        if (key[0] === "guard" && key[1] === "competitor-changes") {
+          return {
+            data: { items: [], total: 0 },
+            isPending: false,
+            isError: false,
+            isFetching: false,
+            refetch: vi.fn(),
+          };
+        }
+        if (key[0] === "guard" && key[1] === "performance") {
+          return {
+            data: { items: [], has_data: false, totals: {} },
+            isPending: false,
+            isError: false,
+            isFetching: false,
+            refetch: vi.fn(),
+          };
+        }
+        if (key[0] === "guard" && key[1] === "brand") {
+          return {
+            data: {
+              brand: {
+                id: "brand-1",
+                name: "Riyadh Branch",
+                region_code: "SA",
+                center_lat: null,
+                center_lng: null,
+                radius_meters: 15000,
+                official_domains: [],
+                alert_email: null,
+                scan_enabled: false,
+                scan_interval_hours: 12,
+                last_scan_at: null,
+                next_scan_at: null,
+                last_scan_error: null,
+                consecutive_failures: 0,
+                places_configured: false,
+              },
+              keywords: [],
+              whitelist: [],
+              scans: [],
+              alerts_summary: { total: 0, open: 0, open_fake: 0, open_tampered: 0 },
+            },
+            isPending: false,
+            isError: false,
+            isFetching: false,
+            refetch: vi.fn(),
+          };
+        }
+        if (key[0] === "guard" && key[1] === "brand-alerts") {
+          return {
+            data: { items: [], total: 0, limit: 100, offset: 0 },
+            isPending: false,
+            isError: false,
+            isFetching: false,
+            refetch: vi.fn(),
+          };
+        }
+        throw new Error(`unexpected query ${JSON.stringify(key)}`);
+      },
+    );
+    render(<GuardPage />);
+
+    expect(
+      await screen.findByRole("link", { name: "Open the Guard page for Riyadh Branch" }),
+    ).toHaveAttribute("href", "/dashboard/guard/locations/ch-1");
+    expect(
+      await screen.findByText("Open changes on other locations"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Makkah Branch1 open" }),
+    );
+
+    expect(await screen.findByText("Description")).toBeInTheDocument();
+    expect(screen.getByText(/Viewing: Makkah Branch/)).toBeInTheDocument();
+  });
+
   it("toggles monitoring and acknowledges a change", async () => {
     api.apiFetch.mockImplementation(async (path: string, init?: RequestInit) => {
       if (path.startsWith("/api/v1/guard/locations?") && !init?.method) {

@@ -1049,6 +1049,11 @@ async def test_alerts_api_status_whitelist_and_tenant_scope(
         alert["google_maps_uri"]
         == "https://www.google.com/maps/place/?q=place_id:ChIJ-fake-1"
     )
+    filtered = client.get(
+        "/api/v1/guard/alerts", params={"channel_id": "no-such-channel"}
+    )
+    assert filtered.status_code == 200, filtered.text
+    assert filtered.json()["total"] == 0
 
     # Foreign tenant cannot see or mutate it.
     other = "other-brand-tenant"

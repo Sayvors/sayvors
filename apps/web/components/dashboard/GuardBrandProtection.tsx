@@ -317,7 +317,9 @@ const COPY = {
       "This listing is actually your official branch — add it to the whitelist and stop future alerts",
     tipWebsiteWhitelist:
       "This website is actually your official or partner site — add it to approved domains and stop future alerts",
-    tipViewChanges: "Open this branch in Monitoring & edits to see its change history",
+    tipViewChanges: "Open this branch's dedicated page with its profile snapshot, change history and alerts",
+    openBranchPage: "Open location page",
+    openBranchPageAria: "Open Guard location page for {name}",
     selectAlertAria: "Select {name}",
     selectAll: "Select all",
     clearSelection: "Clear selection",
@@ -380,7 +382,7 @@ const COPY = {
     } as Record<string, string>,
     whitelistAlert: "This is my official branch",
     websiteWhitelist: "This is my official/partner website",
-    viewChanges: "View change history",
+    viewChanges: "Open location & changes",
     detected: "Suspicious listing",
     expected: "Your official profile",
     websiteEvidence: "Website evidence",
@@ -608,7 +610,9 @@ const COPY = {
       "هذه القائمة فرعك الرسمي فعلاً — أضفها للقائمة البيضاء لإيقاف التنبيهات المستقبلية",
     tipWebsiteWhitelist:
       "هذا الموقع موقعك الرسمي أو موقع شريك فعلاً — أضفه للنطاقات المعتمدة لإيقاف التنبيهات المستقبلية",
-    tipViewChanges: "افتح هذا الفرع في «المراقبة والتعديلات» لرؤية سجل تغييراته",
+    tipViewChanges: "افتح صفحة هذا الفرع المخصصة مع لقطة الملف وسجل التغييرات والتنبيهات",
+    openBranchPage: "صفحة الموقع",
+    openBranchPageAria: "فتح صفحة الحارس للموقع {name}",
     selectAlertAria: "تحديد {name}",
     selectAll: "تحديد الكل",
     clearSelection: "إلغاء التحديد",
@@ -671,7 +675,7 @@ const COPY = {
     } as Record<string, string>,
     whitelistAlert: "هذا فرعي الرسمي",
     websiteWhitelist: "هذا موقعي الرسمي/موقع شريك",
-    viewChanges: "عرض سجل التغييرات",
+    viewChanges: "فتح الموقع والتغييرات",
     detected: "القائمة المشبوهة",
     expected: "ملفك الرسمي",
     websiteEvidence: "أدلة الموقع",
@@ -1537,17 +1541,28 @@ export default function GuardBrandProtection() {
                           )}
                       </div>
                     </div>
-                    {row.removable && (
-                      <button
-                        type="button"
-                        aria-label={c.removeBranchAria.replace("{name}", displayName)}
-                        onClick={() => void removeBranch(row.id)}
-                        disabled={busy !== null}
-                        className="rounded-[8px] px-2 py-1 text-[10.5px] font-bold text-red-600 transition hover:bg-red-50 disabled:opacity-50"
-                      >
-                        {c.remove}
-                      </button>
-                    )}
+                    <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+                      {row.channel_id && (
+                        <Link
+                          href={`/dashboard/guard/locations/${encodeURIComponent(row.channel_id)}`}
+                          aria-label={c.openBranchPageAria.replace("{name}", displayName)}
+                          className="rounded-[8px] border border-deep-violet/30 bg-deep-violet/5 px-2 py-1 text-[10.5px] font-bold text-deep-violet transition hover:bg-deep-violet/10"
+                        >
+                          {c.openBranchPage} →
+                        </Link>
+                      )}
+                      {row.removable && (
+                        <button
+                          type="button"
+                          aria-label={c.removeBranchAria.replace("{name}", displayName)}
+                          onClick={() => void removeBranch(row.id)}
+                          disabled={busy !== null}
+                          className="rounded-[8px] px-2 py-1 text-[10.5px] font-bold text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+                        >
+                          {c.remove}
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <dl className="mt-3 space-y-1.5 border-t border-[var(--ui-line)] pt-2.5 text-[11px]">
                     <div className="flex gap-2">
@@ -2749,13 +2764,13 @@ export default function GuardBrandProtection() {
                         </button>
                       )}
                     {!fake && !isWebsite && alert.channel_id && (
-                      <a
-                        href={`/dashboard/guard?channel=${encodeURIComponent(alert.channel_id)}`}
+                      <Link
+                        href={`/dashboard/guard/locations/${encodeURIComponent(alert.channel_id)}`}
                         title={c.tipViewChanges}
                         className="ms-1 font-bold text-deep-violet hover:underline"
                       >
                         {c.viewChanges}
-                      </a>
+                      </Link>
                     )}
                   </div>
                     </div>

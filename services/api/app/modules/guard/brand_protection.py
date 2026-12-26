@@ -1356,6 +1356,7 @@ async def list_alerts(
     *,
     alert_type: str | None = None,
     status: str | None = None,
+    channel_id: str | None = None,
     limit: int = 50,
     offset: int = 0,
 ) -> tuple[list[GuardAlert], int]:
@@ -1366,6 +1367,8 @@ async def list_alerts(
         base = base.where(GuardAlert.alert_type == alert_type.upper())
     if status:
         base = base.where(GuardAlert.status == status.upper())
+    if channel_id:
+        base = base.where(GuardAlert.channel_id == str(channel_id))
     total = int(
         (
             await db.execute(select(func.count()).select_from(base.subquery()))

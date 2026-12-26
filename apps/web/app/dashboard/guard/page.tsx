@@ -169,6 +169,16 @@ const COPY = {
       "Checks run every 12 hours. Every watched field is alerted and logged; fields marked History only need manual editing on Google.",
     locations: "Monitored locations",
     changes: "Change history",
+    viewingLocation: "Viewing: {name}",
+    changesFor: "Change history — {name}",
+    openLocationPage: "Open location page",
+    openLocationPageAria: "Open the Guard page for {name}",
+    selectedLocation: "Selected",
+    otherOpenTitle: "Open changes on other locations",
+    otherOpenHint: "Select a location to review its changes, or open its dedicated page.",
+    otherOpenCount: "{n} open",
+    viewLocation: "View changes",
+    performanceFor: "Performance trend — {name}",
     noLocations: "No Google locations are connected yet.",
     connect: "Connect Google",
     noChanges: "No profile changes detected in the last 90 days.",
@@ -303,6 +313,16 @@ const COPY = {
       "تتم الفحوصات كل 12 ساعة. كل حقل مراقَب يُسجّل ويصلك تنبيه به؛ والحقول المعلّمة «للسجل فقط» تحتاج تعديلاً يدوياً من Google.",
     locations: "المواقع المراقبة",
     changes: "سجل التغييرات",
+    viewingLocation: "تعرض الآن: {name}",
+    changesFor: "سجل التغييرات — {name}",
+    openLocationPage: "صفحة الموقع",
+    openLocationPageAria: "فتح صفحة الحارس للموقع {name}",
+    selectedLocation: "المحدد",
+    otherOpenTitle: "تغييرات مفتوحة في مواقع أخرى",
+    otherOpenHint: "اختر موقعاً لمراجعة تغييراته، أو افتح صفحته المخصصة.",
+    otherOpenCount: "{n} مفتوح",
+    viewLocation: "عرض التغييرات",
+    performanceFor: "اتجاه الأداء — {name}",
     noLocations: "لم يتم ربط أي موقع Google بعد.",
     connect: "ربط Google",
     noChanges: "لم تُكتشف تغييرات على الملف خلال آخر 90 يوماً.",
@@ -491,6 +511,13 @@ export default function GuardPage() {
   const competitorChanges = competitorChangesQuery.data?.items ?? [];
   const selectedLocation = useMemo(
     () => locations.find((l) => l.channel_id === selectedChannel) ?? null,
+    [locations, selectedChannel],
+  );
+  const otherOpenLocations = useMemo(
+    () =>
+      locations.filter(
+        (l) => l.channel_id !== selectedChannel && Number(l.open_changes || 0) > 0,
+      ),
     [locations, selectedChannel],
   );
 
@@ -825,19 +852,27 @@ export default function GuardPage() {
                   return (
                     <div
                       key={loc.channel_id}
-                      className={`rounded-[8px] border p-3 transition ${
+                      className={`relative rounded-[8px] border p-3 transition ${
                         active
-                          ? "border-deep-violet/50 bg-deep-violet/[0.04]"
-                          : "border-[var(--ui-line)] bg-[var(--ui-surface)]"
+                          ? "border-deep-violet bg-deep-violet/[0.06] shadow-[inset_3px_0_0_0_var(--color-deep-violet,#3d1d6e)]"
+                          : "border-[var(--ui-line)] bg-[var(--ui-surface)] hover:border-[var(--ui-line-strong)]"
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <button
                           type="button"
                           onClick={() => setSelectedChannel(loc.channel_id)}
+                          aria-pressed={active}
                           className="min-w-0 text-start"
                         >
-                          <p className="truncate text-[13px] font-bold text-[var(--ui-ink)]">{loc.name}</p>
+                          <p className="flex flex-wrap items-center gap-1.5 text-[13px] font-bold text-[var(--ui-ink)]">
+                            <span className="truncate">{loc.name}</span>
+                            {active && (
+                              <span className="shrink-0 rounded-full bg-deep-violet px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-white">
+                                {copy.selectedLocation}
+                              </span>
+                            )}
+                          </p>
                           <p className="mt-0.5 truncate font-mono text-[10.5px] text-[var(--ui-ink-2)]">
                             {loc.location_id}
                           </p>
@@ -865,7 +900,7 @@ export default function GuardPage() {
                           {copy.lastError}: {loc.last_error}
                         </p>
                       )}
-                      <div className="mt-2.5 flex flex-wrap gap-2">
+                      <div className="mt-2.5 flex flex-wrap items-center gap-2">
                         <button
                           type="button"
                           disabled={busy !== null}
@@ -882,6 +917,13 @@ export default function GuardPage() {
                         >
                           {loc.monitor_enabled ? copy.pause : copy.resume}
                         </button>
+                        <Link
+                          href={`/dashboard/guard/locations/${encodeURIComponent(loc.channel_id)}`}
+                          aria-label={copy.openLocationPageAria.replace("{name}", loc.name)}
+                          className="ms-auto rounded-[8px] border border-deep-violet/30 bg-deep-violet/5 px-2.5 py-1.5 text-[11px] font-bold text-deep-violet transition hover:bg-deep-violet/10"
+                        >
+                          {copy.openLocationPage} →
+                        </Link>
                       </div>
                     </div>
                   );
@@ -890,6 +932,9 @@ export default function GuardPage() {
 
               {selectedLocation && (
                 <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 border-t border-[var(--ui-line)] pt-2.5 text-[11px] text-[var(--ui-ink-2)]">
+                  <span className="font-bold text-deep-violet">
+                    {copy.viewingLocation.replace("{name}", selectedLocation.name)}
+                  </span>
                   <span>
                     {copy.nextCheck}: {fmtWhen(selectedLocation.next_check_at, copy.never, locale)}
                   </span>
@@ -916,6 +961,11 @@ export default function GuardPage() {
                     {copy.performanceTrend}
                   </h2>
                   <p className="mt-0.5 max-w-2xl text-[11px] leading-relaxed text-[var(--ui-ink-2)]">
+                    {selectedLocation && (
+                      <span className="me-1.5 font-bold text-deep-violet">
+                        {selectedLocation.name} ·
+                      </span>
+                    )}
                     {copy.performanceTrendHint}
                   </p>
                 </div>
@@ -1010,21 +1060,35 @@ export default function GuardPage() {
             <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5 sm:p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <h2 className="text-[13px] font-bold text-[var(--ui-ink)]">{copy.changes}</h2>
+                  <h2 className="text-[13px] font-bold text-[var(--ui-ink)]">
+                    {selectedLocation
+                      ? copy.changesFor.replace("{name}", selectedLocation.name)
+                      : copy.changes}
+                  </h2>
                   <p className="mt-0.5 max-w-2xl text-[11px] leading-relaxed text-[var(--ui-ink-2)]">
                     {copy.restoreHint}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  disabled={selectedChanges.size === 0 || busy !== null}
-                  onClick={() => void requestRestore()}
-                  className="rounded-[8px] bg-deep-violet px-3 py-1.5 text-[11.5px] font-semibold text-white disabled:opacity-40"
-                >
-                  {busy === "restore"
-                    ? copy.restoring
-                    : copy.restoreSelected.replace("{n}", String(selectedChanges.size))}
-                </button>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {selectedLocation && (
+                    <Link
+                      href={`/dashboard/guard/locations/${encodeURIComponent(selectedLocation.channel_id)}`}
+                      className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-1.5 text-[11.5px] font-bold text-deep-violet transition hover:bg-[var(--ui-sunken)]"
+                    >
+                      {copy.openLocationPage} →
+                    </Link>
+                  )}
+                  <button
+                    type="button"
+                    disabled={selectedChanges.size === 0 || busy !== null}
+                    onClick={() => void requestRestore()}
+                    className="rounded-[8px] bg-deep-violet px-3 py-1.5 text-[11.5px] font-semibold text-white disabled:opacity-40"
+                  >
+                    {busy === "restore"
+                      ? copy.restoring
+                      : copy.restoreSelected.replace("{n}", String(selectedChanges.size))}
+                  </button>
+                </div>
               </div>
 
               {changesQuery.isPending ? (
@@ -1037,9 +1101,37 @@ export default function GuardPage() {
                   </button>
                 </div>
               ) : changes.length === 0 ? (
-                <p className="mt-3 rounded-[8px] bg-[var(--ui-sunken)] px-3 py-4 text-center text-[12px] text-[var(--ui-ink-2)]">
-                  {copy.noChanges}
-                </p>
+                <div className="mt-3 rounded-[8px] bg-[var(--ui-sunken)] px-3 py-4 text-center text-[12px] text-[var(--ui-ink-2)]">
+                  <p>{copy.noChanges}</p>
+                  {otherOpenLocations.length > 0 && (
+                    <div className="mt-3 rounded-[8px] border border-deep-violet/25 bg-[var(--ui-surface)] p-3 text-start">
+                      <p className="text-[11.5px] font-bold text-[var(--ui-ink)]">
+                        {copy.otherOpenTitle}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-[var(--ui-ink-2)]">
+                        {copy.otherOpenHint}
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {otherOpenLocations.map((loc) => (
+                          <button
+                            key={loc.channel_id}
+                            type="button"
+                            onClick={() => setSelectedChannel(loc.channel_id)}
+                            className="inline-flex items-center gap-1.5 rounded-full border border-deep-violet/30 bg-deep-violet/5 px-2.5 py-1 text-[11px] font-bold text-deep-violet transition hover:bg-deep-violet/10"
+                          >
+                            <span>{loc.name}</span>
+                            <span className="rounded-full bg-deep-violet px-1.5 py-0.5 text-[9.5px] font-bold text-white">
+                              {copy.otherOpenCount.replace(
+                                "{n}",
+                                String(loc.open_changes),
+                              )}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
               ) : (
                 <div className="mt-3 overflow-x-auto">
                   <table className="w-full min-w-[760px] border-collapse text-start text-[11.5px]">
