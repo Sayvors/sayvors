@@ -518,9 +518,8 @@ Retention: `retention.cleanup_guard_alerts` and `retention.cleanup_guard_scans`
 `OPEN`/`REPORTED` alerts are never pruned.
 
 Not yet implemented (planned in `readiness-report.html#brand-protection-plan`):
-rendered screenshot capture (Playwright), Places pagination and consumer-alert
-fields, duplicate-listing alert type, review/anomaly alerts, evidence packet
-export, plan metering and Places API caching compliance decisions.
+rendered screenshot capture (Playwright), plan metering and the Places API
+caching/data-retention compliance decisions.
 
 MCP Brand Protection tools (`services/api/app/modules/mcp_server/tools/brand_protection.py`):
 - Read (`sayvors:read`): `sayvors_guard_brand_profile`,
