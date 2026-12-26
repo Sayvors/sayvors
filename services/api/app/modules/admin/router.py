@@ -2800,6 +2800,24 @@ async def admin_recompute_financials(
     return {"month": month, "tenants": rows}
 
 
+@router.get("/audit-requests")
+async def admin_audit_requests(
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0, le=100000),
+    q: str | None = Query(None, max_length=200),
+    status: str | None = Query(None, max_length=24),
+    _admin: dict = Depends(require_admin),
+    _rate_limit: None = Depends(admin_rate_limit),
+    db: AsyncSession = Depends(get_db),
+):
+    """Leads received from the public audit form webhook."""
+    from ..audit.service import list_audit_requests
+
+    return await list_audit_requests(
+        db, limit=limit, offset=offset, q=q, status=status
+    )
+
+
 @router.get("/notifications")
 async def admin_notifications(
     unread: bool = Query(False),

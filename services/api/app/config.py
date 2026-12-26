@@ -41,6 +41,9 @@ class Settings(BaseSettings):
     # Internal Alertmanager webhook auth and where ops alerts are mailed.
     # Empty secret disables the receiver (503) rather than accepting anon.
     ALERT_WEBHOOK_SECRET: str = ""
+    # Shared HMAC secret for POST /webhooks/sayvors-audit. Empty skips the
+    # signature check (timestamp freshness still enforced) for local setup.
+    AUDIT_WEBHOOK_SECRET: str = ""
     OPS_ALERT_EMAIL: str = ""
     CORS_ORIGINS: list[str] = ["http://localhost:3000"]
     # Optional regex for rotating dev-tunnel origins (e.g. free-tier ngrok

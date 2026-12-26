@@ -67,6 +67,8 @@ from .modules.storage.router import router as storage_router
 from .modules.admin.models import AdminAuditLog
 from .modules.admin.router import router as admin_router
 from .modules.admin import models as _admin_models  # noqa: F401 (registers tables)
+from .modules.audit.router import router as audit_webhook_router
+from .modules.audit import models as _audit_models  # noqa: F401 (registers tables)
 from .modules.user_feedback.router import router as feedback_router
 from .modules.email.router import router as email_router
 from .modules.email import models as _email_models  # noqa: F401 (registers tables)
@@ -367,6 +369,9 @@ class CSRFMiddleware(BaseHTTPMiddleware):
             # Server-to-server POS webhooks: authenticated by the URL token,
             # never by cookies (see integrations/foodics/webhooks.py).
             "/api/v1/integrations/foodics/webhook",
+            # Marketing-site audit lead webhook: HMAC signature + timestamp
+            # verified in the route, never cookie-authenticated.
+            "/webhooks/sayvors-audit",
             "/api/v1/team/invites/accept",  # token-in-body is the proof; works pre-auth
             # Public review-landing writes: the opaque request token in the
             # path is the capability and no cookie auth is accepted.
@@ -843,6 +848,7 @@ app.include_router(posts_router)
 app.include_router(media_router)
 app.include_router(storage_router)
 app.include_router(admin_router)
+app.include_router(audit_webhook_router)
 app.include_router(feedback_router)
 app.include_router(email_router)
 app.include_router(review_engine_router)

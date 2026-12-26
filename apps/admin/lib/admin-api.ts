@@ -1024,6 +1024,42 @@ export interface MetaFailedEvent {
   created_at: string | null;
 }
 
+export interface AdminAuditRequest {
+  id: string;
+  delivery_id: string | null;
+  event: string;
+  name: string;
+  email: string;
+  mobile: string;
+  locale: string;
+  place_id: string | null;
+  no_business_yet: boolean;
+  gmaps_link: string | null;
+  source_page: string | null;
+  source_user_agent: string | null;
+  source_ip: string | null;
+  status: string;
+  received_at: string | null;
+  created_at: string | null;
+}
+
+export async function fetchAuditRequests(
+  limit = 50,
+  offset = 0,
+  q = "",
+  status = "",
+): Promise<{ items: AdminAuditRequest[]; total: number; limit: number; offset: number }> {
+  const params = new URLSearchParams({
+    limit: String(limit),
+    offset: String(offset),
+  });
+  if (q.trim()) params.set("q", q.trim());
+  if (status.trim()) params.set("status", status.trim());
+  return adminFetch<{ items: AdminAuditRequest[]; total: number; limit: number; offset: number }>(
+    `/api/v1/admin/audit-requests?${params.toString()}`,
+  );
+}
+
 export async function fetchMetaFailedEvents(
   status?: "dead" | "ambiguous",
   limit = 50,
