@@ -19,7 +19,7 @@ from ...core.upstream_errors import upstream_http_error
 from ..auth.rate_limit import rate_limit
 from ..team.context import TenantContext, require_perm, tenant_id_of
 from ..users.models import User
-from . import brand_protection, evidence_packet, report_guide, service
+from . import brand_protection, evidence_packet, media_protection, report_guide, service
 from .schemas import (
     GuardAcknowledgeIn,
     GuardAlertCaseIn,
@@ -56,6 +56,8 @@ router = APIRouter(prefix="/api/v1/guard", tags=["guard"])
 
 CHECK_RATE_LIMIT = 30
 CHECK_RATE_WINDOW_SECONDS = 3600
+MEDIA_DELETE_RATE_LIMIT = 20
+MEDIA_DELETE_RATE_WINDOW_SECONDS = 3600
 
 
 def _change_out(row) -> GuardChangeOut:
@@ -678,6 +680,38 @@ async def update_guard_alert_status(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
+    if row is None:
+        raise HTTPException(status_code=404, detail="Alert not found")
+    return GuardAlertOut(**brand_protection.serialize_alert(row))
+
+
+@router.post("/alerts/{alert_id}/media/delete", response_model=GuardAlertOut)
+async def delete_guard_alert_media(
+    alert_id: str,
+    ctx: TenantContext = Depends(require_perm("locations.manage")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Explicit owner action: delete a flagged gallery photo from Google."""
+    tenant_id = tenant_id_of(user)
+    if not await rate_limit(
+        f"guard:media-delete:{tenant_id}",
+        MEDIA_DELETE_RATE_LIMIT,
+        MEDIA_DELETE_RATE_WINDOW_SECONDS,
+        fail_closed=True,
+    ):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many media deletion attempts. Try again later.",
+        )
+    try:
+        row = await media_protection.delete_gallery_media_for_alert(
+            db, tenant_id, alert_id, actor_id=user.id
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    except media_protection.MediaDeleteError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from None
     if row is None:
         raise HTTPException(status_code=404, detail="Alert not found")
     return GuardAlertOut(**brand_protection.serialize_alert(row))

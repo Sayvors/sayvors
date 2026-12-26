@@ -819,6 +819,7 @@ describe("GuardBrandProtection", () => {
         reasons: ["Loan offer and contact number"],
         content_sha256: "a".repeat(64),
         media_url: "/media-files/u/abcdef.png",
+        google_media_name: "accounts/1/locations/1/media/g1",
       },
       expected_value: {
         official_names: ["Tamkeen HR Riyadh"],
@@ -854,6 +855,25 @@ describe("GuardBrandProtection", () => {
     expect(
       screen.queryByRole("button", { name: "This is my official branch" }),
     ).not.toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Delete from Google gallery" }),
+    );
+    expect(
+      screen.getByText(/Delete this photo from your Google Business Profile gallery/),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Delete photo" }));
+    await waitFor(() =>
+      expect(api.apiFetch).toHaveBeenCalledWith(
+        "/api/v1/guard/alerts/media-alert-1/media/delete",
+        expect.objectContaining({ method: "POST" }),
+      ),
+    );
+    expect(
+      await screen.findByText(
+        "Photo deleted from your Google gallery and the alert is resolved.",
+      ),
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Ignore photo" }));
     await waitFor(() =>

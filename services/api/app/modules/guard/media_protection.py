@@ -63,6 +63,7 @@ STATUS_SUSPICIOUS = "suspicious"
 STATUS_SHADOW = "shadow"
 STATUS_SKIPPED = "skipped"
 STATUS_FAILED = "failed"
+STATUS_REMOVED = "removed"
 
 # Sentinel row recorded on a source's first sync so a location with zero
 # existing media still switches to "check new items only" on the next sync.
@@ -186,6 +187,10 @@ _SIGNAL_REASONS = {
 
 class MediaCheckError(RuntimeError):
     """One media item could not be evaluated; stored and retried safely."""
+
+
+class MediaDeleteError(RuntimeError):
+    """Google rejected or failed an explicit owner gallery-photo deletion."""
 
 
 def _utcnow() -> datetime:
@@ -1714,6 +1719,137 @@ async def sync_media_for_brand(
         "log_truncated": log_truncated,
         "shadow_findings": shadow_findings,
     }
+
+
+async def delete_gallery_media_for_alert(
+    db: AsyncSession,
+    tenant_id: str,
+    alert_id: str,
+    *,
+    actor_id: str | None = None,
+) -> GuardAlert | None:
+    """Explicit owner action: delete one flagged photo from the GBP gallery.
+
+    Only works for SUSPICIOUS_MEDIA alerts whose source is the owner gallery
+    and whose Google media resource name is known. Customer review photos
+    cannot be deleted through Google's API (the owner must report them to
+    Google). Deletion is never automatic and only runs from an explicit API
+    call; on success the alert is marked RESOLVED.
+    """
+    from ..channels.google_reviews import GoogleReviewsError
+
+    alert = (
+        await db.execute(
+            select(GuardAlert).where(
+                GuardAlert.id == str(alert_id),
+                GuardAlert.tenant_id == tenant_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if alert is None:
+        return None
+    if alert.alert_type != ALERT_TYPE_MEDIA:
+        raise ValueError("Only suspicious media alerts can delete gallery photos.")
+    detected = dict(alert.detected_value or {})
+    if str(detected.get("media_source") or "") != SOURCE_GALLERY:
+        raise ValueError(
+            "Only photos in your Google Business Profile gallery can be deleted "
+            "here. Report review photos to Google using the report guide."
+        )
+    google_name = str(detected.get("google_media_name") or "").strip()
+    if not (
+        google_name.startswith("accounts/")
+        and "/locations/" in google_name
+        and "/media/" in google_name
+    ):
+        raise ValueError(
+            "This alert does not have a Google gallery media reference that can be deleted."
+        )
+    channel = await db.get(Channel, alert.channel_id) if alert.channel_id else None
+    if (
+        channel is None
+        or channel.user_id != tenant_id
+        or channel.platform != "google_reviews"
+    ):
+        raise ValueError(
+            "The connected Google location for this photo is no longer available."
+        )
+    if not (channel.access_token or channel.refresh_token):
+        raise ValueError(
+            "Reconnect this Google location in Channels before deleting gallery photos."
+        )
+    client: Any = None
+    already_removed = False
+    try:
+        client = _make_client(channel)
+        _attach_token_persister(client, channel, db)
+        await client.delete_media(google_name)
+    except GoogleReviewsError as exc:
+        status = getattr(exc, "status_code", None)
+        if status == 404:
+            already_removed = True
+        elif status in (401, 403):
+            raise ValueError(
+                "Google did not authorize deleting this photo. Reconnect the "
+                "Google location and try again."
+            ) from exc
+        else:
+            raise MediaDeleteError(
+                "Google could not delete this gallery photo right now."
+            ) from exc
+    except MediaDeleteError:
+        raise
+    except ValueError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - never leak Google payloads to the UI
+        raise MediaDeleteError(
+            "Google could not delete this gallery photo right now."
+        ) from exc
+    finally:
+        if client is not None:
+            close = getattr(client, "close", None)
+            if callable(close):
+                try:
+                    await close()
+                except Exception:  # noqa: BLE001
+                    pass
+    now = _utcnow()
+    note = (
+        "Google reported this gallery photo was already removed."
+        if already_removed
+        else "Deleted from the Google Business Profile gallery via Sayvors Guard."
+    )
+    existing_notes = str(alert.notes or "").strip()
+    alert.notes = f"{existing_notes} {note}".strip()[:1000] if existing_notes else note
+    alert.status = "RESOLVED"
+    alert.resolved_at = now
+    alert.resolved_by = actor_id
+    alert.updated_at = now
+    db.add(alert)
+    items = list(
+        (
+            await db.execute(
+                select(GuardMediaItem).where(
+                    GuardMediaItem.alert_id == alert.id,
+                    GuardMediaItem.brand_id == alert.brand_id,
+                )
+            )
+        ).scalars().all()
+    )
+    for item in items:
+        item.status = STATUS_REMOVED
+        verdict = dict(item.verdict or {})
+        verdict["removed_at"] = now.isoformat()
+        if actor_id:
+            verdict["removed_by"] = actor_id
+        if already_removed:
+            verdict["already_removed"] = True
+        item.verdict = verdict
+        item.updated_at = now
+        db.add(item)
+    await db.commit()
+    await db.refresh(alert)
+    return alert
 
 
 async def cleanup_expired_media(

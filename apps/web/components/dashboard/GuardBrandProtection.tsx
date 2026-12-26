@@ -393,6 +393,16 @@ const COPY = {
     ignoreMedia: "Ignore photo",
     tipIgnoreMedia:
       "Ignore this photo and suppress future alerts for identical content",
+    deleteMedia: "Delete from Google gallery",
+    tipDeleteMedia:
+      "Deletes this photo from your connected Google Business Profile gallery. Runs only when you click it.",
+    deleteMediaConfirm:
+      "Delete this photo from your Google Business Profile gallery using the connected Google account? This cannot be undone.",
+    confirmDelete: "Delete photo",
+    cancel: "Cancel",
+    mediaDeleted: "Photo deleted from your Google gallery and the alert is resolved.",
+    mediaDeleteReviewHint:
+      "Review photos can only be removed by Google after you report them.",
     mediaCategoryLabels: {
       spam_contact: "Spam / contact solicitation",
       scam_fraud: "Scam or fraud",
@@ -735,6 +745,16 @@ const COPY = {
     ignoreMedia: "تجاهل الصورة",
     tipIgnoreMedia:
       "تجاهل هذه الصورة ومنع تنبيهات مماثلة لنفس المحتوى مستقبلاً",
+    deleteMedia: "حذف من معرض Google",
+    tipDeleteMedia:
+      "يحذف هذه الصورة من معرض Google Business Profile المتصل. يُنفَّذ فقط عند الضغط عليه.",
+    deleteMediaConfirm:
+      "حذف هذه الصورة من معرض Google Business Profile باستخدام حساب Google المتصل؟ لا يمكن التراجع عن هذا الإجراء.",
+    confirmDelete: "حذف الصورة",
+    cancel: "إلغاء",
+    mediaDeleted: "تم حذف الصورة من معرض Google وحُلّ التنبيه.",
+    mediaDeleteReviewHint:
+      "صور التقييمات لا يمكن حذفها إلا بواسطة Google بعد الإبلاغ عنها.",
     mediaCategoryLabels: {
       spam_contact: "رسائل مزعجة / طلب تواصل",
       scam_fraud: "احتيال أو نصب",
@@ -1114,6 +1134,7 @@ export default function GuardBrandProtection() {
   const [branchWebsite, setBranchWebsite] = useState("");
   const [alertStatus, setAlertStatus] = useState<string>("OPEN");
   const [alertType, setAlertType] = useState<string>("");
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [selectedAlertIds, setSelectedAlertIds] = useState<Set<string>>(new Set());
   const [expandedChangeKeys, setExpandedChangeKeys] = useState<Set<string>>(new Set());
 
@@ -1139,6 +1160,7 @@ export default function GuardBrandProtection() {
 
   useEffect(() => {
     setSelectedAlertIds(new Set());
+    setDeleteConfirmId(null);
   }, [alertStatus, alertType]);
 
   const overview = brandQuery.data;
@@ -1375,6 +1397,19 @@ export default function GuardBrandProtection() {
         body: JSON.stringify({ status }),
       });
     });
+
+  const deleteMedia = (id: string) =>
+    run(
+      `alert-${id}-delete-media`,
+      async () => {
+        await apiFetch(
+          `/api/v1/guard/alerts/${encodeURIComponent(id)}/media/delete`,
+          { method: "POST" },
+        );
+        setDeleteConfirmId(null);
+      },
+      c.mediaDeleted,
+    );
 
   const saveCase = (id: string, payload: CasePayload) =>
     run(
@@ -2612,6 +2647,15 @@ export default function GuardBrandProtection() {
                   ? detected.content_sha256
                   : "";
               const previewWithheld = Boolean(detected.preview_withheld);
+              const googleMediaName =
+                typeof detected.google_media_name === "string"
+                  ? detected.google_media_name
+                  : "";
+              const canDeleteGalleryMedia =
+                media &&
+                mediaSource === "gallery" &&
+                Boolean(alert.channel_id) &&
+                googleMediaName.startsWith("accounts/");
               const maps = isWebsite
                 ? null
                 : mapsPlaceUrl(media ? mediaBranchPlaceId : alert.place_id) ??
@@ -3267,6 +3311,45 @@ export default function GuardBrandProtection() {
                           {c.ignoreMedia}
                         </button>
                       )}
+                    {canDeleteGalleryMedia &&
+                      alert.status !== "RESOLVED" &&
+                      alert.status !== "IGNORED" &&
+                      (deleteConfirmId === alert.id ? (
+                        <span className="inline-flex flex-wrap items-center gap-1.5 rounded-[8px] border border-red-200 bg-red-50 px-2.5 py-1.5 text-[10.5px] leading-snug text-red-800">
+                          <span>{c.deleteMediaConfirm}</span>
+                          <button
+                            type="button"
+                            onClick={() => void deleteMedia(alert.id)}
+                            disabled={busy !== null}
+                            className="inline-flex h-7 items-center rounded-[6px] bg-red-600 px-2 text-[10.5px] font-bold text-white disabled:opacity-50"
+                          >
+                            {c.confirmDelete}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteConfirmId(null)}
+                            disabled={busy !== null}
+                            className={SECONDARY_BUTTON}
+                          >
+                            {c.cancel}
+                          </button>
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          title={c.tipDeleteMedia}
+                          onClick={() => setDeleteConfirmId(alert.id)}
+                          disabled={busy !== null}
+                          className="inline-flex h-8 items-center justify-center rounded-[8px] border border-red-300 bg-red-50 px-3 text-[11.5px] font-bold text-red-700 transition hover:bg-red-100 active:translate-y-px disabled:opacity-50"
+                        >
+                          {c.deleteMedia}
+                        </button>
+                      ))}
+                    {media && mediaSource === "review" && (
+                      <span className="text-[10.5px] text-[var(--ui-ink-2)]">
+                        {c.mediaDeleteReviewHint}
+                      </span>
+                    )}
                     {(fake || isWebsite) &&
                       alert.status !== "IGNORED" &&
                       alert.status !== "RESOLVED" && (

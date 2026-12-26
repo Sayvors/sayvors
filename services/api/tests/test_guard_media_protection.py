@@ -101,6 +101,8 @@ class FakeClient:
         self.reviews = reviews or []
         self.gallery_error = gallery_error
         self.reviews_error = reviews_error
+        self.delete_error: Exception | None = None
+        self.deleted_names: list[str] = []
         self.calls: list[tuple[str, str, str]] = []
 
     async def list_media(self, account_id: str, location_id: str):
@@ -114,6 +116,11 @@ class FakeClient:
         if self.reviews_error:
             raise self.reviews_error
         return list(self.reviews)
+
+    async def delete_media(self, name: str):
+        if self.delete_error:
+            raise self.delete_error
+        self.deleted_names.append(name)
 
     async def close(self):
         return None
@@ -870,6 +877,64 @@ async def test_media_alert_report_guide_evidence_packet_and_api_filter(
     assert "Spam / contact solicitation" in output
     assert "SUSPICIOUS_MEDIA" in scan_output
     assert "Media [" in scan_output
+
+    # Explicit owner deletion: gallery media uses the connected Google channel;
+    # review photos cannot be deleted through the API (report guide only).
+    async def _allow(*_args, **_kwargs):
+        return True
+
+    monkeypatch.setattr("app.modules.guard.router.rate_limit", _allow)
+    deleted = client.post(f"/api/v1/guard/alerts/{gallery_alert['id']}/media/delete")
+    assert deleted.status_code == 200, deleted.text
+    assert deleted.json()["status"] == "RESOLVED"
+    assert "Deleted from the Google Business Profile gallery" in (
+        deleted.json()["notes"] or ""
+    )
+    assert fake_client.deleted_names == [
+        gallery_alert["detected_value"]["google_media_name"]
+    ]
+    removed_item = (
+        await db.execute(
+            select(GuardMediaItem).where(GuardMediaItem.alert_id == gallery_alert["id"])
+        )
+    ).scalar_one()
+    assert removed_item.status == "removed"
+    assert removed_item.verdict["removed_at"]
+
+    rejected = client.post(f"/api/v1/guard/alerts/{review_alert['id']}/media/delete")
+    assert rejected.status_code == 400, rejected.text
+    assert "Report review photos to Google" in rejected.json()["detail"]
+    assert fake_client.deleted_names == [
+        gallery_alert["detected_value"]["google_media_name"]
+    ]
+
+    # Google 404 means the photo is already gone: resolve the alert instead of
+    # leaving it open forever.
+    from app.modules.channels.google_reviews import GoogleReviewsError
+
+    fake_client.delete_error = GoogleReviewsError("delete_media failed", 404)
+    already = (
+        await bp._upsert_alert(
+            db,
+            brand,
+            alert_type=bp.ALERT_TYPE_MEDIA,
+            place_id="media:already-gone",
+            channel_id=CHANNEL_ID,
+            listing_name=BRANCH_NAME,
+            detected_value={
+                "media_source": "gallery",
+                "google_media_name": "accounts/1/locations/1/media/gone",
+            },
+            expected_value={},
+            severity="medium",
+            now=NOW,
+        )
+    )[0]
+    await db.commit()
+    gone = client.post(f"/api/v1/guard/alerts/{already.id}/media/delete")
+    assert gone.status_code == 200, gone.text
+    assert gone.json()["status"] == "RESOLVED"
+    assert "already removed" in (gone.json()["notes"] or "")
 
 
 async def test_cleanup_expired_media_deletes_old_rows_and_files_but_keeps_markers(

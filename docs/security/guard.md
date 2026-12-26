@@ -602,15 +602,27 @@ Alerting and actions:
   `status=shadow` and candidate-log reason `shadow_mode`, creates no alerts/
   notifications/emails, and notes the count in `media_error` (same pattern as
   website shadow mode).
-- Nothing is auto-deleted or auto-reported. `GET
+- Nothing is auto-deleted or auto-reported. **Explicit owner deletion for
+  gallery media:** `POST /api/v1/guard/alerts/{id}/media/delete` (UI action
+  `Delete from Google gallery`, with inline confirmation, `locations.manage`
+  permission, rate limit 20/hour/tenant) deletes the flagged photo from the
+  owner's Google Business Profile gallery via `locations.media.delete` using
+  the alert's connected channel (owner/tenant checked), marks the alert
+  `RESOLVED` with a note and the media item `removed`. It never runs from the
+  scan worker or AI; only from the explicit owner click. Google `404` is
+  treated as `already removed` and resolves the alert; `401/403` asks the
+  owner to reconnect Google; other failures return a bounded 502 without
+  changing the alert. Customer review photos cannot be deleted through
+  Google's API (`400` explains this; the report guide tells the owner to use
+  Report review / Report photo on Google Maps). `GET
   /api/v1/guard/alerts/{id}/report-guide` returns a media-specific copy-ready
   guide (Maps branch URL, media location gallery vs review, labels, SHA-256,
-  explanation, checklist to report the photo/review directly in Google Maps or
-  via the Business Redressal Complaint Form, no-guarantee/not-legal-advice
-  notes). The evidence packet manifest includes `manifest.media` and uses the
-  official branch role in Google Maps URL rows. Marking the alert `IGNORED`
-  suppresses identical content by hash; `RESOLVED`/`REPORTED` behave as other
-  alerts.
+  explanation, checklist to delete gallery media or report the photo/review
+  directly in Google Maps or via the Business Redressal Complaint Form,
+  no-guarantee/not-legal-advice notes). The evidence packet manifest includes
+  `manifest.media` and uses the official branch role in Google Maps URL rows.
+  Marking the alert `IGNORED` suppresses identical content by hash;
+  `RESOLVED`/`REPORTED` behave as other alerts.
 - Scan records store `media_checked`, `media_baselined`, `media_flagged` and
   `media_error`; `candidate_log.media` holds bounded per-scan verdicts
   (`baseline` summary, `pending`, `clean`, `alert`, `shadow`, `failed`,

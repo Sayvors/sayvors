@@ -913,7 +913,7 @@ def _media_guide(alert: GuardAlert, brand_name: str) -> dict[str, Any]:
         media_location = "Photo attached to a customer review on this location"
         checklist = [
             "Open this official branch's reviews on Google Maps and locate the flagged review photo.",
-            "Use the review's Report review / Report photo option and explain that the image contains the issue described below.",
+            "Use the review's Report review / Report photo option and explain that the image contains the issue described below. Google's API does not let the business delete a customer's review photo.",
             "If the photo is from the owner gallery or profile instead, use Google Business Profile > Photos.",
             "Review the photo yourself first: the category is automated and advisory.",
             "Attach the stored preview or evidence packet; do not redistribute illegal or abusive imagery.",
@@ -922,8 +922,8 @@ def _media_guide(alert: GuardAlert, brand_name: str) -> dict[str, Any]:
     else:
         media_location = "Photo in the official Google Business Profile gallery/profile"
         checklist = [
-            "Open Google Business Profile > Photos for this branch and locate the flagged photo.",
-            "Use the photo's report/remove option, or submit the Google Business Redressal Complaint Form with the fields below.",
+            "Open this branch's alert in Sayvors Guard and use 'Delete from Google gallery' to remove the photo with the connected Google owner account (explicit owner action). You can also open Google Business Profile > Photos and delete it there.",
+            "If the photo is not yours to delete, use the photo's report option or submit the Google Business Redressal Complaint Form with the fields below.",
             "Paste the exact Google Maps URL and the explanation below so Google can find the location.",
             "Review the photo yourself first: the category is automated and advisory.",
             "Attach the stored preview or evidence packet; do not redistribute illegal or abusive imagery.",
