@@ -31,6 +31,10 @@ class WebhookAuthError(ValueError):
     """Missing/invalid webhook signature or stale timestamp."""
 
 
+class WebhookNotConfiguredError(ValueError):
+    """The webhook shared secret has not been configured (fail closed)."""
+
+
 class AuditValidationError(ValueError):
     """The webhook body failed validation after signature verification."""
 
@@ -48,10 +52,12 @@ def verify_signature(
     Signature is HMAC-SHA256 over ``f"{timestamp}."`` + raw request body
     (bytes, never re-stringified JSON), header ``X-Sayvors-Signature:
     sha256=<hex>``. The timestamp must be within ±5 minutes to stop replay.
-    When ``secret`` is empty (not configured), the signature check is skipped
-    but the timestamp freshness check still applies because the sender always
-    sends it.
+    The shared secret is required (fail closed): an empty secret or a missing/
+    mismatched signature is rejected, never treated as trusted.
     """
+    configured = str(secret or "").strip()
+    if not configured:
+        raise WebhookNotConfiguredError("Audit webhook secret is not configured.")
     ts_raw = str(timestamp or "").strip()
     if not ts_raw:
         raise WebhookAuthError("Missing X-Sayvors-Timestamp header.")
@@ -62,11 +68,8 @@ def verify_signature(
     current = int(time.time() if now is None else now)
     if abs(current - ts) > SIGNATURE_SKEW_SECONDS:
         raise WebhookAuthError("Stale webhook timestamp.")
-    configured = str(secret or "").strip()
-    if not configured:
-        return
     provided = str(signature or "").strip()
-    if not provided.lower().startswith("sha256="):
+    if not provided.startswith("sha256="):
         raise WebhookAuthError("Missing or invalid X-Sayvors-Signature header.")
     expected = "sha256=" + hmac.new(
         configured.encode("utf-8"),
@@ -168,26 +171,52 @@ def prepare_payload(payload: dict[str, Any], *, header_event: str | None = None)
     }
 
 
+async def _find_existing_lead(
+    db: AsyncSession, *, delivery: str | None, email: str
+) -> tuple[AuditRequest | None, str | None]:
+    """Return (existing row, dedupe reason).
+
+    X-Sayvors-Delivery is the retry/idempotency key: the same delivery UUID
+    always resolves to the same row. Email is the lead key: a re-submit with
+    the same email (even via a new delivery id) resolves to the existing lead
+    instead of creating a second one.
+    """
+    if delivery:
+        existing = (
+            await db.execute(
+                select(AuditRequest)
+                .where(AuditRequest.delivery_id == delivery)
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if existing is not None:
+            return existing, "delivery"
+    existing = (
+        await db.execute(
+            select(AuditRequest).where(AuditRequest.email == email).limit(1)
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        return existing, "email"
+    return None, None
+
+
 async def store_audit_request(
     db: AsyncSession,
     *,
     delivery_id: str | None,
     payload: dict[str, Any],
     header_event: str | None = None,
-) -> tuple[AuditRequest, bool]:
-    """Upsert-free idempotent lead insert. Returns (row, created)."""
+) -> tuple[AuditRequest, bool, str | None]:
+    """Idempotent lead insert. Returns (row, created, dedupe_reason)."""
     values = prepare_payload(payload, header_event=header_event)
     delivery = _clean_text(delivery_id, MAX_DELIVERY_ID_LENGTH)
-    conditions = [AuditRequest.email == values["email"]]
-    if delivery:
-        conditions.append(AuditRequest.delivery_id == delivery)
-    existing = (
-        await db.execute(
-            select(AuditRequest).where(or_(*conditions)).limit(1)
-        )
-    ).scalar_one_or_none()
+    email = values["email"]
+    existing, reason = await _find_existing_lead(
+        db, delivery=delivery, email=email
+    )
     if existing is not None:
-        return existing, False
+        return existing, False, reason
     row = AuditRequest(
         id=str(uuid.uuid4()),
         delivery_id=delivery,
@@ -199,16 +228,14 @@ async def store_audit_request(
         await db.commit()
     except IntegrityError:
         await db.rollback()
-        existing = (
-            await db.execute(
-                select(AuditRequest).where(or_(*conditions)).limit(1)
-            )
-        ).scalar_one_or_none()
+        existing, reason = await _find_existing_lead(
+            db, delivery=delivery, email=email
+        )
         if existing is not None:
-            return existing, False
+            return existing, False, reason
         raise
     await db.refresh(row)
-    return row, True
+    return row, True, None
 
 
 async def notify_admin_new_audit_request(db: AsyncSession, row: AuditRequest) -> None:

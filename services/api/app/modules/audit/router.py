@@ -39,6 +39,11 @@ async def receive_sayvors_audit(
             signature=request.headers.get("x-sayvors-signature"),
             raw_body=raw_body,
         )
+    except service.WebhookNotConfiguredError:
+        logger.error("Audit webhook rejected: AUDIT_WEBHOOK_SECRET is not configured")
+        raise HTTPException(
+            status_code=503, detail="Audit webhook is not configured."
+        ) from None
     except service.WebhookAuthError as exc:
         raise HTTPException(status_code=401, detail=str(exc)) from None
     try:
@@ -51,7 +56,7 @@ async def receive_sayvors_audit(
     if delivery_id and len(delivery_id.strip()) > service.MAX_DELIVERY_ID_LENGTH:
         raise HTTPException(status_code=400, detail="X-Sayvors-Delivery is too long.")
     try:
-        row, created = await service.store_audit_request(
+        row, created, dedupe = await service.store_audit_request(
             db,
             delivery_id=delivery_id,
             payload=payload,
@@ -65,4 +70,5 @@ async def receive_sayvors_audit(
         "ok": True,
         "status": "received" if created else "duplicate",
         "id": row.id,
+        "dedupe": dedupe,
     }

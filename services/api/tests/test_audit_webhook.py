@@ -81,6 +81,7 @@ async def test_signed_audit_webhook_stores_lead_normalizes_and_notifies_admin(
     body = res.json()
     assert body["ok"] is True
     assert body["status"] == "received"
+    assert body["dedupe"] is None
 
     rows = list((await db.execute(select(AuditRequest))).scalars().all())
     assert len(rows) == 1
@@ -119,17 +120,50 @@ async def test_signed_audit_webhook_stores_lead_normalizes_and_notifies_admin(
     assert replay.status_code == 200, replay.text
     assert replay.json()["status"] == "duplicate"
     assert replay.json()["id"] == row.id
+    assert replay.json()["dedupe"] == "delivery"
     assert (await db.execute(select(func.count(AuditRequest.id)))).scalar_one() == 1
     assert (
         await db.execute(select(func.count(AdminNotification.id)))
     ).scalar_one() == 1
 
-    # Same email with a new delivery id is also a duplicate (email unique).
+    # Same email with a new delivery id is a lead duplicate (email key).
     raw3, headers3 = _signed(payload, delivery="delivery-2")
     again = client.post("/webhooks/sayvors-audit", content=raw3, headers=headers3)
     assert again.status_code == 200, again.text
     assert again.json()["status"] == "duplicate"
+    assert again.json()["dedupe"] == "email"
     assert (await db.execute(select(func.count(AuditRequest.id)))).scalar_one() == 1
+
+    # Same delivery id with a different email is a retry duplicate too.
+    other = _payload(
+        contact={**payload["contact"], "email": "different@example.com"}
+    )
+    raw4, headers4 = _signed(other, delivery="delivery-1")
+    retry_other = client.post("/webhooks/sayvors-audit", content=raw4, headers=headers4)
+    assert retry_other.status_code == 200, retry_other.text
+    assert retry_other.json()["status"] == "duplicate"
+    assert retry_other.json()["dedupe"] == "delivery"
+    assert retry_other.json()["id"] == row.id
+
+    # New delivery + new email creates a new lead.
+    new_lead = _payload(
+        contact={
+            "name": "Second Lead",
+            "email": "second@example.com",
+            "mobile": "0500000002",
+            "locale": "en",
+        }
+    )
+    raw5, headers5 = _signed(new_lead, delivery="delivery-3")
+    created2 = client.post("/webhooks/sayvors-audit", content=raw5, headers=headers5)
+    assert created2.status_code == 200, created2.text
+    assert created2.json()["status"] == "received"
+    assert created2.json()["dedupe"] is None
+    assert created2.json()["id"] != row.id
+    assert (await db.execute(select(func.count(AuditRequest.id)))).scalar_one() == 2
+    assert (
+        await db.execute(select(func.count(AdminNotification.id)))
+    ).scalar_one() == 2
 
 
 async def test_audit_webhook_rejects_bad_signature_and_stale_timestamp(
@@ -139,6 +173,10 @@ async def test_audit_webhook_rejects_bad_signature_and_stale_timestamp(
     raw, headers = _signed(_payload())
     bad = {**headers, "X-Sayvors-Signature": "sha256=" + "0" * 64}
     assert client.post("/webhooks/sayvors-audit", content=raw, headers=bad).status_code == 401
+    empty_sig = {**headers, "X-Sayvors-Signature": ""}
+    assert client.post("/webhooks/sayvors-audit", content=raw, headers=empty_sig).status_code == 401
+    missing_sig = {k: v for k, v in headers.items() if k != "X-Sayvors-Signature"}
+    assert client.post("/webhooks/sayvors-audit", content=raw, headers=missing_sig).status_code == 401
 
     # Tampering with the raw body invalidates the signature (raw bytes signed).
     tampered = raw.replace(b"Syab", b"Evil")
@@ -156,26 +194,15 @@ async def test_audit_webhook_rejects_bad_signature_and_stale_timestamp(
     assert (await db.execute(select(func.count(AuditRequest.id)))).scalar_one() == 0
 
 
-async def test_audit_webhook_without_secret_accepts_fresh_but_still_rejects_stale(
+async def test_audit_webhook_without_secret_fails_closed(
     client, db, monkeypatch
 ):
     monkeypatch.setattr(settings, "AUDIT_WEBHOOK_SECRET", "")
     raw, headers = _signed(_payload(), secret="")
     res = client.post("/webhooks/sayvors-audit", content=raw, headers=headers)
-    assert res.status_code == 200, res.text
-    assert res.json()["status"] == "received"
-
-    stale_raw, stale_headers = _signed(
-        _payload(contact={**_payload()["contact"], "email": "other@example.com"}),
-        secret="",
-        timestamp=int(time.time()) - 600,
-    )
-    assert (
-        client.post(
-            "/webhooks/sayvors-audit", content=stale_raw, headers=stale_headers
-        ).status_code
-        == 401
-    )
+    assert res.status_code == 503, res.text
+    assert "not configured" in res.json()["detail"]
+    assert (await db.execute(select(func.count(AuditRequest.id)))).scalar_one() == 0
 
 
 async def test_audit_webhook_validates_fields_and_escape_hatch(

@@ -23,10 +23,12 @@ Headers sent by the client:
 Signature: HMAC-SHA256 with `AUDIT_WEBHOOK_SECRET` over
 `<X-Sayvors-Timestamp>.<raw body bytes>` using the **raw** request body before
 JSON parsing (never re-stringified JSON). Verification uses
-`hmac.compare_digest`; invalid/missing signature or a timestamp older/newer
-than 5 minutes returns `401`. When `AUDIT_WEBHOOK_SECRET` is empty the
-signature check is skipped for local setup, but timestamp freshness is still
-enforced.
+`hmac.compare_digest`; missing/empty/mismatched `X-Sayvors-Signature` or a
+timestamp older/newer than 5 minutes returns `401`. The endpoint **fails
+closed**: when `AUDIT_WEBHOOK_SECRET` is empty it rejects every delivery with
+`503` and stores nothing. Set the shared secret in both the sender and the API
+environment (`services/api/.env` locally, `.env.prod`/`.env.production` or
+secret manager in deployed environments) and restart the API.
 
 ## Processing
 
@@ -38,13 +40,17 @@ enforced.
   `contact.locale` `en`|`ar`; `business.place_id` nullable (forced null when
   `no_business_yet=true`), `business.gmaps_link` http(s) URL or null; `source`
   page/user_agent/ip bounded/truncated.
-- Returns `200 {"ok": true, "status": "received"|"duplicate", "id": ...}` after
-  the verified insert; invalid bodies return `422`, invalid JSON `400`, stale
-  timestamp/signature `401`, oversized body `413`.
-- Idempotency: `X-Sayvors-Delivery` and normalized `contact.email` are unique
-  in `audit_requests`; a replay or second submit with the same email returns
-  200 `duplicate` without a second row or admin notification. Concurrent
-  duplicates are caught via `IntegrityError` and resolved to the existing row.
+- Returns `200 {"ok": true, "status": "received"|"duplicate", "id": ...,
+  "dedupe": null|"delivery"|"email"}` after the verified insert; invalid
+  bodies return `422`, invalid JSON `400`, stale timestamp/signature `401`,
+  unconfigured secret `503`, oversized body `413`.
+- Idempotency: `X-Sayvors-Delivery` is the retry key (same delivery UUID
+  returns 200 `duplicate` with `dedupe: "delivery"` and the same row), while
+  normalized `contact.email` is the lead key (same email even with a new
+  delivery UUID returns 200 `duplicate` with `dedupe: "email"` and the same
+  lead; a new delivery + new email creates a new lead). Both columns are
+  unique in `audit_requests`; concurrent duplicates are caught via
+  `IntegrityError` and resolved to the existing row.
 - Tables: `audit_requests` (migration `20261231370000_audit_requests.py`) with
   status `received` for the future audit job, raw payload, normalized contact,
   business and source fields.
