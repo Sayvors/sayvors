@@ -8,6 +8,7 @@ import {
   fetchMessagingOverview,
   type MessagingOverview,
 } from "@/lib/api-analytics";
+import { useI18n } from "@/lib/i18n/I18nProvider";
 
 /*
  * Messages & response speed across WhatsApp / Instagram / Facebook.
@@ -26,6 +27,13 @@ import {
 
 const INK = "text-[var(--ui-ink)]";
 const INK2 = "text-[var(--ui-ink-2)]";
+
+function fill(s: string, vars: Record<string, string | number>): string {
+  return Object.entries(vars).reduce(
+    (out, [key, value]) => out.replaceAll(`{${key}}`, String(value)),
+    s,
+  );
+}
 
 function Delta({ value }: { value: number | null }) {
   if (value === null) return null;
@@ -69,6 +77,8 @@ export default function MessagingSection({
    *  WhatsApp-only tenant skips the "No review data yet" empty state. */
   onHasData?: (has: boolean) => void;
 }) {
+  const { t: tr } = useI18n();
+  const copy = tr.analytics.messaging;
   const [data, setData] = useState<MessagingOverview | null>(null);
   const hasLoaded = useRef(false);
 
@@ -104,12 +114,15 @@ export default function MessagingSection({
   return (
     /* .team-ui scopes the --ui-* variables and paints the #F5F5F5 page, so
        this reads as the Team page's world embedded in the Overview tab. */
-    <section aria-label="Messages and response speed" className="team-ui rounded-[8px] p-4 sm:p-6">
+    <section aria-label={copy.title} className="team-ui rounded-[8px] p-4 sm:p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className={`text-[15px] font-bold ${INK}`}>Messages &amp; response speed</h2>
+        <h2 className={`text-[15px] font-bold ${INK}`}>{copy.title}</h2>
         {t.as_of && (
           <p className={`text-[11.5px] ${INK2}`}>
-            updated {new Date(t.as_of).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })} · last {days}d
+            {fill(copy.updated, {
+              time: new Date(t.as_of).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }),
+              days,
+            })}
           </p>
         )}
       </div>
@@ -117,7 +130,7 @@ export default function MessagingSection({
       <div className="mt-5 grid gap-5 sm:gap-6 lg:grid-cols-2">
         {/* Scorecard — volume per channel, previous period beside it */}
         <div className={`ui-card p-5 ${data.by_hour_in && data.by_hour_in.some((v) => v > 0) ? "" : "lg:col-span-2"}`}>
-          <h3 className={`text-[13px] font-bold ${INK}`}>By channel</h3>
+          <h3 className={`text-[13px] font-bold ${INK}`}>{copy.byChannel}</h3>
           <ul className="mt-4 divide-y divide-[var(--ui-line)]">
             {data.channels.map((c) => {
               const slug = c.platform === "google_reviews" ? "google-business" : c.platform;
@@ -134,14 +147,14 @@ export default function MessagingSection({
                         {platformLabel(c.platform)}
                       </p>
                       <p className={`mt-0.5 text-[11px] tabular-nums ${INK2}`}>
-                        {c.conversations} conversations
-                        {c.comments_in > 0 ? ` · ${c.comments_in} comments` : ""}
+                        {fill(copy.conversations, { n: c.conversations })}
+                        {c.comments_in > 0 ? ` · ${fill(copy.comments, { n: c.comments_in })}` : ""}
                       </p>
                     </div>
                   </Link>
-                  <div className="shrink-0 text-right">
+                  <div className="shrink-0 text-end">
                     <p className={`text-[13px] font-bold tabular-nums ${INK}`}>
-                      {c.messages_in} <span className={`text-[10.5px] font-medium ${INK2}`}>in</span>
+                      {c.messages_in} <span className={`text-[10.5px] font-medium ${INK2}`}>{copy.inbound}</span>
                     </p>
                     <div className="mt-1 flex justify-end">
                       <Delta value={countDelta(c.messages_in, c.messages_in_prev)} />
@@ -156,9 +169,9 @@ export default function MessagingSection({
         {/* Best-time heatmap — inbound volume by hour of day */}
         {data.by_hour_in && data.by_hour_in.some((v) => v > 0) && (
           <div className="ui-card p-5">
-            <h3 className={`text-[13px] font-bold ${INK}`}>Best time to reply</h3>
+            <h3 className={`text-[13px] font-bold ${INK}`}>{copy.bestTimeToReply}</h3>
             <p className={`mt-1 text-[11.5px] ${INK2}`}>
-              When customers message you (last {days}d, UTC). Reply fastest in these hours.
+              {fill(copy.bestTimeHint, { days })}
             </p>
             <div className="mt-4 flex items-end gap-1" style={{ height: 64 }}>
               {data.by_hour_in.map((count, hour) => {
@@ -168,7 +181,7 @@ export default function MessagingSection({
                   <div
                     key={hour}
                     className="flex flex-1 flex-col items-center justify-end"
-                    title={`${hour}:00 — ${count} messages`}
+                    title={fill(copy.messagesTooltip, { hour, count })}
                   >
                     <div
                       className="w-full rounded-t-[8px] bg-[var(--ui-ink)] transition-all"
@@ -178,7 +191,7 @@ export default function MessagingSection({
                 );
               })}
             </div>
-            <div className="mt-1 flex justify-between text-[9px] tabular-nums text-[var(--ui-ink-2)]">
+            <div className="mt-1 flex justify-between text-[9px] tabular-nums text-[var(--ui-ink-2)]" dir="ltr">
               <span>0h</span>
               <span>6h</span>
               <span>12h</span>
@@ -201,39 +214,41 @@ export default function MessagingSection({
           return (
             <>
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h3 className={`text-[13px] font-bold ${INK}`}>AI vs human</h3>
-                <p className={`text-[11px] tabular-nums ${INK2}`}>{out} outbound</p>
+                <h3 className={`text-[13px] font-bold ${INK}`}>{copy.aiVsHuman}</h3>
+                <p className={`text-[11px] tabular-nums ${INK2}`}>{fill(copy.outbound, { n: out })}</p>
               </div>
               <div
                 className="mt-4 flex h-3 w-full overflow-hidden rounded-full bg-[var(--ui-sunken)]"
                 role="img"
-                aria-label={`AI handled ${ai}, human handled ${human}${legacy > 0 ? `, legacy ${legacy}` : ""}`}
+                aria-label={`${copy.aiHandled} ${ai}, ${copy.humanHandled} ${human}${legacy > 0 ? `, ${copy.legacy} ${legacy}` : ""}`}
               >
-                {ai > 0 && <div className="h-full bg-[var(--ui-ink)]" style={{ width: `${pct(ai)}%` }} title={`AI-handled ${ai}`} />}
-                {human > 0 && <div className="h-full bg-[var(--ui-ink-2)]" style={{ width: `${pct(human)}%` }} title={`Human-handled ${human}`} />}
-                {legacy > 0 && <div className="h-full bg-[var(--ui-line-strong)]" style={{ width: `${pct(legacy)}%` }} title={`Legacy ${legacy}`} />}
+                {ai > 0 && <div className="h-full bg-[var(--ui-ink)]" style={{ width: `${pct(ai)}%` }} title={`${copy.aiHandled} ${ai}`} />}
+                {human > 0 && <div className="h-full bg-[var(--ui-ink-2)]" style={{ width: `${pct(human)}%` }} title={`${copy.humanHandled} ${human}`} />}
+                {legacy > 0 && <div className="h-full bg-[var(--ui-line-strong)]" style={{ width: `${pct(legacy)}%` }} title={`${copy.legacy} ${legacy}`} />}
               </div>
               <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
                 <span className={`inline-flex items-center gap-1.5 ${INK2}`}>
                   <span className="h-2 w-2 rounded-full bg-[var(--ui-ink)]" aria-hidden />
-                  <span className={`font-semibold ${INK}`}>{ai}</span> AI-handled
+                  <span className={`font-semibold ${INK}`}>{ai}</span> {copy.aiHandled}
                 </span>
                 <span className={`inline-flex items-center gap-1.5 ${INK2}`}>
                   <span className="h-2 w-2 rounded-full bg-[var(--ui-ink-2)]" aria-hidden />
-                  <span className={`font-semibold ${INK}`}>{human}</span> human-handled
+                  <span className={`font-semibold ${INK}`}>{human}</span> {copy.humanHandled}
                 </span>
                 {legacy > 0 && (
                   <span className={`inline-flex items-center gap-1.5 ${INK2}`}>
                     <span className="h-2 w-2 rounded-full bg-[var(--ui-line-strong)]" aria-hidden />
-                    <span className={`font-semibold ${INK}`}>{legacy}</span> legacy (pre-tracking)
+                    <span className={`font-semibold ${INK}`}>{legacy}</span> {copy.legacy}
                   </span>
                 )}
               </div>
               {out > 0 && (
                 <p className={`mt-3 border-t border-[var(--ui-line)] pt-3 text-[11.5px] font-medium leading-relaxed ${INK2}`}>
-                  AI handled {aiPct}% of outbound replies
+                  {fill(copy.aiHandledPct, { pct: aiPct })}
                   {t.ai_handled_out_prev !== null && (t.ai_handled_out_prev ?? 0) > 0
-                    ? ` (was ${Math.round(((t.ai_handled_out_prev ?? 0) / Math.max(1, t.messages_out_prev)) * 100)}% last period)`
+                    ? fill(copy.wasLastPeriod, {
+                        pct: Math.round(((t.ai_handled_out_prev ?? 0) / Math.max(1, t.messages_out_prev)) * 100),
+                      })
                     : ""}
                 </p>
               )}
@@ -243,14 +258,17 @@ export default function MessagingSection({
         </div>
       </div>
       <FactSource
-        source="Sayvors message rollup"
+        source={copy.source}
         detail={
           t.as_of
-            ? `updated ${new Date(t.as_of).toLocaleTimeString(undefined, {
-                hour: "numeric",
-                minute: "2-digit",
-              })} · last ${days}d`
-            : `last ${days}d`
+            ? fill(copy.updated, {
+                time: new Date(t.as_of).toLocaleTimeString(undefined, {
+                  hour: "numeric",
+                  minute: "2-digit",
+                }),
+                days,
+              })
+            : fill(copy.window, { days })
         }
       />
     </section>

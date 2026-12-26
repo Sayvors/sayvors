@@ -304,8 +304,8 @@ function AttentionQueue() {
         if (typeof delta === "number" && delta < 0) {
           found.push({
             severity: "high",
-            title: `Rating dipped ${Math.abs(delta)}★ this month`,
-            detail: "Check what changed and respond fast",
+            title: t.dashboard.attention.ratingDippedTitle(delta),
+            detail: t.dashboard.attention.ratingDippedDetail,
             // The rating trend and distribution charts live in Analytics;
             // deep-link to the rating movement analysis section.
             href: "/dashboard/analytics#rating-movement",
@@ -322,9 +322,9 @@ function AttentionQueue() {
           found.push({
             severity: "medium",
             title: missingPhone.length === 1
-              ? `No phone number on ${missingPhone[0].display_name ?? "your profile"}`
-              : `No phone number on ${missingPhone.length} branches`,
-            detail: "Customers can't call you from Google",
+              ? t.dashboard.attention.noPhoneTitle(missingPhone[0].display_name ?? "your profile")
+              : t.dashboard.attention.noPhoneTitlePlural(missingPhone.length),
+            detail: t.dashboard.attention.noPhoneDetail,
             href: "/dashboard/locations?tab=details",
           });
         }
@@ -333,9 +333,9 @@ function AttentionQueue() {
           found.push({
             severity: "medium",
             title: missingSite.length === 1
-              ? `No website linked for ${missingSite[0].display_name ?? "your profile"}`
-              : `No website linked for ${missingSite.length} branches`,
-            detail: "Add one to turn views into visits",
+              ? t.dashboard.attention.noSiteTitle(missingSite[0].display_name ?? "your profile")
+              : t.dashboard.attention.noSiteTitlePlural(missingSite.length),
+            detail: t.dashboard.attention.noSiteDetail,
             href: "/dashboard/locations?tab=details",
           });
         }
@@ -634,7 +634,7 @@ function AttentionQueue() {
                 onClick={() => setDraftsOpen((o) => !o)}
                 aria-expanded={draftsOpen}
                 aria-controls="attention-drafts-body"
-                className="group flex w-full items-center gap-3 rounded-[8px] px-2 py-2.5 text-left outline-none transition hover:bg-ink/[0.02] dark:hover:bg-fog/[0.02] focus-visible:ring-2 focus-visible:ring-deep-violet/40 dark:focus-visible:ring-violet-soft/40"
+                className="group flex w-full items-center gap-3 rounded-[8px] px-2 py-2.5 text-start outline-none transition hover:bg-ink/[0.02] dark:hover:bg-fog/[0.02] focus-visible:ring-2 focus-visible:ring-deep-violet/40 dark:focus-visible:ring-violet-soft/40"
               >
                 <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-coral" aria-hidden />
                 <span className="min-w-0 flex-1">
@@ -665,7 +665,7 @@ function AttentionQueue() {
                         )}
                         <div className="mt-2 rounded-[8px] bg-deep-violet/[0.05] dark:bg-violet-soft/[0.05] p-2.5">
                           <p className="text-[9px] font-bold uppercase tracking-wide text-deep-violet/60 dark:text-violet-soft/60">
-                            AI draft{(d.generation_attempt ?? 1) > 1 ? ` Â· try #${d.generation_attempt}` : ""}
+                            AI draft{(d.generation_attempt ?? 1) > 1 ? ` · try #${d.generation_attempt}` : ""}
                           </p>
                           {editingDraftId === d.id ? (
                             <>
@@ -779,14 +779,14 @@ function AttentionQueue() {
                 onClick={() => setScheduledOpen((o) => !o)}
                 aria-expanded={scheduledOpen}
                 aria-controls="attention-scheduled-body"
-                className="group flex w-full items-center gap-3 rounded-[8px] px-2 py-2.5 text-left outline-none transition hover:bg-ink/[0.02] dark:hover:bg-fog/[0.02] focus-visible:ring-2 focus-visible:ring-deep-violet/40 dark:focus-visible:ring-violet-soft/40"
+                className="group flex w-full items-center gap-3 rounded-[8px] px-2 py-2.5 text-start outline-none transition hover:bg-ink/[0.02] dark:hover:bg-fog/[0.02] focus-visible:ring-2 focus-visible:ring-deep-violet/40 dark:focus-visible:ring-violet-soft/40"
               >
                 <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-sky-500" aria-hidden />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[13px] font-semibold text-ink dark:text-fog">{scheduledTitle}</span>
                   <span className="block truncate text-[11px] text-ink/45 dark:text-fog/45">
                     {scheduled[0]
-                      ? `{t.dashboard.attention.next}: ${scheduled[0].title} Â· ${fmtWhen(scheduled[0].at)}`
+                      ? `${t.dashboard.attention.next}: ${scheduled[0].title} · ${fmtWhen(scheduled[0].at)}`
                       : t.dashboard.attention.queuedToPublish}
                   </span>
                 </span>
@@ -802,7 +802,7 @@ function AttentionQueue() {
                         <span aria-hidden className="text-[13px]">{s.kind === "post" ? "📝" : "📸"}</span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[12px] font-semibold text-ink dark:text-fog">{s.title}</span>
-                          <span className="block truncate text-[11px] text-ink/45 dark:text-fog/45">{s.location} Â· goes live {fmtWhen(s.at)}</span>
+                          <span className="block truncate text-[11px] text-ink/45 dark:text-fog/45">{s.location} · goes live {fmtWhen(s.at)}</span>
                         </span>
                       </div>
                     </div>
@@ -835,7 +835,7 @@ function AttentionQueue() {
                 onClick={() => setFailedOpen((o) => !o)}
                 aria-expanded={failedOpen}
                 aria-controls="attention-failed-body"
-                className="group flex w-full items-center gap-3 rounded-[8px] px-2 py-2.5 text-left outline-none transition hover:bg-ink/[0.02] dark:hover:bg-fog/[0.02] focus-visible:ring-2 focus-visible:ring-deep-violet/40 dark:focus-visible:ring-violet-soft/40"
+                className="group flex w-full items-center gap-3 rounded-[8px] px-2 py-2.5 text-start outline-none transition hover:bg-ink/[0.02] dark:hover:bg-fog/[0.02] focus-visible:ring-2 focus-visible:ring-deep-violet/40 dark:focus-visible:ring-violet-soft/40"
               >
                 <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-coral" aria-hidden />
                 <span className="min-w-0 flex-1">
@@ -870,7 +870,7 @@ function AttentionQueue() {
                         )}
                         <div className="mt-2 rounded-[8px] bg-ink/[0.03] dark:bg-fog/[0.03] p-2.5">
                           <p className="text-[9px] font-bold uppercase tracking-wide text-ink/40 dark:text-fog/40">
-                            Failed draft{(d.generation_attempt ?? 1) > 1 ? ` Â· try #${d.generation_attempt}` : ""}
+                            Failed draft{(d.generation_attempt ?? 1) > 1 ? ` · try #${d.generation_attempt}` : ""}
                           </p>
                           <p className="mt-0.5 line-clamp-2 text-[12px] leading-relaxed text-ink/60 dark:text-fog/60">{d.reply_text || "—"}</p>
                         </div>
@@ -926,7 +926,7 @@ function AttentionQueue() {
                  onClick={() => setEditedOpen((o) => !o)}
                  aria-expanded={editedOpen}
                  aria-controls="attention-edited-body"
-                 className="group flex w-full items-center gap-3 rounded-[8px] px-2 py-2.5 text-left outline-none transition hover:bg-ink/[0.02] dark:hover:bg-fog/[0.02] focus-visible:ring-2 focus-visible:ring-deep-violet/40 dark:focus-visible:ring-violet-soft/40"
+                 className="group flex w-full items-center gap-3 rounded-[8px] px-2 py-2.5 text-start outline-none transition hover:bg-ink/[0.02] dark:hover:bg-fog/[0.02] focus-visible:ring-2 focus-visible:ring-deep-violet/40 dark:focus-visible:ring-violet-soft/40"
                >
                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-deep-violet" aria-hidden />
                  <span className="min-w-0 flex-1">
@@ -962,7 +962,7 @@ function AttentionQueue() {
                          {draft ? (
                            <div className="mt-2 rounded-[8px] bg-deep-violet/[0.05] dark:bg-violet-soft/[0.05] p-2.5">
                              <p className="text-[9px] font-bold uppercase tracking-wide text-deep-violet/60 dark:text-violet-soft/60">
-                               AI draft — refreshed for the edited review{(draft.generation_attempt ?? 1) > 1 ? ` Â· try #${draft.generation_attempt}` : ""}
+                               AI draft — refreshed for the edited review{(draft.generation_attempt ?? 1) > 1 ? ` · try #${draft.generation_attempt}` : ""}
                              </p>
                              <p className="mt-0.5 line-clamp-3 text-[12px] leading-relaxed text-ink/80 dark:text-fog/80">{draft.reply_text}</p>
                              <div className="mt-2 flex items-center justify-end gap-2">
@@ -1019,7 +1019,7 @@ function AttentionQueue() {
                  onClick={() => setFlaggedOpen((o) => !o)}
                  aria-expanded={flaggedOpen}
                  aria-controls="attention-flagged-body"
-                 className="group flex w-full items-center gap-3 rounded-[8px] px-2 py-2.5 text-left outline-none transition hover:bg-ink/[0.02] dark:hover:bg-fog/[0.02] focus-visible:ring-2 focus-visible:ring-deep-violet/40 dark:focus-visible:ring-violet-soft/40"
+                 className="group flex w-full items-center gap-3 rounded-[8px] px-2 py-2.5 text-start outline-none transition hover:bg-ink/[0.02] dark:hover:bg-fog/[0.02] focus-visible:ring-2 focus-visible:ring-deep-violet/40 dark:focus-visible:ring-violet-soft/40"
                >
                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden />
                  <span className="min-w-0 flex-1">
@@ -1304,7 +1304,7 @@ export default function DashboardPage() {
               onClick={toggleChecklist}
               aria-expanded={checklistOpen}
               aria-controls="onboarding-checklist-body"
-              className="flex min-w-0 flex-1 items-center gap-2 rounded-[8px] text-left outline-none transition focus-visible:ring-2 focus-visible:ring-deep-violet/40 dark:focus-visible:ring-violet-soft/40"
+              className="flex min-w-0 flex-1 items-center gap-2 rounded-[8px] text-start outline-none transition focus-visible:ring-2 focus-visible:ring-deep-violet/40 dark:focus-visible:ring-violet-soft/40"
             >
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-center gap-2">

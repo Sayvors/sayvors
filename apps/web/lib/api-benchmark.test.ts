@@ -6,6 +6,7 @@ vi.mock("@/lib/api-rag", () => ({
 
 import { apiFetch } from "@/lib/api-rag";
 import {
+  fetchAiSummary,
   fetchComparison,
   fetchReviewThemes,
   isSavedPlaceReady,
@@ -44,6 +45,22 @@ describe("benchmark API client", () => {
     expect(api).toHaveBeenCalledWith(
       "/api/v1/benchmark/compare?subjects=own%3Aa&subjects=saved%3Ab",
     );
+  });
+
+  it("forwards the requested language to the AI summary", async () => {
+    await fetchAiSummary(["own:a", "saved:b"], "ar");
+
+    expect(api).toHaveBeenCalledWith("/api/v1/benchmark/ai-summary", {
+      method: "POST",
+      body: JSON.stringify({ subjects: ["own:a", "saved:b"], lang: "ar" }),
+    });
+  });
+
+  it("omits lang from the AI summary body when the caller does not pass one", async () => {
+    await fetchAiSummary(["own:a"]);
+
+    const body = JSON.parse(String(api.mock.calls[0][1]?.body));
+    expect(body).toEqual({ subjects: ["own:a"] });
   });
 });
 

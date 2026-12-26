@@ -67,7 +67,7 @@ function readSelection(params: URLSearchParams): CompareSelection {
  * for every business.
  */
 export default function ComparePage() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const b = t.benchmark;
   const c = t.benchmark.compare;
   const router = useRouter();
@@ -110,7 +110,16 @@ export default function ComparePage() {
     enabled: keys.length > 0,
   });
   const subjects = compareQuery.data?.subjects ?? [];
-  const windowLabel = compareQuery.data?.window_label ?? "";
+  // The API returns an English label ("Last 90 days"); localize it from the
+  // numeric window so Arabic shows "آخر 90 يوماً" instead of English.
+  const windowDays = Number(compareQuery.data?.days ?? 0);
+  const windowLabel = windowDays > 0
+    ? (locale === "ar"
+        ? (windowDays === 365
+            ? "آخر 12 شهراً"
+            : `آخر ${windowDays} يوماً`)
+        : (compareQuery.data?.window_label ?? ""))
+    : "";
 
   // History and reviews both resolve their window server-side when no `days`
   // is sent, so the UI never hardcodes 90 and cannot drift from admin config.

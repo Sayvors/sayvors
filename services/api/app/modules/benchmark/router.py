@@ -349,6 +349,7 @@ SubjectKey = Annotated[str, StringConstraints(min_length=1, max_length=255)]
 
 class AiSummaryIn(BaseModel):
     subjects: list[SubjectKey] = Field(min_length=1, max_length=MAX_COMPARE_SUBJECTS)
+    lang: str | None = Field(default=None, max_length=8)
 
 
 class ThemeSubjectsIn(BaseModel):
@@ -372,12 +373,15 @@ async def post_ai_summary(
     Fail-open by design: any LLM failure, timeout or missing model returns the
     rule-based template with HTTP 200 and ``source: "template"`` — the compare
     page always has a summary, so a broken provider must not surface as 5xx.
-    Cached 10 min per tenant + subject set, which doubles as the cost cap.
+    Cached 10 min per tenant + subject set + language, which doubles as the cost
+    cap.
     """
     tenant_id = tenant_id_of(ctx.user)
     await _require_external_subjects(ctx, body.subjects)
+    requested_lang = str(body.lang or "").strip().lower()
+    lang = "ar" if requested_lang.startswith("ar") else "en"
     key = "bm:ai-summary:" + tenant_id + ":" + hashlib.sha1(
-        json.dumps(sorted(body.subjects)).encode()
+        json.dumps([sorted(body.subjects), lang]).encode()
     ).hexdigest()
     try:
         cached = await cache_get(key)
@@ -386,7 +390,7 @@ async def post_ai_summary(
     except Exception:
         pass
 
-    result = await ai.ai_summary(db, tenant_id, body.subjects)
+    result = await ai.ai_summary(db, tenant_id, body.subjects, lang=lang)
     try:
         await cache_set(key, json.dumps(result), ttl=AI_SUMMARY_CACHE_TTL)
     except Exception:
