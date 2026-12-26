@@ -662,6 +662,7 @@ async def lifespan(app: FastAPI):
     bg_tasks: list[asyncio.Task] = []
     outbox_worker = None
     if settings.RUN_BACKGROUND_WORKERS:
+        from .modules.audit.worker import run_audit_worker
         from .modules.channels.reviews_worker import run_google_reviews_worker
         from .modules.channels.connect_import import run_connect_import_worker
         from .modules.posts.worker import run_post_publish_worker
@@ -681,6 +682,7 @@ async def lifespan(app: FastAPI):
 
         bg_tasks.append(asyncio.create_task(run_hold_reaper()))
         bg_tasks.append(asyncio.create_task(run_email_worker()))
+        bg_tasks.append(asyncio.create_task(run_audit_worker()))
         bg_tasks.append(asyncio.create_task(run_google_reviews_worker()))
         bg_tasks.append(asyncio.create_task(run_connect_import_worker()))
         bg_tasks.append(asyncio.create_task(run_post_publish_worker()))

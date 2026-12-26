@@ -1,6 +1,7 @@
 """Audit webhook verification, lead persistence, notification and admin reads."""
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import logging
@@ -276,7 +277,13 @@ async def notify_admin_new_audit_request(db: AsyncSession, row: AuditRequest) ->
             pass
 
 
+def _iso(value: Any) -> str | None:
+    return value.isoformat() if hasattr(value, "isoformat") else None
+
+
 def serialize_audit_request(row: AuditRequest) -> dict[str, Any]:
+    report = row.audit_report if isinstance(row.audit_report, dict) else {}
+    business = report.get("business") if isinstance(report.get("business"), dict) else {}
     return {
         "id": row.id,
         "delivery_id": row.delivery_id,
@@ -286,15 +293,87 @@ def serialize_audit_request(row: AuditRequest) -> dict[str, Any]:
         "mobile": row.mobile,
         "locale": row.locale,
         "place_id": row.place_id,
+        "business_name": business.get("name") if business else None,
         "no_business_yet": bool(row.no_business_yet),
         "gmaps_link": row.gmaps_link,
         "source_page": row.source_page,
         "source_user_agent": row.source_user_agent,
         "source_ip": row.source_ip,
         "status": row.status,
-        "received_at": row.received_at.isoformat() if row.received_at else None,
-        "created_at": row.created_at.isoformat() if row.created_at else None,
+        "received_at": _iso(row.received_at),
+        "created_at": _iso(row.created_at),
+        "attempts": int(row.attempts or 0),
+        "next_attempt_at": _iso(row.next_attempt_at),
+        "started_at": _iso(row.started_at),
+        "completed_at": _iso(row.completed_at),
+        "last_error": row.last_error,
+        "report_generated_at": _iso(row.report_generated_at),
+        "emailed_at": _iso(row.emailed_at),
+        "email_status": row.email_status or "pending",
+        "email_error": row.email_error,
+        "has_report": bool(row.report_pdf_key),
+        "score": report.get("score"),
+        "grade": report.get("grade"),
+        "report_source": report.get("source"),
+        "pdf_renderer": report.get("pdf_renderer"),
     }
+
+
+async def reset_audit_request(db: AsyncSession, lead_id: str) -> AuditRequest | None:
+    """Admin action: queue a lead for a fresh audit run by the worker."""
+    row = await db.get(AuditRequest, str(lead_id))
+    if row is None:
+        return None
+    now = datetime.now(timezone.utc)
+    row.status = "received"
+    row.attempts = 0
+    row.next_attempt_at = now
+    row.claimed_at = None
+    row.claimed_by = None
+    row.started_at = None
+    row.completed_at = None
+    row.last_error = None
+    row.email_status = "pending"
+    row.email_error = None
+    row.emailed_at = None
+    row.updated_at = now
+    db.add(row)
+    await db.commit()
+    await db.refresh(row)
+    return row
+
+
+async def resend_audit_report(
+    db: AsyncSession, lead_id: str, *, now: datetime | None = None
+) -> tuple[AuditRequest | None, bool]:
+    """Admin action: re-queue the existing PDF report email."""
+    row = await db.get(AuditRequest, str(lead_id))
+    if row is None:
+        return None, False
+    if not row.report_pdf_key:
+        raise ValueError("Audit report has not been generated yet. Run the audit first.")
+    from .worker import enqueue_audit_report_email
+
+    outbox_id = await enqueue_audit_report_email(db, row, now=now, resend=True)
+    fresh = await db.get(AuditRequest, str(lead_id))
+    return fresh, bool(outbox_id)
+
+
+async def get_audit_report_pdf(
+    db: AsyncSession, lead_id: str
+) -> tuple[bytes, str] | None:
+    """Return (pdf bytes, filename) for an operator download."""
+    row = await db.get(AuditRequest, str(lead_id))
+    if row is None:
+        return None
+    if not row.report_pdf_key:
+        raise ValueError("Audit report has not been generated yet.")
+    from ...core.storage import get_doc
+    from .worker import AUDIT_BUCKET, _safe_filename
+
+    data = await asyncio.to_thread(get_doc, AUDIT_BUCKET, row.report_pdf_key)
+    report = row.audit_report if isinstance(row.audit_report, dict) else {}
+    return data, _safe_filename(row, report)
 
 
 async def list_audit_requests(

@@ -44,6 +44,16 @@ class Settings(BaseSettings):
     # Shared HMAC secret for POST /webhooks/sayvors-audit. Empty skips the
     # signature check (timestamp freshness still enforced) for local setup.
     AUDIT_WEBHOOK_SECRET: str = ""
+    # Audit worker: claims received/failed audit_requests in bounded batches,
+    # collects public GBP facts, renders/stores a PDF and queues the email.
+    AUDIT_WORKER_ENABLED: bool = True
+    AUDIT_WORKER_TICK_SECONDS: int = 20
+    AUDIT_BATCH_SIZE: int = 20
+    AUDIT_CONCURRENCY: int = 2
+    AUDIT_MAX_ATTEMPTS: int = 3
+    AUDIT_RETRY_BACKOFF_SECONDS: int = 300
+    AUDIT_LEASE_SECONDS: int = 600
+    AUDIT_REPORT_MAX_BYTES: int = 10 * 1024 * 1024
     OPS_ALERT_EMAIL: str = ""
     CORS_ORIGINS: list[str] = ["http://localhost:3000"]
     # Optional regex for rotating dev-tunnel origins (e.g. free-tier ngrok

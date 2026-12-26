@@ -2818,6 +2818,67 @@ async def admin_audit_requests(
     )
 
 
+@router.post("/audit-requests/{lead_id}/run")
+async def admin_run_audit_request(
+    lead_id: str,
+    _admin: dict = Depends(require_admin),
+    _rate_limit: None = Depends(admin_rate_limit),
+    db: AsyncSession = Depends(get_db),
+):
+    """Queue a lead for a fresh audit run by the audit worker."""
+    from ..audit.service import reset_audit_request, serialize_audit_request
+
+    row = await reset_audit_request(db, lead_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Audit request not found")
+    return serialize_audit_request(row)
+
+
+@router.post("/audit-requests/{lead_id}/resend")
+async def admin_resend_audit_report(
+    lead_id: str,
+    _admin: dict = Depends(require_admin),
+    _rate_limit: None = Depends(admin_rate_limit),
+    db: AsyncSession = Depends(get_db),
+):
+    """Re-queue the existing PDF report email for this lead."""
+    from ..audit.service import resend_audit_report, serialize_audit_request
+
+    try:
+        row, queued = await resend_audit_report(db, lead_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    if row is None:
+        raise HTTPException(status_code=404, detail="Audit request not found")
+    return {**serialize_audit_request(row), "email_queued": queued}
+
+
+@router.get("/audit-requests/{lead_id}/report")
+async def admin_download_audit_report(
+    lead_id: str,
+    _admin: dict = Depends(require_admin),
+    _rate_limit: None = Depends(admin_rate_limit),
+    db: AsyncSession = Depends(get_db),
+):
+    """Download the stored PDF audit report."""
+    from ..audit.service import get_audit_report_pdf
+
+    try:
+        result = await get_audit_report_pdf(db, lead_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from None
+    if result is None:
+        raise HTTPException(status_code=404, detail="Audit request not found")
+    data, filename = result
+    return Response(
+        content=data,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+        },
+    )
+
+
 @router.get("/notifications")
 async def admin_notifications(
     unread: bool = Query(False),

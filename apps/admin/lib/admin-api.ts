@@ -1041,6 +1041,21 @@ export interface AdminAuditRequest {
   status: string;
   received_at: string | null;
   created_at: string | null;
+  business_name: string | null;
+  attempts: number;
+  next_attempt_at: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  last_error: string | null;
+  report_generated_at: string | null;
+  emailed_at: string | null;
+  email_status: string;
+  email_error: string | null;
+  has_report: boolean;
+  score: number | null;
+  grade: string | null;
+  report_source: string | null;
+  pdf_renderer: string | null;
 }
 
 export async function fetchAuditRequests(
@@ -1058,6 +1073,47 @@ export async function fetchAuditRequests(
   return adminFetch<{ items: AdminAuditRequest[]; total: number; limit: number; offset: number }>(
     `/api/v1/admin/audit-requests?${params.toString()}`,
   );
+}
+
+export async function runAuditRequest(id: string): Promise<AdminAuditRequest> {
+  return adminFetch<AdminAuditRequest>(
+    `/api/v1/admin/audit-requests/${encodeURIComponent(id)}/run`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+}
+
+export async function resendAuditReport(
+  id: string,
+): Promise<AdminAuditRequest & { email_queued: boolean }> {
+  return adminFetch<AdminAuditRequest & { email_queued: boolean }>(
+    `/api/v1/admin/audit-requests/${encodeURIComponent(id)}/resend`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+}
+
+export async function downloadAuditReport(id: string): Promise<void> {
+  const res = await fetch(
+    `${API}/api/v1/admin/audit-requests/${encodeURIComponent(id)}/report`,
+    { headers: { ...ADMIN_HEADERS }, credentials: "include" },
+  );
+  if (res.status === 401 || res.status === 403) {
+    throw new Error("Admin session expired. Please log in again.");
+  }
+  if (!res.ok) {
+    throw new Error(extractDetail(await res.text().catch(() => ""), res.status));
+  }
+  const disposition = res.headers.get("content-disposition") || "";
+  const match = /filename="?([^";]+)"?/i.exec(disposition);
+  const filename = match?.[1] || `sayvors-audit-${id}.pdf`;
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
 }
 
 export async function fetchMetaFailedEvents(

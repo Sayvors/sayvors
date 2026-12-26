@@ -14,7 +14,9 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     Index,
+    Integer,
     String,
+    Text,
     UniqueConstraint,
     text,
 )
@@ -39,6 +41,7 @@ class AuditRequest(Base):
         UniqueConstraint("email", name="uq_audit_requests_email"),
         Index("ix_audit_requests_created_at", "created_at"),
         Index("ix_audit_requests_status", "status"),
+        Index("ix_audit_requests_status_due", "status", "next_attempt_at"),
     )
 
     id: Mapped[str] = mapped_column(
@@ -65,7 +68,8 @@ class AuditRequest(Base):
     source_page: Mapped[str | None] = mapped_column(String(500), nullable=True)
     source_user_agent: Mapped[str | None] = mapped_column(String(500), nullable=True)
     source_ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    # received -> (future) queued / auditing / reported / failed
+    # received/queued -> auditing -> report_ready -> emailed; failed retries
+    # with backoff until attempts reaches the cap.
     status: Mapped[str] = mapped_column(
         String(24), default="received", server_default="received", nullable=False
     )
@@ -73,6 +77,41 @@ class AuditRequest(Base):
     raw_payload: Mapped[dict] = mapped_column(
         JSON, default=dict, server_default=_EMPTY_OBJECT, nullable=False
     )
+    # Worker lease/retry state.
+    attempts: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
+    next_attempt_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    claimed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    claimed_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Audit result snapshot (bounded JSON).
+    audit_report: Mapped[dict] = mapped_column(
+        JSON, default=dict, server_default=_EMPTY_OBJECT, nullable=False
+    )
+    report_html_key: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    report_pdf_key: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    report_generated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    email_status: Mapped[str] = mapped_column(
+        String(24), default="pending", server_default="pending", nullable=False
+    )
+    email_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    emailed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    email_outbox_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
     )
