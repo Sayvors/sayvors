@@ -65,9 +65,21 @@ async def _release_lock(brand_id: str) -> None:
 
 async def _scan_one(factory, brand_id: str, now: datetime) -> dict:
     async with factory() as db:
+        from ..billing.entitlements import get_entitlements
+
         brand = await db.get(GuardBrand, brand_id)
         if brand is None or not brand.scan_enabled:
             return {"brand_id": brand_id, "skipped": True}
+        ent = await get_entitlements(brand.tenant_id, db)
+        if not ent.has_feature("brand_protection"):
+            if not ent.has_feature("guard") or not media_protection.media_scan_enabled():
+                # Park an unentitled downgraded/legacy brand for one interval
+                # instead of re-selecting it on every sweep.
+                interval_hours = max(1, min(168, int(brand.scan_interval_hours or 12)))
+                brand.next_scan_at = now + timedelta(hours=interval_hours)
+                db.add(brand)
+                await db.commit()
+                return {"brand_id": brand_id, "skipped": True, "reason": "plan"}
         next_at = brand.next_scan_at
         if next_at is not None:
             if next_at.tzinfo is None:
@@ -75,6 +87,10 @@ async def _scan_one(factory, brand_id: str, now: datetime) -> dict:
             if next_at > now:
                 return {"brand_id": brand_id, "skipped": True}
         await brand_protection.sync_whitelist_from_channels(db, brand, commit=True)
+        if not ent.has_feature("brand_protection"):
+            return await brand_protection.scan_guard_media_only(
+                db, brand, source="scheduled", now=now
+            )
         return await brand_protection.scan_brand(
             db, brand, source="scheduled", now=now
         )

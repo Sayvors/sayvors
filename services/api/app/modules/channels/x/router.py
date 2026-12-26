@@ -67,6 +67,14 @@ async def connect(
     """Create the OAuth transaction and return the URL the browser opens."""
     if not settings.X_CONNECT_ENABLED:
         raise HTTPException(403, "X connections are paused for now.")
+    from ...billing.entitlements import entitlement_403, get_entitlements
+
+    ent = await get_entitlements(tenant_id_of(user), db)
+    if not ent.has_feature("social_inbox"):
+        raise entitlement_403(
+            "WhatsApp and social inbox are not included in your plan.",
+            "social_inbox",
+        )
     try:
         url, nonce = await _service.start_connect(db, tenant_id_of(user))
     except _service.XConnectError as e:

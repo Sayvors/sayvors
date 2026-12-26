@@ -3854,3 +3854,159 @@ async def scan_brand(
         except Exception as record_error:  # noqa: BLE001
             logger.warning("Guard brand scan failure state failed: %s", record_error)
         raise
+
+
+async def scan_guard_media_only(
+    db: AsyncSession,
+    brand: GuardBrand,
+    *,
+    source: str = "scheduled",
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Run only the Guard media-protection stage for a Growth tenant.
+
+    Growth has ``guard`` (profile watching + foreign-contact-number photo
+    alerts) but not ``brand_protection`` (fake listings, lookalike domains,
+    evidence packets). The full ``scan_brand`` path stays Enterprise-only;
+    this path never searches for or classifies brand listings/websites.
+    """
+    stamp = now or _utcnow()
+    if not media_protection.media_scan_enabled():
+        return {"configured": False, "brand_id": brand.id, "reason": "Media protection is not configured"}
+    media_channels = await media_protection.load_media_channels(db, brand)
+    if not media_channels:
+        return {"configured": False, "brand_id": brand.id, "reason": "No connected Google media location"}
+
+    brand_id = brand.id
+    tenant_id = brand.tenant_id
+    interval_hours = max(1, min(168, int(brand.scan_interval_hours or 12)))
+    scan_id = str(uuid.uuid4())
+    try:
+        media_result = await media_protection.sync_media_for_brand(
+            db,
+            brand,
+            channels=media_channels,
+            source=source,
+            scan_id=scan_id,
+            now=stamp,
+        )
+        new_alerts: list[GuardAlert] = []
+        for finding in media_result.get("findings") or []:
+            alert, created = await _upsert_alert(
+                db,
+                brand,
+                alert_type=ALERT_TYPE_MEDIA,
+                place_id=str(finding.get("place_id") or ""),
+                channel_id=finding.get("channel_id"),
+                listing_name=finding.get("listing_name"),
+                address=finding.get("address"),
+                google_maps_uri=finding.get("google_maps_uri"),
+                detected_value=finding.get("detected_value"),
+                expected_value=finding.get("expected_value"),
+                severity=str(finding.get("severity") or "medium"),
+                confidence=finding.get("confidence"),
+                source=source,
+                source_keyword=None,
+                scan_id=scan_id,
+                now=stamp,
+            )
+            item = finding.get("item")
+            if item is not None:
+                item.alert_id = alert.id
+                if isinstance(getattr(item, "verdict", None), dict):
+                    item.verdict["alert_id"] = alert.id
+                db.add(item)
+            if created:
+                new_alerts.append(alert)
+
+        media_checked = int(media_result.get("media_checked") or 0)
+        media_baselined = int(media_result.get("media_baselined") or 0)
+        media_flagged = int(media_result.get("media_flagged") or 0)
+        media_error = media_result.get("media_error")
+        candidate_log = {
+            "locations": [],
+            "websites": [],
+            "media": list(media_result.get("log") or []),
+            "truncated": {
+                "locations": False,
+                "websites": False,
+                "media": bool(media_result.get("log_truncated")),
+            },
+        }
+        brand.last_scan_at = stamp
+        brand.next_scan_at = stamp + timedelta(hours=interval_hours)
+        brand.last_scan_error = None
+        brand.consecutive_failures = 0
+        brand.updated_at = stamp
+        db.add(brand)
+        db.add(
+            GuardBrandScan(
+                id=scan_id,
+                tenant_id=tenant_id,
+                brand_id=brand_id,
+                source="guard_media",
+                status="ok",
+                queries=0,
+                candidates=media_checked,
+                media_checked=media_checked,
+                media_baselined=media_baselined,
+                media_flagged=media_flagged,
+                media_error=media_error,
+                alerts_created=len(new_alerts),
+                alerts=[
+                    {
+                        "id": row.id,
+                        "type": row.alert_type,
+                        "place_id": row.place_id,
+                        "name": row.listing_name,
+                    }
+                    for row in new_alerts[:BRAND_SCAN_ALERTS_IN_SUMMARY]
+                ],
+                candidate_log=candidate_log,
+                created_at=stamp,
+            )
+        )
+        notify_alerts = [
+            alert
+            for alert in new_alerts
+            if str(alert.severity or "").lower() != "low"
+        ]
+        if notify_alerts:
+            await _notify_alerts_batch(db, brand, notify_alerts)
+        await db.commit()
+        if notify_alerts:
+            await dispatch_alert_emails(
+                db,
+                brand,
+                notify_alerts,
+                batch_key=f"guard-scan:{scan_id}",
+            )
+        return {
+            "configured": True,
+            "brand_id": brand_id,
+            "scan_id": scan_id,
+            "media_checked": media_checked,
+            "media_baselined": media_baselined,
+            "media_flagged": media_flagged,
+            "alerts_created": len(new_alerts),
+        }
+    except Exception as exc:  # noqa: BLE001 - mirror full-scan failure bookkeeping
+        try:
+            await db.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            fresh = await db.get(GuardBrand, brand_id)
+            if fresh is not None:
+                failures = int(fresh.consecutive_failures or 0) + 1
+                fresh.consecutive_failures = failures
+                fresh.last_scan_error = str(exc)[:1000]
+                fresh.next_scan_at = stamp + timedelta(
+                    seconds=_failure_backoff_seconds(failures, interval_hours)
+                )
+                fresh.updated_at = stamp
+                db.add(fresh)
+                await db.commit()
+        except Exception as record_error:  # noqa: BLE001
+            logger.warning("Guard media scan failure state failed: %s", record_error)
+        raise

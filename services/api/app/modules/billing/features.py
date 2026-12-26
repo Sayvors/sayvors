@@ -52,6 +52,14 @@ FEATURE_CATALOG: list[FeatureSpec] = [
     FeatureSpec("growth", "Growth insights", "Growth & conversion insights.", False),
     FeatureSpec("ticket_assignment", "Ticket assignment", "Assign tickets to team members.", False),
     FeatureSpec("voice_replies", "Voice replies (beta)", "Voice reply generation (beta).", False),
+    # 2026-12 plan alignment (Core / Growth / Enterprise).
+    FeatureSpec("reports", "Reports", "Monthly per-location reports, archives and email delivery.", False),
+    FeatureSpec("employee_mentions", "Employee mentions", "Link customer review mentions to team members and track recognition.", False),
+    FeatureSpec("social_inbox", "WhatsApp & social inbox", "WhatsApp, Instagram, Facebook and X inbox, leads and human handoff.", False),
+    FeatureSpec("review_requests", "Review requests", "Send and track review requests via WhatsApp and email.", False),
+    FeatureSpec("guard", "Guard alerts", "Guard profile monitoring, pending-edit detection, restore and photo alerts.", False),
+    FeatureSpec("brand_protection", "Brand Protection", "Fake branch, lookalike domain and impersonation scans, report guides and evidence packets.", False),
+    FeatureSpec("integrations_api", "Advanced integrations & API", "POS integrations such as Foodics and advanced integration actions.", False),
 ]
 
 FEATURE_KEYS: set[str] = {f.key for f in FEATURE_CATALOG}

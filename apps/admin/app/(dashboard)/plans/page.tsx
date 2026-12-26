@@ -49,6 +49,7 @@ export default function PlansPage() {
   const [maxDeepResearch, setMaxDeepResearch] = useState<string>("");
   const [sortOrder, setSortOrder] = useState(0);
   const [isActive, setIsActive] = useState(true);
+  const [isPublic, setIsPublic] = useState(true);
   const [featureFlags, setFeatureFlags] = useState<Record<string, boolean>>({});
   const [xLimitDraft, setXLimitDraft] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -79,7 +80,7 @@ export default function PlansPage() {
     setPriceCents(0); setCreditCents(0);
     setMaxChannels(""); setMaxMessages(""); setMaxLocations(""); setMaxTeamMembers(""); setMaxRegenerations("");
     setMaxQuickResearch(""); setMaxDeepResearch("");
-    setSortOrder(0); setIsActive(true);
+    setSortOrder(0); setIsActive(true); setIsPublic(true);
     setXLimitDraft({});
     const defaults: Record<string, boolean> = {};
     features.forEach((spec) => { defaults[spec.key] = spec.default; });
@@ -98,7 +99,7 @@ export default function PlansPage() {
     setMaxRegenerations(p.max_regenerations_day == null ? "" : String(p.max_regenerations_day));
     setMaxQuickResearch(p.max_quick_research_month == null ? "" : String(p.max_quick_research_month));
     setMaxDeepResearch(p.max_deep_research_month == null ? "" : String(p.max_deep_research_month));
-    setSortOrder(p.sort_order); setIsActive(p.is_active);
+    setSortOrder(p.sort_order); setIsActive(p.is_active); setIsPublic(p.is_public ?? true);
     const xDraft: Record<string, string> = {};
     for (const a of X_LIMIT_ACTIONS) {
       if (p.x_limits && a.key in p.x_limits) {
@@ -157,6 +158,7 @@ export default function PlansPage() {
         x_limits: xLimits,
         features: featureFlags,
         is_active: isActive,
+        is_public: isPublic,
         sort_order: sortOrder,
       };
       if (editing) {
@@ -175,6 +177,7 @@ export default function PlansPage() {
           x_limits: payload.x_limits,
           features: payload.features,
           is_active: payload.is_active,
+          is_public: payload.is_public,
           sort_order: payload.sort_order,
         });
       } else {
@@ -274,6 +277,8 @@ export default function PlansPage() {
             <div className="flex items-center gap-2 pt-6">
               <input id="is_active" type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
               <label htmlFor="is_active" className="text-[12px] text-ink">Active</label>
+              <input id="is_public" type="checkbox" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} />
+              <label htmlFor="is_public" className="text-[12px] text-ink">Public catalog</label>
             </div>
           </div>
 
@@ -373,14 +378,15 @@ export default function PlansPage() {
               <th className="px-3 py-2">X caps/mo</th>
               <th className="px-3 py-2">Features</th>
               <th className="px-3 py-2">Active</th>
+              <th className="px-3 py-2">Public</th>
               <th className="px-3 py-2">Actions</th>
             </tr>
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={13} className="px-3 py-6 text-center text-ink/40">Loading…</td></tr>
+              <tr><td colSpan={14} className="px-3 py-6 text-center text-ink/40">Loading…</td></tr>
             ) : plans.length === 0 ? (
-              <tr><td colSpan={13} className="px-3 py-6 text-center text-ink/40">No plans yet.</td></tr>
+              <tr><td colSpan={14} className="px-3 py-6 text-center text-ink/40">No plans yet.</td></tr>
             ) : (
               plans.map((p) => (
                 <tr key={p.id} className="border-b border-[var(--ui-line)] last:border-0">
@@ -404,6 +410,7 @@ export default function PlansPage() {
                     {Object.entries(p.features || {}).filter(([, v]) => v).map(([k]) => k).join(", ") || "—"}
                   </td>
                   <td className="px-3 py-2">{p.is_active ? "Yes" : "No"}</td>
+                  <td className="px-3 py-2">{p.is_public ? "Yes" : "No"}</td>
                   <td className="px-3 py-2">
                     <button onClick={() => startEdit(p)} className="text-[11px] font-semibold text-deep-violet hover:underline">
                       Edit

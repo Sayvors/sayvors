@@ -71,6 +71,86 @@ _TRUNCATION_NOTE = (
     "narrow the filters and retry]"
 )
 
+# Tools that expose a plan-gated product surface. The HTTP API enforces the
+# same keys; this map closes the MCP/Muse path so a client cannot bypass the
+# tenant's plan. Keys must match FEATURE_CATALOG in billing/features.py.
+TOOL_FEATURE_GATES: dict[str, str] = {
+    # Growth+: Guard monitoring and photo alerts.
+    "sayvors_guard_status": "guard",
+    "sayvors_guard_performance_history": "guard",
+    "sayvors_list_guard_changes": "guard",
+    "sayvors_monitor_location": "guard",
+    "sayvors_check_guard_now": "guard",
+    "sayvors_acknowledge_guard_changes": "guard",
+    "sayvors_request_guard_restore": "guard",
+    # Enterprise: Brand Protection scans, guide and evidence packet.
+    "sayvors_guard_brand_profile": "brand_protection",
+    "sayvors_update_guard_brand_profile": "brand_protection",
+    "sayvors_add_guard_brand_keyword": "brand_protection",
+    "sayvors_remove_guard_brand_keyword": "brand_protection",
+    "sayvors_guard_brand_status": "brand_protection",
+    "sayvors_guard_brand_alerts": "brand_protection",
+    "sayvors_guard_brand_scans": "brand_protection",
+    "sayvors_guard_brand_scan": "brand_protection",
+    "sayvors_guard_alert_report_guide": "brand_protection",
+    "sayvors_guard_alert_evidence_packet": "brand_protection",
+    "sayvors_run_guard_brand_scan": "brand_protection",
+    "sayvors_update_guard_alert_status": "brand_protection",
+    "sayvors_whitelist_guard_alert": "brand_protection",
+    # Growth+: social inbox, WhatsApp and leads.
+    "sayvors_inbox_summary": "social_inbox",
+    "sayvors_list_conversations": "social_inbox",
+    "sayvors_get_conversation": "social_inbox",
+    "sayvors_list_message_templates": "social_inbox",
+    "sayvors_social_overview": "social_inbox",
+    "sayvors_list_comments": "social_inbox",
+    "sayvors_list_mentions": "social_inbox",
+    "sayvors_draft_dm_reply": "social_inbox",
+    "sayvors_draft_comment_reply": "social_inbox",
+    "sayvors_draft_mention_reply": "social_inbox",
+    "sayvors_request_dm_reply_publish": "social_inbox",
+    "sayvors_request_comment_reply_publish": "social_inbox",
+    "sayvors_request_comment_moderation": "social_inbox",
+    "sayvors_request_mention_reply_publish": "social_inbox",
+    "sayvors_list_leads": "leads",
+    # Growth+: review requests.
+    "sayvors_draft_review_request": "review_requests",
+    "sayvors_request_review_request_send": "review_requests",
+    # Core+: reports.
+    "sayvors_list_reports": "reports",
+    "sayvors_get_report": "reports",
+    "sayvors_trigger_report": "reports",
+    # Enterprise: POS integration surfaces.
+    "sayvors_foodics_summary": "integrations_api",
+    "sayvors_foodics_menu": "integrations_api",
+    "sayvors_foodics_branches": "integrations_api",
+    "sayvors_order_lookup": "integrations_api",
+    "sayvors_order_context": "integrations_api",
+}  # 44 tools mapped
+
+
+async def _feature_allowed(tenant_id: str, feature: str) -> tuple[bool, str]:
+    """Fail-closed plan check for a guarded MCP tool.
+
+    Returns (allowed, plan_slug). A DB failure denies rather than allowing
+    free use, matching billing.entitlements.check_feature.
+    """
+    try:
+        from ...database import async_session
+        from ..billing.entitlements import get_entitlements
+
+        async with async_session() as db:
+            ent = await get_entitlements(tenant_id, db)
+            return ent.has_feature(feature), ent.plan_slug
+    except Exception as exc:  # noqa: BLE001 - fail closed on entitlement lookup
+        logger.warning(
+            "MCP entitlement check failed tenant=%s feature=%s: %s",
+            tenant_id,
+            feature,
+            exc,
+        )
+        return False, "unknown"
+
 
 def annotations_for(
     *,
@@ -309,6 +389,26 @@ def guarded(
                 error_code="location_scope_denied",
             )
             raise ToolError(location_scope_denial(tool_name))
+
+        required_feature = TOOL_FEATURE_GATES.get(tool_name)
+        if required_feature:
+            allowed, plan_slug = await _feature_allowed(tenant, required_feature)
+            if not allowed:
+                await _audit(
+                    tenant_id=tenant,
+                    credential=credential,
+                    tool_name=tool_name,
+                    scope_used=required_scope,
+                    arguments=arguments,
+                    status="denied",
+                    duration_ms=elapsed_ms(),
+                    result_chars=0,
+                    error_code="feature_denied",
+                )
+                raise ToolError(
+                    f"Plan access denied: '{required_feature}' is not included "
+                    f"in plan '{plan_slug}'. Upgrade in Sayvors to use this tool."
+                )
 
         if not await _within_rate_limits(tenant, credential, required_scope):
             await _audit(

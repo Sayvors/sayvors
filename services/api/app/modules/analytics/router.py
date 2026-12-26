@@ -52,6 +52,7 @@ from .schemas import (
     TopicsResponse,
     VisibilityResponse,
 )
+from ..billing.entitlements import require_feature
 from ..team.context import tenant_id_of, require_perm, TenantContext
 from pydantic import BaseModel, Field
 from datetime import date
@@ -99,7 +100,7 @@ async def list_campaigns(
     return await _list(db, tenant_id_of(user), limit=limit)
 
 
-@router.post("/campaigns", response_model=CampaignOut, status_code=201)
+@router.post("/campaigns", response_model=CampaignOut, status_code=201, dependencies=[Depends(require_feature("review_requests"))])
 async def create_campaign(body: CampaignIn, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     from .campaigns import CampaignError, create_campaign as _create, serialize
 
@@ -114,7 +115,7 @@ async def create_campaign(body: CampaignIn, user=Depends(get_current_user), db: 
     return serialize(row)
 
 
-@router.post("/campaigns/{campaign_id}/duplicate", response_model=CampaignOut, status_code=201)
+@router.post("/campaigns/{campaign_id}/duplicate", response_model=CampaignOut, status_code=201, dependencies=[Depends(require_feature("review_requests"))])
 async def duplicate_campaign(campaign_id: str, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     from .campaigns import CampaignError, duplicate_campaign as _duplicate, serialize
 
@@ -125,7 +126,7 @@ async def duplicate_campaign(campaign_id: str, user=Depends(get_current_user), d
     return serialize(row)
 
 
-@router.post("/campaigns/{campaign_id}/cancel", response_model=CampaignOut)
+@router.post("/campaigns/{campaign_id}/cancel", response_model=CampaignOut, dependencies=[Depends(require_feature("review_requests"))])
 async def cancel_campaign(campaign_id: str, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     from .campaigns import CampaignError, cancel_campaign as _cancel, serialize
 
@@ -136,7 +137,7 @@ async def cancel_campaign(campaign_id: str, user=Depends(get_current_user), db: 
     return serialize(row)
 
 
-@router.post("/campaigns/{campaign_id}/refresh", response_model=CampaignOut)
+@router.post("/campaigns/{campaign_id}/refresh", response_model=CampaignOut, dependencies=[Depends(require_feature("review_requests"))])
 async def refresh_campaign_results(campaign_id: str, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     from .campaigns import CampaignError, refresh_results, serialize
 
@@ -850,7 +851,7 @@ async def get_growth_cards(
     return await growth_cards.get_growth_cards(db, uid, channel_id, days)
 
 
-@router.post("/review-requests", response_model=ReviewRequestOut)
+@router.post("/review-requests", response_model=ReviewRequestOut, dependencies=[Depends(require_feature("review_requests"))])
 async def record_review_request(
     body: ReviewRequestIn,
     user: User = Depends(get_current_user),
@@ -911,7 +912,7 @@ async def record_review_request(
     )
 
 
-@router.post("/review-requests/{request_id}/failed", response_model=ReviewRequestOut)
+@router.post("/review-requests/{request_id}/failed", response_model=ReviewRequestOut, dependencies=[Depends(require_feature("review_requests"))])
 async def mark_review_request_failed(
     request_id: str,
     body: ReviewRequestFailIn,
@@ -972,7 +973,7 @@ async def review_request_click(token: str, db: AsyncSession = Depends(get_db)):
     return RedirectResponse(url=tracked_link(token) or "https://www.google.com/maps", status_code=302)
 
 
-@router.post("/review-requests/bulk", response_model=ReviewRequestBulkOut)
+@router.post("/review-requests/bulk", response_model=ReviewRequestBulkOut, dependencies=[Depends(require_feature("review_requests"))])
 async def bulk_review_requests(
     body: ReviewRequestBulkIn,
     user: User = Depends(get_current_user),
@@ -1087,7 +1088,7 @@ async def bulk_review_requests(
     )
 
 
-@router.post("/review-requests/template", response_model=ReviewTemplateOut)
+@router.post("/review-requests/template", response_model=ReviewTemplateOut, dependencies=[Depends(require_feature("review_requests"))])
 async def generate_review_template(
     body: ReviewTemplateIn,
     user: User = Depends(get_current_user),
@@ -1239,7 +1240,7 @@ async def list_review_feedback(
     )
 
 
-@router.post("/review-requests/{request_id}/retry", response_model=ReviewRequestRetryOut)
+@router.post("/review-requests/{request_id}/retry", response_model=ReviewRequestRetryOut, dependencies=[Depends(require_feature("review_requests"))])
 async def retry_review_request(
     request_id: str,
     user: User = Depends(get_current_user),
@@ -1283,7 +1284,7 @@ async def retry_review_request(
     return ReviewRequestRetryOut(retried=1)
 
 
-@router.post("/review-requests/retry-failed", response_model=ReviewRequestRetryOut)
+@router.post("/review-requests/retry-failed", response_model=ReviewRequestRetryOut, dependencies=[Depends(require_feature("review_requests"))])
 async def retry_failed_review_requests(
     user: User = Depends(get_current_user),
     ctx: TenantContext = Depends(require_perm("reviews.reply")),
@@ -1332,7 +1333,7 @@ async def retry_failed_review_requests(
     return ReviewRequestRetryOut(retried=retried)
 
 
-@router.post("/review-requests/{request_id}/cancel", response_model=ReviewRequestRetryOut)
+@router.post("/review-requests/{request_id}/cancel", response_model=ReviewRequestRetryOut, dependencies=[Depends(require_feature("review_requests"))])
 async def cancel_review_request(
     request_id: str,
     user: User = Depends(get_current_user),

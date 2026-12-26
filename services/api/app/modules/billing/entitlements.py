@@ -510,3 +510,21 @@ async def check_feature(tenant_id: str, feature: str) -> None:
                 f"Feature '{feature}' is not included in plan '{ent.plan_slug}'.",
                 feature=feature,
             )
+
+
+def require_feature(feature: str):
+    """FastAPI dependency: deny the route when the tenant's plan lacks `feature`.
+
+    Used at router boundaries so whole product surfaces (reports, staff
+    mentions, leads, Guard) share one fail-closed plan check. The endpoint
+    still performs its own permission checks; this only adds the plan gate.
+    """
+    from fastapi import Depends
+
+    from ...core.deps import get_current_user
+    from ..team.context import tenant_id_of
+
+    async def _dependency(user=Depends(get_current_user)) -> None:
+        await check_feature(tenant_id_of(user), feature)
+
+    return _dependency

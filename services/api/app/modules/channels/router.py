@@ -215,7 +215,7 @@ async def connect_channel(
 
     tid = tenant_id_of(ctx.user)
     ent = await get_entitlements(tid, db)
-    from ...channels.service import list_channels
+    from .service import list_channels
 
     existing, _ = await list_channels(ctx.user, db, limit=100, offset=0)
     from ..billing.entitlements import entitlement_403
@@ -227,6 +227,11 @@ async def connect_channel(
         )
     if not ent.has_feature("channels"):
         raise entitlement_403("Channels are not included in your plan.", "channels")
+    if body.platform != "google_reviews" and not ent.has_feature("social_inbox"):
+        raise entitlement_403(
+            "WhatsApp and social inbox are not included in your plan.",
+            "social_inbox",
+        )
 
     try:
         channel = await create_channel(body, ctx.user, db)

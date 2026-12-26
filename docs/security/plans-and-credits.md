@@ -11,17 +11,24 @@ Plans live in the `plans` table, not in application branches.
 
 | Column | Meaning |
 |---|---|
-| `slug` | Stable identifier used by code (`free-trial`, `starter`, `pro`, `growth`, `enterprise`). |
+| `slug` | Stable identifier used by code. Public: `core`, `growth`, `enterprise`. Internal/legacy: `free-trial`, `starter`, `pro` (and conditional `growth-legacy`). |
 | `price_cents` | Monthly price shown to the tenant. |
 | `included_credit_cents` | AI credit bundled when the plan is activated. |
 | `max_channels`, `max_messages_per_month` | Usage limits (null = unlimited). |
-| `features` | JSON map of feature flags (`ai_replies`, `reviews`, `analytics`, ...). |
-| `is_active`, `sort_order` | Catalog visibility and ordering. |
+| `max_locations` | Google location cap (Core 3, Growth 5, Enterprise null = unlimited with a 20-branch sales floor). |
+| `features` | JSON map of feature flags (`ai_replies`, `reports`, `guard`, ...). |
+| `is_active`, `is_public`, `sort_order` | Catalog visibility and ordering. `is_public=false` hides legacy/internal rows from `/api/v1/billing/plans` while keeping them active for existing subscribers. |
 
 The launch rows are seeded by migration `1043cfd670ba`; migration
-`a1c2e3f4b5d6` sets the free-trial credit to $10. Operators can edit the
-catalog through `/api/v1/admin/plans` and the admin **Plans** page. Runtime
-code must not add `if plan == "pro"` checks for entitlement decisions.
+`a1c2e3f4b5d6` sets the free-trial credit to $10. Migration
+`20261231390000` aligns the public catalog to **Core / Growth / Enterprise**
+and adds `plans.is_public`; `free-trial` stays active internally (Core
+features, 14-day signup trial) and legacy Starter/Pro stay active but hidden.
+If any tenant was subscribed to the old Growth row, the migration copies it
+to a hidden `growth-legacy` plan and moves those subscriptions so nothing is
+silently downgraded. Operators can edit the catalog through
+`/api/v1/admin/plans` and the admin **Plans** page. Runtime code must not add
+`if plan == "pro"` checks for entitlement decisions.
 
 ## 2. Resolution and enforcement
 
@@ -59,18 +66,31 @@ Enforcement points:
 
 ### Enforced feature keys
 
-The admin catalog contains 26 keys. The keys below are wired into a request
-path; the rest are stored and displayed but do not gate anything.
+The admin catalog contains **29 keys**. The keys below are wired into a
+request path (and, where noted below, the MCP tool wrapper and background
+workers); the rest are stored and displayed but do not gate anything.
 
 | Key | Enforced at | What it actually blocks |
 |---|---|---|
 | `channels` | `channels/router.py` connect path | Starting a new channel connection |
-| `messaging` | inbox, template and WhatsApp AI reply paths | Outbound WhatsApp messages |
+| `messaging` | inbox, template and WhatsApp AI reply paths | Outbound messaging (WhatsApp quota also gates sends) |
 | `ai_replies` | `llm/gateway.py` | Every LLM call through the gateway (review replies, assistant, AI analytics, chat) |
+| `scheduling` | `posts/router.py` schedule write paths | Scheduling a post (instant publish/draft stay open) |
 | `benchmarking` | `benchmark/router.py` dependency on every benchmark route | The Benchmark dashboard/API, including own-location comparisons |
 | `benchmark_external` | analytics external-peer endpoints; benchmark search/save/refresh and any comparison/history/review/theme/AI-summary request containing a saved peer | Fetching, refreshing, or comparing external competitor peers |
 | `databank` | `rag/router.py` write paths | Creating a databank, uploading files, writing crawl sources |
 | `crawler` | `rag/router.py` crawl write/preview paths | Website discovery, one-shot scrape, creating/updating a crawl source |
+| `verifications` | `channels/router.py` verification write paths | Starting/completing location verification |
+| `bulk_edit_csv` | `locations/router.py` bulk upload path | Bulk CSV location updates |
+| `ticket_assignment` | inbox/review-issue assignment write paths | Assigning tickets/conversations to teammates |
+| `reports` | `reports/router.py` all routes; monthly reports worker | Reports archive/generation/download and automatic monthly generation/email |
+| `employee_mentions` | `analytics/staff_router.py` all `/api/v1/staff` routes | Employee registry, mentions, backfill and staff profiles |
+| `leads` | `channels/leads.py` all `/api/v1/leads` routes; MCP lead tool | Reading/working captured leads |
+| `social_inbox` | non-Google channel connect, Meta OAuth/WhatsApp session, X connect; social inbox MCP tools; `/dashboard/channels/{inbox,whatsapp,instagram,facebook,x}` page gates | Connecting or using WhatsApp/Instagram/Facebook/X social inbox surfaces |
+| `review_requests` | analytics review-request + campaign write routes; MCP draft/send tools | Creating/sending/cancelling review requests and campaigns |
+| `guard` | `guard/router.py` all routes; `guard-monitor` worker; Guard MCP tools; `/dashboard/guard` page gate | Guard profile monitoring, pending-edit checks, restore requests and photo alerts |
+| `brand_protection` | Guard brand routes + brand-only alert access; `guard-brand-scan` worker; Brand Protection MCP tools | Brand profile/keywords/whitelist/scans, fake-listing/lookalike alerts, report guides and evidence packets |
+| `integrations_api` | Foodics router authenticated routes; Foodics/order MCP tools | POS (Foodics) integration endpoints and order tools |
 
 `crawler` is Enterprise-only. Migration `20261117120000` sets it false on every
 plan, then true on `enterprise`; a per-tenant `features_override` can grant it
@@ -79,14 +99,31 @@ open so a downgraded tenant can inspect and clean up existing data. The UI
 hides the Website card when the flag is off, but the API denial — including the
 `X-Entitlement-Denied: crawler` header — is the real gate.
 
-The plan limits `max_channels` and `max_messages_per_month` are also enforced
-at those same paths. A per-tenant `features_override` works for the enforced
-keys above; for every other catalog key it persists but has no runtime effect
-yet.
+Guard split: `guard` (Growth+) covers profile watching, pending edits, restore
+and **media alerts** (foreign-contact-number photo alerts). `brand_protection`
+(Enterprise) covers brand scans, fake-branch / lookalike / impersonation
+alerts, report guides and evidence packets. Growth's `/guard/alerts` feed is
+filtered to `SUSPICIOUS_MEDIA` alerts; brand-only alert types, brand routes
+and evidence packets return `403` with `X-Entitlement-Denied: brand_protection`.
+The branded scan worker runs the full `scan_brand` for Enterprise and a
+media-only sweep for Growth (`scan_guard_media_only`), so photo alerts do not
+require the Brand Protection plan. `guard-monitor` skips tenants without
+`guard`.
+
+MCP parity: `mcp_server/tooling.py` maps guarded tool names to the same
+feature keys (Guard, Brand Protection, social inbox, leads, review requests,
+reports, POS/order tools). A denied tool returns a tool error and writes a
+`denied` audit row with `error_code=feature_denied`.
+
+The plan limits `max_channels`, `max_messages_per_month`, `max_locations`,
+`max_team_members`, `max_regenerations_day` are enforced at those same paths.
+A per-tenant `features_override` works for the enforced keys above; for every
+other catalog key it persists but has no runtime effect yet.
 
 `ai_replies` is currently a master AI switch, not a review-only flag. Turning
 it off disables every budgeted LLM call. The separate `assistant`, `reviews`,
-`analytics` and `voice` keys are not independently enforced.
+`analytics`, `automation`, `voice`, `voice_replies`, `posts`, `media`,
+`social_response_style` and `growth` keys are not independently enforced.
 
 ### AI Visibility Research
 
@@ -113,9 +150,8 @@ Implementation and integrity invariants live in
 
 The remaining catalog keys are **catalog-only today**:
 
-`reviews`, `posts`, `media`, `analytics`, `automation`, `leads`, `voice`,
-`scheduling`, `assistant`, `social_response_style`, `bulk_edit_csv`,
-`verifications`, `growth`, `ticket_assignment`, `voice_replies`.
+`reviews`, `posts`, `media`, `analytics`, `automation`, `voice`,
+`assistant`, `social_response_style`, `growth`, `voice_replies`.
 
 The phantom keys (`ai_search`, `ask_sayvors_premium`, `priority_support`,
 `sla`) were removed from the catalog and from every plan's features JSONB by

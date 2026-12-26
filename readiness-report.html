@@ -4118,6 +4118,50 @@ order by created_at desc limit 5;</code></pre>
   </table></div>
 
   <p class="note"><strong>Items 3 (ASK Sayvors) and 9 (response style)</strong> stay unlimited per product decision; item 10 (voice replies) is handled by design via the DB beta gate. Item 15 closed 2026-11-14 (numeric limits rendered + FeatureLock page gates). Nothing remains open in this workstream. Do not push unless explicitly asked (repo rule 4).</p>
+
+  <div class="card">
+    <h3><span class="chip ok">Done 2026-12-26</span> Core / Growth / Enterprise plan alignment</h3>
+    <p>Migration <code>20261231390000_plan_alignment.py</code> adds
+    <code>plans.is_public</code>, creates <strong>Core</strong> (3 branches),
+    reshapes <strong>Growth</strong> (5 branches) and <strong>Enterprise</strong>
+    (unlimited / 20-branch sales floor), and aligns features to the deck:
+    Core = branch ops + dialect replies + tickets/alerts/today brief/reports +
+    benchmarking + employee mentions; Growth = Core + WhatsApp/social inbox +
+    leads/handoff + review requests + Guard alerts/photo protection;
+    Enterprise = Growth + full Brand Protection + website crawler +
+    integrations/API. <code>free-trial</code> stays internal (Core features,
+    hidden); legacy Starter/Pro stay active + hidden, and old Growth subscribers
+    are preserved on a hidden <code>growth-legacy</code> row. Public
+    <code>/api/v1/billing/plans</code> filters <code>is_public=true</code>;
+    tenant plans page lists Core/Growth/Enterprise and requests any of them.</p>
+    <p>Catalog expanded to 29 feature keys (+<code>reports</code>,
+    <code>employee_mentions</code>, <code>social_inbox</code>,
+    <code>review_requests</code>, <code>guard</code>,
+    <code>brand_protection</code>, <code>integrations_api</code>). Backend
+    gates with <code>X-Entitlement-Denied</code>: reports routes + monthly
+    worker skip, staff routes, leads routes, Guard routes/worker/brand-only
+    alert split (Growth sees media alerts only; Enterprise gets brand
+    alerts/evidence), brand worker full scan vs Growth
+    <code>scan_guard_media_only</code>, non-Google channel connect + Meta/X
+    connect, review-request/campaign writes, Foodics routes. MCP
+    <code>tooling.py</code> maps 44 tools to the same keys and audits
+    <code>feature_denied</code>. Frontend labels/order now cover all 29 keys
+    (including previously missing <code>crawler</code> and
+    <code>benchmark_external</code>), route gates/layouts for Guard, Reports
+    and social inbox. Fixed a pre-existing broken import in the channel connect
+    path (<code>...channels.service</code> → <code>.service</code>).</p>
+    <p><strong>Tests:</strong> <code>tests/test_plan_alignment.py</code> (11
+    tests: migration maps/tier boundaries, public catalog filter, all new
+    route/worker/MCP gates, Guard-vs-Brand alert split). Scoped existing
+    suites green: plan gate files, billing/requests/feature catalog/migration
+    heads, Guard, staff mentions, location reports, MCP tooling/plan
+    access/visibility. Docs: <code>docs/security/plans-and-credits.md</code>
+    updated (29 keys, 19 enforced); open follow-ups tracked in
+    <code>TODO-plan-alignment.md</code> (pricing/limits confirmation,
+    order/payment review-request trigger and "advanced integrations/API"
+    definition, Growth media-alert UI split, trial expiry, self-serve
+    checkout).</p>
+  </div>
 </section>
 
 <section id="infra-8gb">

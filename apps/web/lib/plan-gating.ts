@@ -20,6 +20,13 @@ export const SURFACE_FEATURES = {
   "/dashboard/verification": "verifications",
   "/dashboard/growth": "growth",
   "/dashboard/leads": "leads",
+  "/dashboard/guard": "guard",
+  "/dashboard/reports": "reports",
+  "/dashboard/channels/inbox": "social_inbox",
+  "/dashboard/channels/whatsapp": "social_inbox",
+  "/dashboard/channels/instagram": "social_inbox",
+  "/dashboard/channels/facebook": "social_inbox",
+  "/dashboard/channels/x": "social_inbox",
 } as const;
 
 export type GatedSurface = keyof typeof SURFACE_FEATURES;
@@ -34,6 +41,7 @@ const PLAN_SLUG_KEYS: Record<string, PlanNameKey> = {
   free: "free",
   starter: "starter",
   pro: "pro",
+  core: "core",
   growth: "growth",
   enterprise: "enterprise",
 };

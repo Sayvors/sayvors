@@ -38,13 +38,11 @@ function fmtNum(n: number, locale: string): string {
   }).format(n);
 }
 
-// Online card payments are not connected yet. Until they are, only the
-// included free trial and the sales-assisted Enterprise plan are actionable;
-// so only those are listed. Starter/Pro/Growth stay seeded in the catalog for
-// when payments land, but showing a price with no way to buy it reads as a
-// broken checkout.
-const ENABLED_PLAN_SLUGS = new Set(["free-trial", "enterprise"]);
-const TRIAL_CREDIT_CENTS = 1000; // $10 - keep in step with TRIAL_CREDIT_CENTS
+// The public catalog is Core / Growth / Enterprise (2026-12 plan alignment).
+// Legacy Starter/Pro and the internal free-trial fallback are hidden by the
+// API's is_public filter; these three open a sales request until online card
+// payments are connected.
+const ENABLED_PLAN_SLUGS = new Set(["core", "growth", "enterprise"]);
 
 function PlanCard({
   plan,
@@ -67,8 +65,7 @@ function PlanCard({
   const labels = locale === "ar" ? FEATURE_LABELS_AR : FEATURE_LABELS;
   const features = FEATURE_ORDER.filter((k) => (plan.features || {})[k]);
   const isEnterprise = plan.slug === "enterprise";
-  const isTrial = plan.slug === "free-trial";
-  const creditCents = isTrial ? TRIAL_CREDIT_CENTS : plan.included_credit_cents;
+  const creditCents = plan.included_credit_cents;
   return (
     <div
       className={`relative flex flex-col rounded-[8px] border border-ink/[0.08] bg-white p-6 ${
@@ -169,7 +166,7 @@ function PlanCard({
 
       <button
         onClick={onSelect}
-        disabled={current || (isEnterprise && selectBusy)}
+        disabled={current || selectBusy}
         className={`w-full rounded-[8px] px-4 py-3 text-[13px] font-bold transition-all ${
           current
             ? "cursor-default bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
@@ -178,13 +175,11 @@ function PlanCard({
       >
         {current
           ? t.dashboard.plans.currentPlanCta
-          : isEnterprise
-            ? selectBusy
-              ? t.dashboard.billing.topup.sending
-              : t.dashboard.plans.request
-            : t.dashboard.plans.included}
+          : selectBusy
+            ? t.dashboard.billing.topup.sending
+            : t.dashboard.plans.request}
       </button>
-      {isEnterprise && (selectNotice || selectError) && (
+      {(selectNotice || selectError) && (
         <p
           role="status"
           className={`mt-2 text-[11px] leading-snug ${
@@ -202,6 +197,7 @@ export default function PlansPage() {
   const { t, locale } = useI18n();
   const queryClient = useQueryClient();
   const [requestBusy, setRequestBusy] = useState(false);
+  const [requestSlug, setRequestSlug] = useState<string | null>(null);
   const [requestNotice, setRequestNotice] = useState<string | null>(null);
   const [requestError, setRequestError] = useState<string | null>(null);
   const { data: plans, isLoading: plansLoading } = useQuery({
@@ -226,12 +222,13 @@ export default function PlansPage() {
   const maxChannels = entitlements?.max_channels ?? null;
 
   const handleSelect = async (plan: WebPlan) => {
-    if (plan.slug !== "enterprise") return;
+    if (!ENABLED_PLAN_SLUGS.has(plan.slug)) return;
     setRequestBusy(true);
+    setRequestSlug(plan.slug);
     setRequestNotice(null);
     setRequestError(null);
     try {
-      const result = await createBillingRequest({ kind: "plan", plan_slug: "enterprise" });
+      const result = await createBillingRequest({ kind: "plan", plan_slug: plan.slug });
       setRequestNotice(result.duplicate ? t.dashboard.billing.topup.duplicate : t.dashboard.billing.topup.sent);
       await queryClient.invalidateQueries({ queryKey: ["billing", "requests"] });
     } catch (e) {
@@ -337,9 +334,9 @@ export default function PlansPage() {
               current={p.slug === currentSlug}
               scPerUsd={budget?.credits_per_usd ?? 1000}
               onSelect={() => void handleSelect(p)}
-              selectBusy={requestBusy}
-              selectNotice={requestNotice}
-              selectError={requestError}
+              selectBusy={requestBusy && requestSlug === p.slug}
+              selectNotice={requestSlug === p.slug ? requestNotice : null}
+              selectError={requestSlug === p.slug ? requestError : null}
             />
           ))}
         </div>

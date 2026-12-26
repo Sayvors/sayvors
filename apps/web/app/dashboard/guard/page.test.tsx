@@ -103,6 +103,18 @@ function mockQueries() {
   queries.useQuery.mockImplementation(
     (options: { queryKey: readonly unknown[] }) => {
       const key = options.queryKey;
+      if (key[0] === "billing" && key[1] === "entitlements") {
+        return {
+          data: {
+            plan_slug: "enterprise",
+            features: { guard: true, brand_protection: true },
+          },
+          isPending: false,
+          isError: false,
+          isFetching: false,
+          refetch: vi.fn(),
+        };
+      }
       if (key[0] === "guard" && key[1] === "locations") {
         return {
           data: { items: [LOCATION], total: 1, mode: MODE_ON },
@@ -436,6 +448,18 @@ describe("Guard dashboard page", () => {
     queries.useQuery.mockImplementation(
       (options: { queryKey: readonly unknown[] }) => {
         const key = options.queryKey;
+        if (key[0] === "billing" && key[1] === "entitlements") {
+          return {
+            data: {
+              plan_slug: "enterprise",
+              features: { guard: true, brand_protection: true },
+            },
+            isPending: false,
+            isError: false,
+            isFetching: false,
+            refetch: vi.fn(),
+          };
+        }
         if (key[0] === "guard" && key[1] === "locations") {
           return {
             data: {

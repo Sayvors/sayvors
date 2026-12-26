@@ -5,8 +5,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import GuardBrandProtection from "@/components/dashboard/GuardBrandProtection";
+import { getEntitlements } from "@/lib/api-billing";
 import { apiFetch } from "@/lib/api-rag";
 import { formatGuardValue } from "@/lib/guard-format";
+import { queryKeys } from "@/lib/query-keys";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 interface GuardMode {
@@ -440,6 +442,21 @@ export default function GuardPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [approvalUrl, setApprovalUrl] = useState<string | null>(null);
   const [requestedKey, setRequestedKey] = useState(0);
+  const entitlementsQuery = useQuery({
+    queryKey: queryKeys.billing.entitlements(),
+    queryFn: getEntitlements,
+  });
+  const brandAllowed =
+    entitlementsQuery.data?.features?.brand_protection === true;
+
+  useEffect(() => {
+    if (!entitlementsQuery.data || brandAllowed || tab !== "brand") return;
+    setTab("monitoring");
+    const url = new URL(window.location.href);
+    url.searchParams.delete("tab");
+    url.hash = "";
+    window.history.replaceState({}, "", `${url.pathname}${url.search}`);
+  }, [brandAllowed, entitlementsQuery.data, tab]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -709,24 +726,26 @@ export default function GuardPage() {
           >
             {copy.tabMonitoring}
           </button>
-          <button
-            type="button"
-            role="tab"
-            id="guard-tab-brand"
-            aria-selected={tab === "brand"}
-            aria-controls="guard-panel-brand"
-            onClick={() => selectTab("brand")}
-            className={`rounded-[8px] px-3 py-1.5 text-[12px] font-bold transition ${
-              tab === "brand"
-                ? "bg-deep-violet text-white"
-                : "text-[var(--ui-ink-2)] hover:bg-[var(--ui-sunken)]"
-            }`}
-          >
-            {copy.tabBrand}
-          </button>
+          {brandAllowed && (
+            <button
+              type="button"
+              role="tab"
+              id="guard-tab-brand"
+              aria-selected={tab === "brand"}
+              aria-controls="guard-panel-brand"
+              onClick={() => selectTab("brand")}
+              className={`rounded-[8px] px-3 py-1.5 text-[12px] font-bold transition ${
+                tab === "brand"
+                  ? "bg-deep-violet text-white"
+                  : "text-[var(--ui-ink-2)] hover:bg-[var(--ui-sunken)]"
+              }`}
+            >
+              {copy.tabBrand}
+            </button>
+          )}
         </div>
 
-        {tab === "brand" ? (
+        {tab === "brand" && brandAllowed ? (
           <div
             id="guard-panel-brand"
             role="tabpanel"

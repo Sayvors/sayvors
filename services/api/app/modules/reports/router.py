@@ -12,12 +12,17 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...core.deps import get_current_user, get_db
+from ..billing.entitlements import require_feature
 from ..team.context import TenantContext, require_perm, tenant_id_of
 from ..users.models import User
 from . import service
 from .models import LocationReport
 
-router = APIRouter(prefix="/api/v1/reports", tags=["reports"])
+router = APIRouter(
+    prefix="/api/v1/reports",
+    tags=["reports"],
+    dependencies=[Depends(require_feature("reports"))],
+)
 
 
 class ReportOut(BaseModel):

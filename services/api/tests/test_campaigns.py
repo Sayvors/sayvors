@@ -111,7 +111,7 @@ async def _seed_endpoint_plan(db, user_id):
     plan = Plan(
         id="plan-campaign-endpoint", slug="campaign-endpoint", name="Campaign Plan",
         max_campaigns_per_month=3, max_campaign_days=14,
-        features={"reviews": True}, is_active=True, sort_order=98,
+        features={"reviews": True, "review_requests": True}, is_active=True, sort_order=98,
     )
     db.add(plan)
     await db.commit()

@@ -3286,7 +3286,8 @@ async def list_plans(_admin=Depends(require_admin)):
                 max_quick_research_month=r.max_quick_research_month,
                 max_deep_research_month=r.max_deep_research_month,
                 x_limits=r.x_limits or {},
-                features=r.features or {}, is_active=r.is_active, sort_order=r.sort_order,
+                features=r.features or {}, is_active=r.is_active,
+                is_public=bool(r.is_public), sort_order=r.sort_order,
             )
             for r in rows
         ]
@@ -3318,7 +3319,8 @@ async def create_plan(body: PlanCreate, _admin=Depends(require_admin)):
             max_quick_research_month=body.max_quick_research_month,
             max_deep_research_month=body.max_deep_research_month,
             x_limits=clean_x_limits,
-            features=sanitize_features(body.features), is_active=body.is_active, sort_order=body.sort_order,
+            features=sanitize_features(body.features), is_active=body.is_active,
+            is_public=body.is_public, sort_order=body.sort_order,
         )
         db.add(plan)
         await db.commit()
@@ -3330,7 +3332,8 @@ async def create_plan(body: PlanCreate, _admin=Depends(require_admin)):
             max_quick_research_month=plan.max_quick_research_month,
             max_deep_research_month=plan.max_deep_research_month,
             x_limits=plan.x_limits or {},
-            features=plan.features or {}, is_active=plan.is_active, sort_order=plan.sort_order,
+            features=plan.features or {}, is_active=plan.is_active,
+            is_public=bool(plan.is_public), sort_order=plan.sort_order,
         )
 
 
@@ -3376,6 +3379,8 @@ async def update_plan(plan_id: str, body: PlanUpdate, _admin=Depends(require_adm
             plan.features = sanitize_features(body.features)
         if body.is_active is not None:
             plan.is_active = body.is_active
+        if body.is_public is not None:
+            plan.is_public = body.is_public
         if body.sort_order is not None:
             plan.sort_order = body.sort_order
         await db.commit()
@@ -3390,7 +3395,8 @@ async def update_plan(plan_id: str, body: PlanUpdate, _admin=Depends(require_adm
             max_quick_research_month=plan.max_quick_research_month,
             max_deep_research_month=plan.max_deep_research_month,
             x_limits=plan.x_limits or {},
-            features=plan.features or {}, is_active=plan.is_active, sort_order=plan.sort_order,
+            features=plan.features or {}, is_active=plan.is_active,
+            is_public=bool(plan.is_public), sort_order=plan.sort_order,
         )
 
 

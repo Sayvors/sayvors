@@ -16,6 +16,9 @@ REAL_KEYS = {
     "assistant", "social_response_style", "bulk_edit_csv", "benchmarking",
     "benchmark_external", "verifications", "growth", "ticket_assignment",
     "voice_replies", "crawler",
+    # Plan alignment: Core / Growth / Enterprise.
+    "reports", "employee_mentions", "social_inbox", "review_requests",
+    "guard", "brand_protection", "integrations_api",
 }
 
 
