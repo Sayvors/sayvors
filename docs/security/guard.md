@@ -575,7 +575,12 @@ Checks run cheapest-first:
    `llm.gateway.complete(..., purpose="guard.media_verdict")`; the prompt
    requires strict JSON `{verdict, categories, confidence, summary, reasons}`
    with bounded categories (`spam_contact`, `scam_fraud`, `impersonation`,
-   `abusive_hate`, `nsfw`, `illegal_goods`, `unrelated`). Invalid JSON/model
+   `abusive_hate`, `nsfw`, `illegal_goods`, `unrelated`). The prompt receives
+   the official branch name(s), official phone number(s) and official
+   website(s) and explicitly excludes normal storefront/building/sign photos
+   showing the business's own name/phone/website/address; a visibly written
+   non-official mobile number/email/URL/QR code can be flagged as
+   `spam_contact` (and scam/impersonation content as those categories). Invalid JSON/model
    errors are retried failures, never silent clean results. Flagging requires
    `confidence >= GUARD_BRAND_MEDIA_MIN_CONFIDENCE` (default 60); low
    confidence is recorded clean with `below_confidence_threshold`. With no

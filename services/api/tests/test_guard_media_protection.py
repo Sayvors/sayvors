@@ -485,6 +485,10 @@ async def test_vision_verdict_alerts_new_image_and_dedupes_identical_bytes(
     assert len(calls) == 1
     assert calls[0]["purpose"] == "guard.media_verdict"
     assert calls[0]["images"] and calls[0]["images"][0][0] == "image/png"
+    vision_prompt = calls[0]["messages"][0].content
+    assert "+966500000001" in vision_prompt
+    assert "must NOT be treated as spam" in vision_prompt
+    assert "storefront sign" in vision_prompt
     alerts = list((await db.execute(select(GuardAlert).order_by(GuardAlert.first_seen_at))).scalars().all())
     engines = {alert.detected_value["engine"] for alert in alerts}
     assert engines == {"rules+vision", "cached_hash"}
