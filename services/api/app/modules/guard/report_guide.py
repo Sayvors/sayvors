@@ -17,10 +17,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..users.models import User
+from . import media_protection
 from . import website_protection as web_protection
 from .brand_protection import (
     ALERT_TYPE_DUPLICATE,
     ALERT_TYPE_FAKE,
+    ALERT_TYPE_MEDIA,
     ALERT_TYPE_REVIEW_ANOMALY,
     ALERT_TYPE_TAMPER,
     GOOGLE_REDRESSAL_FORM_URL,
@@ -853,6 +855,149 @@ def _review_anomaly_guide(alert: GuardAlert, brand_name: str) -> dict[str, Any]:
     }
 
 
+def _media_guide(alert: GuardAlert, brand_name: str) -> dict[str, Any]:
+    """Copy-ready guidance for a suspicious gallery/review photo."""
+    detected = alert.detected_value or {}
+    source = str(detected.get("media_source") or "gallery")
+    is_review = source == "review"
+    branch_place_id = _clean(
+        detected.get("branch_place_id") or detected.get("official_place_id")
+    )
+    maps_url = _place_maps_url(branch_place_id, alert.google_maps_uri)
+    listing_name = (
+        _clean(alert.listing_name or detected.get("branch_name"))
+        or "our official location"
+    )
+    categories = [
+        str(item) for item in (detected.get("categories") or []) if str(item).strip()
+    ]
+    raw_labels = [
+        str(item)
+        for item in (detected.get("category_labels") or [])
+        if str(item).strip()
+    ]
+    labels = raw_labels or [
+        media_protection.CATEGORY_LABELS.get(item, item) for item in categories
+    ]
+    summary = _clean(detected.get("summary"))
+    reasons = _unique_strings(detected.get("reasons"), limit=4)
+    sha = _clean(detected.get("content_sha256"))
+    confidence = detected.get("confidence")
+    confidence_text = (
+        f"Detection confidence: {round(float(confidence) * 100)}%. "
+        if isinstance(confidence, (int, float))
+        else ""
+    )
+    review_rating = detected.get("review_rating")
+    media_label = "customer review photo" if is_review else "gallery or profile photo"
+    what = "; ".join(labels) or "content that needs review"
+    explanation = (
+        f"Our official Google Business Profile location \"{listing_name}\""
+        + (f" ({brand_name})" if brand_name else "")
+        + f" shows a {media_label}"
+        + (
+            f" attached to a {review_rating}-star customer review"
+            if is_review and review_rating
+            else ""
+        )
+        + f" that Sayvors Guard flagged as {what}. "
+        + (f"{summary} " if summary else "")
+        + (f"Reasons: {'; '.join(reasons)}. " if reasons else "")
+        + confidence_text
+        + (f"Photo SHA-256 fingerprint: {sha}. " if sha else "")
+        + "Please review this media and remove or restrict it if it violates "
+        "Google's policies for business profiles or reviews. We are the "
+        "verified owner of this business location."
+    )
+    if is_review:
+        media_location = "Photo attached to a customer review on this location"
+        checklist = [
+            "Open this official branch's reviews on Google Maps and locate the flagged review photo.",
+            "Use the review's Report review / Report photo option and explain that the image contains the issue described below.",
+            "If the photo is from the owner gallery or profile instead, use Google Business Profile > Photos.",
+            "Review the photo yourself first: the category is automated and advisory.",
+            "Attach the stored preview or evidence packet; do not redistribute illegal or abusive imagery.",
+            "Return to Sayvors Guard and mark this alert reported after you submit.",
+        ]
+    else:
+        media_location = "Photo in the official Google Business Profile gallery/profile"
+        checklist = [
+            "Open Google Business Profile > Photos for this branch and locate the flagged photo.",
+            "Use the photo's report/remove option, or submit the Google Business Redressal Complaint Form with the fields below.",
+            "Paste the exact Google Maps URL and the explanation below so Google can find the location.",
+            "Review the photo yourself first: the category is automated and advisory.",
+            "Attach the stored preview or evidence packet; do not redistribute illegal or abusive imagery.",
+            "Return to Sayvors Guard and mark this alert reported after you submit.",
+        ]
+    return {
+        "alert_id": alert.id,
+        "alert_type": alert.alert_type,
+        "brand_name": brand_name,
+        "listing_name": listing_name,
+        "category": "Suspicious media on an official location",
+        "category_reason": (
+            "Gallery and review photos are reviewed manually by Google; report "
+            "the photo through Maps/Business Profile or the Business Redressal "
+            "Complaint Form. Sayvors never deletes or reports media for you."
+        ),
+        "form_url": GOOGLE_REDRESSAL_FORM_URL,
+        "maps_url": maps_url,
+        "fields": [
+            {
+                "key": "public_url",
+                "label": "What is the public URL for the location",
+                "value": maps_url or "",
+                "hint": "Paste this exact Google Maps URL for your official branch.",
+                "multiline": False,
+                "copyable": bool(maps_url),
+            },
+            {
+                "key": "media_location",
+                "label": "Where the media appears",
+                "value": media_location,
+                "hint": "Tells Google whether to look in the gallery or on a review.",
+                "multiline": False,
+                "copyable": True,
+            },
+            {
+                "key": "what_was_found",
+                "label": "What was found in the media",
+                "value": "; ".join(labels) or "Suspicious media",
+                "hint": "Automated category labels; verify the image yourself first.",
+                "multiline": False,
+                "copyable": True,
+            },
+            {
+                "key": "media_fingerprint",
+                "label": "Photo SHA-256 fingerprint",
+                "value": sha,
+                "hint": "Useful when describing the exact image to Google.",
+                "multiline": False,
+                "copyable": bool(sha),
+            },
+            {
+                "key": "explanation",
+                "label": "Why you believe the content is malicious",
+                "value": explanation,
+                "hint": "Paste the full explanation; it names the branch and the reported issue.",
+                "multiline": True,
+                "copyable": True,
+            },
+        ],
+        "explanation": explanation,
+        "checklist": checklist,
+        "notes": [
+            "Sayvors never deletes photos or submits reports to Google automatically.",
+            "Google's Business Profile API exposes owner gallery media and review-attached media only; customer-contributed Maps photos and Street View/360 imagery are not covered.",
+            "The classification is automated and advisory; review the photo yourself before reporting.",
+            "Previews of abusive, sexual or illegal imagery are not copied into Sayvors storage; inspect the original on Google Maps.",
+            "Google decides what action to take and response times vary; Sayvors cannot guarantee removal.",
+            "Do not redistribute illegal, abusive or sexual imagery; keep it only for reporting.",
+            "This is not legal advice.",
+        ],
+    }
+
+
 async def build_report_guide(
     db: AsyncSession,
     tenant_id: str,
@@ -883,6 +1028,10 @@ async def build_report_guide(
         brand = await db.get(GuardBrand, alert.brand_id)
         brand_name = _clean(brand.name if brand is not None else "")
         return _review_anomaly_guide(alert, brand_name)
+    if alert.alert_type == ALERT_TYPE_MEDIA:
+        brand = await db.get(GuardBrand, alert.brand_id)
+        brand_name = _clean(brand.name if brand is not None else "")
+        return _media_guide(alert, brand_name)
     if alert.alert_type not in (ALERT_TYPE_FAKE, ALERT_TYPE_TAMPER):
         raise ValueError("This alert type does not use the Google Business Redressal form.")
 

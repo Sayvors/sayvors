@@ -55,6 +55,10 @@ _WEBSITE_TYPES = {
 
 def _target(row) -> str:
     detected = row.detected_value or {}
+    if row.alert_type == "SUSPICIOUS_MEDIA":
+        source = "review" if str(detected.get("media_source") or "") == "review" else "gallery"
+        branch = row.listing_name or detected.get("branch_name") or row.place_id or "-"
+        return f"{branch} ({source} photo)"
     if row.alert_type in _WEBSITE_TYPES:
         return str(detected.get("domain") or row.address or row.place_id or "-")
     return str(row.listing_name or detected.get("name") or row.place_id or "-")
@@ -62,6 +66,8 @@ def _target(row) -> str:
 
 def _reference(row) -> str:
     detected = row.detected_value or {}
+    if row.alert_type == "SUSPICIOUS_MEDIA":
+        return str(detected.get("branch_place_id") or row.place_id or "-")
     if row.alert_type in _WEBSITE_TYPES:
         return str(detected.get("url") or row.place_id or "-")
     return str(row.place_id or "-")
@@ -69,6 +75,21 @@ def _reference(row) -> str:
 
 def _evidence(row) -> str:
     detected = row.detected_value or {}
+    if row.alert_type == "SUSPICIOUS_MEDIA":
+        labels = [
+            str(item)
+            for item in (
+                detected.get("category_labels") or detected.get("categories") or []
+            )
+            if str(item).strip()
+        ]
+        summary = str(detected.get("summary") or "").strip()
+        bits = []
+        if labels:
+            bits.append(", ".join(labels[:4]))
+        if summary:
+            bits.append(summary)
+        return "; ".join(bits) or "-"
     if row.alert_type == "DATA_TAMPERED":
         from ...guard import fields as guard_fields
 
@@ -415,6 +436,8 @@ async def sayvors_guard_brand_status() -> str:
     open_website = sum(open_by_type.get(item, 0) for item in website_types)
     open_fake = open_by_type.get(bp.ALERT_TYPE_FAKE, 0)
     open_tampered = open_by_type.get(bp.ALERT_TYPE_TAMPER, 0)
+    open_media = open_by_type.get(bp.ALERT_TYPE_MEDIA, 0)
+    media_enabled = bool(bp.media_protection.media_scan_enabled())
     countries = [
         str(code).upper()
         for code in (brand.region_codes or [])
@@ -430,7 +453,8 @@ async def sayvors_guard_brand_status() -> str:
         f"- Visibility: Google Places configured: {'yes' if bp.places_configured() else 'no'}"
         f"; free Maps fallback: {'on' if bp.free_maps_fallback_enabled() else 'off'}"
         f"; website protection: "
-        f"{'on' if getattr(brand, 'website_scan_enabled', True) and bp.web_protection.website_scan_enabled() else 'off'}",
+        f"{'on' if getattr(brand, 'website_scan_enabled', True) and bp.web_protection.website_scan_enabled() else 'off'}"
+        f"; media protection: {'on' if media_enabled else 'off'}",
         f"- Countries: {', '.join(countries) if countries else 'Worldwide'}",
         f"- Official domains: {', '.join(official_domains) if official_domains else '-'}",
         f"- Approved partner domains: {', '.join(approved_domains) if approved_domains else '-'}",
@@ -439,7 +463,8 @@ async def sayvors_guard_brand_status() -> str:
         f"- Official branches: {len(whitelist)}"
         + (f" ({', '.join(branch_names[:5])}{'...' if len(branch_names) > 5 else ''})" if branch_names else ""),
         f"- Alerts: {open_total} open of {total_alerts} total "
-        f"(fake listings: {open_fake}; unauthorized edits: {open_tampered}; website risks: {open_website})",
+        f"(fake listings: {open_fake}; unauthorized edits: {open_tampered}; "
+        f"website risks: {open_website}; suspicious media: {open_media})",
         f"- Scheduled scanning: {'ON' if brand.scan_enabled else 'OFF'} every {int(brand.scan_interval_hours or 12)}h",
         f"- Last scan: {_when(brand.last_scan_at)}",
         f"- Next scan: {_when(brand.next_scan_at)}",
@@ -452,9 +477,14 @@ async def sayvors_guard_brand_status() -> str:
             f"; {int(last_scan.queries or 0)} queries"
             f"; {int(last_scan.candidates or 0)} candidates"
             f"; {int(last_scan.alerts_created or 0)} new alerts"
+            f"; media checked {int(getattr(last_scan, 'media_checked', 0) or 0)}"
+            f" (baselined {int(getattr(last_scan, 'media_baselined', 0) or 0)},"
+            f" flagged {int(getattr(last_scan, 'media_flagged', 0) or 0)})"
         )
         if last_scan.website_error:
             lines.append(f"- Website note: {short(last_scan.website_error, 240)}")
+        if getattr(last_scan, "media_error", None):
+            lines.append(f"- Media note: {short(last_scan.media_error, 240)}")
     lines.append(f"- Dashboard: {dashboard_url('/dashboard/guard#brand-protection')}")
     return "\n".join(lines)
 
@@ -470,7 +500,9 @@ async def sayvors_guard_brand_alerts(
 
     Args:
         alert_type: optional exact type: FAKE_LISTING, DATA_TAMPERED,
-            LOOKALIKE_DOMAIN, WEBSITE_IMPERSONATION or UNAUTHORIZED_AGENT_SITE.
+            DUPLICATE_LISTING, REVIEW_ANOMALY, SUSPICIOUS_MEDIA,
+            LOOKALIKE_DOMAIN, WEBSITE_IMPERSONATION, UNAUTHORIZED_AGENT_SITE
+            or UNEXPECTED_SUBDOMAIN.
         status: optional OPEN, REPORTED, RESOLVED or IGNORED.
         limit: maximum rows (1-100, default 20).
         offset: pagination offset (0-100000).
@@ -611,6 +643,8 @@ async def sayvors_guard_brand_scans(limit: int = 10) -> str:
                 "candidates",
                 "website queries",
                 "website candidates",
+                "media checked",
+                "media flagged",
                 "new alerts",
                 "result",
             ],
@@ -624,10 +658,13 @@ async def sayvors_guard_brand_scans(limit: int = 10) -> str:
                     int(row.candidates or 0),
                     int(getattr(row, "website_queries", 0) or 0),
                     int(getattr(row, "website_candidates", 0) or 0),
+                    int(getattr(row, "media_checked", 0) or 0),
+                    int(getattr(row, "media_flagged", 0) or 0),
                     int(row.alerts_created or 0),
                     short(
                         row.error
                         or getattr(row, "website_error", None)
+                        or getattr(row, "media_error", None)
                         or "ok",
                         90,
                     ),
@@ -672,11 +709,16 @@ async def sayvors_guard_brand_scan(scan_id: str) -> str:
         f"- Candidates checked: {int(detail.get('candidates') or 0)} "
         f"(website: {int(detail.get('website_candidates') or 0)})",
         f"- New alerts: {int(detail.get('alerts_created') or 0)}",
+        f"- Media checked: {int(detail.get('media_checked') or 0)}"
+        f" (baselined on first sync: {int(detail.get('media_baselined') or 0)},"
+        f" flagged: {int(detail.get('media_flagged') or 0)})",
     ]
     if detail.get("error"):
         lines.append(f"- Error: {short(detail['error'], 300)}")
     if detail.get("website_error"):
         lines.append(f"- Website warning: {short(detail['website_error'], 300)}")
+    if detail.get("media_error"):
+        lines.append(f"- Media warning: {short(detail['media_error'], 300)}")
     review = detail.get("website_review") or []
     if review:
         lines.append(
@@ -686,7 +728,8 @@ async def sayvors_guard_brand_scan(scan_id: str) -> str:
     log = detail.get("candidate_log") or {}
     locations = [row for row in (log.get("locations") or []) if isinstance(row, dict)]
     websites = [row for row in (log.get("websites") or []) if isinstance(row, dict)]
-    if locations or websites:
+    media_entries = [row for row in (log.get("media") or []) if isinstance(row, dict)]
+    if locations or websites or media_entries:
         lines.append("")
         lines.append("## Candidate log (checked, with verdicts)")
         for entry in locations[:15]:
@@ -703,8 +746,30 @@ async def sayvors_guard_brand_scan(scan_id: str) -> str:
                 f"- Website [{entry.get('verdict')}] {escape_cell(str(label))}"
                 + (f" - {detail_text}" if detail_text else "")
             )
+        for entry in media_entries[:15]:
+            label = entry.get("branch") or entry.get("place_id") or "-"
+            source_label = entry.get("source") or "gallery"
+            detail_bits = [
+                str(part)
+                for part in (
+                    entry.get("reason"),
+                    ", ".join(str(c) for c in (entry.get("categories") or [])),
+                    f"x{entry.get('count')}" if entry.get("count") else None,
+                    entry.get("error"),
+                )
+                if part
+            ]
+            lines.append(
+                f"- Media [{entry.get('verdict')}] {escape_cell(str(label))}"
+                f" ({source_label})"
+                + (f" - {'; '.join(detail_bits)}" if detail_bits else "")
+            )
         truncated = log.get("truncated") or {}
-        if truncated.get("locations") or truncated.get("websites"):
+        if (
+            truncated.get("locations")
+            or truncated.get("websites")
+            or truncated.get("media")
+        ):
             lines.append("- Log truncated at the per-scan cap; counts are in the dashboard.")
     scan_path = "/dashboard/guard/scans/" + str(detail["id"])
     lines.append(f"- Dashboard: {dashboard_url(scan_path)}")
@@ -766,6 +831,33 @@ async def sayvors_guard_brand_scan(scan_id: str) -> str:
                             f" -> "
                             f"{guard_fields.value_preview(change.get('new'), limit=80)}"
                         )
+        elif alert.get("alert_type") == "SUSPICIOUS_MEDIA":
+            source_label = (
+                "Google review photo"
+                if str(detected.get("media_source") or "") == "review"
+                else "Google gallery/profile photo"
+            )
+            lines.append(f"- Media: {source_label}")
+            if detected.get("branch_name") or detected.get("branch_place_id"):
+                lines.append(
+                    "- Branch: "
+                    + escape_cell(
+                        str(detected.get("branch_name") or "-")
+                    )
+                    + f" ({detected.get('branch_place_id') or '-'})"
+                )
+            labels = detected.get("category_labels") or detected.get("categories")
+            if isinstance(labels, list) and labels:
+                lines.append("- Categories: " + ", ".join(str(x) for x in labels[:5]))
+            if detected.get("summary"):
+                lines.append(f"- Summary: {short(detected['summary'], 300)}")
+            reasons = detected.get("reasons")
+            if isinstance(reasons, list) and reasons:
+                lines.append("- Reasons: " + "; ".join(str(x) for x in reasons[:4]))
+            if detected.get("content_sha256"):
+                lines.append(f"- SHA-256: {detected['content_sha256']}")
+            if detected.get("media_url"):
+                lines.append(f"- Stored preview: {detected['media_url']}")
         elif alert.get("website_url") or str(alert.get("alert_type", "")).endswith(
             ("_DOMAIN", "_IMPERSONATION", "_SITE")
         ):

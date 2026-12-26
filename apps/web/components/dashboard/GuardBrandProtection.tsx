@@ -14,6 +14,7 @@ import {
   summarizeScanError,
 } from "@/lib/guard-format";
 import { mapsPlaceUrl } from "@/lib/google-links";
+import { resolveMediaUrl } from "@/lib/media-url";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 interface GuardBrand {
@@ -27,6 +28,7 @@ interface GuardBrand {
   approved_domains?: string[];
   website_scan_enabled?: boolean;
   website_scan_available?: boolean;
+  media_scan_available?: boolean;
   region_codes?: string[];
   alert_email: string | null;
   scan_enabled: boolean;
@@ -175,8 +177,8 @@ const COPY = {
     howSteps: [
       "Set your brand name, official/partner domains and search keywords/aliases in Configuration below.",
       "Your official branches are the connected Google locations plus any branch you add manually. Listings using your brand name that are not on this list are treated as suspicious.",
-      "Sayvors scans Google Places and the web (public search + certificate transparency) on your schedule, or manually when you click Scan now. Each scan is saved under Scans & results.",
-      "Review alerts under Suspicious listings, websites & edits. Report fake listings or unauthorized edits to Google, or suspicious websites to Google Safe Browsing and the registrar/host yourself, then mark the alert reported or resolved.",
+      "Sayvors scans Google Places, the web (public search + certificate transparency) and new photos in your connected Google locations' gallery and reviews on your schedule, or manually when you click Scan now. Existing photos are baselined on the first sync; only newly added photos are checked. Each scan is saved under Scans & results.",
+      "Review alerts under Suspicious listings, websites & edits. Report fake listings or unauthorized edits to Google, suspicious photos through the photo report guide, or suspicious websites to Google Safe Browsing and the registrar/host yourself, then mark the alert reported or resolved. Nothing is auto-deleted or auto-reported.",
     ],
     howFootnote:
       "Sayvors never reports on your behalf. You review each alert and decide what to submit.",
@@ -377,6 +379,29 @@ const COPY = {
     fakeListing: "Suspected fake listing",
     duplicateListing: "Duplicate listing",
     reviewAnomaly: "Review anomaly",
+    mediaAlert: "Suspicious photo",
+    mediaEvidence: "Photo evidence",
+    mediaSourceGallery: "Google gallery/profile photo",
+    mediaSourceReview: "Customer review photo",
+    mediaCategories: "What the photo appears to contain",
+    mediaConfidence: "Detection confidence",
+    mediaFingerprint: "Photo SHA-256",
+    mediaSummary: "Summary",
+    mediaReasons: "Reasons",
+    previewWithheld: "Preview withheld: sensitive category",
+    branchLabel: "Branch",
+    ignoreMedia: "Ignore photo",
+    tipIgnoreMedia:
+      "Ignore this photo and suppress future alerts for identical content",
+    mediaCategoryLabels: {
+      spam_contact: "Spam / contact solicitation",
+      scam_fraud: "Scam or fraud",
+      impersonation: "Brand impersonation",
+      abusive_hate: "Abusive or hateful content",
+      nsfw: "Sexual or graphic content",
+      illegal_goods: "Illegal goods or content",
+      unrelated: "Unrelated promotional content",
+    } as Record<string, string>,
     tampered: "Unauthorized edit",
     lookalike: "Lookalike domain",
     impersonation: "Impersonation website",
@@ -494,8 +519,8 @@ const COPY = {
     howSteps: [
       "اضبط اسم النشاط والنطاقات الرسمية/للشركاء وكلمات البحث والأسماء البديلة في الإعدادات بالأسفل.",
       "الفروع الرسمية هي مواقع Google المتصلة بالإضافة إلى أي فرع تضيفه يدوياً. أي قائمة تستخدم اسم نشاطك وليست ضمن هذه القائمة تُعتبر مشبوهة.",
-      "تفحص سيفورز Google Places والويب (بحث عام + سجلات شفافية الشهادات) حسب الجدول، أو يدوياً عند الضغط على «افحص الآن». يُحفظ كل فحص في «الفحوصات ونتائجها».",
-      "راجع التنبيهات في «القوائم والمواقع والتعديلات المشبوهة». أبلغ Google أو Google Safe Browsing والمسجّل/المستضيف بنفسك، ثم حدّد التنبيه كمُبلَغ أو محلول.",
+      "تفحص سيفورز Google Places والويب (بحث عام + سجلات شفافية الشهادات) والصور الجديدة في معرض مواقع Google المتصلة وتقييماتها حسب الجدول، أو يدوياً عند الضغط على «افحص الآن». تُسجَّل الصور الموجودة كخط أساس في أول مزامنة؛ وتُفحص فقط الصور الجديدة. يُحفظ كل فحص في «الفحوصات ونتائجها».",
+      "راجع التنبيهات في «القوائم والمواقع والتعديلات المشبوهة». أبلغ Google أو دليل الإبلاغ عن الصور أو Google Safe Browsing والمسجّل/المستضيف بنفسك، ثم حدّد التنبيه كمُبلَغ أو محلول. لا يتم حذف أو إبلاغ تلقائي.",
     ],
     howFootnote:
       "سيفورز لا يرسل بلاغات نيابة عنك. أنت تراجع كل تنبيه وتقرر ما ترسله.",
@@ -696,6 +721,29 @@ const COPY = {
     fakeListing: "قائمة مزيفة محتملة",
     duplicateListing: "قائمة مكررة",
     reviewAnomaly: "خلل في التقييمات",
+    mediaAlert: "صورة مشبوهة",
+    mediaEvidence: "أدلة الصورة",
+    mediaSourceGallery: "صورة من معرض/ملف Google",
+    mediaSourceReview: "صورة مرفقة بتقييم عميل",
+    mediaCategories: "ما يبدو أنه في الصورة",
+    mediaConfidence: "درجة الثقة في التصنيف",
+    mediaFingerprint: "بصمة الصورة SHA-256",
+    mediaSummary: "الملخص",
+    mediaReasons: "الأسباب",
+    previewWithheld: "تم حجب المعاينة: تصنيف حساس",
+    branchLabel: "الفرع",
+    ignoreMedia: "تجاهل الصورة",
+    tipIgnoreMedia:
+      "تجاهل هذه الصورة ومنع تنبيهات مماثلة لنفس المحتوى مستقبلاً",
+    mediaCategoryLabels: {
+      spam_contact: "رسائل مزعجة / طلب تواصل",
+      scam_fraud: "احتيال أو نصب",
+      impersonation: "انتحال هوية العلامة",
+      abusive_hate: "محتوى مسيء أو كراهية",
+      nsfw: "محتوى جنسي أو صادم",
+      illegal_goods: "سلع أو محتوى غير قانوني",
+      unrelated: "محتوى ترويجي غير مرتبط",
+    } as Record<string, string>,
     tampered: "تعديل غير مصرح به",
     lookalike: "نطاق مشابه",
     impersonation: "موقع انتحال",
@@ -848,6 +896,7 @@ interface AlertTypeCopy {
   fakeListing: string;
   duplicateListing: string;
   reviewAnomaly: string;
+  mediaAlert: string;
   tampered: string;
   lookalike: string;
   impersonation: string;
@@ -863,6 +912,8 @@ function alertTypeLabel(alertType: string, copy: AlertTypeCopy): string {
       return copy.duplicateListing;
     case "REVIEW_ANOMALY":
       return copy.reviewAnomaly;
+    case "SUSPICIOUS_MEDIA":
+      return copy.mediaAlert;
     case "DATA_TAMPERED":
       return copy.tampered;
     case "LOOKALIKE_DOMAIN":
@@ -1097,7 +1148,17 @@ export default function GuardBrandProtection() {
   const fallbackEnabled = brand?.free_fallback_enabled !== false;
   const websiteAvailable =
     brand?.website_scan_available !== false && brand?.website_scan_enabled !== false;
-  const canScan = Boolean(brand?.places_configured || fallbackEnabled || websiteAvailable);
+  const hasConnectedGoogleBranch = (overview?.whitelist ?? []).some(
+    (row) => row.source === "google_channel" && Boolean(row.channel_id),
+  );
+  const mediaAvailable =
+    brand?.media_scan_available === true && hasConnectedGoogleBranch;
+  const canScan = Boolean(
+    brand?.places_configured ||
+      fallbackEnabled ||
+      websiteAvailable ||
+      mediaAvailable,
+  );
   const selectableAlerts = alerts.filter(
     (alert) => alert.status !== "RESOLVED" && alert.status !== "IGNORED",
   );
@@ -2303,6 +2364,7 @@ export default function GuardBrandProtection() {
               ["FAKE_LISTING", c.fakeListing],
               ["DUPLICATE_LISTING", c.duplicateListing],
               ["REVIEW_ANOMALY", c.reviewAnomaly],
+              ["SUSPICIOUS_MEDIA", c.mediaAlert],
               ["DATA_TAMPERED", c.tampered],
               ["LOOKALIKE_DOMAIN", c.lookalike],
               ["WEBSITE_IMPERSONATION", c.impersonation],
@@ -2516,9 +2578,44 @@ export default function GuardBrandProtection() {
               const duplicate = alert.alert_type === "DUPLICATE_LISTING";
               const impersonation =
                 alert.alert_type === "WEBSITE_IMPERSONATION";
+              const media = alert.alert_type === "SUSPICIOUS_MEDIA";
+              const mediaSource = String(detected.media_source || "");
+              const mediaSourceLabel =
+                mediaSource === "review" ? c.mediaSourceReview : c.mediaSourceGallery;
+              const mediaBranchPlaceId =
+                typeof detected.branch_place_id === "string"
+                  ? detected.branch_place_id
+                  : "";
+              const rawMediaUrl =
+                typeof detected.media_url === "string" ? detected.media_url : null;
+              const mediaUrl =
+                media &&
+                rawMediaUrl &&
+                (rawMediaUrl.startsWith("/media-files/") ||
+                  rawMediaUrl.startsWith("https://"))
+                  ? resolveMediaUrl(rawMediaUrl)
+                  : null;
+              const mediaCategories = Array.isArray(detected.categories)
+                ? (detected.categories as unknown[]).map((item) => String(item))
+                : [];
+              const mediaSummary =
+                typeof detected.summary === "string" ? detected.summary : "";
+              const mediaReasons = Array.isArray(detected.reasons)
+                ? (detected.reasons as unknown[]).map((item) => String(item))
+                : [];
+              const mediaConfidence =
+                typeof detected.confidence === "number"
+                  ? detected.confidence
+                  : null;
+              const mediaSha =
+                typeof detected.content_sha256 === "string"
+                  ? detected.content_sha256
+                  : "";
+              const previewWithheld = Boolean(detected.preview_withheld);
               const maps = isWebsite
                 ? null
-                : mapsPlaceUrl(alert.place_id) ?? safeHttpUrl(alert.google_maps_uri);
+                : mapsPlaceUrl(media ? mediaBranchPlaceId : alert.place_id) ??
+                  safeHttpUrl(alert.google_maps_uri);
               const report = safeHttpUrl(alert.report_url);
               const websiteDomain = String(
                 detected.domain || (alert.place_id || "").replace(/^web:/, ""),
@@ -2543,7 +2640,8 @@ export default function GuardBrandProtection() {
                 <li
                   key={alert.id}
                   style={{
-                    borderInlineStartColor: fake || impersonation ? "#dc2626" : "#d97706",
+                    borderInlineStartColor:
+                      fake || impersonation || media ? "#dc2626" : "#d97706",
                   }}
                   className={`rounded-[8px] border border-s-4 border-[var(--ui-line)] p-4 transition ${
                     selectedAlertIds.has(alert.id)
@@ -2573,7 +2671,7 @@ export default function GuardBrandProtection() {
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span
                           className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                            fake || impersonation
+                            fake || impersonation || media
                               ? "bg-red-600 text-white"
                               : "bg-amber-600 text-white"
                           }`}
@@ -2619,7 +2717,14 @@ export default function GuardBrandProtection() {
                         )
                       )}
                       <p className="mt-1 break-all text-[10.5px] text-[var(--ui-ink-2)]">
-                        {isWebsite ? (
+                        {media ? (
+                          <>
+                            {c.branchLabel}:{" "}
+                            {mediaBranchPlaceId || alert.listing_name || "—"}
+                            {" · "}
+                            {mediaSourceLabel}
+                          </>
+                        ) : isWebsite ? (
                           <>
                             {websiteUrl ? (
                               <a
@@ -2648,7 +2753,85 @@ export default function GuardBrandProtection() {
                     </span>
                   </div>
 
-                  {fake ? (
+                  {media ? (
+                    <div className="mt-3 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3 text-[11.5px]">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <p className="font-bold text-[var(--ui-ink)]">
+                          {c.mediaEvidence}
+                        </p>
+                        <span className="rounded-full bg-[var(--ui-sunken)] px-2 py-0.5 text-[10px] font-bold text-[var(--ui-ink-2)]">
+                          {mediaSourceLabel}
+                        </span>
+                      </div>
+                      <div className="mt-2 grid gap-3 sm:grid-cols-[minmax(0,160px)_minmax(0,1fr)]">
+                        {mediaUrl && (
+                          <img
+                            src={mediaUrl}
+                            alt={c.mediaEvidence}
+                            className="max-h-40 w-full rounded-[6px] border border-[var(--ui-line)] object-contain"
+                          />
+                        )}
+                        <div className="min-w-0">
+                          {previewWithheld && (
+                            <p className="mb-1 text-[10.5px] font-semibold text-amber-800">
+                              {c.previewWithheld}
+                            </p>
+                          )}
+                          <p className="text-[10px] font-bold uppercase tracking-[0.06em] text-[var(--ui-ink-2)]">
+                            {c.mediaCategories}
+                          </p>
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {mediaCategories.length > 0 ? (
+                              mediaCategories.map((category) => (
+                                <span
+                                  key={category}
+                                  className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-800"
+                                >
+                                  {c.mediaCategoryLabels[category] || category}
+                                </span>
+                              ))
+                            ) : (
+                              <span className="text-[var(--ui-ink-2)]">—</span>
+                            )}
+                          </div>
+                          {mediaSummary && (
+                            <p className="mt-2 leading-relaxed text-[var(--ui-ink)]">
+                              {mediaSummary}
+                            </p>
+                          )}
+                          {mediaReasons.length > 0 && (
+                            <ul className="mt-1.5 list-disc space-y-0.5 ps-4 text-[11px] leading-relaxed text-[var(--ui-ink-2)]">
+                              {mediaReasons.slice(0, 4).map((item, idx) => (
+                                <li key={`${alert.id}-media-${idx}`}>{item}</li>
+                              ))}
+                            </ul>
+                          )}
+                          <dl className="mt-2 grid gap-1.5 sm:grid-cols-2">
+                            {mediaConfidence !== null && (
+                              <div>
+                                <dt className="font-bold text-[var(--ui-ink)]">
+                                  {c.mediaConfidence}
+                                </dt>
+                                <dd className="text-[var(--ui-ink-2)]">
+                                  {Math.round(mediaConfidence * 100)}%
+                                </dd>
+                              </div>
+                            )}
+                            {mediaSha && (
+                              <div className="min-w-0">
+                                <dt className="font-bold text-[var(--ui-ink)]">
+                                  {c.mediaFingerprint}
+                                </dt>
+                                <dd className="break-all font-mono text-[10px] text-[var(--ui-ink-2)]">
+                                  {mediaSha}
+                                </dd>
+                              </div>
+                            )}
+                          </dl>
+                        </div>
+                      </div>
+                    </div>
+                  ) : fake ? (
                     <dl className="mt-3 grid gap-2 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3 text-[11.5px] sm:grid-cols-2">
                       <div>
                         <dt className="font-bold text-[var(--ui-ink)]">{c.detected}</dt>
@@ -3071,6 +3254,19 @@ export default function GuardBrandProtection() {
                         {c.markResolved}
                       </button>
                     )}
+                    {media &&
+                      alert.status !== "IGNORED" &&
+                      alert.status !== "RESOLVED" && (
+                        <button
+                          type="button"
+                          title={c.tipIgnoreMedia}
+                          onClick={() => void setAlert(alert.id, "IGNORED")}
+                          disabled={busy !== null}
+                          className={SECONDARY_BUTTON}
+                        >
+                          {c.ignoreMedia}
+                        </button>
+                      )}
                     {(fake || isWebsite) &&
                       alert.status !== "IGNORED" &&
                       alert.status !== "RESOLVED" && (
@@ -3084,7 +3280,7 @@ export default function GuardBrandProtection() {
                           {isWebsite ? c.websiteWhitelist : c.whitelistAlert}
                         </button>
                       )}
-                    {!fake && !isWebsite && alert.channel_id && (
+                    {!media && !fake && !isWebsite && alert.channel_id && (
                       <Link
                         href={`/dashboard/guard/locations/${encodeURIComponent(alert.channel_id)}`}
                         title={c.tipViewChanges}

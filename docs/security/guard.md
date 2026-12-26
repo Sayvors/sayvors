@@ -512,9 +512,125 @@ Configuration (`services/api/app/config.py`):
 `SSL_MATE_CT_API_KEY` (empty), `CTLOGS_API_KEY` (empty),
 `GOOGLE_WEB_RISK_API_KEY` (empty).
 
-Retention: `retention.cleanup_guard_alerts` and `retention.cleanup_guard_scans`
-(registered in `cleanup_all`) prune `RESOLVED`/`IGNORED` `guard_alerts` and
-`guard_brand_scans` older than `GUARD_ALERT_RETENTION_DAYS` (default 365).
+### Media protection — gallery + review photos
+
+Media protection runs inside the same brand scan on the brand's configured
+`scan_interval_hours` cadence (scheduled worker, manual `Scan now`, MCP scan)
+for every connected Google Business Profile location that has credentials.
+Implementation: `services/api/app/modules/guard/media_protection.py`.
+
+Coverage and source limits:
+- **Gallery/profile media:** `locations.media.list` (owner Business Profile
+  media, paginated by the existing client, bounded per location).
+- **Review-attached media:** `locations.reviews.list` `reviewMediaItems`
+  (attached photos/videos on customer reviews).
+- Google's Business Profile API does **not** expose customer-contributed Maps
+  photos or Street View/360 imagery; those are not covered and the report
+  guide states this explicitly.
+- Google's FIFE/thumbnail URLs are short-lived. The sync never stores those
+  URLs; it downloads bytes when checking a new item and, for suspicious
+  non-sensitive findings, stores one preview in Sayvors media storage
+  (`/media-files/...`). Preview bytes for `nsfw`, `illegal_goods` and
+  `abusive_hate` categories are **not** copied to storage
+  (`preview_withheld: sensitive_category`); the alert keeps the categories,
+  hash, summary, reasons and report guide.
+
+Baseline vs new items (`guard_media_items`):
+- First sync for each `(channel_id, source)` inserts a tiny sentinel row plus
+  every existing item with `status=baseline` (gallery name or
+  `review_id#index`, media kind, place/location). Baseline items are never
+  downloaded or checked; only `last_seen_at` is refreshed on later syncs.
+- Later syncs only queue unseen items (`status=pending`); items that failed a
+  check are retried up to `GUARD_BRAND_MEDIA_MAX_ATTEMPTS` (default 3). A
+  per-scan check cap (`GUARD_BRAND_MEDIA_MAX_CHECKS_PER_SCAN`, default 20)
+  leaves extra new items `pending` for the next scan; a per-location cap
+  bounds listing (`GUARD_BRAND_MEDIA_MAX_ITEMS_PER_LOCATION`, default 200) and
+  the number of branches (`GUARD_BRAND_MEDIA_MAX_LOCATIONS`, default 20).
+- Non-image/video media is metadata-only (no download/visual classification);
+  its description/review text still goes through the deterministic checks.
+- Per-location gallery or review listing failures are isolated, logged and
+  recorded in `guard_brand_scans.media_error`; an item check failure is stored
+  on the item (`status=pending|failed`, bounded error in `verdict`) and in the
+  scan candidate log. Media errors never fail the scan.
+
+Checks run cheapest-first:
+1. SSRF-safe, DNS-pinned download (`core.http.assert_public_http_url` +
+   `core.pinned_http.fetch_pinned_bytes`), size cap
+   `GUARD_BRAND_MEDIA_MAX_BYTES` (default 8 MB), magic-byte raster check
+   (JPEG/PNG/GIF/WEBP only; HTML/SVG rejected) and Pillow decode/decompression
+   bomb check (40 MP ceiling).
+2. SHA-256 fingerprint. Identical bytes reuse the first verdict
+   (`engine=cached_hash`) so one scan never spends duplicate vision calls.
+   If the owner marked a media alert `IGNORED`, future identical content is
+   suppressed (`engine=hash_suppressed`, `reasons=[owner_ignored_same_content]`).
+3. Deterministic metadata rules (`metadata_signals`) over gallery
+   description/label and attached review text/name: URL, email and phone
+   regexes (official hosts/phones ignored), contact/order keywords, scam/
+   gambling/loan keywords, impersonation claims, abusive/hate, NSFW and
+   illegal-goods keywords (English + Arabic). Any hit flags the item with
+   explainable signals/categories and skips the vision call.
+4. Optional multimodal vision classification when a model is configured
+   (settings `GUARD_BRAND_MEDIA_VISION_MODEL`, else admin Platform config
+   `banner_vision_model`, else `BANNER_VISION_MODEL`). One image per call via
+   `llm.gateway.complete(..., purpose="guard.media_verdict")`; the prompt
+   requires strict JSON `{verdict, categories, confidence, summary, reasons}`
+   with bounded categories (`spam_contact`, `scam_fraud`, `impersonation`,
+   `abusive_hate`, `nsfw`, `illegal_goods`, `unrelated`). Invalid JSON/model
+   errors are retried failures, never silent clean results. Flagging requires
+   `confidence >= GUARD_BRAND_MEDIA_MIN_CONFIDENCE` (default 60); low
+   confidence is recorded clean with `below_confidence_threshold`. With no
+   vision model configured only step 3 runs and the verdict records
+   `vision_skipped=not_configured`.
+
+Alerting and actions:
+- Suspicious items become `SUSPICIOUS_MEDIA` alerts
+  (`place_id=media:<guard_media_items.id>`) with the official branch
+  `place_id`, channel, source, categories/labels, confidence, summary,
+  reasons/signals, model, content SHA-256 and preview metadata
+  (`media_url`/`preview_withheld`). Severity is high for scam/impersonation/
+  abusive/NSFW/illegal categories or confidence >= 0.9, otherwise medium.
+- One batched in-app notification and one Sayvors-branded summary email cover
+  the scan/batch alongside other alert types (`Suspicious photo` tile/card).
+  Subjects/From never include attacker-controlled text; titles use the
+  official branch name and fixed wording.
+- `GUARD_BRAND_MEDIA_SHADOW=true` records suspicious items with
+  `status=shadow` and candidate-log reason `shadow_mode`, creates no alerts/
+  notifications/emails, and notes the count in `media_error` (same pattern as
+  website shadow mode).
+- Nothing is auto-deleted or auto-reported. `GET
+  /api/v1/guard/alerts/{id}/report-guide` returns a media-specific copy-ready
+  guide (Maps branch URL, media location gallery vs review, labels, SHA-256,
+  explanation, checklist to report the photo/review directly in Google Maps or
+  via the Business Redressal Complaint Form, no-guarantee/not-legal-advice
+  notes). The evidence packet manifest includes `manifest.media` and uses the
+  official branch role in Google Maps URL rows. Marking the alert `IGNORED`
+  suppresses identical content by hash; `RESOLVED`/`REPORTED` behave as other
+  alerts.
+- Scan records store `media_checked`, `media_baselined`, `media_flagged` and
+  `media_error`; `candidate_log.media` holds bounded per-scan verdicts
+  (`baseline` summary, `pending`, `clean`, `alert`, `shadow`, `failed`,
+  `skipped` with `truncated.media`). The scan detail page, Guard Brand
+  Protection UI (filter/label/evidence card/`Ignore photo`) and MCP status/
+  alert/scan tools expose these readouts.
+- Configuration (`services/api/app/config.py`): `GUARD_BRAND_MEDIA_ENABLED`
+  (true), `GUARD_BRAND_MEDIA_SHADOW` (false),
+  `GUARD_BRAND_MEDIA_VISION_MODEL` (""), `GUARD_BRAND_MEDIA_MIN_CONFIDENCE`
+  (60), `GUARD_BRAND_MEDIA_MAX_LOCATIONS` (20),
+  `GUARD_BRAND_MEDIA_MAX_CHECKS_PER_SCAN` (20),
+  `GUARD_BRAND_MEDIA_MAX_ITEMS_PER_LOCATION` (200),
+  `GUARD_BRAND_MEDIA_MAX_ATTEMPTS` (3),
+  `GUARD_BRAND_MEDIA_MAX_BYTES` (8388608),
+  `GUARD_BRAND_MEDIA_TIMEOUT_SECONDS` (15.0),
+  `GUARD_BRAND_MEDIA_RETENTION_DAYS` (90).
+- Migration `20261231360000_guard_brand_media_protection.py` creates
+  `guard_media_items` and adds the `guard_brand_scans.media_*` columns.
+
+Retention: `retention.cleanup_guard_alerts`, `retention.cleanup_guard_scans` and
+`retention.cleanup_guard_media` (registered in `cleanup_all`) prune
+`RESOLVED`/`IGNORED` `guard_alerts`, `guard_brand_scans` older than
+`GUARD_ALERT_RETENTION_DAYS` (default 365) and media rows not seen within
+`GUARD_BRAND_MEDIA_RETENTION_DAYS` (default 90; baseline sentinel rows are
+kept, suspicious preview files deleted best-effort with their row).
 `OPEN`/`REPORTED` alerts are never pruned.
 
 Not yet implemented (planned in `readiness-report.html#brand-protection-plan`):
@@ -525,7 +641,9 @@ MCP Brand Protection tools (`services/api/app/modules/mcp_server/tools/brand_pro
 - Read (`sayvors:read`): `sayvors_guard_brand_profile`,
   `sayvors_guard_brand_status`, `sayvors_guard_brand_alerts`,
   `sayvors_guard_brand_scans`, `sayvors_guard_brand_scan`,
-  `sayvors_guard_alert_report_guide`.
+  `sayvors_guard_alert_report_guide`, `sayvors_guard_alert_evidence_packet`.
+  Status/scan output includes media protection state, media counters/warnings
+  and `SUSPICIOUS_MEDIA` alerts/candidate-log rows.
 - Write (`sayvors:write`): `sayvors_update_guard_brand_profile`,
   `sayvors_add_guard_brand_keyword`, `sayvors_remove_guard_brand_keyword`,
   `sayvors_run_guard_brand_scan`, `sayvors_update_guard_alert_status`,
@@ -546,7 +664,12 @@ official-phone query, Places pagination/consumer-alert fields, whitelist
 validation (rejected NOT_FOUND, moved ids, stored status), and review-health
 anomaly alerts with the extortion guide) and
 `services/api/tests/test_mcp_brand_protection.py` (MCP read/write/profile/
-scope).
+scope) and `services/api/tests/test_guard_media_protection.py` (metadata
+signals, strict vision JSON, image validation, baseline-then-new gallery +
+review sync, source failure isolation, vision dedupe/low confidence, retry/
+invalid image handling, shadow mode, ignored-hash suppression, per-scan check
+cap, media-only scan + worker cadence, report guide/evidence packet/API/MCP,
+retention cleanup).
 
 ## Not In Scope (Yet)
 

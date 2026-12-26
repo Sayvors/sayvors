@@ -797,6 +797,76 @@ describe("GuardBrandProtection", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows suspicious media evidence and ignores the photo", async () => {
+    const mediaAlert = {
+      ...ALERTS.items[0],
+      id: "media-alert-1",
+      alert_type: "SUSPICIOUS_MEDIA",
+      place_id: "media:row-1",
+      channel_id: "ch-1",
+      listing_name: "Tamkeen HR Riyadh",
+      google_maps_uri:
+        "https://www.google.com/maps/place/?q=place_id:ChIJ-official-1",
+      detected_value: {
+        media_source: "gallery",
+        media_kind: "image",
+        branch_place_id: "ChIJ-official-1",
+        branch_name: "Tamkeen HR Riyadh",
+        categories: ["spam_contact", "scam_fraud"],
+        category_labels: ["Spam / contact solicitation", "Scam or fraud"],
+        confidence: 0.92,
+        summary: "The photo promotes a fake loan offer.",
+        reasons: ["Loan offer and contact number"],
+        content_sha256: "a".repeat(64),
+        media_url: "/media-files/u/abcdef.png",
+      },
+      expected_value: {
+        official_names: ["Tamkeen HR Riyadh"],
+        official_place_ids: ["ChIJ-official-1"],
+      },
+    };
+    alertsPayload = { ...ALERTS, items: [mediaAlert], total: 1 };
+    mockQueries();
+    api.apiFetch.mockResolvedValue({ ...mediaAlert, status: "IGNORED" });
+    render(<GuardBrandProtection />);
+
+    expect(screen.getAllByText("Suspicious photo").length).toBeGreaterThan(0);
+    expect(screen.getByText("Photo evidence")).toBeInTheDocument();
+    expect(screen.getByText("Spam / contact solicitation")).toBeInTheDocument();
+    expect(
+      screen.getByText("The photo promotes a fake loan offer."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("92%")).toBeInTheDocument();
+    expect(screen.getByText("a".repeat(64))).toBeInTheDocument();
+    expect(screen.getByAltText("Photo evidence")).toHaveAttribute(
+      "src",
+      "/media-files/u/abcdef.png",
+    );
+    expect(
+      screen.getByText(/Branch: ChIJ-official-1 · Google gallery\/profile photo/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Open on Google Maps" }),
+    ).toHaveAttribute(
+      "href",
+      "https://www.google.com/maps/place/?q=place_id:ChIJ-official-1",
+    );
+    expect(
+      screen.queryByRole("button", { name: "This is my official branch" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Ignore photo" }));
+    await waitFor(() =>
+      expect(api.apiFetch).toHaveBeenCalledWith(
+        "/api/v1/guard/alerts/media-alert-1/status",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({ status: "IGNORED" }),
+        }),
+      ),
+    );
+  });
+
   it("summarizes raw scan failures instead of dumping SQL", () => {
     const rawSql = `(asyncpg.exceptions.InterfaceError) connection is closed
 [SQL: SELECT guard_brand_scan.id FROM guard_brand_scan]

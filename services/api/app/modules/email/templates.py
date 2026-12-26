@@ -383,6 +383,7 @@ def guard_alert_email(
     summary: str,
     duplicate_count: int = 0,
     review_count: int = 0,
+    media_count: int = 0,
     dashboard_url: str,
     report_url: str,
     frontend_url: str,
@@ -433,6 +434,9 @@ def guard_alert_email(
             kind_color = "#6B3FB5"
         elif kind == "REVIEW_ANOMALY":
             kind_label = "Review anomaly"
+            kind_color = "#B42318"
+        elif kind == "SUSPICIOUS_MEDIA":
+            kind_label = "Suspicious photo"
             kind_color = "#B42318"
         else:
             kind_label = "Unauthorized edit"
@@ -523,11 +527,11 @@ def guard_alert_email(
       for <strong style="color:{INK};">{safe_brand}</strong>.
     </p>
     <p style="font-family:{SANS};margin:0 0 18px;font-size:13px;line-height:21px;color:{BODY};">
-      {safe_summary}. Review each item below — report fake listings, unauthorized edits or suspicious websites yourself, then mark them in Sayvors.
+      {safe_summary}. Review each item below — report fake listings, unauthorized edits, suspicious photos or suspicious websites yourself, then mark them in Sayvors.
     </p>
     {deadline_html}
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 14px;">
-      <tr>{_tile(total, "New alerts")}{_tile(fake_count, "Fake listings")}{_tile(tamper_count, "Unauthorized edits")}{_tile(website_count, "Website risks")}{_tile(duplicate_count, "Duplicate listings") if duplicate_count else ""}{_tile(review_count, "Review anomalies") if review_count else ""}</tr>
+      <tr>{_tile(total, "New alerts")}{_tile(fake_count, "Fake listings")}{_tile(tamper_count, "Unauthorized edits")}{_tile(website_count, "Website risks")}{_tile(duplicate_count, "Duplicate listings") if duplicate_count else ""}{_tile(review_count, "Review anomalies") if review_count else ""}{_tile(media_count, "Suspicious photos") if media_count else ""}</tr>
     </table>
     {cta}
     <p style="font-family:{SANS};margin:0 0 22px;font-size:12px;line-height:18px;color:{MUTED};text-align:center;">
@@ -540,7 +544,7 @@ def guard_alert_email(
       <tr><td style="padding:16px 18px;">
         <p style="font-family:{SANS};margin:0 0 8px;font-size:13px;line-height:19px;font-weight:700;color:{NOTE_TEXT};">Report manually — Sayvors never auto-reports</p>
         <p style="font-family:{SANS};margin:0 0 12px;font-size:12.5px;line-height:20px;color:{NOTE_TEXT};">
-          Open the listing on Google Maps or use the Google Business Redressal Complaint Form for Google threats. For suspicious websites, open the site, report it to Google Safe Browsing and your registrar/host, then return to Sayvors Guard and mark the alert reported or resolved.
+          Open the listing on Google Maps or use the Google Business Redressal Complaint Form for Google threats. For suspicious photos, verify the image and use the report guide to report the photo or review directly on Google Maps, then mark the alert reported or resolved. For suspicious websites, open the site, report it to Google Safe Browsing and your registrar/host, then return to Sayvors Guard and mark the alert reported or resolved.
         </p>
         <p style="font-family:{SANS};margin:0 0 12px;font-size:12px;line-height:19px;color:{NOTE_TEXT};">
           Sayvors cannot guarantee Google's action or response time. Keep the case id, and re-check the listing or website after 2, 4 and 6 weeks. This is not legal advice.

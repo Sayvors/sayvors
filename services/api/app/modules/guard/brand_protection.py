@@ -43,6 +43,7 @@ from ..channels.models import Channel
 from ..email import templates as email_templates
 from ..email.outbox import enqueue_email, normalize_email
 from ..notifications.service import notify
+from . import media_protection
 from . import website_protection as web_protection
 from .models import (
     GuardAlert,
@@ -80,6 +81,7 @@ ALERT_TYPE_FAKE = "FAKE_LISTING"
 ALERT_TYPE_TAMPER = "DATA_TAMPERED"
 ALERT_TYPE_DUPLICATE = "DUPLICATE_LISTING"
 ALERT_TYPE_REVIEW_ANOMALY = "REVIEW_ANOMALY"
+ALERT_TYPE_MEDIA = media_protection.ALERT_TYPE_MEDIA
 ALERT_TYPE_LOOKALIKE = web_protection.ALERT_TYPE_LOOKALIKE
 ALERT_TYPE_IMPERSONATION = web_protection.ALERT_TYPE_IMPERSONATION
 ALERT_TYPE_AGENT = web_protection.ALERT_TYPE_AGENT
@@ -89,6 +91,7 @@ ALERT_TYPES = (
     ALERT_TYPE_TAMPER,
     ALERT_TYPE_DUPLICATE,
     ALERT_TYPE_REVIEW_ANOMALY,
+    ALERT_TYPE_MEDIA,
     *WEBSITE_ALERT_TYPES,
 )
 SAFE_BROWSING_REPORT_URL = web_protection.SAFE_BROWSING_REPORT_URL
@@ -1115,6 +1118,7 @@ def serialize_brand(brand: GuardBrand) -> dict[str, Any]:
         "places_configured": places_configured(),
         "free_fallback_enabled": free_maps_fallback_enabled(),
         "website_scan_available": web_protection.website_scan_enabled(),
+        "media_scan_available": media_protection.media_scan_enabled(),
     }
 
 
@@ -1163,6 +1167,10 @@ def serialize_scan(row: GuardBrandScan) -> dict[str, Any]:
         "error": row.error,
         "website_error": getattr(row, "website_error", None),
         "website_review": list(getattr(row, "website_review", None) or []),
+        "media_checked": int(getattr(row, "media_checked", 0) or 0),
+        "media_baselined": int(getattr(row, "media_baselined", 0) or 0),
+        "media_flagged": int(getattr(row, "media_flagged", 0) or 0),
+        "media_error": getattr(row, "media_error", None),
         "created_at": row.created_at,
     }
 
@@ -1179,6 +1187,12 @@ def _place_maps_url(place_id: str | None, fallback: str | None = None) -> str | 
 def serialize_alert(row: GuardAlert) -> dict[str, Any]:
     website = is_website_alert_type(row.alert_type)
     detected = row.detected_value or {}
+    media = row.alert_type == ALERT_TYPE_MEDIA
+    maps_place_id = (
+        str(detected.get("branch_place_id") or detected.get("official_place_id") or "")
+        if media
+        else row.place_id
+    )
     return {
         "id": row.id,
         "alert_type": row.alert_type,
@@ -1190,7 +1204,7 @@ def serialize_alert(row: GuardAlert) -> dict[str, Any]:
         "address": row.address,
         "google_maps_uri": None
         if website
-        else _place_maps_url(row.place_id, row.google_maps_uri),
+        else _place_maps_url(maps_place_id, row.google_maps_uri),
         "website_url": detected.get("url") if website else None,
         "report_url": _report_url_for_alert(row),
         "detected_value": detected,
@@ -1264,6 +1278,10 @@ async def brand_overview(db: AsyncSession, tenant_id: str) -> dict[str, Any]:
                     GuardAlert.status == STATUS_OPEN,
                     GuardAlert.alert_type.in_(WEBSITE_ALERT_TYPES),
                 ),
+                func.count(GuardAlert.id).filter(
+                    GuardAlert.status == STATUS_OPEN,
+                    GuardAlert.alert_type == ALERT_TYPE_MEDIA,
+                ),
             ).where(GuardAlert.brand_id == brand.id)
         )
     ).one()
@@ -1278,6 +1296,7 @@ async def brand_overview(db: AsyncSession, tenant_id: str) -> dict[str, Any]:
             "open_fake": int(counts[2] or 0),
             "open_tampered": int(counts[3] or 0),
             "open_website": int(counts[4] or 0),
+            "open_media": int(counts[5] or 0),
         },
     }
 
@@ -1345,6 +1364,10 @@ async def get_scan_detail(
         "error": scan.error,
         "website_error": getattr(scan, "website_error", None),
         "website_review": list(getattr(scan, "website_review", None) or []),
+        "media_checked": int(getattr(scan, "media_checked", 0) or 0),
+        "media_baselined": int(getattr(scan, "media_baselined", 0) or 0),
+        "media_flagged": int(getattr(scan, "media_flagged", 0) or 0),
+        "media_error": getattr(scan, "media_error", None),
         "candidate_log": dict(getattr(scan, "candidate_log", None) or {}),
         "created_at": scan.created_at,
     }
@@ -1742,6 +1765,34 @@ def _alert_title_body(
         if url:
             bits.append(f"Website: {url}")
         body = ("; ".join(bits) or "This website uses your brand outside your official domains.")[:500]
+    elif alert.alert_type == ALERT_TYPE_MEDIA:
+        detected = alert.detected_value or {}
+        source_label = (
+            "Review photo"
+            if str(detected.get("media_source") or "") == "review"
+            else "Gallery photo"
+        )
+        category_labels = detected.get("category_labels") or [
+            media_protection.CATEGORY_LABELS.get(str(item), str(item))
+            for item in (detected.get("categories") or [])
+        ]
+        bits = []
+        if category_labels:
+            bits.append(", ".join(str(item) for item in category_labels[:3]))
+        if detected.get("summary"):
+            bits.append(str(detected["summary"]))
+        elif detected.get("reasons"):
+            bits.append("; ".join(str(item) for item in detected["reasons"][:3]))
+        confidence = detected.get("confidence")
+        if isinstance(confidence, (int, float)):
+            bits.append(f"confidence {round(float(confidence) * 100)}%")
+        title = (
+            f"Suspicious {source_label.lower()}: "
+            f"{alert.listing_name or detected.get('branch_name') or 'official location'}"
+        )
+        body = " · ".join(bits)[:500] or (
+            "A newly discovered photo on your official location was flagged for review."
+        )
     elif alert.alert_type == ALERT_TYPE_REVIEW_ANOMALY:
         title = f"Review anomaly: {alert.listing_name or alert.place_id}"
         detected = alert.detected_value or {}
@@ -1800,6 +1851,7 @@ def _alert_counts(alerts: list[GuardAlert]) -> dict[str, int]:
         "website": 0,
         "duplicate": 0,
         "review": 0,
+        "media": 0,
     }
     for alert in alerts:
         kind = alert.alert_type
@@ -1811,6 +1863,8 @@ def _alert_counts(alerts: list[GuardAlert]) -> dict[str, int]:
             counts["duplicate"] += 1
         elif kind == ALERT_TYPE_REVIEW_ANOMALY:
             counts["review"] += 1
+        elif kind == ALERT_TYPE_MEDIA:
+            counts["media"] += 1
         elif is_website_alert_type(kind):
             counts["website"] += 1
     return counts
@@ -1826,7 +1880,7 @@ def _batch_notification_text(
         return title[:255], body[:1000]
     counts = _alert_counts(alerts)
     fake, tamper, website = counts["fake"], counts["tamper"], counts["website"]
-    duplicate, review = counts["duplicate"], counts["review"]
+    duplicate, review, media = counts["duplicate"], counts["review"], counts["media"]
     parts: list[str] = []
     if fake:
         parts.append(f"{fake} suspected fake listing{'s' if fake != 1 else ''}")
@@ -1836,18 +1890,22 @@ def _batch_notification_text(
         parts.append(f"{tamper} unauthorized edit{'s' if tamper != 1 else ''}")
     if review:
         parts.append(f"{review} review anomal{'ies' if review != 1 else 'y'}")
+    if media:
+        parts.append(f"{media} suspicious photo{'s' if media != 1 else ''}")
     if website:
         parts.append(f"{website} suspicious website{'s' if website != 1 else ''}")
     summary = " and ".join(parts) or f"{total} issue{'s' if total != 1 else ''}"
-    if fake and not tamper and not website and not duplicate and not review:
+    if fake and not tamper and not website and not duplicate and not review and not media:
         title = f"{total} suspicious Google listings found for {brand.name}"
-    elif duplicate and not fake and not tamper and not website and not review:
+    elif duplicate and not fake and not tamper and not website and not review and not media:
         title = f"{total} duplicate Google listings found for {brand.name}"
-    elif tamper and not fake and not website and not duplicate and not review:
+    elif tamper and not fake and not website and not duplicate and not review and not media:
         title = f"{total} unauthorized Google edits detected for {brand.name}"
-    elif review and not fake and not tamper and not website and not duplicate:
+    elif review and not fake and not tamper and not website and not duplicate and not media:
         title = f"{total} review anomal{'ies' if review != 1 else 'y'} detected for {brand.name}"
-    elif website and not fake and not tamper and not duplicate and not review:
+    elif media and not fake and not tamper and not duplicate and not review and not website:
+        title = f"{total} suspicious photo{'s' if media != 1 else ''} found for {brand.name}"
+    elif website and not fake and not tamper and not duplicate and not review and not media:
         title = f"{total} suspicious website{'s' if website != 1 else ''} found for {brand.name}"
     else:
         title = f"{total} new Guard alerts for {brand.name}"
@@ -1867,7 +1925,7 @@ async def _notify_alerts_batch(
     title, body = _batch_notification_text(brand, alerts)
     counts = _alert_counts(alerts)
     website_only = counts["website"] > 0 and not any(
-        counts[key] for key in ("fake", "tamper", "duplicate", "review")
+        counts[key] for key in ("fake", "tamper", "duplicate", "review", "media")
     )
     data: dict[str, Any] = {
         "batch": len(alerts) > 1,
@@ -1875,6 +1933,7 @@ async def _notify_alerts_batch(
         "fake_listing_count": counts["fake"],
         "duplicate_listing_count": counts["duplicate"],
         "review_anomaly_count": counts["review"],
+        "media_alert_count": counts["media"],
         "tamper_count": counts["tamper"],
         "website_count": counts["website"],
         "alert_ids": [alert.id for alert in alerts[:100]],
@@ -1885,16 +1944,22 @@ async def _notify_alerts_batch(
     if len(alerts) == 1:
         alert = alerts[0]
         website_single = is_website_alert_type(alert.alert_type)
+        media_single = alert.alert_type == ALERT_TYPE_MEDIA
+        detected_single = alert.detected_value or {}
+        maps_place = (
+            detected_single.get("branch_place_id") if media_single else alert.place_id
+        )
         data.update({
             "alert_id": alert.id,
             "alert_type": alert.alert_type,
             "place_id": alert.place_id,
             "google_maps_uri": None
             if website_single
-            else _place_maps_url(alert.place_id, alert.google_maps_uri),
-            "website_url": (alert.detected_value or {}).get("url")
+            else _place_maps_url(maps_place, alert.google_maps_uri),
+            "website_url": detected_single.get("url")
             if website_single
             else None,
+            "media_url": detected_single.get("media_url") if media_single else None,
             "report_url": _report_url_for_alert(alert),
         })
     await notify(
@@ -2025,28 +2090,75 @@ def _batch_email_content(
     counts = _alert_counts(alerts)
     fake_count, tamper_count = counts["fake"], counts["tamper"]
     website_count, duplicate_count = counts["website"], counts["duplicate"]
-    review_count = counts["review"]
+    review_count, media_count = counts["review"], counts["media"]
     brand_name = brand.name or "your brand"
-    if fake_count and not tamper_count and not website_count and not duplicate_count and not review_count:
+    if (
+        fake_count
+        and not tamper_count
+        and not website_count
+        and not duplicate_count
+        and not review_count
+        and not media_count
+    ):
         subject = (
             f"[Sayvors Guard] {total} suspicious Google listing"
             f"{'s' if total != 1 else ''} found for {brand_name}"
         )
-    elif duplicate_count and not fake_count and not tamper_count and not website_count and not review_count:
+    elif (
+        duplicate_count
+        and not fake_count
+        and not tamper_count
+        and not website_count
+        and not review_count
+        and not media_count
+    ):
         subject = (
             f"[Sayvors Guard] {total} duplicate Google listing"
             f"{'s' if total != 1 else ''} found for {brand_name}"
         )
-    elif review_count and not fake_count and not tamper_count and not website_count and not duplicate_count:
+    elif (
+        review_count
+        and not fake_count
+        and not tamper_count
+        and not website_count
+        and not duplicate_count
+        and not media_count
+    ):
         subject = (
             f"[Sayvors Guard] Review anomaly detected for {brand_name}"
         )
-    elif tamper_count and not fake_count and not website_count and not duplicate_count and not review_count:
+    elif (
+        media_count
+        and not fake_count
+        and not tamper_count
+        and not website_count
+        and not duplicate_count
+        and not review_count
+    ):
+        subject = (
+            f"[Sayvors Guard] {total} suspicious photo"
+            f"{'s' if total != 1 else ''} found for {brand_name}"
+        )
+    elif (
+        tamper_count
+        and not fake_count
+        and not website_count
+        and not duplicate_count
+        and not review_count
+        and not media_count
+    ):
         subject = (
             f"[Sayvors Guard] {total} unauthorized Google edit"
             f"{'s' if total != 1 else ''} detected for {brand_name}"
         )
-    elif website_count and not fake_count and not tamper_count and not duplicate_count and not review_count:
+    elif (
+        website_count
+        and not fake_count
+        and not tamper_count
+        and not duplicate_count
+        and not review_count
+        and not media_count
+    ):
         subject = (
             f"[Sayvors Guard] {total} suspicious website"
             f"{'s' if total != 1 else ''} found for {brand_name}"
@@ -2069,6 +2181,10 @@ def _batch_email_content(
         summary_parts.append(
             f"{review_count} review anomal{'ies' if review_count != 1 else 'y'}"
         )
+    if media_count:
+        summary_parts.append(
+            f"{media_count} suspicious photo{'s' if media_count != 1 else ''}"
+        )
     if tamper_count:
         summary_parts.append(
             f"{tamper_count} unauthorized edit{'s' if tamper_count != 1 else ''}"
@@ -2087,22 +2203,32 @@ def _batch_email_content(
     for alert in alerts:
         title, body, _href = _alert_title_body(alert)
         website = is_website_alert_type(alert.alert_type)
+        media = alert.alert_type == ALERT_TYPE_MEDIA
+        detected_alert = alert.detected_value or {}
+        maps_place = (
+            detected_alert.get("branch_place_id") if media else alert.place_id
+        )
         maps = (
             None
             if website
-            else _place_maps_url(alert.place_id, alert.google_maps_uri)
+            else _place_maps_url(maps_place, alert.google_maps_uri)
         )
-        website_url = str((alert.detected_value or {}).get("url") or "") if website else ""
+        website_url = str(detected_alert.get("url") or "") if website else ""
         html_items.append({
             "kind": alert.alert_type,
             "title": title,
             "body": body,
             "address": alert.address or "",
-            "place_id": alert.place_id or "",
+            "place_id": (
+                str(detected_alert.get("branch_place_id") or "")
+                if media
+                else (alert.place_id or "")
+            ),
             "maps_url": maps or "",
             "website_url": website_url,
+            "media_url": detected_alert.get("media_url") if media else None,
             "report_url": _report_url_for_alert(alert),
-            "deadline_at": (alert.detected_value or {}).get("deadline_at"),
+            "deadline_at": detected_alert.get("deadline_at"),
         })
         if website:
             text_items.append(
@@ -2110,6 +2236,20 @@ def _batch_email_content(
                 f"  Domain: {alert.place_id}\n"
                 f"  Website: {website_url or 'not available'}\n"
                 f"  Report: {SAFE_BROWSING_REPORT_URL}"
+            )
+        elif media:
+            source_label = (
+                "Google review photo"
+                if str(detected_alert.get("media_source") or "") == "review"
+                else "Google Business Profile gallery photo"
+            )
+            text_items.append(
+                f"- {title}\n  {body}\n"
+                f"  {alert.address + ' · ' if alert.address else ''}"
+                f"Source: {source_label}\n"
+                f"  Place ID: {detected_alert.get('branch_place_id') or alert.place_id}\n"
+                f"  Google Maps: {maps or 'not available'}\n"
+                f"  Review and report manually in Sayvors Guard."
             )
         else:
             text_items.append(
@@ -2125,6 +2265,7 @@ def _batch_email_content(
         fake_count=fake_count,
         duplicate_count=duplicate_count,
         review_count=review_count,
+        media_count=media_count,
         tamper_count=tamper_count,
         website_count=website_count,
         summary=summary,
@@ -2439,8 +2580,12 @@ def search_available() -> bool:
 
 
 def scan_available() -> bool:
-    """True when either Google listing or website protection can run."""
-    return search_available() or web_protection.website_scan_enabled()
+    """True when listing, website or media protection can run."""
+    return (
+        search_available()
+        or web_protection.website_scan_enabled()
+        or media_protection.media_scan_enabled()
+    )
 
 
 SearchFn = Callable[..., Awaitable[list[dict[str, Any]]]]
@@ -2997,7 +3142,20 @@ async def scan_brand(
         and web_protection.website_scan_enabled()
         and (website_search_fn is not None or search_fn is None)
     )
-    if not places_available and not website_available:
+    stamp = now or _utcnow()
+    media_channels: list[Channel] = []
+    if media_protection.media_scan_enabled():
+        try:
+            media_channels = await media_protection.load_media_channels(db, brand)
+        except Exception as exc:  # noqa: BLE001 - media never blocks other stages
+            logger.warning(
+                "Guard media channel lookup failed brand=%s: %s",
+                brand.id,
+                type(exc).__name__,
+            )
+            media_channels = []
+    media_available = bool(media_channels)
+    if not places_available and not website_available and not media_available:
         return {
             "configured": False,
             "brand_id": brand.id,
@@ -3006,7 +3164,6 @@ async def scan_brand(
             "alerts_created": 0,
             "reason": "No brand protection search provider is configured",
         }
-    stamp = now or _utcnow()
     brand_id = brand.id
     tenant_id = brand.tenant_id
     interval_hours = max(1, min(168, int(brand.scan_interval_hours or 12)))
@@ -3507,12 +3664,82 @@ async def scan_brand(
                     )
                 queries += website_queries
 
+        media_checked = 0
+        media_baselined = 0
+        media_flagged = 0
+        media_error: str | None = None
+        media_log: list[dict[str, Any]] = []
+        media_log_truncated = False
+        if media_available:
+            try:
+                media_result = await media_protection.sync_media_for_brand(
+                    db,
+                    brand,
+                    channels=media_channels,
+                    source=source,
+                    scan_id=scan_id,
+                    now=stamp,
+                )
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # noqa: BLE001 - isolate media stage
+                if not places_available and not website_available:
+                    raise
+                logger.warning(
+                    "Guard media scan failed brand=%s tenant=%s: %s",
+                    brand_id,
+                    tenant_id,
+                    type(exc).__name__,
+                )
+                media_error = f"Media protection failed: {type(exc).__name__}"[:1000]
+            else:
+                media_checked = int(media_result.get("media_checked") or 0)
+                media_baselined = int(media_result.get("media_baselined") or 0)
+                media_flagged = int(media_result.get("media_flagged") or 0)
+                media_error = media_result.get("media_error")
+                media_log = list(media_result.get("log") or [])
+                media_log_truncated = bool(media_result.get("log_truncated"))
+                for finding in media_result.get("findings") or []:
+                    alert, created = await _upsert_alert(
+                        db,
+                        brand,
+                        alert_type=ALERT_TYPE_MEDIA,
+                        place_id=str(finding.get("place_id") or ""),
+                        channel_id=finding.get("channel_id"),
+                        listing_name=finding.get("listing_name"),
+                        address=finding.get("address"),
+                        google_maps_uri=finding.get("google_maps_uri"),
+                        detected_value=finding.get("detected_value"),
+                        expected_value=finding.get("expected_value"),
+                        severity=str(finding.get("severity") or "medium"),
+                        confidence=finding.get("confidence"),
+                        source=source,
+                        source_keyword=None,
+                        scan_id=scan_id,
+                        now=stamp,
+                    )
+                    item = finding.get("item")
+                    if item is not None:
+                        item.alert_id = alert.id
+                        if isinstance(getattr(item, "verdict", None), dict):
+                            item.verdict["alert_id"] = alert.id
+                        db.add(item)
+                    log_entry = finding.get("log_entry")
+                    if isinstance(log_entry, dict):
+                        log_entry["alert_status"] = (
+                            "created" if created else "already_open"
+                        )
+                    if created:
+                        new_alerts.append(alert)
+
         candidate_log = {
             "locations": location_log,
             "websites": website_log,
+            "media": media_log,
             "truncated": {
                 "locations": location_log_truncated,
                 "websites": website_log_truncated,
+                "media": media_log_truncated,
             },
         }
         alert_refs = [
@@ -3538,9 +3765,13 @@ async def scan_brand(
                 source=source,
                 status="ok",
                 queries=queries,
-                candidates=len(checked) + website_candidates,
+                candidates=len(checked) + website_candidates + media_checked,
                 website_queries=website_queries,
                 website_candidates=website_candidates,
+                media_checked=media_checked,
+                media_baselined=media_baselined,
+                media_flagged=media_flagged,
+                media_error=media_error,
                 alerts_created=len(new_alerts),
                 alerts=alert_refs,
                 error=None,
@@ -3573,11 +3804,15 @@ async def scan_brand(
             "brand_id": brand_id,
             "scan_id": scan_id,
             "queries": queries,
-            "candidates": len(checked) + website_candidates,
+            "candidates": len(checked) + website_candidates + media_checked,
             "website_queries": website_queries,
             "website_candidates": website_candidates,
             "website_suppressed": website_suppressed,
             "website_review": website_review[:100],
+            "media_checked": media_checked,
+            "media_baselined": media_baselined,
+            "media_flagged": media_flagged,
+            "media_error": media_error,
             "candidate_log": candidate_log,
             "alerts_created": len(new_alerts),
             "alerts_escalated": len(escalated_alerts),

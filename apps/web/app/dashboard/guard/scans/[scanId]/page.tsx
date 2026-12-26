@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { apiFetch } from "@/lib/api-rag";
 import { mapsPlaceUrl } from "@/lib/google-links";
+import { resolveMediaUrl } from "@/lib/media-url";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 interface ScanAlert {
@@ -51,6 +52,17 @@ interface CandidateRow {
   registrar?: string | null;
   changes?: string[];
   reasons?: string[];
+  branch?: string | null;
+  source?: string | null;
+  media_kind?: string | null;
+  media_name?: string | null;
+  parent_review_id?: string | null;
+  content_sha256?: string | null;
+  categories?: string[];
+  confidence?: number | null;
+  engine?: string | null;
+  count?: number | null;
+  error?: string | null;
   search_keyword?: string | null;
   search_country?: string | null;
   permutations_generated?: number;
@@ -64,7 +76,8 @@ interface CandidateRow {
 interface CandidateLog {
   locations?: CandidateRow[];
   websites?: CandidateRow[];
-  truncated?: { locations?: boolean; websites?: boolean };
+  media?: CandidateRow[];
+  truncated?: { locations?: boolean; websites?: boolean; media?: boolean };
 }
 
 interface ScanDetail {
@@ -77,6 +90,10 @@ interface ScanDetail {
   candidates: number;
   website_queries?: number;
   website_candidates?: number;
+  media_checked?: number;
+  media_baselined?: number;
+  media_flagged?: number;
+  media_error?: string | null;
   alerts_created: number;
   alerts: ScanAlert[];
   error: string | null;
@@ -108,6 +125,9 @@ const COPY = {
     candidates: "Candidates checked",
     websiteQueries: "Website queries",
     websiteCandidates: "Website candidates",
+    mediaChecked: "Media checked",
+    mediaBaselined: "Photos baselined (first sync)",
+    mediaFlagged: "Photos flagged",
     newAlerts: "New alerts",
     sourceManual: "Manual",
     sourceScheduled: "Scheduled",
@@ -116,6 +136,7 @@ const COPY = {
     statusFailed: "Failed",
     errorTitle: "Scan error",
     websiteWarningTitle: "Website protection warning",
+    mediaWarningTitle: "Media protection warning",
     alertsTitle: "Alerts created by this scan",
     alertsCount: "{n} alert(s)",
     noAlerts: "This scan created no new alerts.",
@@ -124,6 +145,7 @@ const COPY = {
     fakeListing: "Suspected fake listing",
     duplicateListing: "Duplicate listing",
     reviewAnomaly: "Review anomaly",
+    mediaAlert: "Suspicious photo",
     tampered: "Unauthorized edit",
     lookalike: "Lookalike domain",
     impersonation: "Impersonation website",
@@ -138,6 +160,7 @@ const COPY = {
       "Every location and website candidate this scan examined, with its verdict. Dashboard-only; email and notifications stay summary-only.",
     candidateLogLocations: "Locations",
     candidateLogWebsites: "Websites",
+    candidateLogMedia: "Gallery & review media",
     candidateLogFilterAll: "All",
     candidateLogFilterAlerts: "Alerts",
     candidateLogFilterSuppressed: "Suppressed",
@@ -167,6 +190,23 @@ const COPY = {
     candidateLogReason: "Reason",
     candidateLogFetch: "Fetch",
     candidateLogSources: "Sources",
+    mediaSource: "Source",
+    mediaSourceGallery: "Gallery/profile photo",
+    mediaSourceReview: "Review photo",
+    mediaEvidence: "Photo evidence",
+    mediaCategories: "What the photo appears to contain",
+    mediaConfidence: "Detection confidence",
+    mediaFingerprint: "Photo SHA-256",
+    previewWithheld: "Preview withheld: sensitive category",
+    mediaCategoryLabels: {
+      spam_contact: "Spam / contact solicitation",
+      scam_fraud: "Scam or fraud",
+      impersonation: "Brand impersonation",
+      abusive_hate: "Abusive or hateful content",
+      nsfw: "Sexual or graphic content",
+      illegal_goods: "Illegal goods or content",
+      unrelated: "Unrelated promotional content",
+    } as Record<string, string>,
     verdicts: {
       alert: "Alert",
       shadow: "Shadow mode",
@@ -176,6 +216,10 @@ const COPY = {
       not_brand: "Not your brand",
       not_suspicious: "Not suspicious",
       skipped: "Skipped (limit)",
+      baseline: "Baseline",
+      pending: "Pending",
+      clean: "Clean",
+      failed: "Failed",
     } as Record<string, string>,
     severity: "Severity",
     placeId: "Place ID",
@@ -330,6 +374,9 @@ const COPY = {
     candidates: "النتائج المفحوصة",
     websiteQueries: "استعلامات المواقع",
     websiteCandidates: "مرشحو المواقع",
+    mediaChecked: "الصور المفحوصة",
+    mediaBaselined: "الصور المسجّلة كخط أساس (أول مزامنة)",
+    mediaFlagged: "الصور المُشار إليها",
     newAlerts: "تنبيهات جديدة",
     sourceManual: "يدوي",
     sourceScheduled: "مجدول",
@@ -338,6 +385,7 @@ const COPY = {
     statusFailed: "فشل",
     errorTitle: "خطأ الفحص",
     websiteWarningTitle: "تحذير حماية المواقع",
+    mediaWarningTitle: "تحذير حماية الصور",
     alertsTitle: "التنبيهات التي أنشأها هذا الفحص",
     alertsCount: "{n} تنبيه",
     noAlerts: "لم يُنشئ هذا الفحص أي تنبيهات جديدة.",
@@ -346,6 +394,7 @@ const COPY = {
     fakeListing: "قائمة مزيفة محتملة",
     duplicateListing: "قائمة مكررة",
     reviewAnomaly: "خلل في التقييمات",
+    mediaAlert: "صورة مشبوهة",
     tampered: "تعديل غير مصرح به",
     lookalike: "نطاق مشابه",
     impersonation: "موقع انتحال",
@@ -360,6 +409,7 @@ const COPY = {
       "كل قائمة أو موقع فحصه هذا التشغيل مع النتيجة. هذا السجل في لوحة التحكم فقط؛ البريد والتنبيهات تبقى ملخصة.",
     candidateLogLocations: "القوائم",
     candidateLogWebsites: "المواقع",
+    candidateLogMedia: "صور المعرض والتقييمات",
     candidateLogFilterAll: "الكل",
     candidateLogFilterAlerts: "التنبيهات",
     candidateLogFilterSuppressed: "المستبعدة",
@@ -389,6 +439,23 @@ const COPY = {
     candidateLogReason: "السبب",
     candidateLogFetch: "الجلب",
     candidateLogSources: "المصادر",
+    mediaSource: "المصدر",
+    mediaSourceGallery: "صورة من المعرض/الملف",
+    mediaSourceReview: "صورة تقييم",
+    mediaEvidence: "أدلة الصورة",
+    mediaCategories: "ما يبدو أنه في الصورة",
+    mediaConfidence: "درجة الثقة في التصنيف",
+    mediaFingerprint: "بصمة الصورة SHA-256",
+    previewWithheld: "تم حجب المعاينة: تصنيف حساس",
+    mediaCategoryLabels: {
+      spam_contact: "رسائل مزعجة / طلب تواصل",
+      scam_fraud: "احتيال أو نصب",
+      impersonation: "انتحال هوية العلامة",
+      abusive_hate: "محتوى مسيء أو كراهية",
+      nsfw: "محتوى جنسي أو صادم",
+      illegal_goods: "سلع أو محتوى غير قانوني",
+      unrelated: "محتوى ترويجي غير مرتبط",
+    } as Record<string, string>,
     verdicts: {
       alert: "تنبيه",
       shadow: "وضع الظل",
@@ -398,6 +465,10 @@ const COPY = {
       not_brand: "ليس علامتك",
       not_suspicious: "غير مشبوه",
       skipped: "تم التخطي (الحد)",
+      baseline: "خط أساس",
+      pending: "قيد الانتظار",
+      clean: "سليم",
+      failed: "فشل",
     } as Record<string, string>,
     severity: "الخطورة",
     placeId: "معرّف المكان",
@@ -546,6 +617,7 @@ type Copy = {
     | "reviewReasons"
     | "verdicts"
     | "alertStatuses"
+    | "mediaCategoryLabels"
     ? Record<string, string>
     : string;
 };
@@ -679,6 +751,8 @@ function candidateMatchesFilter(row: CandidateRow, filter: CandidateFilter): boo
     "not_brand",
     "not_suspicious",
     "skipped",
+    "clean",
+    "baseline",
   ].includes(verdict);
 }
 
@@ -686,6 +760,10 @@ function verdictChipClass(verdict: string): string {
   if (verdict === "alert") return "bg-red-600 text-white";
   if (verdict === "shadow") return "bg-amber-500 text-white";
   if (verdict === "suppressed") return "bg-amber-100 text-amber-900";
+  if (verdict === "failed") return "bg-red-100 text-red-800";
+  if (verdict === "pending") return "bg-amber-100 text-amber-900";
+  if (verdict === "clean") return "bg-emerald-100 text-emerald-900";
+  if (verdict === "baseline") return "bg-violet-100 text-violet-900";
   if (verdict === "official" || verdict === "approved_partner") {
     return "bg-violet-100 text-violet-900";
   }
@@ -695,12 +773,16 @@ function verdictChipClass(verdict: string): string {
 const VERDICT_RANK: Record<string, number> = {
   alert: 0,
   shadow: 1,
-  suppressed: 2,
-  not_suspicious: 3,
-  official: 4,
-  approved_partner: 5,
-  not_brand: 6,
-  skipped: 7,
+  failed: 2,
+  pending: 3,
+  suppressed: 4,
+  clean: 5,
+  baseline: 6,
+  not_suspicious: 7,
+  official: 8,
+  approved_partner: 9,
+  not_brand: 10,
+  skipped: 11,
 };
 
 function sortCandidateRows(rows: CandidateRow[]): CandidateRow[] {
@@ -750,16 +832,22 @@ function CandidateLogSection({
   const websitesAll = (log.websites ?? []).filter(
     (row) => row.verdict !== "summary",
   );
+  const mediaAll = (log.media ?? []).filter((row) => row.kind === "media");
   const summary =
     (log.websites ?? []).find((row) => row.verdict === "summary") ?? null;
-  if (!locationsAll.length && !websitesAll.length) return null;
+  const mediaSourceLabel = (source?: string | null) =>
+    source === "review" ? copy.mediaSourceReview : copy.mediaSourceGallery;
+  if (!locationsAll.length && !websitesAll.length && !mediaAll.length) return null;
   const locations = sortCandidateRows(
     locationsAll.filter((row) => candidateMatchesFilter(row, filter)),
   );
   const websites = sortCandidateRows(
     websitesAll.filter((row) => candidateMatchesFilter(row, filter)),
   );
-  const allRows = [...locationsAll, ...websitesAll];
+  const media = sortCandidateRows(
+    mediaAll.filter((row) => candidateMatchesFilter(row, filter)),
+  );
+  const allRows = [...locationsAll, ...websitesAll, ...mediaAll];
   const countFor = (value: CandidateFilter) =>
     allRows.filter((row) => candidateMatchesFilter(row, value)).length;
   const filters: Array<[CandidateFilter, string]> = [
@@ -779,7 +867,7 @@ function CandidateLogSection({
           {copy.candidateLogTitle}
         </h2>
         <span className="rounded-full bg-[var(--ui-sunken)] px-2.5 py-1 text-[10.5px] font-bold text-[var(--ui-ink-2)]">
-          {locationsAll.length + websitesAll.length}
+          {locationsAll.length + websitesAll.length + mediaAll.length}
         </span>
       </div>
       <p className="mt-1 text-[11.5px] leading-relaxed text-[var(--ui-ink-2)]">
@@ -965,12 +1053,86 @@ function CandidateLogSection({
         </div>
       )}
 
-      {locations.length === 0 && websites.length === 0 && (
+      {media.length > 0 && (
+        <div className="mt-3">
+          <h3 className="text-[11.5px] font-bold text-[var(--ui-ink)]">
+            {copy.candidateLogMedia}
+          </h3>
+          <div className="mt-1.5 overflow-x-auto rounded-[8px] border border-[var(--ui-line)]">
+            <table className="w-full min-w-[760px] border-collapse text-start text-[11.5px]">
+              <thead className="bg-[var(--ui-sunken)]/50">
+                <tr className="border-b border-[var(--ui-line)] text-[10px] uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
+                  <th className="px-3 py-2 text-start font-bold">{copy.candidateLogHost}</th>
+                  <th className="px-3 py-2 text-start font-bold">{copy.candidateLogVerdict}</th>
+                  <th className="px-3 py-2 text-start font-bold">{copy.mediaSource}</th>
+                  <th className="px-3 py-2 text-start font-bold">{copy.candidateLogReason}</th>
+                  <th className="px-3 py-2 text-start font-bold">{copy.mediaFingerprint}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {media.map((row, index) => (
+                  <tr
+                    key={`media-${row.media_name || row.place_id || index}-${row.verdict || ""}`}
+                    className="border-b border-[var(--ui-line)]/70 last:border-0"
+                  >
+                    <td className="break-all px-3 py-2 align-top text-[var(--ui-ink)]">
+                      <p className="font-semibold">
+                        {row.branch || row.place_id || "—"}
+                        {row.count ? ` ×${row.count}` : ""}
+                      </p>
+                      {row.media_name && (
+                        <p className="text-[10px] text-[var(--ui-ink-2)]">{row.media_name}</p>
+                      )}
+                    </td>
+                    <td className="px-3 py-2 align-top">
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${verdictChipClass(String(row.verdict || ""))}`}>
+                        {verdictLabel(row.verdict)}
+                      </span>
+                      {row.alert_status && (
+                        <p className="mt-1 text-[10px] text-[var(--ui-ink-2)]">
+                          {copy.alertStatuses[String(row.alert_status)] || row.alert_status}
+                        </p>
+                      )}
+                    </td>
+                    <td className="px-3 py-2 align-top text-[var(--ui-ink-2)]">
+                      {row.source ? mediaSourceLabel(row.source) : "—"}
+                      {row.media_kind && row.media_kind !== "image" ? ` · ${row.media_kind}` : ""}
+                    </td>
+                    <td className="px-3 py-2 align-top text-[var(--ui-ink-2)]">
+                      <p>{reasonLabel(row.reason)}</p>
+                      {Array.isArray(row.categories) && row.categories.length > 0 && (
+                        <p className="mt-0.5">
+                          {row.categories
+                            .map((item) => copy.mediaCategoryLabels[item] || item)
+                            .join(" · ")}
+                        </p>
+                      )}
+                      {typeof row.confidence === "number" && (
+                        <p className="mt-0.5">
+                          {copy.mediaConfidence}: {Math.round(row.confidence * 100)}%
+                        </p>
+                      )}
+                      {row.error && (
+                        <p className="mt-0.5 text-amber-800">{row.error}</p>
+                      )}
+                    </td>
+                    <td className="break-all px-3 py-2 align-top font-mono text-[10px] text-[var(--ui-ink-2)]">
+                      {row.content_sha256 ? row.content_sha256.slice(0, 16) : "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {locations.length === 0 && websites.length === 0 && media.length === 0 && (
         <p className="mt-3 rounded-[8px] border border-dashed border-[var(--ui-line)] p-3 text-center text-[11.5px] text-[var(--ui-ink-2)]">
           {copy.candidateLogEmpty}
         </p>
       )}
-      {(log.truncated?.locations || log.truncated?.websites) && (
+      {(log.truncated?.locations || log.truncated?.websites || log.truncated?.media) && (
         <p className="mt-2 text-[10.5px] text-[var(--ui-ink-2)]">
           {copy.candidateLogTruncated}
         </p>
@@ -1106,6 +1268,30 @@ export default function GuardScanDetailPage() {
                     {scan.website_candidates ?? 0}
                   </p>
                 </div>
+                <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/35 px-3.5 py-2.5">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
+                    {copy.mediaChecked}
+                  </p>
+                  <p className="mt-1 text-[16px] font-bold text-[var(--ui-ink)]">
+                    {scan.media_checked ?? 0}
+                  </p>
+                </div>
+                <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/35 px-3.5 py-2.5">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
+                    {copy.mediaBaselined}
+                  </p>
+                  <p className="mt-1 text-[16px] font-bold text-[var(--ui-ink)]">
+                    {scan.media_baselined ?? 0}
+                  </p>
+                </div>
+                <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/35 px-3.5 py-2.5">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
+                    {copy.mediaFlagged}
+                  </p>
+                  <p className="mt-1 text-[16px] font-bold text-[var(--ui-ink)]">
+                    {scan.media_flagged ?? 0}
+                  </p>
+                </div>
                 <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/35 px-3.5 py-2.5 sm:col-span-2">
                   <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
                     {copy.brand}
@@ -1125,6 +1311,12 @@ export default function GuardScanDetailPage() {
                 <div className="mt-3 rounded-[8px] border border-amber-200 bg-amber-50 px-3 py-2.5 text-[12px] text-amber-900">
                   <p className="font-bold">{copy.websiteWarningTitle}</p>
                   <p className="mt-0.5 break-words">{scan.website_error}</p>
+                </div>
+              )}
+              {scan.media_error && (
+                <div className="mt-3 rounded-[8px] border border-amber-200 bg-amber-50 px-3 py-2.5 text-[12px] text-amber-900">
+                  <p className="font-bold">{copy.mediaWarningTitle}</p>
+                  <p className="mt-0.5 break-words">{scan.media_error}</p>
                 </div>
               )}
             </section>
@@ -1211,6 +1403,7 @@ export default function GuardScanDetailPage() {
                   {scan.alerts.map((alert) => {
                     const fake = alert.alert_type === "FAKE_LISTING";
                     const duplicate = alert.alert_type === "DUPLICATE_LISTING";
+                    const isMedia = alert.alert_type === "SUSPICIOUS_MEDIA";
                     const isWebsite = [
                       "LOOKALIKE_DOMAIN",
                       "WEBSITE_IMPERSONATION",
@@ -1226,8 +1419,10 @@ export default function GuardScanDetailPage() {
                           ? copy.duplicateListing
                           : alert.alert_type === "REVIEW_ANOMALY"
                             ? copy.reviewAnomaly
-                            : alert.alert_type === "DATA_TAMPERED"
-                              ? copy.tampered
+                            : alert.alert_type === "SUSPICIOUS_MEDIA"
+                              ? copy.mediaAlert
+                              : alert.alert_type === "DATA_TAMPERED"
+                                ? copy.tampered
                           : alert.alert_type === "LOOKALIKE_DOMAIN"
                             ? copy.lookalike
                             : alert.alert_type === "WEBSITE_IMPERSONATION"
@@ -1239,6 +1434,41 @@ export default function GuardScanDetailPage() {
                                   : alert.alert_type;
                     const detected = alert.detected_value || {};
                     const expected = alert.expected_value || {};
+                    const mediaBranchPlaceId =
+                      typeof detected.branch_place_id === "string"
+                        ? detected.branch_place_id
+                        : "";
+                    const rawMediaUrl =
+                      typeof detected.media_url === "string" ? detected.media_url : null;
+                    const mediaUrl =
+                      isMedia &&
+                      rawMediaUrl &&
+                      (rawMediaUrl.startsWith("/media-files/") ||
+                        rawMediaUrl.startsWith("https://"))
+                        ? resolveMediaUrl(rawMediaUrl)
+                        : null;
+                    const mediaSource = String(detected.media_source || "");
+                    const mediaSourceLabel =
+                      mediaSource === "review"
+                        ? copy.mediaSourceReview
+                        : copy.mediaSourceGallery;
+                    const mediaCategories = Array.isArray(detected.categories)
+                      ? (detected.categories as unknown[]).map((item) => String(item))
+                      : [];
+                    const mediaSummary =
+                      typeof detected.summary === "string" ? detected.summary : "";
+                    const mediaReasons = Array.isArray(detected.reasons)
+                      ? (detected.reasons as unknown[]).map((item) => String(item))
+                      : [];
+                    const mediaConfidence =
+                      typeof detected.confidence === "number"
+                        ? detected.confidence
+                        : null;
+                    const mediaSha =
+                      typeof detected.content_sha256 === "string"
+                        ? detected.content_sha256
+                        : "";
+                    const previewWithheld = Boolean(detected.preview_withheld);
                     const websiteDomain = String(
                       detected.domain || (alert.place_id || "").replace(/^web:/, ""),
                     );
@@ -1262,7 +1492,7 @@ export default function GuardScanDetailPage() {
                       : [];
                     const maps = isWebsite
                       ? null
-                      : mapsPlaceUrl(alert.place_id) ||
+                      : mapsPlaceUrl(isMedia ? mediaBranchPlaceId : alert.place_id) ||
                         (alert.google_maps_uri &&
                         /^https?:\/\//.test(alert.google_maps_uri)
                           ? alert.google_maps_uri
@@ -1276,7 +1506,7 @@ export default function GuardScanDetailPage() {
                         key={alert.id}
                         style={{
                           borderInlineStartColor:
-                            fake || impersonation ? "#dc2626" : "#d97706",
+                            fake || impersonation || isMedia ? "#dc2626" : "#d97706",
                         }}
                         className="rounded-[8px] border border-s-4 border-[var(--ui-line)] bg-[var(--ui-surface)] p-4"
                       >
@@ -1285,7 +1515,7 @@ export default function GuardScanDetailPage() {
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span
                                 className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                                  fake || impersonation
+                                  fake || impersonation || isMedia
                                     ? "bg-red-600 text-white"
                                     : "bg-amber-600 text-white"
                                 }`}
@@ -1315,9 +1545,13 @@ export default function GuardScanDetailPage() {
                               )
                             )}
                             <p className="mt-1 break-all text-[10.5px] text-[var(--ui-ink-2)]">
-                              {isWebsite
-                                ? `${copy.domain}: ${websiteDomain}`
-                                : `${copy.placeId}: ${alert.place_id}`}
+                              {isMedia
+                                ? `${copy.placeId}: ${
+                                    mediaBranchPlaceId || alert.listing_name || "—"
+                                  } · ${mediaSourceLabel}`
+                                : isWebsite
+                                  ? `${copy.domain}: ${websiteDomain}`
+                                  : `${copy.placeId}: ${alert.place_id}`}
                               {alert.source_keyword
                                 ? ` · ${copy.sourceKeyword}: ${alert.source_keyword}`
                                 : ""}
@@ -1333,7 +1567,87 @@ export default function GuardScanDetailPage() {
                           </div>
                         </div>
 
-                        {!fake && !isWebsite && changes.length > 0 && (
+                        {isMedia && (
+                          <div className="mt-3 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3 text-[11.5px]">
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <p className="font-bold text-[var(--ui-ink)]">
+                                {copy.mediaEvidence}
+                              </p>
+                              <span className="rounded-full bg-[var(--ui-sunken)] px-2 py-0.5 text-[10px] font-bold text-[var(--ui-ink-2)]">
+                                {mediaSourceLabel}
+                              </span>
+                            </div>
+                            <div className="mt-2 grid gap-3 sm:grid-cols-[minmax(0,160px)_minmax(0,1fr)]">
+                              {mediaUrl && (
+                                <img
+                                  src={mediaUrl}
+                                  alt={copy.mediaEvidence}
+                                  className="max-h-40 w-full rounded-[6px] border border-[var(--ui-line)] object-contain"
+                                />
+                              )}
+                              <div className="min-w-0">
+                                {previewWithheld && (
+                                  <p className="mb-1 text-[10.5px] font-semibold text-amber-800">
+                                    {copy.previewWithheld}
+                                  </p>
+                                )}
+                                <p className="text-[10px] font-bold uppercase tracking-[0.06em] text-[var(--ui-ink-2)]">
+                                  {copy.mediaCategories}
+                                </p>
+                                <div className="mt-1 flex flex-wrap gap-1">
+                                  {mediaCategories.length > 0 ? (
+                                    mediaCategories.map((category) => (
+                                      <span
+                                        key={category}
+                                        className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-800"
+                                      >
+                                        {copy.mediaCategoryLabels[category] || category}
+                                      </span>
+                                    ))
+                                  ) : (
+                                    <span className="text-[var(--ui-ink-2)]">—</span>
+                                  )}
+                                </div>
+                                {mediaSummary && (
+                                  <p className="mt-2 leading-relaxed text-[var(--ui-ink)]">
+                                    {mediaSummary}
+                                  </p>
+                                )}
+                                {mediaReasons.length > 0 && (
+                                  <ul className="mt-1.5 list-disc space-y-0.5 ps-4 text-[11px] leading-relaxed text-[var(--ui-ink-2)]">
+                                    {mediaReasons.slice(0, 4).map((item, idx) => (
+                                      <li key={`${alert.id}-media-${idx}`}>{item}</li>
+                                    ))}
+                                  </ul>
+                                )}
+                                <dl className="mt-2 grid gap-1.5 sm:grid-cols-2">
+                                  {mediaConfidence !== null && (
+                                    <div>
+                                      <dt className="font-bold text-[var(--ui-ink)]">
+                                        {copy.mediaConfidence}
+                                      </dt>
+                                      <dd className="text-[var(--ui-ink-2)]">
+                                        {Math.round(mediaConfidence * 100)}%
+                                      </dd>
+                                    </div>
+                                  )}
+                                  {mediaSha && (
+                                    <div className="min-w-0">
+                                      <dt className="font-bold text-[var(--ui-ink)]">
+                                        {copy.mediaFingerprint}
+                                      </dt>
+                                      <dd className="break-all font-mono text-[10px] text-[var(--ui-ink-2)]">
+                                        {mediaSha}
+                                      </dd>
+                                    </div>
+                                  )}
+                                </dl>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+
+                        {!isMedia && !fake && !isWebsite && changes.length > 0 && (
                           <div className="mt-3 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3">
                             <h4 className="text-[11.5px] font-bold text-[var(--ui-ink)]">
                               {copy.changesTitle}
@@ -1359,14 +1673,18 @@ export default function GuardScanDetailPage() {
                                 ? copy.detectedTitle
                                 : isWebsite
                                   ? copy.websiteEvidence
-                                  : copy.changesTitle + " · " + copy.detectedTitle
+                                  : isMedia
+                                    ? copy.mediaEvidence
+                                    : copy.changesTitle + " · " + copy.detectedTitle
                             }
                             data={
                               fake
                                 ? detected
                                 : isWebsite
                                   ? detected
-                                  : { ...detected, changes: undefined }
+                                  : isMedia
+                                    ? { ...detected, media_url: undefined }
+                                    : { ...detected, changes: undefined }
                             }
                             copy={copy}
                           />

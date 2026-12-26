@@ -468,6 +468,23 @@ class Settings(BaseSettings):
     SSL_MATE_CT_API_KEY: str = ""
     CTLOGS_API_KEY: str = ""
     GOOGLE_WEB_RISK_API_KEY: str = ""
+    # Guard media protection: runs in the same brand scan on the brand's
+    # scan_interval_hours cadence. First sync baselines existing gallery and
+    # review media without checking; later syncs download/check only new
+    # items (bounded per scan). Vision classification uses an admin-configured
+    # model (platform banner_vision_model / GUARD_BRAND_MEDIA_VISION_MODEL);
+    # with no model configured only deterministic metadata rules run.
+    GUARD_BRAND_MEDIA_ENABLED: bool = True
+    GUARD_BRAND_MEDIA_SHADOW: bool = False
+    GUARD_BRAND_MEDIA_VISION_MODEL: str = ""
+    GUARD_BRAND_MEDIA_MIN_CONFIDENCE: int = 60
+    GUARD_BRAND_MEDIA_MAX_LOCATIONS: int = 20
+    GUARD_BRAND_MEDIA_MAX_CHECKS_PER_SCAN: int = 20
+    GUARD_BRAND_MEDIA_MAX_ITEMS_PER_LOCATION: int = 200
+    GUARD_BRAND_MEDIA_MAX_ATTEMPTS: int = 3
+    GUARD_BRAND_MEDIA_MAX_BYTES: int = 8 * 1024 * 1024
+    GUARD_BRAND_MEDIA_TIMEOUT_SECONDS: float = 15.0
+    GUARD_BRAND_MEDIA_RETENTION_DAYS: int = 90
     GUARD_ALERT_RETENTION_DAYS: int = 365
     # Persisted chart rollups (monthly rating movement) are reused for this
     # long before a fresh source aggregation runs.

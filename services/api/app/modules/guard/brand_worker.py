@@ -12,11 +12,13 @@ import asyncio
 import logging
 from datetime import datetime, timezone
 
-from sqlalchemy import or_, select
+from sqlalchemy import exists, or_, select
 
 from ...config import settings
 from ...database import async_session
+from ..channels.models import Channel
 from . import brand_protection
+from . import media_protection
 from .models import GuardBrand
 
 logger = logging.getLogger(__name__)
@@ -128,9 +130,26 @@ async def run_brand_scan_sweep(
             ),
         )
         if not places_available:
-            # Website-only deployments must not repeatedly select brands whose
-            # website protection is turned off: they cannot run any scan.
-            due_query = due_query.where(GuardBrand.website_scan_enabled.is_(True))
+            # Website/media-only deployments must not repeatedly select brands
+            # that cannot run any scan: website protection enabled, or a
+            # connected Google channel with credentials for media protection.
+            runnable = [GuardBrand.website_scan_enabled.is_(True)]
+            if media_protection.media_scan_enabled():
+                channel_exists = exists(
+                    select(Channel.id).where(
+                        Channel.user_id == GuardBrand.tenant_id,
+                        Channel.platform == "google_reviews",
+                        Channel.status.in_(("active", "expired")),
+                        or_(
+                            Channel.access_token.isnot(None),
+                            Channel.refresh_token.isnot(None),
+                        ),
+                        Channel.platform_user_id.isnot(None),
+                        Channel.platform_user_id != "",
+                    )
+                )
+                runnable.append(channel_exists)
+            due_query = due_query.where(or_(*runnable))
         brand_ids = list(
             (
                 await db.execute(

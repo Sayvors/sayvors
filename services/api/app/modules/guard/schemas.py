@@ -123,6 +123,7 @@ class GuardBrandOut(BaseModel):
     places_configured: bool = False
     free_fallback_enabled: bool = True
     website_scan_available: bool = True
+    media_scan_available: bool = True
 
 
 class GuardBrandKeywordOut(BaseModel):
@@ -184,6 +185,10 @@ class GuardBrandScanHistoryOut(BaseModel):
     error: str | None = None
     website_error: str | None = None
     website_review: list[dict[str, Any]] = []
+    media_checked: int = 0
+    media_baselined: int = 0
+    media_flagged: int = 0
+    media_error: str | None = None
     created_at: datetime
 
 
@@ -202,6 +207,10 @@ class GuardBrandScanDetailOut(BaseModel):
     error: str | None = None
     website_error: str | None = None
     website_review: list[dict[str, Any]] = []
+    media_checked: int = 0
+    media_baselined: int = 0
+    media_flagged: int = 0
+    media_error: str | None = None
     candidate_log: dict[str, Any] = {}
     created_at: datetime
 
@@ -212,6 +221,7 @@ class GuardAlertsSummaryOut(BaseModel):
     open_fake: int = 0
     open_tampered: int = 0
     open_website: int = 0
+    open_media: int = 0
 
 
 class GuardBrandOverviewOut(BaseModel):
@@ -392,6 +402,10 @@ class GuardBrandScanNowOut(BaseModel):
     website_queries: int = 0
     website_candidates: int = 0
     website_suppressed: int = 0
+    media_checked: int = 0
+    media_baselined: int = 0
+    media_flagged: int = 0
+    media_error: str | None = None
     alerts_created: int = 0
     alerts: list[dict[str, Any]] = []
     website_error: str | None = None

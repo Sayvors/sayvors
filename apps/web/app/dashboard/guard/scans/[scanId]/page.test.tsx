@@ -297,4 +297,113 @@ describe("Guard scan detail page", () => {
     expect(screen.queryByText("Tamkeen HR Riyadh Branch X")).not.toBeInTheDocument();
     expect(screen.getByText("syvors.com")).toBeInTheDocument();
   });
+
+  it("shows media counters, warning, candidate log and photo evidence", () => {
+    queries.useQuery.mockReturnValue({
+      data: {
+        ...SCAN,
+        media_checked: 2,
+        media_baselined: 3,
+        media_flagged: 1,
+        media_error: "Shadow mode: 0 media finding(s) recorded but not alerted.",
+        alerts: [
+          {
+            ...SCAN.alerts[0],
+            id: "media-alert-1",
+            alert_type: "SUSPICIOUS_MEDIA",
+            place_id: "media:row-1",
+            listing_name: "Tamkeen HR Riyadh",
+            channel_id: "ch-1",
+            detected_value: {
+              media_source: "review",
+              media_kind: "image",
+              branch_place_id: "ChIJ-official-1",
+              branch_name: "Tamkeen HR Riyadh",
+              review_rating: 1,
+              categories: ["spam_contact"],
+              category_labels: ["Spam / contact solicitation"],
+              confidence: 0.82,
+              summary: "Contact details were found in the attached review text.",
+              reasons: ["A phone number is present in the attached review text."],
+              content_sha256: "b".repeat(64),
+              media_url: "/media-files/u/review.png",
+            },
+            expected_value: {
+              official_names: ["Tamkeen HR Riyadh"],
+              official_place_ids: ["ChIJ-official-1"],
+            },
+          },
+        ],
+        candidate_log: {
+          locations: [],
+          websites: [],
+          media: [
+            {
+              kind: "media",
+              verdict: "baseline",
+              reason: "existing_media_baselined",
+              source: "gallery",
+              branch: "Tamkeen HR Riyadh",
+              place_id: "ChIJ-official-1",
+              count: 3,
+            },
+            {
+              kind: "media",
+              verdict: "alert",
+              alert_type: "SUSPICIOUS_MEDIA",
+              alert_status: "created",
+              source: "review",
+              branch: "Tamkeen HR Riyadh",
+              place_id: "ChIJ-official-1",
+              media_name: "accounts/1/locations/1/reviews/r1#0",
+              content_sha256: "b".repeat(64),
+              categories: ["spam_contact"],
+              confidence: 0.82,
+            },
+            {
+              kind: "media",
+              verdict: "clean",
+              source: "gallery",
+              branch: "Tamkeen HR Riyadh",
+              place_id: "ChIJ-official-1",
+              media_name: "accounts/1/locations/1/media/g2",
+              content_sha256: "c".repeat(64),
+            },
+          ],
+          truncated: { locations: false, websites: false, media: true },
+        },
+      },
+      isPending: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    render(<GuardScanDetailPage />);
+
+    expect(screen.getByText("Media checked")).toBeInTheDocument();
+    expect(screen.getByText("Photos baselined (first sync)")).toBeInTheDocument();
+    expect(screen.getByText("Photos flagged")).toBeInTheDocument();
+    expect(screen.getByText("Media protection warning")).toBeInTheDocument();
+    expect(screen.getAllByText("Suspicious photo").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Photo evidence").length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText("Contact details were found in the attached review text.").length,
+    ).toBeGreaterThan(0);
+    expect(screen.getByText("82%")).toBeInTheDocument();
+    expect(screen.getAllByText("b".repeat(64)).length).toBeGreaterThan(0);
+    expect(screen.getByAltText("Photo evidence")).toHaveAttribute(
+      "src",
+      "/media-files/u/review.png",
+    );
+    expect(
+      screen.getByText(/ChIJ-official-1 · Review photo/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Gallery & review media")).toBeInTheDocument();
+    expect(
+      screen.getByText("accounts/1/locations/1/reviews/r1#0"),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("Spam / contact solicitation").length).toBeGreaterThan(0);
+    expect(
+      screen.getByText("Some rows were omitted at the per-scan cap."),
+    ).toBeInTheDocument();
+  });
 });

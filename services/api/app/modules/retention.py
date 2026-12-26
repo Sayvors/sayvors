@@ -249,6 +249,26 @@ async def cleanup_guard_scans() -> int:
         )
 
 
+async def cleanup_guard_media() -> int:
+    """Delete Guard media rows/files not seen within retention.
+
+    Keeps the per-source baseline sentinel rows so a long-lived gallery is
+    never re-baselined into alerts. Suspicious preview bytes are deleted
+    best-effort together with the expired row.
+    """
+    from ..config import settings
+    from .guard.media_protection import cleanup_expired_media
+
+    days = max(
+        1, int(getattr(settings, "GUARD_BRAND_MEDIA_RETENTION_DAYS", 90) or 90)
+    )
+    async with async_session() as db:
+        removed = await cleanup_expired_media(db, retention_days=days, limit=500)
+        if removed:
+            await db.commit()
+        return removed
+
+
 async def cleanup_whatsapp_send_claims() -> int:
     """Delete old WhatsApp send-claim rows in bounded batches."""
     from .channels.meta.models import WhatsAppSendClaim
@@ -529,6 +549,7 @@ async def cleanup_all() -> dict[str, int]:
         ("guard_changes", cleanup_guard_changes),
         ("guard_alerts", cleanup_guard_alerts),
         ("guard_scans", cleanup_guard_scans),
+        ("guard_media", cleanup_guard_media),
         ("mcp_approval_requests", cleanup_mcp_approval_requests),
         ("mcp_chart_artifacts", cleanup_mcp_chart_artifacts),
         ("whatsapp_send_claims", cleanup_whatsapp_send_claims),
