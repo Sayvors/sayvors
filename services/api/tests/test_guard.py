@@ -1009,6 +1009,9 @@ async def test_mcp_guard_tools_status_changes_monitor_and_restore(
         changes = await sayvors_list_guard_changes(location_id=channel.id)
         assert "Guard changes" in changes
         assert change.id in changes
+        assert "detected by" in changes
+        assert "| scheduled |" in changes
+        assert "Old title" in changes and "New title" in changes
         monitor = await sayvors_monitor_location(channel.id, False)
         assert "PAUSED" in monitor
         restore = await sayvors_request_guard_restore(

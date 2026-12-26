@@ -6,6 +6,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiFetch } from "@/lib/api-rag";
 import { GUARD_COUNTRY_CODES, guardCountryLabel } from "@/lib/guard-countries";
+import {
+  classifyScanError,
+  formatGuardValue,
+  guardValueCanonical,
+  isEmptyGuardValue,
+  summarizeScanError,
+} from "@/lib/guard-format";
 import { mapsPlaceUrl } from "@/lib/google-links";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
@@ -93,7 +100,9 @@ interface AlertRow {
   expected_value: Record<string, unknown>;
   severity: string;
   confidence: number | null;
+  source?: string;
   source_keyword: string | null;
+  scan_id?: string | null;
   first_seen_at: string;
   last_seen_at: string;
   reported_at: string | null;
@@ -290,6 +299,32 @@ const COPY = {
     sourceManual: "Manual",
     sourceScheduled: "Scheduled",
     sourceMcp: "MCP",
+    sourceManualCheck: "Manual check (UI)",
+    sourceScheduledCheck: "Scheduled check",
+    sourceMcpCheck: "MCP check",
+    detectedOriginLabel: "Where it came from",
+    originMerchantEdit: "Merchant profile changed between checks",
+    originConsumerView: "Google Maps shows a different value from your profile",
+    originPendingEdit: "Pending edit reported by Google",
+    originDiffMask: "Google flagged a difference on Google Maps",
+    originListingChanged: "Official branch listing changed on Google",
+    originUnknown: "Detected change",
+    originNote:
+      "Google does not say who made the edit (Business Profile UI, API/partner or another source). Sayvors shows what changed and which check detected it.",
+    changesCountOne: "1 field changed",
+    changesCountMany: "{n} fields changed",
+    pendingFlagsCount: "{n} Google edit flag(s)",
+    pendingEditFlag: "Pending edit",
+    diffMaskFlag: "Maps difference",
+    beforeLabel: "Before",
+    afterLabel: "Now",
+    showFullValue: "Show full value",
+    showLessValue: "Show less",
+    valueNotPublished: "Google has not published the new value yet.",
+    hoursAllDay: "Open 24 hours",
+    hoursClosed: "Closed",
+    scanErrDbClosed: "Database connection dropped during the scan — it will retry.",
+    scanErrTimeout: "The scan timed out before finishing.",
     statusOk: "Completed",
     statusFailed: "Failed",
     scanResultClean: "No new alerts",
@@ -583,6 +618,32 @@ const COPY = {
     sourceManual: "يدوي",
     sourceScheduled: "مجدول",
     sourceMcp: "MCP",
+    sourceManualCheck: "فحص يدوي (الواجهة)",
+    sourceScheduledCheck: "فحص مجدول",
+    sourceMcpCheck: "فحص عبر MCP",
+    detectedOriginLabel: "مصدر التغيير",
+    originMerchantEdit: "تغيّر ملف التاجر بين الفحوصات",
+    originConsumerView: "Google Maps يعرض قيمة مختلفة عن ملفك",
+    originPendingEdit: "تعديل معلّق أبلغ عنه Google",
+    originDiffMask: "Google أشار إلى اختلاف في Google Maps",
+    originListingChanged: "تغيّرت قائمة الفرع الرسمي على Google",
+    originUnknown: "تغيير مكتشف",
+    originNote:
+      "Google لا يفصح عن من أجرى التعديل (واجهة Business Profile أو API/شريك أو مصدر آخر). سيفورز يعرض ما تغيّر وأي فحص اكتشفه.",
+    changesCountOne: "تغيّر حقل واحد",
+    changesCountMany: "عدد الحقول المتغيرة: {n}",
+    pendingFlagsCount: "{n} إشارة تعديل من Google",
+    pendingEditFlag: "تعديل معلّق",
+    diffMaskFlag: "اختلاف في Maps",
+    beforeLabel: "قبل",
+    afterLabel: "الآن",
+    showFullValue: "عرض القيمة كاملة",
+    showLessValue: "عرض أقل",
+    valueNotPublished: "Google لم ينشر القيمة الجديدة بعد.",
+    hoursAllDay: "مفتوح 24 ساعة",
+    hoursClosed: "مغلق",
+    scanErrDbClosed: "انقطع اتصال قاعدة البيانات أثناء الفحص — ستُعاد المحاولة.",
+    scanErrTimeout: "انتهت مهلة الفحص قبل اكتماله.",
     statusOk: "مكتمل",
     statusFailed: "فشل",
     scanResultClean: "لا توجد تنبيهات جديدة",
@@ -1003,6 +1064,7 @@ export default function GuardBrandProtection() {
   const [alertStatus, setAlertStatus] = useState<string>("OPEN");
   const [alertType, setAlertType] = useState<string>("");
   const [selectedAlertIds, setSelectedAlertIds] = useState<Set<string>>(new Set());
+  const [expandedChangeKeys, setExpandedChangeKeys] = useState<Set<string>>(new Set());
 
   const brandQuery = useQuery({
     queryKey: ["guard", "brand"],
@@ -1351,6 +1413,49 @@ export default function GuardBrandProtection() {
       : value === "mcp"
         ? c.sourceMcp
         : c.sourceScheduled;
+
+  const sourceCheckLabel = (value: string | undefined): string =>
+    value === "manual"
+      ? c.sourceManualCheck
+      : value === "mcp"
+        ? c.sourceMcpCheck
+        : c.sourceScheduledCheck;
+
+  const originLabel = (value: string | undefined): string => {
+    switch (value) {
+      case "merchant_edit":
+        return c.originMerchantEdit;
+      case "consumer_view":
+        return c.originConsumerView;
+      case "pending_edit":
+        return c.originPendingEdit;
+      case "diff_mask":
+        return c.originDiffMask;
+      case "listing_changed":
+        return c.originListingChanged;
+      default:
+        return c.originUnknown;
+    }
+  };
+
+  const scanErrorLabel = (raw: string | null | undefined): string => {
+    if (!raw) return "";
+    const kind = classifyScanError(raw);
+    if (kind === "db_closed") return c.scanErrDbClosed;
+    if (kind === "timeout") return c.scanErrTimeout;
+    return summarizeScanError(raw) || c.scanFailed;
+  };
+
+  const toggleExpandedChange = (key: string) => {
+    setExpandedChangeKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const guardValueLabels = { allDay: c.hoursAllDay, closed: c.hoursClosed };
 
   const copyDomain = async (domain: string) => {
     try {
@@ -2059,8 +2164,11 @@ export default function GuardBrandProtection() {
           <p className="mt-2 text-[11.5px] text-[var(--ui-ink-2)]">{c.scheduledOff}</p>
         )}
         {brand.last_scan_error && (
-          <p className="mt-3 rounded-[8px] border border-red-200 bg-red-50 px-3 py-2 text-[11.5px] text-red-700">
-            {c.scanFailed} {brand.last_scan_error}
+          <p
+            className="mt-3 rounded-[8px] border border-red-200 bg-red-50 px-3 py-2 text-[11.5px] text-red-700"
+            title={brand.last_scan_error}
+          >
+            {c.scanFailed} {scanErrorLabel(brand.last_scan_error)}
           </p>
         )}
 
@@ -2120,8 +2228,11 @@ export default function GuardBrandProtection() {
                         </td>
                         <td className="max-w-[340px] px-3 py-2.5 align-top">
                           {!ok ? (
-                            <span className="break-words text-red-600">
-                              {scan.error || c.scanFailed}
+                            <span
+                              className="break-words text-red-600"
+                              title={scan.error || undefined}
+                            >
+                              {scanErrorLabel(scan.error) || c.scanFailed}
                             </span>
                           ) : (
                             <div className="space-y-1">
@@ -2331,9 +2442,75 @@ export default function GuardBrandProtection() {
             {alerts.map((alert) => {
               const detected = alert.detected_value || {};
               const expected = alert.expected_value || {};
-              const changes = Array.isArray(detected.changes)
-                ? (detected.changes as { field?: string; label?: string; old?: unknown; new?: unknown }[])
+              const rawChanges = Array.isArray(detected.changes)
+                ? (detected.changes as {
+                    field?: string;
+                    label?: string;
+                    old?: unknown;
+                    new?: unknown;
+                    origin?: string;
+                    change_id?: string;
+                  }[])
                 : [];
+              const alertOrigin =
+                typeof detected.origin === "string" && detected.origin
+                  ? detected.origin
+                  : rawChanges.length
+                    ? "listing_changed"
+                    : "";
+              const normalizedChanges = rawChanges
+                .map((item) => {
+                  const origin = item.origin || alertOrigin;
+                  const oldText = formatGuardValue(
+                    item.field,
+                    item.old,
+                    locale,
+                    guardValueLabels,
+                  );
+                  const newText = formatGuardValue(
+                    item.field,
+                    item.new,
+                    locale,
+                    guardValueLabels,
+                  );
+                  const sameDisplay =
+                    oldText === newText &&
+                    !(isEmptyGuardValue(item.old) && isEmptyGuardValue(item.new));
+                  const pendingLike =
+                    origin === "pending_edit" || origin === "diff_mask";
+                  const pendingFlag =
+                    pendingLike &&
+                    (sameDisplay ||
+                      isEmptyGuardValue(item.new) ||
+                      guardValueCanonical(item.old) ===
+                        guardValueCanonical(item.new));
+                  return {
+                    ...item,
+                    origin,
+                    oldText,
+                    newText,
+                    pendingLike,
+                    pendingFlag,
+                    sameDisplay,
+                  };
+                })
+                .filter(
+                  (item) =>
+                    item.pendingFlag ||
+                    !(
+                      item.sameDisplay ||
+                      (isEmptyGuardValue(item.old) &&
+                        isEmptyGuardValue(item.new))
+                    ),
+                );
+              const realChanges = normalizedChanges.filter(
+                (item) => !item.pendingFlag,
+              );
+              const pendingFlags = normalizedChanges.filter(
+                (item) => item.pendingFlag,
+              );
+              const originKey =
+                alertOrigin || normalizedChanges[0]?.origin || "";
               const isWebsite = isWebsiteAlert(alert.alert_type);
               const fake = alert.alert_type === "FAKE_LISTING";
               const duplicate = alert.alert_type === "DUPLICATE_LISTING";
@@ -2409,6 +2586,14 @@ export default function GuardBrandProtection() {
                         <span className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--ui-ink-2)]">
                           {alert.severity}
                         </span>
+                        {alert.source && (
+                          <span
+                            className="rounded-full border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ui-ink-2)]"
+                            title={c.detectedOriginLabel}
+                          >
+                            {sourceCheckLabel(alert.source)}
+                          </span>
+                        )}
                       </div>
                       <p className="mt-2 text-[13px] font-bold text-[var(--ui-ink)]">
                         {alert.listing_name ||
@@ -2631,16 +2816,152 @@ export default function GuardBrandProtection() {
                         </div>
                       </dl>
                     </div>
-                  ) : changes.length > 0 ? (
-                    <ul className="mt-3 space-y-1.5 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3 text-[11.5px]">
-                      {changes.map((item, idx) => (
-                        <li key={`${alert.id}-${idx}`} className="text-[var(--ui-ink)]">
-                          <strong>{item.label || item.field}:</strong>{" "}
-                          <span className="text-red-700 line-through">{String(item.old ?? "—")}</span>{" "}
-                          → <span className="font-semibold">{String(item.new ?? "—")}</span>
-                        </li>
-                      ))}
-                    </ul>
+                  ) : normalizedChanges.length > 0 ? (
+                    <div className="mt-3 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3 text-[11.5px]">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          {realChanges.length > 0 && (
+                            <p className="font-bold text-[var(--ui-ink)]">
+                              {realChanges.length === 1
+                                ? c.changesCountOne
+                                : c.changesCountMany.replace(
+                                    "{n}",
+                                    String(realChanges.length),
+                                  )}
+                            </p>
+                          )}
+                          <p className="mt-0.5 text-[10.5px] font-semibold text-amber-800">
+                            {c.detectedOriginLabel}: {originLabel(originKey)}
+                          </p>
+                        </div>
+                        {pendingFlags.length > 0 && (
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                            {c.pendingFlagsCount.replace(
+                              "{n}",
+                              String(pendingFlags.length),
+                            )}
+                          </span>
+                        )}
+                      </div>
+                      {realChanges.length > 0 && (
+                        <ul className="mt-2.5 space-y-2">
+                          {realChanges.map((item, idx) => {
+                            const rowKey = `${alert.id}-${idx}`;
+                            const expanded = expandedChangeKeys.has(rowKey);
+                            const long =
+                              (item.oldText?.length ?? 0) > 140 ||
+                              (item.newText?.length ?? 0) > 140;
+                            return (
+                              <li
+                                key={`${alert.id}-${item.field || "field"}-${idx}`}
+                                className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-2.5"
+                              >
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <strong className="text-[var(--ui-ink)]">
+                                    {item.label || item.field || "—"}
+                                  </strong>
+                                  {item.pendingLike && (
+                                    <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[9.5px] font-bold text-amber-900">
+                                      {item.origin === "pending_edit"
+                                        ? c.pendingEditFlag
+                                        : c.diffMaskFlag}
+                                    </span>
+                                  )}
+                                </div>
+                                {long ? (
+                                  <>
+                                    <div className="mt-1.5 grid gap-2 sm:grid-cols-2">
+                                      <div className="min-w-0">
+                                        <p className="text-[10px] font-bold uppercase tracking-[0.06em] text-red-700">
+                                          {c.beforeLabel}
+                                        </p>
+                                        <p
+                                          className={`mt-0.5 whitespace-pre-line break-words text-[11px] leading-relaxed text-[var(--ui-ink-2)] ${
+                                            expanded ? "" : "line-clamp-3"
+                                          }`}
+                                          dir="auto"
+                                        >
+                                          {item.oldText || "—"}
+                                        </p>
+                                      </div>
+                                      <div className="min-w-0">
+                                        <p className="text-[10px] font-bold uppercase tracking-[0.06em] text-emerald-700">
+                                          {c.afterLabel}
+                                        </p>
+                                        <p
+                                          className={`mt-0.5 whitespace-pre-line break-words text-[11px] leading-relaxed text-[var(--ui-ink)] ${
+                                            expanded ? "" : "line-clamp-3"
+                                          }`}
+                                          dir="auto"
+                                        >
+                                          {item.newText || c.valueNotPublished}
+                                        </p>
+                                      </div>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        toggleExpandedChange(rowKey)
+                                      }
+                                      className="mt-1 text-[10.5px] font-bold text-deep-violet hover:underline"
+                                    >
+                                      {expanded
+                                        ? c.showLessValue
+                                        : c.showFullValue}
+                                    </button>
+                                  </>
+                                ) : (
+                                  <p
+                                    className="mt-1 break-words leading-relaxed"
+                                    dir="auto"
+                                  >
+                                    <span className="text-red-700 line-through">
+                                      {item.oldText || "—"}
+                                    </span>
+                                    {" → "}
+                                    <span className="font-semibold text-[var(--ui-ink)]">
+                                      {item.newText || "—"}
+                                    </span>
+                                  </p>
+                                )}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                      {pendingFlags.length > 0 && (
+                        <ul className="mt-2.5 space-y-1.5">
+                          {pendingFlags.map((item, idx) => (
+                            <li
+                              key={`${alert.id}-pending-${item.field || "field"}-${idx}`}
+                              className="flex flex-wrap items-start justify-between gap-2 rounded-[8px] border border-amber-200 bg-amber-50 px-2.5 py-2"
+                            >
+                              <div className="min-w-0">
+                                <p className="font-bold text-[var(--ui-ink)]">
+                                  {item.label || item.field || "—"}
+                                </p>
+                                <p
+                                  className="mt-0.5 break-words text-[11px] text-[var(--ui-ink-2)]"
+                                  dir="auto"
+                                >
+                                  {item.oldText ||
+                                    item.newText ||
+                                    c.valueNotPublished}
+                                </p>
+                              </div>
+                              <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                                {item.origin === "pending_edit"
+                                  ? c.pendingEditFlag
+                                  : c.diffMaskFlag}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      <p className="mt-2.5 text-[10.5px] leading-relaxed text-[var(--ui-ink-2)]">
+                        {c.originNote}
+                      </p>
+                    </div>
                   ) : null}
 
                   <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--ui-line)] pt-3 text-[11.5px]">

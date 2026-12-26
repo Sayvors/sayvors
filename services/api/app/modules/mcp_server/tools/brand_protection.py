@@ -20,6 +20,23 @@ def _when(value):
     return when(value) if value else "-"
 
 
+def _source_label(value) -> str:
+    return {
+        "manual": "manual (UI)",
+        "mcp": "MCP",
+        "scheduled": "scheduled",
+    }.get(str(value or "").lower(), str(value or "-"))
+
+
+_TAMPER_ORIGIN_LABELS = {
+    "merchant_edit": "merchant profile changed between checks",
+    "consumer_view": "Google Maps shows a different value from the profile",
+    "pending_edit": "pending edit reported by Google",
+    "diff_mask": "Google flagged a difference on Google Maps",
+    "listing_changed": "official branch listing differs from the saved branch",
+}
+
+
 def _code_block(value: str) -> str:
     text = str(value or "")
     fence = "```"
@@ -53,14 +70,26 @@ def _reference(row) -> str:
 def _evidence(row) -> str:
     detected = row.detected_value or {}
     if row.alert_type == "DATA_TAMPERED":
+        from ...guard import fields as guard_fields
+
         changes = detected.get("changes")
         if isinstance(changes, list):
-            labels = [
-                str(item.get("label") or item.get("field") or "")
-                for item in changes
-                if isinstance(item, dict)
-            ]
-            return ", ".join(item for item in labels if item) or "-"
+            default_origin = str(detected.get("origin") or "listing_changed")
+            labels: list[str] = []
+            for item in changes:
+                if not isinstance(item, dict):
+                    continue
+                label = str(item.get("label") or item.get("field") or "")
+                if not label:
+                    continue
+                origin = str(item.get("origin") or default_origin)
+                if origin in {"pending_edit", "diff_mask"} and guard_fields.values_equal(
+                    item.get("old"), item.get("new")
+                ):
+                    tag = "pending edit" if origin == "pending_edit" else "Maps difference"
+                    label = f"{label} ({tag})"
+                labels.append(label)
+            return ", ".join(labels) or "-"
         return "-"
     if row.alert_type in _WEBSITE_TYPES:
         signals = detected.get("signals")
@@ -448,7 +477,8 @@ async def sayvors_guard_brand_alerts(
 
     Returns:
         Markdown table with alert ids, types, status, severity, target,
-        evidence, Google Maps/website reference, last seen time and scan id.
+        evidence, detected-by source (scheduled, manual UI or MCP),
+        Google Maps/website reference, last seen time and scan id.
         Use sayvors_guard_alert_report_guide for a Google complaint guide.
     """
     from ...guard import brand_protection as bp
@@ -504,6 +534,7 @@ async def sayvors_guard_brand_alerts(
                 "severity",
                 "target",
                 "evidence",
+                "detected by",
                 "reference",
                 "last seen",
                 "scan id",
@@ -516,6 +547,7 @@ async def sayvors_guard_brand_alerts(
                     row.severity,
                     short(_target(row), 45),
                     short(_evidence(row), 70),
+                    _source_label(row.source),
                     short(_reference(row), 80),
                     _when(row.last_seen_at),
                     row.scan_id or "-",
@@ -687,6 +719,7 @@ async def sayvors_guard_brand_scan(scan_id: str) -> str:
             f"### {index}. [{alert.get('alert_type')}] {escape_cell(label)}",
             f"- Alert id: {alert.get('id')}",
             f"- Status: {alert.get('status')} | Severity: {alert.get('severity')}",
+            f"- Detected by: {_source_label(alert.get('source'))}",
             f"- Place/domain reference: "
             f"{alert.get('website_url') or alert.get('google_maps_uri') or alert.get('place_id')}",
             f"- Last seen: {_when(alert.get('last_seen_at'))}",
@@ -694,16 +727,45 @@ async def sayvors_guard_brand_scan(scan_id: str) -> str:
         detected = alert.get("detected_value") or {}
         expected = alert.get("expected_value") or {}
         if alert.get("alert_type") == "DATA_TAMPERED":
+            from ...guard import fields as guard_fields
+
+            origin = str(detected.get("origin") or "listing_changed")
+            lines.append(
+                "- Where it came from: "
+                + _TAMPER_ORIGIN_LABELS.get(origin, origin)
+            )
+            lines.append(
+                "- Attribution note: Google does not say who made the edit "
+                "(Business Profile UI, API/partner or another source); this is "
+                "the detection basis only."
+            )
             changes = detected.get("changes")
             if isinstance(changes, list) and changes:
                 lines.append("- Changes:")
                 for change in changes[:10]:
                     if not isinstance(change, dict):
                         continue
-                    lines.append(
-                        f"  - {change.get('label') or change.get('field')}: "
-                        f"{change.get('old')} -> {change.get('new')}"
-                    )
+                    change_origin = str(change.get("origin") or origin)
+                    name = change.get("label") or change.get("field")
+                    if (
+                        change_origin in {"pending_edit", "diff_mask"}
+                        and guard_fields.values_equal(
+                            change.get("old"), change.get("new")
+                        )
+                    ):
+                        tag = (
+                            "pending edit"
+                            if change_origin == "pending_edit"
+                            else "Google Maps difference"
+                        )
+                        lines.append(f"  - {name}: {tag} (value not published yet)")
+                    else:
+                        lines.append(
+                            f"  - {name}: "
+                            f"{guard_fields.value_preview(change.get('old'), limit=80)}"
+                            f" -> "
+                            f"{guard_fields.value_preview(change.get('new'), limit=80)}"
+                        )
         elif alert.get("website_url") or str(alert.get("alert_type", "")).endswith(
             ("_DOMAIN", "_IMPERSONATION", "_SITE")
         ):

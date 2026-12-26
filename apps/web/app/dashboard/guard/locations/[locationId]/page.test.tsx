@@ -189,6 +189,7 @@ describe("Guard location page", () => {
     );
     expect(screen.queryByText(/"closed":true/)).not.toBeInTheDocument();
     expect(screen.getByText("Change history")).toBeInTheDocument();
+    expect(screen.getByText("Detected by: Scheduled check")).toBeInTheDocument();
     expect(screen.getAllByText("Unauthorized description").length).toBeGreaterThan(0);
     expect(screen.getByText("Unauthorized edit")).toBeInTheDocument();
     expect(

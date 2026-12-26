@@ -680,4 +680,144 @@ describe("GuardBrandProtection", () => {
       await screen.findByText("1 website(s) added to approved domains."),
     ).toBeInTheDocument();
   });
+
+  it("renders readable unauthorized-edit changes with origin and pending flags", () => {
+    const longOld = `Old description ${"a".repeat(180)}`;
+    const longNew = `Unauthorized description ${"b".repeat(180)}`;
+    const tamperAlert = {
+      ...ALERTS.items[0],
+      id: "tamper-1",
+      alert_type: "DATA_TAMPERED",
+      place_id: "ChIJ-official-1",
+      listing_name: "Tamkeen HR Riyadh",
+      address: "King Fahd Rd, Riyadh",
+      source: "mcp",
+      source_keyword: "تمكين",
+      detected_value: {
+        origin: "merchant_edit",
+        changes: [
+          {
+            field: "title",
+            label: "Business name",
+            old: "Tamkeen HR",
+            new: "Tamkeen HR Riyadh",
+          },
+          {
+            field: "description",
+            label: "Description",
+            old: longOld,
+            new: longNew,
+          },
+          {
+            field: "regular_hours",
+            label: "Regular hours",
+            old: '{"Monday":{"open":"09:00","close":"17:00","closed":false,"all_day":false}}',
+            new: '{"Monday":{"open":"00:00","close":"24:00","closed":false,"all_day":true}}',
+          },
+          {
+            field: "attributes",
+            label: "Attributes",
+            old: '{"url_instagram":"https://instagram.com/old"}',
+            new: '{"url_instagram":"https://instagram.com/new"}',
+          },
+          {
+            field: "phone_primary",
+            label: "Phone (unchanged)",
+            old: "+966500000001",
+            new: "+966500000001",
+          },
+          {
+            field: "website",
+            label: "Website (empty row)",
+            old: "",
+            new: "",
+          },
+          {
+            field: "phone_primary",
+            label: "Phone (pending)",
+            old: "+966500000001",
+            new: "+966500000001",
+            origin: "pending_edit",
+          },
+          {
+            field: "website",
+            label: "Website (Maps)",
+            old: "",
+            new: "",
+            origin: "diff_mask",
+          },
+        ],
+      },
+      expected_value: { official_phone: "+966500000001" },
+    };
+    alertsPayload = { ...ALERTS, items: [tamperAlert], total: 1 };
+    mockQueries();
+    const { container } = render(<GuardBrandProtection />);
+
+    expect(screen.getByText("MCP check")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Where it came from: Merchant profile changed between checks",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("4 fields changed")).toBeInTheDocument();
+    expect(screen.getByText("2 Google edit flag(s)")).toBeInTheDocument();
+    expect(screen.getByText("Mon: 09:00–17:00")).toBeInTheDocument();
+    expect(screen.getByText("Mon: Open 24 hours")).toBeInTheDocument();
+    expect(
+      screen.getByText("Instagram: https://instagram.com/old"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Instagram: https://instagram.com/new"),
+    ).toBeInTheDocument();
+    expect(container.textContent).not.toContain("[object Object]");
+    expect(container.textContent).not.toContain('{"Monday"');
+    expect(screen.queryByText("Phone (unchanged)")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Website (empty row)"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("Phone (pending)")).toBeInTheDocument();
+    expect(screen.getByText("Website (Maps)")).toBeInTheDocument();
+    expect(screen.getByText("Pending edit")).toBeInTheDocument();
+    expect(screen.getByText("Maps difference")).toBeInTheDocument();
+    expect(
+      screen.getByText("Google has not published the new value yet."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Google does not say who made the edit/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("ChIJ-official-1 · تمكين")).toBeInTheDocument();
+
+    const longOldNode = screen.getByText(longOld);
+    expect(longOldNode).toHaveClass("line-clamp-3");
+    fireEvent.click(screen.getByRole("button", { name: "Show full value" }));
+    expect(longOldNode).not.toHaveClass("line-clamp-3");
+    expect(
+      screen.getByRole("button", { name: "Show less" }),
+    ).toBeInTheDocument();
+  });
+
+  it("summarizes raw scan failures instead of dumping SQL", () => {
+    const rawSql = `(asyncpg.exceptions.InterfaceError) connection is closed
+[SQL: SELECT guard_brand_scan.id FROM guard_brand_scan]
+[parameters: ()]`;
+    overview = {
+      ...OVERVIEW,
+      brand: { ...OVERVIEW.brand, last_scan_error: rawSql },
+      scans: [
+        { ...OVERVIEW.scans[0], status: "failed", error: rawSql, alerts: [] },
+        OVERVIEW.scans[1],
+      ],
+    };
+    mockQueries();
+    render(<GuardBrandProtection />);
+
+    const messages = screen.getAllByText(
+      /Database connection dropped during the scan/,
+    );
+    expect(messages.length).toBeGreaterThanOrEqual(2);
+    expect(document.body.textContent).not.toContain("[SQL:");
+    expect(document.body.textContent).not.toContain("InterfaceError");
+    expect(messages[0]).toHaveAttribute("title", rawSql);
+  });
 });

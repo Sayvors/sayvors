@@ -309,6 +309,21 @@ Guard API routes, and the Guard dashboard):
   values, Google Maps/report links and status actions, and the "How brand
   protection works" information section at the bottom. `/dashboard/guard#brand-protection`
   opens the Brand Protection tab.
+- Provenance and readable change rendering: alert cards and change history show
+  the detection trigger (`source`: scheduled worker, manual UI scan or MCP tool),
+  the alert-level detection basis (`origin`: merchant profile diff, consumer-view
+  difference, pending Google edit or diff mask) and the triggering keyword.
+  Structured values (hours, attributes, services, lists) are formatted in
+  `apps/web/lib/guard-format.ts`; pending/diff-mask entries with identical or
+  unpublished values are shown as Google flags rather than before→after diffs;
+  identical non-flag rows are hidden; long descriptions clamp with show
+  more/less. Raw SQLAlchemy/asyncpg scan failures are summarized in the scans
+  table and top banner (full error remains available via tooltip and scan
+  detail). Google does not disclose who edited a profile (Business Profile UI,
+  API/partner or Google), so the UI states the detection basis and never claims
+  actor attribution. MCP `sayvors_guard_brand_alerts`,
+  `sayvors_guard_brand_scan` and `sayvors_list_guard_changes` expose the same
+  source/origin information and readable values.
 
 ### Website protection: lookalike domains & impersonation pages
 

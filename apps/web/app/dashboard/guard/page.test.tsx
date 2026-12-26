@@ -349,6 +349,9 @@ describe("Guard dashboard page", () => {
   it("requests restore only for selected restorable changes and links to approvals", async () => {
     render(<GuardPage />);
     await screen.findByText("Riyadh Branch");
+    expect(screen.getAllByText("Detected by: Scheduled check")).toHaveLength(2);
+    expect(screen.getByText("Old description")).toBeInTheDocument();
+    expect(screen.getByText("Unauthorized description")).toBeInTheDocument();
 
     const restoreButton = screen.getByRole("button", {
       name: "Request restore (0)",

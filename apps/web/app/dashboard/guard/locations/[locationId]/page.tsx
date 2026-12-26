@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiFetch } from "@/lib/api-rag";
+import { formatGuardValue } from "@/lib/guard-format";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 interface GuardLocationDetail {
@@ -194,6 +195,10 @@ const COPY = {
     changesLoading: "Loading changes…",
     noChanges: "No profile changes detected for this location in the last 365 days.",
     when: "When",
+    detectedBy: "Detected by",
+    sourceScheduled: "Scheduled check",
+    sourceManual: "Manual check (UI)",
+    sourceMcp: "MCP check",
     field: "Field",
     previous: "Previous",
     current: "Current",
@@ -324,6 +329,10 @@ const COPY = {
     changesLoading: "جارٍ تحميل التغييرات…",
     noChanges: "لم تُكتشف تغييرات على الملف لهذا الموقع خلال آخر 365 يوماً.",
     when: "الوقت",
+    detectedBy: "اكتُشف عبر",
+    sourceScheduled: "فحص مجدول",
+    sourceManual: "فحص يدوي (الواجهة)",
+    sourceMcp: "فحص عبر MCP",
     field: "الحقل",
     previous: "السابق",
     current: "الحالي",
@@ -1645,16 +1654,36 @@ export default function GuardLocationPage() {
                           />
                         </td>
                         <td className="whitespace-nowrap px-2 py-2.5 align-top text-[var(--ui-ink-2)]">
-                          {fmtWhen(change.detected_at, copy.never, locale)}
+                          <span className="block">
+                            {fmtWhen(change.detected_at, copy.never, locale)}
+                          </span>
+                          <span className="mt-0.5 block text-[10px]">
+                            {copy.detectedBy}:{" "}
+                            {change.source === "manual"
+                              ? copy.sourceManual
+                              : change.source === "mcp"
+                                ? copy.sourceMcp
+                                : copy.sourceScheduled}
+                          </span>
                         </td>
                         <td className="px-2 py-2.5 align-top font-semibold text-[var(--ui-ink)]">
                           {change.label}
                         </td>
-                        <td className="max-w-[220px] break-words px-2 py-2.5 align-top text-[var(--ui-ink-2)]">
-                          {preview(change.old_value, copy.noValue)}
+                        <td className="max-w-[220px] break-words px-2 py-2.5 align-top text-[var(--ui-ink-2)]" dir="auto">
+                          {formatGuardValue(
+                            change.field,
+                            change.old_value,
+                            locale,
+                            { allDay: copy.allDay, closed: copy.closedLabel },
+                          ) || copy.noValue}
                         </td>
-                        <td className="max-w-[220px] break-words px-2 py-2.5 align-top text-[var(--ui-ink)]">
-                          {preview(change.new_value, copy.noValue)}
+                        <td className="max-w-[220px] break-words px-2 py-2.5 align-top text-[var(--ui-ink)]" dir="auto">
+                          {formatGuardValue(
+                            change.field,
+                            change.new_value,
+                            locale,
+                            { allDay: copy.allDay, closed: copy.closedLabel },
+                          ) || copy.noValue}
                         </td>
                         <td className="whitespace-nowrap px-2 py-2.5 align-top">
                           <span className="rounded-full bg-[var(--ui-sunken)] px-2 py-0.5 text-[10px] font-bold text-[var(--ui-ink-2)]">

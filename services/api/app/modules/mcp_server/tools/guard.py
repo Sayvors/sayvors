@@ -36,6 +36,14 @@ def _when(value) -> str:
     return when(value) if value else "-"
 
 
+def _detected_by(value) -> str:
+    return {
+        "manual": "manual (UI)",
+        "mcp": "MCP",
+        "scheduled": "scheduled",
+    }.get(str(value or "").lower(), str(value or "-"))
+
+
 def _perf_line(performance: dict | None) -> str:
     if not isinstance(performance, dict) or not performance.get("available"):
         return "-"
@@ -285,8 +293,9 @@ async def sayvors_list_guard_changes(
         limit: maximum rows (1-100).
 
     Returns:
-        Markdown table with change ids, timestamps, field, previous/current
-        values and whether a field can be restored via approval.
+        Markdown table with change ids, timestamps, where the check came from
+        (scheduled, manual UI or MCP), field, readable previous/current values
+        and whether a field can be restored via approval.
     """
     from ...guard import service as guard_service
     from .common import session
@@ -345,15 +354,35 @@ async def sayvors_list_guard_changes(
         ]
         lines.extend(
             table(
-                ["change id", "when", "location", "field", "previous", "current", "status"],
+                [
+                    "change id",
+                    "when",
+                    "detected by",
+                    "location",
+                    "field",
+                    "previous",
+                    "current",
+                    "status",
+                ],
                 [
                     [
                         row.id,
                         _when(row.detected_at),
+                        _detected_by(row.source),
                         row.location_id,
                         row.label,
-                        short(str(row.old_value), 55),
-                        short(str(row.new_value), 55),
+                        short(
+                            guard_service.guard_fields.value_preview(
+                                row.old_value
+                            ),
+                            55,
+                        ),
+                        short(
+                            guard_service.guard_fields.value_preview(
+                                row.new_value
+                            ),
+                            55,
+                        ),
                         "restored"
                         if row.restored_at
                         else (
