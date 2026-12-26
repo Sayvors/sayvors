@@ -63,9 +63,10 @@ CHECK_HELP = {
     "tenant-isolation": "a second tenant's rows are unreachable and never leak",
     "validation-contract": "invalid payloads are rejected with 422, never 500",
     "guard-changes": "seeded Guard change -> acknowledge -> idempotent restore request",
+    "guard-brand-protection": "brand overview/keyword/alert status/report guide",
     "reports-media": "report generate/download/preview/delete + media upload/crop/convert/banner",
-    "settings-tabs": "profile/business/notification forms persist and validate",
     "settings-tabs": "profile/business/notification/password forms persist and validate",
+    "ai-visibility-prompts": "prompt CRUD, archive toggle, duplicate rejection, dashboard redirect",
     "web-forms": "real form interaction: role builder validates and persists",
     "team-members": "invite preview/resend/revoke + member role/status/removal",
     "oauth-callbacks": "Google/Meta/X OAuth callback safety redirects",
@@ -279,7 +280,15 @@ def _load_api_environment():
             ReviewReply,
         )
         from app.modules.email.models import EmailOutbox
-        from app.modules.guard.models import GuardChange, GuardState
+        from app.modules.guard.models import (
+            GuardAlert,
+            GuardBrand,
+            GuardBrandKeyword,
+            GuardBrandScan,
+            GuardChange,
+            GuardState,
+            GuardWhitelistLocation,
+        )
         from app.modules.jobs.models import Job
         from app.modules.reports.models import LocationReport
         from app.modules.mcp_server import approvals as mcp_approvals
@@ -370,6 +379,11 @@ def _load_api_environment():
         "Ticket": Ticket,
         "GuardChange": GuardChange,
         "GuardState": GuardState,
+        "GuardAlert": GuardAlert,
+        "GuardBrand": GuardBrand,
+        "GuardBrandKeyword": GuardBrandKeyword,
+        "GuardBrandScan": GuardBrandScan,
+        "GuardWhitelistLocation": GuardWhitelistLocation,
         "LocationReport": LocationReport,
         "mcp_approvals": mcp_approvals,
         "TeamMember": TeamMember,
@@ -525,6 +539,29 @@ async def _seed_fixtures(env: dict, run_id: str) -> dict:
             source="scheduled",
         )
         db.add(guard_change)
+        # One open Brand Protection alert so status updates and the report
+        # guide are exercised deterministically (the scan worker may add more).
+        guard_brand = env["GuardBrand"](
+            tenant_id=user.id,
+            name="E2E Smoke Business",
+            normalized_name="e2e smoke business",
+        )
+        db.add(guard_brand)
+        await db.flush()
+        guard_alert = env["GuardAlert"](
+            tenant_id=user.id,
+            brand_id=guard_brand.id,
+            alert_type="FAKE_LISTING",
+            status="OPEN",
+            place_id="e2e-fake-place",
+            listing_name="E2E Fake Listing",
+            severity="high",
+            source="manual",
+            source_keyword="E2E Smoke",
+            detected_value={"name": "E2E Fake Listing"},
+            expected_value={"name": "E2E Smoke Business"},
+        )
+        db.add(guard_alert)
         await db.commit()
         return {
             "user_id": user.id,
@@ -544,6 +581,7 @@ async def _seed_fixtures(env: dict, run_id: str) -> dict:
             "negative_insight_id": negative_review.id,
             "pending_reply_id": pending_reply.id,
             "guard_change_id": guard_change.id,
+            "guard_alert_id": guard_alert.id,
             "user_ids": [user.id, new_user.id],
             "emails": [
                 user_email,
@@ -594,6 +632,11 @@ async def _cleanup_fixtures(env: dict, fixtures: dict) -> None:
     AccountDeletionRequest = env["AccountDeletionRequest"]
     GuardChange = env["GuardChange"]
     GuardState = env["GuardState"]
+    GuardAlert = env["GuardAlert"]
+    GuardBrand = env["GuardBrand"]
+    GuardBrandKeyword = env["GuardBrandKeyword"]
+    GuardBrandScan = env["GuardBrandScan"]
+    GuardWhitelistLocation = env["GuardWhitelistLocation"]
     LocationReport = env["LocationReport"]
     LocationPost = env["LocationPost"]
     Databank = env["Databank"]
@@ -737,6 +780,35 @@ async def _cleanup_fixtures(env: dict, fixtures: dict) -> None:
             )
             await db.execute(delete(GuardChange).where(GuardChange.tenant_id == uid))
             await db.execute(delete(GuardState).where(GuardState.tenant_id == uid))
+            brand_ids = list(
+                (
+                    await db.execute(
+                        select(GuardBrand.id).where(GuardBrand.tenant_id == uid)
+                    )
+                ).scalars().all()
+            )
+            if brand_ids:
+                await db.execute(
+                    delete(GuardAlert).where(GuardAlert.brand_id.in_(brand_ids))
+                )
+                await db.execute(
+                    delete(GuardBrandScan).where(
+                        GuardBrandScan.brand_id.in_(brand_ids)
+                    )
+                )
+                await db.execute(
+                    delete(GuardBrandKeyword).where(
+                        GuardBrandKeyword.brand_id.in_(brand_ids)
+                    )
+                )
+                await db.execute(
+                    delete(GuardWhitelistLocation).where(
+                        GuardWhitelistLocation.brand_id.in_(brand_ids)
+                    )
+                )
+                await db.execute(
+                    delete(GuardBrand).where(GuardBrand.id.in_(brand_ids))
+                )
             await db.execute(
                 delete(LocationReport).where(LocationReport.tenant_id == uid)
             )

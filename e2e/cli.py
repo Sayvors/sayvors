@@ -50,7 +50,7 @@ from .e2e_mcp import (
     _check_mcp_pat_tokens,
     _check_mcp_read_tools,
 )
-from .e2e_guard import _check_guard_changes
+from .e2e_guard import _check_guard_changes, _check_guard_brand_protection
 from .e2e_inbox import (
     _check_inbox_thread_actions,
     _check_inbox_ws_realtime,
@@ -67,6 +67,7 @@ from .e2e_account import (
 from .e2e_posts import (
     _check_posts_drafts,
 )
+from .e2e_ai_visibility import _check_ai_visibility_prompts
 from .e2e_rag import (
     _check_databank_upload,
 )
@@ -123,11 +124,12 @@ SUITE_CHECKS = {
     "posts": ["posts-drafts"],
     "rag": ["databank-upload"],
     "settings": ["settings-tabs"],
+    "ai-visibility": ["ai-visibility-prompts"],
     "team": ["team-role-crud", "web-forms", "team-members"],
     "isolation": ["tenant-isolation"],
     "validation": ["validation-contract"],
     "tenant": ["tenant-feature-mutations"],
-    "guard": ["guard-changes"],
+    "guard": ["guard-changes", "guard-brand-protection"],
     "reports": ["reports-media"],
 }
 
@@ -194,14 +196,18 @@ def main() -> int:
         action="store_true",
         help="List check names and exit",
     )
+    flag_names = {area: area.replace("-", "_") for area in SUITE_CHECKS}
     for area in SUITE_CHECKS:
         parser.add_argument(
             f"--{area}",
+            dest=flag_names[area],
             action="store_true",
             help=f"Run only the {area} checks (see --list)",
         )
     args = parser.parse_args()
-    selected_areas = {area for area in SUITE_CHECKS if getattr(args, area)}
+    selected_areas = {
+        area for area in SUITE_CHECKS if getattr(args, flag_names[area])
+    }
     if selected_areas:
         area_names = ",".join(
             name for area in selected_areas for name in SUITE_CHECKS[area]
@@ -503,6 +509,15 @@ def main() -> int:
                     ),
                 ),
                 (
+                    "guard-brand-protection",
+                    lambda: _check_guard_brand_protection(
+                        browser,
+                        args.web_url,
+                        fixtures,
+                        artifacts_dir,
+                    ),
+                ),
+                (
                     "reports-media",
                     lambda: _check_reports_media(
                         browser,
@@ -517,6 +532,15 @@ def main() -> int:
                     lambda: _check_settings_tabs(
                         browser,
                         args.api_url,
+                        args.web_url,
+                        fixtures,
+                        artifacts_dir,
+                    ),
+                ),
+                (
+                    "ai-visibility-prompts",
+                    lambda: _check_ai_visibility_prompts(
+                        browser,
                         args.web_url,
                         fixtures,
                         artifacts_dir,

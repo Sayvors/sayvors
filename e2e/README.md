@@ -61,11 +61,13 @@ Environment overrides: `E2E_WEB_URL`, `E2E_API_URL`, `E2E_ADMIN_URL`,
 | `--account` | account-export, account-settings |
 | `--posts` | posts-drafts |
 | `--rag` | databank-upload |
-| `--team` | team-role-crud, web-forms |
+| `--settings` | settings-tabs |
+| `--ai-visibility` | ai-visibility-prompts |
+| `--team` | team-role-crud, web-forms, team-members |
 | `--tenant` | tenant-feature-mutations |
 | `--isolation` | tenant-isolation |
 | `--validation` | validation-contract |
-| `--guard` | guard-changes |
+| `--guard` | guard-changes, guard-brand-protection |
 | `--reports` | reports-media |
 
 ## Package layout
@@ -112,7 +114,9 @@ e2e/
 - **Product surfaces**: tenant route smoke, onboarding/intake/billing/MCP
   approvals/team invite/inbox mutations, review management + requests, account
   export/settings/deletion, posts drafts, databank upload/search, Guard changes
-  and restore requests, reports + media processing, team role CRUD.
+  and restore requests, Guard Brand Protection overview/keywords/alerts/report
+  guide, AI Visibility prompt CRUD/archive/redirect, reports + media
+  processing, team role CRUD, settings form persistence.
 - **Security invariants**: cross-tenant isolation, invalid payloads rejected
   with 422, owner-only endpoints refused to members, no fabricated
   approval/publish states, one-time WebSocket tickets.

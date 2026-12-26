@@ -190,3 +190,116 @@ def _check_guard_changes(
         raise
     finally:
         _close_context(context)
+
+
+def _check_guard_brand_protection(
+    browser,
+    web_url: str,
+    fixtures: dict,
+    artifacts_dir: Path,
+) -> None:
+    """Brand overview, keyword add/delete, alert status and report guide."""
+    context = _new_context(browser, viewport={"width": 1440, "height": 900})
+    page = context.new_page()
+    errors: list[str] = []
+    _attach_error_collectors(page, errors, allowed_console=WEB_LOGIN_CONSOLE_ALLOWED)
+    try:
+        _login_web(
+            page,
+            web_url.rstrip("/"),
+            fixtures["user_email"],
+            fixtures["user_password"],
+            r"/dashboard",
+        )
+        _dismiss_first_visit_tour(page)
+
+        overview = _browser_fetch(page, "GET", "/api/v1/guard/brand")
+        if overview["status"] != 200 or not isinstance(
+            (overview.get("data") or {}).get("keywords"), list
+        ):
+            raise AssertionError(f"Guard brand overview failed: {overview}")
+
+        keyword = f"E2E Guard {uuid.uuid4().hex[:6]}"
+        added = _browser_fetch(
+            page,
+            "POST",
+            "/api/v1/guard/brand/keywords",
+            {"keyword": keyword, "language": "en"},
+        )
+        if added["status"] != 201:
+            raise AssertionError(f"Guard keyword add failed: {added}")
+        keyword_id = next(
+            (
+                row.get("id")
+                for row in (added.get("data") or {}).get("keywords", [])
+                if row.get("keyword") == keyword
+            ),
+            None,
+        )
+        if not keyword_id:
+            raise AssertionError(f"Added keyword is missing from the overview: {added}")
+
+        removed = _browser_fetch(
+            page, "DELETE", f"/api/v1/guard/brand/keywords/{keyword_id}"
+        )
+        if removed["status"] != 200:
+            raise AssertionError(f"Guard keyword delete failed: {removed}")
+        overview = _browser_fetch(page, "GET", "/api/v1/guard/brand")
+        if overview["status"] != 200 or any(
+            row.get("keyword") == keyword
+            for row in (overview.get("data") or {}).get("keywords", [])
+        ):
+            raise AssertionError("Deleted Guard keyword is still listed")
+
+        alert_id = fixtures.get("guard_alert_id")
+        if not alert_id:
+            raise AssertionError("Guard brand alert fixture id is missing")
+        alerts = _browser_fetch(
+            page, "GET", "/api/v1/guard/alerts?limit=200&status=OPEN"
+        )
+        if alerts["status"] != 200 or not any(
+            row.get("id") == alert_id
+            for row in (alerts.get("data") or {}).get("items", [])
+        ):
+            raise AssertionError(f"Seeded open Guard alert is missing: {alerts}")
+        status = _browser_fetch(
+            page,
+            "POST",
+            f"/api/v1/guard/alerts/{alert_id}/status",
+            {"status": "REPORTED", "notes": "E2E report"},
+        )
+        if status["status"] != 200 or (status.get("data") or {}).get("status") != "REPORTED":
+            raise AssertionError(f"Alert status update failed: {status}")
+        guide = _browser_fetch(
+            page, "GET", f"/api/v1/guard/alerts/{alert_id}/report-guide"
+        )
+        guide_data = guide.get("data") or {}
+        if (
+            guide["status"] != 200
+            or not guide_data.get("category")
+            or not guide_data.get("explanation")
+            or not guide_data.get("fields")
+        ):
+            raise AssertionError(f"Alert report guide is invalid: {guide}")
+        resolved = _browser_fetch(
+            page,
+            "POST",
+            f"/api/v1/guard/alerts/{alert_id}/status",
+            {"status": "RESOLVED"},
+        )
+        if resolved["status"] != 200 or (resolved.get("data") or {}).get("status") != "RESOLVED":
+            raise AssertionError(f"Alert resolve failed: {resolved}")
+        _log(
+            "Guard brand: overview read, keyword add/delete, alert status + report guide verified"
+        )
+
+        if errors:
+            raise AssertionError(
+                "Browser errors during Guard brand protection:\n"
+                + "\n".join(errors[:10])
+            )
+    except Exception:
+        _save_failure_screenshot(page, artifacts_dir, "guard-brand-protection")
+        raise
+    finally:
+        _close_context(context)
