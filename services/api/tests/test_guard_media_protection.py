@@ -265,6 +265,15 @@ async def test_parse_vision_verdict_validates_and_bounds_strict_json():
         "confidence": 90,
     })
     assert clean["suspicious"] is False
+    # "unrelated" (non-spammy off-topic photo) is not a violation category.
+    unrelated = mp.parse_vision_verdict({
+        "verdict": "suspicious",
+        "categories": ["unrelated"],
+        "confidence": 99,
+        "summary": "A random photo unrelated to the business.",
+    })
+    assert unrelated["suspicious"] is False
+    assert unrelated["categories"] == []
     with pytest.raises(ValueError):
         mp.parse_vision_verdict({"verdict": "maybe", "categories": []})
 
@@ -496,6 +505,8 @@ async def test_vision_verdict_alerts_new_image_and_dedupes_identical_bytes(
     assert "+966500000001" in vision_prompt
     assert "must NOT be treated as spam" in vision_prompt
     assert "storefront sign" in vision_prompt
+    assert "unrelated non-spammy photo is OK" in vision_prompt
+    assert "Only use these category names" in vision_prompt
     alerts = list((await db.execute(select(GuardAlert).order_by(GuardAlert.first_seen_at))).scalars().all())
     engines = {alert.detected_value["engine"] for alert in alerts}
     assert engines == {"rules+vision", "cached_hash"}
@@ -505,7 +516,7 @@ async def test_vision_verdict_alerts_new_image_and_dedupes_identical_bytes(
         assert alert.detected_value["media_url"].startswith("/media-files/")
         assert alert.severity == "high"
 
-    # A low-confidence vision signal is recorded but does not alert.
+    # An unrelated, non-spammy photo stays clean.
     png2 = _png((120, 80, 40))
 
     async def fake_download2(url: str):
@@ -513,19 +524,19 @@ async def test_vision_verdict_alerts_new_image_and_dedupes_identical_bytes(
 
     monkeypatch.setattr(mp, "_download_media", fake_download2)
 
-    async def low_confidence_complete(**kwargs):
+    async def unrelated_complete(**kwargs):
         class Resp:
             content = json.dumps({
                 "verdict": "suspicious",
                 "categories": ["unrelated"],
-                "confidence": 25,
-                "summary": "Uncertain signal.",
-                "reasons": ["Weak match"],
+                "confidence": 99,
+                "summary": "A random photo unrelated to the business.",
+                "reasons": ["Off topic"],
             })
 
         return Resp()
 
-    monkeypatch.setattr("app.modules.llm.gateway.complete", low_confidence_complete)
+    monkeypatch.setattr("app.modules.llm.gateway.complete", unrelated_complete)
     client.gallery = [*client.gallery, _gallery_item("g3", "https://lh3.googleusercontent.com/g3")]
     third = await _scan(db, brand, NOW + timedelta(hours=24))
     assert third["media_checked"] == 1
@@ -537,8 +548,50 @@ async def test_vision_verdict_alerts_new_image_and_dedupes_identical_bytes(
         )
     ).scalar_one()
     assert row.status == "clean"
-    assert row.verdict["reasons"] == ["below_confidence_threshold"]
-    assert row.verdict["low_confidence_categories"] == ["unrelated"]
+    assert row.verdict["categories"] == []
+
+    # A concrete violation is reported even with a very low confidence score:
+    # there is no arbitrary confidence floor anymore.
+    png3 = _png((40, 120, 200))
+
+    async def fake_download3(url: str):
+        return png3
+
+    monkeypatch.setattr(mp, "_download_media", fake_download3)
+
+    async def low_confidence_contact_complete(**kwargs):
+        class Resp:
+            content = json.dumps({
+                "verdict": "suspicious",
+                "categories": ["spam_contact"],
+                "confidence": 10,
+                "summary": "A phone number is written on the image.",
+                "reasons": ["Phone number visible"],
+            })
+
+        return Resp()
+
+    monkeypatch.setattr(
+        "app.modules.llm.gateway.complete", low_confidence_contact_complete
+    )
+    client.gallery = [
+        *client.gallery,
+        _gallery_item("g4", "https://lh3.googleusercontent.com/g4"),
+    ]
+    fourth = await _scan(db, brand, NOW + timedelta(hours=36))
+    assert fourth["media_checked"] == 1
+    assert fourth["media_flagged"] == 1
+    assert fourth["alerts_created"] == 1
+    row4 = (
+        await db.execute(
+            select(GuardMediaItem).where(
+                GuardMediaItem.google_name == "accounts/1/locations/1/media/g4"
+            )
+        )
+    ).scalar_one()
+    assert row4.status == "suspicious"
+    assert row4.verdict["categories"] == ["spam_contact"]
+    assert row4.verdict["confidence"] == 0.1
 
 
 async def test_download_failure_retries_then_cleans_and_invalid_bytes_never_alert(
@@ -822,7 +875,7 @@ async def test_media_alert_report_guide_evidence_packet_and_api_filter(
     assert guide["category"] == "Suspicious media on an official location"
     field_values = {field["key"]: field["value"] for field in guide["fields"]}
     assert field_values["public_url"].endswith(f"place_id:{PLACE_ID}")
-    assert "Spam / contact solicitation" in field_values["what_was_found"]
+    assert "Spam / contact details" in field_values["what_was_found"]
     assert field_values["media_fingerprint"]
     assert BRANCH_NAME in guide["explanation"]
     assert "SHA-256" in guide["explanation"]
@@ -874,7 +927,7 @@ async def test_media_alert_report_guide_evidence_packet_and_api_filter(
         scan_output = await mcp_tools.sayvors_guard_brand_scan(scan_id)
     assert "SUSPICIOUS_MEDIA" in output
     assert "gallery photo" in output
-    assert "Spam / contact solicitation" in output
+    assert "Spam / contact details" in output
     assert "SUSPICIOUS_MEDIA" in scan_output
     assert "Media [" in scan_output
 

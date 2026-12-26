@@ -574,18 +574,23 @@ Checks run cheapest-first:
    `banner_vision_model`, else `BANNER_VISION_MODEL`). One image per call via
    `llm.gateway.complete(..., purpose="guard.media_verdict")`; the prompt
    requires strict JSON `{verdict, categories, confidence, summary, reasons}`
-   with bounded categories (`spam_contact`, `scam_fraud`, `impersonation`,
-   `abusive_hate`, `nsfw`, `illegal_goods`, `unrelated`). The prompt receives
-   the official branch name(s), official phone number(s) and official
-   website(s) and explicitly excludes normal storefront/building/sign photos
-   showing the business's own name/phone/website/address; a visibly written
-   non-official mobile number/email/URL/QR code can be flagged as
-   `spam_contact` (and scam/impersonation content as those categories). Invalid JSON/model
-   errors are retried failures, never silent clean results. Flagging requires
-   `confidence >= GUARD_BRAND_MEDIA_MIN_CONFIDENCE` (default 60); low
-   confidence is recorded clean with `below_confidence_threshold`. With no
-   vision model configured only step 3 runs and the verdict records
-   `vision_skipped=not_configured`.
+   with concrete violation categories only (`spam_contact`, `scam_fraud`,
+   `impersonation`, `abusive_hate`, `nsfw`, `illegal_goods`). It flags visible
+   mobile/phone numbers, website links/URLs, email addresses, WhatsApp/Telegram
+   handles, QR codes, spammy/scam offers, nudes/sexual content, hate speech/
+   abusive content, impersonation and illegal goods. An unrelated but
+   non-spammy/ordinary photo is **not** a violation category and stays clean;
+   unknown categories (including legacy `unrelated`) are dropped and only
+   allowed categories can alert. There is **no confidence floor**: any
+   returned concrete violation category alerts (confidence is stored for
+   transparency/severity only). The prompt receives the official branch
+   name(s), official phone number(s) and official website(s) and explicitly
+   excludes normal storefront/building/sign photos showing the business's own
+   name/phone/website/address; a visibly written non-official mobile number/
+   email/URL/QR code is flagged as `spam_contact` (and scam/impersonation
+   content as those categories). Invalid JSON/model errors are retried
+   failures, never silent clean results. With no vision model configured only
+   step 3 runs and the verdict records `vision_skipped=not_configured`.
 
 Alerting and actions:
 - Suspicious items become `SUSPICIOUS_MEDIA` alerts
@@ -631,8 +636,8 @@ Alerting and actions:
   alert/scan tools expose these readouts.
 - Configuration (`services/api/app/config.py`): `GUARD_BRAND_MEDIA_ENABLED`
   (true), `GUARD_BRAND_MEDIA_SHADOW` (false),
-  `GUARD_BRAND_MEDIA_VISION_MODEL` (""), `GUARD_BRAND_MEDIA_MIN_CONFIDENCE`
-  (60), `GUARD_BRAND_MEDIA_MAX_LOCATIONS` (20),
+  `GUARD_BRAND_MEDIA_VISION_MODEL` (""),
+  `GUARD_BRAND_MEDIA_MAX_LOCATIONS` (20),
   `GUARD_BRAND_MEDIA_MAX_CHECKS_PER_SCAN` (20),
   `GUARD_BRAND_MEDIA_MAX_ITEMS_PER_LOCATION` (200),
   `GUARD_BRAND_MEDIA_MAX_ATTEMPTS` (3),

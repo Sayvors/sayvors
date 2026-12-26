@@ -833,7 +833,7 @@ describe("GuardBrandProtection", () => {
 
     expect(screen.getAllByText("Suspicious photo").length).toBeGreaterThan(0);
     expect(screen.getByText("Photo evidence")).toBeInTheDocument();
-    expect(screen.getByText("Spam / contact solicitation")).toBeInTheDocument();
+    expect(screen.getByText("Spam / contact details")).toBeInTheDocument();
     expect(
       screen.getByText("The photo promotes a fake loan offer."),
     ).toBeInTheDocument();

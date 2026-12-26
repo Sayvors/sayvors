@@ -401,7 +401,7 @@ describe("Guard scan detail page", () => {
     expect(
       screen.getByText("accounts/1/locations/1/reviews/r1#0"),
     ).toBeInTheDocument();
-    expect(screen.getAllByText("Spam / contact solicitation").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Spam / contact details").length).toBeGreaterThan(0);
     expect(
       screen.getByText("Some rows were omitted at the per-scan cap."),
     ).toBeInTheDocument();
