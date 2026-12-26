@@ -42,8 +42,12 @@ const LOCATION = {
   has_snapshot: true,
   fields: {
     title: "Riyadh Branch",
+    description: "Branch description rendered as readable text.",
     phone_primary: "+966500000001",
     website: "https://riyadh.example",
+    attributes: '{"url_instagram":"https://instagram.com/riyadh"}',
+    regular_hours:
+      '{"Monday":{"open":"00:00","close":"24:00","closed":false,"all_day":true},"Friday":{"open":"","close":"","closed":true,"all_day":false}}',
     place_id: "loc-1",
   },
 };
@@ -172,6 +176,18 @@ describe("Guard location page", () => {
     expect(screen.getByText("Official branch · Verified on Google")).toBeInTheDocument();
     expect(screen.getByText("Current profile snapshot")).toBeInTheDocument();
     expect(screen.getByText("+966500000001")).toBeInTheDocument();
+    expect(screen.getByText("Overview")).toBeInTheDocument();
+    expect(screen.getByText("Contact & location")).toBeInTheDocument();
+    expect(screen.getByText("Hours")).toBeInTheDocument();
+    expect(screen.getByText("Services & attributes")).toBeInTheDocument();
+    expect(screen.getByText("Google details")).toBeInTheDocument();
+    expect(screen.getByText("Branch description rendered as readable text.")).toBeInTheDocument();
+    expect(screen.getAllByText("Open 24 hours").length).toBeGreaterThan(0);
+    expect(screen.getByRole("link", { name: "Instagram ↗" })).toHaveAttribute(
+      "href",
+      "https://instagram.com/riyadh",
+    );
+    expect(screen.queryByText(/"closed":true/)).not.toBeInTheDocument();
     expect(screen.getByText("Change history")).toBeInTheDocument();
     expect(screen.getAllByText("Unauthorized description").length).toBeGreaterThan(0);
     expect(screen.getByText("Unauthorized edit")).toBeInTheDocument();
