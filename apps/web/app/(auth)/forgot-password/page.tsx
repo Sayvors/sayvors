@@ -61,7 +61,7 @@ export default function ForgotPasswordPage() {
             </div>
 
             {error && (
-              <p className="text-[12px] text-coral">{error}</p>
+              <p className="text-[12px] text-red-600">{error}</p>
             )}
 
             <button

@@ -137,14 +137,14 @@ function DocumentItem({
   const statusColors: Record<string, string> = {
     completed: "bg-emerald-100 text-emerald-600",
     processing: "bg-deep-violet/10 text-deep-violet",
-    failed: "bg-coral/10 text-coral",
+    failed: "bg-red-50 text-red-600",
     pending: "bg-ink/[0.04] text-ink/65",
   };
 
   const badgeColors: Record<string, string> = {
     completed: "bg-emerald-100 text-emerald-700",
     processing: "bg-deep-violet/10 text-deep-violet",
-    failed: "bg-coral/10 text-coral",
+    failed: "bg-red-50 text-red-600",
     pending: "bg-ink/[0.06] text-ink/65",
   };
 
@@ -175,7 +175,7 @@ function DocumentItem({
             />
           </div>
         )}
-        {doc.error && <p className="mt-1 text-[10px] text-coral">{doc.error}</p>}
+        {doc.error && <p className="mt-1 text-[10px] text-red-600">{doc.error}</p>}
       </div>
       <div className="flex shrink-0 gap-1.5">
         {(doc.status === "pending" || doc.status === "failed") && (
@@ -188,7 +188,7 @@ function DocumentItem({
         )}
         <button
           onClick={() => onDelete(doc.id)}
-          className="rounded-lg px-2.5 py-1 text-[10px] font-semibold text-ink/65 transition hover:text-coral"
+          className="rounded-lg px-2.5 py-1 text-[10px] font-semibold text-ink/65 transition hover:text-red-600"
         >
           Delete
         </button>

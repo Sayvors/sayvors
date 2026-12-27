@@ -58,13 +58,13 @@ export default function VerificationBadge({
       title={verified ? "Google has verified this location" : `Verification: ${text}`}
       className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
         verified
-          ? "border-[#0E5C36]/25 bg-[#DCF5E6] text-[#0E5C36]"
+          ? "border-[#08583A]/25 bg-[#E8F4EE] text-[#08583A]"
           : "border-[#B0338A]/25 bg-[#F4F2F7] text-[#3B2D5E]"
       }`}
     >
       <span
         aria-hidden
-        className={`h-1.5 w-1.5 rounded-full ${verified ? "bg-[#0E5C36]" : "bg-[#B0338A]"}`}
+        className={`h-1.5 w-1.5 rounded-full ${verified ? "bg-[#08583A]" : "bg-[#B0338A]"}`}
       />
       {compact && !verified ? "Unverified" : text}
     </span>

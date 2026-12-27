@@ -218,7 +218,7 @@ export default function ReviewPlaygroundPage() {
             <button
               type="button"
               onClick={() => abortRef.current?.abort()}
-              className="rounded-[8px] border border-ink/10 bg-white px-4 py-2 text-[12px] font-semibold text-coral"
+              className="rounded-[8px] border border-ink/10 bg-white px-4 py-2 text-[12px] font-semibold text-red-600"
             >
               {pl.stop}
             </button>

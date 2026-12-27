@@ -313,8 +313,8 @@ export default function AccountHero({
               disabled={busy !== null}
               className={`rounded-full px-3 py-2 text-[11px] font-bold shadow-[0_6px_16px_rgba(20,16,31,0.18)] transition focus:outline-none focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-white disabled:opacity-60 ${
                 confirmRemove === "cover"
-                  ? "bg-coral text-white"
-                  : "bg-white text-ink/60 hover:text-coral"
+                  ? "bg-red-500 text-white"
+                  : "bg-white text-ink/60 hover:text-red-600"
               }`}
             >
               {confirmRemove === "cover" ? pf.sure : pf.remove}
@@ -443,8 +443,8 @@ export default function AccountHero({
                 disabled={busy !== null}
                 className={`text-[10.5px] font-bold transition focus:outline-none focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-deep-violet disabled:opacity-50 ${
                   confirmRemove === "avatar"
-                    ? "text-coral"
-                    : "text-ink/65 hover:text-coral dark:text-fog/65"
+                    ? "text-red-600"
+                    : "text-ink/65 hover:text-red-600 dark:text-fog/65"
                 }`}
               >
                 {confirmRemove === "avatar" ? pf.clickAgain : pf.removePhoto}
@@ -458,7 +458,7 @@ export default function AccountHero({
             </p>
           )}
           {error && (
-            <p role="alert" className="mt-2 text-[11.5px] font-semibold text-coral">
+            <p role="alert" className="mt-2 text-[11.5px] font-semibold text-red-600">
               {error}
             </p>
           )}

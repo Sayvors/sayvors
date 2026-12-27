@@ -34,7 +34,7 @@ const TYPE_META: Record<string, { icon: string; tint: string }> = {
   reply_posted: { icon: "✓", tint: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-300" },
   reply_failed: { icon: "!", tint: "bg-red-500/10 text-red-600 dark:text-red-400" },
   review_edited: { icon: "✎", tint: "bg-violet-500/10 text-deep-violet dark:text-violet-300" },
-  review_ticket_created: { icon: "🎫", tint: "bg-coral/10 text-coral dark:text-coral" },
+  review_ticket_created: { icon: "🎫", tint: "bg-red-50 text-red-600 dark:text-red-300" },
   review_ticket_updated: { icon: "✎", tint: "bg-violet-500/10 text-deep-violet dark:text-violet-300" },
   review_ticket_customer: { icon: "↩", tint: "bg-amber-500/10 text-amber-600 dark:text-amber-300" },
   post_scheduled: { icon: "🕑", tint: "bg-sky-500/10 text-sky-600 dark:text-sky-300" },
@@ -251,7 +251,7 @@ export default function NotificationsPage() {
                     >
                       {catLabel(c)}
                       {unreadN > 0 && (
-                        <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-coral px-1 text-[9px] font-bold tabular-nums text-white">
+                        <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold tabular-nums text-white">
                           {unreadN > 99 ? "99+" : fmt(unreadN)}
                         </span>
                       )}
@@ -287,8 +287,8 @@ export default function NotificationsPage() {
         <NotificationPrefs />
 
         {listQuery.isError ? (
-          <div className="rounded-[8px] border border-coral/25 bg-white/80 p-10 text-center dark:bg-ink/40">
-            <p className="text-[13px] font-semibold text-coral">{nt.loadFailed}</p>
+          <div className="rounded-[8px] border border-red-200 bg-white/80 p-10 text-center dark:bg-ink/40">
+            <p className="text-[13px] font-semibold text-red-600">{nt.loadFailed}</p>
             <button
               onClick={() => void listQuery.refetch()}
               className="mt-3 rounded-[8px] bg-ink px-4 py-2 text-[12px] font-bold text-white dark:bg-fog dark:text-ink"

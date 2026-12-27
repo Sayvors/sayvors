@@ -1932,7 +1932,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                                 )}
                                 {t.important && (
                                   <span
-                                    className="shrink-0 rounded-full bg-[#FF4F6E]/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[#C4304B] dark:bg-[#FF4F6E]/20 dark:text-[#FF8FA3]"
+                                    className="shrink-0 rounded-full bg-[#FF4F6E]/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[#B42318] dark:bg-[#FF4F6E]/20 dark:text-[#E7857A]"
                                     title={importantReason(t, u.reasons)}
                                   >
                                     {u.importantBadge}
@@ -2107,7 +2107,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                 {assigneeError && (
                   <span
                     role="alert"
-                    className="text-[10px] font-medium text-[#C4304B] dark:text-[#FF8FA3]"
+                    className="text-[10px] font-medium text-[#B42318] dark:text-[#E7857A]"
                   >
                     {assigneeError}
                   </span>
@@ -2159,7 +2159,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
               {modeError && (
                 <p
                   role="alert"
-                  className="border-b border-ink/[0.04] px-4 py-2 text-[11px] font-medium text-[#C4304B] dark:border-fog/[0.04] dark:text-[#FF8FA3]"
+                  className="border-b border-ink/[0.04] px-4 py-2 text-[11px] font-medium text-[#B42318] dark:border-fog/[0.04] dark:text-[#E7857A]"
                 >
                   {modeError}
                 </p>
@@ -2304,7 +2304,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                     {!threadQuery && earlierError && (
                       <p
                         role="alert"
-                        className="mb-3 text-center text-[11px] font-medium text-[#C4304B] dark:text-[#FF8FA3]"
+                        className="mb-3 text-center text-[11px] font-medium text-[#B42318] dark:text-[#E7857A]"
                       >
                         {earlierError}
                       </p>
@@ -2817,7 +2817,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                             {templateOpen && (
                           <div className="mt-3 rounded-[8px] bg-white/80 p-3 dark:bg-ink/40">
                             {templateError && (
-                              <p className="mb-2 text-[11px] font-medium text-[#C4304B] dark:text-[#FF8FA3]">
+                              <p className="mb-2 text-[11px] font-medium text-[#B42318] dark:text-[#E7857A]">
                                 {templateError}
                               </p>
                             )}

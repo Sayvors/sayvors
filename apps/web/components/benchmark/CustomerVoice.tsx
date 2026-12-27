@@ -262,7 +262,7 @@ export default function CustomerVoice({
       >
         {reviewsError ? (
           <div role="alert" className="mt-4 rounded-[8px] border border-[#FF4F6E]/35 bg-white px-3 py-2">
-            <p className="text-[12px] font-semibold text-[#B3123A]">{c.couldNotLoadReviewResponses}</p>
+            <p className="text-[12px] font-semibold text-[#B42318]">{c.couldNotLoadReviewResponses}</p>
             <button
               type="button"
               onClick={onRetryReviews}

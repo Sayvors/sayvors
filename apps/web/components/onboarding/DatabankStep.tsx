@@ -79,7 +79,7 @@ export default function DatabankStep({ onComplete }: DatabankStepProps) {
           {files.map((file, i) => (
             <div key={i} className="flex items-center gap-3 rounded-lg border border-ink/[0.06] bg-white px-3 py-2 dark:border-fog/[0.06] dark:bg-ink">
               <span className="text-[12px] text-ink dark:text-fog flex-1 truncate">{file.name}</span>
-              <button onClick={() => removeFile(i)} className="text-ink/65 hover:text-coral dark:text-fog/65" disabled={submitting}>
+              <button onClick={() => removeFile(i)} className="text-ink/65 hover:text-red-600 dark:text-fog/65" disabled={submitting}>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
                   <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
                 </svg>

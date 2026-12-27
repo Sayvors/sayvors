@@ -96,7 +96,7 @@ export default function HeatmapGrid() {
       <section aria-label={b.marketHeatmap} className="mb-6">
         <h2 className="mb-3 text-[14px] font-bold text-[var(--ui-text)]">{b.marketHeatmap}</h2>
         <div className="rounded-[8px] border border-[#FF4F6E]/25 bg-white px-5 py-6">
-          <p role="alert" className="text-[12px] font-semibold text-[#B32442]">{b.loadFailed}</p>
+          <p role="alert" className="text-[12px] font-semibold text-[#B42318]">{b.loadFailed}</p>
           <button
             type="button"
             onClick={() => void query.refetch()}
@@ -197,11 +197,11 @@ export default function HeatmapGrid() {
 
       <div className="mt-4 flex flex-wrap items-center gap-2" aria-label={b.marketHeatmap}>
         {[
-          { color: "#C0392B", label: "< 3.0" },
+          { color: "#B42318", label: "< 3.0" },
           { color: "#F2B95E", label: "3.0–3.9" },
           { color: "#F7DFA5", label: "4.0–4.4" },
-          { color: "#10A96B", label: "4.5–4.9" },
-          { color: "#176A45", label: "5.0" },
+          { color: "#0F7A52", label: "4.5–4.9" },
+          { color: "#08583A", label: "5.0" },
           { color: "#F1F2F5", label: b.heatmapNoRating ?? "No rating" },
         ].map(({ color, label }) => (
           <span key={label} className="flex items-center gap-1.5">

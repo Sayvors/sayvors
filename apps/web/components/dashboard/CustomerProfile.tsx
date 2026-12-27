@@ -14,7 +14,7 @@ const INK = "text-[var(--ui-text)]";
 const INK2 = "text-[var(--ui-ink-2)]";
 
 const PRIORITY_CHIP: Record<string, string> = {
-  urgent: "bg-[#FF4F6E]/10 text-[#C4304B]",
+  urgent: "bg-[#FF4F6E]/10 text-[#B42318]",
   high: "bg-amber-500/10 text-amber-700",
   normal: "bg-[var(--ui-sunken)] text-[var(--ui-text)]",
   low: "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)]",
@@ -177,7 +177,7 @@ export default function CustomerProfile({
             {prioLabel(priority)}
           </span>
           {profile.important && (
-            <span className="rounded-full bg-[#FF4F6E]/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#C4304B]">
+            <span className="rounded-full bg-[#FF4F6E]/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#B42318]">
               {u.important}
             </span>
           )}
@@ -224,7 +224,7 @@ export default function CustomerProfile({
               </label>
             </div>
             {saveError && (
-              <p role="alert" className="text-[11px] font-semibold text-[#C4304B]">
+              <p role="alert" className="text-[11px] font-semibold text-[#B42318]">
                 {saveError}
               </p>
             )}
@@ -279,7 +279,7 @@ export default function CustomerProfile({
             )}
           </dl>
           {profile.lead.opt_out && (
-            <p className="mt-2 rounded-lg bg-[#FF4F6E]/10 px-2 py-1 text-[10px] font-semibold text-[#C4304B]">
+            <p className="mt-2 rounded-lg bg-[#FF4F6E]/10 px-2 py-1 text-[10px] font-semibold text-[#B42318]">
               {u.optedOut}
             </p>
           )}

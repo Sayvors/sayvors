@@ -631,10 +631,10 @@ function AttentionQueue() {
       <section
       aria-label="Needs attention"
       data-tour="attention"
-      className={`rounded-[12px] border bg-white shadow-[0_18px_40px_-32px_rgba(61,29,110,0.45)] dark:bg-[#1d1636] dark:shadow-none ${allClear ? "border-emerald-500/15 px-4 py-3" : "border-coral/25 p-4"}`}
+      className={`rounded-[12px] border bg-white shadow-[0_18px_40px_-32px_rgba(61,29,110,0.45)] dark:bg-[#1d1636] dark:shadow-none ${allClear ? "border-emerald-500/15 px-4 py-3" : "border-red-200 p-4"}`}
     >
       <div className={`${allClear ? "" : "mb-2 "}flex items-center gap-2`}>
-        <span className={`h-2 w-2 rounded-full ${allClear ? "bg-emerald-500" : "bg-coral"}`} aria-hidden />
+        <span className={`h-2 w-2 rounded-full ${allClear ? "bg-emerald-500" : "bg-red-500"}`} aria-hidden />
         <h2 className="text-[13px] font-semibold tracking-tight text-ink dark:text-fog">{allClear ? t.dashboard.attention.allClear : t.dashboard.attention.needsAttention}</h2>
         {allClear && <span className="text-[12px] text-ink/65 dark:text-fog/65">{t.dashboard.attention.nothingUrgent}</span>}
       </div>
@@ -648,7 +648,7 @@ function AttentionQueue() {
                 aria-controls="attention-drafts-body"
                 className="group flex w-full items-center gap-3 rounded-[8px] px-2 py-2.5 text-start outline-none transition hover:bg-ink/[0.02] dark:hover:bg-fog/[0.02] focus-visible:ring-2 focus-visible:ring-deep-violet/40 dark:focus-visible:ring-violet-soft/40"
               >
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-coral" aria-hidden />
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-red-500" aria-hidden />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[13px] font-semibold text-ink dark:text-fog">{draftTitle}</span>
                   <span className="block truncate text-[11px] text-ink/65 dark:text-fog/65">{t.dashboard.attention.checkAndPublish}</span>
@@ -660,7 +660,7 @@ function AttentionQueue() {
               {draftsOpen && (
                 <div id="attention-drafts-body" className="space-y-2 px-2 pb-3 pt-1">
                   {draftError && (
-                    <p className="rounded-[8px] bg-coral/10 px-3 py-2 text-[11px] font-medium text-coral">{draftError}</p>
+                    <p className="rounded-[8px] bg-red-50 px-3 py-2 text-[11px] font-medium text-red-600">{draftError}</p>
                   )}
                    {drafts.map((d) => {
                      const busy = approvingId === d.id;
@@ -775,8 +775,8 @@ function AttentionQueue() {
                        <span aria-hidden> →</span>
                        {draftTotal > 0 && (
                          <span aria-hidden className="absolute -right-1 -top-1 flex h-3 w-3">
-                           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-coral opacity-60" />
-                           <span className="relative inline-flex h-3 w-3 rounded-full bg-coral ring-2 ring-white dark:ring-[#1d1636]" />
+                           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-60" />
+                           <span className="relative inline-flex h-3 w-3 rounded-full bg-red-500 ring-2 ring-white dark:ring-[#1d1636]" />
                          </span>
                        )}
                      </Link>
@@ -849,7 +849,7 @@ function AttentionQueue() {
                 aria-controls="attention-failed-body"
                 className="group flex w-full items-center gap-3 rounded-[8px] px-2 py-2.5 text-start outline-none transition hover:bg-ink/[0.02] dark:hover:bg-fog/[0.02] focus-visible:ring-2 focus-visible:ring-deep-violet/40 dark:focus-visible:ring-violet-soft/40"
               >
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-coral" aria-hidden />
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-red-500" aria-hidden />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[13px] font-semibold text-ink dark:text-fog">{failedTitle}</span>
                   <span className="block truncate text-[11px] text-ink/65 dark:text-fog/65">
@@ -865,7 +865,7 @@ function AttentionQueue() {
               {failedOpen && (
                 <div id="attention-failed-body" className="space-y-2 px-2 pb-3 pt-1">
                   {failedError && (
-                    <p className="rounded-[8px] bg-coral/10 px-3 py-2 text-[11px] font-medium text-coral">{failedError}</p>
+                    <p className="rounded-[8px] bg-red-50 px-3 py-2 text-[11px] font-medium text-red-600">{failedError}</p>
                   )}
                    {failed.map((d) => {
                      const busy = generatingId === d.id;
@@ -887,7 +887,7 @@ function AttentionQueue() {
                           <p className="mt-0.5 line-clamp-2 text-[12px] leading-relaxed text-ink/60 dark:text-fog/60">{d.reply_text || "—"}</p>
                         </div>
                         {d.error && (
-                          <p className="mt-1.5 rounded-[8px] bg-coral/10 px-2.5 py-1.5 text-[11px] font-medium leading-relaxed text-coral">
+                          <p className="mt-1.5 rounded-[8px] bg-red-50 px-2.5 py-1.5 text-[11px] font-medium leading-relaxed text-red-600">
                             {d.error}
                           </p>
                         )}
@@ -952,7 +952,7 @@ function AttentionQueue() {
                {editedOpen && (
                  <div id="attention-edited-body" className="space-y-2 px-2 pb-3 pt-1">
                    {editedError && (
-                     <p className="rounded-[8px] bg-coral/10 px-3 py-2 text-[11px] font-medium text-coral">{editedError}</p>
+                     <p className="rounded-[8px] bg-red-50 px-3 py-2 text-[11px] font-medium text-red-600">{editedError}</p>
                    )}
                    {edited.map((d) => {
                      const locName = channelNames[d.channel_id] ?? "Location";
@@ -1073,7 +1073,7 @@ function AttentionQueue() {
            {items.map((item) => (
             <li key={item.title}>
               <Link href={item.href} className="group flex items-center gap-3 rounded-[8px] px-2 py-2.5 outline-none transition hover:bg-ink/[0.02] dark:hover:bg-fog/[0.02] focus-visible:ring-2 focus-visible:ring-deep-violet/40 dark:focus-visible:ring-violet-soft/40">
-                <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${item.severity === "high" ? "bg-coral" : "bg-amber-500"}`} aria-hidden />
+                <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${item.severity === "high" ? "bg-red-500" : "bg-amber-500"}`} aria-hidden />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[13px] font-semibold text-ink dark:text-fog">{item.title}</span>
                   <span className="block truncate text-[11px] text-ink/65 dark:text-fog/65">{item.detail}</span>

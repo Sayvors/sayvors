@@ -39,7 +39,7 @@ const TYPE_META: Record<string, { icon: string; tint: string }> = {
   reply_posted: { icon: "✓", tint: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-300" },
   reply_failed: { icon: "!", tint: "bg-red-500/10 text-red-600 dark:text-red-400" },
   review_edited: { icon: "✎", tint: "bg-violet-500/10 text-deep-violet dark:text-violet-300" },
-  review_ticket_created: { icon: "!", tint: "bg-coral/10 text-coral dark:text-coral" },
+  review_ticket_created: { icon: "!", tint: "bg-red-50 text-red-600 dark:text-red-300" },
   review_ticket_updated: { icon: "✎", tint: "bg-violet-500/10 text-deep-violet dark:text-violet-300" },
   review_ticket_customer: { icon: "↩", tint: "bg-amber-500/10 text-amber-600 dark:text-amber-300" },
   post_scheduled: { icon: "🕑", tint: "bg-sky-500/10 text-sky-600 dark:text-sky-300" },
@@ -286,7 +286,7 @@ export default function NotificationsBell() {
           <path d="M8.3 15.5a1.8 1.8 0 003.4 0" strokeLinecap="round" />
         </svg>
         {unread > 0 && (
-          <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-coral px-1 text-[9px] font-bold tabular-nums text-white ring-2 ring-white dark:ring-ink">
+          <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold tabular-nums text-white ring-2 ring-white dark:ring-ink">
             {unread > 99 ? "99+" : unread}
           </span>
         )}

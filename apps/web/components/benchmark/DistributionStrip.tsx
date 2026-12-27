@@ -209,7 +209,7 @@ export default function DistributionStrip({
       )}
 
       {rows.some((row) => row.points.length < LOW_SAMPLE_THRESHOLD) && (
-        <p className="mt-4 text-[10px] font-semibold text-[#8A6100]">
+        <p className="mt-4 text-[10px] font-semibold text-[#855800]">
           {b.distributionSmallSample}
         </p>
       )}

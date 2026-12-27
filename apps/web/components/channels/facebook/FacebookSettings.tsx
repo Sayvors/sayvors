@@ -133,7 +133,7 @@ function SwitchRow({
         disabled={disabled || busy}
         onClick={() => onChange(!checked)}
         className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:opacity-40 ${
-          checked ? "bg-[var(--ui-ink)]" : "bg-[var(--ui-line-strong)]"
+          checked ? "bg-deep-violet" : "bg-[var(--ui-line-strong)]"
         } ${FOCUS}`}
       >
         <span
@@ -286,7 +286,7 @@ export default function FacebookSettings({
               disabled={busy || dmEnabled === null}
               onClick={() => void saveDm(!dmEnabled)}
               className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:opacity-40 ${
-                dmEnabled ? "bg-[var(--ui-ink)]" : "bg-[var(--ui-line-strong)]"
+                dmEnabled ? "bg-deep-violet" : "bg-[var(--ui-line-strong)]"
               } ${FOCUS}`}
             >
               <span

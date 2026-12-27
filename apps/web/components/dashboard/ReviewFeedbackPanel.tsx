@@ -133,7 +133,7 @@ export default function ReviewFeedbackPanel({
       ) : null}
 
       {loadError ? (
-        <div className="mt-3 flex items-center justify-between gap-2 rounded-[8px] border border-coral/20 bg-coral/5 px-3 py-2 text-[11px] text-coral">
+        <div className="mt-3 flex items-center justify-between gap-2 rounded-[8px] border border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-600">
           <span>{l.feedbackLoadFailed}</span>
           <button
             type="button"

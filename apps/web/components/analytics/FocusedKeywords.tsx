@@ -290,7 +290,7 @@ export default function FocusedKeywords({ readOnly = false }: { readOnly?: boole
   if (keywordsQuery.isError) {
     return (
       <section aria-label={copy.title} className="ui-card p-5">
-        <p role="alert" className="text-[12px] font-semibold text-[#B3123A]">
+        <p role="alert" className="text-[12px] font-semibold text-[#B42318]">
           {copy.loadFailed}
         </p>
         <button
@@ -395,7 +395,7 @@ export default function FocusedKeywords({ readOnly = false }: { readOnly?: boole
       )}
 
       {error ? (
-        <p role="alert" className="mt-3 text-[11px] font-semibold text-[#B3123A]">
+        <p role="alert" className="mt-3 text-[11px] font-semibold text-[#B42318]">
           {error}
         </p>
       ) : null}

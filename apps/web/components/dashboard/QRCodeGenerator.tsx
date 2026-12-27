@@ -167,7 +167,7 @@ export default function QRCodeGenerator() {
   if (error) {
     return (
       <section aria-label={r.sectionAria} className="rounded-[8px] border-2 border-white bg-white/80 p-5 backdrop-blur-sm">
-        <p className="text-[12px] font-medium text-coral">{error}</p>
+        <p className="text-[12px] font-medium text-red-600">{error}</p>
       </section>
     );
   }
@@ -280,7 +280,7 @@ export default function QRCodeGenerator() {
                   {linkCopied ? r.copied : r.copyLink}
                 </button>
               </div>
-              {linkError && <p className="mt-1 text-[10px] text-coral">{linkError}</p>}
+              {linkError && <p className="mt-1 text-[10px] text-red-600">{linkError}</p>}
             </div>
           )}
 

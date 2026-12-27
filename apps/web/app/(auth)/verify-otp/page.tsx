@@ -105,7 +105,7 @@ function VerifyOtpInner() {
           className="h-11 w-full rounded-lg bg-ink text-[14px] font-medium text-white transition hover:bg-ink/90 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50">
           {busy ? <span className="inline-flex items-center gap-2"><LogoLoader size={18} /> Verifying...</span> : "Verify email"}
         </button>
-        {error && <p className="text-center text-[12px] font-medium text-coral">{error}</p>}
+        {error && <p className="text-center text-[12px] font-medium text-red-600">{error}</p>}
       </form>
 
       <p className="mt-5 text-center text-[13px] text-ink/65">

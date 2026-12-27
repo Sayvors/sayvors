@@ -29,7 +29,7 @@ const channels = [
     : []),
 ];
 
-const CONFETTI_COLORS = ["#7C3AED", "#D946EF", "#F97316", "#10B981", "#3B82F6", "#EAB308"];
+const CONFETTI_COLORS = ["#7C3AED", "#D946EF", "#F97316", "#0F7A52", "#3B82F6", "#EAB308"];
 
 function Confetti() {
   // Random values must be generated client-side AFTER mount — Math.random()

@@ -179,7 +179,7 @@ export default function CampaignsSection() {
                   {copy.duplicate}
                 </button>
                 <button type="button" onClick={() => void act(c.id, "cancel")} disabled={busy}
-                  className={`rounded-[8px] border border-coral/40 px-2 py-1 text-[10px] font-bold text-coral transition hover:bg-coral/[0.06] disabled:opacity-50 ${FOCUS}`}>
+                  className={`rounded-[8px] border border-red-200 px-2 py-1 text-[10px] font-bold text-red-600 transition hover:bg-red-500/[0.06] disabled:opacity-50 ${FOCUS}`}>
                   {copy.cancel}
                 </button>
               </div>

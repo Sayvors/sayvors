@@ -96,7 +96,7 @@ function statusStyle(
 ): { pill: string; dot: string; label: string } {
   switch (s) {
     case "debt":
-      return { pill: "bg-coral/10 text-coral ring-1 ring-coral/30", dot: "bg-coral", label: statuses.debt };
+      return { pill: "bg-red-50 text-red-600 ring-1 ring-red-200", dot: "bg-red-500", label: statuses.debt };
     case "empty":
       return { pill: "bg-amber-50 text-amber-700 ring-1 ring-amber-200 dark:bg-amber-900/20 dark:text-amber-300", dot: "bg-amber-400", label: statuses.empty };
     case "low":
@@ -110,7 +110,7 @@ function statusPillClass(status: string): string {
   if (status === "settled") return "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300";
   if (status === "pending") return "bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-300";
   if (status === "released") return "bg-sky-50 text-sky-700 dark:bg-sky-900/20 dark:text-sky-300";
-  if (status === "expired") return "bg-coral/10 text-coral";
+  if (status === "expired") return "bg-red-50 text-red-600";
   return "bg-ink/[0.06] text-ink/65 dark:bg-fog/[0.08] dark:text-fog/65";
 }
 
@@ -119,7 +119,7 @@ function amountText(cents: number, locale: string): string {
 }
 
 function amountTone(cents: number): string {
-  if (cents < 0) return "text-coral";
+  if (cents < 0) return "text-red-600";
   if (cents > 0) return "text-emerald-600 dark:text-emerald-400";
   return "text-ink/65 dark:text-fog/65";
 }
@@ -172,7 +172,7 @@ export default function CreditLedgerPage() {
   if (!billing) {
     return (
       <div className="p-6">
-        <div className="rounded-[8px] border border-coral/30 bg-coral/5 p-6 text-center">
+        <div className="rounded-[8px] border border-red-200 bg-red-50 p-6 text-center">
           <p className="text-[14px] font-bold text-ink dark:text-fog">{error ?? c.loadFailed}</p>
           <p className="mt-1 text-[12px] text-ink/65 dark:text-fog/65">{c.couldNot}</p>
           <button
@@ -211,7 +211,7 @@ export default function CreditLedgerPage() {
       {/* Wallet cards */}
       <section className="grid gap-3 sm:grid-cols-3">
         {[
-          { label: c.available, value: fmtMoney(billing?.balance_cents ?? 0, locale), note: st ? st.label : "—", tone: (billing?.balance_cents ?? 0) < 0 ? "text-coral" : "text-ink dark:text-fog" },
+          { label: c.available, value: fmtMoney(billing?.balance_cents ?? 0, locale), note: st ? st.label : "—", tone: (billing?.balance_cents ?? 0) < 0 ? "text-red-600" : "text-ink dark:text-fog" },
           { label: c.held, value: billing && billing.held_cents > 0 ? fmtMoney(billing.held_cents, locale) : "—", note: fill(c.holds, { count: billing?.holds.length ?? 0 }), tone: "text-deep-violet dark:text-violet-soft" },
           { label: c.committed, value: fmtMoney(billing?.total_cents ?? 0, locale), note: c.heldNote, tone: "text-ink dark:text-fog" },
         ].map((c) => (
@@ -304,8 +304,8 @@ export default function CreditLedgerPage() {
         </div>
 
         {error && (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-coral/30 bg-coral/5 px-3 py-2">
-            <p className="text-[12px] font-semibold text-coral">{c.pageError}</p>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-red-200 bg-red-50 px-3 py-2">
+            <p className="text-[12px] font-semibold text-red-600">{c.pageError}</p>
             <button
               type="button"
               onClick={() => setReloadKey((k) => k + 1)}

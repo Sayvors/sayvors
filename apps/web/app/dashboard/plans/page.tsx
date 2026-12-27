@@ -175,7 +175,7 @@ function PlanCard({
       }`}
     >
       {current && (
-        <div className="absolute -top-3 right-4 rounded-full bg-emerald-500 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-white shadow-lg">
+        <div className="absolute -top-3 right-4 rounded-full bg-deep-violet px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-white shadow-lg">
           {t.dashboard.plans.currentBadge}
         </div>
       )}
@@ -303,7 +303,7 @@ function PlanCard({
         <p
           role="status"
           className={`mt-2 text-[11px] leading-snug ${
-            selectError ? "text-coral" : "text-emerald-600 dark:text-emerald-400"
+            selectError ? "text-red-600" : "text-emerald-600 dark:text-emerald-400"
           }`}
         >
           {selectError ?? selectNotice}

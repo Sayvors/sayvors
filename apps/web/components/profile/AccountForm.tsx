@@ -101,7 +101,7 @@ function validate(values: AccountFormPatch, pf: ProfileDict, fmt: (n: number) =>
 function fieldClasses(hasError: boolean): string {
   return `${INPUT} ${
     hasError
-      ? "border-coral focus:border-coral focus-visible:outline-coral/30"
+      ? "border-red-500 focus:border-red-500 focus-visible:outline-red-500/30"
       : "border-ink/[0.12] dark:border-white/[0.12]"
   }`;
 }
@@ -133,7 +133,7 @@ function Field({
       )}
       <div className="mt-1.5">{children}</div>
       {error && (
-        <p id={`${id}-error`} className="mt-1.5 text-[11px] font-semibold text-coral">
+        <p id={`${id}-error`} className="mt-1.5 text-[11px] font-semibold text-red-600">
           {error}
         </p>
       )}
@@ -407,7 +407,7 @@ export default function AccountForm({
           role="status"
           aria-live="polite"
           className={`text-[11.5px] font-semibold ${
-            serverError ? "text-coral" : "text-ink/65 dark:text-fog/65"
+            serverError ? "text-red-600" : "text-ink/65 dark:text-fog/65"
           }`}
         >
           {serverError ??

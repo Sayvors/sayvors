@@ -107,7 +107,7 @@ export default function SentimentVelocityBars({
             <h3 className="text-[12px] font-bold text-[#14101F]">{b.reputationMixTitle}</h3>
             <div className="flex flex-wrap gap-2 text-[9px] font-semibold text-[#3B2D5E]">
               <span className="inline-flex items-center gap-1">
-                <span aria-hidden className="h-2 w-2 rounded-full bg-[#116631]" />
+                <span aria-hidden className="h-2 w-2 rounded-full bg-[#0B6B47]" />
                 {b.sentimentPositive}
               </span>
               <span className="inline-flex items-center gap-1">
@@ -115,7 +115,7 @@ export default function SentimentVelocityBars({
                 {b.sentimentNeutral}
               </span>
               <span className="inline-flex items-center gap-1">
-                <span aria-hidden className="h-2 w-2 rounded-full bg-[#B3123A]" />
+                <span aria-hidden className="h-2 w-2 rounded-full bg-[#B42318]" />
                 {b.sentimentNegative}
               </span>
             </div>
@@ -159,9 +159,9 @@ export default function SentimentVelocityBars({
                         aria-label={`${name}: ${Math.round(row.positive)}% ${b.sentimentPositive}, ${Math.round(row.neutral)}% ${b.sentimentNeutral}, ${Math.round(row.negative)}% ${b.sentimentNegative}`}
                         className="mt-1.5 flex h-3 overflow-hidden rounded-full bg-[#F1F2F5]"
                       >
-                        <span className="h-full bg-[#116631]" style={{ width: `${row.positive}%` }} />
+                        <span className="h-full bg-[#0B6B47]" style={{ width: `${row.positive}%` }} />
                         <span className="h-full bg-[#D8D8DC]" style={{ width: `${row.neutral}%` }} />
-                        <span className="h-full bg-[#B3123A]" style={{ width: `${row.negative}%` }} />
+                        <span className="h-full bg-[#B42318]" style={{ width: `${row.negative}%` }} />
                       </div>
                       <p className="mt-1 font-sans text-[9px] text-[#3B2D5E]">
                         {Math.round(row.positive)}% {b.sentimentPositive} · {Math.round(row.neutral)}% {b.sentimentNeutral} · {Math.round(row.negative)}% {b.sentimentNegative}
@@ -172,7 +172,7 @@ export default function SentimentVelocityBars({
                         {fill(b.basedOnReviews, { n: String(sampleSize(row.subject)) })}
                       </p>
                       {lowSample(row.subject) && (
-                        <p className="mt-0.5 text-[8px] font-bold uppercase tracking-wide text-[#8A6100]">
+                        <p className="mt-0.5 text-[8px] font-bold uppercase tracking-wide text-[#855800]">
                           {b.lowSampleBadge}
                         </p>
                       )}
@@ -221,7 +221,7 @@ export default function SentimentVelocityBars({
                           {name}
                         </span>
                         {lowSample(row.subject) && (
-                          <span className="shrink-0 text-[8px] font-bold uppercase tracking-wide text-[#8A6100]">
+                          <span className="shrink-0 text-[8px] font-bold uppercase tracking-wide text-[#855800]">
                             {b.lowSampleBadge}
                           </span>
                         )}

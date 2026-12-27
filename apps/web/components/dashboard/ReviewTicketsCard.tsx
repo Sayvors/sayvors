@@ -194,7 +194,7 @@ export default function ReviewTicketsCard() {
         {loading && <p className="mt-3 text-[12px] text-ink/65 dark:text-fog/65">{t.dashboard.reviewTickets.loading}</p>}
 
         {!loading && errorMessage && (
-          <p className="mt-3 text-[12px] font-medium text-coral">
+          <p className="mt-3 text-[12px] font-medium text-red-600">
             {t.dashboard.reviewTickets.unavailable + ": " + errorMessage}
           </p>
         )}

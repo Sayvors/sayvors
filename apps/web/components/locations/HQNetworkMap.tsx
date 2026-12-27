@@ -79,7 +79,7 @@ function escapeHtml(value: string): string {
 function branchIcon(name: string, rating: number | null | undefined, verified: boolean, logoUrl?: string | null) {
   const rim = ratingRim(rating);
   const badge = verified
-    ? '<span style="position:absolute;right:-3px;bottom:-3px;width:13px;height:13px;border-radius:999px;background:#2E9E5B;border:2px solid #fff"></span>'
+    ? '<span style="position:absolute;right:-3px;bottom:-3px;width:13px;height:13px;border-radius:999px;background:#0F7A52;border:2px solid #fff"></span>'
     : "";
   /* With a profile photo the pin is a round photo disc; initials sit behind
    * the image so a failed load still shows the branch lettering. */
@@ -260,7 +260,7 @@ export default function HQNetworkMap({
                 {stats.reviews}
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-[8px] bg-ink/[0.04] px-2.5 py-1 text-[10px] font-bold tabular-nums text-ink/70 dark:bg-fog/[0.07] dark:text-fog/70">
-                <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[#2E9E5B]" />
+                <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[#0F7A52]" />
                 {stats.verified}
               </span>
             </div>

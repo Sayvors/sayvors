@@ -259,7 +259,7 @@ export default function ComparePage() {
 
       {(savedQuery.isError || channelsQuery.isError) ? (
         <div role="alert" className="mt-4 flex flex-wrap items-center gap-3 rounded-[8px] border border-[#FF4F6E]/35 bg-white px-3 py-2">
-          <p className="text-[11px] font-semibold text-[#B3123A]">
+          <p className="text-[11px] font-semibold text-[#B42318]">
             {savedQuery.isError && channelsQuery.isError
               ? c.couldNotLoadSavedBusinesses
               : savedQuery.isError
@@ -323,7 +323,7 @@ export default function ComparePage() {
         </div>
       ) : compareQuery.isError ? (
         <div className="mt-5 rounded-[8px] border border-[#FF4F6E]/25 bg-white px-5 py-6">
-          <p role="alert" className="text-[12px] font-semibold text-[#B32442]">{c.couldNotLoadComparison}</p>
+          <p role="alert" className="text-[12px] font-semibold text-[#B42318]">{c.couldNotLoadComparison}</p>
           <button
             type="button"
             onClick={() => void compareQuery.refetch()}

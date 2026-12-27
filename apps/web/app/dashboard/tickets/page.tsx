@@ -103,7 +103,7 @@ const COPY = {
 type Copy = (typeof COPY)["en"];
 
 const SEVERITY_TONE: Record<Ticket["severity"], string> = {
-  critical: "bg-coral/10 text-coral ring-1 ring-coral/25",
+  critical: "bg-red-50 text-red-600 ring-1 ring-red-200",
   high: "bg-amber-50 text-amber-700 ring-1 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300",
   medium: "bg-deep-violet/[0.08] text-deep-violet ring-1 ring-deep-violet/15 dark:text-violet-soft",
   low: "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)] ring-1 ring-[var(--ui-line)]",
@@ -117,7 +117,7 @@ const STATUS_TONE: Record<Ticket["status"], string> = {
 };
 
 const SEVERITY_DOT: Record<Ticket["severity"], string> = {
-  critical: "bg-coral",
+  critical: "bg-red-500",
   high: "bg-amber-500",
   medium: "bg-deep-violet",
   low: "bg-ink/30 dark:bg-fog/30",
@@ -151,7 +151,7 @@ function slaView(ticket: Ticket, now: number, locale: string): { text: string; t
   if (ticket.status === "resolved" || ticket.status === "dismissed") return null;
   const diff = due - now;
   if (diff < 0) {
-    return { text: `${fmtDuration(diff, locale)}`, tone: "text-coral font-bold" };
+    return { text: `${fmtDuration(diff, locale)}`, tone: "text-red-600 font-bold" };
   }
   if (diff < 60 * 60 * 1000) {
     return { text: `${fmtDuration(diff, locale)}`, tone: "text-amber-600 font-semibold" };
@@ -187,7 +187,7 @@ function TicketCard({
         closed
           ? "border-[var(--ui-line)] opacity-80"
           : ticket.overdue
-            ? "border-coral/35"
+            ? "border-red-200"
             : "border-[var(--ui-line)] hover:border-deep-violet/25"
       }`}
     >
@@ -439,7 +439,7 @@ export default function TicketsPage() {
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {[
             { label: copy.open, value: stats?.open ?? 0, tone: "text-[var(--ui-text)]" },
-            { label: copy.overdue, value: stats?.overdue ?? 0, tone: "text-coral" },
+            { label: copy.overdue, value: stats?.overdue ?? 0, tone: "text-red-600" },
             { label: copy.resolvedToday, value: stats?.resolved_today ?? 0, tone: "text-emerald-600" },
             {
               label: copy.avgResponse,
@@ -502,7 +502,7 @@ export default function TicketsPage() {
         </div>
 
         {actionError && (
-          <p role="alert" className="rounded-[8px] bg-coral/10 px-3 py-2 text-[12px] text-coral ring-1 ring-coral/20">
+          <p role="alert" className="rounded-[8px] bg-red-50 px-3 py-2 text-[12px] text-red-600 ring-1 ring-red-200">
             {actionError}
           </p>
         )}
@@ -514,7 +514,7 @@ export default function TicketsPage() {
             ))}
           </div>
         ) : listQuery.isError ? (
-          <div className="rounded-[8px] bg-coral/10 px-3 py-2.5 text-[12px] text-coral ring-1 ring-coral/20">
+          <div className="rounded-[8px] bg-red-50 px-3 py-2.5 text-[12px] text-red-600 ring-1 ring-red-200">
             {copy.loadFail}{" "}
             <button type="button" onClick={() => void listQuery.refetch()} className="font-bold underline">
               {copy.retry}

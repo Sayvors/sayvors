@@ -176,7 +176,7 @@ export default function ProfilePage() {
         <div className="mx-auto max-w-2xl p-6">
           <div
             role="alert"
-            className="rounded-[8px] bg-white p-8 text-center shadow-[0_18px_44px_-30px_rgba(61,29,110,0.45)] ring-1 ring-coral/25 dark:bg-[#1b1530]"
+            className="rounded-[8px] bg-white p-8 text-center shadow-[0_18px_44px_-30px_rgba(61,29,110,0.45)] ring-1 ring-red-200 dark:bg-[#1b1530]"
           >
             <h1 className="text-[17px] font-black text-ink dark:text-fog">{pf.loadFailTitle}</h1>
             <p className="mt-1 break-words text-[12px] text-ink/65 dark:text-fog/65">

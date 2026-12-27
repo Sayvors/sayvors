@@ -437,7 +437,7 @@ export default function WhatsAppSettings({
             aria-checked={autoReplyReady}
             className="mt-3 flex items-center gap-3 disabled:opacity-60"
           >
-            <span className={`relative h-6 w-11 rounded-full transition ${autoReplyReady ? "bg-[var(--wa-accent)]" : "bg-[var(--wa-track)]"}`}>
+            <span className={`relative h-6 w-11 rounded-full transition ${autoReplyReady ? "bg-deep-violet" : "bg-[var(--wa-track)]"}`}>
               <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${autoReplyReady ? "left-[22px]" : "left-0.5"}`} />
             </span>
             <span className="text-[13px] font-semibold text-[var(--wa-text)]">{autoReplyReady ? s.on : s.off}</span>

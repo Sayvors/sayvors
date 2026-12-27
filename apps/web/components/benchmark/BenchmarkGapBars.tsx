@@ -61,7 +61,7 @@ export default function BenchmarkGapBars({
               <div className="mb-1 flex items-center justify-between text-[10px] font-semibold text-[#3B2D5E]">
                 <span>{metric.label}</span>
                 {mine ? (
-                  <span className={mine.key === leader.key ? "text-[#116631]" : "text-[#B3123A]"}>
+                  <span className={mine.key === leader.key ? "text-[#0B6B47]" : "text-[#B42318]"}>
                     {mine.key === leader.key ? b.healthLeader : `${b.compare.gap} ${fmt(metric.key, leader.value - mine.value)}`}
                   </span>
                 ) : <span>—</span>}

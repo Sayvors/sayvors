@@ -153,7 +153,7 @@ export default function PlanGate({
           onClick={(event) => event.stopPropagation()}
           className="w-full max-w-sm rounded-[8px] bg-white p-6 text-ink shadow-[0_1px_0_rgba(255,255,255,0.9)_inset,0_24px_48px_-16px_rgba(20,16,31,0.45)] dark:bg-ink dark:text-fog dark:shadow-[0_1px_0_rgba(255,255,255,0.08)_inset,0_24px_48px_-16px_rgba(0,0,0,0.8)]"
         >
-          <div className="flex h-11 w-11 items-center justify-center rounded-[8px] bg-[#FFF4D6] text-[#8A5A00] dark:bg-[#3A2C12] dark:text-[#F2C14E]">
+          <div className="flex h-11 w-11 items-center justify-center rounded-[8px] bg-[#FCF5E8] text-[#6E4900] dark:bg-[#3A2C12] dark:text-[#F2C14E]">
             <CrownIcon className="h-5 w-5" />
           </div>
           <h2

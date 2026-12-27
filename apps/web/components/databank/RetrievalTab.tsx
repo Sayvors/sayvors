@@ -144,7 +144,7 @@ export default function RetrievalTab({ databankId }: { databankId: string }) {
         />
       ) : (
         <>
-          {error && <p role="alert" className="break-words text-[12px] font-medium text-coral">{error}</p>}
+          {error && <p role="alert" className="break-words text-[12px] font-medium text-red-600">{error}</p>}
 
           {searching && (
             <div className="flex justify-center py-8" aria-hidden>
@@ -215,7 +215,7 @@ function AskPanel({
 }) {
   return (
     <div>
-      {error && <p role="alert" className="break-words text-[12px] font-medium text-coral">{error}</p>}
+      {error && <p role="alert" className="break-words text-[12px] font-medium text-red-600">{error}</p>}
 
       {asking && (
         <div className="flex flex-col items-center gap-2 py-8" aria-hidden>

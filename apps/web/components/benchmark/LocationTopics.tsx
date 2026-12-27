@@ -120,7 +120,7 @@ function FocusButton({
       title={label}
       className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] border transition ${FOCUS} ${
         tracked
-          ? "border-[#2E9E5B]/25 bg-[#E6F4EA] text-[#1B7A43]"
+          ? "border-[#0F7A52]/25 bg-[#E8F4EE] text-[#0B6B47]"
           : "border-[var(--ui-line)] bg-white text-[#3D1D6E] hover:bg-[#F4F2F7] disabled:opacity-40"
       }`}
     >
@@ -248,7 +248,7 @@ export default function LocationTopics({
     <>
       {error ? (
         <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[#FF4F6E]/35 bg-white px-3 py-2">
-          <p className="text-[11px] font-semibold text-[#B3123A]">{c.googleTopicsError}</p>
+          <p className="text-[11px] font-semibold text-[#B42318]">{c.googleTopicsError}</p>
           <button
             type="button"
             onClick={onRetry}
@@ -262,7 +262,7 @@ export default function LocationTopics({
       {addError ? (
         <p
           role="alert"
-          className="mt-3 rounded-[8px] border border-[#FF4F6E]/35 bg-white px-3 py-2 text-[11px] font-semibold text-[#B3123A]"
+          className="mt-3 rounded-[8px] border border-[#FF4F6E]/35 bg-white px-3 py-2 text-[11px] font-semibold text-[#B42318]"
         >
           {addError}
         </p>

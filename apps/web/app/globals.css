@@ -33,11 +33,103 @@
   --color-violet-soft: #c4b5fd;
   --color-magenta: #d946a8;
   --color-coral: #ff4f6e;
-  --color-amber: #f59e0b;
-  --color-emerald: #10b981;
   --color-sky: #0ea5e9;
   --color-ink: #14101f;
   --color-fog: #f4f2f7;
+
+  /* Status palette: one green, one amber and one red for status only.
+   * Every emerald/green, amber/yellow/orange and red/rose utility resolves
+   * through these ramps, so badges, notices and errors share one colour. */
+  --color-status-green: #0f7a52;
+  --color-status-amber: #946300;
+  --color-status-red: #b42318;
+
+  --color-emerald: #0f7a52;
+  --color-emerald-50: #e8f4ee;
+  --color-emerald-100: #d1e9de;
+  --color-emerald-200: #a3d3bc;
+  --color-emerald-300: #6fb99a;
+  --color-emerald-400: #3b9e78;
+  --color-emerald-500: #0f7a52;
+  --color-emerald-600: #0b6b47;
+  --color-emerald-700: #08583a;
+  --color-emerald-800: #06462f;
+  --color-emerald-900: #043525;
+  --color-emerald-950: #021f15;
+  --color-green: #0f7a52;
+  --color-green-50: #e8f4ee;
+  --color-green-100: #d1e9de;
+  --color-green-200: #a3d3bc;
+  --color-green-300: #6fb99a;
+  --color-green-400: #3b9e78;
+  --color-green-500: #0f7a52;
+  --color-green-600: #0b6b47;
+  --color-green-700: #08583a;
+  --color-green-800: #06462f;
+  --color-green-900: #043525;
+  --color-green-950: #021f15;
+
+  --color-amber: #946300;
+  --color-amber-50: #fcf5e8;
+  --color-amber-100: #f8eacf;
+  --color-amber-200: #f0d5a1;
+  --color-amber-300: #e4b96a;
+  --color-amber-400: #c99a3c;
+  --color-amber-500: #946300;
+  --color-amber-600: #855800;
+  --color-amber-700: #6e4900;
+  --color-amber-800: #573a00;
+  --color-amber-900: #412b00;
+  --color-amber-950: #2a1c00;
+  --color-yellow: #946300;
+  --color-yellow-50: #fcf5e8;
+  --color-yellow-100: #f8eacf;
+  --color-yellow-200: #f0d5a1;
+  --color-yellow-300: #e4b96a;
+  --color-yellow-400: #c99a3c;
+  --color-yellow-500: #946300;
+  --color-yellow-600: #855800;
+  --color-yellow-700: #6e4900;
+  --color-yellow-800: #573a00;
+  --color-yellow-900: #412b00;
+  --color-yellow-950: #2a1c00;
+  --color-orange: #946300;
+  --color-orange-50: #fcf5e8;
+  --color-orange-100: #f8eacf;
+  --color-orange-200: #f0d5a1;
+  --color-orange-300: #e4b96a;
+  --color-orange-400: #c99a3c;
+  --color-orange-500: #946300;
+  --color-orange-600: #855800;
+  --color-orange-700: #6e4900;
+  --color-orange-800: #573a00;
+  --color-orange-900: #412b00;
+  --color-orange-950: #2a1c00;
+
+  --color-red: #b42318;
+  --color-red-50: #fdedeb;
+  --color-red-100: #fad9d5;
+  --color-red-200: #f3b3ac;
+  --color-red-300: #e7857a;
+  --color-red-400: #d65246;
+  --color-red-500: #b42318;
+  --color-red-600: #9e1d14;
+  --color-red-700: #841810;
+  --color-red-800: #6b130d;
+  --color-red-900: #520e0a;
+  --color-red-950: #350806;
+  --color-rose: #b42318;
+  --color-rose-50: #fdedeb;
+  --color-rose-100: #fad9d5;
+  --color-rose-200: #f3b3ac;
+  --color-rose-300: #e7857a;
+  --color-rose-400: #d65246;
+  --color-rose-500: #b42318;
+  --color-rose-600: #9e1d14;
+  --color-rose-700: #841810;
+  --color-rose-800: #6b130d;
+  --color-rose-900: #520e0a;
+  --color-rose-950: #350806;
 }
 
 @theme inline {
@@ -443,9 +535,9 @@ html[lang="ar"] {
   --ai-signal: #b0338a;
   --ai-signal-soft: #f8eaf4;
   --ai-sunken: #f4f2f7;
-  --ai-ok: #087f5b;
-  --ai-warn: #9a6700;
-  --ai-danger: #c2354f;
+  --ai-ok: #0f7a52;
+  --ai-warn: #946300;
+  --ai-danger: #b42318;
   --ai-space-1: 0.25rem;
   --ai-space-2: 0.5rem;
   --ai-space-3: 0.75rem;
@@ -477,9 +569,9 @@ html[lang="ar"] {
   --ai-signal: #e78ac5;
   --ai-signal-soft: #35203b;
   --ai-sunken: #262033;
-  --ai-ok: #6ee7b7;
-  --ai-warn: #fcd34d;
-  --ai-danger: #ff8fa3;
+  --ai-ok: #6fb99a;
+  --ai-warn: #e4b96a;
+  --ai-danger: #e7857a;
   --ai-shadow-panel: 0 18px 44px -34px rgba(0, 0, 0, 0.75);
   --ai-shadow-control: 0 8px 18px -12px rgba(0, 0, 0, 0.85);
 }

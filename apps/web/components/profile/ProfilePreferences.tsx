@@ -146,7 +146,7 @@ export default function ProfilePreferences({
       </div>
 
       {error && (
-        <p role="alert" className="mt-3 text-[11.5px] font-semibold text-coral">
+        <p role="alert" className="mt-3 text-[11.5px] font-semibold text-red-600">
           {error}
         </p>
       )}

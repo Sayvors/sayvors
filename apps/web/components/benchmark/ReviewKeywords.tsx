@@ -33,10 +33,10 @@ interface KeywordEntry {
 }
 
 const SENTIMENT_LABEL_CLASS: Record<ReviewThemeSentiment, string> = {
-  positive: "bg-[#E7F6EC] text-[#116631]",
+  positive: "bg-[#E7F6EC] text-[#0B6B47]",
   neutral: "bg-[#F1F2F5] text-[#5B5565]",
-  negative: "bg-[#FDE8EC] text-[#B3123A]",
-  mixed: "bg-[#FFF3D6] text-[#8A6100]",
+  negative: "bg-[#FDEDEB] text-[#B42318]",
+  mixed: "bg-[#FCF5E8] text-[#855800]",
 };
 
 const BAR_COLORS = {
@@ -107,7 +107,7 @@ function SubjectStatus({ subject, onRetry }: { subject: ReviewThemeSubject; onRe
   if (subject.status === "error") {
     return (
       <div>
-        <p className="text-[11px] font-semibold text-[#B3123A]">{k.subjectError}</p>
+        <p className="text-[11px] font-semibold text-[#B42318]">{k.subjectError}</p>
         {retryIn > 0 ? (
           <p className="mt-0.5 text-[10px] font-semibold text-[#5A5270]">{k.retryInSeconds(retryIn)}</p>
         ) : null}
@@ -167,7 +167,7 @@ export default function ReviewKeywords({
 
       {error ? (
         <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[#FF4F6E]/35 bg-white px-3 py-2">
-          <p className="text-[11px] font-semibold text-[#B3123A]">{k.wholeError}</p>
+          <p className="text-[11px] font-semibold text-[#B42318]">{k.wholeError}</p>
           <button
             type="button"
             onClick={onRetry}

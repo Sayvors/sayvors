@@ -119,7 +119,7 @@ export default function LifetimeHero({
                       : number.format(subject.metrics.total_reviews)}
                   </span>
                   {!subject.available && subject.reason ? (
-                    <span className="mt-1 block max-w-[180px] text-[9px] leading-snug text-[#B3123A]">
+                    <span className="mt-1 block max-w-[180px] text-[9px] leading-snug text-[#B42318]">
                       {subject.reason}
                     </span>
                   ) : null}

@@ -233,7 +233,7 @@ export default function OwnLocations() {
                       {b.addToHeatmap}
                     </button>
                   ) : (
-                    <span className="text-[10px] font-semibold text-[#0E5C36]">{b.onHeatmap}</span>
+                    <span className="text-[10px] font-semibold text-[#08583A]">{b.onHeatmap}</span>
                   )
                 ) : (
                   <span className="text-[10px] text-[#3B2D5E]" title="Google has not supplied a place id for this location">

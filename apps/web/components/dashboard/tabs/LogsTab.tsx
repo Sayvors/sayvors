@@ -92,7 +92,7 @@ const typeIcons: Record<LogRow["type"], React.ReactNode> = {
 
 const typeColors: Record<LogRow["type"], string> = {
   message: "bg-deep-violet/10 text-deep-violet",
-  error: "bg-coral/10 text-coral",
+  error: "bg-red-50 text-red-600",
 };
 
 export default function LogsTab({ channelSlug, channelName }: LogsTabProps) {
@@ -205,7 +205,7 @@ export default function LogsTab({ channelSlug, channelName }: LogsTabProps) {
                       <span className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold ${
                         log.status === "success"
                           ? "bg-emerald-100 text-emerald-700"
-                          : "bg-coral/10 text-coral"
+                          : "bg-red-50 text-red-600"
                       }`}>
                         {log.status}
                       </span>

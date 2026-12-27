@@ -168,7 +168,7 @@ export default function ReviewPipelineTester() {
       )}
 
       {error && (
-        <p className="mt-3 rounded-[8px] bg-coral/10 px-3 py-2 text-[12px] font-medium text-coral">
+        <p className="mt-3 rounded-[8px] bg-red-50 px-3 py-2 text-[12px] font-medium text-red-600">
           {error}
         </p>
       )}
@@ -257,7 +257,7 @@ export default function ReviewPipelineTester() {
           </div>
 
           {result.reply_error && (
-            <p className="text-[12px] font-medium text-coral">
+            <p className="text-[12px] font-medium text-red-600">
               Reply generation error: {result.reply_error}
             </p>
           )}
@@ -272,7 +272,7 @@ export default function ReviewPipelineTester() {
             </p>
           )}
           {result.classification_error && (
-            <p className="text-[12px] font-medium text-coral">
+            <p className="text-[12px] font-medium text-red-600">
               Classification error: {result.classification_error}
             </p>
           )}

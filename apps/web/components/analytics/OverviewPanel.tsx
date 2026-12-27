@@ -335,7 +335,7 @@ export default function OverviewPanel() {
                               : delta < 0
                                 ? "text-[#B42318]"
                                 : delta > 0
-                                  ? "text-[#137333]"
+                                  ? "text-[#0B6B47]"
                                   : "text-[var(--ui-ink-2)]"
                           }`}
                         >

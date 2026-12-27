@@ -64,7 +64,7 @@ function strength(pw: string) {
   if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) n++;
   if (/\d/.test(pw)) n++;
   if (/[^a-zA-Z0-9]/.test(pw)) n++;
-  if (n <= 2) return { n, label: "Weak", color: "bg-coral" };
+  if (n <= 2) return { n, label: "Weak", color: "bg-red-500" };
   if (n <= 3) return { n, label: "Fair", color: "bg-amber-400" };
   return { n, label: "Strong", color: "bg-emerald-500" };
 }
@@ -134,7 +134,7 @@ function Input({
           onChange={(e) => onChange(e.target.value)}
           className={`h-11 w-full rounded-lg border bg-white px-3.5 text-[14px] text-ink outline-none transition-all duration-200 placeholder:text-ink/65 ${
             error
-              ? "border-coral/50 focus:border-coral focus:ring-[3px] focus:ring-coral/10"
+              ? "border-red-500 focus:border-red-500 focus:ring-[3px] focus:ring-red-500/10"
               : focused
                 ? "border-deep-violet/40 ring-[3px] ring-deep-violet/[0.08]"
                 : "border-ink/[0.12] hover:border-ink/20"
@@ -149,7 +149,7 @@ function Input({
         )}
       </div>
       {error && (
-        <p className="text-[12px] font-medium text-coral animate-in fade-in slide-in-from-top-1 duration-200">{error}</p>
+        <p className="text-[12px] font-medium text-red-600 animate-in fade-in slide-in-from-top-1 duration-200">{error}</p>
       )}
     </div>
   );
@@ -459,7 +459,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
         )}
       </div>
       {note && (
-        <div className="mt-3 rounded-lg bg-coral/[0.07] px-3 py-2.5 text-center text-[12px] font-medium text-coral animate-in fade-in duration-200">{note}</div>
+        <div className="mt-3 rounded-lg bg-red-50 px-3 py-2.5 text-center text-[12px] font-medium text-red-600 animate-in fade-in duration-200">{note}</div>
       )}
 
       {/* divider */}
@@ -501,7 +501,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                     <div key={i} className={`h-[3px] flex-1 rounded-full transition-all duration-300 ${i <= pw.n ? pw.color : "bg-ink/[0.06]"}`} />
                   ))}
                 </div>
-                <span className={`text-[11px] font-medium transition-colors duration-200 ${pw.n <= 2 ? "text-coral" : pw.n <= 3 ? "text-amber-500" : "text-emerald-600"}`}>{pw.label}</span>
+                <span className={`text-[11px] font-medium transition-colors duration-200 ${pw.n <= 2 ? "text-red-600" : pw.n <= 3 ? "text-amber-500" : "text-emerald-600"}`}>{pw.label}</span>
               </div>
             )}
             <Input id="confirm" label="Confirm password" type="password" value={v.confirm} error={errs.confirm}
@@ -557,7 +557,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
             ) : isLogin ? "Sign in" : step === totalSteps - 1 ? "Create account" : "Continue"}
           </button>
         </div>
-        {error && <p className="mt-3 text-center text-[12px] font-medium text-coral animate-in fade-in duration-200">{error}</p>}
+        {error && <p className="mt-3 text-center text-[12px] font-medium text-red-600 animate-in fade-in duration-200">{error}</p>}
         {isLogin && loginFailed && (
           <p className="mt-2 text-center text-[12px] text-ink/65 animate-in fade-in duration-200">
             New here?{" "}

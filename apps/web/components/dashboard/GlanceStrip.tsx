@@ -29,7 +29,7 @@ interface BizRow {
 }
 
 const platformConfig = [
-  { key: "whatsapp", label: "WhatsApp", bg: "bg-emerald-500/10", text: "text-emerald-400", border: "border-emerald-500/20" },
+  { key: "whatsapp", label: "WhatsApp", bg: "bg-emerald-500/10", text: "text-emerald-600", border: "border-emerald-500/20" },
   { key: "instagram", label: "Instagram", bg: "bg-violet-500/10", text: "text-violet-400", border: "border-violet-500/20" },
   { key: "facebook", label: "Facebook", bg: "bg-blue-500/10", text: "text-blue-400", border: "border-blue-500/20" },
 ] as const;
@@ -407,7 +407,7 @@ export default function GlanceStrip() {
           }))}
           title={t.dashboard.glance.reviews}
           emptyLabel={t.dashboard.glance.noData}
-          color="#059669"
+          color="#0B6B47"
         />
       </div>
 
@@ -471,7 +471,7 @@ export default function GlanceStrip() {
           }))}
           title={t.dashboard.glance.reviews}
           emptyLabel={t.dashboard.glance.noData}
-          color="#059669"
+          color="#0B6B47"
           large
         />
       </ChartModal>

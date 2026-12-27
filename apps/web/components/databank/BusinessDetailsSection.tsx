@@ -292,7 +292,7 @@ export default function BusinessDetailsSection() {
                           <input type="time" value={s.close} onChange={(e) => setSpecial((arr) => arr.map((x, i) => (i === idx ? { ...x, close: e.target.value } : x)))} className="input-field !w-auto px-2 py-1 text-[11px]" />
                         </>
                       )}
-                      <button type="button" onClick={() => setSpecial((arr) => arr.filter((_, i) => i !== idx))} className="rounded-[8px] px-1.5 py-1 text-[11px] font-semibold text-[var(--ui-ink-2)] transition hover:text-coral" aria-label={`Remove special hour ${idx + 1}`}>✕</button>
+                      <button type="button" onClick={() => setSpecial((arr) => arr.filter((_, i) => i !== idx))} className="rounded-[8px] px-1.5 py-1 text-[11px] font-semibold text-[var(--ui-ink-2)] transition hover:text-red-600" aria-label={`Remove special hour ${idx + 1}`}>✕</button>
                     </div>
                   ))}
                 </div>

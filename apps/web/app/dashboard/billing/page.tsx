@@ -24,7 +24,7 @@ const inputCls =
 
 function fieldInput(hasError: boolean): string {
   return hasError
-    ? `${inputCls} border-coral/70 focus:border-coral`
+    ? `${inputCls} border-red-500 focus:border-red-500`
     : inputCls;
 }
 
@@ -33,11 +33,11 @@ function Field({ label, hint, required, error, children }: { label: string; hint
     <div>
       <label className="mb-1 block text-[12px] font-medium text-ink/60 dark:text-fog/60">
         {label}
-        {required && <span className="ml-0.5 font-bold text-coral">*</span>}
+        {required && <span className="ml-0.5 font-bold text-red-600">*</span>}
         {hint && <span className="ml-1.5 font-normal text-ink/65 dark:text-fog/65">{hint}</span>}
       </label>
       {children}
-      {error && <p className="mt-1 text-[11px] font-medium text-coral">{error}</p>}
+      {error && <p className="mt-1 text-[11px] font-medium text-red-600">{error}</p>}
     </div>
   );
 }
@@ -549,7 +549,7 @@ export default function BillingPage() {
                       </p>
                       <p className="mt-0.5 truncate text-[11px] text-ink/65 dark:text-fog/65">
                         {m.holder_name ?? b.noHolder}
-                        {m.expired && <span className="ml-1.5 font-bold text-coral">{b.expiredBadge}</span>}
+                        {m.expired && <span className="ml-1.5 font-bold text-red-600">{b.expiredBadge}</span>}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5 px-2.5">

@@ -159,7 +159,7 @@ export default function TopUpPage() {
           <p
             role="status"
             className={`mt-4 rounded-[8px] px-3.5 py-2.5 text-[12px] leading-relaxed ${
-              error ? "bg-coral/10 text-coral" : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+              error ? "bg-red-50 text-red-600" : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
             }`}
           >
             {error ?? notice}

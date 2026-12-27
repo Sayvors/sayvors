@@ -788,14 +788,14 @@ export default function GuardPage() {
                 onClick={() => void toggleGuardMode(!modeEnabled)}
                 className={`inline-flex h-8 items-center gap-2 rounded-[8px] border px-2.5 text-[11px] font-bold transition disabled:opacity-50 ${
                   modeEnabled
-                    ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                    ? "border-deep-violet/30 bg-deep-violet/[0.06] text-deep-violet dark:text-violet-soft"
                     : "border-[var(--ui-line)] bg-[var(--ui-sunken)] text-[var(--ui-ink-2)]"
                 }`}
               >
                 <span
                   aria-hidden="true"
                   className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition ${
-                    modeEnabled ? "bg-emerald-600" : "bg-ink/25"
+                    modeEnabled ? "bg-deep-violet" : "bg-ink/25 dark:bg-fog/25"
                   }`}
                 >
                   <span

@@ -27,7 +27,7 @@ const STATUS_STYLE: Record<string, string> = {
   delivered: "bg-emerald-100 text-emerald-700",
   clicked: "bg-sky-100 text-sky-700",
   reviewed: "bg-deep-violet/10 text-deep-violet",
-  failed: "bg-coral/10 text-coral",
+  failed: "bg-red-50 text-red-600",
   cancelled: "bg-ink/10 text-ink/65",
 };
 
@@ -131,7 +131,7 @@ export default function ReviewRequestLog() {
           <button
             onClick={() => void retryAll()}
             disabled={busy}
-            className="rounded-lg bg-coral px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-coral/90 disabled:opacity-50"
+            className="rounded-lg bg-red-500 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-red-600 disabled:opacity-50"
           >
             {fill(l.retryAll, { n: fmt(failed) })}
           </button>
@@ -217,7 +217,7 @@ export default function ReviewRequestLog() {
                   </td>
                   <td className="max-w-[220px] px-2 py-2 text-[10px] text-ink/65 dark:text-fog/65">
                     {r.status === "failed" ? (
-                      <span className="text-coral" title={r.error ?? ""}>{r.error ?? l.sendFailedDetail}</span>
+                      <span className="text-red-600" title={r.error ?? ""}>{r.error ?? l.sendFailedDetail}</span>
                     ) : r.clicked_at ? (
                       fill(l.clickedOn, { date: new Date(r.clicked_at).toLocaleDateString(dateLocale) })
                     ) : (

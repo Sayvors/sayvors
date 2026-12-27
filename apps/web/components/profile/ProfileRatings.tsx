@@ -95,7 +95,7 @@ export default function ProfileRatings({
         })}
       </div>
 
-      {error && <p role="alert" className="mt-2 text-[12px] font-medium text-coral">{error}</p>}
+      {error && <p role="alert" className="mt-2 text-[12px] font-medium text-red-600">{error}</p>}
     </section>
   );
 }

@@ -114,7 +114,7 @@ export default function OwnScorecards({
             <article
               key={subject.key}
               className={`flex h-full flex-col rounded-[8px] border bg-white p-4 ${
-                flagged ? "border-[#B3123A]/45" : "border-[var(--ui-line)]"
+                flagged ? "border-[#B42318]/45" : "border-[var(--ui-line)]"
               }`}
             >
               <header className="flex flex-wrap items-start justify-between gap-2">
@@ -131,12 +131,12 @@ export default function OwnScorecards({
                     </span>
                   )}
                   {flagged && (
-                    <span className="rounded-full bg-[#FDE8EC] px-2 py-0.5 text-[9px] font-bold text-[#B3123A]">
+                    <span className="rounded-full bg-[#FDEDEB] px-2 py-0.5 text-[9px] font-bold text-[#B42318]">
                       {b.needsAttention}
                     </span>
                   )}
                   {lowSample && (
-                    <span className="rounded-full bg-[#FFF3D6] px-2 py-0.5 text-[9px] font-bold text-[#8A6100]">
+                    <span className="rounded-full bg-[#FCF5E8] px-2 py-0.5 text-[9px] font-bold text-[#855800]">
                       {b.lowSampleBadge}
                     </span>
                   )}
@@ -178,7 +178,7 @@ export default function OwnScorecards({
               )}
 
               {topProblem && (
-                <p className="mt-3 rounded-[8px] bg-[#FFF3D6] px-2.5 py-2 text-[10px] font-semibold text-[#8A6100]">
+                <p className="mt-3 rounded-[8px] bg-[#FCF5E8] px-2.5 py-2 text-[10px] font-semibold text-[#855800]">
                   {b.topProblemLine.replace("{problem}", topProblem)}
                 </p>
               )}

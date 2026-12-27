@@ -1546,7 +1546,7 @@ export default function PublishComposer({
         </ol>
         <p className={`mt-2 text-[11px] ${INK2}`}>
           {fill(pc.wizard.stepOf, { n: nav.number, total: nav.total })}
-          <span className="ml-2 text-coral">* {pc.wizard.requiredHint}</span>
+          <span className="ml-2 text-red-600">* {pc.wizard.requiredHint}</span>
         </p>
       </header>
 
@@ -1570,7 +1570,7 @@ export default function PublishComposer({
           <section aria-labelledby="publish-media-h" className="clay-panel bg-[var(--ui-surface)] p-4 sm:p-5">
             <h2 id="publish-media-h" className={`text-[15px] font-bold ${INK}`}>
               {pc.stepMedia}
-              {needsMedia && <span className="ml-1 text-coral" title={pc.wizard.requiredHint}>*</span>}
+              {needsMedia && <span className="ml-1 text-red-600" title={pc.wizard.requiredHint}>*</span>}
             </h2>
             <p className={`mt-0.5 mb-3 text-[12px] ${INK2}`}>
               {pc.mediaSub}
@@ -1618,7 +1618,7 @@ export default function PublishComposer({
                 <div className="flex items-baseline justify-between">
                   <label htmlFor="pub-caption" className={`text-[12px] font-semibold ${INK2}`}>
                     {pc.caption}
-                    {needsText && !media && <span className="ml-1 text-coral" title={pc.wizard.requiredHint}>*</span>}
+                    {needsText && !media && <span className="ml-1 text-red-600" title={pc.wizard.requiredHint}>*</span>}
                   </label>
                   <span
                     className={`text-[11px] ${
@@ -1683,7 +1683,7 @@ export default function PublishComposer({
                     role="status"
                     className={`mt-1.5 rounded-[8px] border px-3 py-2 text-[12px] font-medium ${
                       descNotice.kind === "err"
-                        ? "border-coral/40 bg-coral/10 text-coral"
+                        ? "border-red-200 bg-red-50 text-red-600"
                         : descNotice.kind === "ok"
                           ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
                           : "border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-400"
@@ -2300,7 +2300,7 @@ function ScheduleToggle({
     >
       <span
         className={`relative inline-block h-6 w-10 shrink-0 rounded-full ${
-          scheduleOn ? "bg-[var(--ui-ink)]" : "border border-[var(--ui-line-strong)] bg-[var(--ui-sunken)]"
+          scheduleOn ? "bg-deep-violet" : "border border-[var(--ui-line-strong)] bg-[var(--ui-sunken)]"
         }`}
       >
         <span

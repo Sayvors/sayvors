@@ -294,7 +294,7 @@ export default function DatabaseTab({
           </div>
 
           {testResult && (
-            <div role="status" className={`rounded-[8px] px-3 py-2.5 text-[12px] font-medium ${testResult.ok ? "bg-emerald-50 text-emerald-700" : "bg-coral/[0.07] text-coral"}`}>
+            <div role="status" className={`rounded-[8px] px-3 py-2.5 text-[12px] font-medium ${testResult.ok ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-600"}`}>
               {testResult.ok ? `Connected — ${testResult.version}` : testResult.error}
             </div>
           )}
@@ -311,7 +311,7 @@ export default function DatabaseTab({
               <p className="mt-1"><span className="text-ink/65">vs. files:</span> files are simpler but go stale; a live database stays current without re-uploading.</p>
             </div>
           </details>
-          {formError && <p role="alert" className="text-[12px] font-medium text-coral">{formError}</p>}
+          {formError && <p role="alert" className="text-[12px] font-medium text-red-600">{formError}</p>}
 
           <div className="flex gap-2">
             <button
@@ -364,7 +364,7 @@ export default function DatabaseTab({
               <button
                 onClick={() => handleDelete(s.id)}
                 aria-label={`Remove ${s.name}`}
-                className="rounded p-1 text-ink/65 opacity-0 transition hover:text-coral group-hover:opacity-100"
+                className="rounded p-1 text-ink/65 opacity-0 transition hover:text-red-600 group-hover:opacity-100"
               >
                 ✕
               </button>
@@ -427,7 +427,7 @@ export default function DatabaseTab({
               placeholder="SELECT * FROM users LIMIT 50"
               className="w-full resize-y rounded-[8px] border-2 border-ink/[0.08] bg-ink/[0.02] p-3 font-sans text-[12px] leading-relaxed text-ink outline-none transition placeholder:text-ink/65 focus:border-deep-violet/40"
             />
-            {queryError && <p role="alert" className="mt-2 break-words text-[12px] font-medium text-coral">{queryError}</p>}
+            {queryError && <p role="alert" className="mt-2 break-words text-[12px] font-medium text-red-600">{queryError}</p>}
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <button
                 onClick={handleRun}

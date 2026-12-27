@@ -88,7 +88,7 @@ export default function GoogleQuestionsCard() {
           <div className="flex items-center gap-2">
             <h2 className="text-[14px] font-bold text-ink dark:text-fog">{qa.title}</h2>
             {unanswered > 0 && (
-              <span className="rounded-full bg-coral/10 px-2 py-0.5 text-[10px] font-bold text-coral">
+              <span className="rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-bold text-red-600">
                 {fill(qa.toAnswer, { n: fmt(unanswered) })}
               </span>
             )}

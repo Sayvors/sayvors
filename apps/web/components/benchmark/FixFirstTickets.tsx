@@ -45,7 +45,7 @@ export default function FixFirstTickets({
             >
               <p className="flex items-center justify-between gap-2">
                 <span className="min-w-0 truncate text-[13px] font-bold text-[#14101F]">{b[copy.key]}</span>
-                <span className="shrink-0 rounded-full bg-[#FDE8EC] px-2 py-0.5 text-[10px] font-bold text-[#B3123A]">
+                <span className="shrink-0 rounded-full bg-[#FDEDEB] px-2 py-0.5 text-[10px] font-bold text-[#B42318]">
                   {gapText}
                 </span>
               </p>

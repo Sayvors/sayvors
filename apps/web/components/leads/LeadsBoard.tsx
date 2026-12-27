@@ -211,7 +211,7 @@ function LeadCard({
                   ? fill(c.importantDue, { when: timeAgo(lead.priority_since, locale) })
                   : c.importantNow
               }
-              className="rounded-[8px] bg-coral/10 px-2 py-0.5 text-[11px] font-bold text-coral"
+              className="rounded-[8px] bg-red-50 px-2 py-0.5 text-[11px] font-bold text-red-600"
             >
               {c.importantChip}
             </span>

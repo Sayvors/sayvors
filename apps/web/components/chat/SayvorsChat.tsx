@@ -811,7 +811,7 @@ export default function SayvorsChat() {
             )}
 
             {error && (
-              <p className="rounded-[8px] bg-coral/10 px-3 py-2 text-[11px] font-medium text-coral">{error}</p>
+              <p className="rounded-[8px] bg-red-50 px-3 py-2 text-[11px] font-medium text-red-600">{error}</p>
             )}
           </div>
 
@@ -933,7 +933,7 @@ export default function SayvorsChat() {
                   onClick={() => deleteSession(s.id)}
                   aria-label={`Delete chat: ${s.title}`}
                   title="Delete chat"
-                  className="shrink-0 rounded-[8px] p-1.5 text-ink/65 outline-none transition hover:bg-coral/10 hover:text-coral focus-visible:ring-2 focus-visible:ring-coral/40 dark:text-fog/65"
+                  className="shrink-0 rounded-[8px] p-1.5 text-ink/65 outline-none transition hover:bg-red-500/10 hover:text-red-600 focus-visible:ring-2 focus-visible:ring-red-500/40 dark:text-fog/65"
                 >
                   <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-3.5 w-3.5" aria-hidden>
                     <path d="M4 6h12M8 6V4.5A.5.5 0 018.5 4h3a.5.5 0 01.5.5V6m2 0v9a1 1 0 01-1 1H7a1 1 0 01-1-1V6" strokeLinecap="round" strokeLinejoin="round" />

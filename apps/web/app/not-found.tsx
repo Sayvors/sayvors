@@ -93,7 +93,7 @@ export default function NotFound() {
             }`}
           />
           <span
-            className={`absolute bottom-[-5px] h-2.5 w-2.5 rounded-full bg-coral ${
+            className={`absolute bottom-[-5px] h-2.5 w-2.5 rounded-full bg-red-500 ${
               rtl ? "left-8" : "right-8"
             }`}
           />

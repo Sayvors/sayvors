@@ -98,7 +98,7 @@ function RatingMovementChart({
             delta === null
               ? "#9CA3AF"
               : delta > 0
-                ? "#137333"
+                ? "#0B6B47"
                 : delta < 0
                   ? "#B42318"
                   : "#6B7280";
@@ -361,7 +361,7 @@ export default function RatingMovementSection({
               />
               <div className="mt-1 flex flex-wrap items-center gap-3 text-[10px] font-semibold text-[var(--ui-ink-2)]">
                 <span className="inline-flex items-center gap-1.5">
-                  <span aria-hidden className="h-2 w-2 rounded-[2px] bg-[#137333]" />
+                  <span aria-hidden className="h-2 w-2 rounded-[2px] bg-[#0B6B47]" />
                   {m.legendUp}
                 </span>
                 <span className="inline-flex items-center gap-1.5">

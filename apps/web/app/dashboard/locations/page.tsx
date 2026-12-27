@@ -847,7 +847,7 @@ function CompletenessCard({ profile }: { profile: LocationSnapshot }) {
   if (query.isError || !query.data) {
     return (
       <div className={card}>
-        <p className="text-[12px] font-semibold text-coral">{hc.loadFail}</p>
+        <p className="text-[12px] font-semibold text-red-600">{hc.loadFail}</p>
       </div>
     );
   }
@@ -856,9 +856,9 @@ function CompletenessCard({ profile }: { profile: LocationSnapshot }) {
   const notOk = data.checks.filter((c) => c.status !== "ok");
   const ok = data.checks.filter((c) => c.status === "ok");
   const tone =
-    data.score >= 85 ? "text-emerald-600" : data.score >= 70 ? "text-amber-600" : "text-coral";
+    data.score >= 85 ? "text-emerald-600" : data.score >= 70 ? "text-amber-600" : "text-red-600";
   const bar =
-    data.score >= 85 ? "bg-emerald-500" : data.score >= 70 ? "bg-amber-500" : "bg-coral";
+    data.score >= 85 ? "bg-emerald-500" : data.score >= 70 ? "bg-amber-500" : "bg-red-500";
   const label = (c: HealthCheck) => hc.labels[c.key] ?? c.label;
   const fix = (c: HealthCheck) => hc.fixes[c.key] ?? c.fix;
 
@@ -872,7 +872,7 @@ function CompletenessCard({ profile }: { profile: LocationSnapshot }) {
               ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
               : data.score >= 70
                 ? "bg-amber-50 text-amber-700 ring-1 ring-amber-200"
-                : "bg-coral/10 text-coral ring-1 ring-coral/25"
+                : "bg-red-50 text-red-600 ring-1 ring-red-200"
           }`}
         >
           {hc.grades[data.grade]}
@@ -909,7 +909,7 @@ function CompletenessCard({ profile }: { profile: LocationSnapshot }) {
                   aria-hidden
                   className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
                     c.status === "missing"
-                      ? "bg-coral/15 text-coral"
+                      ? "bg-red-500/15 text-red-600"
                       : "bg-amber-100 text-amber-700"
                   }`}
                 >

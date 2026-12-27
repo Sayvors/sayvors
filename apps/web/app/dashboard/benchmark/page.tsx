@@ -378,7 +378,7 @@ export default function BenchmarkPage() {
               </span>
             ) : null}
             {failedCount > 0 ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FDE8EC] px-2 py-0.5 font-semibold text-[#B3123A]">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FDEDEB] px-2 py-0.5 font-semibold text-[#B42318]">
                 {b.needsRetry.replace("{count}", String(failedCount))}
               </span>
             ) : null}
@@ -386,7 +386,7 @@ export default function BenchmarkPage() {
         ) : null}
         {actionError ? (
           <div role="alert" className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-[#FF4F6E]/35 bg-white px-3 py-2">
-            <p className="text-[12px] font-semibold text-[#B32442]">{actionError}</p>
+            <p className="text-[12px] font-semibold text-[#B42318]">{actionError}</p>
             <button
               type="button"
               onClick={() => void retrySavedPlaces()}
@@ -400,7 +400,7 @@ export default function BenchmarkPage() {
           <p className="text-[12px] text-[var(--ui-ink-2)]">{b.loading}</p>
         ) : savedQuery.isError ? (
           <div className="rounded-[8px] border border-[#FF4F6E]/25 bg-white px-5 py-6">
-            <p role="alert" className="text-[12px] font-semibold text-[#B32442]">{b.loadFailed}</p>
+            <p role="alert" className="text-[12px] font-semibold text-[#B42318]">{b.loadFailed}</p>
             <button
               type="button"
               onClick={() => void savedQuery.refetch()}
@@ -443,18 +443,18 @@ export default function BenchmarkPage() {
               const statusClass = fetching
                 ? "bg-[#EDE6F7] text-[#3D1D6E]"
                 : stage === "ready"
-                  ? "bg-[#E6F4EA] text-[#1B7A43]"
+                  ? "bg-[#E8F4EE] text-[#0B6B47]"
                   : stage === "failed"
-                    ? "bg-[#FDE8EC] text-[#B3123A]"
+                    ? "bg-[#FDEDEB] text-[#B42318]"
                     : stage === "details" || stage === "sentiment"
                       ? "bg-[#EDE6F7] text-[#3D1D6E]"
                       : "bg-white text-[#5A5270]";
               const statusDot = fetching
                 ? "bg-[#3D1D6E]"
                 : stage === "ready"
-                  ? "bg-[#2E9E5B]"
+                  ? "bg-[#0F7A52]"
                   : stage === "failed"
-                    ? "bg-[#B3123A]"
+                    ? "bg-[#B42318]"
                     : stage === "details" || stage === "sentiment"
                       ? "bg-[#3D1D6E]"
                       : "bg-[#9C94AE]";

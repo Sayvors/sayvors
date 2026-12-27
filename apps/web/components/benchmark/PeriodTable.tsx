@@ -199,9 +199,9 @@ export default function PeriodTable({
                   const cell = row.cell(subject);
                   const toneClass =
                     cell.tone === "good"
-                      ? "text-[#116631]"
+                      ? "text-[#0B6B47]"
                       : cell.tone === "bad"
-                        ? "text-[#B3123A]"
+                        ? "text-[#B42318]"
                         : "text-[#14101F]";
                   return (
                     <td
@@ -229,7 +229,7 @@ export default function PeriodTable({
       {subjects.some((subject) => !subject.available) ? (
         <ul className="mt-2 space-y-1">
           {subjects.filter((subject) => !subject.available).map((subject) => (
-            <li key={subject.key} className="text-[10px] text-[#B3123A]">
+            <li key={subject.key} className="text-[10px] text-[#B42318]">
               <span className="font-semibold">{subject.name || subject.key}:</span> {subject.reason}
             </li>
           ))}

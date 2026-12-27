@@ -312,20 +312,20 @@ export default function BenchmarkMap({
                           {place.sentiment_ready ? (
                             <>
                               <div className="rounded-[8px] border border-[#8FC9A9]/30 bg-[#8FC9A9]/10 p-2">
-                                <p className="text-[9px] uppercase tracking-wide text-[#116631]">
+                                <p className="text-[9px] uppercase tracking-wide text-[#0B6B47]">
                                   {sentimentPositiveLabel}
                                 </p>
-                                <p className="text-[16px] font-bold text-[#116631]">
+                                <p className="text-[16px] font-bold text-[#0B6B47]">
                                   {place.positive_pct != null
                                     ? `${Math.round(place.positive_pct)}%`
                                     : "—"}
                                 </p>
                               </div>
                               <div className="rounded-[8px] border border-[#E2A1B2]/30 bg-[#E2A1B2]/10 p-2">
-                                <p className="text-[9px] uppercase tracking-wide text-[#B3123A]">
+                                <p className="text-[9px] uppercase tracking-wide text-[#B42318]">
                                   {sentimentNegativeLabel}
                                 </p>
-                                <p className="text-[16px] font-bold text-[#B3123A]">
+                                <p className="text-[16px] font-bold text-[#B42318]">
                                   {place.negative_pct != null
                                     ? `${Math.round(place.negative_pct)}%`
                                     : "—"}
@@ -401,10 +401,10 @@ export default function BenchmarkMap({
           ) : (
             <div className="mt-1 flex flex-col gap-1 text-[9px] font-semibold text-[#3B2D5E]">
               {[
-                { color: "#176A45", label: "5★" },
-                { color: "#10A96B", label: "4★" },
+                { color: "#08583A", label: "5★" },
+                { color: "#0F7A52", label: "4★" },
                 { color: "#F2B95E", label: "3★" },
-                { color: "#C0392B", label: "<3★" },
+                { color: "#B42318", label: "<3★" },
                 { color: "#F1F2F5", label: bAny.heatmapNoRating ?? "No rating" },
               ].map((band) => (
                 <span key={band.label} className="flex items-center gap-1.5">

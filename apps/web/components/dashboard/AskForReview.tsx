@@ -579,7 +579,7 @@ export default function AskForReview() {
                 {linkCopied ? a.copied : a.copyLink}
               </button>
             </div>
-            {linkError && <p className="mt-1 text-[10px] text-coral">{linkError}</p>}
+            {linkError && <p className="mt-1 text-[10px] text-red-600">{linkError}</p>}
           </div>
         )}
       </div>

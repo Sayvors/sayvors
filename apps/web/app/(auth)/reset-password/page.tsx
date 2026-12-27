@@ -123,7 +123,7 @@ function ResetPasswordContent() {
                     <span
                       key={rule}
                       className={`text-[10px] ${
-                        validation.errors.includes(rule) ? "text-coral/60" : "text-emerald-600"
+                        validation.errors.includes(rule) ? "text-red-600" : "text-emerald-600"
                       }`}
                     >
                       {validation.errors.includes(rule) ? "• " : "✓ "}{rule}
@@ -144,11 +144,11 @@ function ResetPasswordContent() {
                 placeholder="••••••••"
               />
               {confirm && password !== confirm && (
-                <p className="mt-1 text-[10px] text-coral">Passwords don&apos;t match</p>
+                <p className="mt-1 text-[10px] text-red-600">Passwords don&apos;t match</p>
               )}
             </div>
 
-            {error && <p className="text-[12px] text-coral">{error}</p>}
+            {error && <p className="text-[12px] text-red-600">{error}</p>}
 
             <button
               type="submit"

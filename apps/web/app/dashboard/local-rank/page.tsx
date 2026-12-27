@@ -222,7 +222,7 @@ function fill(s: string, vars: Record<string, string | number>): string {
 const CELL_TONE: Record<string, string> = {
   top3: "bg-emerald-500 text-white",
   mid: "bg-amber-400 text-ink",
-  low: "bg-coral text-white",
+  low: "bg-red-500 text-white",
   missing: "bg-ink/[0.06] text-ink/65 dark:bg-fog/[0.08] dark:text-fog/65",
 };
 
@@ -626,7 +626,7 @@ export default function LocalRankPage() {
             </div>
 
             {error && (
-              <p role="alert" className="rounded-[8px] bg-coral/10 px-3 py-2 text-[12px] text-coral ring-1 ring-coral/20">
+              <p role="alert" className="rounded-[8px] bg-red-50 px-3 py-2 text-[12px] text-red-600 ring-1 ring-red-200">
                 {error}
               </p>
             )}
@@ -637,7 +637,7 @@ export default function LocalRankPage() {
                 <div className="h-80 animate-pulse rounded-[8px] bg-[var(--ui-sunken)]" aria-hidden />
               </div>
             ) : runsQuery.isError ? (
-              <div className="rounded-[8px] bg-coral/10 px-3 py-2.5 text-[12px] text-coral ring-1 ring-coral/20">
+              <div className="rounded-[8px] bg-red-50 px-3 py-2.5 text-[12px] text-red-600 ring-1 ring-red-200">
                 {copy.loadFail}{" "}
                 <button type="button" onClick={() => void runsQuery.refetch()} className="font-bold underline">
                   {copy.retry}

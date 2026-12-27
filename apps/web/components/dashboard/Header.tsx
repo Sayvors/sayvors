@@ -311,7 +311,7 @@ export default function Header() {
           </svg>
           <span className="hidden sm:inline">{t.header.approvals}</span>
           {pendingApprovals > 0 && (
-            <span className="absolute -end-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-coral px-1 text-[9px] font-bold tabular-nums text-white ring-2 ring-white dark:ring-ink">
+            <span className="absolute -end-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold tabular-nums text-white ring-2 ring-white dark:ring-ink">
               {pendingApprovals > 99 ? "99+" : pendingApprovals}
             </span>
           )}
@@ -553,7 +553,7 @@ export default function Header() {
                     setProfileOpen(false);
                     logout();
                   }}
-                  className="flex w-full items-center gap-2.5 px-3 py-2 text-start text-[13px] text-coral outline-none transition hover:bg-coral/[0.06] focus-visible:bg-coral/[0.06] dark:hover:bg-coral/[0.1]"
+                  className="flex w-full items-center gap-2.5 px-3 py-2 text-start text-[13px] text-red-600 outline-none transition hover:bg-red-500/[0.06] focus-visible:bg-red-500/[0.06] dark:hover:bg-red-500/10"
                 >
                   <SignOutIcon />
                   {t.account.signOut}

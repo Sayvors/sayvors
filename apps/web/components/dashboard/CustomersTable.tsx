@@ -25,7 +25,7 @@ const EMPTY_CUSTOMERS: Customer[] = [];
  * Clicking a row opens a side panel with the complete profile.
  */
 const PRIORITY_CHIP: Record<string, string> = {
-  urgent: "bg-[#FF4F6E]/10 text-[#C4304B]",
+  urgent: "bg-[#FF4F6E]/10 text-[#B42318]",
   high: "bg-amber-500/10 text-amber-700",
   normal: "bg-[var(--ui-sunken)] text-[var(--ui-text)]",
   low: "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)]",
@@ -285,12 +285,12 @@ export default function CustomersTable() {
               aria-pressed={importantOnly}
               className={`col-span-2 flex h-9 items-center justify-center gap-1.5 rounded-lg border text-[11px] font-semibold transition sm:col-span-1 sm:w-auto sm:px-2.5 ${
                 importantOnly
-                  ? "border-[#FF4F6E]/30 bg-[#FF4F6E]/10 text-[#C4304B]"
+                  ? "border-[#FF4F6E]/30 bg-[#FF4F6E]/10 text-[#B42318]"
                   : "border-ink/[0.08] text-ink/65 hover:text-ink/80 dark:border-fog/[0.1] dark:text-fog/65 dark:hover:text-fog/80"
               }`}
             >
               {importantOnly && (
-                <span className="h-1.5 w-1.5 rounded-full bg-[#C4304B]" aria-hidden />
+                <span className="h-1.5 w-1.5 rounded-full bg-[#B42318]" aria-hidden />
               )}
               {u.important}{importantTotal ? ` (${importantTotal})` : ""}
             </button>
@@ -348,7 +348,7 @@ export default function CustomersTable() {
                           </span>
                         )}
                         {c.important && (
-                          <span className="rounded-full bg-[#FF4F6E]/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#C4304B]">
+                          <span className="rounded-full bg-[#FF4F6E]/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#B42318]">
                             {u.important}
                           </span>
                         )}
@@ -404,7 +404,7 @@ export default function CustomersTable() {
                                 </span>
                               )}
                               {c.important && (
-                                <span className="ms-1.5 inline-block rounded-full bg-[#FF4F6E]/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[#C4304B]">
+                                <span className="ms-1.5 inline-block rounded-full bg-[#FF4F6E]/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[#B42318]">
                                   {u.important}
                                 </span>
                               )}

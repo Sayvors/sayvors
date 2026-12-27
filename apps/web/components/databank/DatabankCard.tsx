@@ -59,7 +59,7 @@ export default function DatabankCard({
         <div className="mt-3 flex gap-2">
           <button
             onClick={(e) => { e.stopPropagation(); onDelete(); }}
-            className="rounded-lg border-2 border-ink/10 px-3 py-1.5 text-[11px] font-semibold text-ink/65 transition hover:border-coral/30 hover:text-coral"
+            className="rounded-lg border-2 border-ink/10 px-3 py-1.5 text-[11px] font-semibold text-ink/65 transition hover:border-red-200 hover:text-red-600"
           >
             Delete
           </button>

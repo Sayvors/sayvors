@@ -698,7 +698,7 @@ export default function OutboxPage() {
                 </p>
               </div>
               {r.error && (
-                <p className="mt-1.5 rounded-lg bg-coral/10 px-2.5 py-1.5 text-[11px] font-medium leading-relaxed text-coral">
+                <p className="mt-1.5 rounded-lg bg-red-50 px-2.5 py-1.5 text-[11px] font-medium leading-relaxed text-red-600">
                   {r.error}
                 </p>
               )}

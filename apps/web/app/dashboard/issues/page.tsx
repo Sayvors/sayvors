@@ -47,7 +47,7 @@ const STATUS_ORDER: LocationIssue["status"][] = [
 ];
 
 const STATUS_STYLE: Record<LocationIssue["status"], string> = {
-  open: "bg-coral/10 text-coral ring-1 ring-coral/25",
+  open: "bg-red-50 text-red-600 ring-1 ring-red-200",
   in_progress: "bg-amber-50 text-amber-700 ring-1 ring-amber-200",
   done: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200",
   dismissed: "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)] ring-1 ring-[var(--ui-line)]",
@@ -692,7 +692,7 @@ function IssuesContent() {
 
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {[
-            { label: iu.status.open, value: fmt(summary.open), tone: "text-coral" },
+            { label: iu.status.open, value: fmt(summary.open), tone: "text-red-600" },
             { label: iu.status.in_progress, value: fmt(summary.inProgress), tone: "text-amber-700" },
             { label: iu.status.done, value: fmt(summary.fixed), tone: "text-emerald-700" },
             { label: iu.issueAvg, value: summary.avgRating ? `${fmt(Math.round(summary.avgRating * 10) / 10)}★` : "—", tone: "text-[var(--ui-text)]" },
@@ -714,7 +714,7 @@ function IssuesContent() {
           </p>
         )}
         {error && (
-          <p className="rounded-[8px] bg-coral/10 px-3 py-2 text-[12px] text-coral ring-1 ring-coral/20">
+          <p className="rounded-[8px] bg-red-50 px-3 py-2 text-[12px] text-red-600 ring-1 ring-red-200">
             {error}
           </p>
         )}

@@ -321,7 +321,7 @@ export default function LeadSettingsSection() {
   if (!settings || !draft) {
     return (
       <div className={`rounded-[8px] border ${HAIRLINE} bg-white p-5 dark:bg-ink`}>
-        <p className="text-[13px] font-semibold text-coral">{error ?? ls.loadFailed}</p>
+        <p className="text-[13px] font-semibold text-red-600">{error ?? ls.loadFailed}</p>
         <button
           type="button"
           onClick={retry}
@@ -376,7 +376,7 @@ export default function LeadSettingsSection() {
           role="status"
           aria-live="polite"
           className={`shrink-0 pt-0.5 text-[11px] font-semibold ${
-            status === "error" ? "text-coral" : status === "saved" ? "text-emerald-600" : INK2
+            status === "error" ? "text-red-600" : status === "saved" ? "text-emerald-600" : INK2
           }`}
         >
           {status === "saving" && ls.saving}
@@ -681,7 +681,7 @@ export default function LeadSettingsSection() {
                         if (status === "saved") setStatus("idle");
                       }}
                       aria-label={fill(ls.removeRecipient, { email })}
-                      className={`rounded-[8px] px-1 text-[13px] leading-none ${INK2} transition hover:text-coral disabled:opacity-40 ${FOCUS}`}
+                      className={`rounded-[8px] px-1 text-[13px] leading-none ${INK2} transition hover:text-red-600 disabled:opacity-40 ${FOCUS}`}
                     >
                       ×
                     </button>

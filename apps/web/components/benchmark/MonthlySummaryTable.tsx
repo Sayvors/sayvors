@@ -42,7 +42,7 @@ export default function MonthlySummaryTable({
 
       {error ? (
         <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[#FF4F6E]/35 bg-white px-3 py-2">
-          <p className="text-[11px] font-semibold text-[#B3123A]">Could not load monthly history.</p>
+          <p className="text-[11px] font-semibold text-[#B42318]">Could not load monthly history.</p>
           <button type="button" onClick={onRetry} className={`inline-flex min-h-11 items-center rounded-[8px] border border-[#3D1D6E]/25 bg-white px-3 text-[10px] font-bold text-[#3D1D6E] ${FOCUS}`}>
             {t.common.retry}
           </button>

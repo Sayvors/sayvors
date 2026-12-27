@@ -126,7 +126,7 @@ export default function AutoPilotDialog({
           )}
 
           {error && (
-            <p role="alert" className="text-[12px] font-medium text-coral">{error}</p>
+            <p role="alert" className="text-[12px] font-medium text-red-600">{error}</p>
           )}
         </div>
 

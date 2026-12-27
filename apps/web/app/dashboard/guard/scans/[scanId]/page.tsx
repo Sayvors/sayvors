@@ -1504,7 +1504,7 @@ export default function GuardScanDetailPage() {
                         key={alert.id}
                         style={{
                           borderInlineStartColor:
-                            fake || impersonation || isMedia ? "#dc2626" : "#d97706",
+                            fake || impersonation || isMedia ? "#B42318" : "#d97706",
                         }}
                         className="rounded-[8px] border border-s-4 border-[var(--ui-line)] bg-[var(--ui-surface)] p-4"
                       >

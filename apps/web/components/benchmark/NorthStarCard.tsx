@@ -7,9 +7,9 @@ import type { CompareSummary, ComparisonSubject } from "@/lib/api-benchmark";
 
 const FOCUS = "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]";
 const PILL: Record<CompareSummary["health"], string> = {
-  good: "bg-[#E7F6EC] text-[#116631]",
-  warn: "bg-[#FFF3D6] text-[#8A6100]",
-  bad: "bg-[#FDE8EC] text-[#B3123A]",
+  good: "bg-[#E7F6EC] text-[#0B6B47]",
+  warn: "bg-[#FCF5E8] text-[#855800]",
+  bad: "bg-[#FDEDEB] text-[#B42318]",
 };
 
 const FIX_COPY: Record<FixMetric, { key: "fixRating" | "fixVelocity" | "fixSentiment"; suffix: string; decimals: number }> = {
@@ -63,7 +63,7 @@ export default function NorthStarCard({
                 >
                   <p className="flex items-center justify-between gap-2">
                     <span className="min-w-0 truncate text-[12px] font-bold text-[#14101F]">{b[copy.key]}</span>
-                    <span className="shrink-0 rounded-full bg-[#FDE8EC] px-2 py-0.5 text-[10px] font-bold text-[#B3123A]">
+                    <span className="shrink-0 rounded-full bg-[#FDEDEB] px-2 py-0.5 text-[10px] font-bold text-[#B42318]">
                       {gapText}
                     </span>
                   </p>

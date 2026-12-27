@@ -126,7 +126,7 @@ export default function FeedbackPanel({ onClose }: { onClose: () => void }) {
               placeholder="What did you like? What could be better?"
               className="w-full resize-y rounded-lg border border-ink/10 bg-white p-2.5 text-[12px] leading-relaxed text-ink outline-none transition placeholder:text-ink/65 focus:border-deep-violet/30 focus:ring-2 focus:ring-deep-violet/[0.1] dark:border-fog/[0.1] dark:bg-ink dark:text-fog"
             />
-            {error && <p className="mt-1.5 text-[11px] text-coral">{error}</p>}
+            {error && <p className="mt-1.5 text-[11px] text-red-600">{error}</p>}
             <div className="mt-3 flex gap-2">
               <button
                 onClick={() => setPhase("rate")}

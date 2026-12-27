@@ -1026,7 +1026,7 @@ function ReviewsInner() {
                             className={`relative inline-flex shrink-0 items-center gap-1.5 rounded-[8px] border px-3 py-2 text-[12px] font-semibold outline-none transition focus-visible:ring-2 focus-visible:ring-deep-violet/40 ${
                               tab === tabKey
                                 ? tabKey === "need_approval" && counts.need_approval > 0
-                                  ? "border-coral/40 bg-coral/[0.06] text-coral"
+                                  ? "border-red-200 bg-red-50 text-red-600"
                                   : "border-deep-violet/30 bg-deep-violet/[0.06] text-deep-violet"
                                 : "border-ink/[0.08] bg-white text-ink/60 hover:border-ink/[0.16] hover:text-ink dark:border-fog/[0.1] dark:bg-ink dark:text-fog/60 dark:hover:text-fog"
                             }`}
@@ -1034,8 +1034,8 @@ function ReviewsInner() {
                             {rv.tabs[tabKey]} ({fmt(counts[tabKey])})
                             {tabKey === "need_approval" && counts.need_approval > 0 && (
                               <span aria-hidden className="absolute -right-0.5 -top-0.5 flex h-2.5 w-2.5">
-                                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-coral opacity-60" />
-                                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-coral ring-2 ring-white dark:ring-ink" />
+                                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-60" />
+                                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white dark:ring-ink" />
                               </span>
                             )}
                           </button>
@@ -1505,8 +1505,8 @@ function ReviewsInner() {
                   </span>
                   <span aria-hidden className="text-[#DADCE0]">•</span>
                   {active.replied ? (
-                    <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#137333]">
-                      <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[#34A853]" /> {dt.replied}
+                    <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#0B6B47]">
+                      <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[#0B6B47]" /> {dt.replied}
                     </span>
                   ) : active.skipped ? (
                     <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#5F6368]">
@@ -1529,9 +1529,9 @@ function ReviewsInner() {
 
                 {/* Reviewer edited this review — before/after comparison */}
                 {active.edited && (
-                  <div className="mx-4 mt-3 rounded-lg border border-[#FDE293] bg-[#FEF7E0]/50 px-3 py-3">
+                  <div className="mx-4 mt-3 rounded-lg border border-[#F0D5A1] bg-[#FCF5E8]/50 px-3 py-3">
                     <div className="flex items-center justify-between gap-3">
-                      <p className="flex items-center gap-1.5 text-[12px] font-medium text-[#B45309]">
+                      <p className="flex items-center gap-1.5 text-[12px] font-medium text-[#855800]">
                         <svg viewBox="0 0 24 24" fill="none" aria-hidden className="h-3.5 w-3.5">
                           <path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3Z" stroke="currentColor" strokeWidth={1.5} strokeLinejoin="round" />
                         </svg>
@@ -1540,27 +1540,27 @@ function ReviewsInner() {
                       <button
                         onClick={() => void handleDismissEdit()}
                         disabled={dismissingEdit}
-                        className="shrink-0 rounded-full border border-[#FDE293] px-3 py-1 text-[12px] font-medium text-[#B45309] transition hover:bg-[#FEF7E0]/60 disabled:opacity-40"
+                        className="shrink-0 rounded-full border border-[#F0D5A1] px-3 py-1 text-[12px] font-medium text-[#855800] transition hover:bg-[#FCF5E8]/60 disabled:opacity-40"
                       >
                         {dismissingEdit ? dt.leaving : dt.leaveIt}
                       </button>
                     </div>
-                    <p className="mt-1.5 text-[11px] leading-4 text-[#8A6A3B]">
+                    <p className="mt-1.5 text-[11px] leading-4 text-[#6E4900]">
                       {dt.leaveHint}
                     </p>
                     <div className="mt-2.5 grid gap-2.5 sm:grid-cols-2">
                       {/* Before */}
-                      <div className="rounded-lg border border-[#F0DCA8] bg-white/70 px-3 py-2.5">
+                      <div className="rounded-lg border border-[#F0D5A1] bg-white/70 px-3 py-2.5">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-[10px] font-semibold uppercase tracking-wide text-[#B45309]">{dt.before}</span>
+                          <span className="text-[10px] font-semibold uppercase tracking-wide text-[#855800]">{dt.before}</span>
                           {active.previousRating != null && (
                             <span className="ml-auto inline-flex items-center gap-1.5">
                               <GoogleStars rating={active.previousRating} size="h-3 w-3" />
-                              <span className="text-[11px] font-medium text-[#B45309]">{fmtRating(active.previousRating)}</span>
+                              <span className="text-[11px] font-medium text-[#855800]">{fmtRating(active.previousRating)}</span>
                             </span>
                           )}
                         </div>
-                        <p className="mt-1.5 line-clamp-5 text-[12.5px] italic leading-[18px] text-[#8A6A3B] line-through decoration-[#D9B98C]/70 decoration-1">
+                        <p className="mt-1.5 line-clamp-5 text-[12.5px] italic leading-[18px] text-[#6E4900] line-through decoration-[#F0D5A1]/70 decoration-1">
                           {active.previousText || dt.noComment}
                         </p>
                       </div>
@@ -1589,17 +1589,17 @@ function ReviewsInner() {
 
                 {/* Report to Google — the decision is ours, the filing is manual */}
                 {active.abuseFlagged ? (
-                  <div className="mx-4 mb-4 rounded-lg border border-[#F4B400]/40 bg-[#FEF7E0] p-4">
+                  <div className="mx-4 mb-4 rounded-lg border border-[#F4B400]/40 bg-[#FCF5E8] p-4">
                     <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-[13px] font-semibold text-[#7A4F01]">
+                      <p className="text-[13px] font-semibold text-[#6E4900]">
                         {ab.title}
                       </p>
                       {active.abuseReported ? (
-                        <span className="rounded-full bg-[#E6F4EA] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#137333]">
+                        <span className="rounded-full bg-[#E8F4EE] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#0B6B47]">
                           {ab.reported}
                         </span>
                       ) : (
-                        <span className="rounded-full bg-[#FEF0C0] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#8A6100]">
+                        <span className="rounded-full bg-[#F8EACF] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#855800]">
                           {ab.notReported}
                         </span>
                       )}
@@ -1607,7 +1607,7 @@ function ReviewsInner() {
                       <button
                         onClick={() => void runAbuseAction("clear-abuse", { ok: ra.flagWithdrawn })}
                         disabled={abuseBusy !== null}
-                        className="text-[11px] font-medium text-[#7A4F01] hover:underline disabled:opacity-40"
+                        className="text-[11px] font-medium text-[#6E4900] hover:underline disabled:opacity-40"
                       >
                         {ab.withdraw}
                       </button>
@@ -1616,7 +1616,7 @@ function ReviewsInner() {
                     {/* AI triage — advisory only, never acts on its own */}
                     <div className="mt-2.5 rounded-[8px] border border-[#F4B400]/30 bg-white/70 px-3 py-2.5">
                       {active.abuseScore == null ? (
-                        <p className="text-[12px] text-[#7A4F01]">
+                        <p className="text-[12px] text-[#6E4900]">
                           {ab.triageUnavailable}
                         </p>
                       ) : (
@@ -1625,7 +1625,7 @@ function ReviewsInner() {
                             <span className="text-[12px] font-medium text-[#202124]">
                               {ab.triageTitle}
                             </span>
-                            <span className="rounded-full bg-[#FCE8E6] px-2 py-0.5 text-[10px] font-bold text-[#C5221F]">
+                            <span className="rounded-full bg-[#FDEDEB] px-2 py-0.5 text-[10px] font-bold text-[#B42318]">
                               {fill(ab.violationPct, { n: fmt(Math.round(active.abuseScore * 100)) })}
                             </span>
                             {active.abuseLabels.map((l) => (
@@ -1647,14 +1647,14 @@ function ReviewsInner() {
                       </p>
                     ) : (
                       <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                        <span className="text-[12px] text-[#7A4F01]">{ab.askVerdict}</span>
+                        <span className="text-[12px] text-[#6E4900]">{ab.askVerdict}</span>
                         <button
                           onClick={() => void runAbuseAction("abuse-verdict", {
                             verdict: "confirmed",
                             ok: ra.confirmedReport,
                           })}
                           disabled={abuseBusy !== null}
-                          className="rounded-[8px] bg-[#7A4F01] px-3 py-1.5 text-[12px] font-medium text-white transition hover:opacity-90 disabled:opacity-50"
+                          className="rounded-[8px] bg-[#6E4900] px-3 py-1.5 text-[12px] font-medium text-white transition hover:opacity-90 disabled:opacity-50"
                         >
                           {ab.yesReport}
                         </button>
@@ -1664,7 +1664,7 @@ function ReviewsInner() {
                             ok: ra.dismissedNormal,
                           })}
                           disabled={abuseBusy !== null}
-                          className="rounded-[8px] border border-[#7A4F01]/40 px-3 py-1.5 text-[12px] font-medium text-[#7A4F01] transition hover:bg-[#FEF7E0] disabled:opacity-50"
+                          className="rounded-[8px] border border-[#6E4900]/40 px-3 py-1.5 text-[12px] font-medium text-[#6E4900] transition hover:bg-[#FCF5E8] disabled:opacity-50"
                         >
                           {ab.noLeave}
                         </button>
@@ -1673,7 +1673,7 @@ function ReviewsInner() {
 
                     {!active.abuseReported && (
                       <div className="mt-2.5 border-t border-[#F4B400]/30 pt-2.5">
-                        <p className="text-[12px] leading-5 text-[#7A4F01]">
+                        <p className="text-[12px] leading-5 text-[#6E4900]">
                           {ab.howPre} <strong>{ab.howReport}</strong>{ab.howMid}
                           &nbsp;<strong>{ab.howOption}</strong> {ab.howEnd}
                         </p>
@@ -1683,7 +1683,7 @@ function ReviewsInner() {
                               href={active.reviewUrl}
                               target="_blank"
                               rel="noreferrer"
-                              className="rounded-[8px] border border-[#7A4F01]/40 px-3 py-1.5 text-[12px] font-medium text-[#7A4F01] transition hover:bg-[#FEF7E0]"
+                              className="rounded-[8px] border border-[#6E4900]/40 px-3 py-1.5 text-[12px] font-medium text-[#6E4900] transition hover:bg-[#FCF5E8]"
                             >
                               {ab.openGoogle}
                             </a>
@@ -1693,7 +1693,7 @@ function ReviewsInner() {
                               ok: ra.markedReported,
                             })}
                             disabled={abuseBusy !== null}
-                            className="rounded-[8px] border border-[#7A4F01]/40 px-3 py-1.5 text-[12px] font-medium text-[#7A4F01] transition hover:bg-[#FEF7E0] disabled:opacity-50"
+                            className="rounded-[8px] border border-[#6E4900]/40 px-3 py-1.5 text-[12px] font-medium text-[#6E4900] transition hover:bg-[#FCF5E8] disabled:opacity-50"
                           >
                             {abuseBusy === "abuse-reported" ? ab.saving : ab.reportDone}
                           </button>
@@ -1751,13 +1751,13 @@ function ReviewsInner() {
                   <h3 className="text-[13px] font-medium text-[#202124]">{dt.yourReply}</h3>
                   {active.publishedReplyText &&
                     active.publishedReplyText !== active.reply_text && (
-                      <div className="mt-3 rounded-[8px] border border-[#CEEAD6] bg-[#E6F4EA] px-3 py-3">
+                      <div className="mt-3 rounded-[8px] border border-[#D1E9DE] bg-[#E8F4EE] px-3 py-3">
                         <div className="flex flex-wrap items-center gap-2">
-                          <p className="text-[12px] font-medium text-[#137333]">
+                          <p className="text-[12px] font-medium text-[#0B6B47]">
                             {dt.publishedReply}
                           </p>
                           {active.publishedReplyAt && (
-                            <span className="text-[11px] text-[#137333]/70">
+                            <span className="text-[11px] text-[#0B6B47]/70">
                               {new Date(active.publishedReplyAt).toLocaleDateString(dateLocale, {
                                 month: "short",
                                 day: "numeric",
@@ -1863,11 +1863,11 @@ function ReviewsInner() {
                     </div>
                   ) : active.replied ? (
                      <>
-                       <div className="mt-2 flex items-start gap-2 rounded-[8px] border border-[#CEEAD6] bg-[#E6F4EA] px-3 py-2.5">
-                         <span aria-hidden className="mt-0.5 h-2 w-2 shrink-0 rounded-full bg-[#34A853]" />
+                       <div className="mt-2 flex items-start gap-2 rounded-[8px] border border-[#D1E9DE] bg-[#E8F4EE] px-3 py-2.5">
+                         <span aria-hidden className="mt-0.5 h-2 w-2 shrink-0 rounded-full bg-[#0B6B47]" />
                          <div>
-                           <p className="text-[12px] font-medium text-[#137333]">{dt.repliedTitle}</p>
-                           <p className="mt-0.5 text-[12px] leading-4 text-[#137333]/80">
+                           <p className="text-[12px] font-medium text-[#0B6B47]">{dt.repliedTitle}</p>
+                           <p className="mt-0.5 text-[12px] leading-4 text-[#0B6B47]/80">
                              {active.reply_text
                                 ? dt.repliedHasText
                                : dt.repliedNoText}
@@ -1982,7 +1982,7 @@ function ReviewsInner() {
                                     {ev.model ? ` (${ev.model})` : ""}
                                     {ev.relevance ? ` • relevance: ${ev.relevance.verdict}` : ""}
                                     {ev.tool ? ` • ${ev.tool} ${ev.args ? JSON.stringify(ev.args) : ""}` : ""}
-                                    {resultLabel ? <span className="block truncate pl-2 text-[#137333]">→ {resultLabel}</span> : null}
+                                    {resultLabel ? <span className="block truncate pl-2 text-[#0B6B47]">→ {resultLabel}</span> : null}
                                     {ev.strategy ? ` • ${ev.strategy.name ?? ev.strategy.id ?? ""}` : ""}
                                     {ev.issues ? ` • ${ev.issues.length} issue(s)` : ""}
                                     {ev.requirements ? ` • ${ev.requirements.length} requirements` : ""}
@@ -2003,7 +2003,7 @@ function ReviewsInner() {
                             className="mt-3 min-h-[96px] w-full resize-y rounded-[8px] border border-[#DADCE0] bg-white px-3 py-2.5 text-[13px] leading-5 text-[#202124] placeholder:text-[#5F6368] outline-none focus:border-[#1A73E8] focus:ring-1 focus:ring-[#1A73E8]"
                           />
                           {aiError && (
-                            <p className="mt-2 rounded-[8px] border border-[#FAD2CF] bg-[#FCE8E6] px-2.5 py-2 text-[12px] leading-4 text-[#C5221F]">{aiError}</p>
+                            <p className="mt-2 rounded-[8px] border border-[#F3B3AC] bg-[#FDEDEB] px-2.5 py-2 text-[12px] leading-4 text-[#B42318]">{aiError}</p>
                           )}
                           {aiTrace && aiTrace.length > 0 && !aiError && (
                             <details className="mt-2 rounded-[8px] border border-[#E8EAED] bg-white" open>
@@ -2033,7 +2033,7 @@ function ReviewsInner() {
                                             label = `${p.count} result(s) — ${p.count === 0 ? "no verified product, so no pitch (correct)" : JSON.stringify(p.results?.[0] ?? "").slice(0, 120)}`;
                                           }
                                         } catch {}
-                                        return <div className="ml-2 mt-0.5 break-all text-[#137333]">→ {label}</div>;
+                                        return <div className="ml-2 mt-0.5 break-all text-[#0B6B47]">→ {label}</div>;
                                       })()}
                                     {ev.strategy && (
                                       <div className="ml-2 mt-0.5">
@@ -2054,7 +2054,7 @@ function ReviewsInner() {
                                     {ev.fulfillment && (
                                       <div className="ml-2 mt-0.5 space-y-0.5">
                                         {ev.fulfillment.map((f: { strategy: string; status: string; reason: string }, j: number) => (
-                                          <div key={j} className={f.status === "pass" ? "text-[#137333]" : "text-[#C5221F]"}>
+                                          <div key={j} className={f.status === "pass" ? "text-[#0B6B47]" : "text-[#B42318]"}>
                                             {f.status.toUpperCase()}: {f.strategy} — {f.reason}
                                           </div>
                                         ))}
@@ -2063,7 +2063,7 @@ function ReviewsInner() {
                                     {ev.claims && ev.claims.length > 0 && (
                                       <div className="ml-2 mt-0.5 space-y-0.5">
                                         {ev.claims.map((c: { claim: string; status: string; kind: string }, j: number) => (
-                                          <div key={j} className={c.status === "GROUNDED" ? "text-[#137333]" : "text-[#C5221F]"}>
+                                          <div key={j} className={c.status === "GROUNDED" ? "text-[#0B6B47]" : "text-[#B42318]"}>
                                             {c.status}: “{c.claim.slice(0, 80)}” [{c.kind}]
                                           </div>
                                         ))}
@@ -2072,7 +2072,7 @@ function ReviewsInner() {
                                     {ev.checks && (
                                       <div className="ml-2 mt-0.5 flex flex-wrap gap-1">
                                         {Object.entries(ev.checks).map(([k, v]) => (
-                                          <span key={k} className={`rounded px-1 py-0.5 text-[9px] font-medium ${v ? "bg-[#E6F4EA] text-[#137333]" : "bg-[#FCE8E6] text-[#C5221F]"}`}>
+                                          <span key={k} className={`rounded px-1 py-0.5 text-[9px] font-medium ${v ? "bg-[#E8F4EE] text-[#0B6B47]" : "bg-[#FDEDEB] text-[#B42318]"}`}>
                                             {v ? "✓" : "✗"} {k}
                                           </span>
                                         ))}
@@ -2655,10 +2655,10 @@ const PERIOD_PRESETS = [
  */
 const HEAT_STEPS = [
   { label: "0", sample: "0", cls: "bg-[#F8F9FA] text-[#5F6368] ring-1 ring-[#E8EAED]" },
-  { label: "few", sample: "1", cls: "bg-[#E6F4EA] text-[#137333]" },
+  { label: "few", sample: "1", cls: "bg-[#E8F4EE] text-[#0B6B47]" },
   { label: "some", sample: "3", cls: "bg-[#A8DAB5] text-[#0B3D1E]" },
   { label: "many", sample: "6", cls: "bg-[#5BB974] text-[#062A14]" },
-  { label: "most", sample: "9+", cls: "bg-[#188038] text-white" },
+  { label: "most", sample: "9+", cls: "bg-[#0B6B47] text-white" },
 ];
 
 function heatCell(value: number, max: number): { cls: string } {
@@ -2698,10 +2698,10 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
   const badge = isLoading
     ? { text: analyzing ? ih.badgeAnalyzing : ih.badgeLoading, icon: "◐", cls: "bg-[#1A73E8]/10 text-[#1A73E8] border border-[#1A73E8]/20" }
     : isAI
-      ? { text: ih.badgeAiFact, icon: "✦", cls: "bg-[#E6F4EA] text-[#137333] border border-[#CEEAD6]" }
+      ? { text: ih.badgeAiFact, icon: "✦", cls: "bg-[#E8F4EE] text-[#0B6B47] border border-[#D1E9DE]" }
       : aiMeta
         ? { text: ih.badgeHeuristic, icon: "◈", cls: "bg-[#F1F3F4] text-[#5F6368] border border-[#DADCE0]" }
-        : { text: ih.badgeNone, icon: "○", cls: "bg-[#FEF7E0] text-[#EA8600] border border-[#FDE293]" };
+        : { text: ih.badgeNone, icon: "○", cls: "bg-[#FCF5E8] text-[#EA8600] border border-[#F0D5A1]" };
 
   const analyzedLabel = aiMeta?.analyzedAt
     ? `${new Date(aiMeta.analyzedAt).toLocaleString(dateLocale)}${aiMeta.stale ? fill(ih.analyzedStale, { n: fmt(aiMeta.newCount) }) : ih.analyzedFresh}`
@@ -2731,7 +2731,7 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
               </span>
               {isAI && !isLoading && (
                 <span className="hidden sm:inline-flex items-center gap-1 rounded-full bg-white px-2 py-1 text-[11px] text-[#5F6368] ring-1 ring-[#DADCE0]">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#34A853]" /> {ih.verified}
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#0B6B47]" /> {ih.verified}
                 </span>
               )}
         </div>
@@ -2745,12 +2745,12 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
             </p>
             {analyzedLabel && <p className="mt-1 text-[12px] text-[#5F6368]">{fill(ih.updated, { when: analyzedLabel })}</p>}
             {aiMeta?.stale && (
-              <p className="mt-2 inline-flex items-center gap-1.5 rounded-[8px] bg-[#FEF7E0] px-2.5 py-1 text-[12px] font-medium text-[#EA8600]">
+              <p className="mt-2 inline-flex items-center gap-1.5 rounded-[8px] bg-[#FCF5E8] px-2.5 py-1 text-[12px] font-medium text-[#EA8600]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#EA8600]" /> {fill(ih.staleLine, { n: fmt(aiMeta.newCount) })}
               </p>
             )}
             {(aiMeta?.heldOut?.total ?? 0) > 0 && (
-              <p className="mt-2 inline-flex items-center gap-1.5 rounded-[8px] bg-[#FEF7E0] px-2.5 py-1 text-[12px] text-[#7A4F01]">
+              <p className="mt-2 inline-flex items-center gap-1.5 rounded-[8px] bg-[#FCF5E8] px-2.5 py-1 text-[12px] text-[#6E4900]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#F4B400]" />
                 {fill(ih.heldOut, { n: fmt(aiMeta?.heldOut?.total ?? 0) })}
                 {aiMeta?.heldOut?.needs_human
@@ -2809,8 +2809,8 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
 
         {/* Source transparency — facts first, AI used for interpretation */}
         <div className="mt-3 flex flex-wrap gap-2 border-t border-[#E8EAED] pt-3 text-[12px]">
-          <span className="inline-flex items-center gap-1.5 text-[#137333]">
-            <span className="h-2 w-2 rounded-full bg-[#34A853]" /> {ih.srcFacts}
+          <span className="inline-flex items-center gap-1.5 text-[#0B6B47]">
+            <span className="h-2 w-2 rounded-full bg-[#0B6B47]" /> {ih.srcFacts}
           </span>
           <span className="text-[#DADCE0]">•</span>
           <span className="text-[#5F6368]">{isAI ? (aiMeta?.ragUsed ? ih.ragYes : ih.ragReviewsOnly) : ih.ragNo}</span>
@@ -2830,7 +2830,7 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
           <p className="text-[11px] font-medium uppercase tracking-wide text-[#5F6368]">{ih.kpiSentiment}</p>
           <div className="mt-1 flex items-baseline gap-2">
             <p className="text-[22px] font-normal leading-7 text-[#202124]">{fmtRating(i.sentimentScore)}</p>
-            <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${i.sentimentScore >= 3.5 ? "bg-[#E6F4EA] text-[#137333]" : i.sentimentScore >= 2.5 ? "bg-[#FEF7E0] text-[#EA8600]" : "bg-[#FCE8E6] text-[#C5221F]"}`}>
+            <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${i.sentimentScore >= 3.5 ? "bg-[#E8F4EE] text-[#0B6B47]" : i.sentimentScore >= 2.5 ? "bg-[#FCF5E8] text-[#EA8600]" : "bg-[#FDEDEB] text-[#B42318]"}`}>
               {sentimentDelta}
             </span>
           </div>
@@ -2845,7 +2845,7 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
         </div>
         <div className="rounded-lg border border-[#DADCE0] bg-white p-4">
           <p className="text-[11px] font-medium uppercase tracking-wide text-[#5F6368]">{ih.kpiUnanswered}</p>
-          <p className={`mt-1 text-[22px] font-normal leading-7 ${i.unanswered > 0 ? "text-[#C5221F]" : "text-[#137333]"}`}>{fmt(i.unanswered)}</p>
+          <p className={`mt-1 text-[22px] font-normal leading-7 ${i.unanswered > 0 ? "text-[#B42318]" : "text-[#0B6B47]"}`}>{fmt(i.unanswered)}</p>
           <p className="mt-1 text-[12px] text-[#5F6368]">{i.unanswered > 0 ? ih.replyCta : ih.replyAllDone}</p>
         </div>
       </div>
@@ -2858,7 +2858,7 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
           <div className="mt-3 space-y-2">
             {i.ratingDistribution.map((d) => {
               const pct = total ? Math.round((d.count / total) * 100) : 0;
-              const color = d.star >= 4 ? "#34A853" : d.star === 3 ? "#FBBC05" : "#EA4335";
+              const color = d.star >= 4 ? "#0B6B47" : d.star === 3 ? "#FBBC05" : "#EA4335";
               return (
                 <div key={d.star} className="flex items-center gap-2 text-[12px]">
                   <span className="w-8 shrink-0 font-medium text-[#202124]">{fmt(d.star)}★</span>
@@ -2883,7 +2883,7 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
                   const maxC = Math.max(1, ...i.monthlyVolume.map((m) => m.count));
                   return i.monthlyVolume.map((m) => {
                     const h = Math.max(6, Math.round((m.count / maxC) * 100));
-                    const color = m.avg >= 4 ? "#34A853" : m.avg >= 3 ? "#FBBC05" : "#EA4335";
+                    const color = m.avg >= 4 ? "#0B6B47" : m.avg >= 3 ? "#FBBC05" : "#EA4335";
                     return (
                       <div key={m.label} className="flex flex-1 flex-col items-center gap-1" title={`${m.label}: ${m.count} reviews, ${m.avg}★ avg`}>
                         <span className="text-[10px] tabular-nums text-[#5F6368]">{fmt(m.count)}</span>
@@ -2919,10 +2919,10 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
             {i.dimensions.map((d) => {
               const tone =
                 d.signal === "strong"
-                  ? { chip: "bg-[#E6F4EA] text-[#137333]", bar: "#34A853", word: ih.strong }
+                  ? { chip: "bg-[#E8F4EE] text-[#0B6B47]", bar: "#0B6B47", word: ih.strong }
                   : d.signal === "weak"
-                    ? { chip: "bg-[#FCE8E6] text-[#C5221F]", bar: "#EA4335", word: ih.weak }
-                    : { chip: "bg-[#FEF7E0] text-[#EA8600]", bar: "#FBBC05", word: ih.mixed };
+                    ? { chip: "bg-[#FDEDEB] text-[#B42318]", bar: "#EA4335", word: ih.weak }
+                    : { chip: "bg-[#FCF5E8] text-[#EA8600]", bar: "#FBBC05", word: ih.mixed };
               return (
                 <div key={d.key} className="rounded-lg border border-[#E8EAED] p-3.5">
                   <div className="flex items-start justify-between gap-2">
@@ -2992,8 +2992,8 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
           </div>
           <div className="mt-3 grid gap-3 md:grid-cols-2">
             {i.competitive.wins.length > 0 && (
-              <div className="rounded-lg border border-[#CEEAD6] bg-[#F6FEF8] p-3.5">
-                <p className="text-[12px] font-medium uppercase tracking-wide text-[#137333]">{ih.compLead}</p>
+              <div className="rounded-lg border border-[#D1E9DE] bg-[#F6FEF8] p-3.5">
+                <p className="text-[12px] font-medium uppercase tracking-wide text-[#0B6B47]">{ih.compLead}</p>
                 <ul className="mt-2 space-y-1.5">
                   {i.competitive.wins.map((w, idx) => (
                     <li key={idx} className="text-[12px] leading-5 text-[#202124]">• {w}</li>
@@ -3002,8 +3002,8 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
               </div>
             )}
             {i.competitive.gaps.length > 0 && (
-              <div className="rounded-lg border border-[#F6C7C3] bg-[#FEF7F6] p-3.5">
-                <p className="text-[12px] font-medium uppercase tracking-wide text-[#C5221F]">{ih.compTrail}</p>
+              <div className="rounded-lg border border-[#F3B3AC] bg-[#FEF7F6] p-3.5">
+                <p className="text-[12px] font-medium uppercase tracking-wide text-[#B42318]">{ih.compTrail}</p>
                 <ul className="mt-2 space-y-1.5">
                   {i.competitive.gaps.map((g, idx) => (
                     <li key={idx} className="text-[12px] leading-5 text-[#202124]">• {g}</li>
@@ -3016,9 +3016,9 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
       )}
 
       {/* AI EXEC SUMMARY — hero card, clearly AI when AI, muted when heuristic */}
-      <div className={`rounded-lg border bg-white p-5 ${isAI ? "border-[#CEEAD6] shadow-sm" : "border-[#DADCE0]"}`}>
+      <div className={`rounded-lg border bg-white p-5 ${isAI ? "border-[#D1E9DE] shadow-sm" : "border-[#DADCE0]"}`}>
         <div className="flex items-center gap-2">
-          <span className={`flex h-7 w-7 items-center justify-center rounded-full ${isAI ? "bg-[#E6F4EA] text-[#137333]" : "bg-[#F1F3F4] text-[#5F6368]"}`}>
+          <span className={`flex h-7 w-7 items-center justify-center rounded-full ${isAI ? "bg-[#E8F4EE] text-[#0B6B47]" : "bg-[#F1F3F4] text-[#5F6368]"}`}>
             {isAI ? "✦" : "◈"}
           </span>
           <h3 className="text-[14px] font-medium text-[#202124]">{isAI ? ih.execAi : ih.execHeuristic}</h3>
@@ -3045,7 +3045,7 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
       <div className="grid gap-3 lg:grid-cols-2">
         <section className="rounded-lg border border-[#DADCE0] bg-white p-5">
           <h3 className="flex items-center gap-2 text-[14px] font-medium text-[#202124]">
-            <span className="h-2 w-2 rounded-full bg-[#34A853]" /> {ih.loveTitle}
+            <span className="h-2 w-2 rounded-full bg-[#0B6B47]" /> {ih.loveTitle}
             <span className="ml-auto text-[11px] font-normal text-[#5F6368]">{i.love.length ? fill(ih.loveCount, { n: fmt(i.love.length) }) : ""}</span>
           </h3>
           {i.love.length === 0 ? <p className="mt-3 text-[13px] text-[#5F6368]">{ih.loveEmpty}</p> : (
@@ -3054,9 +3054,9 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
                 <div key={t.name}>
                   <div className="flex justify-between text-[13px]">
                     <span className="font-medium text-[#202124]">{t.name}</span>
-                    <span className="font-medium text-[#137333]">{fill(ih.pctPositive, { n: fmt(t.positivePct) })}</span>
+                    <span className="font-medium text-[#0B6B47]">{fill(ih.pctPositive, { n: fmt(t.positivePct) })}</span>
                   </div>
-                  <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[#E8EAED]"><div className="h-full rounded-full bg-[#34A853]" style={{ width: `${t.positivePct}%` }} /></div>
+                  <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[#E8EAED]"><div className="h-full rounded-full bg-[#0B6B47]" style={{ width: `${t.positivePct}%` }} /></div>
                   <p className="mt-1 text-[12px] text-[#5F6368]">{fill(ih.mentionsAvg, { n: fmt(t.mentions), a: fmtRating(t.avgRating), quote: t.phrases[0] ? fill(ih.quoteSuffix, { q: t.phrases[0].slice(0, 60) }) : "" })}</p>
                 </div>
               ))}
@@ -3069,7 +3069,7 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
             <span className="h-2 w-2 rounded-full bg-[#EA4335]" /> {ih.hurtTitle}
             <span className="ml-auto text-[11px] font-normal text-[#5F6368]">{i.dislike.length ? fill(ih.loveCount, { n: fmt(i.dislike.length) }) : ih.hurtNone}</span>
           </h3>
-          {i.dislike.length === 0 ? <p className="mt-3 rounded-[8px] bg-[#E6F4EA] px-3 py-2 text-[13px] text-[#137333]">{ih.hurtEmpty}</p> : (
+          {i.dislike.length === 0 ? <p className="mt-3 rounded-[8px] bg-[#E8F4EE] px-3 py-2 text-[13px] text-[#0B6B47]">{ih.hurtEmpty}</p> : (
             <div className="mt-3 space-y-3">
               {i.dislike.map((t) => (
                 <div key={t.name}>
@@ -3110,7 +3110,7 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
                     const cls =
                       idx === 3 && v > 0
                         ? v > 0
-                          ? ["bg-[#F6C7C3] text-[#A50E0E]", "bg-[#EA4335] text-white", "bg-[#C5221F] text-white"][
+                          ? ["bg-[#F3B3AC] text-[#841810]", "bg-[#EA4335] text-white", "bg-[#B42318] text-white"][
                               Math.min(2, Math.max(0, Math.ceil((v / Math.max(1, driverMax)) * 3) - 1))
                             ]
                           : base.cls
@@ -3145,7 +3145,7 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
               </span>
             ))}
           </span>
-          <span className="text-[#C5221F]">{ih.redNote}</span>
+          <span className="text-[#B42318]">{ih.redNote}</span>
         </div>
       </div>
 
@@ -3154,14 +3154,14 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
         <section className="rounded-lg border border-[#DADCE0] bg-white p-5">
           <h3 className="flex items-center gap-2 text-[14px] font-medium text-[#202124]">
             {ih.oppTitle}
-            {isAI && <span className="rounded-full bg-[#E6F4EA] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-[#137333]">{ih.oppAi}</span>}
+            {isAI && <span className="rounded-full bg-[#E8F4EE] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-[#0B6B47]">{ih.oppAi}</span>}
             {!isAI && <span className="rounded-full bg-[#F1F3F4] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-[#5F6368]">{ih.oppHeuristic}</span>}
           </h3>
           <div className="mt-3 space-y-2.5">
             {i.opportunities.map((o) => (
               <div key={o.title} className="rounded-lg border border-[#E8EAED] bg-[#F8F9FA] p-3">
                 <p className="text-[13px] font-medium text-[#202124]">
-                  <span className={`mr-2 rounded px-1.5 py-0.5 text-[10px] font-medium ${o.level === "HIGH" ? "bg-[#FCE8E6] text-[#C5221F] border border-[#FAD2CF]" : o.level === "MEDIUM" ? "bg-[#FEF7E0] text-[#EA8600] border border-[#FDE293]" : "bg-[#E6F4EA] text-[#137333] border border-[#CEEAD6]"}`}>{o.level}</span>
+                  <span className={`mr-2 rounded px-1.5 py-0.5 text-[10px] font-medium ${o.level === "HIGH" ? "bg-[#FDEDEB] text-[#B42318] border border-[#F3B3AC]" : o.level === "MEDIUM" ? "bg-[#FCF5E8] text-[#EA8600] border border-[#F0D5A1]" : "bg-[#E8F4EE] text-[#0B6B47] border border-[#D1E9DE]"}`}>{o.level}</span>
                   {o.title}
                 </p>
                 <p className="mt-1 text-[12px] leading-5 text-[#5F6368]">{o.detail}</p>
@@ -3177,7 +3177,7 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
           <div className="mt-3 space-y-2">
             {i.strengths.map((s, idx) => (
               <div key={s.title} className="flex items-start gap-3 rounded-lg bg-[#F8F9FA] px-3 py-2.5">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#E6F4EA] text-[12px] font-medium text-[#137333]">{fmt(idx + 1)}</span>
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#E8F4EE] text-[12px] font-medium text-[#0B6B47]">{fmt(idx + 1)}</span>
                 <div>
                   <p className="text-[13px] font-medium text-[#202124]">{s.title}</p>
                   <p className="text-[12px] text-[#5F6368]">{fill(ih.strLine, { n: fmt(s.mentions), a: fmtRating(s.avg) })}</p>
@@ -3187,7 +3187,7 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
             {i.strengths.length === 0 && <p className="text-[13px] text-[#5F6368]">{ih.strEmpty}</p>}
           </div>
           <h3 className="mt-5 flex items-center gap-2 text-[14px] font-medium text-[#202124]">
-            {ih.planTitle} {isAI ? <span className="rounded-full bg-[#E6F4EA] px-2 py-0.5 text-[10px] font-medium text-[#137333]">{ih.planAi}</span> : null}
+            {ih.planTitle} {isAI ? <span className="rounded-full bg-[#E8F4EE] px-2 py-0.5 text-[10px] font-medium text-[#0B6B47]">{ih.planAi}</span> : null}
           </h3>
           <ol className="mt-2 space-y-2">
             {i.actions.map((a, idx) => (
@@ -3219,12 +3219,12 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
       <div className="rounded-lg border border-[#DADCE0] bg-white p-5">
         <h3 className="text-[14px] font-medium text-[#202124]">{ih.sentTitle}</h3>
         <div className="mt-3 flex h-3 overflow-hidden rounded-full">
-          <div className="bg-[#34A853]" style={{ width: `${total ? (i.sentimentSplit.positive / total) * 100 : 0}%` }} title={fill(ih.sentPos, { n: fmt(i.sentimentSplit.positive) })} />
+          <div className="bg-[#0B6B47]" style={{ width: `${total ? (i.sentimentSplit.positive / total) * 100 : 0}%` }} title={fill(ih.sentPos, { n: fmt(i.sentimentSplit.positive) })} />
           <div className="bg-[#FBBC05]" style={{ width: `${total ? (i.sentimentSplit.neutral / total) * 100 : 0}%` }} title={fill(ih.sentNeu, { n: fmt(i.sentimentSplit.neutral) })} />
           <div className="bg-[#EA4335]" style={{ width: `${total ? (i.sentimentSplit.negative / total) * 100 : 0}%` }} title={fill(ih.sentNeg, { n: fmt(i.sentimentSplit.negative) })} />
         </div>
         <div className="mt-2 flex flex-wrap gap-4 text-[12px]">
-          <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#34A853]" /> {ih.sentPos} {fmt(i.sentimentSplit.positive)}</span>
+          <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#0B6B47]" /> {ih.sentPos} {fmt(i.sentimentSplit.positive)}</span>
           <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#FBBC05]" /> {ih.sentNeu} {fmt(i.sentimentSplit.neutral)}</span>
           <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#EA4335]" /> {ih.sentNeg} {fmt(i.sentimentSplit.negative)}</span>
         </div>
@@ -3265,10 +3265,10 @@ function InsightCard({ review }: { review: ReviewItem }) {
         <span
           className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${
             insight.tone === "high"
-              ? "border-[#CEEAD6] bg-[#E6F4EA] text-[#137333]"
+              ? "border-[#D1E9DE] bg-[#E8F4EE] text-[#0B6B47]"
               : insight.tone === "low"
-                ? "border-[#FAD2CF] bg-[#FCE8E6] text-[#C5221F]"
-                : "border-[#FDE293] bg-[#FEF7E0] text-[#EA8600]"
+                ? "border-[#F3B3AC] bg-[#FDEDEB] text-[#B42318]"
+                : "border-[#F0D5A1] bg-[#FCF5E8] text-[#EA8600]"
           }`}
         >
           {insight.tone === "high" ? ix.high : insight.tone === "low" ? ix.low : ix.mixed}
@@ -3278,14 +3278,14 @@ function InsightCard({ review }: { review: ReviewItem }) {
 
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <div className="rounded-lg border border-[#E8EAED] bg-[#F8F9FA] p-3">
-          <p className="flex items-center gap-1 text-[11px] font-medium uppercase tracking-wide text-[#137333]">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#34A853]" /> {ix.lifted}
+          <p className="flex items-center gap-1 text-[11px] font-medium uppercase tracking-wide text-[#0B6B47]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#0B6B47]" /> {ix.lifted}
           </p>
           {insight.positives.length ? (
             <ul className="mt-2 space-y-1">
               {insight.positives.map((x) => (
                 <li key={x} className="flex gap-1.5 text-[12px] leading-4 text-[#202124]">
-                  <span className="text-[#34A853]">+</span> {x}
+                  <span className="text-[#0B6B47]">+</span> {x}
                 </li>
               ))}
             </ul>
@@ -3294,7 +3294,7 @@ function InsightCard({ review }: { review: ReviewItem }) {
           )}
         </div>
         <div className="rounded-lg border border-[#E8EAED] bg-[#F8F9FA] p-3">
-          <p className="flex items-center gap-1 text-[11px] font-medium uppercase tracking-wide text-[#C5221F]">
+          <p className="flex items-center gap-1 text-[11px] font-medium uppercase tracking-wide text-[#B42318]">
             <span className="h-1.5 w-1.5 rounded-full bg-[#EA4335]" /> {ix.dragged}
           </p>
           {insight.negatives.length ? (
@@ -3327,7 +3327,7 @@ function InsightCard({ review }: { review: ReviewItem }) {
         </span>
         {fill(ix.foot, { loc: review.locationName, date: created })}
         <span className="text-[#DADCE0]">•</span>
-        <span className={review.replied ? "text-[#137333]" : "text-[#5F6368]"}>{review.replied ? t.reviews.detail.replied : t.reviews.stats.unanswered}</span>
+        <span className={review.replied ? "text-[#0B6B47]" : "text-[#5F6368]"}>{review.replied ? t.reviews.detail.replied : t.reviews.stats.unanswered}</span>
       </p>
     </div>
   );

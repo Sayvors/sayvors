@@ -310,7 +310,7 @@ export default function CreateDatabankPage() {
                   <div className="space-y-4">
                     <div>
                       <label className="mb-1.5 block text-[12px] font-semibold text-ink/70">
-                        {u.name} <span className="text-coral">*</span>
+                        {u.name} <span className="text-red-600">*</span>
                       </label>
                       <input
                         value={name}
@@ -492,7 +492,7 @@ export default function CreateDatabankPage() {
                     <div className="space-y-4">
                       <div>
                         <label className="mb-1.5 block text-[12px] font-semibold text-ink/70">
-                          {u.websiteUrl ?? "Website URL"} <span className="text-coral">*</span>
+                          {u.websiteUrl ?? "Website URL"} <span className="text-red-600">*</span>
                         </label>
                         <div className="flex flex-col gap-2 sm:flex-row">
                           <div className="min-w-0 flex-1">
@@ -520,7 +520,7 @@ export default function CreateDatabankPage() {
                               className={[
                                 "w-full rounded-[8px] border bg-[#fbfaff] px-4 py-3 text-[14px] text-ink placeholder:text-ink/65 outline-none transition focus:bg-white focus:ring-4",
                                 urlErrorMessage
-                                  ? "border-coral/50 focus:border-coral/60 focus:ring-coral/[0.12]"
+                                  ? "border-red-500 focus:border-red-500/60 focus:ring-red-200/[0.12]"
                                   : "border-ink/10 focus:border-deep-violet/40 focus:ring-deep-violet/[0.08]",
                               ].join(" ")}
                               aria-invalid={urlErrorMessage ? true : undefined}
@@ -540,14 +540,14 @@ export default function CreateDatabankPage() {
                           {u.urlHint ?? "Use a full https:// link. We’ll discover pages on the same site so you can choose what to crawl."}
                         </p>
                         {urlErrorMessage && (
-                          <p id="crawler-url-error" className="mt-2 text-[12px] font-semibold text-coral">
+                          <p id="crawler-url-error" className="mt-2 text-[12px] font-semibold text-red-600">
                             {urlErrorMessage}
                           </p>
                         )}
                       </div>
 
                       {previewError && (
-                        <div className="rounded-[8px] border border-coral/20 bg-[#fff5f6] px-4 py-3 text-[13px] text-[#b42318]">
+                        <div className="rounded-[8px] border border-red-200 bg-[#fff5f6] px-4 py-3 text-[13px] text-[#b42318]">
                           {previewError}
                         </div>
                       )}
@@ -617,7 +617,7 @@ export default function CreateDatabankPage() {
                       )}
 
                       {candidates.length > 0 && selectedUrls.size === 0 && (
-                        <p className="text-[13px] font-semibold text-coral">{u.noneSelected}</p>
+                        <p className="text-[13px] font-semibold text-red-600">{u.noneSelected}</p>
                       )}
                     </div>
                   )}

@@ -17,7 +17,7 @@ const H = 260;
 const PAD = 28;
 const LABEL_W = 160;
 const PLOT_RIGHT = W - LABEL_W;
-const COLORS = ["#3D1D6E", "#B0338A", "#FF4F6E", "#116631", "#8A6100", "#0B5CAD"];
+const COLORS = ["#3D1D6E", "#B0338A", "#FF4F6E", "#0B6B47", "#855800", "#0B5CAD"];
 const FOCUS = "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[#3D1D6E]";
 
 function fill(template: string, vars: Record<string, string>): string {
@@ -223,7 +223,7 @@ export default function TrendChart({
           {title}
         </h2>
         <div role="alert" className="mt-3">
-          <p className="text-[12px] font-semibold text-[#B3123A]">{c.couldNotLoadHistory}</p>
+          <p className="text-[12px] font-semibold text-[#B42318]">{c.couldNotLoadHistory}</p>
           <button
             type="button"
             onClick={onRetry}

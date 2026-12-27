@@ -2683,7 +2683,7 @@ export default function GuardBrandProtection() {
                   key={alert.id}
                   style={{
                     borderInlineStartColor:
-                      fake || impersonation || media ? "#dc2626" : "#d97706",
+                      fake || impersonation || media ? "#B42318" : "#d97706",
                   }}
                   className={`rounded-[8px] border border-s-4 border-[var(--ui-line)] p-4 transition ${
                     selectedAlertIds.has(alert.id)

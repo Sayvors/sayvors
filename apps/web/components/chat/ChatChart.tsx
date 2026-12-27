@@ -14,9 +14,9 @@ const PALETTE = [
   "#3D1D6E",
   "#B0338A",
   "#0F766E",
-  "#D97706",
+  "#946300",
   "#2563EB",
-  "#C4304B",
+  "#B42318",
   "#7C3AED",
   "#0891B2",
 ];
@@ -67,7 +67,7 @@ function KpiCard({
       {delta != null && Number.isFinite(delta) && (
         <p
           className={`mt-0.5 text-[9px] font-semibold tabular-nums ${
-            delta >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-coral"
+            delta >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-600"
           }`}
         >
           {delta >= 0 ? "↑" : "↓"} {Math.abs(delta).toFixed(1)}%
