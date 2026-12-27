@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api-rag";
 import { fetchOverview, fetchTimeseries, type TimeseriesPoint } from "@/lib/api-analytics";
@@ -245,7 +244,10 @@ export default function GlanceStrip() {
       <div className="bg-white p-4 dark:bg-[#1d1636]">
         <div className="flex items-center justify-between">
           <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.18em] text-ink/65 dark:text-fog/65">{t.dashboard.glance.messages}</p>
-          <Image src="/meta.png" alt="Meta" width={32} height={32} />
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 text-deep-violet/70 dark:text-violet-soft/70" aria-hidden>
+            <path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+            <path d="M8 9h8M8 13h5" />
+          </svg>
         </div>
         <p className="mt-1 font-display text-[44px] font-semibold leading-none tracking-[-0.04em] tabular-nums text-ink dark:text-fog sm:text-[52px]">{totalMsgs}</p>
         <div className="mt-3 space-y-2">
@@ -285,7 +287,11 @@ export default function GlanceStrip() {
         <div className="h-full bg-white p-4 transition hover:bg-deep-violet/[0.03] dark:bg-[#1d1636] dark:hover:bg-violet-soft/[0.05]">
           <div className="flex items-center justify-between">
             <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.18em] text-ink/65 dark:text-fog/65">{t.dashboard.glance.leads}</p>
-            <Image src="/leads.png" alt="Leads" width={32} height={32} />
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 text-deep-violet/70 dark:text-violet-soft/70" aria-hidden>
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+              <circle cx="9" cy="7" r="4" />
+              <path d="M19 8v6M16 11h6" />
+            </svg>
           </div>
           <p className="mt-1 font-display text-[44px] font-semibold leading-none tracking-[-0.04em] tabular-nums text-ink dark:text-fog sm:text-[52px]">{leadStats ? leadStats.total : "-"}</p>
           {leadStats ? (
@@ -319,7 +325,9 @@ export default function GlanceStrip() {
         <div className="h-full bg-white p-4 transition hover:bg-deep-violet/[0.03] dark:bg-[#1d1636] dark:hover:bg-violet-soft/[0.05]">
           <div className="flex items-center justify-between">
             <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.18em] text-ink/65 dark:text-fog/65">{t.dashboard.glance.reviews}</p>
-            <Image src="/google-review.png" alt="Google Reviews" width={32} height={32} />
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 text-deep-violet/70 dark:text-violet-soft/70" aria-hidden>
+              <path d="m12 3 2.7 5.5 6 .9-4.35 4.25 1.03 6L12 16.8 6.62 19.65l1.03-6L3.3 9.4l6-.9L12 3Z" />
+            </svg>
           </div>
           <p className="mt-1 font-display text-[44px] font-semibold leading-none tracking-[-0.04em] tabular-nums text-ink dark:text-fog sm:text-[52px]">{totalReviews ?? "-"}</p>
           <p className="mt-2 text-[11px] text-ink/65 dark:text-fog/65">
@@ -331,7 +339,11 @@ export default function GlanceStrip() {
       <div className="bg-white p-4 dark:bg-[#1d1636]">
         <div className="flex items-center justify-between">
           <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.18em] text-ink/65 dark:text-fog/65">{t.dashboard.glance.avgRating}</p>
-          <Image src="/google-business.png" alt="Google Business" width={32} height={32} />
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 text-deep-violet/70 dark:text-violet-soft/70" aria-hidden>
+            <path d="M4 17a8 8 0 1 1 16 0" />
+            <path d="m12 17 3.5-4.5" />
+            <circle cx="12" cy="17" r="1" fill="currentColor" stroke="none" />
+          </svg>
         </div>
         <p className="mt-1 font-display text-[44px] font-semibold leading-none tracking-[-0.04em] tabular-nums text-ink dark:text-fog sm:text-[52px]">{avgRating != null ? avgRating.toFixed(1) : "-"}</p>
         <p className="mt-2 text-[11px] text-ink/65 dark:text-fog/65">
