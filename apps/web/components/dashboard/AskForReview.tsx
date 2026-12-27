@@ -684,7 +684,7 @@ export default function AskForReview() {
               <button
                 onClick={handleSendSelected}
                 disabled={sendBusy}
-                className="mt-2 w-full rounded-[8px] bg-emerald px-3 py-2.5 text-[12px] font-bold text-white shadow-sm shadow-emerald/25 outline-none transition hover:bg-emerald/90 focus-visible:ring-2 focus-visible:ring-emerald/40 active:scale-[0.99] disabled:opacity-50"
+                className="mt-2 w-full rounded-[8px] bg-deep-violet px-3 py-2.5 text-[12px] font-bold text-white shadow-sm shadow-deep-violet/25 outline-none transition hover:bg-deep-violet/90 focus-visible:ring-2 focus-visible:ring-deep-violet/40 active:scale-[0.99] disabled:opacity-50"
               >
                 {sendBusy ? a.sending : selectedContactIds.size === 1 ? a.sendSelectedOne : fill(a.sendSelectedN, { n: fmt(selectedContactIds.size) })}
               </button>
@@ -714,7 +714,7 @@ export default function AskForReview() {
               <button
                 onClick={() => void handleWhatsAppSend(undefined, phoneName)}
                 disabled={!phoneNumber.trim()}
-                className="rounded-lg bg-emerald px-3 py-1.5 text-[11px] font-bold text-white shadow-sm shadow-emerald/25 outline-none transition hover:bg-emerald/90 focus-visible:ring-2 focus-visible:ring-emerald/40 active:scale-[0.98] disabled:opacity-50"
+                className="rounded-lg bg-deep-violet px-3 py-1.5 text-[11px] font-bold text-white shadow-sm shadow-deep-violet/25 outline-none transition hover:bg-deep-violet/90 focus-visible:ring-2 focus-visible:ring-deep-violet/40 active:scale-[0.98] disabled:opacity-50"
               >
                 {a.send}
               </button>

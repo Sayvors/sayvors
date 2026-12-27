@@ -230,7 +230,7 @@ export function CheckRow({
         type="checkbox"
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
-        className="mt-0.5 h-4 w-4 shrink-0 accent-[#5b2d8e]"
+        className="mt-0.5 h-4 w-4 shrink-0 accent-[#3d1d6e]"
       />
       <span className="text-[12.5px] leading-relaxed text-ink/75 dark:text-fog/75">{children}</span>
     </label>

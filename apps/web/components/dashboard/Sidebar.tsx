@@ -276,8 +276,8 @@ export default function Sidebar() {
             : `relative my-2 ms-2 h-[calc(100vh-1rem)] rounded-[8px] shadow-[0_18px_44px_-34px_rgba(26,18,48,0.45)] dark:shadow-none ${collapsed ? "w-[64px]" : "w-[236px]"}`
         }`}
       >
-        {/* Brand. The rail is always dark, so the light-on-dark wordmark is
-            used in both themes. */}
+        {/* Brand: wordmark alone in the open sidebar, single-arc icon in the
+            collapsed rail. */}
         <div className={`flex h-14 shrink-0 items-center ${rail ? "justify-center" : "gap-2.5 px-4"}`}>
           {rail ? (
             <Link
@@ -285,32 +285,35 @@ export default function Sidebar() {
               aria-label="Sayvors"
               className="rounded-[8px] outline-none focus-visible:ring-2 focus-visible:ring-violet-soft/70"
             >
-              <Image src="/Sayvors_Icon.png" alt="" width={28} height={20} className="h-6 w-auto" />
+              {/* Rail mark keeps only the first signal arc; the second arc is
+                  reserved for the full lockup. */}
+              <Image src="/Sayvors_Icon_Rail.png" alt="" width={29} height={24} className="h-[24px] w-auto" />
             </Link>
           ) : (
             <>
-              {/* The lockup keeps its icon-then-wordmark order in RTL too —
-                  brand marks do not mirror with the reading direction. */}
               <Link
                 href="/dashboard"
                 aria-label="Sayvors"
                 dir="ltr"
-                className="flex items-center gap-2.5 rounded-[8px] outline-none focus-visible:ring-2 focus-visible:ring-violet-soft/70"
+                className="flex items-center rounded-[8px] outline-none focus-visible:ring-2 focus-visible:ring-violet-soft/70"
               >
-                <Image src="/Sayvors_Icon.png" alt="" width={28} height={20} className="h-6 w-auto" />
+                {/* The wordmark already contains the pulse O, so the open
+                    sidebar shows the wordmark alone. Fixed pixel width keeps it
+                    identical in Arabic (whose root font size is larger) and
+                    above the 120 px minimum. */}
                 <Image
                   src="/Sayvors_Wordmark_Light.png"
                   alt=""
-                  width={110}
-                  height={18}
-                  className="h-4 w-auto dark:hidden"
+                  width={132}
+                  height={23}
+                  className="h-auto w-[132px] dark:hidden"
                 />
                 <Image
                   src="/Sayvors_Wordmark_Dark.png"
                   alt=""
-                  width={110}
-                  height={18}
-                  className="hidden h-4 w-auto dark:block"
+                  width={132}
+                  height={23}
+                  className="hidden h-auto w-[132px] dark:block"
                 />
               </Link>
               <button

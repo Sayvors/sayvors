@@ -184,7 +184,7 @@ export default function ProfileForm({ phoneId, businessName }: { phoneId: string
   }
 
   return (
-    <div style={{ fontFamily: '"Segoe UI",Helvetica Neue,Helvetica,Arial,sans-serif' }}>
+    <div style={{ fontFamily: 'var(--font-geist-sans), var(--font-arabic), "Segoe UI", Helvetica Neue, Helvetica, Arial, sans-serif' }}>
       <div className="mb-4 flex items-center gap-3 rounded-lg bg-[var(--wa-panel)] p-4 shadow-[0_1px_2px_rgba(0,0,0,0.15)]">
         <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--wa-accent)]/15 text-[15px] font-bold text-[var(--wa-accent-deep)]" aria-label={fill(p.completeAria, { score })}>{score}%</div>
         <div className="min-w-0 flex-1">

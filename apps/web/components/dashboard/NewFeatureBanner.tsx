@@ -71,13 +71,13 @@ export default function NewFeatureBanner({
     <div
       role="note"
       aria-label={title}
-      className={`flex items-center rounded-[8px] border border-emerald-300/70 bg-emerald-50 dark:border-emerald-500/30 dark:bg-emerald-500/10 ${
+      className={`flex items-center rounded-[8px] border border-deep-violet/20 bg-deep-violet/[0.06] dark:border-violet-soft/25 dark:bg-violet-soft/[0.08] ${
         compact ? "gap-2 px-2.5 py-1.5" : "items-start gap-3 px-3.5 py-2.5"
       } ${className}`}
     >
       <span
         aria-hidden
-        className={`flex shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white ${
+        className={`flex shrink-0 items-center justify-center rounded-full bg-deep-violet text-white ${
           compact ? "h-5 w-5" : "mt-0.5 h-6 w-6"
         }`}
       >
@@ -87,18 +87,18 @@ export default function NewFeatureBanner({
       </span>
       <div className="min-w-0 flex-1">
         <p
-          className={`flex items-center gap-1.5 font-bold text-emerald-900 dark:text-emerald-200 ${
+          className={`flex items-center gap-1.5 font-bold text-deep-violet dark:text-violet-soft ${
             compact ? "text-[11.5px]" : "flex-wrap text-[12.5px]"
           }`}
         >
           <span className="truncate">{title}</span>
-          <span className="shrink-0 rounded-full bg-emerald-600 px-1.5 py-px text-[9px] font-bold uppercase tracking-wide text-white">
+          <span className="shrink-0 rounded-full bg-deep-violet px-1.5 py-px text-[9px] font-bold uppercase tracking-wide text-white">
             New
           </span>
         </p>
         {body ? (
           <p
-            className={`mt-0.5 text-emerald-900/75 dark:text-emerald-100/70 ${
+            className={`mt-0.5 text-ink/65 dark:text-fog/70 ${
               compact
                 ? "line-clamp-1 text-[10.5px] leading-snug"
                 : "text-[11.5px] leading-relaxed"
@@ -112,7 +112,7 @@ export default function NewFeatureBanner({
         <Link
           href={href}
           onClick={dismiss}
-          className={`inline-flex shrink-0 items-center gap-1 rounded-[8px] bg-emerald-600 font-bold text-white outline-none transition hover:bg-emerald-700 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
+          className={`inline-flex shrink-0 items-center gap-1 rounded-[8px] bg-deep-violet font-bold text-white outline-none transition hover:bg-deep-violet/90 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet/40 ${
             compact ? "px-2 py-0.5 text-[10.5px]" : "mt-1.5 px-2.5 py-1 text-[11px]"
           }`}
         >
@@ -124,7 +124,7 @@ export default function NewFeatureBanner({
         type="button"
         onClick={dismiss}
         aria-label="Dismiss"
-        className={`flex shrink-0 items-center justify-center rounded-full text-emerald-900/60 outline-none transition hover:bg-emerald-600/10 hover:text-emerald-900 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-emerald-700 dark:text-emerald-200/60 dark:hover:bg-emerald-400/10 dark:hover:text-emerald-100 ${
+        className={`flex shrink-0 items-center justify-center rounded-full text-deep-violet/60 outline-none transition hover:bg-deep-violet/10 hover:text-deep-violet focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet/40 dark:text-violet-soft/60 dark:hover:bg-violet-soft/10 dark:hover:text-violet-soft ${
           compact ? "h-5 w-5" : "h-6 w-6"
         }`}
       >

@@ -23,7 +23,7 @@ import {
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 
-const WA_FONT = { fontFamily: '"Segoe UI",Helvetica Neue,Helvetica,Arial,sans-serif' };
+const WA_FONT = { fontFamily: 'var(--font-geist-sans), var(--font-arabic), "Segoe UI", Helvetica Neue, Helvetica, Arial, sans-serif' };
 
 function fill(s: string, vars: Record<string, string | number>): string {
   return Object.entries(vars).reduce(

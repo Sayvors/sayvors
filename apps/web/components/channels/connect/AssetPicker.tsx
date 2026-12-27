@@ -77,7 +77,7 @@ export default function AssetPicker({
                   type="checkbox"
                   checked={checked}
                   onChange={() => onToggle(a.id)}
-                  className="h-4 w-4 shrink-0 accent-[#5b2d8e]"
+                  className="h-4 w-4 shrink-0 accent-[#3d1d6e]"
                 />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[13px] font-semibold text-ink dark:text-fog">

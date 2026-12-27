@@ -288,7 +288,7 @@ function ConnectHub() {
               <button
                 onClick={() => void connectGoogle()}
                 disabled={googleBusy}
-                className="min-h-8 rounded-lg bg-[#1a73e8] px-3 py-1.5 text-[12px] font-semibold text-white transition hover:bg-[#1765cc] disabled:opacity-50"
+                className="min-h-8 rounded-lg bg-deep-violet px-3 py-1.5 text-[12px] font-semibold text-white transition hover:bg-deep-violet/90 disabled:opacity-50"
               >
                 {googleBusy ? (
                   <LogoLoader size={14} />

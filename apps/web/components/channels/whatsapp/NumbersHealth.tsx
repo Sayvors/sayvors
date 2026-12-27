@@ -161,7 +161,7 @@ export default function NumbersHealth({
   };
 
   return (
-    <div className="space-y-3" style={{ fontFamily: '"Segoe UI",Helvetica Neue,Helvetica,Arial,sans-serif' }}>
+    <div className="space-y-3" style={{ fontFamily: 'var(--font-geist-sans), var(--font-arabic), "Segoe UI", Helvetica Neue, Helvetica, Arial, sans-serif' }}>
       {msg && <p role="status" className="mx-auto max-w-md rounded-lg bg-[var(--wa-warn-bg)] px-4 py-2.5 text-[13px] text-[var(--wa-warn-text)] shadow">{msg}</p>}
       {numbers.map((n) => {
         const state = reg[n.external_asset_id] ?? "idle";

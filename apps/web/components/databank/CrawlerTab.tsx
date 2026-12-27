@@ -84,7 +84,7 @@ export default function CrawlerTab({ onCrawl }: CrawlerTabProps) {
           <button
             onClick={handleCrawl}
             disabled={!url.trim()}
-            className="w-full rounded-[8px] bg-emerald-500 px-4 py-2.5 text-[12px] font-bold text-white shadow-md transition hover:bg-emerald-600 disabled:opacity-40"
+            className="w-full rounded-[8px] bg-deep-violet px-4 py-2.5 text-[12px] font-bold text-white shadow-md transition hover:bg-deep-violet/90 disabled:opacity-40"
           >
             Add to Queue
           </button>

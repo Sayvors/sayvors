@@ -187,7 +187,7 @@ function MemoryCard({
               type="button"
               disabled={busy}
               onClick={() => onAct(memory.id, { status: "approved" })}
-              className="rounded-full bg-emerald-600 px-4 py-1.5 text-[11px] font-bold text-white disabled:opacity-40"
+              className="rounded-full bg-deep-violet px-4 py-1.5 text-[11px] font-bold text-white transition hover:bg-deep-violet/90 disabled:opacity-40"
             >
               {busy ? mm.saving : mm.approve}
             </button>

@@ -1125,7 +1125,7 @@ function ReviewsInner() {
                               <button
                                 onClick={() => void approveAllDrafts()}
                                 disabled={approvingAllPending || approvingId !== null}
-                                className="inline-flex items-center gap-1.5 rounded-[8px] bg-emerald px-4 py-2.5 text-[12px] font-bold text-white shadow-sm shadow-emerald/25 outline-none transition hover:bg-emerald/90 focus-visible:ring-2 focus-visible:ring-emerald/40 active:scale-[0.98] disabled:opacity-50"
+                                className="inline-flex items-center gap-1.5 rounded-[8px] bg-deep-violet px-4 py-2.5 text-[12px] font-bold text-white shadow-sm shadow-deep-violet/25 outline-none transition hover:bg-deep-violet/90 focus-visible:ring-2 focus-visible:ring-deep-violet/40 active:scale-[0.98] disabled:opacity-50"
                               >
                                 {approvingAllPending ? (
                                   <><span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" /> {ap.approvingAll}</>
@@ -1271,7 +1271,7 @@ function ReviewsInner() {
                                     <button
                                       onClick={() => void approveDraft(d)}
                                       disabled={busy || approvingAllPending}
-                                      className="inline-flex items-center gap-1.5 rounded-[8px] bg-emerald px-4 py-2 text-[12px] font-bold text-white shadow-sm shadow-emerald/25 outline-none transition hover:bg-emerald/90 focus-visible:ring-2 focus-visible:ring-emerald/40 active:scale-[0.98] disabled:opacity-50"
+                                      className="inline-flex items-center gap-1.5 rounded-[8px] bg-deep-violet px-4 py-2 text-[12px] font-bold text-white shadow-sm shadow-deep-violet/25 outline-none transition hover:bg-deep-violet/90 focus-visible:ring-2 focus-visible:ring-deep-violet/40 active:scale-[0.98] disabled:opacity-50"
                                     >
                                       {busy ? (
                                         <><span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" /> {ap.publishing}</>
@@ -1465,7 +1465,7 @@ function ReviewsInner() {
           )}
 
           {view.kind === "detail" && active && (
-            <div className="space-y-3" style={{ fontFamily: "Roboto, Arial, sans-serif" }}>
+            <div className="space-y-3" style={{ fontFamily: "var(--font-geist-sans), var(--font-arabic), Roboto, Arial, sans-serif" }}>
               {/* Case header — Material row */}
               <div className="rounded-lg border border-[#DADCE0] bg-white">
                 {/* Top bar: avatar + identity + status + Google mark */}
@@ -2716,7 +2716,7 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
   );
 
   return (
-    <div className="space-y-4" style={{ fontFamily: "Roboto, Arial, sans-serif" }}>
+    <div className="space-y-4" style={{ fontFamily: "var(--font-geist-sans), var(--font-arabic), Roboto, Arial, sans-serif" }}>
       {/* HEADER — Google Material, clean & functional */}
       <div className="rounded-lg border border-[#DADCE0] bg-white p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -3248,7 +3248,7 @@ function InsightCard({ review }: { review: ReviewItem }) {
     return Number.isNaN(d.getTime()) ? review.createdAt : d.toLocaleDateString(dateLocale, { month: "short", day: "numeric", year: "numeric" });
   })();
   return (
-    <div className="rounded-lg border border-[#DADCE0] bg-white p-4" style={{ fontFamily: "Roboto, Arial, sans-serif" }}>
+    <div className="rounded-lg border border-[#DADCE0] bg-white p-4" style={{ fontFamily: "var(--font-geist-sans), var(--font-arabic), Roboto, Arial, sans-serif" }}>
       <div className="flex items-center justify-between gap-3">
         <h3 className="flex items-center gap-1.5 text-[13px] font-medium text-[#202124]">
           <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#F1F3F4] text-[#5F6368]">

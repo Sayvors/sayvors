@@ -2489,7 +2489,7 @@ export default function GuardBrandProtection() {
                   type="button"
                   onClick={() => void bulkUpdateStatus("RESOLVED")}
                   disabled={busy !== null}
-                  className="inline-flex h-8 items-center justify-center rounded-[8px] border border-emerald-300 bg-emerald-50 px-3 text-[11.5px] font-bold text-emerald-700 transition hover:bg-emerald-100 active:translate-y-px disabled:opacity-50"
+                  className="inline-flex h-8 items-center justify-center rounded-[8px] border border-deep-violet/30 bg-deep-violet/[0.06] px-3 text-[11.5px] font-bold text-deep-violet transition hover:bg-deep-violet/10 active:translate-y-px disabled:opacity-50"
                 >
                   {c.markResolved}
                 </button>
@@ -3291,7 +3291,7 @@ export default function GuardBrandProtection() {
                         title={c.tipMarkResolved}
                         onClick={() => void setAlert(alert.id, "RESOLVED")}
                         disabled={busy !== null}
-                        className="inline-flex h-8 items-center justify-center rounded-[8px] border border-emerald-300 bg-emerald-50 px-3 text-[11.5px] font-bold text-emerald-700 transition hover:bg-emerald-100 active:translate-y-px disabled:opacity-50"
+                        className="inline-flex h-8 items-center justify-center rounded-[8px] border border-deep-violet/30 bg-deep-violet/[0.06] px-3 text-[11.5px] font-bold text-deep-violet transition hover:bg-deep-violet/10 active:translate-y-px disabled:opacity-50"
                       >
                         {c.markResolved}
                       </button>

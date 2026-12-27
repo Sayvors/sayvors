@@ -998,7 +998,7 @@ function PostsInner({ initialLocationId, autoCreate, focusId, onExit }: PostsPag
                         <button onClick={() => openDetail(activePost.id, true)} className="btn-secondary">Edit</button>
                       )}
                       {(activePost.status === "SCHEDULED" || activePost.status === "FAILED" || activePost.status === "DRAFT") && (
-                        <button onClick={() => handlePublishNow(activePost.id)} className="rounded-[8px] bg-emerald-500 px-4 py-2 text-[12px] font-semibold text-white hover:bg-emerald-600">
+                        <button onClick={() => handlePublishNow(activePost.id)} className="rounded-[8px] bg-deep-violet px-4 py-2 text-[12px] font-semibold text-white hover:bg-deep-violet/90">
                           {activePost.status === "FAILED" ? "Retry publish" : "Publish now"}
                         </button>
                       )}
