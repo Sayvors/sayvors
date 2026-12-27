@@ -80,7 +80,7 @@ export default function BenchmarkGapBars({
                           <div className="absolute top-[-2px] h-3.5 w-px bg-[#3D1D6E]" style={{ left: `${Math.max(0, Math.min(100, (mine.value / Math.max(max, 0.0001)) * 100))}%` }} aria-hidden />
                         ) : null}
                       </div>
-                      <span className={`font-mono text-[10px] ${isLeader ? "font-bold text-[#14101F]" : "text-[#3B2D5E]"}`}>{fmt(metric.key, r.value)}</span>
+                      <span className={`font-sans text-[10px] ${isLeader ? "font-bold text-[#14101F]" : "text-[#3B2D5E]"}`}>{fmt(metric.key, r.value)}</span>
                     </div>
                   );
                 })}

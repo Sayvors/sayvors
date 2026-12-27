@@ -307,7 +307,7 @@ function BusinessProfileCard() {
       {editing ? (
         <div className="space-y-3 px-5 py-4">
           <div>
-            <label className="font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{d.summary}</label>
+            <label className="font-sans text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{d.summary}</label>
             <textarea
               value={form.summary ?? ""}
               onChange={(e) => setForm({ ...form, summary: e.target.value })}
@@ -319,7 +319,7 @@ function BusinessProfileCard() {
           <div className="grid gap-3 sm:grid-cols-2">
             {PROFILE_FIELD_META.map((f) => (
               <div key={f.key}>
-                <label className="font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{profileFieldLabel(f.key, d.fields)}</label>
+                <label className="font-sans text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{profileFieldLabel(f.key, d.fields)}</label>
                 {f.textarea ? (
                   <textarea
                     value={form[f.key] ?? ""}
@@ -741,10 +741,10 @@ function DatabankPageContent() {
             },
           ].map((stat) => (
             <div key={stat.label} className="bg-white px-4 py-3 dark:bg-[#1d1636]">
-              <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-ink/40 dark:text-fog/40">
+              <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.16em] text-ink/40 dark:text-fog/40">
                 {stat.label}
               </p>
-              <p className="mt-1.5 font-mono text-[24px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-ink dark:text-fog">
+              <p className="mt-1.5 font-display text-[24px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-ink dark:text-fog">
                 {stat.value}
                 {stat.note ? (
                   <span className="ms-1.5 font-sans text-[10.5px] font-medium tracking-normal text-ink/35 dark:text-fog/35">
@@ -1152,7 +1152,7 @@ function DatabankPageContent() {
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4 text-foreground/40">
                     <path d="M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 003.4 0" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
-                  <span className="font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{d.activity.title}</span>
+                  <span className="font-sans text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{d.activity.title}</span>
                 </div>
                 <div className="max-h-56 space-y-1.5 overflow-y-auto pr-1">
                   {activity.map((ev, i) => {
@@ -1191,27 +1191,27 @@ function DatabankPageContent() {
             {/* Stats */}
             <div className="grid grid-cols-3 divide-x divide-card-border border-b border-ink/[0.07] dark:border-fog/[0.07] bg-foreground/[0.015]">
               <div className="px-5 py-4">
-                <div className="flex items-center gap-1.5 font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">
+                <div className="flex items-center gap-1.5 font-sans text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-3 w-3">
                     <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
                     <path d="M14 2v6h6" />
                   </svg>
                   {d.detail.documents}
                 </div>
-                <div className="mt-1 font-mono text-[26px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground">{selected.doc_count ?? docs.length}</div>
+                <div className="mt-1 font-display text-[26px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground">{selected.doc_count ?? docs.length}</div>
               </div>
               <div className="px-5 py-4">
-                <div className="flex items-center gap-1.5 font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">
+                <div className="flex items-center gap-1.5 font-sans text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-3 w-3">
                     <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" />
                     <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
                   </svg>
                   {d.detail.storage}
                 </div>
-                <div className="mt-1 font-mono text-[26px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground">{formatBytes(selected.total_size ?? 0)}</div>
+                <div className="mt-1 font-display text-[26px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground">{formatBytes(selected.total_size ?? 0)}</div>
               </div>
               <div className="px-5 py-4">
-                <div className="flex items-center gap-1.5 font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">
+                <div className="flex items-center gap-1.5 font-sans text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">
                   <span className="h-2 w-2 rounded-full bg-emerald" /> {d.detail.aiSearch}
                 </div>
                 <div className="mt-1 text-[13px] font-bold">
@@ -1311,11 +1311,11 @@ function DatabankPageContent() {
                   <table className="w-full">
                     <thead>
                       <tr className="border-b border-ink/[0.07] dark:border-fog/[0.07] bg-foreground/[0.02] text-left">
-                        <th className="px-4 py-2.5 font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{d.detail.file}</th>
-                        <th className="hidden px-3 py-2.5 font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40 sm:table-cell">{d.detail.type}</th>
-                        <th className="px-3 py-2.5 font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{d.detail.size}</th>
-                        <th className="px-3 py-2.5 font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{d.detail.status}</th>
-                        <th className="px-4 py-2.5 text-right font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{d.detail.actions}</th>
+                        <th className="px-4 py-2.5 font-sans text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{d.detail.file}</th>
+                        <th className="hidden px-3 py-2.5 font-sans text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40 sm:table-cell">{d.detail.type}</th>
+                        <th className="px-3 py-2.5 font-sans text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{d.detail.size}</th>
+                        <th className="px-3 py-2.5 font-sans text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{d.detail.status}</th>
+                        <th className="px-4 py-2.5 text-right font-sans text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{d.detail.actions}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-card-border">

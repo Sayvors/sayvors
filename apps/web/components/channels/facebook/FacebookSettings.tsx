@@ -398,7 +398,7 @@ export default function FacebookSettings({
             <dt className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--ui-ink-2)]">
               {copy.pageId}
             </dt>
-            <dd className="mt-0.5 font-mono text-[12px] text-[var(--ui-ink)]">{pageId}</dd>
+            <dd className="mt-0.5 font-sans text-[12px] text-[var(--ui-ink)]">{pageId}</dd>
           </div>
         </dl>
       </section>

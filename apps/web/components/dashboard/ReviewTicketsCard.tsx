@@ -201,12 +201,12 @@ export default function ReviewTicketsCard() {
 
         {!loading && !errorMessage && stats.total > 0 && (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-            <span className="font-mono text-[22px] font-semibold tracking-[-0.02em] tabular-nums text-ink dark:text-fog">
+            <span className="font-display text-[22px] font-semibold tracking-[-0.02em] tabular-nums text-ink dark:text-fog">
               {t.dashboard.reviewTickets.tickets(stats.total)}
             </span>
             {stats.oldestTicket && (
               <span className="text-[11.5px] text-ink/50 dark:text-fog/50">
-                {t.dashboard.reviewTickets.oldest}: <strong className="font-mono text-[11px] text-deep-violet dark:text-violet-soft">{stats.oldestTicket}</strong>
+                {t.dashboard.reviewTickets.oldest}: <strong className="font-sans text-[11px] text-deep-violet dark:text-violet-soft">{stats.oldestTicket}</strong>
                 {stats.oldestDays !== null && (stats.oldestDays === 0 ?  " · " + t.dashboard.reviewTickets.today : ` · ${t.dashboard.reviewTickets.daysOld(stats.oldestDays)}`)}
               </span>
             )}

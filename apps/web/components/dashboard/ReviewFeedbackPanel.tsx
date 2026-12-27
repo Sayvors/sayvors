@@ -99,7 +99,7 @@ export default function ReviewFeedbackPanel({
             <p className="text-[10px] font-semibold uppercase tracking-wide text-[#3d1d6e]/45 dark:text-fog/45">
               {l.feedbackAvg}
             </p>
-            <p className="mt-1 text-[20px] font-bold leading-none text-[#3d1d6e] dark:text-fog">
+            <p className="mt-1 font-display text-[20px] font-bold leading-none text-[#3d1d6e] dark:text-fog">
               {summary.average_rating !== null
                 ? `${summary.average_rating.toFixed(1)}★`
                 : "—"}
@@ -109,7 +109,7 @@ export default function ReviewFeedbackPanel({
             <p className="text-[10px] font-semibold uppercase tracking-wide text-[#3d1d6e]/45 dark:text-fog/45">
               {l.feedbackResponses}
             </p>
-            <p className="mt-1 text-[20px] font-bold leading-none text-[#3d1d6e] dark:text-fog">
+            <p className="mt-1 font-display text-[20px] font-bold leading-none text-[#3d1d6e] dark:text-fog">
               {fmt(summary.total_responses)}
             </p>
           </div>
@@ -117,7 +117,7 @@ export default function ReviewFeedbackPanel({
             <p className="text-[10px] font-semibold uppercase tracking-wide text-[#3d1d6e]/45 dark:text-fog/45">
               {l.feedbackPrivate}
             </p>
-            <p className="mt-1 text-[20px] font-bold leading-none text-[#3d1d6e] dark:text-fog">
+            <p className="mt-1 font-display text-[20px] font-bold leading-none text-[#3d1d6e] dark:text-fog">
               {fmt(summary.feedback_count)}
             </p>
           </div>
@@ -125,7 +125,7 @@ export default function ReviewFeedbackPanel({
             <p className="text-[10px] font-semibold uppercase tracking-wide text-[#3d1d6e]/45 dark:text-fog/45">
               {l.feedbackGoogle}
             </p>
-            <p className="mt-1 text-[20px] font-bold leading-none text-[#3d1d6e] dark:text-fog">
+            <p className="mt-1 font-display text-[20px] font-bold leading-none text-[#3d1d6e] dark:text-fog">
               {fmt(summary.google_click_count)}
             </p>
           </div>

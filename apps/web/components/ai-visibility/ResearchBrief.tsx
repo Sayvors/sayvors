@@ -44,7 +44,7 @@ export default function ResearchBrief({
             <p className="ai-eyebrow">{copy.decisionBrief}</p>
             <h2 className="mt-1 text-[22px] font-bold leading-tight tracking-[-0.02em] text-[var(--ai-ink)]">{verdict}</h2>
           </div>
-          <span className="rounded-full bg-[var(--ai-sunken)] px-3 py-1 font-mono text-[10px] font-bold text-[var(--ai-muted)]">
+          <span className="rounded-full bg-[var(--ai-sunken)] px-3 py-1 font-sans text-[10px] font-bold text-[var(--ai-muted)]">
             {copy.evidenceSummary(detail.claims.length, detail.sources.length)}
           </span>
         </div>

@@ -241,17 +241,17 @@ export default function WhatsAppUsageCard() {
               <dl className="mt-3 grid grid-cols-3 gap-3">
                 <div>
                   <dt className="text-[10px] text-ink/70 dark:text-fog/45">{copy.used}</dt>
-                  <dd className="mt-1 text-[20px] font-bold tabular-nums text-ink dark:text-fog">{numberFormat.format(data.used)}</dd>
+                  <dd className="mt-1 font-display text-[20px] font-bold tabular-nums text-ink dark:text-fog">{numberFormat.format(data.used)}</dd>
                 </div>
                 <div>
                   <dt className="text-[10px] text-ink/70 dark:text-fog/45">{copy.limit}</dt>
-                  <dd className="mt-1 text-[20px] font-bold tabular-nums text-ink dark:text-fog">
+                  <dd className="mt-1 font-display text-[20px] font-bold tabular-nums text-ink dark:text-fog">
                     {data.limit == null ? copy.unlimited : numberFormat.format(data.limit)}
                   </dd>
                 </div>
                 <div>
                   <dt className="text-[10px] text-ink/70 dark:text-fog/45">{copy.remaining}</dt>
-                  <dd className="mt-1 text-[20px] font-bold tabular-nums text-ink dark:text-fog">
+                  <dd className="mt-1 font-display text-[20px] font-bold tabular-nums text-ink dark:text-fog">
                     {data.remaining == null ? copy.unlimited : numberFormat.format(data.remaining)}
                   </dd>
                 </div>

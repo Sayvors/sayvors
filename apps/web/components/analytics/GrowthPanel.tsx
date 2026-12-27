@@ -357,7 +357,7 @@ export default function GrowthPanel() {
           {showMain && (
           <div className="ui-card p-5">
               <h3 className="text-[14px] font-bold text-[var(--ui-ink)]">{pg.convTitle}</h3>
-              <p className="mt-3 text-[32px] font-bold text-[var(--ui-ink)]">
+              <p className="mt-3 font-display text-[32px] font-bold text-[var(--ui-ink)]">
                 {ctr !== null ? `${fmt(Math.round(ctr * 10) / 10)}%` : "—"}
               </p>
               <p className="text-[11px] text-[var(--ui-ink-2)]">{pg.convSub}</p>
@@ -522,12 +522,12 @@ export default function GrowthPanel() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-wide text-[var(--ui-ink-2)]">{pg.msgIn}</p>
-                  <p className="mt-1 text-[22px] font-black tabular-nums text-[var(--ui-ink)]">{fmt(messagingGrowth.total_messages_in)}</p>
+                  <p className="mt-1 font-display text-[22px] font-black tabular-nums text-[var(--ui-ink)]">{fmt(messagingGrowth.total_messages_in)}</p>
                   <p className="mt-1 text-[11px] text-[var(--ui-ink-2)]">{pg.msgInSub}</p>
                 </div>
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-wide text-[var(--ui-ink-2)]">{pg.msgOut}</p>
-                  <p className="mt-1 text-[22px] font-black tabular-nums text-[var(--ui-ink)]">{fmt(messagingGrowth.total_messages_out)}</p>
+                  <p className="mt-1 font-display text-[22px] font-black tabular-nums text-[var(--ui-ink)]">{fmt(messagingGrowth.total_messages_out)}</p>
                   <p className="mt-1 text-[11px] text-[var(--ui-ink-2)]">{pg.msgOutSub}</p>
                 </div>
               </div>
@@ -555,7 +555,7 @@ export default function GrowthPanel() {
                     <p className="mt-2 text-[12px] text-[var(--ui-ink-2)]">{pg.collectingFollowers}</p>
                   ) : (
                     <div className="mt-2 flex items-baseline gap-4">
-                      <span className="text-[22px] font-black tabular-nums text-[var(--ui-ink)]">
+                      <span className="font-display text-[22px] font-black tabular-nums text-[var(--ui-ink)]">
                         {messagingGrowth.follower_growth.net >= 0 ? "+" : ""}{fmt(messagingGrowth.follower_growth.net)}
                       </span>
                       <span className="text-[12px] text-[var(--ui-ink-2)]">

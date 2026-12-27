@@ -89,7 +89,7 @@ export default function StarDistributionBars({
                   return pct > 0 ? <span key={k.key} className="h-full" style={{ width: `${pct}%`, backgroundColor: k.color }} /> : null;
                 })}
               </div>
-              <span className="font-mono text-[10px] font-semibold text-[#3B2D5E]">{total}</span>
+              <span className="font-sans text-[10px] font-semibold text-[#3B2D5E]">{total}</span>
             </li>
           );
         })}

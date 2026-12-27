@@ -397,7 +397,7 @@ export default function DatabaseTab({
                       onClick={() => handlePreview(t.name)}
                       className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[12px] transition hover:bg-deep-violet/[0.05]"
                     >
-                      <span className="truncate font-mono font-semibold text-ink/75">{t.name}</span>
+                      <span className="truncate font-sans font-semibold text-ink/75">{t.name}</span>
                       <span className="shrink-0 text-[10px] text-ink/35">{t.columns} cols</span>
                     </button>
                   </li>
@@ -425,7 +425,7 @@ export default function DatabaseTab({
               rows={5}
               spellCheck={false}
               placeholder="SELECT * FROM users LIMIT 50"
-              className="w-full resize-y rounded-[8px] border-2 border-ink/[0.08] bg-ink/[0.02] p-3 font-mono text-[12px] leading-relaxed text-ink outline-none transition placeholder:text-ink/25 focus:border-deep-violet/40"
+              className="w-full resize-y rounded-[8px] border-2 border-ink/[0.08] bg-ink/[0.02] p-3 font-sans text-[12px] leading-relaxed text-ink outline-none transition placeholder:text-ink/25 focus:border-deep-violet/40"
             />
             {queryError && <p role="alert" className="mt-2 break-words text-[12px] font-medium text-coral">{queryError}</p>}
             <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -476,7 +476,7 @@ function ResultTable({ columns, rows }: { columns: string[]; rows: unknown[][] }
       <thead className="sticky top-0 bg-ink/[0.04]">
         <tr>
           {columns.map((c) => (
-            <th key={c} className="whitespace-nowrap px-2.5 py-1.5 font-mono font-bold text-ink/60">{c}</th>
+            <th key={c} className="whitespace-nowrap px-2.5 py-1.5 font-sans font-bold text-ink/60">{c}</th>
           ))}
         </tr>
       </thead>
@@ -484,7 +484,7 @@ function ResultTable({ columns, rows }: { columns: string[]; rows: unknown[][] }
         {rows.map((r, i) => (
           <tr key={i} className="border-t border-ink/[0.04] odd:bg-white/40">
             {r.map((cell, j) => (
-              <td key={j} className="max-w-[240px] truncate px-2.5 py-1.5 font-mono text-ink/75" title={cell === null || cell === undefined ? "NULL" : String(cell)}>
+              <td key={j} className="max-w-[240px] truncate px-2.5 py-1.5 font-sans text-ink/75" title={cell === null || cell === undefined ? "NULL" : String(cell)}>
                 {cell === null || cell === undefined ? <span className="italic text-ink/30">NULL</span> : String(cell)}
               </td>
             ))}

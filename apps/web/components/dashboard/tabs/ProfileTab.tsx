@@ -81,7 +81,7 @@ export default function ProfileTab({ channelSlug, channelName }: ProfileTabProps
                   <p className="truncate text-[13px] font-semibold text-ink">
                     {row.display_name || row.platform}
                   </p>
-                  <p className="truncate font-mono text-[10px] text-ink/35">{row.id}</p>
+                  <p className="truncate font-sans text-[10px] text-ink/35">{row.id}</p>
                 </div>
                 <span
                   className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${

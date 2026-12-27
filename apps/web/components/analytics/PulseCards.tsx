@@ -155,7 +155,7 @@ function Stat({ label, value, sub }: { label: string; value: string; sub?: strin
   return (
     <div className="min-w-0">
       <p className="text-[10px] font-bold uppercase tracking-wide text-[var(--ui-ink-2)]">{label}</p>
-      <p className="mt-0.5 truncate text-[16px] font-black tabular-nums text-[var(--ui-ink)]">{value}</p>
+      <p className="mt-0.5 truncate font-display text-[16px] font-black tabular-nums text-[var(--ui-ink)]">{value}</p>
       {sub && <p className="truncate text-[10px] text-[var(--ui-ink-2)]">{sub}</p>}
     </div>
   );
@@ -255,7 +255,7 @@ export default function PulseCards({
 
         <div className="mt-4 flex flex-wrap items-end gap-3">
           <div className="flex items-baseline gap-1">
-            <span className="text-[34px] font-black leading-none tabular-nums text-[var(--ui-ink)]">
+            <span className="font-display text-[34px] font-black leading-none tabular-nums text-[var(--ui-ink)]">
               {rep.avg_rating > 0 ? rep.avg_rating.toFixed(1) : "-"}
             </span>
             <span className="text-[16px] font-bold text-[var(--ui-ink-2)]">&#9733;</span>
@@ -302,7 +302,7 @@ export default function PulseCards({
 
         <div className="mt-4 flex flex-wrap items-end gap-3">
           <div className="flex items-baseline gap-1.5">
-            <span className="text-[34px] font-black leading-none tabular-nums text-[var(--ui-ink)]">
+            <span className="font-display text-[34px] font-black leading-none tabular-nums text-[var(--ui-ink)]">
               {waiting.unanswered_texts}
             </span>
             <span className="pb-0.5 text-[12px] font-semibold text-[var(--ui-ink-2)]">

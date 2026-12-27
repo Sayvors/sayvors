@@ -1,29 +1,34 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono, IBM_Plex_Sans_Arabic } from "next/font/google";
+import { IBM_Plex_Sans_Arabic, Inter, Sora } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/lib/auth-context";
 import QueryProvider from "@/components/QueryProvider";
 import JobProgressProvider from "@/components/jobs/JobProgressProvider";
 import WebVitalsReporter from "@/components/WebVitalsReporter";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+// Body copy, tables and forms use Inter. Sora is reserved for page titles and
+// key figures (it sets ~10% wider, so it does not belong in dense body text).
+const inter = Inter({
+  variable: "--font-inter",
   subsets: ["latin"],
+  display: "swap",
   // We set font-family ourselves in globals.css and list an Arabic font next
-  // to Geist, so Next's metric-matched auto fallback is dead CSS that only
+  // to Inter, so Next's metric-matched auto fallback is dead CSS that only
   // adds weight. The real fallback (Plex Arabic) is declared below.
   adjustFontFallback: false,
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const sora = Sora({
+  variable: "--font-sora",
   subsets: ["latin"],
+  display: "swap",
   adjustFontFallback: false,
 });
 
-// Geist ships no Arabic glyphs, so without this the browser silently substitutes
-// a system font and the Arabic text renders smaller than the Latin beside it.
-// Listed after Geist in the stack, so Latin still uses Geist.
+// Neither Inter nor Sora ships Arabic glyphs, so without this the browser
+// silently substitutes a system font and Arabic text renders in a fallback
+// face. Listed after the Latin fonts in each stack, so Latin/figures use
+// Inter or Sora while Arabic always uses Plex Arabic.
 const plexArabic = IBM_Plex_Sans_Arabic({
   variable: "--font-arabic",
   subsets: ["arabic"],
@@ -56,7 +61,7 @@ export default function RootLayout({
       // common case and there is no hydration mismatch.
       lang="en"
       dir="ltr"
-      className={`${geistSans.variable} ${geistMono.variable} ${plexArabic.variable} h-full antialiased`}
+      className={`${inter.variable} ${sora.variable} ${plexArabic.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
         <AuthProvider>

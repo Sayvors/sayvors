@@ -146,7 +146,7 @@ export default function AnalyticsTab({ channelSlug, channelName }: AnalyticsTabP
               <div key={s.label} className="rounded-[8px] border-2 border-white bg-white/80 p-4">
                 <p className="text-[11px] font-semibold text-ink/50">{s.label}</p>
                 <div className="mt-1 flex items-baseline gap-2">
-                  <span className="text-[22px] font-bold text-ink">{s.value}</span>
+                  <span className="font-display text-[22px] font-bold text-ink">{s.value}</span>
                 </div>
               </div>
             ))}

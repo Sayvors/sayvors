@@ -215,7 +215,7 @@ export default function PromptLibrary({
                 className="flex items-start justify-between gap-3 py-3 text-[11px] leading-5 text-[var(--ai-ink-2)]"
               >
                 <div className="flex gap-3">
-                  <span className="font-mono text-[10px] font-bold text-[var(--ai-signal)]">
+                  <span className="font-sans text-[10px] font-bold text-[var(--ai-signal)]">
                     0{index + 1}
                   </span>
                   <span>{suggestion}</span>

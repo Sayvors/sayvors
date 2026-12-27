@@ -1468,7 +1468,7 @@ function ReviewsInner() {
           )}
 
           {view.kind === "detail" && active && (
-            <div className="space-y-3" style={{ fontFamily: "var(--font-geist-sans), var(--font-arabic), Roboto, Arial, sans-serif" }}>
+            <div className="space-y-3" style={{ fontFamily: "var(--font-inter), var(--font-arabic), Roboto, Arial, sans-serif" }}>
               {/* Case header — Material row */}
               <div className="rounded-lg border border-[#DADCE0] bg-white">
                 {/* Top bar: avatar + identity + status + Google mark */}
@@ -1962,7 +1962,7 @@ function ReviewsInner() {
                             {dt.engineSameAs} <a href="/dashboard/reviews/playground" target="_blank" rel="noreferrer" className="font-medium text-[#1A73E8] hover:underline">{dt.playground}</a> {dt.engineSteps}
                           </p>
                           {aiTrace && aiTrace.length > 0 && (
-                            <div className="max-h-48 overflow-auto rounded bg-[#F8F9FA] px-2 py-2 font-mono text-[10px] leading-4 text-[#5F6368] scrollbar-thin">
+                            <div className="max-h-48 overflow-auto rounded bg-[#F8F9FA] px-2 py-2 font-sans text-[10px] leading-4 text-[#5F6368] scrollbar-thin">
                               {aiTrace.map((ev, i) => {
                                 let resultLabel: string | null = null;
                                 if (ev.result) {
@@ -2010,7 +2010,7 @@ function ReviewsInner() {
                               <summary className="cursor-pointer list-none px-3 py-2 text-[11px] font-medium text-[#1A73E8] hover:underline">
                                 {fill(dt.traceSummary, { n: fmt(aiTrace.length) })}
                               </summary>
-                              <div className="max-h-64 overflow-auto border-t border-[#E8EAED] bg-[#FCFDFF] px-3 py-2 font-mono text-[10px] leading-4 text-[#5F6368]">
+                              <div className="max-h-64 overflow-auto border-t border-[#E8EAED] bg-[#FCFDFF] px-3 py-2 font-sans text-[10px] leading-4 text-[#5F6368]">
                                 {aiTrace.map((ev, i) => (
                                   <div key={i} className="border-b border-[#F1F3F4] py-1 last:border-0">
                                     <div>
@@ -2719,7 +2719,7 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
   );
 
   return (
-    <div className="space-y-4" style={{ fontFamily: "var(--font-geist-sans), var(--font-arabic), Roboto, Arial, sans-serif" }}>
+    <div className="space-y-4" style={{ fontFamily: "var(--font-inter), var(--font-arabic), Roboto, Arial, sans-serif" }}>
       {/* HEADER — Google Material, clean & functional */}
       <div className="rounded-lg border border-[#DADCE0] bg-white p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -3251,7 +3251,7 @@ function InsightCard({ review }: { review: ReviewItem }) {
     return Number.isNaN(d.getTime()) ? review.createdAt : d.toLocaleDateString(dateLocale, { month: "short", day: "numeric", year: "numeric" });
   })();
   return (
-    <div className="rounded-lg border border-[#DADCE0] bg-white p-4" style={{ fontFamily: "var(--font-geist-sans), var(--font-arabic), Roboto, Arial, sans-serif" }}>
+    <div className="rounded-lg border border-[#DADCE0] bg-white p-4" style={{ fontFamily: "var(--font-inter), var(--font-arabic), Roboto, Arial, sans-serif" }}>
       <div className="flex items-center justify-between gap-3">
         <h3 className="flex items-center gap-1.5 text-[13px] font-medium text-[#202124]">
           <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#F1F3F4] text-[#5F6368]">

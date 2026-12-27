@@ -505,7 +505,7 @@ export default function BillingPage() {
               </div>
               <div className="text-right">
                 <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-white/60">{b.creditsLeft}</p>
-                <p className="mt-1 text-[30px] font-black tabular-nums leading-none">
+                <p className="mt-1 font-display text-[30px] font-black tabular-nums leading-none">
                   {budget ? fmtMoney(budget.balance_dollars, locale) : "—"}
                 </p>
                 {lowBalance ? (

@@ -217,7 +217,7 @@ export default function CreditLedgerPage() {
         ].map((c) => (
           <div key={c.label} className="rounded-[8px] border border-ink/[0.06] bg-white p-5 shadow-sm dark:border-fog/[0.06] dark:bg-ink">
             <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-ink/40 dark:text-fog/40">{c.label}</p>
-            <p className={`mt-2 text-[26px] font-bold tabular-nums leading-none ${c.tone}`}>{c.value}</p>
+            <p className={`mt-2 font-display text-[26px] font-bold tabular-nums leading-none ${c.tone}`}>{c.value}</p>
             <p className="mt-1.5 text-[11px] text-ink/45 dark:text-fog/45">{c.note}</p>
           </div>
         ))}
@@ -263,7 +263,7 @@ export default function CreditLedgerPage() {
               <tbody className="divide-y divide-ink/[0.06] dark:divide-fog/[0.06]">
                 {billing.holds.map((h) => (
                   <tr key={h.id}>
-                    <td className="px-3 py-2 font-mono text-[10px] text-ink/45 dark:text-fog/45">{h.id.slice(0, 8)}…</td>
+                    <td className="px-3 py-2 font-sans text-[10px] text-ink/45 dark:text-fog/45">{h.id.slice(0, 8)}…</td>
                     <td className="px-3 py-2 text-right tabular-nums font-semibold text-deep-violet dark:text-violet-soft">{fmtMoney(h.reserved_cents, locale)}</td>
                     <td className="px-3 py-2 text-right tabular-nums text-ink/45 dark:text-fog/45">{fmtDate(h.expires_at)}</td>
                   </tr>

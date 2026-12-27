@@ -214,7 +214,7 @@ export default function UsagePage() {
               ].map((c) => (
                 <div key={c.label} className="rounded-[8px] border-2 border-white bg-white dark:border-fog/[0.06] dark:bg-[#1d1636] p-4">
                   <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/45 dark:text-fog/45">{c.label}</div>
-                  <div className="mt-2 text-[22px] font-bold tabular-nums text-ink dark:text-fog">{c.value}</div>
+                  <div className="mt-2 font-display text-[22px] font-bold tabular-nums text-ink dark:text-fog">{c.value}</div>
                 </div>
               ))}
             </div>

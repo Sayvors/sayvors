@@ -92,7 +92,7 @@ export default function LifetimeHero({
                     subject.key === mainKey ? "bg-[#F3EEFB]" : ""
                   }`}
                 >
-                  <span className="block font-mono text-[34px] font-bold leading-none tracking-tight text-[#14101F] tabular-nums">
+                  <span className="block font-display text-[34px] font-bold leading-none tracking-tight text-[#14101F] tabular-nums">
                     {subject.metrics.avg_rating == null ? "—" : formatRating(subject.metrics.avg_rating)}
                   </span>
                   <span className="mt-1 block text-[10px] text-[#6F6685]">/ 5.00</span>
@@ -113,7 +113,7 @@ export default function LifetimeHero({
                     subject.key === mainKey ? "bg-[#F3EEFB]" : ""
                   }`}
                 >
-                  <span className="block font-mono text-[30px] font-bold leading-none tracking-tight text-[#14101F] tabular-nums">
+                  <span className="block font-display text-[30px] font-bold leading-none tracking-tight text-[#14101F] tabular-nums">
                     {subject.metrics.total_reviews == null
                       ? "—"
                       : number.format(subject.metrics.total_reviews)}

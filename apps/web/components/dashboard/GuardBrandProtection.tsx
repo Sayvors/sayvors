@@ -983,7 +983,7 @@ function AlertCaseEditor({
               {copy.caseRecorded}
             </span>
             {alert.case_id && (
-              <span className="font-mono text-[var(--ui-ink)]">{alert.case_id}</span>
+              <span className="font-sans text-[var(--ui-ink)]">{alert.case_id}</span>
             )}
             {alert.submission_channel && (
               <span className="text-[var(--ui-ink-2)]">
@@ -1620,7 +1620,7 @@ export default function GuardBrandProtection() {
               <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-red-700/85">
                 {c.openFake}
               </p>
-              <p className="mt-1 text-[22px] font-bold leading-none text-red-700">
+              <p className="mt-1 font-display text-[22px] font-bold leading-none text-red-700">
                 {summary?.open_fake ?? 0}
               </p>
             </div>
@@ -1628,7 +1628,7 @@ export default function GuardBrandProtection() {
               <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-amber-800/85">
                 {c.openTampered}
               </p>
-              <p className="mt-1 text-[22px] font-bold leading-none text-amber-800">
+              <p className="mt-1 font-display text-[22px] font-bold leading-none text-amber-800">
                 {summary?.open_tampered ?? 0}
               </p>
             </div>
@@ -1636,7 +1636,7 @@ export default function GuardBrandProtection() {
               <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-orange-800/85">
                 {c.openWebsiteRisks}
               </p>
-              <p className="mt-1 text-[22px] font-bold leading-none text-orange-800">
+              <p className="mt-1 font-display text-[22px] font-bold leading-none text-orange-800">
                 {summary?.open_website ?? 0}
               </p>
             </div>
@@ -1768,7 +1768,7 @@ export default function GuardBrandProtection() {
                       <dt className="w-[72px] shrink-0 font-semibold text-[var(--ui-ink-2)]">
                         {c.placeIdShort}
                       </dt>
-                      <dd className="min-w-0 break-all font-mono text-[10.5px] text-[var(--ui-ink)]">
+                      <dd className="min-w-0 break-all font-sans text-[10.5px] text-[var(--ui-ink)]">
                         {row.place_id}
                       </dd>
                     </div>
@@ -2864,7 +2864,7 @@ export default function GuardBrandProtection() {
                                 <dt className="font-bold text-[var(--ui-ink)]">
                                   {c.mediaFingerprint}
                                 </dt>
-                                <dd className="break-all font-mono text-[10px] text-[var(--ui-ink-2)]">
+                                <dd className="break-all font-sans text-[10px] text-[var(--ui-ink-2)]">
                                   {mediaSha}
                                 </dd>
                               </div>

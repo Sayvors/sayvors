@@ -902,7 +902,7 @@ export default function McpConnections() {
         <div className="mt-3 rounded-[8px] border border-deep-violet/25 bg-deep-violet/[0.05] p-3">
           <p className="text-[11.5px] font-bold text-deep-violet">{copy.tokenOnce}</p>
           <div className="mt-2 flex items-center gap-2">
-            <code className="min-w-0 flex-1 truncate rounded-[8px] bg-white px-2 py-1.5 font-mono text-[12px] text-ink dark:bg-ink dark:text-fog">
+            <code className="min-w-0 flex-1 truncate rounded-[8px] bg-white px-2 py-1.5 font-sans text-[12px] text-ink dark:bg-ink dark:text-fog">
               {created.token}
             </code>
             <button
@@ -917,7 +917,7 @@ export default function McpConnections() {
             {copy.url}
           </p>
           <div className="mt-1 flex items-center gap-2">
-            <code className="min-w-0 flex-1 truncate rounded-[8px] bg-white px-2 py-1.5 font-mono text-[11.5px] text-ink dark:bg-ink dark:text-fog">
+            <code className="min-w-0 flex-1 truncate rounded-[8px] bg-white px-2 py-1.5 font-sans text-[11.5px] text-ink dark:bg-ink dark:text-fog">
               {created.mcp_url}
             </code>
             <button
@@ -965,7 +965,7 @@ export default function McpConnections() {
               <span className="min-w-[10rem] flex-1">
                 <span className="block truncate text-[12.5px] font-semibold text-ink dark:text-fog">
                   {row.name}{" "}
-                  <span className="font-mono text-[10.5px] font-normal text-ink/35 dark:text-fog/35">
+                  <span className="font-sans text-[10.5px] font-normal text-ink/35 dark:text-fog/35">
                     {row.prefix}…
                   </span>
                 </span>
@@ -1087,7 +1087,7 @@ export default function McpConnections() {
                             <td className="max-w-[160px] truncate px-2.5 py-2 font-semibold text-ink dark:text-fog">
                               {row.label}
                               {row.prefix ? (
-                                <span className="ms-1 font-mono text-[9.5px] font-normal text-ink/35 dark:text-fog/35">
+                                <span className="ms-1 font-sans text-[9.5px] font-normal text-ink/35 dark:text-fog/35">
                                   {row.prefix}…
                                 </span>
                               ) : null}
@@ -1119,7 +1119,7 @@ export default function McpConnections() {
                         key={tool.tool_name}
                         className="flex items-center justify-between gap-2 text-[11px]"
                       >
-                        <span className="truncate font-mono text-ink/65 dark:text-fog/65">
+                        <span className="truncate font-sans text-ink/65 dark:text-fog/65">
                           {tool.tool_name}
                         </span>
                         <span className="shrink-0 tabular-nums text-ink/50 dark:text-fog/50">

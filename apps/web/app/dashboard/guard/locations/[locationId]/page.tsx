@@ -1087,7 +1087,7 @@ export default function GuardLocationPage() {
               <h1 className="mt-1 text-[20px] font-bold tracking-tight text-[var(--ui-ink)] sm:text-[24px]">
                 {location.name}
               </h1>
-              <p className="mt-0.5 break-all font-mono text-[11px] text-[var(--ui-ink-2)]">
+              <p className="mt-0.5 break-all font-sans text-[11px] text-[var(--ui-ink-2)]">
                 {location.location_id}
                 {location.location_id !== location.channel_id
                   ? ` · ${location.channel_id}`
@@ -1490,7 +1490,7 @@ export default function GuardLocationPage() {
                     <dl className="mt-2.5 grid gap-x-5 gap-y-3 sm:grid-cols-2">
                       {hasField("place_id") && (
                         <InfoRow label={copy.placeIdLabel} wide>
-                          <span className="break-all font-mono text-[11px]">
+                          <span className="break-all font-sans text-[11px]">
                             {textField("place_id")}
                           </span>
                         </InfoRow>
@@ -1520,7 +1520,7 @@ export default function GuardLocationPage() {
                       )}
                       {hasField("store_code") && (
                         <InfoRow label={copy.storeCodeLabel}>
-                          <span className="break-all font-mono text-[11px]">
+                          <span className="break-all font-sans text-[11px]">
                             {textField("store_code")}
                           </span>
                         </InfoRow>

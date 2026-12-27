@@ -1455,7 +1455,7 @@ export default function DashboardPage() {
             {t.dashboard.subtitle}
           </p>
         </div>
-        <p className="hidden font-mono text-[10px] uppercase tracking-[0.16em] text-ink/35 dark:text-fog/35 sm:block">
+        <p className="hidden font-sans text-[10px] uppercase tracking-[0.16em] text-ink/35 dark:text-fog/35 sm:block">
           {new Date().toLocaleDateString(dateLocaleOf(locale), {
             weekday: "short",
             day: "2-digit",

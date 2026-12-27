@@ -1114,7 +1114,7 @@ function CandidateLogSection({
                         <p className="mt-0.5 text-amber-800">{row.error}</p>
                       )}
                     </td>
-                    <td className="break-all px-3 py-2 align-top font-mono text-[10px] text-[var(--ui-ink-2)]">
+                    <td className="break-all px-3 py-2 align-top font-sans text-[10px] text-[var(--ui-ink-2)]">
                       {row.content_sha256 ? row.content_sha256.slice(0, 16) : "—"}
                     </td>
                   </tr>
@@ -1634,7 +1634,7 @@ export default function GuardScanDetailPage() {
                                       <dt className="font-bold text-[var(--ui-ink)]">
                                         {copy.mediaFingerprint}
                                       </dt>
-                                      <dd className="break-all font-mono text-[10px] text-[var(--ui-ink-2)]">
+                                      <dd className="break-all font-sans text-[10px] text-[var(--ui-ink-2)]">
                                         {mediaSha}
                                       </dd>
                                     </div>

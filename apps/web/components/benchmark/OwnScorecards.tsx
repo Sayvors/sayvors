@@ -122,7 +122,7 @@ export default function OwnScorecards({
                   <h3 className="truncate text-[13px] font-bold text-[#14101F]" title={subject.name ?? undefined}>
                     {subject.name ?? subject.key}
                   </h3>
-                  <p className="mt-0.5 font-mono text-[10px] text-[#6F6685]">n={ratingCount}</p>
+                  <p className="mt-0.5 font-sans text-[10px] text-[#6F6685]">n={ratingCount}</p>
                 </div>
                 <div className="flex flex-wrap justify-end gap-1">
                   {selected && (
@@ -146,21 +146,21 @@ export default function OwnScorecards({
               <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
                 <div className="rounded-[8px] bg-[#F4F2F7] px-2 py-2.5">
                   <dt className="text-[9px] font-bold uppercase tracking-wide text-[#3B2D5E]">{b.metricRating}</dt>
-                  <dd className="mt-1 font-mono text-[18px] font-bold leading-none text-[#14101F]">
+                  <dd className="mt-1 font-display text-[18px] font-bold leading-none text-[#14101F]">
                     {rating !== null ? rating.toFixed(1) : "—"}
                   </dd>
                   <p className="mt-1 text-[8px] font-semibold leading-tight text-[#3B2D5E]">{gapLabel}</p>
                 </div>
                 <div className="rounded-[8px] bg-[#F4F2F7] px-2 py-2.5">
                   <dt className="text-[9px] font-bold uppercase tracking-wide text-[#3B2D5E]">{b.metricVelocityShort}</dt>
-                  <dd className="mt-1 font-mono text-[18px] font-bold leading-none text-[#14101F]">
+                  <dd className="mt-1 font-display text-[18px] font-bold leading-none text-[#14101F]">
                     {velocity !== null ? formatHeadlineValue("reviews_per_month", velocity) : "—"}
                   </dd>
                   <p className="mt-1 text-[8px] font-semibold text-[#3B2D5E]">{b.metricVelocity}</p>
                 </div>
                 <div className="rounded-[8px] bg-[#F4F2F7] px-2 py-2.5">
                   <dt className="text-[9px] font-bold uppercase tracking-wide text-[#3B2D5E]">{b.metricFiveStar}</dt>
-                  <dd className="mt-1 font-mono text-[18px] font-bold leading-none text-[#14101F]">
+                  <dd className="mt-1 font-display text-[18px] font-bold leading-none text-[#14101F]">
                     {fiveShare !== null ? `${fiveShare}%` : "—"}
                   </dd>
                   <p className="mt-1 text-[8px] font-semibold text-[#3B2D5E]">{b.metricFiveStar}</p>

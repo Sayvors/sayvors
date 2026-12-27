@@ -59,7 +59,7 @@ export default function ResearchProvenance({
       <details className="border-y border-[var(--ai-line)] py-3">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-[12px] font-bold marker:content-none">
           <span>{copy.howSearched}</span>
-          <span className="font-mono text-[10px] font-normal text-[var(--ai-muted)]">
+          <span className="font-sans text-[10px] font-normal text-[var(--ai-muted)]">
             {String(search.provider ?? "Bing public web")}
           </span>
         </summary>
@@ -77,7 +77,7 @@ export default function ResearchProvenance({
               <p className="text-[9px] font-bold uppercase tracking-wide text-[var(--ai-muted)]">
                 {label}
               </p>
-              <p className="mt-1 font-mono text-[15px] font-bold text-[var(--ai-ink)]">
+              <p className="mt-1 font-sans text-[15px] font-bold text-[var(--ai-ink)]">
                 {value}
               </p>
             </div>

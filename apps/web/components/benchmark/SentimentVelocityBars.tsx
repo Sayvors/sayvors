@@ -163,12 +163,12 @@ export default function SentimentVelocityBars({
                         <span className="h-full bg-[#D8D8DC]" style={{ width: `${row.neutral}%` }} />
                         <span className="h-full bg-[#B3123A]" style={{ width: `${row.negative}%` }} />
                       </div>
-                      <p className="mt-1 font-mono text-[9px] text-[#3B2D5E]">
+                      <p className="mt-1 font-sans text-[9px] text-[#3B2D5E]">
                         {Math.round(row.positive)}% {b.sentimentPositive} · {Math.round(row.neutral)}% {b.sentimentNeutral} · {Math.round(row.negative)}% {b.sentimentNegative}
                       </p>
                     </div>
                     <div className="text-end">
-                      <p className="font-mono text-[10px] font-bold text-[#3B2D5E]">
+                      <p className="font-sans text-[10px] font-bold text-[#3B2D5E]">
                         {fill(b.basedOnReviews, { n: String(sampleSize(row.subject)) })}
                       </p>
                       {lowSample(row.subject) && (
@@ -237,7 +237,7 @@ export default function SentimentVelocityBars({
                         />
                       </div>
                     </div>
-                    <span className="min-w-8 text-end font-mono text-[12px] font-bold text-[#3D1D6E]">
+                    <span className="min-w-8 text-end font-sans text-[12px] font-bold text-[#3D1D6E]">
                       {formatHeadlineValue("reviews_per_month", row.velocity)}
                       <span className="ml-1 text-[9px] font-semibold text-[#6F6685]">
                         {b.metricVelocityShort}

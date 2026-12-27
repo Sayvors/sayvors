@@ -193,7 +193,7 @@ export default function RunHistory({
               <span className="block text-[12px] font-bold text-[var(--ai-ink)]">
                 {run.prompt_title}
               </span>
-              <span className="mt-1 block font-mono text-[10px] text-[var(--ai-muted)]">
+              <span className="mt-1 block font-sans text-[10px] text-[var(--ai-muted)]">
                 {copy.stages[run.status] ?? run.status} · {run.source_count} {(copy.sources ?? copy.stages.completed).toLowerCase()}
               </span>
             </button>

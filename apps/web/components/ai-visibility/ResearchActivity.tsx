@@ -100,13 +100,13 @@ export default function ResearchActivity({
                   : "text-[var(--ai-muted)] opacity-55"
               }`}
             >
-              <span className="w-4 font-mono text-[10px]">
+              <span className="w-4 font-sans text-[10px]">
                 {done ? "✓" : active ? "→" : "·"}
               </span>
               <span className="min-w-0 flex-1">
                 {label}
                 {detail && detail !== copy.activityNow ? (
-                  <span className="ms-2 font-mono text-[10px] text-[var(--ai-muted)]">
+                  <span className="ms-2 font-sans text-[10px] text-[var(--ai-muted)]">
                     {detail}
                   </span>
                 ) : null}

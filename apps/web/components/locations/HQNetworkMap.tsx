@@ -428,7 +428,7 @@ export default function HQNetworkMap({
                   </button>
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
-                  <span className="font-mono text-[15px] font-bold tabular-nums text-ink dark:text-fog">
+                  <span className="font-sans text-[15px] font-bold tabular-nums text-ink dark:text-fog">
                     {selected.loc.rating != null ? selected.loc.rating.toFixed(1) : "—"}
                     <span className="text-[11px] text-[#F5A623]">★</span>
                   </span>

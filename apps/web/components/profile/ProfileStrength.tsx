@@ -44,7 +44,7 @@ export default function ProfileStrength({ profile }: { profile: Profile }) {
             {fill(pf.strengthSub, { done: fmt(done), total: fmt(checks.length) })}
           </p>
         </div>
-        <span className={`text-[24px] font-black tabular-nums leading-none ${tone.text}`}>
+        <span className={`font-display text-[24px] font-black tabular-nums leading-none ${tone.text}`}>
           {fill(pf.strengthSr, { n: fmt(percent) })}
         </span>
       </div>

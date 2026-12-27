@@ -701,7 +701,7 @@ function IssuesContent() {
               <p className="text-[9px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
                 {stat.label}
               </p>
-              <p className={`mt-1 text-[18px] font-bold tabular-nums ${stat.tone}`}>
+              <p className={`mt-1 font-display text-[18px] font-bold tabular-nums ${stat.tone}`}>
                 {stat.value}
               </p>
             </div>

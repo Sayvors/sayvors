@@ -245,7 +245,7 @@ export default function GoogleReviewCard({
       tabIndex={0}
       role="button"
       aria-label={fill(c.ariaOpen, { reviewer: review.reviewer, stars: fmt(review.rating) })}
-      style={{ fontFamily: "var(--font-geist-sans), var(--font-arabic), Roboto, Arial, sans-serif" }}
+      style={{ fontFamily: "var(--font-inter), var(--font-arabic), Roboto, Arial, sans-serif" }}
       className="group w-full cursor-pointer rounded-lg border border-[#DADCE0] bg-white text-left outline-none transition hover:border-[#BDC1C6] focus-visible:ring-2 focus-visible:ring-[#1A73E8]/30 focus-visible:ring-offset-1"
     >
       {/* Business / location header, mirroring the Google Business Profile list. */}
@@ -505,7 +505,7 @@ export function GoogleReviewCompact({
       tabIndex={0}
       role="button"
       aria-label={fill(c.ariaOpen, { reviewer: review.reviewer, stars: fmt(review.rating) })}
-      style={{ fontFamily: "var(--font-geist-sans), var(--font-arabic), Roboto, Arial, sans-serif" }}
+      style={{ fontFamily: "var(--font-inter), var(--font-arabic), Roboto, Arial, sans-serif" }}
       className="group flex w-full cursor-pointer flex-col rounded-lg border border-[#DADCE0] bg-white text-left outline-none transition hover:border-[#BDC1C6] focus-visible:ring-2 focus-visible:ring-[#1A73E8]/30 focus-visible:ring-offset-1"
     >
       <div className="flex gap-3 px-4 pt-4">

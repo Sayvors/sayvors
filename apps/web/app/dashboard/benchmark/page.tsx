@@ -524,7 +524,7 @@ export default function BenchmarkPage() {
                       <p className="mt-0.5 truncate text-[11px] text-[#3B2D5E]" title={place.address}>{place.address}</p>
                     ) : null}
                     <div className="mt-3 flex items-center gap-1.5">
-                      <span className="font-mono text-[20px] font-bold leading-none text-[#14101F]">
+                      <span className="font-display text-[20px] font-bold leading-none text-[#14101F]">
                         {place.rating != null ? place.rating.toFixed(1) : "—"}
                       </span>
                       <span className="text-[14px] text-[#F5A623]">★</span>

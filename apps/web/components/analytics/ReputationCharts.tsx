@@ -116,7 +116,7 @@ export function DonutChart({
           })}
         </svg>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-          <span className="font-mono text-[26px] font-bold leading-none text-[var(--ui-ink,#14101F)]">{centerValue}</span>
+          <span className="font-display text-[26px] font-bold leading-none text-[var(--ui-ink,#14101F)]">{centerValue}</span>
           <span className="mt-1 max-w-24 text-[10px] font-semibold uppercase tracking-wide text-[var(--ui-ink-2,#3B2D5E)]">
             {centerLabel}
           </span>
@@ -133,7 +133,7 @@ export function DonutChart({
               />
               <span className="truncate">{segment.label}</span>
             </span>
-            <span className="shrink-0 font-mono font-bold text-[var(--ui-ink,#14101F)]">
+            <span className="shrink-0 font-sans font-bold text-[var(--ui-ink,#14101F)]">
               {pct(segment.value, total)}%
             </span>
           </li>
@@ -207,7 +207,7 @@ export function ReviewVolumeBars({
           const height = Math.max(4, (row.value / max) * 88);
           return (
             <div key={row.label} className="flex min-w-0 flex-1 flex-col items-center justify-end gap-1.5">
-              <span className="font-mono text-[9px] font-bold text-[var(--ui-ink-2,#3B2D5E)]">{row.value}</span>
+              <span className="font-sans text-[9px] font-bold text-[var(--ui-ink-2,#3B2D5E)]">{row.value}</span>
               <div
                 data-highlight={highlight ? "true" : "false"}
                 title={`${row.label}: ${row.value}`}
@@ -306,7 +306,7 @@ export function RatingTrend({
         })}
       </svg>
       <figcaption className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[9px] text-[var(--ui-ink-2,#3B2D5E)]/70">
-        <span className="font-mono font-bold text-[#3D1D6E] dark:text-[#C9A8FF]">Avg {average.toFixed(1)}</span>
+        <span className="font-sans font-bold text-[#3D1D6E] dark:text-[#C9A8FF]">Avg {average.toFixed(1)}</span>
         {[5, 4, 3, 2, 1].map((rating) => (
           <span key={rating} className="inline-flex items-center gap-1">
             <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: RATING_COLORS[rating] }} />

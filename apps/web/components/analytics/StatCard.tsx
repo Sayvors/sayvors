@@ -85,7 +85,7 @@ export function StatCard({
         )}
       </div>
       <div className="mt-1 flex items-baseline gap-2">
-        <p className="text-[22px] font-bold text-[var(--ui-ink)]">{value}</p>
+        <p className="font-display text-[22px] font-bold text-[var(--ui-ink)]">{value}</p>
         <DeltaChip delta={delta ?? null} suffix={deltaSuffix} noPriorData={noPriorData} />
       </div>
       {sub && <p className="text-[10px] text-[var(--ui-ink-2)]">{sub}</p>}

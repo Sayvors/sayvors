@@ -50,7 +50,7 @@ export default function QuestionResults({
                   <p className="min-w-0 flex-1 text-[13px] font-semibold leading-6 text-[var(--ai-ink)]">
                     {question.question_text}
                   </p>
-                  <span className="rounded-full bg-[var(--ai-sunken)] px-2.5 py-1 font-mono text-[9px] font-bold uppercase text-[var(--ai-muted)]">
+                  <span className="rounded-full bg-[var(--ai-sunken)] px-2.5 py-1 font-sans text-[9px] font-bold uppercase text-[var(--ai-muted)]">
                     {question.language} · {question.research_priority}
                   </span>
                 </div>

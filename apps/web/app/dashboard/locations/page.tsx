@@ -310,7 +310,7 @@ function GoogleCurrentPanel({
   if (!lines.length) return null;
   return (
     <div className="rounded-[10px] border border-ink/[0.06] border-s-[3px] border-s-sky-400/70 bg-ink/[0.015] p-3 dark:border-fog/[0.06] dark:border-s-sky-400/50 dark:bg-fog/[0.03]">
-      <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-sky-700 dark:text-sky-300">
+      <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.16em] text-sky-700 dark:text-sky-300">
         {copy.currentOnGoogle}
       </p>
       <ul className="mt-1.5 space-y-0.5 text-[12px] text-ink/70 dark:text-fog/70">
@@ -355,7 +355,7 @@ function BulkGoogleCurrentPanel({
   if (!rows || rows.length === 0) return null;
   return (
     <div className="rounded-[10px] border border-ink/[0.06] border-s-[3px] border-s-sky-400/70 bg-ink/[0.015] p-3 dark:border-fog/[0.06] dark:border-s-sky-400/50 dark:bg-fog/[0.03]">
-      <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-sky-700 dark:text-sky-300">
+      <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.16em] text-sky-700 dark:text-sky-300">
         {copy.currentOnGoogle}
       </p>
       <ul className="mt-1.5 space-y-1 text-[12px] text-ink/70 dark:text-fog/70">
@@ -881,7 +881,7 @@ function CompletenessCard({ profile }: { profile: LocationSnapshot }) {
       <p className="mt-0.5 text-[11px] leading-relaxed text-ink/45 dark:text-fog/45">{hc.sub}</p>
 
       <div className="mt-3 flex items-center gap-3">
-        <p className={`text-[30px] font-bold leading-none tabular-nums ${tone}`}>
+        <p className={`font-display text-[30px] font-bold leading-none tabular-nums ${tone}`}>
           {data.score}
           <span className="text-[13px] font-semibold text-ink/35 dark:text-fog/35">/100</span>
         </p>

@@ -452,7 +452,7 @@ export default function TicketsPage() {
           ].map((s) => (
             <div key={s.label} className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-2.5">
               <p className="text-[9px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">{s.label}</p>
-              <p className={`mt-1 text-[18px] font-bold tabular-nums ${s.tone}`}>{s.value}</p>
+              <p className={`mt-1 font-display text-[18px] font-bold tabular-nums ${s.tone}`}>{s.value}</p>
             </div>
           ))}
         </div>

@@ -167,7 +167,7 @@ function TrendPanel({
               </text>
             ))}
           </svg>
-          <div className="mt-1 flex justify-between font-mono text-[9px] text-[#6F6685]">
+          <div className="mt-1 flex justify-between font-sans text-[9px] text-[#6F6685]">
             <span>{dateLabel(domain.start)}</span>
             <span>{dateLabel(domain.end)}</span>
           </div>

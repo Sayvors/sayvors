@@ -86,7 +86,7 @@ export default function QuickAccess() {
     >
       <div className="flex items-center gap-2 border-b border-ink/[0.06] px-4 py-3 dark:border-fog/[0.06]">
         <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-deep-violet dark:bg-violet-soft" />
-        <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.18em] text-ink/40 dark:text-fog/40">
+        <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.18em] text-ink/40 dark:text-fog/40">
           {copy.title}
         </p>
       </div>

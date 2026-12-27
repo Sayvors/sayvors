@@ -137,7 +137,7 @@ function Row({ label, value, href }: { label: string; value: string; href?: stri
 function Counter({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)] px-4 py-3">
-      <p className="text-[20px] font-bold tabular-nums text-[var(--ui-ink)]">
+      <p className="font-display text-[20px] font-bold tabular-nums text-[var(--ui-ink)]">
         {value}
       </p>
       <p className="mt-0.5 text-[12px] text-[var(--ui-ink-2)]">{label}</p>

@@ -44,20 +44,29 @@
   --color-card: var(--card-bg);
   --color-card-border: var(--card-border);
   --color-accent-soft: var(--accent-soft);
-  /* Geist is Latin-only; include Plex Arabic in the `font-sans` token so
+  /* Inter is Latin-only; include Plex Arabic in the `font-sans` token so
      every element that opts into the Tailwind utility (including the
      dashboard shell) still gets the Arabic face instead of a system
      fallback. */
-  --font-sans: var(--font-geist-sans), var(--font-arabic), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-inter), var(--font-arabic), ui-sans-serif, system-ui, sans-serif;
+  /* Sora is only for page titles and key figures (it sets wider than Inter). */
+  --font-display: var(--font-sora), var(--font-arabic), ui-sans-serif, system-ui, sans-serif;
+  /* No monospace figures in the product UI: legacy font-mono utilities
+     resolve to Inter so figures, labels and tables stay on the body face. */
+  --font-mono: var(--font-inter), var(--font-arabic), ui-sans-serif, system-ui, sans-serif;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  /* Geist is Latin-only, so the Arabic face must sit behind it in the stack:
-     Latin glyphs are served by Geist, Arabic by Plex Arabic. */
-  font-family: var(--font-geist-sans), var(--font-arabic), ui-sans-serif, system-ui, sans-serif;
+  /* Inter has no Arabic glyphs, so Plex Arabic sits directly behind it:
+     Latin glyphs use Inter, Arabic uses IBM Plex Sans Arabic. */
+  font-family: var(--font-inter), var(--font-arabic), ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Every page title uses Sora; Arabic glyphs fall through to Plex Arabic. */
+h1 {
+  font-family: var(--font-sora), var(--font-arabic), ui-sans-serif, system-ui, sans-serif;
 }
 
 /*
@@ -564,7 +573,7 @@ html[lang="ar"] {
 
 .ai-metric-value {
   margin-top: var(--ai-space-2);
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-family: var(--font-sora), var(--font-arabic), ui-sans-serif, system-ui, sans-serif;
   font-size: clamp(1.75rem, 3vw, 2.5rem);
   font-weight: 700;
   line-height: 1;
@@ -574,7 +583,7 @@ html[lang="ar"] {
 
 .ai-eyebrow {
   color: var(--ai-muted);
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-family: var(--font-inter), var(--font-arabic), ui-sans-serif, system-ui, sans-serif;
   font-size: 0.6875rem;
   font-weight: 700;
   letter-spacing: 0.12em;

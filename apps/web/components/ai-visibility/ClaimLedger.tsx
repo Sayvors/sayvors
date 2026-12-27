@@ -55,7 +55,7 @@ export default function ClaimLedger({
                   href={href}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex min-h-8 items-center rounded-md border border-[var(--ai-line)] px-2 font-mono text-[10px] font-bold text-[var(--ai-accent)] hover:bg-[var(--ai-sunken)]"
+                  className="inline-flex min-h-8 items-center rounded-md border border-[var(--ai-line)] px-2 font-sans text-[10px] font-bold text-[var(--ai-accent)] hover:bg-[var(--ai-sunken)]"
                 >
                   {id} · {source?.title ?? copy.evidence}
                 </a>

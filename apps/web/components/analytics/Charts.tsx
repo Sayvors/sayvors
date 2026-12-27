@@ -388,7 +388,7 @@ export function RatingDistribution({
         size={size}
         thickness={16}
       />
-      <p className="text-center font-mono text-[10px] text-[var(--ui-ink-2,#3B2D5E)]">
+      <p className="text-center font-sans text-[10px] text-[var(--ui-ink-2,#3B2D5E)]">
         {c.reviewsTotal.replace("{count}", String(total))}
       </p>
       {source && (
@@ -442,7 +442,7 @@ export function SentimentSplitBar({
         size={156}
         thickness={16}
       />
-      <p className="text-center font-mono text-[10px] text-[var(--ui-ink-2,#3B2D5E)]">
+      <p className="text-center font-sans text-[10px] text-[var(--ui-ink-2,#3B2D5E)]">
         {c.reviewsTotal.replace("{count}", String(total))}
       </p>
       {source && (

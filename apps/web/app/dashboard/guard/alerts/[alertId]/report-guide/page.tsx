@@ -401,7 +401,7 @@ export default function GuardReportGuidePage() {
                     {field.value ? (
                       <div
                         className={`mt-2.5 whitespace-pre-wrap break-words rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3 text-[12px] leading-relaxed text-[var(--ui-ink)] ${
-                          field.multiline ? "" : "font-mono text-[11.5px]"
+                          field.multiline ? "" : "font-sans text-[11.5px]"
                         }`}
                       >
                         {field.value}
@@ -488,7 +488,7 @@ export default function GuardReportGuidePage() {
                         </button>
                       </div>
                     </div>
-                    <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3 font-mono text-[10.5px] leading-relaxed text-[var(--ui-ink)]">
+                    <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3 font-sans text-[10.5px] leading-relaxed text-[var(--ui-ink)]">
                       {packet.maps_urls_csv}
                     </pre>
                   </div>

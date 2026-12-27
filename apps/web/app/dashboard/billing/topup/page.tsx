@@ -170,7 +170,7 @@ export default function TopUpPage() {
         <div className="mt-5 grid gap-3 sm:grid-cols-3">
           <div className="rounded-[8px] border border-ink/[0.07] bg-white p-4 dark:border-fog/[0.08] dark:bg-ink/60">
             <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/40 dark:text-fog/40">{u.msgsThisMonth}</p>
-            <p className="mt-1 text-[18px] font-bold tabular-nums text-ink dark:text-fog">
+            <p className="mt-1 font-display text-[18px] font-bold tabular-nums text-ink dark:text-fog">
               {fmtNum(usedMessages, locale)}
               <span className="text-[12px] font-medium text-ink/40 dark:text-fog/40">
                 {" / "}
@@ -183,7 +183,7 @@ export default function TopUpPage() {
             <div className="mt-1 flex items-center gap-2">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/Sayvors_Credits.png" alt="" width={26} height={26} className="h-[26px] w-[26px] shrink-0" />
-              <p className="text-[18px] font-bold tabular-nums text-ink dark:text-fog">
+              <p className="font-display text-[18px] font-bold tabular-nums text-ink dark:text-fog">
                 {fmtNum(Math.round(balanceCredits), locale)}
                 <span className="ml-1 text-[11px] font-semibold text-ink/40 dark:text-fog/40">SC</span>
               </p>

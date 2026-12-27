@@ -295,7 +295,7 @@ export default function PresenceChart({
 
       {/* Headline numbers for the selected metric */}
       <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-        <p className="text-[20px] font-bold leading-none text-[var(--ui-ink)] sm:text-[22px]">
+        <p className="font-display text-[20px] font-bold leading-none text-[var(--ui-ink)] sm:text-[22px]">
           {fmtNum(totals.sum, locale)}
         </p>
         <p className="text-[10px] text-[var(--ui-ink-2)]">

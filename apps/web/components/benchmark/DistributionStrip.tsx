@@ -142,7 +142,7 @@ export default function DistributionStrip({
                   </p>
                 </div>
                 <div className="text-end">
-                  <p className="font-mono text-[20px] font-bold leading-none text-[#3D1D6E]">
+                  <p className="font-display text-[20px] font-bold leading-none text-[#3D1D6E]">
                     {row.own ? formatHeadlineValue(row.metric.key, row.own.value) : "—"}
                   </p>
                   <p className="mt-1 text-[10px] font-semibold text-[#3B2D5E]">{row.gap}</p>
@@ -194,7 +194,7 @@ export default function DistributionStrip({
                             />
                           )}
                         </div>
-                        <span className="text-end font-mono text-[11px] font-bold text-[#3B2D5E]">
+                        <span className="text-end font-sans text-[11px] font-bold text-[#3B2D5E]">
                           {formatHeadlineValue(row.metric.key, point.value)}
                         </span>
                       </div>

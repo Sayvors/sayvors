@@ -403,7 +403,7 @@ export default function ReviewPlaygroundPage() {
               <p className="mt-1 text-[11px] text-ink/45">
                 {analyzingEvent?.model && (
                   <span>
-                    {pl.modelIs} <span className="font-mono font-semibold text-ink/70">{analyzingEvent.model}</span>
+                    {pl.modelIs} <span className="font-sans font-semibold text-ink/70">{analyzingEvent.model}</span>
                     {analyzingEvent?.model_source && <span> ({analyzingEvent.model_source})</span>}
                   </span>
                 )}
@@ -411,7 +411,7 @@ export default function ReviewPlaygroundPage() {
                 {retrievalEvent && (
                   <span>
                     {pl.bankIs}{" "}
-                    <span className="font-mono font-semibold text-ink/70">
+                    <span className="font-sans font-semibold text-ink/70">
                       {bankNameOf(retrievalEvent.bank_id ?? linkedBank)}
                     </span>
                   </span>
@@ -449,7 +449,7 @@ export default function ReviewPlaygroundPage() {
                 </h3>
                 <p className="mt-1 text-[12px] text-ink/65">{relevanceEvent.relevance.reason}</p>
                 {relevanceEvent.relevance.evidence && (
-                  <p className="mt-0.5 font-mono text-[11px] text-ink/40">{relevanceEvent.relevance.evidence}</p>
+                  <p className="mt-0.5 font-sans text-[11px] text-ink/40">{relevanceEvent.relevance.evidence}</p>
                 )}
               </div>
             )}
@@ -481,7 +481,7 @@ export default function ReviewPlaygroundPage() {
                       <span className="ml-2 text-ink/60">{iss.detail}</span>
                       <div className="mt-1 flex flex-wrap gap-1">
                         {iss.keywords.slice(0, 6).map((k, ki) => (
-                          <span key={`${k}-${ki}`} className="rounded bg-ink/[0.05] px-1.5 py-0.5 font-mono text-[10px] text-ink/50">
+                          <span key={`${k}-${ki}`} className="rounded bg-ink/[0.05] px-1.5 py-0.5 font-sans text-[10px] text-ink/50">
                             {k}
                           </span>
                         ))}
@@ -594,14 +594,14 @@ export default function ReviewPlaygroundPage() {
                     }
                     return (
                       <div key={i} className="rounded-[8px] bg-white px-3 py-2 text-[12px] shadow-sm">
-                        <span className="font-mono font-bold text-emerald-700">
+                        <span className="font-sans font-bold text-emerald-700">
                           🔧 {e.tool ?? (e.need ? `evidence:${e.need}` : "evidence")}
                         </span>
                         {e.args && Object.keys(e.args).length > 0 && (
-                          <span className="ml-2 font-mono text-[11px] text-ink/45">{JSON.stringify(e.args)}</span>
+                          <span className="ml-2 font-sans text-[11px] text-ink/45">{JSON.stringify(e.args)}</span>
                         )}
                         {e.query && (
-                          <span className="ml-2 font-mono text-[11px] text-ink/45">“{e.query}”</span>
+                          <span className="ml-2 font-sans text-[11px] text-ink/45">“{e.query}”</span>
                         )}
                         {(toolResults[i]?.result || countLabel) && (
                           <p className="mt-1 line-clamp-2 text-ink/60">
@@ -641,7 +641,7 @@ export default function ReviewPlaygroundPage() {
                           <span className="font-semibold text-ink/80">{f.strategy}</span>
                           <p className="mt-0.5 text-ink/60">{f.reason}</p>
                           {f.evidence && (
-                            <p className="mt-0.5 font-mono text-[11px] text-ink/40">“{f.evidence}”</p>
+                            <p className="mt-0.5 font-sans text-[11px] text-ink/40">“{f.evidence}”</p>
                           )}
                         </div>
                       ))}
@@ -667,7 +667,7 @@ export default function ReviewPlaygroundPage() {
                               <span className="text-ink/70">“{c.claim}”</span>
                               <span className="ml-1.5 text-ink/40">[{c.kind}]</span>
                               {c.source !== "NONE" && (
-                                <p className="mt-0.5 font-mono text-[10px] text-ink/45">src: {c.source}</p>
+                                <p className="mt-0.5 font-sans text-[10px] text-ink/45">src: {c.source}</p>
                               )}
                             </div>
                           ))}

@@ -1544,7 +1544,7 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
               <strong>{st.dangerModal.bodyPost}</strong>
             </p>
             <label className="mt-3 block text-[11px] font-semibold text-ink/55 dark:text-fog/55">
-              {st.dangerModal.typePre} <span className="font-mono text-red-600 dark:text-red-400">DELETE MY DATA</span> {st.dangerModal.typePost}
+              {st.dangerModal.typePre} <span className="font-sans text-red-600 dark:text-red-400">DELETE MY DATA</span> {st.dangerModal.typePost}
               <input
                 autoFocus
                 value={dangerPhrase}

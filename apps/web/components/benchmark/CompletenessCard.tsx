@@ -49,7 +49,7 @@ export default function CompletenessCard({ subjects }: { subjects: ComparisonSub
                       <div className="h-2 flex-1 overflow-hidden rounded-full bg-[#F1F2F5]">
                         <div className="h-full rounded-full bg-[#3D1D6E]" style={{ width: `${pct}%` }} />
                       </div>
-                      <dd className="w-10 shrink-0 text-right font-mono text-[10px] text-[#3B2D5E]">
+                      <dd className="w-10 shrink-0 text-right font-sans text-[10px] text-[#3B2D5E]">
                         {part.score}/{part.max}
                       </dd>
                     </div>

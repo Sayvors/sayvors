@@ -106,13 +106,13 @@ function ReviewList({ subjects }: { subjects: SubjectReviews[] }) {
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
-                    <span className="rounded-[8px] bg-[#F4F2F7] px-2 py-1 font-mono text-[10px] font-bold text-[#3B2D5E]">
+                    <span className="rounded-[8px] bg-[#F4F2F7] px-2 py-1 font-sans text-[10px] font-bold text-[#3B2D5E]">
                       {ratingLabel(review.rating)}
                     </span>
                     {review.time ? (
                       <time
                         dateTime={review.time}
-                        className="font-mono text-[9px] text-[#6F6685]"
+                        className="font-sans text-[9px] text-[#6F6685]"
                       >
                         {dateFormat.format(new Date(review.time))}
                       </time>

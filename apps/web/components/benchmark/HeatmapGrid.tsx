@@ -178,14 +178,14 @@ export default function HeatmapGrid() {
                   {p.label || p.name || p.place_id}
                 </h3>
                 <div>
-                  <p className="font-mono text-[24px] font-bold leading-none">
+                  <p className="font-display text-[24px] font-bold leading-none">
                     {p.rating != null ? p.rating.toFixed(1) : "—"}
                     <span aria-hidden className="ms-0.5 text-[13px]">★</span>
                   </p>
                   <p className="mt-1 text-[10px] font-semibold uppercase tracking-wide" style={{ color: tone.fg, opacity: 0.85 }}>
                     {p.rating != null ? (b.avgRating ?? "Avg rating") : (b.heatmapNoRating ?? "No rating")}
                   </p>
-                  <p className="mt-1.5 font-mono text-[12px] font-bold" style={{ color: tone.fg, opacity: 0.9 }}>
+                  <p className="mt-1.5 font-sans text-[12px] font-bold" style={{ color: tone.fg, opacity: 0.9 }}>
                     {p.review_count ?? 0} <span className="text-[9px] font-semibold">{b.reviews ?? "reviews"}</span>
                   </p>
                 </div>

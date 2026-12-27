@@ -139,7 +139,7 @@ export default function InsightsCardsSection({
                 Low-star reviews vs the prior 7 days.
               </p>
               <div className="mt-4 flex items-baseline gap-2">
-                <span className="text-[30px] font-black leading-none tabular-nums text-[var(--ui-ink)]">
+                <span className="font-display text-[30px] font-black leading-none tabular-nums text-[var(--ui-ink)]">
                   {lowReviews}
                 </span>
                 <span className="text-[12px] font-semibold text-[var(--ui-ink-2)]">

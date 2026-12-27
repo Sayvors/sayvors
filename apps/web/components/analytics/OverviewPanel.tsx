@@ -62,13 +62,13 @@ function ResponseTimeCard({ responseTime }: {
       <div className="mt-3 flex flex-wrap gap-6">
         <div>
           <p className="text-[10px] uppercase tracking-wide text-[var(--ui-ink-2)]">{k.responseMedian}</p>
-          <p className="text-[22px] font-bold text-[var(--ui-ink)]">
+          <p className="font-display text-[22px] font-bold text-[var(--ui-ink)]">
             {formatDuration(responseTime.median_seconds, k)}
           </p>
         </div>
         <div>
           <p className="text-[10px] uppercase tracking-wide text-[var(--ui-ink-2)]">{k.responseP90}</p>
-          <p className="text-[22px] font-bold text-[var(--ui-ink)]">
+          <p className="font-display text-[22px] font-bold text-[var(--ui-ink)]">
             {formatDuration(responseTime.p90_seconds, k)}
           </p>
         </div>

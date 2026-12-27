@@ -158,7 +158,7 @@ export function StatTile({ label, value }: { label: string; value: string }) {
       <dt className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ui-ink-2)]">
         {label}
       </dt>
-      <dd className="mt-1 text-[20px] font-bold leading-none tabular-nums text-[var(--ui-ink)]">
+      <dd className="mt-1 font-display text-[20px] font-bold leading-none tabular-nums text-[var(--ui-ink)]">
         {value}
       </dd>
     </div>

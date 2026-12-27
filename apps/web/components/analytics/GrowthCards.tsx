@@ -42,7 +42,7 @@ function FunnelStep({ label, value, sub }: { label: string; value: string; sub?:
   return (
     <div className="min-w-0 flex-1 rounded-[8px] bg-[var(--ui-sunken)] px-3 py-2.5">
       <p className="text-[10px] font-bold uppercase tracking-wide text-[var(--ui-ink-2)]">{label}</p>
-      <p className="mt-0.5 text-[20px] font-black leading-none tabular-nums text-[var(--ui-ink)]">{value}</p>
+      <p className="mt-0.5 font-display text-[20px] font-black leading-none tabular-nums text-[var(--ui-ink)]">{value}</p>
       {sub && <p className="mt-1 truncate text-[10px] text-[var(--ui-ink-2)]">{sub}</p>}
     </div>
   );
@@ -192,7 +192,7 @@ export default function GrowthCardsSection({
           <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">{gc.contactsTitle}</h3>
           <p className="text-[11px] text-[var(--ui-ink-2)]">{gc.contactsSub}</p>
           <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-[30px] font-black leading-none tabular-nums text-[var(--ui-ink)]">{fmt(c.new_contacts)}</span>
+            <span className="font-display text-[30px] font-black leading-none tabular-nums text-[var(--ui-ink)]">{fmt(c.new_contacts)}</span>
             <span className="text-[12px] font-semibold text-[var(--ui-ink-2)]">{gc.newWord}</span>
             {c.delta_pct !== null && (
               <span className={`rounded-[8px] px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${c.delta_pct > 0 ? "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]" : "bg-[var(--ui-sunken)] text-[var(--ui-ink)]"}`}>

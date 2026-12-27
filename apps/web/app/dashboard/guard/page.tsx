@@ -901,7 +901,7 @@ export default function GuardPage() {
                               </span>
                             )}
                           </p>
-                          <p className="mt-0.5 truncate font-mono text-[10.5px] text-[var(--ui-ink-2)]">
+                          <p className="mt-0.5 truncate font-sans text-[10.5px] text-[var(--ui-ink-2)]">
                             {loc.location_id}
                           </p>
                         </button>

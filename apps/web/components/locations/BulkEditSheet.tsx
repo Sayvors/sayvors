@@ -335,7 +335,7 @@ export default function BulkEditSheet({ onClose }: { onClose: () => void }) {
                         {COLUMNS.map((col) => (
                           <td key={col.key} className="border-r border-ink/[0.06] px-1 py-0.5 dark:border-fog/[0.06]">
                             {col.readonly ? (
-                              <span className="block px-1 py-1 font-mono text-[10px] text-ink/50 dark:text-fog/50">{row[col.key]}</span>
+                              <span className="block px-1 py-1 font-sans text-[10px] text-ink/50 dark:text-fog/50">{row[col.key]}</span>
                             ) : (
                               <input
                                 type="text"

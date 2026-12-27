@@ -165,7 +165,7 @@ export default function ReviewResponseTable({
                     <td
                       key={subject.key}
                       data-tone={tone ?? undefined}
-                      className={`border-b border-r border-[var(--ui-line)] px-3 py-2 font-mono text-[11px] last:border-r-0 ${
+                      className={`border-b border-r border-[var(--ui-line)] px-3 py-2 font-sans text-[11px] last:border-r-0 ${
                         tone ? RESPONSE_TONE_CLASS[tone] : countTone
                       }`}
                     >

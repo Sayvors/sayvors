@@ -210,7 +210,7 @@ export default function PeriodTable({
                         subject.key === mainKey ? "bg-[#FBF9FE]" : ""
                       }`}
                     >
-                      <span className={`block font-mono text-[16px] font-bold leading-tight tabular-nums sm:text-[18px] ${toneClass}`}>
+                      <span className={`block font-display text-[16px] font-bold leading-tight tabular-nums sm:text-[18px] ${toneClass}`}>
                         {cell.value}
                       </span>
                       {cell.note ? (

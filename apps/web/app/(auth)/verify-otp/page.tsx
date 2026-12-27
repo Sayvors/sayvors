@@ -98,7 +98,7 @@ function VerifyOtpInner() {
             id="otp-code" type="text" inputMode="numeric" value={code}
             onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
             placeholder="000000" autoComplete="one-time-code" autoFocus
-            className="h-12 w-full rounded-lg border border-ink/[0.12] bg-white px-3.5 text-center font-mono text-[20px] tracking-[0.3em] text-ink outline-none transition placeholder:text-ink/25 focus:border-deep-violet/40 focus:ring-[3px] focus:ring-deep-violet/[0.08]"
+            className="h-12 w-full rounded-lg border border-ink/[0.12] bg-white px-3.5 text-center font-sans text-[20px] tracking-[0.3em] text-ink outline-none transition placeholder:text-ink/25 focus:border-deep-violet/40 focus:ring-[3px] focus:ring-deep-violet/[0.08]"
           />
         </div>
         <button type="submit" disabled={busy}

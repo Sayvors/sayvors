@@ -183,7 +183,7 @@ export default function CompetitorBench() {
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[12px] font-semibold text-[var(--ui-ink)]">{place.label || place.name || "Saved business"}</p>
                   <p className="text-[10px] text-[var(--ui-ink-2)]">{ready ? "Ready to compare" : fetching ? "Fetching details…" : "Details not ready"}</p>
-                  <p className="font-mono text-[11px] text-[var(--ui-ink)]">
+                  <p className="font-sans text-[11px] text-[var(--ui-ink)]">
                     {place.rating != null ? place.rating.toFixed(1) : "—"}★ · {place.review_count ?? "—"} reviews
                   </p>
                 </div>

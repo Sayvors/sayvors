@@ -57,7 +57,7 @@ function ReviewCard({ review, onReplied }: { review: ReviewInsight; onReplied: (
   return (
     <article
       className="ui-card min-w-0 text-left"
-      style={{ fontFamily: "var(--font-geist-sans), var(--font-arabic), Roboto, Arial, sans-serif" }}
+      style={{ fontFamily: "var(--font-inter), var(--font-arabic), Roboto, Arial, sans-serif" }}
     >
       {/* Header — avatar + name + time */}
       <div className="flex items-start gap-3 px-4 pt-4">

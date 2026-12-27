@@ -265,7 +265,7 @@ function AskPanel({
             {showTrace && (
               <ol className="mt-2 space-y-1.5">
                 {result.trace.map((s, i) => (
-                  <li key={i} className="rounded-lg bg-ink/[0.03] px-3 py-2 font-mono text-[10.5px] leading-relaxed text-ink/60">
+                  <li key={i} className="rounded-lg bg-ink/[0.03] px-3 py-2 font-sans text-[10.5px] leading-relaxed text-ink/60">
                     <span className="font-bold text-deep-violet">step {s.step}</span>
                     {s.tool ? (
                       <>

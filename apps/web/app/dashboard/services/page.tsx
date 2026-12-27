@@ -310,7 +310,7 @@ export default function ServicesPage({ embedded = false, listingId, scopeId, goo
               <StatsRow services={services} copy={copy} />
               {googleCurrent ? (
                 <div className="rounded-[10px] border border-ink/[0.06] border-s-[3px] border-s-sky-400/70 bg-ink/[0.015] p-3 dark:border-fog/[0.06] dark:border-s-sky-400/50 dark:bg-fog/[0.03]">
-                  <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-sky-700 dark:text-sky-300">
+                  <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.16em] text-sky-700 dark:text-sky-300">
                     {copy.currentOnGoogle}
                   </p>
                   {googleCurrent.length === 0 ? (
@@ -326,7 +326,7 @@ export default function ServicesPage({ embedded = false, listingId, scopeId, goo
               ) : null}
               {bulkGoogleCurrent ? (
                 <div className="rounded-[10px] border border-ink/[0.06] border-s-[3px] border-s-sky-400/70 bg-ink/[0.015] p-3 dark:border-fog/[0.06] dark:border-s-sky-400/50 dark:bg-fog/[0.03]">
-                  <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-sky-700 dark:text-sky-300">
+                  <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.16em] text-sky-700 dark:text-sky-300">
                     {copy.currentOnGoogle}
                   </p>
                   <ul className="mt-1.5 space-y-1 text-[12px] text-ink/70 dark:text-fog/70">
@@ -395,7 +395,7 @@ export default function ServicesPage({ embedded = false, listingId, scopeId, goo
               <StatsRow services={services} copy={copy} />
               {googleCurrent ? (
                 <div className="rounded-[10px] border border-ink/[0.06] border-s-[3px] border-s-sky-400/70 bg-ink/[0.015] p-3 dark:border-fog/[0.06] dark:border-s-sky-400/50 dark:bg-fog/[0.03]">
-                  <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-sky-700 dark:text-sky-300">
+                  <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.16em] text-sky-700 dark:text-sky-300">
                     {copy.currentOnGoogle}
                   </p>
                   {googleCurrent.length === 0 ? (
@@ -411,7 +411,7 @@ export default function ServicesPage({ embedded = false, listingId, scopeId, goo
               ) : null}
               {bulkGoogleCurrent ? (
                 <div className="rounded-[10px] border border-ink/[0.06] border-s-[3px] border-s-sky-400/70 bg-ink/[0.015] p-3 dark:border-fog/[0.06] dark:border-s-sky-400/50 dark:bg-fog/[0.03]">
-                  <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-sky-700 dark:text-sky-300">
+                  <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.16em] text-sky-700 dark:text-sky-300">
                     {copy.currentOnGoogle}
                   </p>
                   <ul className="mt-1.5 space-y-1 text-[12px] text-ink/70 dark:text-fog/70">
@@ -585,8 +585,8 @@ function AddServiceForm({ name, category, description, onName, onCategory, onDes
 function Stat({ label, value }: { label: string; value: number }) {
   return (
     <div className="bg-white px-4 py-3 dark:bg-[#1d1636]">
-      <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-ink/40 dark:text-fog/40">{label}</p>
-      <p className="mt-1.5 font-mono text-[26px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-ink dark:text-fog">{value}</p>
+      <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.16em] text-ink/40 dark:text-fog/40">{label}</p>
+      <p className="mt-1.5 font-display text-[26px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-ink dark:text-fog">{value}</p>
     </div>
   );
 }
@@ -627,7 +627,7 @@ function ServiceGroup({ title, subtitle, services, onToggle, onDelete, onStage, 
             aria-label={copy.filterPlaceholder}
             className="input-field h-8 w-40 text-[11.5px]"
           />
-          <span className="rounded-full bg-ink/[0.04] px-2.5 py-1 font-mono text-[10px] font-semibold text-ink/45 dark:bg-fog/[0.06] dark:text-fog/45">
+          <span className="rounded-full bg-ink/[0.04] px-2.5 py-1 font-sans text-[10px] font-semibold text-ink/45 dark:bg-fog/[0.06] dark:text-fog/45">
             {visible.length}
           </span>
         </div>
@@ -642,10 +642,10 @@ function ServiceGroup({ title, subtitle, services, onToggle, onDelete, onStage, 
             <div key={branch || "all"}>
               {showBranchHeads && (
                 <div className="flex items-center gap-2 bg-ink/[0.02] px-4 py-1.5 dark:bg-fog/[0.03]">
-                  <span className="font-mono text-[9px] font-semibold uppercase tracking-[0.14em] text-ink/40 dark:text-fog/40">
+                  <span className="font-sans text-[9px] font-semibold uppercase tracking-[0.14em] text-ink/40 dark:text-fog/40">
                     {branch || "—"}
                   </span>
-                  <span className="font-mono text-[9px] text-ink/30 dark:text-fog/30">· {rows.length}</span>
+                  <span className="font-sans text-[9px] text-ink/30 dark:text-fog/30">· {rows.length}</span>
                 </div>
               )}
               <ul className="divide-y divide-ink/[0.05] dark:divide-fog/[0.05]">
@@ -744,7 +744,7 @@ function SuggestedServices({ services, onStage, pending, branchNames, copy }: { 
             aria-label={copy.filterPlaceholder}
             className="input-field h-8 w-40 text-[11.5px]"
           />
-          <span className="rounded-full bg-ink/[0.04] px-2.5 py-1 font-mono text-[10px] font-semibold text-ink/45 dark:bg-fog/[0.06] dark:text-fog/45">
+          <span className="rounded-full bg-ink/[0.04] px-2.5 py-1 font-sans text-[10px] font-semibold text-ink/45 dark:bg-fog/[0.06] dark:text-fog/45">
             {visible.length}
           </span>
         </div>
@@ -766,7 +766,7 @@ function SuggestedServices({ services, onStage, pending, branchNames, copy }: { 
                   : "border-ink/[0.12] bg-white text-ink/70 hover:border-deep-violet hover:text-deep-violet dark:border-fog/[0.12] dark:bg-[#1d1636] dark:text-fog/70 dark:hover:border-violet-soft dark:hover:text-violet-soft"
               }`}
             >
-              <span aria-hidden className="font-mono text-[10px]">{pending?.[service.id] === true ? "✓" : "+"}</span>
+              <span aria-hidden className="font-sans text-[10px]">{pending?.[service.id] === true ? "✓" : "+"}</span>
               {service.name}
               {branchNames?.[service.channel_id] ? (
                 <span className="font-normal opacity-70">· {branchNames[service.channel_id]}</span>

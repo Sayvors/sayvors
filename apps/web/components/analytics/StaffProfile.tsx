@@ -197,7 +197,7 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
   return (
     <div className="ui-panel p-4">
       <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--ui-ink-2)]">{label}</p>
-      <p className="mt-1 text-[22px] font-bold leading-none text-[var(--ui-ink)]">{value}</p>
+      <p className="mt-1 font-display text-[22px] font-bold leading-none text-[var(--ui-ink)]">{value}</p>
       {hint && <p className="mt-1.5 text-[11px] text-[var(--ui-ink-2)]">{hint}</p>}
     </div>
   );
@@ -455,7 +455,7 @@ export default function StaffProfile() {
             <div className="flex shrink-0 flex-col items-end gap-2">
               <div className="text-right">
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--ui-ink-2)]">Credit rating</p>
-                <p className="mt-0.5 flex items-center justify-end gap-2 text-[24px] font-bold leading-none text-[var(--ui-ink)]">
+                <p className="mt-0.5 flex items-center justify-end gap-2 font-display text-[24px] font-bold leading-none text-[var(--ui-ink)]">
                   {ratingLabel}
                   {stats.avg_rating !== null && <span className="text-[12px] text-[var(--ui-ink-2)]">/ 5</span>}
                 </p>
