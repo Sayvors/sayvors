@@ -53,6 +53,41 @@ interface LoginData {
   password: string;
 }
 
+/**
+ * Extract a human-readable message from an API error body.
+ *
+ * FastAPI sends `detail` as a string for HTTPException responses, but as an
+ * array of `{loc, msg, type}` objects for 422 validation errors (for example
+ * an email that fails EmailStr). Passing that array straight to `new Error()`
+ * renders "[object Object]" in the UI, so handle every shape explicitly.
+ */
+export function apiErrorDetail(err: unknown, fallback: string): string {
+  if (!err || typeof err !== "object") return fallback;
+  const raw = (err as { detail?: unknown }).detail;
+  if (typeof raw === "string" && raw.trim()) return raw;
+  if (Array.isArray(raw)) {
+    const messages = raw
+      .map((item) => {
+        if (typeof item === "string") return item;
+        if (!item || typeof item !== "object") return "";
+        const msg = (item as { msg?: unknown }).msg;
+        return typeof msg === "string" ? msg : "";
+      })
+      .map((message) => message.trim())
+      .filter(Boolean);
+    if (messages.length > 0) return messages.join("; ");
+  } else if (raw && typeof raw === "object") {
+    const detail = raw as { message?: unknown; msg?: unknown };
+    if (typeof detail.message === "string" && detail.message.trim()) {
+      return detail.message;
+    }
+    if (typeof detail.msg === "string" && detail.msg.trim()) return detail.msg;
+  }
+  const message = (err as { message?: unknown }).message;
+  if (typeof message === "string" && message.trim()) return message;
+  return fallback;
+}
+
 const AuthContext = createContext<AuthContextType | null>(null);
 
 export function useAuth() {
@@ -190,8 +225,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
 
     if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.detail || "Signup failed");
+      const err = await res.json().catch(() => null);
+      throw new Error(apiErrorDetail(err, "Signup failed"));
     }
 
     // No session is issued here: verify-otp establishes it after the code
@@ -272,8 +307,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
 
     if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.detail || "Request failed");
+      const err = await res.json().catch(() => null);
+      throw new Error(apiErrorDetail(err, "Request failed"));
     }
   };
 
@@ -284,8 +319,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
 
     if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.detail || "Reset failed");
+      const err = await res.json().catch(() => null);
+      throw new Error(apiErrorDetail(err, "Reset failed"));
     }
   };
 
@@ -296,8 +331,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
 
     if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.detail || "Verification failed");
+      const err = await res.json().catch(() => null);
+      throw new Error(apiErrorDetail(err, "Verification failed"));
     }
 
     await checkAuth();
@@ -310,8 +345,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
 
     if (!res.ok) {
-      const err = await res.json();
-      throw new Error(typeof err.detail === "string" ? err.detail : "Verification failed");
+      const err = await res.json().catch(() => null);
+      throw new Error(apiErrorDetail(err, "Verification failed"));
     }
 
     const result = await res.json();
@@ -325,8 +360,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
 
     if (!res.ok) {
-      const err = await res.json();
-      throw new Error(typeof err.detail === "string" ? err.detail : "Could not resend code");
+      const err = await res.json().catch(() => null);
+      throw new Error(apiErrorDetail(err, "Could not resend code"));
     }
   };
 
