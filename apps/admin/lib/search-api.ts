@@ -94,7 +94,7 @@ const PREVIEW_ITEMS: AdminSearchItem[] = [
     "Abdulrahman Manea",
     "tenant@example.com · Sayvors Coffee",
     "/tenants/t-001",
-    "Pro",
+    "Core",
   ),
   result(
     "tenants",
@@ -102,7 +102,7 @@ const PREVIEW_ITEMS: AdminSearchItem[] = [
     "Layla Hassan",
     "layla@example.com · Aster Beans",
     "/tenants/t-002",
-    "Starter",
+    "Core",
   ),
   result(
     "tenants",
@@ -118,7 +118,7 @@ const PREVIEW_ITEMS: AdminSearchItem[] = [
     "Noura Saleh",
     "noura@example.com · Riyadh Dental",
     "/tenants/t-004",
-    "Pro",
+    "Core",
   ),
 
   result("operators", "op-1", "admin", "Owner · active", "/operators", "Owner"),
@@ -180,9 +180,10 @@ const PREVIEW_ITEMS: AdminSearchItem[] = [
     "TTS",
   ),
 
-  result("plans", "plan-pro", "Pro", "2,000 AI credits · all channels", "/plans", "$99/mo"),
-  result("plans", "plan-growth", "Growth", "500 credits · WhatsApp + GBP", "/plans", "$39/mo"),
-  result("plans", "plan-starter", "Starter", "100 credits · one listing", "/plans", "$19/mo"),
+  result("plans", "plan-core", "Core", "Branch operations, reviews and reports", "/plans", "$100/mo"),
+  result("plans", "plan-growth", "Growth", "Run every channel, every day", "/plans", "$500/mo"),
+  result("plans", "plan-enterprise", "Enterprise", "Protect the whole brand", "/plans", "Sales"),
+  result("plans", "plan-free-trial", "Free Trial", "Core features with $10 AI credit", "/plans", "Free"),
 
   result("pricing", "price-groq-in", "groq input", "15¢ / 1M tokens", "/pricing", "LLM input"),
   result("pricing", "price-groq-out", "groq output", "60¢ / 1M tokens", "/pricing", "LLM output"),

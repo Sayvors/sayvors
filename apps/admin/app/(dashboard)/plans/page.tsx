@@ -223,7 +223,7 @@ export default function PlansPage() {
             {!editing && (
               <div>
                 <label className="mb-1 block text-[11px] font-medium text-ink/60">Slug</label>
-                <input className="input-field" value={slug} onChange={(e) => setSlug(e.target.value)} placeholder="starter" required />
+                <input className="input-field" value={slug} onChange={(e) => setSlug(e.target.value)} placeholder="core" required />
               </div>
             )}
             <div>
