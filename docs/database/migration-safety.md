@@ -181,6 +181,19 @@ python scripts/pre_push_check.py
 
 Exit code `0` means everything passed. Non-zero means **do not push**.
 
+To run the exact CI secret scan locally before pushing (ignored dirs such as
+`node_modules`, `.next` and `.venv` are excluded, matching a clean checkout):
+
+```bash
+python scripts/scan_secrets.py            # uses .tools/gitleaks or PATH
+python scripts/scan_secrets.py --download # fetch the pinned gitleaks once
+git config core.hooksPath .githooks       # optional: run it automatically on push
+```
+
+The local scan uses the same `.gitleaks.toml` allowlists as CI. When a new
+benign report/doc line trips `generic-api-key`, add a narrow allowlist entry
+there instead of disabling the rule.
+
 Checks 1, 2 and 4 are the ones that would have caught the staging
 crash-loop. Check 2 is the one that catches the model drift.
 

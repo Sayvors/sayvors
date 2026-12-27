@@ -475,6 +475,31 @@ def check_no_secrets() -> None:
             print(f"    - {item}")
         return
 
+    # Run the exact Gitleaks command CI runs (on a clean staging copy so
+    # node_modules/.next/.venv are excluded). Keeps the PR check from being
+    # the first place a leak or a benign false positive is discovered.
+    scan_script = REPO_ROOT / "scripts" / "scan_secrets.py"
+    if scan_script.is_file():
+        code, scan_out, scan_err = run(
+            [sys.executable, str(scan_script)], cwd=REPO_ROOT
+        )
+        if code == 0:
+            record(PASS, "gitleaks", "local Gitleaks scan passed")
+            print("    gitleaks: no leaks found")
+        elif code == 2:
+            record(
+                WARN,
+                "gitleaks",
+                "gitleaks binary missing - run: python scripts/scan_secrets.py --download",
+            )
+            print("    gitleaks binary missing; run: python scripts/scan_secrets.py --download")
+        else:
+            details = (scan_out + "\n" + scan_err).strip().splitlines()
+            record(FAIL, "gitleaks", "secret scan reported a finding", details[-40:])
+            for line in details[-40:]:
+                print(f"    {line}")
+            return
+
     record(PASS, "secrets", "no obvious secrets in changed files")
     print("    no obvious secrets in changed files")
 

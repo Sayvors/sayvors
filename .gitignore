@@ -26,3 +26,5 @@ cj*.txt
 # Local agent tooling state - never commit
 .commandcode/
 .mentee/
+# Locally downloaded secret-scan binary (scripts/scan_secrets.py)
+.tools/
