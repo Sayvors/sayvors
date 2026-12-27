@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { apiFetch } from "@/lib/api-rag";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
+import { isEntitlementError } from "@/lib/entitlements";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 /**
@@ -119,6 +121,7 @@ export default function FoodicsBranches() {
   const [channels, setChannels] = useState<Channel[]>([]);
   const [connected, setConnected] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [lockedFeature, setLockedFeature] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [suggested, setSuggested] = useState<Set<string>>(new Set());
@@ -151,7 +154,12 @@ export default function FoodicsBranches() {
       );
     } catch (e) {
       setBranches(null);
-      setError(e instanceof Error ? e.message : copy.loadFail);
+      if (isEntitlementError(e)) {
+        setLockedFeature(e.feature ?? "integrations_api");
+        setError(null);
+      } else {
+        setError(e instanceof Error ? e.message : copy.loadFail);
+      }
     }
   }, [copy.loadFail]);
 
@@ -249,7 +257,9 @@ export default function FoodicsBranches() {
         )}
       </div>
 
-      {error && (
+      {lockedFeature ? (
+        <PlanRequiredCard feature={lockedFeature} compact className="mt-3" />
+      ) : error && (
         <div role="alert" className="mt-3 flex flex-wrap items-center gap-2 rounded-[8px] bg-red-50 px-3 py-2 text-[12px] font-semibold text-red-700 ring-1 ring-red-200">
           <span className="min-w-0 flex-1">{error}</span>
           <button type="button" onClick={() => void load()} className={`underline underline-offset-2 ${FOCUS}`}>

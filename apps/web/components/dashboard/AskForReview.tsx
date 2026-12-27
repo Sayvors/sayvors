@@ -9,6 +9,8 @@ import {
 } from "@/lib/api-analytics";
 import { sendInboxMessage } from "@/lib/api-inbox";
 import { copyToClipboard } from "@/lib/clipboard";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
+import { useFeatureEnabled } from "@/lib/use-feature";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 function fill(s: string, vars: Record<string, string | number>): string {
@@ -59,6 +61,7 @@ const PLATFORM_META: Record<string, { label: string; color: string; bg: string }
 export default function AskForReview() {
   const { t, locale, dir } = useI18n();
   const a = t.reviews.ask;
+  const reviewRequestsAllowed = useFeatureEnabled("review_requests");
   const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
   const [businesses, setBusinesses] = useState<BusinessProfile[]>([]);
   const [groups, setGroups] = useState<ContactGroup[]>(() => {
@@ -511,6 +514,10 @@ export default function AskForReview() {
       </div>
     );
   };
+
+  if (reviewRequestsAllowed === false) {
+    return <PlanRequiredCard feature="review_requests" />;
+  }
 
   return (
     <section

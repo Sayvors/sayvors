@@ -6,6 +6,8 @@ import {
   type ReviewFeedbackItem,
   type ReviewFeedbackList,
 } from "@/lib/api-analytics";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
+import { useFeatureEnabled } from "@/lib/use-feature";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 const PAGE = 25;
@@ -18,6 +20,7 @@ export default function ReviewFeedbackPanel({
 } = {}) {
   const { t, locale } = useI18n();
   const l = t.reviews.log;
+  const reviewRequestsAllowed = useFeatureEnabled("review_requests");
   const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
 
@@ -52,6 +55,10 @@ export default function ReviewFeedbackPanel({
   const total = data?.total ?? 0;
   const showPrev = offset > 0;
   const showNext = offset + PAGE < total;
+
+  if (reviewRequestsAllowed === false) {
+    return <PlanRequiredCard feature="review_requests" />;
+  }
 
   return (
     <section className="rounded-[8px] border border-[#3d1d6e]/10 bg-white p-5 dark:border-fog/[0.08] dark:bg-ink">

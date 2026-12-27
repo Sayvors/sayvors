@@ -14,6 +14,8 @@ import WhatsAppUsageCard from "@/components/channels/WhatsAppUsageCard";
 import PlatformMark from "@/components/channels/PlatformMark";
 import LocationAiCard from "@/components/channels/google/LocationAiCard";
 import FoodicsChannelCard from "@/components/integrations/FoodicsChannelCard";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
+import { useFeatureEnabled } from "@/lib/use-feature";
 import { setActiveConnectImport } from "@/lib/connect-import";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -56,6 +58,7 @@ function ConnectHub() {
   const { t } = useI18n();
   const ch = t.dashboard.channels;
   const queryClient = useQueryClient();
+  const socialInboxAllowed = useFeatureEnabled("social_inbox");
   const [googleBusy, setGoogleBusy] = useState(false);
   const [banner, setBanner] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [urlDismissed, setUrlDismissed] = useState(false);
@@ -319,11 +322,17 @@ function ConnectHub() {
           <h2 className="text-[15px] font-semibold text-ink dark:text-fog">{ch.hub.messagingTitle}</h2>
           <p className="text-[11px] text-ink/35 dark:text-fog/35">{ch.hub.messagingSub}</p>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <MetaConnections onNotice={(kind, text) => setBanner({ kind, text })} />
-          {X_ENABLED && <XConnection />}
-        </div>
-        <WhatsAppUsageCard />
+        {socialInboxAllowed === false ? (
+          <PlanRequiredCard feature="social_inbox" />
+        ) : (
+          <>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <MetaConnections onNotice={(kind, text) => setBanner({ kind, text })} />
+              {X_ENABLED && <XConnection />}
+            </div>
+            <WhatsAppUsageCard />
+          </>
+        )}
       </section>
 
       <hr className="border-ink/[0.06] dark:border-fog/[0.06]" />

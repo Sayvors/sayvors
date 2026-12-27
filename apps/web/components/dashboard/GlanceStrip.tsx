@@ -10,6 +10,8 @@ import { connectedMessagingPlatforms } from "@/lib/glance-platforms";
 import { Donut, LineChart } from "@/components/dashboard/MiniCharts";
 import ExpandChartButton from "@/components/dashboard/ExpandChartButton";
 import ChartModal from "@/components/dashboard/ChartModal";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
+import { useFeatureEnabled } from "@/lib/use-feature";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 interface ChannelRow {
@@ -56,6 +58,7 @@ function PlatformIcon({ name }: { name: string }) {
 
 export default function GlanceStrip() {
   const { t } = useI18n();
+  const leadsAllowed = useFeatureEnabled("leads");
   const [platformMsgs, setPlatformMsgs] = useState<Record<string, number>>({});
   const [channels, setChannels] = useState<ChannelRow[]>([]);
   const [biz, setBiz] = useState<BizRow[]>([]);
@@ -267,8 +270,13 @@ export default function GlanceStrip() {
       </div>
       )}
 
-      {/* Leads card — hidden until a messaging channel is connected. */}
-      {hasMessaging && (
+      {/* Leads card stays visible on plans without Leads as a locked card. */}
+      {leadsAllowed === false && (
+        <div className="bg-white p-4 dark:bg-[#1d1636]">
+          <PlanRequiredCard feature="leads" compact />
+        </div>
+      )}
+      {hasMessaging && leadsAllowed !== false && (
       <Link href="/dashboard/leads" aria-label="Open leads">
         <div className="h-full bg-white p-4 transition hover:bg-deep-violet/[0.03] dark:bg-[#1d1636] dark:hover:bg-violet-soft/[0.05]">
           <div className="flex items-center justify-between">

@@ -11,6 +11,8 @@ import GlanceStrip from "@/components/dashboard/GlanceStrip";
 import QuickAccess from "@/components/dashboard/QuickAccess";
 import LatestReviewsCard from "@/components/dashboard/LatestReviewsCard";
 import NewFeatureBanner from "@/components/dashboard/NewFeatureBanner";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
+import { useFeatureEnabled } from "@/lib/use-feature";
 import ReviewTicketsCard from "@/components/dashboard/ReviewTicketsCard";
 // import ReviewPipelineTester from "@/components/dashboard/ReviewPipelineTester";
 import { useI18n } from "@/lib/i18n/I18nProvider";
@@ -1144,6 +1146,7 @@ function persistOnboarding(patch: {
 export default function DashboardPage() {
   const { user } = useAuth();
   const { dir, t } = useI18n();
+  const brandProtectionAllowed = useFeatureEnabled("brand_protection");
   const done = useSyncExternalStore(subscribeChecklist, readChecklist, getServerChecklist);
 
   // A tenant who already connected a channel has finished the launch step
@@ -1275,14 +1278,18 @@ export default function DashboardPage() {
 
   return (
     <div className="h-full overflow-y-auto p-4 sm:p-6 space-y-5 bg-[#f3f0ff] dark:bg-[#14101f]">
-      <NewFeatureBanner
-        id="brand-protection-v1"
-        title={t.dashboard.brandProtection.title}
-        body={t.dashboard.brandProtection.body}
-        href="/dashboard/guard#brand-protection"
-        linkLabel={t.dashboard.brandProtection.cta}
-        compact
-      />
+      {brandProtectionAllowed === false ? (
+        <PlanRequiredCard feature="brand_protection" compact />
+      ) : (
+        <NewFeatureBanner
+          id="brand-protection-v1"
+          title={t.dashboard.brandProtection.title}
+          body={t.dashboard.brandProtection.body}
+          href="/dashboard/guard#brand-protection"
+          linkLabel={t.dashboard.brandProtection.cta}
+          compact
+        />
+      )}
 
       {/* Getting Started checklist — first thing a new user must see */}
       {showChecklist && (

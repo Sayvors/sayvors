@@ -16,6 +16,28 @@ export interface EntitlementDeniedDetail {
   message: string;
 }
 
+/** Thrown by apiFetch when the API rejects a request on plan entitlement. */
+export class EntitlementError extends Error {
+  readonly feature: string | null;
+  readonly status: number;
+  readonly entitlementDenied = true;
+
+  constructor(detail: EntitlementDeniedDetail, status = 403) {
+    super(detail.message);
+    this.name = "EntitlementError";
+    this.feature = detail.feature;
+    this.status = status;
+  }
+}
+
+export function isEntitlementError(error: unknown): error is EntitlementError {
+  return Boolean(
+    error &&
+      typeof error === "object" &&
+      (error as { entitlementDenied?: unknown }).entitlementDenied === true,
+  );
+}
+
 const EVENT_NAME = "sayvors:entitlement-denied";
 
 /** Must match billing/entitlements.py ENTITLEMENT_DENIED_HEADER. */

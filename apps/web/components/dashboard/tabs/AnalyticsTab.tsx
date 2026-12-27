@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api-rag";
 import { fetchMessagingOverview, type MessagingOverview } from "@/lib/api-analytics";
 import { ChannelLogo } from "../ChannelLogos";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
+import { isEntitlementError } from "@/lib/entitlements";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import type { Dict } from "@/lib/i18n/en";
 
@@ -40,7 +42,7 @@ export default function AnalyticsTab({ channelSlug, channelName }: AnalyticsTabP
   const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<unknown>(null);
   const [data, setData] = useState<MessagingOverview | null>(null);
   const [channelId, setChannelId] = useState<string | null>(null);
 
@@ -71,14 +73,14 @@ export default function AnalyticsTab({ channelSlug, channelName }: AnalyticsTabP
     }
     let cancelled = false;
     setLoading(true);
-    setError(false);
+    setError(null);
     fetchMessagingOverview(30, channelId)
       .then((d) => {
         if (cancelled) return;
         setData(d);
       })
-      .catch(() => {
-        if (!cancelled) setError(true);
+      .catch((e: unknown) => {
+        if (!cancelled) setError(e);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -117,19 +119,26 @@ export default function AnalyticsTab({ channelSlug, channelName }: AnalyticsTabP
         </div>
       )}
 
-      {!loading && error && (
-        <div className="rounded-[8px] border border-ink/[0.06] bg-white/80 p-6 text-center">
-          <p className="text-[13px] text-ink/60">{tb.loadError}</p>
-        </div>
+      {!loading && error != null && (
+        isEntitlementError(error) ? (
+          <PlanRequiredCard
+            feature={error.feature ?? "analytics"}
+            compact
+          />
+        ) : (
+          <div className="rounded-[8px] border border-ink/[0.06] bg-white/80 p-6 text-center">
+            <p className="text-[13px] text-ink/60">{tb.loadError}</p>
+          </div>
+        )
       )}
 
-      {!loading && !error && !data && (
+      {!loading && error == null && !data && (
         <div className="rounded-[8px] border border-ink/[0.06] bg-white/80 p-6 text-center">
           <p className="text-[13px] text-ink/60">{tb.noData}</p>
         </div>
       )}
 
-      {!loading && !error && data && (
+      {!loading && error == null && data && (
         <>
           {/* KPI Cards */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

@@ -17,6 +17,8 @@ import MessagingSection from "@/components/analytics/MessagingSection";
 import { MetricChart, RatingDistribution } from "@/components/analytics/Charts";
 import PulseCards from "@/components/analytics/PulseCards";
 import RatingMovementSection from "@/components/analytics/RatingMovementSection";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
+import { isEntitlementError } from "@/lib/entitlements";
 import type { PresenceData } from "@/components/analytics/PresenceSection";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
@@ -158,6 +160,9 @@ export default function OverviewPanel() {
   const edits = editsQuery.data?.items ?? [];
   const loading = channelsQuery.isPending || overviewQuery.isPending;
   const error = overviewQuery.isError && !overviewQuery.data;
+  const overviewEntitlement = isEntitlementError(overviewQuery.error)
+    ? overviewQuery.error
+    : null;
 
   // Google presence snapshot from the native performance rollups. No second
   // provider profile is involved; the selected branch supplies its Maps link.
@@ -240,19 +245,28 @@ export default function OverviewPanel() {
       )}
 
       {error && !loading ? (
-        <div className="ui-card flex flex-col items-center gap-3 py-16 text-center">
-          <p className="text-[13px] font-semibold text-[var(--ui-ink-2)]">Couldn&apos;t load your analytics.</p>
-          <p className="text-[11px] text-[var(--ui-ink-2)]">Check that the API is running, then try again.</p>
-          <button
-            onClick={() => {
-              void queryClient.invalidateQueries({ queryKey: ["analytics"] });
-              setRefreshToken((t) => t + 1);
-            }}
-            className="ui-btn bg-[var(--ui-ink)] px-4 py-2 text-[12px] font-semibold text-[var(--ui-on-ink)]"
-          >
-            Retry
-          </button>
-        </div>
+        overviewEntitlement ? (
+          <div className="ui-card p-4">
+            <PlanRequiredCard
+              feature={overviewEntitlement.feature ?? "analytics"}
+              compact
+            />
+          </div>
+        ) : (
+          <div className="ui-card flex flex-col items-center gap-3 py-16 text-center">
+            <p className="text-[13px] font-semibold text-[var(--ui-ink-2)]">Couldn&apos;t load your analytics.</p>
+            <p className="text-[11px] text-[var(--ui-ink-2)]">Check that the API is running, then try again.</p>
+            <button
+              onClick={() => {
+                void queryClient.invalidateQueries({ queryKey: ["analytics"] });
+                setRefreshToken((t) => t + 1);
+              }}
+              className="ui-btn bg-[var(--ui-ink)] px-4 py-2 text-[12px] font-semibold text-[var(--ui-on-ink)]"
+            >
+              Retry
+            </button>
+          </div>
+        )
       ) : !hasData && !hasPresence && messagingHasData === false && !loading ? (
         /* Empty state — no reviews and no connected listing */
         <div className="ui-card flex flex-col items-center gap-3 py-16 text-center">

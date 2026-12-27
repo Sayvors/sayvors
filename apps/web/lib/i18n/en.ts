@@ -5615,6 +5615,7 @@ const en = {
       premiumTitle: "This feature is premium",
       premiumBody: "{feature} isn't included in your current plan.",
       viewPremiumPlans: "View plans",
+      updatePlan: "Update plan",
       planGateTitle: "{feature} is on {plan}",
       planGateTitleFallback: "{feature} needs a higher plan",
       planGateBody:

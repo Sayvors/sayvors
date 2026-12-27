@@ -6,6 +6,7 @@ import {
   generateReviewTemplate,
 } from "@/lib/api-analytics";
 import { getEntitlements, type Entitlements } from "@/lib/api-billing";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
 import {
   extractContacts,
   guessColumns,
@@ -139,6 +140,10 @@ export default function BulkReviewRequests({
       setBusy(false);
     }
   };
+
+  if (entitlements && entitlements.features?.review_requests !== true) {
+    return <PlanRequiredCard feature="review_requests" />;
+  }
 
   return (
     <section className="rounded-[8px] border border-ink/[0.06] bg-white p-5 dark:border-fog/[0.08] dark:bg-ink">

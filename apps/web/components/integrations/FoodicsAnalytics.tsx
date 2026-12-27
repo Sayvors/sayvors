@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { apiFetch } from "@/lib/api-rag";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
+import { isEntitlementError } from "@/lib/entitlements";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 /**
@@ -138,6 +140,7 @@ export default function FoodicsAnalytics({ days = 30 }: { days?: number }) {
   const copy = COPY[locale === "ar" ? "ar" : "en"] as Copy;
   const [data, setData] = useState<AnalyticsOut | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [lockedFeature, setLockedFeature] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -146,7 +149,12 @@ export default function FoodicsAnalytics({ days = 30 }: { days?: number }) {
         if (!cancelled) setData(out as AnalyticsOut);
       },
       (e: unknown) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : copy.loadFail);
+        if (cancelled) return;
+        if (isEntitlementError(e)) {
+          setLockedFeature(e.feature ?? "integrations_api");
+        } else {
+          setError(e instanceof Error ? e.message : copy.loadFail);
+        }
       },
     );
     return () => {
@@ -154,6 +162,9 @@ export default function FoodicsAnalytics({ days = 30 }: { days?: number }) {
     };
   }, [days, copy.loadFail]);
 
+  if (lockedFeature) {
+    return <PlanRequiredCard feature={lockedFeature} />;
+  }
   if (error) {
     return (
       <div role="alert" className="rounded-[8px] bg-red-50 px-3 py-2.5 text-[12px] font-semibold text-red-700 ring-1 ring-red-200">

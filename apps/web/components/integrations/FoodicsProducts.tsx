@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 
 import { apiFetch } from "@/lib/api-rag";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
+import { isEntitlementError } from "@/lib/entitlements";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 /**
@@ -58,6 +60,7 @@ export default function FoodicsProducts() {
   const [items, setItems] = useState<Product[] | null>(null);
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [lockedFeature, setLockedFeature] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -74,8 +77,12 @@ export default function FoodicsProducts() {
         },
         (e: unknown) => {
           if (!cancelled) {
-            setItems([]);
-            setError(e instanceof Error ? e.message : copy.loadFail);
+            if (isEntitlementError(e)) {
+              setLockedFeature(e.feature ?? "integrations_api");
+            } else {
+              setItems([]);
+              setError(e instanceof Error ? e.message : copy.loadFail);
+            }
           }
         },
       );
@@ -85,6 +92,10 @@ export default function FoodicsProducts() {
       window.clearTimeout(timer);
     };
   }, [query, copy.loadFail]);
+
+  if (lockedFeature) {
+    return <PlanRequiredCard feature={lockedFeature} />;
+  }
 
   const money = (product: Product) =>
     product.price === null

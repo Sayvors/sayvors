@@ -23,6 +23,7 @@ export const SURFACE_FEATURES = {
   "/dashboard/guard": "guard",
   "/dashboard/reports": "reports",
   "/dashboard/channels/inbox": "social_inbox",
+  "/dashboard/channels/foodics": "integrations_api",
   "/dashboard/channels/whatsapp": "social_inbox",
   "/dashboard/channels/instagram": "social_inbox",
   "/dashboard/channels/facebook": "social_inbox",

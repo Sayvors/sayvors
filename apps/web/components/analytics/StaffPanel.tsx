@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api-rag";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
+import { isEntitlementError } from "@/lib/entitlements";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import {
   rankStaff,
@@ -81,6 +83,7 @@ export default function StaffPanel() {
   const [branches, setBranches] = useState<{ id: string; name: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [lockedFeature, setLockedFeature] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [backfilling, setBackfilling] = useState(false);
 
@@ -107,7 +110,12 @@ export default function StaffPanel() {
         })),
       );
     } catch (e) {
-      setError(e instanceof Error ? e.message.slice(0, 200) : sc.couldNotLoad);
+      if (isEntitlementError(e)) {
+        setLockedFeature(e.feature ?? "employee_mentions");
+        setError(null);
+      } else {
+        setError(e instanceof Error ? e.message.slice(0, 200) : sc.couldNotLoad);
+      }
     } finally {
       setLoading(false);
     }
@@ -156,6 +164,14 @@ export default function StaffPanel() {
 
   if (loading) {
     return <p className="py-10 text-center text-[13px] text-[var(--ui-ink-2)]">Loading staff…</p>;
+  }
+
+  if (lockedFeature) {
+    return (
+      <div className="px-4 pb-4 sm:px-6 sm:pb-6">
+        <PlanRequiredCard feature={lockedFeature} />
+      </div>
+    );
   }
 
   return (

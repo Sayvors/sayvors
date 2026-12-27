@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { apiFetch } from "@/lib/api-rag";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
+import { isEntitlementError } from "@/lib/entitlements";
 import { resolveMediaUrl } from "@/lib/media-url";
 
 /* Employee profile (§33): the person's picture and contact details, the credit
@@ -210,6 +212,7 @@ export default function StaffProfile() {
   const [days, setDays] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [lockedFeature, setLockedFeature] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -243,7 +246,12 @@ export default function StaffProfile() {
         google.map((c) => ({ id: c.listing_id ?? c.id, name: c.display_name ?? "Branch" })),
       );
     } catch (e) {
-      setError(errText(e, "Could not load this employee's profile."));
+      if (isEntitlementError(e)) {
+        setLockedFeature(e.feature ?? "employee_mentions");
+        setError(null);
+      } else {
+        setError(errText(e, "Could not load this employee's profile."));
+      }
     } finally {
       setLoading(false);
     }
@@ -339,12 +347,16 @@ export default function StaffProfile() {
     return <p className="py-10 text-center text-[13px] text-[var(--ui-ink-2)]">Loading profile…</p>;
   }
 
-  if (error && !profile) {
+  if ((error || lockedFeature) && !profile) {
     return (
       <div className="p-4 sm:p-6">
-        <p role="alert" className="rounded-[8px] border border-[var(--ui-ink)] bg-[var(--ui-sunken)] px-4 py-3 text-[13px] font-semibold text-[var(--ui-ink)]">
-          {error}
-        </p>
+        {lockedFeature ? (
+          <PlanRequiredCard feature={lockedFeature} />
+        ) : (
+          <p role="alert" className="rounded-[8px] border border-[var(--ui-ink)] bg-[var(--ui-sunken)] px-4 py-3 text-[13px] font-semibold text-[var(--ui-ink)]">
+            {error}
+          </p>
+        )}
         <Link href="/dashboard/analytics?tab=staff" className="mt-3 inline-block text-[12px] font-semibold text-[var(--ui-ink-2)] underline">
           ← Back to staff
         </Link>

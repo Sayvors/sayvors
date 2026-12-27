@@ -4,7 +4,6 @@ import SayvorsChat from "@/components/chat/SayvorsChat";
 import TourProvider from "@/components/tour/TourProvider";
 import ToastProvider from "@/components/feedback/ToastStack";
 import MessageToasts from "@/components/feedback/MessageToasts";
-import UpgradePrompt from "@/components/billing/UpgradePrompt";
 import PermissionGate from "@/components/team/PermissionGate";
 import PermissionPrompt from "@/components/team/PermissionPrompt";
 import UsageBanner from "@/components/billing/UsageBanner";
@@ -38,7 +37,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               </div>
               <SayvorsChat />
               <MessageToasts />
-              <UpgradePrompt />
               <PermissionPrompt />
               <ConnectImportLauncher />
             </div>

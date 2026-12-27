@@ -11,6 +11,8 @@ import {
 } from "@/lib/api-analytics";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { queryKeys } from "@/lib/query-keys";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
+import { isEntitlementError } from "@/lib/entitlements";
 
 const MONTH_FILTERS = [3, 6, 12] as const;
 const GUARD_FILTERS = [7, 30, 90] as const;
@@ -233,6 +235,12 @@ export default function RatingMovementSection({
   const movements = movementQuery.data?.months ?? [];
   const guardItems = guardQuery.data?.items ?? [];
   const guardTotal = guardQuery.data?.total ?? 0;
+  const movementEntitlement = isEntitlementError(movementQuery.error)
+    ? movementQuery.error
+    : null;
+  const guardEntitlement = isEntitlementError(guardQuery.error)
+    ? guardQuery.error
+    : null;
   const filterBtn = (active: boolean) =>
     `rounded-[6px] px-2 py-1 text-[10.5px] font-semibold outline-none transition focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)] ${
       active
@@ -321,6 +329,12 @@ export default function RatingMovementSection({
               className="mt-3 h-44 animate-pulse rounded-[8px] bg-[var(--ui-sunken)]"
               aria-hidden
             />
+          ) : movementEntitlement ? (
+            <PlanRequiredCard
+              feature={movementEntitlement.feature ?? "analytics"}
+              compact
+              className="mt-3"
+            />
           ) : movementQuery.isError ? (
             <div className="mt-3 rounded-[8px] border border-red-200 bg-red-50 px-3 py-2 text-[11.5px] text-red-700">
               {m.loadFailed}{" "}
@@ -395,6 +409,12 @@ export default function RatingMovementSection({
             <div
               className="mt-3 h-32 animate-pulse rounded-[8px] bg-[var(--ui-sunken)]"
               aria-hidden
+            />
+          ) : guardEntitlement ? (
+            <PlanRequiredCard
+              feature={guardEntitlement.feature ?? "guard"}
+              compact
+              className="mt-3"
             />
           ) : guardQuery.isError ? (
             <div className="mt-3 rounded-[8px] border border-red-200 bg-red-50 px-3 py-2 text-[11.5px] text-red-700">

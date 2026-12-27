@@ -12,6 +12,7 @@ import {
   uploadFile,
 } from "@/lib/api-rag";
 import { getEntitlements } from "@/lib/api-billing";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 type SourceType = "files" | "crawler" | "empty";
@@ -434,6 +435,9 @@ export default function CreateDatabankPage() {
                       );
                     })}
                   </div>
+                  {entitlementsQuery.data && !crawlerAllowed && (
+                    <PlanRequiredCard feature="crawler" compact />
+                  )}
                 </section>
               )}
 

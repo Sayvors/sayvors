@@ -5618,6 +5618,7 @@ const ar: Dict = {
       premiumTitle: "هذه الميزة مميزة",
       premiumBody: "{feature} غير مشمولة في خطتك الحالية.",
       viewPremiumPlans: "عرض الخطط",
+      updatePlan: "تحديث الخطة",
       planGateTitle: "{feature} متاحة في خطة {plan}",
       planGateTitleFallback: "{feature} تتطلب خطة أعلى",
       planGateBody:

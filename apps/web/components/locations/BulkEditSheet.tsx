@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api-rag";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
+import { useFeatureEnabled } from "@/lib/use-feature";
 
 const COLUMNS = [
   { key: "listing_id", label: "Listing ID", readonly: true, width: "160px" },
@@ -121,6 +123,7 @@ function parseCsv(text: string): Row[] {
 type Mode = "choose" | "sheet";
 
 export default function BulkEditSheet({ onClose }: { onClose: () => void }) {
+  const bulkEditAllowed = useFeatureEnabled("bulk_edit_csv");
   const [mode, setMode] = useState<Mode>("choose");
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(false);
@@ -191,13 +194,10 @@ export default function BulkEditSheet({ onClose }: { onClose: () => void }) {
       const form = new FormData();
       const blob = new Blob([csv], { type: "text/csv" });
       form.append("file", blob, "bulk_edit.csv");
-      const res = await fetch("/api/v1/locations/bulk-upload", {
+      const data = await apiFetch("/api/v1/locations/bulk-upload", {
         method: "POST",
-        credentials: "include",
         body: form,
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || "Upload failed");
       setReport(data);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Save failed");
@@ -205,6 +205,20 @@ export default function BulkEditSheet({ onClose }: { onClose: () => void }) {
       setSaving(false);
     }
   };
+
+  if (bulkEditAllowed === false) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <div className="w-full max-w-lg rounded-[12px] bg-white p-4 shadow-2xl dark:bg-ink">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-[16px] font-bold text-ink dark:text-fog">Bulk edit locations</h2>
+            <button onClick={onClose} className="text-ink/40 hover:text-ink dark:text-fog/40">✕</button>
+          </div>
+          <PlanRequiredCard feature="bulk_edit_csv" />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">

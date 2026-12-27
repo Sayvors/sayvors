@@ -10,6 +10,8 @@ import {
   type ReviewRequestList,
 } from "@/lib/api-analytics";
 import { copyToClipboard } from "@/lib/clipboard";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
+import { useFeatureEnabled } from "@/lib/use-feature";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 function fill(s: string, vars: Record<string, string | number>): string {
@@ -34,6 +36,7 @@ const PAGE = 25;
 export default function ReviewRequestLog() {
   const { t, locale } = useI18n();
   const l = t.reviews.log;
+  const reviewRequestsAllowed = useFeatureEnabled("review_requests");
   const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const [data, setData] = useState<ReviewRequestList | null>(null);
@@ -110,6 +113,10 @@ export default function ReviewRequestLog() {
 
   const counts = data?.counts ?? {};
   const failed = counts.failed ?? 0;
+
+  if (reviewRequestsAllowed === false) {
+    return <PlanRequiredCard feature="review_requests" />;
+  }
 
   return (
     <section className="rounded-[8px] border border-ink/[0.06] bg-white p-5 dark:border-fog/[0.08] dark:bg-ink">

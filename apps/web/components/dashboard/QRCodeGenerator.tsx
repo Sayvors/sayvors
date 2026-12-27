@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "@/lib/api-rag";
 import { copyToClipboard } from "@/lib/clipboard";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
+import { useFeatureEnabled } from "@/lib/use-feature";
 import { QRCodeSVG } from "qrcode.react";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
@@ -29,6 +31,7 @@ interface BusinessProfile {
 export default function QRCodeGenerator() {
   const { t, locale } = useI18n();
   const r = t.reviews.qr;
+  const reviewRequestsAllowed = useFeatureEnabled("review_requests");
   const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
   const fmtRating = (n: number) =>
     n.toLocaleString(locale === "ar" ? "ar-SA" : "en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -143,6 +146,14 @@ export default function QRCodeGenerator() {
       setDownloading(false);
     }
   };
+
+  if (reviewRequestsAllowed === false) {
+    return (
+      <section aria-label={r.sectionAria}>
+        <PlanRequiredCard feature="review_requests" />
+      </section>
+    );
+  }
 
   if (loading) {
     return (

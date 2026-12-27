@@ -27,6 +27,8 @@ import {
 } from "@/lib/api-business-profile";
 import BusinessDetailsSection from "@/components/databank/BusinessDetailsSection";
 import IntakeProgressCard from "@/components/databank/IntakeProgressCard";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
+import { useFeatureEnabled } from "@/lib/use-feature";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 type Databank = {
@@ -434,6 +436,7 @@ function DatabankPageContent() {
   const [sourceMode, setSourceMode] = useState<"files" | "website" | "text" | null>(null);
   const [uploading, setUploading] = useState<string[]>([]);
   const [sourceError, setSourceError] = useState<string | null>(null);
+  const crawlerAllowed = useFeatureEnabled("crawler");
   const [crawlUrl, setCrawlUrl] = useState("");
   const [crawlPreviewBusy, setCrawlPreviewBusy] = useState(false);
   const [crawlCandidates, setCrawlCandidates] = useState<{ url: string; title?: string | null }[]>([]);
@@ -933,7 +936,9 @@ function DatabankPageContent() {
               <div className="flex flex-wrap items-center gap-1.5">
                 {([
                   ["files", d.detail.sourceFiles],
-                  ["website", d.detail.sourceWebsite],
+                  ...(crawlerAllowed === false
+                    ? []
+                    : ([["website", d.detail.sourceWebsite]] as const)),
                   ["text", d.detail.sourceText],
                 ] as const).map(([mode, label]) => (
                   <button
@@ -975,7 +980,11 @@ function DatabankPageContent() {
                 </label>
               )}
 
-              {sourceMode === "website" && (
+              {crawlerAllowed === false && (
+                <PlanRequiredCard feature="crawler" compact className="mt-2" />
+              )}
+
+              {sourceMode === "website" && crawlerAllowed !== false && (
                 <div className="mt-2 space-y-2">
                   <div className="flex flex-col gap-2 sm:flex-row">
                     <input

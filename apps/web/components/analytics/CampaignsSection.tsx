@@ -9,6 +9,10 @@ import {
   fetchCampaigns,
   type Campaign,
 } from "@/lib/api-analytics";
+import { getEntitlements } from "@/lib/api-billing";
+import { isEntitlementError } from "@/lib/entitlements";
+import { queryKeys } from "@/lib/query-keys";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -27,12 +31,17 @@ export default function CampaignsSection() {
   const copy = t.growth.campaigns;
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey: ["analytics", "campaigns"], queryFn: fetchCampaigns });
+  const entitlementsQuery = useQuery({
+    queryKey: queryKeys.billing.entitlements(),
+    queryFn: getEntitlements,
+    staleTime: 5 * 60 * 1000,
+  });
   const [name, setName] = useState("");
   const [from, setFrom] = useState(plusDays(1));
   const [to, setTo] = useState(plusDays(5));
   const [template, setTemplate] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
 
   const reload = () => queryClient.invalidateQueries({ queryKey: ["analytics", "campaigns"] });
 
@@ -48,7 +57,7 @@ export default function CampaignsSection() {
       setTemplate("");
       await reload();
     } catch (e) {
-      setError(String(e));
+      setError(e);
     } finally {
       setBusy(false);
     }
@@ -62,15 +71,34 @@ export default function CampaignsSection() {
       else await cancelCampaign(id);
       await reload();
     } catch (e) {
-      setError(String(e));
+      setError(e);
     } finally {
       setBusy(false);
     }
   }
 
   const campaigns: Campaign[] = query.data ?? [];
+  const queryEntitlement = isEntitlementError(query.error) ? query.error : null;
+  const actionEntitlement = isEntitlementError(error) ? error : null;
+  const featureLocked =
+    queryEntitlement?.feature ??
+    actionEntitlement?.feature ??
+    (entitlementsQuery.data && entitlementsQuery.data.features?.review_requests !== true
+      ? "review_requests"
+      : null);
   const inputClass =
     "mt-1 w-full rounded-[8px] border border-ink/[0.08] bg-white px-2 py-1.5 text-[12px] text-ink dark:border-fog/[0.1] dark:bg-ink dark:text-fog";
+
+  if (entitlementsQuery.data && entitlementsQuery.data.features?.review_requests !== true) {
+    return (
+      <section
+        aria-label={copy.title}
+        className="rounded-[8px] border border-ink/[0.06] bg-white p-4 dark:border-fog/[0.06] dark:bg-ink"
+      >
+        <PlanRequiredCard feature="review_requests" compact />
+      </section>
+    );
+  }
 
   return (
     <section
@@ -79,6 +107,10 @@ export default function CampaignsSection() {
     >
       <h3 className="text-[13px] font-semibold text-ink dark:text-fog">{copy.title}</h3>
       <p className="mt-0.5 text-[11px] text-ink/35 dark:text-fog/40">{copy.subtitle}</p>
+
+      {featureLocked ? (
+        <PlanRequiredCard feature={featureLocked} compact className="mt-3" />
+      ) : null}
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label className="text-[10px] font-semibold uppercase tracking-wide text-ink/40 dark:text-fog/40">
@@ -113,7 +145,11 @@ export default function CampaignsSection() {
           placeholder="Hi {name} - {link}"
           className={`${inputClass} normal-case tracking-normal`} />
       </label>
-      {error ? <p className="mt-2 text-[11px] text-red-600">{error}</p> : null}
+      {error && !featureLocked ? (
+        <p className="mt-2 text-[11px] text-red-600">
+          {error instanceof Error ? error.message : String(error)}
+        </p>
+      ) : null}
 
       <ul className="mt-4 divide-y divide-ink/[0.06] dark:divide-fog/[0.06]">
         {campaigns.length === 0 ? (

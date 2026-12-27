@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { apiFetch } from "@/lib/api-rag";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
+import { isEntitlementError } from "@/lib/entitlements";
 
 /* Employee registry for the Team page (§33): owner-managed, per branch,
  * no login. Reads ?addName= when the Analytics unassigned-names panel sends
@@ -36,6 +38,7 @@ export default function StaffManager() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [lockedFeature, setLockedFeature] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -56,7 +59,12 @@ export default function StaffManager() {
       setBranches(opts);
       setListingId((prev) => prev || opts[0]?.id || "");
     } catch (e) {
-      setError(e instanceof Error ? e.message.slice(0, 200) : "Could not load employees.");
+      if (isEntitlementError(e)) {
+        setLockedFeature(e.feature ?? "employee_mentions");
+        setError(null);
+      } else {
+        setError(e instanceof Error ? e.message.slice(0, 200) : "Could not load employees.");
+      }
     } finally {
       setLoading(false);
     }
@@ -117,6 +125,10 @@ export default function StaffManager() {
 
   const branchName = (listingId_: string) =>
     branches.find((b) => b.id === listingId_)?.name ?? listingId_;
+
+  if (lockedFeature) {
+    return <PlanRequiredCard feature={lockedFeature} />;
+  }
 
   return (
     <div className="space-y-4">

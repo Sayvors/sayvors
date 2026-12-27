@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { apiFetch } from "@/lib/api-rag";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
+import { isEntitlementError } from "@/lib/entitlements";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 /**
@@ -48,6 +50,7 @@ export default function FoodicsChannelCard() {
   const copy = COPY[locale === "ar" ? "ar" : "en"];
   // undefined = still loading, null = no connection
   const [connection, setConnection] = useState<Connection | null | undefined>(undefined);
+  const [lockedFeature, setLockedFeature] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -55,9 +58,15 @@ export default function FoodicsChannelCard() {
       (rows) => {
         if (!cancelled) setConnection((rows as Connection[])[0] ?? null);
       },
-      () => {
-        // A failed read must not hide the row: show it as not connected.
-        if (!cancelled) setConnection(null);
+      (e: unknown) => {
+        if (cancelled) return;
+        if (isEntitlementError(e)) {
+          setLockedFeature(e.feature ?? "integrations_api");
+          setConnection(null);
+        } else {
+          // A failed read must not hide the row: show it as not connected.
+          setConnection(null);
+        }
       },
     );
     return () => {
@@ -82,6 +91,9 @@ export default function FoodicsChannelCard() {
         <p className="text-[11px] text-ink/35 dark:text-fog/35">{copy.sub}</p>
       </div>
 
+      {lockedFeature ? (
+        <PlanRequiredCard feature={lockedFeature} compact />
+      ) : (
       <Link
         href="/dashboard/channels/foodics"
         className="flex items-center gap-3 rounded-[8px] border border-ink/[0.06] bg-white p-4 transition hover:border-deep-violet/30 hover:bg-ink/[0.02] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)] dark:border-fog/[0.06] dark:bg-ink dark:hover:bg-fog/[0.04]"
@@ -113,6 +125,7 @@ export default function FoodicsChannelCard() {
           →
         </span>
       </Link>
+      )}
     </section>
   );
 }

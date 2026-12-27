@@ -3,21 +3,30 @@
 import { API_BASE } from "./api-base";
 import { refreshSession } from "./auth-context";
 import { ensureCsrfToken, getCsrfToken, isCsrfFailure, prefetchCsrfToken } from "./csrf";
-import { notifyEntitlementDenied, ENTITLEMENT_DENIED_HEADER } from "./entitlements";
+import {
+  EntitlementError,
+  ENTITLEMENT_DENIED_HEADER,
+} from "./entitlements";
 import { notifyPermissionDenied } from "./permission-denied";
 
 const API = API_BASE;
 const ENTITLEMENT_HEADER = ENTITLEMENT_DENIED_HEADER;
 const MISSING_PERMISSION_RE = /^Missing permission:\s*([A-Za-z0-9_.-]+)/;
 
-/** Fire the global upgrade prompt when the API flags a plan-limit denial. */
-function checkEntitlement(res: Response, message: string): void {
+/**
+ * Turn a plan-limit response into a typed error so the calling card can render
+ * an inline "not available in your current plan" state. No global popup.
+ */
+function checkEntitlement(res: Response, message: string): EntitlementError | null {
   const flag = res.headers.get(ENTITLEMENT_HEADER);
-  if (!flag) return;
-  notifyEntitlementDenied({
-    feature: flag === "plan" ? null : flag,
-    message,
-  });
+  if (!flag) return null;
+  return new EntitlementError(
+    {
+      feature: flag === "plan" ? null : flag,
+      message,
+    },
+    res.status,
+  );
 }
 
 /** Turn a team-role 403 into a friendly error and a global explanation.
@@ -151,8 +160,8 @@ export async function apiFetch(path: string, options: RequestInit = {}, timeoutM
       const flag = res.headers.get(ENTITLEMENT_HEADER);
       if (flag) {
         const message = await readError(res);
-        checkEntitlement(res, message);
-        throw new Error(message);
+        const entitlementError = checkEntitlement(res, message);
+        throw entitlementError ?? new Error(message);
       }
       const fresh = await ensureCsrfToken();
       if (fresh) {
@@ -194,7 +203,8 @@ export async function apiFetch(path: string, options: RequestInit = {}, timeoutM
         }
         if (!retryRes.ok) {
           const message = await readError(retryRes);
-          checkEntitlement(retryRes, message);
+          const entitlementError = checkEntitlement(retryRes, message);
+          if (entitlementError) throw entitlementError;
           throw new Error(checkPermission(message) ?? message);
         }
         if (retryRes.status === 204) return undefined;
@@ -210,7 +220,8 @@ export async function apiFetch(path: string, options: RequestInit = {}, timeoutM
 
     if (!res.ok) {
       const message = await readError(res);
-      checkEntitlement(res, message);
+      const entitlementError = checkEntitlement(res, message);
+      if (entitlementError) throw entitlementError;
       throw new Error(checkPermission(message) ?? message);
     }
     if (res.status === 204) return undefined;
@@ -269,7 +280,8 @@ export async function apiFetchBlob(
     }
     if (!res.ok) {
       const message = await readError(res);
-      checkEntitlement(res, message);
+      const entitlementError = checkEntitlement(res, message);
+      if (entitlementError) throw entitlementError;
       throw new Error(checkPermission(message) ?? message);
     }
     return await res.blob();

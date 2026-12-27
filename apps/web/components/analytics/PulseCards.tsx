@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { queryKeys } from "@/lib/query-keys";
 import { fetchPulse, type PulseResponse } from "@/lib/api-analytics";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
+import { isEntitlementError } from "@/lib/entitlements";
 import { FactSource } from "@/components/analytics/FactSource";
 import { GBP_DASHBOARD_URL } from "@/lib/google-links";
 import { useI18n } from "@/lib/i18n/I18nProvider";
@@ -117,9 +119,17 @@ export default function PulseCards({
   }
 
   if (query.isError || !query.data) {
+    const entitlementError = isEntitlementError(query.error) ? query.error : null;
     return (
       <div className="ui-card p-4">
-        <p className="text-[12px] font-semibold text-[var(--ui-ink-2)]">{p.couldNotLoad}</p>
+        {entitlementError ? (
+          <PlanRequiredCard
+            feature={entitlementError.feature ?? "analytics"}
+            compact
+          />
+        ) : (
+          <p className="text-[12px] font-semibold text-[var(--ui-ink-2)]">{p.couldNotLoad}</p>
+        )}
       </div>
     );
   }

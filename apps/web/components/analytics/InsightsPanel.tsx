@@ -22,6 +22,8 @@ import {
 import InsightsCardsSection from "@/components/analytics/InsightsCards";
 import FocusedKeywords from "@/components/analytics/FocusedKeywords";
 import { FactSource } from "@/components/analytics/FactSource";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
+import { isEntitlementError } from "@/lib/entitlements";
 import { GBP_DASHBOARD_URL } from "@/lib/google-links";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
@@ -277,6 +279,9 @@ export default function InsightsPanel({ embedded = false }: { embedded?: boolean
   const cards = insightsQuery.data?.cards ?? null;
   const loading = insightsQuery.isPending;
   const error = insightsQuery.isError && !insightsQuery.data;
+  const entitlementError = isEntitlementError(insightsQuery.error)
+    ? insightsQuery.error
+    : null;
 
   const topicRows = topics?.topics ?? [];
   const problemRows = problems?.problems ?? [];
@@ -364,17 +369,24 @@ export default function InsightsPanel({ embedded = false }: { embedded?: boolean
       </div>
 
       {error && !loading ? (
-        <div className="ui-card flex flex-col items-center gap-3 py-16 text-center">
-          <p className="text-[13px] font-semibold text-[var(--ui-ink-2)]">
-            {copy.loadError}
-          </p>
-          <button
-            onClick={retry}
-            className="ui-btn rounded-[8px] bg-[var(--ui-ink)] px-4 py-2 text-[12px] font-semibold text-[var(--ui-on-ink)]"
-          >
-            {copy.retry}
-          </button>
-        </div>
+        entitlementError ? (
+          <PlanRequiredCard
+            feature={entitlementError.feature ?? "analytics"}
+            className="mb-4"
+          />
+        ) : (
+          <div className="ui-card flex flex-col items-center gap-3 py-16 text-center">
+            <p className="text-[13px] font-semibold text-[var(--ui-ink-2)]">
+              {copy.loadError}
+            </p>
+            <button
+              onClick={retry}
+              className="ui-btn rounded-[8px] bg-[var(--ui-ink)] px-4 py-2 text-[12px] font-semibold text-[var(--ui-on-ink)]"
+            >
+              {copy.retry}
+            </button>
+          </div>
+        )
       ) : loading ? (
         <div className="ui-card space-y-3 p-5" aria-hidden>
           {[1, 2, 3, 4, 5].map((i) => (

@@ -20,6 +20,8 @@ import { axisTicks, niceMax } from "@/lib/chart-scale";
 import { ChartEmpty, ChartYAxis, SvgGridLines } from "@/components/charts/ChartPrimitives";
 import { GBP_DASHBOARD_URL } from "@/lib/google-links";
 import GrowthCardsSection from "@/components/analytics/GrowthCards";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
+import { isEntitlementError } from "@/lib/entitlements";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import type { Dict } from "@/lib/i18n/en";
 
@@ -216,6 +218,9 @@ export default function GrowthPanel() {
   const growthCards = growthQuery.data?.growthCards ?? null;
   const loading = growthQuery.isPending;
   const error = growthQuery.isError && !growthQuery.data;
+  const entitlementError = isEntitlementError(growthQuery.error)
+    ? growthQuery.error
+    : null;
   const { t, locale } = useI18n();
   const pg: PageDict = t.growth.page;
   const gc = t.growth.cards;
@@ -265,17 +270,24 @@ export default function GrowthPanel() {
       </div>
 
       {error && !loading ? (
-        <div className="ui-card flex flex-col items-center gap-3 py-16 text-center">
-          <p className="text-[13px] font-semibold text-[var(--ui-ink-2)]">{pg.loadFail}</p>
-          <button
-            onClick={() => {
-              void queryClient.invalidateQueries({ queryKey: ["growth"] });
-            }}
-            className="ui-btn rounded-[8px] bg-[var(--ui-ink)] px-4 py-2 text-[12px] font-semibold text-[var(--ui-on-ink)]"
-          >
-            {pg.retry}
-          </button>
-        </div>
+        entitlementError ? (
+          <PlanRequiredCard
+            feature={entitlementError.feature ?? "growth"}
+            className="mb-4"
+          />
+        ) : (
+          <div className="ui-card flex flex-col items-center gap-3 py-16 text-center">
+            <p className="text-[13px] font-semibold text-[var(--ui-ink-2)]">{pg.loadFail}</p>
+            <button
+              onClick={() => {
+                void queryClient.invalidateQueries({ queryKey: ["growth"] });
+              }}
+              className="ui-btn rounded-[8px] bg-[var(--ui-ink)] px-4 py-2 text-[12px] font-semibold text-[var(--ui-on-ink)]"
+            >
+              {pg.retry}
+            </button>
+          </div>
+        )
       ) : showEmpty ? (
         <div className="ui-card flex flex-col items-center gap-3 py-16 text-center">
           <p className="text-[14px] font-bold text-[var(--ui-ink)]">{pg.emptyTitle}</p>
