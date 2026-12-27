@@ -20,7 +20,7 @@ const GUARD_FILTERS = [7, 30, 90] as const;
 function monthLabel(month: string, locale: string): string {
   const date = new Date(`${month}-01T00:00:00Z`);
   if (Number.isNaN(date.getTime())) return month;
-  return new Intl.DateTimeFormat(locale === "ar" ? "ar-SA" : "en-US", {
+  return new Intl.DateTimeFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
     month: "short",
   }).format(date);
 }
@@ -28,7 +28,7 @@ function monthLabel(month: string, locale: string): string {
 function fullMonthLabel(month: string, locale: string): string {
   const date = new Date(`${month}-01T00:00:00Z`);
   if (Number.isNaN(date.getTime())) return month;
-  return new Intl.DateTimeFormat(locale === "ar" ? "ar-SA" : "en-US", {
+  return new Intl.DateTimeFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
     month: "short",
     year: "numeric",
   }).format(date);
@@ -37,7 +37,7 @@ function fullMonthLabel(month: string, locale: string): string {
 function dayLabel(date: string, locale: string): string {
   const parsed = new Date(`${date}T00:00:00Z`);
   if (Number.isNaN(parsed.getTime())) return date;
-  return new Intl.DateTimeFormat(locale === "ar" ? "ar-SA" : "en-US", {
+  return new Intl.DateTimeFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
     month: "short",
     day: "numeric",
   }).format(parsed);

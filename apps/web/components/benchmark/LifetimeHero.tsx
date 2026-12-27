@@ -20,7 +20,7 @@ export default function LifetimeHero({
 }) {
   const { t, locale } = useI18n();
   const c = t.benchmark.compare;
-  const number = new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US");
+  const number = new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US");
 
   return (
     <section

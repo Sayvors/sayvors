@@ -73,7 +73,7 @@ function fill(s: string, vars: Record<string, string | number>): string {
 }
 
 function fmtMoney(n: number, locale: string): string {
-  return `$${new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US", {
+  return `$${new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(n)}`;

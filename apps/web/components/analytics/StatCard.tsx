@@ -7,7 +7,7 @@ import { useI18n } from "@/lib/i18n/I18nProvider";
 export function DeltaChip({ delta, suffix = "%", noPriorData }: { delta: number | null; suffix?: string; noPriorData?: string }) {
   const { t, locale } = useI18n();
   const none = noPriorData ?? t.growth.stat.noPrior;
-  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   if (delta === null || delta === undefined) {
     return <span className="text-[11px] font-medium text-[var(--ui-ink-2)]">{none}</span>;
   }

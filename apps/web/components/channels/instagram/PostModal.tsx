@@ -40,7 +40,7 @@ function CommentRow({ comment }: { comment: InstagramComment }) {
   const { t, locale } = useI18n();
   const m = t.channelHub.instagram.postModal;
   const fmt = (n: number) =>
-    new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+    new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   const who = comment.username || m.unknown;
   return (
     <li className="flex items-start gap-3 px-5 py-3">
@@ -138,7 +138,7 @@ export default function PostModal({
   const { t, locale } = useI18n();
   const m = t.channelHub.instagram.postModal;
   const fmt = (n: number) =>
-    new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+    new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   const nameFallback = accountUsername || m.igFallback;
 
   const slides = slidesFor(post);

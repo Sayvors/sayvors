@@ -56,7 +56,7 @@ function variableCount(body: string): number {
 
 function when(value: string | null, locale: string, never: string): string {
   if (!value) return never;
-  return new Date(value).toLocaleString(locale === "ar" ? "ar-SA" : "en-US");
+  return new Date(value).toLocaleString(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US");
 }
 
 function fill(s: string, vars: Record<string, string | number>): string {
@@ -308,7 +308,7 @@ export default function TemplatesPanel() {
   const { t, locale, dir } = useI18n();
   const tp = t.templates;
   const fmt = (n: number) =>
-    new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+    new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   const whenAt = (value: string | null) => when(value, locale, tp.never);
   const [templates, setTemplates] = useState<WhatsAppTemplate[]>([]);
   const [waba, setWaba] = useState<WabaConnection>({

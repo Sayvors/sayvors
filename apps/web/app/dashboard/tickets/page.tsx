@@ -132,27 +132,31 @@ function useNow(intervalMs: number): number {
   return now;
 }
 
-function fmtDuration(ms: number): string {
+function fmtDuration(ms: number, locale: string): string {
+  const ar = locale === "ar";
+  const d = ar ? "ي" : "d";
+  const h = ar ? "س" : "h";
+  const m = ar ? "د" : "m";
   const minutes = Math.max(0, Math.round(Math.abs(ms) / 60000));
-  if (minutes < 60) return `${minutes}m`;
+  if (minutes < 60) return `${minutes}${m}`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ${minutes % 60}m`;
-  return `${Math.floor(hours / 24)}d ${hours % 24}h`;
+  if (hours < 24) return `${hours}${h} ${minutes % 60}${m}`;
+  return `${Math.floor(hours / 24)}${d} ${hours % 24}${h}`;
 }
 
-function slaView(ticket: Ticket, now: number): { text: string; tone: string } | null {
+function slaView(ticket: Ticket, now: number, locale: string): { text: string; tone: string } | null {
   if (!ticket.sla_due_at) return null;
   const due = new Date(ticket.sla_due_at).getTime();
   if (Number.isNaN(due)) return null;
   if (ticket.status === "resolved" || ticket.status === "dismissed") return null;
   const diff = due - now;
   if (diff < 0) {
-    return { text: `${fmtDuration(diff)}`, tone: "text-coral font-bold" };
+    return { text: `${fmtDuration(diff, locale)}`, tone: "text-coral font-bold" };
   }
   if (diff < 60 * 60 * 1000) {
-    return { text: `${fmtDuration(diff)}`, tone: "text-amber-600 font-semibold" };
+    return { text: `${fmtDuration(diff, locale)}`, tone: "text-amber-600 font-semibold" };
   }
-  return { text: `${fmtDuration(diff)}`, tone: "text-[var(--ui-ink-2)]" };
+  return { text: `${fmtDuration(diff, locale)}`, tone: "text-[var(--ui-ink-2)]" };
 }
 
 function TicketCard({
@@ -173,8 +177,8 @@ function TicketCard({
   const now = useNow(30_000);
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState(ticket.resolution_note ?? "");
-  const sla = slaView(ticket, now);
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const sla = slaView(ticket, now, locale);
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const closed = ticket.status === "resolved" || ticket.status === "dismissed";
 
   return (
@@ -442,7 +446,7 @@ export default function TicketsPage() {
               value:
                 stats?.avg_first_response_minutes === null || stats?.avg_first_response_minutes === undefined
                   ? copy.none
-                  : `${Math.round(stats.avg_first_response_minutes)}m`,
+                  : `${Math.round(stats.avg_first_response_minutes)}${locale === "ar" ? "د" : "m"}`,
               tone: "text-[var(--ui-ink)]",
             },
           ].map((s) => (

@@ -55,7 +55,7 @@ export default function ConfirmModal({
   const { t, locale } = useI18n();
   const cf = t.publish.confirm;
   const ml = t.publish.methods as MethodDict;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const formatCount = items.reduce((n, i) => n + i.methods.length, 0);
   const destStr = items.length === 1 ? cf.destOne : fill(cf.destN, { n: fmt(items.length) });

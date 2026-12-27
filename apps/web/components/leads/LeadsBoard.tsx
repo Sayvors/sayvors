@@ -163,7 +163,7 @@ function LeadCard({
   const reqs = requirements(lead.request);
   const { t, locale } = useI18n();
   const c = t.reviews.board;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const categoryLabel = leadCategoryLabelKnown(lead.category, locale) ?? lead.category;
   return (
@@ -335,7 +335,7 @@ export default function LeadsBoard({ platform }: { platform?: string }) {
   const { user } = useAuth();
   const { t, locale } = useI18n();
   const c = t.reviews.board;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const ageName = (key: AgeKey) =>
     key === "any" ? c.ages.any : key === "24h" ? c.ages.d24 : key === "7d" ? c.ages.d7 : c.ages.d30;

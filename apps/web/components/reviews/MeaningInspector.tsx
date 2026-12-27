@@ -46,7 +46,7 @@ export default function MeaningInspector({
   const { t, locale } = useI18n();
   const mi = t.reviews.meaning;
   const subj = t.reviews.subjects;
-  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   const subjectName = (v: string | null | undefined) =>
     v ? subj[v as keyof typeof subj] ?? v : "—";
 

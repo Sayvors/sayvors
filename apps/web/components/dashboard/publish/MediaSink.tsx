@@ -67,7 +67,7 @@ export default function MediaSink({
   const { t, locale } = useI18n();
   const md = t.publish.media;
   const pc = t.publish.composer;
-  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   const fileInput = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
   // Google posts take a single photo, max 5MB, min 250px, and no video.

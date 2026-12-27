@@ -303,3 +303,52 @@ def _check_guard_brand_protection(
         raise
     finally:
         _close_context(context)
+
+
+def _check_guard_ui(
+    browser,
+    web_url: str,
+    runtime: dict,
+    fixtures: dict,
+    artifacts_dir: Path,
+) -> None:
+    """Guard page renders the seeded change and flips to acknowledged."""
+    context = _new_context(browser, viewport={"width": 1440, "height": 900})
+    page = context.new_page()
+    errors: list[str] = []
+    _attach_error_collectors(page, errors, allowed_console=WEB_LOGIN_CONSOLE_ALLOWED)
+    try:
+        _login_web(
+            page,
+            web_url.rstrip("/"),
+            fixtures["user_email"],
+            fixtures["user_password"],
+            r"/dashboard",
+        )
+        _dismiss_first_visit_tour(page)
+        # Guard page is heavy; domcontentloaded + sidebar is enough.
+        page.goto(
+            f"{web_url.rstrip('/')}/dashboard/guard",
+            wait_until="domcontentloaded",
+            timeout=90000,
+        )
+        page.locator("#dashboard-sidebar").wait_for(state="visible", timeout=60000)
+        page.get_by_text("E2E Old Name", exact=False).first.wait_for(
+            state="visible", timeout=60000
+        )
+        page.get_by_text("E2E New Name", exact=False).first.wait_for(
+            state="visible", timeout=30000
+        )
+        ack = page.get_by_role("button", name=re.compile(r"Acknowledge|Seen"))
+        if ack.count() == 0:
+            raise AssertionError("Guard page has no Acknowledge control for the seeded change")
+        ack.first.click()
+        page.get_by_text("E2E Old Name", exact=False).first.wait_for(
+            state="hidden", timeout=15000
+        )
+        _log("Guard page rendered the seeded change and acknowledged it")
+    except Exception:
+        _save_failure_screenshot(page, artifacts_dir, "guard-ui")
+        raise
+    finally:
+        _close_context(context)

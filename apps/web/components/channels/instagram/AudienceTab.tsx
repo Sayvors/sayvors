@@ -45,7 +45,7 @@ function Bar({
 }) {
   const { locale } = useI18n();
   const formatted = new Intl.NumberFormat(
-    locale === "ar" ? "ar-SA" : "en-US",
+    locale === "ar" ? "ar-SA-u-nu-latn" : "en-US",
   ).format(value);
   const pct = max > 0 ? Math.max(2, Math.round((value / max) * 100)) : 2;
   return (
@@ -128,7 +128,7 @@ function Demographics({ demo }: { demo: InstagramDemographics }) {
 function PersonRow({ person }: { person: InstagramPerson }) {
   const { t, locale } = useI18n();
   const a = t.channelHub.instagram.audienceTab;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const when = person.occurred_at ? new Date(person.occurred_at) : null;
   return (
     <li className="flex flex-wrap items-start gap-3 border-b border-[var(--ui-line)] py-3 last:border-0">
@@ -201,7 +201,7 @@ export default function AudienceTab({ igId }: { igId: string }) {
   const { t, locale } = useI18n();
   const a = t.channelHub.instagram.audienceTab;
   const fmt = (n: number) =>
-    new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+    new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   const [data, setData] = useState<InstagramAudience | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);

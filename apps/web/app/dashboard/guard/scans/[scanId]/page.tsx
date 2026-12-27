@@ -624,7 +624,7 @@ function formatWhen(value: string | null, locale: string): string {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString(locale === "ar" ? "ar-SA" : "en-US", {
+  return date.toLocaleString(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
     dateStyle: "medium",
     timeStyle: "short",
   });

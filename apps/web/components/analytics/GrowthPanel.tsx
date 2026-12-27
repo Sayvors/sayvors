@@ -70,7 +70,7 @@ const ACTION_ICONS: Record<string, React.ReactNode> = {
 
 function TrendArrow({ value }: { value: number | null }) {
   const { locale } = useI18n();
-  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   if (value === null || value === undefined) return <span className="text-[11px] text-[var(--ui-ink-2)]">—</span>;
   const up = value > 0;
   const flat = value === 0;
@@ -117,7 +117,7 @@ function TrendChart({ points, metric, granularity }: {
 }) {
   const { t, locale } = useI18n();
   const pg = t.growth.page;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const metricLabel = metric === "impressions" ? pg.mViews : metric === "website" ? pg.mClicks : metric === "calls" ? pg.mCalls : pg.mVisits;
   const buckets = granularity === "month"
@@ -225,7 +225,7 @@ export default function GrowthPanel() {
   const pg: PageDict = t.growth.page;
   const gc = t.growth.cards;
   const gbp = t.bench.fact.gbp;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
 
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const nativePerf = !!visibility && visibility.impressions_maps > 0;

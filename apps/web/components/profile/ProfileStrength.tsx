@@ -20,7 +20,7 @@ const CARD =
 export default function ProfileStrength({ profile }: { profile: Profile }) {
   const { t, locale } = useI18n();
   const pf = t.profile;
-  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   const checks = profileChecks(profile);
   const done = checks.filter((check) => check.done).length;
   const percent = Math.round((done / checks.length) * 100);

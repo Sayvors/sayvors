@@ -26,14 +26,14 @@ import { useI18n } from "@/lib/i18n/I18nProvider";
 import { planLabel } from "@/lib/plan-gating";
 
 function fmtCents(c: number, locale: string): string {
-  const n = new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US", {
+  const n = new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
     maximumFractionDigits: 0,
   }).format(c / 100);
   return `$${n}`;
 }
 
 function fmtNum(n: number, locale: string): string {
-  return new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US", {
+  return new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
     maximumFractionDigits: 0,
   }).format(n);
 }

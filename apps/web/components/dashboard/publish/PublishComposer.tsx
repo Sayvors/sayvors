@@ -604,7 +604,7 @@ export default function PublishComposer({
   const { t: tr, locale, dir } = useI18n();
   const pc: ComposerDict = tr.publish.composer;
   const methods = tr.publish.methods as MethodDict;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const methodLabel = (m: PostMethod, platform?: string) => {
     // Same job, different words: Google's 'banner' is the promotional cover

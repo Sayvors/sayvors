@@ -88,7 +88,7 @@ export function GoogleWordmark({ className = "text-[11px]" }: { className?: stri
 
 export function GoogleStars({ rating, size = "h-3.5 w-3.5" }: { rating: number; size?: string }) {
   const { t, locale } = useI18n();
-  const num = new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(rating);
+  const num = new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(rating);
   return (
     <span className="flex items-center gap-0.5" role="img" aria-label={fill(t.reviews.card.starsAria, { n: num })}>
       {[1, 2, 3, 4, 5].map((s) => (
@@ -224,7 +224,7 @@ export default function GoogleReviewCard({
   const [menuOpen, setMenuOpen] = useState(false);
   const { t, locale } = useI18n();
   const c = t.reviews.card;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const rel = (iso: string) => relativeDate(iso, c, dateLocale, fmt);
   const exact = (iso: string) => exactDate(iso, dateLocale);
@@ -487,7 +487,7 @@ export function GoogleReviewCompact({
 }) {
   const { t, locale } = useI18n();
   const c = t.reviews.card;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const rel = relativeDate(review.createdAt, c, dateLocale, fmt);
   const exact = exactDate(review.createdAt, dateLocale);

@@ -62,7 +62,7 @@ export default function AskForReview() {
   const { t, locale, dir } = useI18n();
   const a = t.reviews.ask;
   const reviewRequestsAllowed = useFeatureEnabled("review_requests");
-  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   const [businesses, setBusinesses] = useState<BusinessProfile[]>([]);
   const [groups, setGroups] = useState<ContactGroup[]>(() => {
     try {

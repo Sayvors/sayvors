@@ -90,21 +90,31 @@ interface ScheduledItem {
   at: string;
 }
 
-/** "Today 6:00 PM" / "tomorrow 9:00 AM" / "Sep 25 9:00 AM". */
-function fmtWhen(iso: string): string {
+/** Date-only formatter locale for the active UI language (Latin digits). */
+function dateLocaleOf(locale: string): string {
+  return locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
+}
+
+/** "Today 6:00 PM" / "tomorrow 9:00 AM" / "Sep 25 9:00 AM" (localized). */
+function fmtWhen(
+  iso: string,
+  locale: string,
+  words: { today: string; tomorrow: string },
+): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   const now = new Date();
-  const time = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  if (d.toDateString() === now.toDateString()) return `today ${time}`;
+  const tag = dateLocaleOf(locale);
+  const time = d.toLocaleTimeString(tag, { hour: "numeric", minute: "2-digit" });
+  if (d.toDateString() === now.toDateString()) return `${words.today} ${time}`;
   const tomorrow = new Date(now);
   tomorrow.setDate(now.getDate() + 1);
-  if (d.toDateString() === tomorrow.toDateString()) return `tomorrow ${time}`;
-  return `${d.toLocaleDateString([], { month: "short", day: "numeric" })} ${time}`;
+  if (d.toDateString() === tomorrow.toDateString()) return `${words.tomorrow} ${time}`;
+  return `${d.toLocaleDateString(tag, { month: "short", day: "numeric" })} ${time}`;
 }
 
 function AttentionQueue() {
-  const { t, dir } = useI18n();
+  const { t, dir, locale } = useI18n();
   const [items, setItems] = useState<AttentionItem[] | null>(null);
   const [drafts, setDrafts] = useState<ReviewReplyDTO[]>([]);
   const [draftTotal, setDraftTotal] = useState(0);
@@ -667,7 +677,7 @@ function AttentionQueue() {
                         )}
                         <div className="mt-2 rounded-[8px] bg-deep-violet/[0.05] dark:bg-violet-soft/[0.05] p-2.5">
                           <p className="text-[9px] font-bold uppercase tracking-wide text-deep-violet/60 dark:text-violet-soft/60">
-                            AI draft{(d.generation_attempt ?? 1) > 1 ? ` · try #${d.generation_attempt}` : ""}
+                            {t.dashboard.attention.aiDraftLabel}{(d.generation_attempt ?? 1) > 1 ? ` · ${t.dashboard.attention.tryN(d.generation_attempt ?? 1)}` : ""}
                           </p>
                           {editingDraftId === d.id ? (
                             <>
@@ -788,7 +798,7 @@ function AttentionQueue() {
                   <span className="block truncate text-[13px] font-semibold text-ink dark:text-fog">{scheduledTitle}</span>
                   <span className="block truncate text-[11px] text-ink/45 dark:text-fog/45">
                     {scheduled[0]
-                      ? `${t.dashboard.attention.next}: ${scheduled[0].title} · ${fmtWhen(scheduled[0].at)}`
+                      ? `${t.dashboard.attention.next}: ${scheduled[0].title} · ${fmtWhen(scheduled[0].at, locale, { today: t.dashboard.attention.todayWord, tomorrow: t.dashboard.attention.tomorrowWord })}`
                       : t.dashboard.attention.queuedToPublish}
                   </span>
                 </span>
@@ -804,7 +814,7 @@ function AttentionQueue() {
                         <span aria-hidden className="text-[13px]">{s.kind === "post" ? "📝" : "📸"}</span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[12px] font-semibold text-ink dark:text-fog">{s.title}</span>
-                          <span className="block truncate text-[11px] text-ink/45 dark:text-fog/45">{s.location} · goes live {fmtWhen(s.at)}</span>
+                          <span className="block truncate text-[11px] text-ink/45 dark:text-fog/45">{s.location} · {t.dashboard.attention.goesLive} {fmtWhen(s.at, locale, { today: t.dashboard.attention.todayWord, tomorrow: t.dashboard.attention.tomorrowWord })}</span>
                         </span>
                       </div>
                     </div>
@@ -872,7 +882,7 @@ function AttentionQueue() {
                         )}
                         <div className="mt-2 rounded-[8px] bg-ink/[0.03] dark:bg-fog/[0.03] p-2.5">
                           <p className="text-[9px] font-bold uppercase tracking-wide text-ink/40 dark:text-fog/40">
-                            Failed draft{(d.generation_attempt ?? 1) > 1 ? ` · try #${d.generation_attempt}` : ""}
+                            {t.dashboard.attention.failedDraftLabel}{(d.generation_attempt ?? 1) > 1 ? ` · ${t.dashboard.attention.tryN(d.generation_attempt ?? 1)}` : ""}
                           </p>
                           <p className="mt-0.5 line-clamp-2 text-[12px] leading-relaxed text-ink/60 dark:text-fog/60">{d.reply_text || "—"}</p>
                         </div>
@@ -915,8 +925,8 @@ function AttentionQueue() {
                     className="w-full rounded-[8px] bg-deep-violet px-3 py-2.5 text-[12px] font-bold text-white shadow-sm shadow-deep-violet/25 outline-none transition hover:bg-deep-violet/90 focus-visible:ring-2 focus-visible:ring-deep-violet/40 dark:focus-visible:ring-violet-soft/40 active:scale-[0.99] disabled:opacity-50"
                   >
                     {remakingAll
-                      ? `t.dashboard.attention.retryingProgress(remakeProgress.done, remakeProgress.total)`
-                      : `t.dashboard.attention.retryAll(failedTotal)`}
+                      ? t.dashboard.attention.retryingProgress(remakeProgress.done, remakeProgress.total)
+                      : t.dashboard.attention.retryAll(failedTotal)}
                   </button>
                 </div>
               )}
@@ -964,14 +974,14 @@ function AttentionQueue() {
                          {draft ? (
                            <div className="mt-2 rounded-[8px] bg-deep-violet/[0.05] dark:bg-violet-soft/[0.05] p-2.5">
                              <p className="text-[9px] font-bold uppercase tracking-wide text-deep-violet/60 dark:text-violet-soft/60">
-                               AI draft — refreshed for the edited review{(draft.generation_attempt ?? 1) > 1 ? ` · try #${draft.generation_attempt}` : ""}
+                               {t.dashboard.attention.aiDraftRefreshed}{(draft.generation_attempt ?? 1) > 1 ? ` · ${t.dashboard.attention.tryN(draft.generation_attempt ?? 1)}` : ""}
                              </p>
                              <p className="mt-0.5 line-clamp-3 text-[12px] leading-relaxed text-ink/80 dark:text-fog/80">{draft.reply_text}</p>
                              <div className="mt-2 flex items-center justify-end gap-2">
                                <button
                                  onClick={() => void rewriteEditedDraft(draft)}
                                  disabled={editedRewritingId !== null || busy}
-                                 title="Re-run the full AI pipeline on the new review text"
+                                 title={t.dashboard.attention.rerunPipelineTitle}
                                  className="inline-flex items-center gap-1 rounded-[8px] bg-deep-violet/[0.08] dark:bg-violet-soft/[0.08] px-3 py-1.5 text-[11px] font-bold text-deep-violet dark:text-violet-soft outline-none transition hover:bg-deep-violet/[0.15] dark:hover:bg-violet-soft/[0.15] focus-visible:ring-2 focus-visible:ring-deep-violet/40 dark:focus-visible:ring-violet-soft/40 disabled:opacity-50"
                                >
                                  {editedRewritingId === draft.id ? t.dashboard.attention.rewriting : t.dashboard.attention.rewrite}
@@ -987,29 +997,29 @@ function AttentionQueue() {
                            </div>
                          ) : (
                            <div className="mt-2 flex items-center justify-between gap-2 rounded-[8px] bg-ink/[0.03] dark:bg-fog/[0.03] px-3 py-2.5">
-                             <p className="text-[11px] leading-4 text-ink/45 dark:text-fog/45">No AI draft for the new text yet.</p>
+                             <p className="text-[11px] leading-4 text-ink/45 dark:text-fog/45">{t.dashboard.attention.noAiDraftYet}</p>
                              <button
                                onClick={() => void generateEditedDraft(d)}
                                disabled={editedGeneratingId === d.id}
                                className="shrink-0 rounded-[8px] bg-deep-violet px-3 py-1.5 text-[11px] font-bold text-white shadow-sm shadow-deep-violet/25 outline-none transition hover:bg-deep-violet/90 focus-visible:ring-2 focus-visible:ring-deep-violet/40 dark:focus-visible:ring-violet-soft/40 active:scale-[0.98] disabled:opacity-50"
                              >
                                {editedGeneratingId === d.id ? (
-                                 <><span className="mr-1 inline-block h-3 w-3 animate-spin rounded-full border-2 border-white/30 border-t-white align-[-2px]" /> Drafting…</>
+                                 <><span className="me-1 inline-block h-3 w-3 animate-spin rounded-full border-2 border-white/30 border-t-white align-[-2px]" /> {t.dashboard.attention.draftingShort}</>
                                ) : (
-                                 "Generate draft now"
+                                 t.dashboard.attention.generateDraftNow
                                )}
                              </button>
                            </div>
                          )}
                          <div className="mt-2 flex items-center justify-between">
-                           <span className="text-[10px] font-bold uppercase tracking-wide text-deep-violet/60 dark:text-violet-soft/60">Edited after sync</span>
-                           <Link href="/dashboard/reviews?tab=edited" className="text-[11px] font-bold text-deep-violet dark:text-violet-soft underline underline-offset-2 hover:text-deep-violet/80 dark:hover:text-violet-soft/80">See what changed →</Link>
+                           <span className="text-[10px] font-bold uppercase tracking-wide text-deep-violet/60 dark:text-violet-soft/60">{t.dashboard.attention.editedAfterSync}</span>
+                           <Link href="/dashboard/reviews?tab=edited" className="text-[11px] font-bold text-deep-violet dark:text-violet-soft underline underline-offset-2 hover:text-deep-violet/80 dark:hover:text-violet-soft/80">{t.dashboard.attention.seeWhatChangedArrow}</Link>
                          </div>
                        </div>
                      );
                    })}
                    <Link href="/dashboard/reviews?tab=edited" className="flex items-center justify-center gap-1 rounded-[8px] bg-deep-violet/[0.06] dark:bg-violet-soft/[0.06] px-3 py-2.5 text-[12px] font-bold text-deep-violet dark:text-violet-soft outline-none transition hover:bg-deep-violet/[0.1] dark:hover:bg-violet-soft/[0.1] focus-visible:ring-2 focus-visible:ring-deep-violet/40 dark:focus-visible:ring-violet-soft/40">
-                     Review &amp; respond to all {editedTotal} <span aria-hidden> →</span>
+                     {t.dashboard.attention.reviewAndRespondAll(editedTotal)}
                    </Link>
                  </div>
                )}
@@ -1026,7 +1036,7 @@ function AttentionQueue() {
                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden />
                  <span className="min-w-0 flex-1">
                    <span className="block truncate text-[13px] font-semibold text-ink dark:text-fog">{flaggedTitle}</span>
-                   <span className="block truncate text-[11px] text-ink/45 dark:text-fog/45">Marked unavailable — no AI draft needed</span>
+                   <span className="block truncate text-[11px] text-ink/45 dark:text-fog/45">{t.dashboard.attention.markedUnavailable}</span>
                  </span>
                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden className={`h-3.5 w-3.5 shrink-0 text-ink/25 dark:text-fog/25 transition group-hover:text-deep-violet dark:group-hover:text-violet-soft ${flaggedOpen ? "rotate-180" : ""}`}>
                    <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
@@ -1145,7 +1155,7 @@ function persistOnboarding(patch: {
 
 export default function DashboardPage() {
   const { user } = useAuth();
-  const { dir, t } = useI18n();
+  const { dir, t, locale } = useI18n();
   const brandProtectionAllowed = useFeatureEnabled("brand_protection");
   const done = useSyncExternalStore(subscribeChecklist, readChecklist, getServerChecklist);
 
@@ -1446,7 +1456,7 @@ export default function DashboardPage() {
           </p>
         </div>
         <p className="hidden font-mono text-[10px] uppercase tracking-[0.16em] text-ink/35 dark:text-fog/35 sm:block">
-          {new Date().toLocaleDateString(undefined, {
+          {new Date().toLocaleDateString(dateLocaleOf(locale), {
             weekday: "short",
             day: "2-digit",
             month: "short",

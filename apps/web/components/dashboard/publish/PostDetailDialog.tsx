@@ -103,7 +103,7 @@ export default function PostDetailDialog({
   const d = t.publish.detail;
   const pc = t.publish.composer;
   const dates = t.publish.dates;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const rights = editRights(job);
   const editable = rights.text || rights.event || rights.schedule || rights.removal;
   const queued = QUEUED_STATUSES.has(job.status);

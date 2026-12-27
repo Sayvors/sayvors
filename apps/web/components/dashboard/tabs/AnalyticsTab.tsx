@@ -39,7 +39,7 @@ interface ChannelRow {
 export default function AnalyticsTab({ channelSlug, channelName }: AnalyticsTabProps) {
   const { t, locale } = useI18n();
   const tb = t.channelHub.workspace.tab;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);

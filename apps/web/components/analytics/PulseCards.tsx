@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { queryKeys } from "@/lib/query-keys";
-import { fetchPulse, type PulseResponse } from "@/lib/api-analytics";
+import { fetchPulse, type AttentionItem, type PulseResponse } from "@/lib/api-analytics";
 import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
 import { isEntitlementError } from "@/lib/entitlements";
 import { FactSource } from "@/components/analytics/FactSource";
 import { GBP_DASHBOARD_URL } from "@/lib/google-links";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+
+type PulseCopy = ReturnType<typeof useI18n>["t"]["analytics"]["pulse"];
 
 const PLATFORM_LABEL: Record<string, string> = {
   google_reviews: "Google",
@@ -22,14 +24,91 @@ function platformLabel(p: string): string {
   return PLATFORM_LABEL[p] ?? p.replace(/_/g, " ");
 }
 
-function fmtDuration(seconds: number | null): string {
+function fmtDuration(
+  seconds: number | null,
+  copy: {
+    secondsShort: (n: number) => string;
+    minutesShort: (n: number) => string;
+    hoursShort: (n: number) => string;
+    hoursMinutesShort: (h: number, m: number) => string;
+  },
+): string {
   if (seconds === null || seconds < 0) return "-";
-  if (seconds < 60) return `${Math.round(seconds)}s`;
+  if (seconds < 60) return copy.secondsShort(Math.round(seconds));
   const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes} min`;
+  if (minutes < 60) return copy.minutesShort(minutes);
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
-  return rest ? `${hours}h ${rest}m` : `${hours}h`;
+  return rest ? copy.hoursMinutesShort(hours, rest) : copy.hoursShort(hours);
+}
+
+/**
+ * Localize a backend attention item (title/detail). Prefers the structured
+ * fields; falls back to parsing the server's English title/detail so the
+ * Arabic UI stays Arabic even before the API is redeployed with the fields.
+ */
+function attentionTitle(item: AttentionItem, p: PulseCopy): string {
+  const title = item.title || "";
+  switch (item.kind) {
+    case "reviews": {
+      const n = item.count ?? Number((title.match(/^(\d+)\s+review/) || [])[1]);
+      return Number.isFinite(n) ? p.attentionReviews(n) : item.title;
+    }
+    case "messages": {
+      const n = item.count ?? Number((title.match(/^(\d+)\s+channel/) || [])[1]);
+      return Number.isFinite(n) ? p.attentionMessages(n) : item.title;
+    }
+    case "location": {
+      if (item.name != null && item.rating != null) {
+        return p.attentionLocation(item.name, String(item.rating.toFixed(1)));
+      }
+      const m = title.match(/^(.*)\s+at\s+([\d.]+)★$/);
+      return m ? p.attentionLocation(m[1], m[2]) : item.title;
+    }
+    case "sync": {
+      if (item.stale_count != null && item.total_locations != null) {
+        return item.stale_count >= item.total_locations
+          ? p.attentionSyncStale
+          : p.attentionSyncPartial(item.stale_count, item.total_locations);
+      }
+      if (/stale/i.test(title)) return p.attentionSyncStale;
+      const m = title.match(/^(\d+)\s+of\s+(\d+)\s+locations/);
+      return m ? p.attentionSyncPartial(Number(m[1]), Number(m[2])) : item.title;
+    }
+    default:
+      return item.title;
+  }
+}
+
+function attentionDetail(item: AttentionItem, p: PulseCopy): string | null {
+  const detail = item.detail || "";
+  switch (item.kind) {
+    case "reviews": {
+      const d = item.oldest_days ?? Number((detail.match(/^oldest\s+(\d+)d$/) || [])[1]);
+      return Number.isFinite(d) ? p.attentionDetailOldest(d) : item.detail;
+    }
+    case "messages": {
+      const m = item.oldest_minutes ?? Number((detail.match(/^oldest\s+(\d+)\s+min$/) || [])[1]);
+      return Number.isFinite(m) ? p.attentionDetailOldestMin(m) : item.detail;
+    }
+    case "location": {
+      const n = item.unanswered ?? Number((detail.match(/^(\d+)\s+unanswered$/) || [])[1]);
+      return Number.isFinite(n) && n > 0 ? p.attentionDetailUnanswered(n) : null;
+    }
+    case "sync": {
+      const days = item.oldest_days ?? Number((detail.match(/^oldest success\s+(\d+)d ago$/) || [])[1]);
+      return Number.isFinite(days) ? p.attentionDetailOldestSuccess(days) : item.detail;
+    }
+    default:
+      return item.detail;
+  }
+}
+
+function severityLabel(severity: string, p: PulseCopy): string {
+  const key = (severity || "").toLowerCase();
+  if (key === "high") return p.severityHigh;
+  if (key === "low") return p.severityLow;
+  return p.severityMedium;
 }
 
 function fmtAgo(iso: string | null, t: { justNow: string; minAgo: (n: number) => string; hAgo: (n: number) => string; dAgo: (n: number) => string }): string | null {
@@ -233,7 +312,7 @@ export default function PulseCards({
         </div>
 
         <div className={`mt-4 grid gap-3 border-t border-[var(--ui-line)] pt-3 ${waiting.missed_calls_available ? "grid-cols-3" : "grid-cols-2"}`}>
-          <Stat label={p.medianFirstReply} value={fmtDuration(waiting.median_first_response_seconds)} sub={`last ${days} days`} />
+          <Stat label={p.medianFirstReply} value={fmtDuration(waiting.median_first_response_seconds, p)} sub={p.lastDays(days)} />
           <Stat label={p.waitingOver1h} value={String(waiting.waiting_over_1h)} sub={waiting.waiting_over_1h === 1 ? p.channel : p.channels} />
           {waiting.missed_calls_available && (
             <Stat
@@ -249,7 +328,7 @@ export default function PulseCards({
           detail={waitingAsOf ? p.asOf(waitingAsOf) : p.live}
           note={
             waiting.oldest_unanswered_seconds !== null
-              ? p.oldestWaiting(fmtDuration(waiting.oldest_unanswered_seconds))
+              ? p.oldestWaiting(fmtDuration(waiting.oldest_unanswered_seconds, p))
               : p.nothingWaiting
           }
         />
@@ -336,7 +415,7 @@ export default function PulseCards({
           )}
           <FactSource
             source={p.reviewComplaintTags}
-            detail={`last ${oneThing?.period_days ?? days} days`}
+            detail={p.lastDays(oneThing?.period_days ?? days)}
             href={googleInLocations ? GBP_DASHBOARD_URL : null}
             linkLabel={p.openGbpDashboard}
           />
@@ -358,20 +437,23 @@ export default function PulseCards({
         </div>
         {attention.length > 0 && (
           <ul className="mt-3 divide-y divide-[var(--ui-line)]">
-            {attention.map((item, i) => (
-              <li key={`${item.kind}-${i}`} className="flex items-center gap-2 py-2.5 first:pt-0 last:pb-0">
-                <span className={`shrink-0 rounded-[8px] px-1.5 py-0.5 text-[9px] font-bold uppercase ${severityStyle(item.severity)}`}>
-                  {item.severity}
-                </span>
-                <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-[var(--ui-ink)]">{item.title}</span>
-                {item.detail && <span className="shrink-0 text-[10px] text-[var(--ui-ink-2)]">{item.detail}</span>}
-                {item.href && (
-                  <Link href={item.href} className="shrink-0 text-[11px] font-bold text-[var(--ui-ink)] underline underline-offset-2">
-                    {p.open}
-                  </Link>
-                )}
-              </li>
-            ))}
+            {attention.map((item, i) => {
+              const detail = attentionDetail(item, p);
+              return (
+                <li key={`${item.kind}-${i}`} className="flex items-center gap-2 py-2.5 first:pt-0 last:pb-0">
+                  <span className={`shrink-0 rounded-[8px] px-1.5 py-0.5 text-[9px] font-bold uppercase ${severityStyle(item.severity)}`}>
+                    {severityLabel(item.severity, p)}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-[var(--ui-ink)]">{attentionTitle(item, p)}</span>
+                  {detail && <span className="shrink-0 text-[10px] text-[var(--ui-ink-2)]">{detail}</span>}
+                  {item.href && (
+                    <Link href={item.href} className="shrink-0 text-[11px] font-bold text-[var(--ui-ink)] underline underline-offset-2">
+                      {p.open}
+                    </Link>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
         <FactSource

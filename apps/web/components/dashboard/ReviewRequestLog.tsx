@@ -37,7 +37,7 @@ export default function ReviewRequestLog() {
   const { t, locale } = useI18n();
   const l = t.reviews.log;
   const reviewRequestsAllowed = useFeatureEnabled("review_requests");
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const [data, setData] = useState<ReviewRequestList | null>(null);
   const [status, setStatus] = useState("");

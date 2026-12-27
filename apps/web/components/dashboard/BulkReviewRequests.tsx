@@ -33,7 +33,7 @@ export default function BulkReviewRequests({
   const fileRef = useRef<HTMLInputElement | null>(null);
   const { t, locale } = useI18n();
   const b = t.reviews.bulk;
-  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   const [parsed, setParsed] = useState<ParsedCsv | null>(null);
   const [mapping, setMapping] = useState<ColumnGuess>({ email: null, phone: null, name: null, lastName: null });
   const [fileName, setFileName] = useState("");

@@ -402,7 +402,7 @@ function DatabankPageContent() {
   const badgeLabels = d.badge;
   const queryClient = useQueryClient();
   const fmtDate = (iso: string | null | undefined) =>
-    iso ? new Date(iso).toLocaleDateString(locale === "ar" ? "ar-SA" : "en-US") : "";
+    iso ? new Date(iso).toLocaleDateString(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US") : "";
   const databanksQuery = useQuery({
     queryKey: ["databanks", "list"] as const,
     queryFn: async () => {
@@ -1178,7 +1178,7 @@ function DatabankPageContent() {
                         </div>
                         {ev.at && (
                           <span className="shrink-0 text-[10px] tabular-nums text-foreground/30">
-                            {new Date(ev.at).toLocaleTimeString(locale === "ar" ? "ar-SA" : "en-US", { hour: "2-digit", minute: "2-digit" })}
+                            {new Date(ev.at).toLocaleTimeString(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", { hour: "2-digit", minute: "2-digit" })}
                           </span>
                         )}
                       </div>

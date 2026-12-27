@@ -110,7 +110,7 @@ function IssueRow({
   const [savingNote, setSavingNote] = useState(false);
   const { t, locale } = useI18n();
   const iu = t.issues;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
 
   const saveNote = async () => {
@@ -365,7 +365,7 @@ function ProblemRow({
   const [savingNote, setSavingNote] = useState(false);
   const { t, locale } = useI18n();
   const iu = t.issues;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
 
   const saveNote = async () => {
@@ -538,7 +538,7 @@ function IssuesContent() {
   const [actionError, setActionError] = useState<string | null>(null);
   const { t, locale } = useI18n();
   const iu = t.issues;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const refreshMutation = useRefreshIssues();
   const updateMutation = useUpdateIssue();

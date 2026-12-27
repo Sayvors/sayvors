@@ -33,7 +33,7 @@ function fill(s: string, vars: Record<string, string | number>): string {
 }
 
 function fmtNum(n: number, locale: string): string {
-  return new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US", {
+  return new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
     maximumFractionDigits: 0,
   }).format(n);
 }

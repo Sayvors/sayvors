@@ -261,7 +261,7 @@ export default function CommentsTab({
   const { t, locale } = useI18n();
   const m = t.channelHub.facebook.comments;
   const fmt = (n: number) =>
-    new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+    new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
 
   // Event handlers (retry, realtime socket) own the synchronous reset; the
   // effect's promise callbacks own everything after the await.

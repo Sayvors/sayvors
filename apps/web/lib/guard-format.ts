@@ -92,7 +92,7 @@ export function guardValueCanonical(value: unknown): string {
 
 function dayLabel(index: number, locale: string): string {
   const date = new Date(Date.UTC(2024, 0, 1 + index, 12));
-  return new Intl.DateTimeFormat(locale === "ar" ? "ar-SA" : "en-US", {
+  return new Intl.DateTimeFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
     weekday: "short",
     timeZone: "UTC",
   }).format(date);
@@ -103,7 +103,7 @@ function formatDateValue(value: unknown, locale: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return String(value ?? "");
   const date = new Date(`${raw}T12:00:00Z`);
   if (Number.isNaN(date.getTime())) return raw;
-  return new Intl.DateTimeFormat(locale === "ar" ? "ar-SA" : "en-US", {
+  return new Intl.DateTimeFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
     year: "numeric",
     month: "short",
     day: "numeric",

@@ -156,7 +156,7 @@ export default function AccountForm({
   const [saved, setSaved] = useState(false);
   const { t, locale } = useI18n();
   const pf: ProfileDict = t.profile;
-  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
 
   const savedValues = valuesFrom(profile);
   const nextValues = trimmed(values);

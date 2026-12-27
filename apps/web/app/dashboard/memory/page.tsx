@@ -67,7 +67,7 @@ function MemoryCard({
   const [facts, setFacts] = useState((memory.facts ?? []).join("\n"));
   const { t, locale } = useI18n();
   const mm = t.memory;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
 
   useEffect(() => {
     setSummary(memory.summary);
@@ -233,7 +233,7 @@ export default function MemoryPage() {
   const [error, setError] = useState<string | null>(null);
   const { t, locale } = useI18n();
   const mm: MemoryDict = t.memory;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
 
   const listQuery = useQuery({

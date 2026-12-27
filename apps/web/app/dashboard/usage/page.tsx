@@ -21,7 +21,7 @@ const DAYS_PER_PAGE = 10;
 function AreaChart({ points }: { points: { x: string; y: number }[] }) {
   const { t, locale } = useI18n();
   const u = t.usage;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const fmtK = (n: number) =>
     n >= 1000
@@ -76,7 +76,7 @@ function dayLabel(iso: string, dateLocale: string): string {
 function SplitDonut({ a, b, labelA, labelB }: { a: number; b: number; labelA: string; labelB: string }) {
   const { t, locale } = useI18n();
   const u = t.usage;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const total = Math.max(1, a + b);
   const R = 44;
@@ -119,7 +119,7 @@ export default function UsagePage() {
   const [page, setPage] = useState(1);
   const { t, locale } = useI18n();
   const u: UsageDict = t.usage;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const DAY_OPTIONS = [
     { days: 1, label: fill(u.daysN, { n: fmt(1) }) },

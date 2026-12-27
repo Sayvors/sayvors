@@ -17,7 +17,7 @@ const PAGE_SIZE = 20;
 
 function fmtMoney(cents: number, locale: string): string {
   const sign = cents < 0 ? "-" : "";
-  const abs = new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US", {
+  const abs = new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(Math.abs(cents) / 100);
@@ -134,7 +134,7 @@ export default function CreditLedgerPage() {
     { value: "cost_low", label: c.sorts.costLow },
   ];
   const fmtDate = (iso: string | null | undefined) =>
-    iso ? new Date(iso).toLocaleString(locale === "ar" ? "ar-SA" : "en-US") : "—";
+    iso ? new Date(iso).toLocaleString(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US") : "—";
   const [sort, setSort] = useState<LedgerSort>("newest");
   const [offset, setOffset] = useState(0);
   const [reloadKey, setReloadKey] = useState(0);

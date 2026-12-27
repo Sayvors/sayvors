@@ -95,7 +95,7 @@ export default function PublishedPosts({ onPublish }: { onPublish: (date?: strin
   const { posts: legacyPosts, error: legacyError, refresh: refreshLegacy } = useLocationPosts();
   const { t, locale } = useI18n();
   const p = t.publish;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [armDelete, setArmDelete] = useState(false);
@@ -780,7 +780,7 @@ function LegacyPostCard({
 }) {
   const { t, locale } = useI18n();
   const c = t.publish;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const chip = legacyChip(post, c.status);
   const text = post.title ? [post.title, post.description].filter(Boolean).join(" — ") : post.description;
@@ -880,7 +880,7 @@ function PostCard({
 }) {
   const { t, locale } = useI18n();
   const c = t.publish;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const chip = statusChip(job, c.status);
   const metaLabel = (m: string) => c.methods[m as keyof typeof c.methods]?.label ?? m;
   const platform = job.platform as PlatformKey | null;

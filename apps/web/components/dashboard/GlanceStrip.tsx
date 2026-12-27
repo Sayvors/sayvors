@@ -107,12 +107,14 @@ export default function GlanceStrip() {
         }
         const google = list.filter((c) => (c.platform ?? "").includes("google"));
 
-        // Overall totals across every business.
+        // Overall totals across every business. The rating uses the same
+        // 30-day period as Analytics ("Reputation pulse" / "Location league")
+        // so both screens show the same number for the same branch.
         try {
           const overall = await fetchOverview(30, null);
           if (overall && !cancelled) {
             setTotalReviews(overall.total_reviews);
-            setAvgRating(overall.avg_rating);
+            setAvgRating(overall.period?.avg_rating ?? overall.avg_rating);
           }
         } catch {
           /* leave */
@@ -130,7 +132,9 @@ export default function GlanceStrip() {
             try {
               const o = await fetchOverview(30, c.id);
               if (o) {
-                rows.push({ id: c.id, name: c.display_name ?? "Location", reviews: o.total_reviews, rating: o.avg_rating });
+                // Period rating (last 30 days) matches Analytics' "Location
+                // league" so the same branch never shows two different stars.
+                rows.push({ id: c.id, name: c.display_name ?? "Location", reviews: o.total_reviews, rating: o.period?.avg_rating ?? o.avg_rating });
               }
             } catch {
               /* skip */
@@ -331,7 +335,7 @@ export default function GlanceStrip() {
         </div>
         <p className="mt-1 font-mono text-[44px] font-semibold leading-none tracking-[-0.04em] tabular-nums text-amber-500 sm:text-[52px]">{avgRating != null ? avgRating.toFixed(1) : "-"}</p>
         <p className="mt-2 text-[11px] text-ink/45 dark:text-fog/45">
-          {t.dashboard.glance.branches.replace("{count}", String(biz.length))}
+          {t.dashboard.glance.branches.replace("{count}", String(biz.length))} · {t.dashboard.glance.last30days}
         </p>
       </div>
 
@@ -411,6 +415,7 @@ export default function GlanceStrip() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.18em] text-ink/40 dark:text-fog/40">
             {t.dashboard.glance.locationShare}
+            {chartMetric === "rating" ? ` · ${t.dashboard.glance.last30days}` : ""}
           </p>
           <div className="flex items-center gap-2">
             <div className="flex gap-1" role="group" aria-label={t.dashboard.glance.locationShare}>

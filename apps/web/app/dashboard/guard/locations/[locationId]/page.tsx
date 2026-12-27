@@ -382,7 +382,7 @@ function fmtWhen(value: string | null, never: string, locale: string): string {
   if (!value) return never;
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return value;
-  return d.toLocaleString(locale === "ar" ? "ar-SA" : "en-US", {
+  return d.toLocaleString(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
     dateStyle: "medium",
     timeStyle: "short",
   });
@@ -456,7 +456,7 @@ function formatDateOnly(value: unknown, locale: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return String(value || "");
   const date = new Date(`${raw}T12:00:00`);
   if (Number.isNaN(date.getTime())) return raw;
-  return date.toLocaleDateString(locale === "ar" ? "ar-SA" : "en-US", {
+  return date.toLocaleDateString(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
     year: "numeric",
     month: "short",
     day: "numeric",
@@ -559,7 +559,7 @@ function HoursView({
           (open === "00:00" && (close === "24:00" || close === "00:00"));
         const dayIndex = HOUR_DAYS.indexOf(day);
         const dayLabel = new Intl.DateTimeFormat(
-          locale === "ar" ? "ar-SA" : "en-US",
+          locale === "ar" ? "ar-SA-u-nu-latn" : "en-US",
           { weekday: "short" },
         ).format(new Date(2024, 0, 1 + dayIndex));
         return (

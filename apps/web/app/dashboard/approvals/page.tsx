@@ -83,7 +83,7 @@ const COPY = {
     approve: "Approve",
     approveExecute: "Approve & execute",
     willExecute:
-      "Approving executes this action through the existing Sayvors pipeline after re-checking permission and policy gates.",
+      "Approving carries out this request. Nothing is sent or published before you approve.",
     executedLabel: "Execution result",
     executionDetails: "Execution details",
     executionFailed: "Execution failed",
@@ -142,7 +142,7 @@ const COPY = {
     approve: "موافقة",
     approveExecute: "موافقة وتنفيذ",
     willExecute:
-      "الموافقة تنفّذ هذا الإجراء عبر مسار Sayvors الحالي بعد إعادة التحقق من الصلاحيات والسياسات.",
+      "الموافقة تنفّذ هذا الطلب. لا يُرسل أو يُنشر أي شيء قبل موافقتك.",
     executedLabel: "نتيجة التنفيذ",
     executionDetails: "تفاصيل التنفيذ",
     executionFailed: "فشل التنفيذ",
@@ -193,23 +193,92 @@ function formatWhen(value: string | null, locale: string): string {
   if (!value) return "-";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString(locale === "ar" ? "ar-SA" : undefined, {
+  return date.toLocaleString(locale === "ar" ? "ar-SA-u-nu-latn" : undefined, {
     dateStyle: "medium",
     timeStyle: "short",
   });
 }
 
-function targetSummary(target: Record<string, unknown>): string {
+// Arabic labels for the backend's English KIND_LABELS. Falls back to the
+// server label (or raw kind) for anything not listed.
+const AR_KIND_LABELS: Record<string, string> = {
+  dm_reply: "مسودة رد رسالة مباشرة",
+  comment_reply: "مسودة رد تعليق",
+  mention_reply: "مسودة رد إشارة",
+  review_request: "مسودة طلب تقييم",
+  content_calendar: "تقويم المحتوى",
+  campaign_pack: "حزمة حملة",
+  review_reply_publish: "نشر رد على تقييم",
+  comment_reply_publish: "نشر رد على تعليق",
+  comment_moderation: "إدارة تعليق",
+  mention_reply_publish: "نشر رد إشارة",
+  dm_reply_publish: "إرسال رد رسالة مباشرة",
+  post_publish: "نشر منشور",
+  review_request_send: "إرسال طلب تقييم",
+  report_generate: "إنشاء التقرير الشهري",
+  hours_update: "تحديث ساعات العمل",
+  location_details_update: "تحديث تفاصيل الموقع",
+  services_update: "تحديث الخدمات",
+  guard_restore: "استعادة تغييرات ملف Google",
+  google_media_add: "إضافة صورة إلى Google",
+  google_media_delete: "حذف صورة من Google",
+  google_post_update: "تحديث منشور Google",
+  google_post_delete: "حذف منشور Google",
+  competitor_refresh: "تحديث المنافسين",
+  review_reply_edit: "تعديل رد Google",
+  review_reply_delete: "حذف رد Google",
+  review_reply_batch_publish: "نشر ردود Google دفعة واحدة",
+  google_action_link_create: "إضافة رابط إجراء",
+  google_action_link_update: "تحديث رابط إجراء",
+  google_action_link_delete: "حذف رابط إجراء",
+  google_open_override: "تغيير حالة الفتح/الإغلاق",
+  local_rank_scan: "تشغيل مسح شبكة الترتيب",
+  ai_visibility_scan: "تشغيل مسح ظهور الذكاء الاصطناعي",
+};
+
+const TARGET_KEY_LABELS: Record<"en" | "ar", Record<string, string>> = {
+  en: {
+    channel_id: "Channel",
+    thread_id: "Thread",
+    reply_id: "Reply",
+    days: "Days",
+    place_id: "Place",
+    alert_id: "Alert",
+    change_ids: "Changes",
+    location_id: "Location",
+    campaign_id: "Campaign",
+  },
+  ar: {
+    channel_id: "القناة",
+    thread_id: "المحادثة",
+    reply_id: "الرد",
+    days: "الأيام",
+    place_id: "المكان",
+    alert_id: "التنبيه",
+    change_ids: "التغييرات",
+    location_id: "الموقع",
+    campaign_id: "الحملة",
+  },
+};
+
+// Internal identifiers are never shown on the approval card; only readable
+// target fields (e.g. a thread or location name) are surfaced.
+const ID_TARGET_KEYS = new Set(["id", "channel_id", "thread_id", "reply_id", "place_id", "alert_id", "location_id", "campaign_id", "change_ids"]);
+
+function targetSummary(target: Record<string, unknown>, localeKey: "en" | "ar"): string {
   const parts: string[] = [];
+  const labels = TARGET_KEY_LABELS[localeKey];
   for (const [key, value] of Object.entries(target || {})) {
     if (value === null || value === undefined || value === "") continue;
+    if (ID_TARGET_KEYS.has(key) || key.endsWith("_id") || key.endsWith("_ids")) continue;
+    const label = labels[key] ?? key;
     if (Array.isArray(value)) {
-      if (value.length) parts.push(`${key}: ${value.join(", ")}`);
+      if (value.length) parts.push(`${label}: ${value.join(", ")}`);
     } else {
-      parts.push(`${key}: ${String(value)}`);
+      parts.push(`${label}: ${String(value)}`);
     }
   }
-  return parts.slice(0, 4).join(" · ") || "-";
+  return parts.slice(0, 4).join(" · ");
 }
 
 export default function ApprovalsPage() {
@@ -447,7 +516,9 @@ export default function ApprovalsPage() {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="rounded-full bg-deep-violet/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-deep-violet dark:text-violet-light">
-                        {item.kind_label}
+                        {localeKey === "ar"
+                          ? AR_KIND_LABELS[item.kind] ?? item.kind_label
+                          : item.kind_label}
                       </span>
                       <span
                         className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${statusClass(item.status)}`}
@@ -459,8 +530,11 @@ export default function ApprovalsPage() {
                       {item.title}
                     </h2>
                     <p className="mt-0.5 text-[11px] text-ink/45 dark:text-fog/45">
-                      {copy.created}: {formatWhen(item.created_at, localeKey)} ·{" "}
-                      {copy.target}: {targetSummary(item.target)}
+                      {copy.created}: {formatWhen(item.created_at, localeKey)}
+                      {(() => {
+                        const t = targetSummary(item.target, localeKey);
+                        return t ? <> · {copy.target}: {t}</> : null;
+                      })()}
                     </p>
                   </div>
                 </div>

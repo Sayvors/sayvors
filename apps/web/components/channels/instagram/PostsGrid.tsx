@@ -109,7 +109,7 @@ export default function PostsGrid({
   const { t, locale } = useI18n();
   const g = t.channelHub.instagram.postsGrid;
   const fmt = (n: number) =>
-    new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+    new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   const { data, error, loading, retry } = useAsync(
     () => fetchInstagramPosts(igId),
     [igId],

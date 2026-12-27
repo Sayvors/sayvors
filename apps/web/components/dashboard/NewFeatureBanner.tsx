@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useI18n } from "@/lib/i18n/I18nProvider";
 
 /* Small "new feature" announcement that sits at the top of a page, below the
  * page guide. Dismissal is remembered per feature id in this browser, so a
@@ -44,6 +45,7 @@ export default function NewFeatureBanner({
   compact = false,
   className = "",
 }: NewFeatureBannerProps) {
+  const { t } = useI18n();
   const [visible, setVisible] = useState(false);
 
   // Read storage after mount: rendering it during SSR would hydration-mismatch.
@@ -93,7 +95,7 @@ export default function NewFeatureBanner({
         >
           <span className="truncate">{title}</span>
           <span className="shrink-0 rounded-full bg-deep-violet px-1.5 py-px text-[9px] font-bold uppercase tracking-wide text-white">
-            New
+            {t.common.new}
           </span>
         </p>
         {body ? (
@@ -123,7 +125,7 @@ export default function NewFeatureBanner({
       <button
         type="button"
         onClick={dismiss}
-        aria-label="Dismiss"
+        aria-label={t.common.dismiss}
         className={`flex shrink-0 items-center justify-center rounded-full text-deep-violet/60 outline-none transition hover:bg-deep-violet/10 hover:text-deep-violet focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet/40 dark:text-violet-soft/60 dark:hover:bg-violet-soft/10 dark:hover:text-violet-soft ${
           compact ? "h-5 w-5" : "h-6 w-6"
         }`}

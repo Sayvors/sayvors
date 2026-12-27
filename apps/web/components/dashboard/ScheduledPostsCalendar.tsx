@@ -62,7 +62,7 @@ function toIsoDate(year: number, month: number, day: number): string {
 export default function ScheduledPostsCalendar({ items, onScheduleDate }: Props) {
   const { t, locale } = useI18n();
   const c = t.publish.cal;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
 
   const [open, setOpen] = useState(false);

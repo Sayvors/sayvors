@@ -64,6 +64,7 @@ CHECK_HELP = {
     "validation-contract": "invalid payloads are rejected with 422, never 500",
     "guard-changes": "seeded Guard change -> acknowledge -> idempotent restore request",
     "guard-brand-protection": "brand overview/keyword/alert status/report guide",
+    "guard-ui": "Guard page renders the seeded change and flips to acknowledged",
     "reports-media": "report generate/download/preview/delete + media upload/crop/convert/banner",
     "settings-tabs": "profile/business/notification/password forms persist and validate",
     "ai-visibility-prompts": "prompt CRUD, archive toggle, duplicate rejection, dashboard redirect",

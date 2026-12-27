@@ -63,7 +63,7 @@ export default function ReviewTicketsPage() {
   const { user } = useAuth();
   const { t, locale } = useI18n();
   const kt = t.reviews.tickets;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const stLabel = (s: string) => kt.status[s as keyof typeof kt.status] ?? label(s);
   const prLabel = (s: string) => kt.priority[s as keyof typeof kt.priority] ?? label(s);
@@ -381,7 +381,7 @@ function TicketDrawer({
   const { user } = useAuth();
   const { t, locale } = useI18n();
   const kt = t.reviews.tickets;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const stLabel = (s: string) => kt.status[s as keyof typeof kt.status] ?? label(s);
   const prLabel = (s: string) => kt.priority[s as keyof typeof kt.priority] ?? label(s);

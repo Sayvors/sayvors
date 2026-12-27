@@ -61,7 +61,7 @@ export default function GrowthCardsSection({
   const { t, locale } = useI18n();
   const gc: CardsDict = t.growth.cards;
   const gbp = t.bench.fact.gbp;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number | null | undefined) =>
     n === null || n === undefined || Number.isNaN(n) ? "—" : new Intl.NumberFormat(dateLocale).format(n);
   if (loading || !cards) {

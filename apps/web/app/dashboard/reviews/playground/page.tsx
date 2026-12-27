@@ -74,7 +74,7 @@ function StepDot({ active, done }: { active: boolean; done: boolean }) {  return
 export default function ReviewPlaygroundPage() {
   const { t, locale } = useI18n();
   const pl = t.reviews.play;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const presetLabels = [pl.presetAngry, pl.presetHappy, pl.presetMixed, pl.presetTrap];
   const [reviewText, setReviewText] = useState(PRESETS[0].review_text);

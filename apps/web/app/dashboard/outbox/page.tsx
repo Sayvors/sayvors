@@ -43,7 +43,7 @@ function timeAgo(iso: string, locale?: string): string {
     if (h < 24) return arRtf.format(-h, "hour");
     const d = Math.floor(h / 24);
     if (d < 30) return arRtf.format(-d, "day");
-    return new Date(iso).toLocaleDateString("ar-SA", { month: "short", day: "numeric" });
+    return new Date(iso).toLocaleDateString("ar-SA-u-nu-latn", { month: "short", day: "numeric" });
   }
   const m = Math.floor(ms / 60000);
   if (m < 1) return "just now";
@@ -95,7 +95,7 @@ function Pager({ page, totalPages, onPage }: {
 }) {
   const { t, locale } = useI18n();
   const ob = t.outbox;
-  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   if (totalPages <= 1) return null;
   return (
     <div className="flex items-center justify-center gap-3 pt-1">
@@ -142,7 +142,7 @@ function PostedCard({ r, branchName, showBranch }: {
   const [open, setOpen] = useState(false);
   const { t, locale } = useI18n();
   const ob = t.outbox;
-  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   const reviewUrl = (r as ReviewReplyDTO & { review_url?: string }).review_url;
   return (
     <article className="overflow-hidden rounded-[8px] border border-ink/[0.06] bg-white shadow-sm dark:border-fog/[0.06] dark:bg-ink">
@@ -234,7 +234,7 @@ export default function OutboxPage() {
   const replyAction = useOutboxReplyAction();
   const { t, locale } = useI18n();
   const ob: OutboxDict = t.outbox;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const PAGE_SIZE = 10;
 

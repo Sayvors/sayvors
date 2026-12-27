@@ -201,7 +201,7 @@ export default function TrendChart({
   const reviews = buildTrendSeries(history, "reviews");
   const domain = sharedTimeDomain(reviews);
   const dateLabel = (at: number) =>
-    new Intl.DateTimeFormat(locale === "ar" ? "ar-SA" : "en-US", {
+    new Intl.DateTimeFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
       month: "short",
       day: "numeric",
     }).format(new Date(at));

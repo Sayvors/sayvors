@@ -21,7 +21,7 @@ export default function ReviewFeedbackPanel({
   const { t, locale } = useI18n();
   const l = t.reviews.log;
   const reviewRequestsAllowed = useFeatureEnabled("review_requests");
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
 
   const [data, setData] = useState<ReviewFeedbackList | null>(null);

@@ -149,9 +149,9 @@ function ProfileTab({ asset }: { asset: MetaAsset }) {
   const { t, locale } = useI18n();
   const g = t.channelHub.instagram;
   const fmtNum = (n: number) =>
-    new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+    new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   const when = (value: string) =>
-    new Date(value).toLocaleString(locale === "ar" ? "ar-SA" : "en-US");
+    new Date(value).toLocaleString(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US");
   const [profile, setProfile] = useState<InstagramProfile | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);

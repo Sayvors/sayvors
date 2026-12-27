@@ -39,7 +39,7 @@ function initial(name: string | null): string {
 export default function GoogleQuestionsCard() {
   const { t, locale } = useI18n();
   const qa = t.reviews.qa;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const queryClient = useQueryClient();
   const query = useQuery({

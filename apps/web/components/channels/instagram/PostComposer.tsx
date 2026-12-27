@@ -178,7 +178,7 @@ export default function PostComposer({
   const { t, locale } = useI18n();
   const k = t.channelHub.instagram.composer;
   const cr = t.channelHub.instagram.cropper;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
 
   // The quota line is informational — a refused read (older scope set)

@@ -198,7 +198,7 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
   const { data: teamContext } = useTeamContext();
   const isOwner = teamContext?.is_owner === true;
   const st = t.reviews.settings;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const [channels, setChannels] = useState<GoogleChannel[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);

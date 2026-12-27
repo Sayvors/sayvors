@@ -1912,10 +1912,10 @@ const bulk: BulkScope | null = isBulk
               </button>
               <button
                 onClick={() => setBulkEditOpen(true)}
-                title="Bulk edit locations via CSV"
+                title={copy.bulkEditCsvTitle}
                 className="inline-flex h-9 items-center justify-center rounded-[8px] border border-ink/[0.08] bg-white px-3.5 text-[12px] font-semibold text-ink/70 transition hover:bg-ink/[0.04] dark:border-fog/[0.08] dark:bg-ink dark:text-fog/70 dark:hover:bg-fog/[0.06]"
               >
-                Bulk edit (CSV)
+                {copy.bulkEditCsv}
               </button>
               <button
                 onClick={() => router.push("/dashboard/locations/new")}

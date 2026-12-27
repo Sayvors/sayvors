@@ -20,13 +20,13 @@ const CREDIT_PACKS = [1000, 2500, 5000, 10000]; // cents: $10/$25/$50/$100
 const CHANNEL_PACKS = [1, 3, 5];
 
 function fmtCents(cents: number, locale: string): string {
-  return `$${new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US", {
+  return `$${new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
     maximumFractionDigits: 2,
   }).format(cents / 100)}`;
 }
 
 function fmtNum(n: number, locale: string): string {
-  return new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US", {
+  return new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
     maximumFractionDigits: 0,
   }).format(n);
 }
@@ -345,7 +345,7 @@ export default function TopUpPage() {
                     {(u.statuses as Record<string, string>)[request.status] ?? request.status}
                   </span>
                   <span className="w-full text-[10.5px] text-ink/40 dark:text-fog/40">
-                    {new Date(request.created_at).toLocaleString(locale === "ar" ? "ar-SA" : "en-US")}
+                    {new Date(request.created_at).toLocaleString(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US")}
                     {request.decision_note ? ` · ${request.decision_note}` : ""}
                   </span>
                 </li>

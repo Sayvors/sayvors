@@ -661,7 +661,7 @@ export default function LocalRankPage() {
                       </p>
                       <p className="text-[11px] text-[var(--ui-ink-2)]">
                         {run.created_at
-                          ? new Date(run.created_at).toLocaleString(locale === "ar" ? "ar-SA" : "en-US", {
+                          ? new Date(run.created_at).toLocaleString(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
                               dateStyle: "medium",
                               timeStyle: "short",
                             })
@@ -781,7 +781,7 @@ export default function LocalRankPage() {
                             <span className="block text-[10.5px] text-[var(--ui-ink-2)]">
                               {r.grid_size}×{r.grid_size} ·{" "}
                               {r.created_at
-                                ? new Date(r.created_at).toLocaleDateString(locale === "ar" ? "ar-SA" : "en-US")
+                                ? new Date(r.created_at).toLocaleDateString(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US")
                                 : ""}
                             </span>
                           </span>

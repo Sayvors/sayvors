@@ -32,9 +32,9 @@ export default function QRCodeGenerator() {
   const { t, locale } = useI18n();
   const r = t.reviews.qr;
   const reviewRequestsAllowed = useFeatureEnabled("review_requests");
-  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   const fmtRating = (n: number) =>
-    n.toLocaleString(locale === "ar" ? "ar-SA" : "en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    n.toLocaleString(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const [profiles, setProfiles] = useState<BusinessProfile[]>([]);
   const [selectedId, setSelectedId] = useState<string>("");
   const [loading, setLoading] = useState(true);

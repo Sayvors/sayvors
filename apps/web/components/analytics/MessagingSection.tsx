@@ -77,8 +77,9 @@ export default function MessagingSection({
    *  WhatsApp-only tenant skips the "No review data yet" empty state. */
   onHasData?: (has: boolean) => void;
 }) {
-  const { t: tr } = useI18n();
+  const { t: tr, locale } = useI18n();
   const copy = tr.analytics.messaging;
+  const timeLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const [data, setData] = useState<MessagingOverview | null>(null);
   const hasLoaded = useRef(false);
 
@@ -120,7 +121,7 @@ export default function MessagingSection({
         {t.as_of && (
           <p className={`text-[11.5px] ${INK2}`}>
             {fill(copy.updated, {
-              time: new Date(t.as_of).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }),
+              time: new Date(t.as_of).toLocaleTimeString(timeLocale, { hour: "numeric", minute: "2-digit" }),
               days,
             })}
           </p>
@@ -262,7 +263,7 @@ export default function MessagingSection({
         detail={
           t.as_of
             ? fill(copy.updated, {
-                time: new Date(t.as_of).toLocaleTimeString(undefined, {
+                time: new Date(t.as_of).toLocaleTimeString(timeLocale, {
                   hour: "numeric",
                   minute: "2-digit",
                 }),

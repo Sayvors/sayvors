@@ -126,7 +126,7 @@ function VerificationPageContent() {
   const { t, locale } = useI18n();
   const vf: VerificationDict = t.verification;
   const language = verificationLanguage(locale);
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const verificationKey = useMemo(
     () => [...queryKeys.verification.detail(selectedId), language],

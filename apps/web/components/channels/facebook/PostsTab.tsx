@@ -43,7 +43,7 @@ const ROW_DANGER =
 
 function fmtWhen(unix: number | null, locale: string): string {
   if (!unix) return "—";
-  return new Date(unix * 1000).toLocaleString(locale === "ar" ? "ar-SA" : "en-US", {
+  return new Date(unix * 1000).toLocaleString(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
     weekday: "short",
     month: "short",
     day: "numeric",

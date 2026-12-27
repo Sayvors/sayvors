@@ -24,7 +24,7 @@ function ReviewList({ subjects }: { subjects: SubjectReviews[] }) {
   const [visible, setVisible] = useState(INITIAL_REVIEWS);
   const dateFormat = useMemo(
     () =>
-      new Intl.DateTimeFormat(locale === "ar" ? "ar-SA" : "en-US", {
+      new Intl.DateTimeFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
         year: "numeric",
         month: "short",
         day: "numeric",

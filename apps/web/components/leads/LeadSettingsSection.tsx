@@ -141,7 +141,7 @@ function Num({
   onChange: (n: number) => void;
 }) {
   const { t, locale } = useI18n();
-  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   return (
     <label className="block">
       <span className={`block text-[12px] font-medium ${LABEL}`}>{label}</span>
@@ -175,7 +175,7 @@ function Num({
 export default function LeadSettingsSection() {
   const { t, locale } = useI18n();
   const ls = t.reviews.settings.lead;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const [settings, setSettings] = useState<LeadSettings | null>(null);
   const [status, setStatus] = useState<Status>("loading");

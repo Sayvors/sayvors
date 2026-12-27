@@ -32,7 +32,7 @@ export default function ProfileLimits({
 }) {
   const { t, locale } = useI18n();
   const pf: ProfileDict = t.profile;
-  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   return (
     <section aria-labelledby="usage-title" className={CARD}>
       <div className="mb-4 flex items-start justify-between gap-3">

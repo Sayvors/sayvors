@@ -190,7 +190,7 @@ function areaLabels(areas: string[], catalog: CatalogArea[]): string[] {
 function RoleSummary({ role, catalog, membersCount, compact }: { role: TeamRoleOption; catalog: CatalogArea[]; membersCount: number; compact?: boolean }) {
   const { t, locale } = useI18n();
   const tm = t.team;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const perms = role.permissions || [];
   const labels = areaLabels(roleAreas(role), catalog);
@@ -234,7 +234,7 @@ function PermissionMatrix({
 }) {
   const { t, locale } = useI18n();
   const tm = t.team;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   // Hide areas the catalog does not offer, and never show billing: nothing
   // enforces those, so they would be checkboxes that do nothing.
@@ -526,7 +526,7 @@ function RoleSelect({
   const selected = roles.find((r) => r.id === value);
   const { t, locale } = useI18n();
   const tm = t.team;
-  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   return (
     <div className="min-w-0">
       <select
@@ -572,7 +572,7 @@ function InviteForm({ roles, catalog, members, channels, membersCount, onInvited
   const [success, setSuccess] = useState("");
   const { t, locale } = useI18n();
   const tm = t.team;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
 
   const normalized = email.trim().toLowerCase();
@@ -716,7 +716,7 @@ function InviteForm({ roles, catalog, members, channels, membersCount, onInvited
 function RoleBuilder({ editing, catalog, onDone }: { editing: TeamRoleOption | null; catalog: CatalogArea[]; onDone: () => void }) {
   const { t, locale } = useI18n();
   const tm = t.team;
-  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   const [name, setName] = useState(editing?.name ?? "");
   const [selected, setSelected] = useState<string[]>(editing?.permissions ?? []);
   const [openAreas, setOpenAreas] = useState<Record<string, boolean>>({});
@@ -925,7 +925,7 @@ export default function TeamPage() {
   const [editingRoleId, setEditingRoleId] = useState<string | null>(null);
   const { t, locale } = useI18n();
   const tm = t.team;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
 
   const membersQuery = useQuery({

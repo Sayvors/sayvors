@@ -407,7 +407,7 @@ function fmtWhen(value: string | null, never: string, locale: string): string {
   if (!value) return never;
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return value;
-  return d.toLocaleString(locale === "ar" ? "ar-SA" : "en-US", {
+  return d.toLocaleString(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
     dateStyle: "medium",
     timeStyle: "short",
   });

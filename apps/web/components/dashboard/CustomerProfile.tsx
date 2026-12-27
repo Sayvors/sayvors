@@ -78,9 +78,9 @@ export default function CustomerProfile({
   const fill = (s: string, vars: Record<string, string | number>): string =>
     Object.entries(vars).reduce((out, [k, v]) => out.replaceAll(`{${k}}`, String(v)), s);
   const fmtDate = (iso: string | null | undefined) =>
-    iso ? new Date(iso).toLocaleDateString(locale === "ar" ? "ar-SA" : "en-US") : "";
+    iso ? new Date(iso).toLocaleDateString(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US") : "";
   const fmtDateTime = (iso: string | null | undefined) =>
-    iso ? new Date(iso).toLocaleString(locale === "ar" ? "ar-SA" : "en-US") : "";
+    iso ? new Date(iso).toLocaleString(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US") : "";
   const [editing, setEditing] = useState(false);
   const [cat, setCat] = useState(profile.category || "normal");
   const [prio, setPrio] = useState(profile.priority || "normal");

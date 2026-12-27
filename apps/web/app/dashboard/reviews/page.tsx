@@ -126,7 +126,7 @@ function ReviewsInner() {
   const ab = rv.abuse;
   const fmtRating = (n: number) =>
     n.toLocaleString(dateLocale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const { groups } = useLocationGroups();
   const searchParams = useSearchParams();
@@ -527,7 +527,10 @@ function ReviewsInner() {
   }
 
   function isDraftEdited(d: ReviewReplyDTO): boolean {
-    return (draftTexts[d.id] ?? "") !== (d.reply_text ?? "");
+    // Compare the text being shown (typed text, else the saved reply) with
+    // the saved reply. Using "" for an untouched draft flagged every draft as
+    // "Edited — not saved yet".
+    return (draftTexts[d.id] ?? d.reply_text ?? "") !== (d.reply_text ?? "");
   }
 
   async function regenDraft(d: ReviewReplyDTO, engine = false) {
@@ -1405,7 +1408,7 @@ function ReviewsInner() {
                       </button>
                     </div>
                     <div className="grid grid-cols-2 gap-3">
-                      <StatCard label={rv.stats.avg} value={`${fmt(Math.round(analytics.avg * 10) / 10)} ★`} />
+                      <StatCard label={`${rv.stats.avg} · ${rv.stats.avgPeriod}`} value={`${fmt(Math.round(analytics.avg * 10) / 10)} ★`} />
                       <StatCard label={rv.stats.total} value={fmt(analytics.total)} />
                       <StatCard label={rv.stats.responseRate} value={`${fmt(analytics.responseRate)}%`} />
                       <StatCard label={rv.stats.unanswered} value={fmt(counts.unanswered)} />
@@ -2189,7 +2192,7 @@ const API_ORIGIN = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").
 function ReviewMedia({ media }: { media: ReviewItem["media"] }) {
   const { t, locale } = useI18n();
   const dt = t.reviews.detail;
-  const num = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+  const num = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   const photos = (media ?? []).filter((m) => m && m.kind !== "video" && m.url);
   const videos = (media ?? []).filter((m) => m && m.kind === "video");
   if (photos.length === 0 && videos.length === 0) return null;
@@ -2278,7 +2281,7 @@ function mapInsights(raw: unknown, channelNames: Record<string, string>, fallbac
 function StarInsightPage({ stars, group, total, onBack, onOpen }: { stars: number; group: ReviewItem[]; total: number; onBack: () => void; onOpen: (id: string) => void }) {
   const { t, locale } = useI18n();
   const st = t.reviews.star;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const share = total ? Math.round((group.length / total) * 100) : 0;
   const replied = group.filter((r) => r.replied).length;
@@ -2620,7 +2623,7 @@ function mergeAiIntel(data: {
 function ThemeBars({ topics }: { topics: { name: string; count: number }[] }) {
   const { t, locale } = useI18n();
   const ih = t.reviews.intel;
-  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   const max = Math.max(1, ...topics.map((t) => t.count));
   if (!topics.length) return <p className="text-[12px] text-ink/40">{ih.noThemes}</p>;
   return (
@@ -2682,7 +2685,7 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
   const i = intel;
   const { t, locale } = useI18n();
   const ih = t.reviews.intel;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const fmtRating = (n: number) =>
     n.toLocaleString(dateLocale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -3239,7 +3242,7 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
 function InsightCard({ review }: { review: ReviewItem }) {
   const { t, locale } = useI18n();
   const ix = t.reviews.insight;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmtRating = (n: number) =>
     n.toLocaleString(dateLocale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const insight = explainReview(review, ix, fmtRating);
@@ -3366,7 +3369,7 @@ function explainReview(r: ReviewItem, ix: InsightDict, fmtRating: (n: number) =>
 
 function Stars({ rating }: { rating: number }) {
   const { t, locale } = useI18n();
-  const num = new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(rating);
+  const num = new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(rating);
   return (
     <span className="flex shrink-0 gap-0.5" aria-label={fill(t.reviews.star.ariaStars, { n: num })}>
       {[1, 2, 3, 4, 5].map((s) => (

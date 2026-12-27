@@ -322,7 +322,10 @@ type ThreadListRow =
 export default function InboxView({ initialPlatform }: { initialPlatform?: string } = {}) {
   const { t, locale } = useI18n();
   const u = t.dashboard.inbox;
-  const localeTag = locale === "ar" ? "ar-SA" : "en-US";
+  // Localized platform label: the shared platformMeta() map is English-only.
+  const platformLabel = (p: string | null) =>
+    p === "google_reviews" || p === "google" ? u.googleReview : platformMeta(p).label;
+  const localeTag = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const [threads, setThreads] = useState<InboxThread[]>([]);
@@ -1762,7 +1765,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                 <option value="all">{u.allPlatforms}</option>
                 {platformsPresent.map((p) => (
                   <option key={p} value={p}>
-                    {platformMeta(p).label}
+                    {platformLabel(p)}
                   </option>
                 ))}
               </select>
@@ -1783,6 +1786,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                 </button>
                 {connectedPlatforms.map((p) => {
                   const meta = platformMeta(p);
+                  const label = platformLabel(p);
                   const active = platformFilter === p;
                   return (
                     <button
@@ -1790,7 +1794,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                       type="button"
                       onClick={() => setPlatformFilter(active ? "all" : p)}
                       aria-pressed={active}
-                      title={meta.label}
+                      title={label}
                       className={`flex shrink-0 items-center gap-1.5 rounded-lg border px-2 py-1 text-[10px] font-semibold transition ${
                         active
                           ? "border-deep-violet bg-deep-violet/10 text-deep-violet"
@@ -1806,7 +1810,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                           className="h-3.5 w-3.5 rounded-full"
                         />
                       )}
-                      <span>{meta.label.replace(" Messenger", "")}</span>
+                      <span>{label.replace(" Messenger", "")}</span>
                     </button>
                   );
                 })}
@@ -3018,7 +3022,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
               <dl className="space-y-2 text-[12px]">
                 <div className="flex justify-between">
                   <dt className="text-ink/45 dark:text-fog/45">{u.platform}</dt>
-                  <dd className="font-semibold text-ink dark:text-fog">{platformMeta(target.platform).label}</dd>
+                  <dd className="font-semibold text-ink dark:text-fog">{platformLabel(target.platform)}</dd>
                 </div>
                 <div className="flex justify-between">
                   <dt className="text-ink/45 dark:text-fog/45">{u.channel}</dt>

@@ -160,7 +160,7 @@ export default function NotificationsPage() {
   const router = useRouter();
   const { t, locale } = useI18n();
   const nt = t.notifs;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const typeLabel = (type: string) =>
     (nt.types as Record<string, string>)[type] ?? type;

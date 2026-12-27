@@ -58,7 +58,7 @@ function InstagramFeedPreview({
   const author = target.handle ? `@${target.handle}` : target.name;
   const { t, locale } = useI18n();
   const pv = t.publish.preview;
-  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   const aspect = aspectFor(crop, 1);
   const overflow = captionOverflow(caption, "instagram");
   return (
@@ -110,7 +110,7 @@ function FacebookFeedPreview({
 }) {
   const { t, locale } = useI18n();
   const pv = t.publish.preview;
-  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   const aspect = aspectFor(crop, 1.91);
   return (
     <div className="mx-auto overflow-hidden rounded-[8px] border border-[var(--ui-line)] bg-white shadow-sm" style={{ width: PREVIEW_W }}>
@@ -276,7 +276,7 @@ function GooglePostPreview({
   const { t, locale } = useI18n();
   const pv = t.publish.preview;
   const methods = t.publish.methods;
-  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   const author = target.name || pv.bizName;
   const aspect = aspectFor(crop, 1.91);
   const body = caption || description || pv.gpBody;

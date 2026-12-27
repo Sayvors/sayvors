@@ -58,7 +58,7 @@ export default function ProfileTab({ asset }: { asset: MetaAsset }) {
   const { t, locale } = useI18n();
   const f = t.channelHub.facebook;
   const fmtNum = (n: number) =>
-    new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+    new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   const [profile, setProfile] = useState<FacebookProfile | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);

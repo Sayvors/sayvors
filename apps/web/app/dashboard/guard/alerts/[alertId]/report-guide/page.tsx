@@ -555,7 +555,7 @@ export default function GuardReportGuidePage() {
                         <li key={item.weeks} className="flex flex-wrap gap-2">
                           <span className="font-semibold text-[var(--ui-ink-2)]">
                             {new Date(item.due_at).toLocaleDateString(
-                              locale === "ar" ? "ar-SA" : "en-US",
+                              locale === "ar" ? "ar-SA-u-nu-latn" : "en-US",
                               { dateStyle: "medium" },
                             )}
                           </span>

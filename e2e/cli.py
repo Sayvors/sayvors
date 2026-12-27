@@ -50,7 +50,11 @@ from .e2e_mcp import (
     _check_mcp_pat_tokens,
     _check_mcp_read_tools,
 )
-from .e2e_guard import _check_guard_changes, _check_guard_brand_protection
+from .e2e_guard import (
+    _check_guard_brand_protection,
+    _check_guard_changes,
+    _check_guard_ui,
+)
 from .e2e_inbox import (
     _check_inbox_thread_actions,
     _check_inbox_ws_realtime,
@@ -129,7 +133,7 @@ SUITE_CHECKS = {
     "isolation": ["tenant-isolation"],
     "validation": ["validation-contract"],
     "tenant": ["tenant-feature-mutations"],
-    "guard": ["guard-changes", "guard-brand-protection"],
+    "guard": ["guard-changes", "guard-brand-protection", "guard-ui"],
     "reports": ["reports-media"],
 }
 
@@ -513,6 +517,16 @@ def main() -> int:
                     lambda: _check_guard_brand_protection(
                         browser,
                         args.web_url,
+                        fixtures,
+                        artifacts_dir,
+                    ),
+                ),
+                (
+                    "guard-ui",
+                    lambda: _check_guard_ui(
+                        browser,
+                        args.web_url,
+                        runtime,
                         fixtures,
                         artifacts_dir,
                     ),

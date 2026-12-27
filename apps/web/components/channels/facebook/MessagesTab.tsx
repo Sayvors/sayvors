@@ -30,7 +30,7 @@ type Thread = {
 export default function MessagesTab() {
   const { t, locale } = useI18n();
   const m = t.channelHub.facebook.messages;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const [data, setData] = useState<{ threads?: Thread[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
