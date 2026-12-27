@@ -27,7 +27,7 @@ const EMPTY_CUSTOMERS: Customer[] = [];
 const PRIORITY_CHIP: Record<string, string> = {
   urgent: "bg-[#FF4F6E]/10 text-[#C4304B]",
   high: "bg-amber-500/10 text-amber-700",
-  normal: "bg-[var(--ui-sunken)] text-[var(--ui-ink)]",
+  normal: "bg-[var(--ui-sunken)] text-[var(--ui-text)]",
   low: "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)]",
 };
 
@@ -286,7 +286,7 @@ export default function CustomersTable() {
               className={`col-span-2 flex h-9 items-center justify-center gap-1.5 rounded-lg border text-[11px] font-semibold transition sm:col-span-1 sm:w-auto sm:px-2.5 ${
                 importantOnly
                   ? "border-[#FF4F6E]/30 bg-[#FF4F6E]/10 text-[#C4304B]"
-                  : "border-ink/[0.08] text-ink/55 hover:text-ink/80 dark:border-fog/[0.1] dark:text-fog/55 dark:hover:text-fog/80"
+                  : "border-ink/[0.08] text-ink/65 hover:text-ink/80 dark:border-fog/[0.1] dark:text-fog/65 dark:hover:text-fog/80"
               }`}
             >
               {importantOnly && (
@@ -301,10 +301,10 @@ export default function CustomersTable() {
         <div className="min-h-0 flex-1 overflow-auto">
           {loading && customers.length === 0 ? (
             <div className="flex justify-center py-16">
-              <span className="text-[12px] text-ink/40">{u.loading}</span>
+              <span className="text-[12px] text-ink/65">{u.loading}</span>
             </div>
           ) : visible.length === 0 ? (
-            <p className="px-4 py-10 text-center text-[12px] text-ink/40">
+            <p className="px-4 py-10 text-center text-[12px] text-ink/65">
               {search ? u.emptySearch : u.emptyNone}
             </p>
           ) : (
@@ -331,19 +331,19 @@ export default function CustomersTable() {
                           </span>
                         )}
                       </span>
-                      <span className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] text-ink/45 dark:text-fog/45">
+                      <span className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] text-ink/65 dark:text-fog/65">
                         <PlatformMark platform={c.platform as never} size={14} />
                         <span className="shrink-0">{platformLabel(c.platform ?? "")}</span>
                         <span className="truncate">· {contactLine(c, u.googleReview, u.noDetails)}</span>
                       </span>
                       <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
                         {c.category && c.category !== "normal" && (
-                          <span className="rounded-full bg-[var(--ui-sunken)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ui-ink)]">
+                          <span className="rounded-full bg-[var(--ui-sunken)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ui-text)]">
                             {catLabel(c.category)}
                           </span>
                         )}
                         {c.priority && c.priority !== "normal" && (
-                          <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${PRIORITY_CHIP[c.priority] ?? "bg-[var(--ui-sunken)] text-[var(--ui-ink)]"}`}>
+                          <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${PRIORITY_CHIP[c.priority] ?? "bg-[var(--ui-sunken)] text-[var(--ui-text)]"}`}>
                             {prioLabel(c.priority)}
                           </span>
                         )}
@@ -352,14 +352,14 @@ export default function CustomersTable() {
                             {u.important}
                           </span>
                         )}
-                        <span className="me-auto text-[10px] tabular-nums text-ink/35 dark:text-fog/35">
+                        <span className="me-auto text-[10px] tabular-nums text-ink/65 dark:text-fog/65">
                           {shortDate(c.last_message_at, locale)}
                         </span>
                       </span>
                     </span>
                     <svg
                       viewBox="0 0 24 24"
-                      className="mt-1 h-4 w-4 shrink-0 text-ink/25 dark:text-fog/25"
+                      className="mt-1 h-4 w-4 shrink-0 text-ink/65 dark:text-fog/65"
                       fill="none"
                       stroke="currentColor"
                       strokeWidth="2"
@@ -409,7 +409,7 @@ export default function CustomersTable() {
                                 </span>
                               )}
                             </span>
-                            <span className="block truncate text-[10px] text-ink/40 dark:text-fog/40">
+                            <span className="block truncate text-[10px] text-ink/65 dark:text-fog/65">
                               {contactLine(c, u.googleReview, u.noDetails)}
                               {c.last_message_at ? ` · ${shortDate(c.last_message_at, locale)}` : ""}
                             </span>
@@ -426,7 +426,7 @@ export default function CustomersTable() {
                       <td className="px-3 py-2 text-ink/60 dark:text-fog/60">{c.category ? catLabel(c.category) : "—"}</td>
                       <td className="px-3 py-2">
                         {c.priority ? (
-                          <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${PRIORITY_CHIP[c.priority] ?? "bg-[var(--ui-sunken)] text-[var(--ui-ink)]"}`}>
+                          <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${PRIORITY_CHIP[c.priority] ?? "bg-[var(--ui-sunken)] text-[var(--ui-text)]"}`}>
                             {prioLabel(c.priority)}
                           </span>
                         ) : "—"}
@@ -476,7 +476,7 @@ export default function CustomersTable() {
             {error}
           </p>
         )}
-        <div className="border-t border-ink/[0.06] px-4 py-2 text-[11px] text-ink/40 dark:border-fog/[0.06] dark:text-fog/40">
+        <div className="border-t border-ink/[0.06] px-4 py-2 text-[11px] text-ink/65 dark:border-fog/[0.06] dark:text-fog/65">
           {fill(u.count, { count: total })}
         </div>
       </div>
@@ -493,7 +493,7 @@ export default function CustomersTable() {
             >
               ← {t.common.back}
             </button>
-            <p className="hidden flex-1 truncate text-[11px] font-bold uppercase tracking-[0.12em] text-ink/40 dark:text-fog/40 xl:block">
+            <p className="hidden flex-1 truncate text-[11px] font-bold uppercase tracking-[0.12em] text-ink/65 dark:text-fog/65 xl:block">
               {u.profileTitle}
             </p>
             <div className="flex-1 xl:hidden" />
@@ -515,7 +515,7 @@ export default function CustomersTable() {
               type="button"
               onClick={() => setSelected(null)}
               aria-label={u.closeProfile}
-              className="hidden h-8 w-8 items-center justify-center rounded-full text-[16px] font-bold text-ink/45 hover:bg-ink/[0.04] dark:text-fog/45 dark:hover:bg-fog/[0.06] xl:flex"
+              className="hidden h-8 w-8 items-center justify-center rounded-full text-[16px] font-bold text-ink/65 hover:bg-ink/[0.04] dark:text-fog/65 dark:hover:bg-fog/[0.06] xl:flex"
             >
               ×
             </button>
@@ -536,7 +536,7 @@ export default function CustomersTable() {
               />
             ) : (
               <div className="px-1 py-6 text-center">
-                <p className="text-[12px] text-ink/45 dark:text-fog/45">
+                <p className="text-[12px] text-ink/65 dark:text-fog/65">
                   {profileQuery.isError ? u.profileError : u.profileNone}
                 </p>
                 {profileQuery.isError && (

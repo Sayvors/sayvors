@@ -26,7 +26,7 @@ export default function Error({
       </div>
       <div className="text-center">
         <h2 className="text-[16px] font-bold text-ink dark:text-fog">Something went wrong</h2>
-        <p className="mt-1 text-[12px] text-ink/40 dark:text-fog/40">
+        <p className="mt-1 text-[12px] text-ink/65 dark:text-fog/65">
           {error.message || "An unexpected error occurred."}
         </p>
       </div>

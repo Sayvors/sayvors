@@ -10,13 +10,13 @@ import { updateCustomerCategory } from "@/lib/api-customers";
 import { resolveMediaUrl } from "@/lib/media-url";
 import type { Customer, CustomerProfile as CustomerProfileData } from "@/lib/api-customers";
 
-const INK = "text-[var(--ui-ink)]";
+const INK = "text-[var(--ui-text)]";
 const INK2 = "text-[var(--ui-ink-2)]";
 
 const PRIORITY_CHIP: Record<string, string> = {
   urgent: "bg-[#FF4F6E]/10 text-[#C4304B]",
   high: "bg-amber-500/10 text-amber-700",
-  normal: "bg-[var(--ui-sunken)] text-[var(--ui-ink)]",
+  normal: "bg-[var(--ui-sunken)] text-[var(--ui-text)]",
   low: "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)]",
 };
 
@@ -164,13 +164,13 @@ export default function CustomerProfile({
               setEditing((v) => !v);
               setSaveError(null);
             }}
-            className="text-[11px] font-semibold text-[var(--ui-ink-2)] transition hover:text-[var(--ui-ink)]"
+            className="text-[11px] font-semibold text-[var(--ui-ink-2)] transition hover:text-[var(--ui-text)]"
           >
             {editing ? t.common.cancel : u.edit}
           </button>
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          <span className="rounded-full bg-[var(--ui-sunken)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[var(--ui-ink)]">
+          <span className="rounded-full bg-[var(--ui-sunken)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[var(--ui-text)]">
             {catLabel(status)}
           </span>
           <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${PRIORITY_CHIP[priority]}`}>
@@ -249,7 +249,7 @@ export default function CustomerProfile({
           <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-[12px]">
             <dt className={`font-semibold ${INK}`}>{u.stage}</dt>
             <dd>
-              <span className="rounded-full bg-[var(--ui-sunken)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[var(--ui-ink)]">
+              <span className="rounded-full bg-[var(--ui-sunken)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[var(--ui-text)]">
                 {stageLabel(profile.lead.stage)}
               </span>
             </dd>
@@ -295,7 +295,7 @@ export default function CustomerProfile({
             </h3>
             <Link
               href="/dashboard/reviews"
-              className="text-[11px] font-semibold text-[var(--ui-ink-2)] transition hover:text-[var(--ui-ink)]"
+              className="text-[11px] font-semibold text-[var(--ui-ink-2)] transition hover:text-[var(--ui-text)]"
             >
               {u.manage}
             </Link>
@@ -357,8 +357,8 @@ export default function CustomerProfile({
                 key={m.id}
                 className={`rounded-[8px] px-3 py-2 text-[12px] ${
                   inbound
-                    ? "bg-[var(--ui-sunken)] text-[var(--ui-ink)]"
-                    : "bg-deep-violet/[0.06] text-[var(--ui-ink)]"
+                    ? "bg-[var(--ui-sunken)] text-[var(--ui-text)]"
+                    : "bg-deep-violet/[0.06] text-[var(--ui-text)]"
                 }`}
               >
                 <div className="flex items-baseline justify-between gap-2">

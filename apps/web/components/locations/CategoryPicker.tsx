@@ -149,7 +149,7 @@ export default function CategoryPicker({
 
   if (!region || region.trim().length !== 2) {
     return (
-      <p className="rounded-[8px] border border-dashed border-ink/15 bg-ink/[0.02] p-3 text-[12px] leading-relaxed text-ink/55 dark:border-fog/15 dark:bg-fog/[0.02] dark:text-fog/55">
+      <p className="rounded-[8px] border border-dashed border-ink/15 bg-ink/[0.02] p-3 text-[12px] leading-relaxed text-ink/65 dark:border-fog/15 dark:bg-fog/[0.02] dark:text-fog/65">
         Choose the business country first. Google&apos;s category list is
         region-specific.
       </p>
@@ -186,7 +186,7 @@ export default function CategoryPicker({
           className="input-field"
           aria-label="Search business categories"
         />
-        <p className="mt-1.5 text-[10.5px] text-ink/40 dark:text-fog/40">
+        <p className="mt-1.5 text-[10.5px] text-ink/65 dark:text-fog/65">
           Categories come from Google. You can change the primary category later.
         </p>
       </div>
@@ -200,10 +200,10 @@ export default function CategoryPicker({
       {query.trim() && (
         <div className="overflow-hidden rounded-[8px] border border-ink/[0.08] dark:border-fog/[0.08]">
           {loading && (
-            <p className="p-3 text-[12px] text-ink/45 dark:text-fog/45">Searching Google...</p>
+            <p className="p-3 text-[12px] text-ink/65 dark:text-fog/65">Searching Google...</p>
           )}
           {!loading && results.length === 0 && !error && (
-            <p className="p-3 text-[12px] text-ink/45 dark:text-fog/45">
+            <p className="p-3 text-[12px] text-ink/65 dark:text-fog/65">
               No matching category. Try a shorter, more general name.
             </p>
           )}
@@ -218,7 +218,7 @@ export default function CategoryPicker({
                 <span className="text-[12.5px] font-medium text-ink dark:text-fog">
                   {category.display_name}
                 </span>
-                <span className="text-[10px] text-ink/30 dark:text-fog/30">Select</span>
+                <span className="text-[10px] text-ink/65 dark:text-fog/65">Select</span>
               </button>
             ))}
         </div>
@@ -226,7 +226,7 @@ export default function CategoryPicker({
 
       {showPopular && !query.trim() && (
         <div className="overflow-hidden rounded-[8px] border border-ink/[0.08] dark:border-fog/[0.08]">
-          <p className="border-b border-ink/[0.06] bg-ink/[0.02] px-3.5 py-2 text-[10px] font-bold uppercase tracking-[0.1em] text-ink/45 dark:border-fog/[0.06] dark:bg-fog/[0.03] dark:text-fog/45">
+          <p className="border-b border-ink/[0.06] bg-ink/[0.02] px-3.5 py-2 text-[10px] font-bold uppercase tracking-[0.1em] text-ink/65 dark:border-fog/[0.06] dark:bg-fog/[0.03] dark:text-fog/65">
             Browse popular categories
           </p>
           {POPULAR_GROUPS.map((group) => {
@@ -244,7 +244,7 @@ export default function CategoryPicker({
                   </span>
                   <span
                     aria-hidden
-                    className={`text-[11px] text-ink/35 transition dark:text-fog/35 ${open ? "rotate-90" : ""}`}
+                    className={`text-[11px] text-ink/65 transition dark:text-fog/65 ${open ? "rotate-90" : ""}`}
                   >
                     ›
                   </span>

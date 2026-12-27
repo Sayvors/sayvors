@@ -156,7 +156,7 @@ export default function UsagePage() {
   );
 
   return (
-    <div className="h-full overflow-y-auto bg-[#f3f0ff] dark:bg-[#14101f]">
+    <div className="h-full overflow-y-auto bg-fog dark:bg-ink">
       <div className="space-y-5 p-4 sm:p-6">
         <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
           <div>
@@ -213,7 +213,7 @@ export default function UsagePage() {
                 { label: u.statLatency, value: formatMs(totals.avg_latency_ms, dateLocale) },
               ].map((c) => (
                 <div key={c.label} className="rounded-[8px] border-2 border-white bg-white dark:border-fog/[0.06] dark:bg-[#1d1636] p-4">
-                  <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/45 dark:text-fog/45">{c.label}</div>
+                  <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/65 dark:text-fog/65">{c.label}</div>
                   <div className="mt-2 font-display text-[22px] font-bold tabular-nums text-ink dark:text-fog">{c.value}</div>
                 </div>
               ))}
@@ -224,9 +224,9 @@ export default function UsagePage() {
               {/* Daily trend */}
               <div className="rounded-[8px] border-2 border-white bg-white dark:border-fog/[0.06] dark:bg-[#1d1636] p-4 text-ink dark:text-fog">
                 <h2 className="text-[16px] font-bold text-ink dark:text-fog">{u.trendTitle}</h2>
-                <p className="text-[12px] text-ink/50 dark:text-fog/50">{u.trendSub}</p>
+                <p className="text-[12px] text-ink/65 dark:text-fog/65">{u.trendSub}</p>
                 {daily.length === 0 ? (
-                  <p className="mt-3 text-[12px] text-ink/40 dark:text-fog/40">{u.noData}</p>
+                  <p className="mt-3 text-[12px] text-ink/65 dark:text-fog/65">{u.noData}</p>
                 ) : (
                   <AreaChart points={daily.map((d) => ({ x: dayLabel(d.day, dateLocale), y: d.total_tokens }))} />
                 )}
@@ -235,7 +235,7 @@ export default function UsagePage() {
               {/* Prompt vs completion */}
               <div className="rounded-[8px] border-2 border-white bg-white dark:border-fog/[0.06] dark:bg-[#1d1636] p-4 text-ink dark:text-fog">
                 <h2 className="text-[16px] font-bold text-ink dark:text-fog">{u.splitTitle}</h2>
-                <p className="text-[12px] text-ink/50 dark:text-fog/50">{u.splitSub}</p>
+                <p className="text-[12px] text-ink/65 dark:text-fog/65">{u.splitSub}</p>
                 <div className="mt-3">
                   <SplitDonut
                     a={totals.prompt_tokens}
@@ -251,9 +251,9 @@ export default function UsagePage() {
               {/* By purpose */}
               <div className="rounded-[8px] border-2 border-white bg-white dark:border-fog/[0.06] dark:bg-[#1d1636] p-4">
                 <h2 className="text-[16px] font-bold text-ink dark:text-fog">{u.featTitle}</h2>
-                <p className="text-[12px] text-ink/50 dark:text-fog/50">{u.featSub}</p>
+                <p className="text-[12px] text-ink/65 dark:text-fog/65">{u.featSub}</p>
                 {byPurpose.length === 0 ? (
-                  <p className="mt-3 text-[12px] text-ink/40 dark:text-fog/40">{u.noData}</p>
+                  <p className="mt-3 text-[12px] text-ink/65 dark:text-fog/65">{u.noData}</p>
                 ) : (
                   <div className="mt-3 space-y-2">
                     {byPurpose.map((p, i) => (
@@ -265,7 +265,7 @@ export default function UsagePage() {
                             style={{ width: `${Math.max(2, (p.total_tokens / maxPurpose) * 100)}%` }}
                           />
                         </div>
-                        <span className="w-16 text-right tabular-nums text-ink/55 dark:text-fog/55">{formatTokens(p.total_tokens, dateLocale)}</span>
+                        <span className="w-16 text-right tabular-nums text-ink/65 dark:text-fog/65">{formatTokens(p.total_tokens, dateLocale)}</span>
                       </div>
                     ))}
                   </div>
@@ -276,15 +276,15 @@ export default function UsagePage() {
             {/* Per day usage */}
             <div className="rounded-[8px] border-2 border-white bg-white dark:border-fog/[0.06] dark:bg-[#1d1636] p-4">
               <h2 className="text-[16px] font-bold text-ink dark:text-fog">{u.dayTitle}</h2>
-              <p className="text-[12px] text-ink/50 dark:text-fog/50">{u.daySub}</p>
+              <p className="text-[12px] text-ink/65 dark:text-fog/65">{u.daySub}</p>
               {daily.length === 0 ? (
-                <p className="mt-3 text-[12px] text-ink/40 dark:text-fog/40">{u.noData}</p>
+                <p className="mt-3 text-[12px] text-ink/65 dark:text-fog/65">{u.noData}</p>
               ) : (
                 <>
                 <div className="mt-3 hidden overflow-x-auto sm:block">
                   <table className="w-full text-left text-[12px]">
                     <thead>
-                      <tr className="border-b border-ink/[0.08] dark:border-fog/[0.08] text-[10px] uppercase tracking-[0.12em] text-ink/45 dark:text-fog/45">
+                      <tr className="border-b border-ink/[0.08] dark:border-fog/[0.08] text-[10px] uppercase tracking-[0.12em] text-ink/65 dark:text-fog/65">
                         <th className="py-2 pr-3 font-bold">{u.thDay}</th>
                         <th className="py-2 pr-3 text-right font-bold">{u.thCalls}</th>
                         <th className="py-2 pr-3 text-right font-bold">{u.thPrompt}</th>
@@ -297,10 +297,10 @@ export default function UsagePage() {
                       {pageRows.map((d) => (
                         <tr key={d.day} className="border-b border-ink/[0.04] dark:border-fog/[0.04] last:border-0">
                           <td className="py-2 pr-3 font-semibold text-ink dark:text-fog">{dayLabel(d.day, dateLocale)}</td>
-                          <td className="py-2 pr-3 text-right tabular-nums text-ink/55 dark:text-fog/55">{fmt(d.calls)}</td>
-                          <td className="py-2 pr-3 text-right tabular-nums text-ink/55 dark:text-fog/55">{formatTokens(d.prompt_tokens ?? 0, dateLocale)}</td>
-                          <td className="py-2 pr-3 text-right tabular-nums text-ink/55 dark:text-fog/55">{formatTokens(d.completion_tokens ?? 0, dateLocale)}</td>
-                          <td className="py-2 pr-3 text-right tabular-nums text-ink/55 dark:text-fog/55">{formatMs(d.avg_latency_ms ?? 0, dateLocale)}</td>
+                          <td className="py-2 pr-3 text-right tabular-nums text-ink/65 dark:text-fog/65">{fmt(d.calls)}</td>
+                          <td className="py-2 pr-3 text-right tabular-nums text-ink/65 dark:text-fog/65">{formatTokens(d.prompt_tokens ?? 0, dateLocale)}</td>
+                          <td className="py-2 pr-3 text-right tabular-nums text-ink/65 dark:text-fog/65">{formatTokens(d.completion_tokens ?? 0, dateLocale)}</td>
+                          <td className="py-2 pr-3 text-right tabular-nums text-ink/65 dark:text-fog/65">{formatMs(d.avg_latency_ms ?? 0, dateLocale)}</td>
                           <td className="py-2 text-right font-bold tabular-nums text-ink dark:text-fog">{formatTokens(d.total_tokens, dateLocale)}</td>
                         </tr>
                       ))}
@@ -314,7 +314,7 @@ export default function UsagePage() {
                         <p className="text-[12px] font-semibold tabular-nums text-ink dark:text-fog">{dayLabel(d.day, dateLocale)}</p>
                         <p className="text-[12px] font-bold tabular-nums text-ink dark:text-fog">{formatTokens(d.total_tokens, dateLocale)}</p>
                       </div>
-                      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-ink/50 dark:text-fog/50">
+                      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-ink/65 dark:text-fog/65">
                         <span>{fmt(d.calls)} {u.callsWord}</span>
                         <span>{u.promptL} {formatTokens(d.prompt_tokens ?? 0, dateLocale)}</span>
                         <span>{u.completionL} {formatTokens(d.completion_tokens ?? 0, dateLocale)}</span>
@@ -324,7 +324,7 @@ export default function UsagePage() {
                   ))}
                 </div>
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-ink/[0.06] pt-3 dark:border-fog/[0.08]">
-                  <p className="text-[11px] tabular-nums text-ink/45 dark:text-fog/45">
+                  <p className="text-[11px] tabular-nums text-ink/65 dark:text-fog/65">
                     {fill(u.showingLine, { from: fmt((safePage - 1) * DAYS_PER_PAGE + 1), to: fmt(Math.min(safePage * DAYS_PER_PAGE, dailyDesc.length)), total: fmt(dailyDesc.length) })}
                   </p>
                   <div className="flex items-center gap-2">
@@ -336,7 +336,7 @@ export default function UsagePage() {
                     >
                       {u.prev}
                     </button>
-                    <span className="text-[11px] font-semibold tabular-nums text-ink/45 dark:text-fog/45">
+                    <span className="text-[11px] font-semibold tabular-nums text-ink/65 dark:text-fog/65">
                       {fill(u.pageLine, { p: fmt(safePage), n: fmt(pageCount) })}
                     </span>
                     <button

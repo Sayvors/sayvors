@@ -83,7 +83,7 @@ export default function CompetitorBench() {
 
   return (
     <section className="ui-card mb-5 p-4 sm:p-5" aria-label="Competitor bench">
-      <h2 className="text-[14px] font-bold text-[var(--ui-ink)]">Find and save competitors</h2>
+      <h2 className="text-[14px] font-bold text-[var(--ui-text)]">Find and save competitors</h2>
       <p className="mt-0.5 text-[11px] text-[var(--ui-ink-2)]">
         Search any business by name, category or city. Save the relevant ones to benchmark them against your own.
       </p>
@@ -115,7 +115,7 @@ export default function CompetitorBench() {
                 {searchRes.nearby.map((place) => (
                   <li key={place.place_id} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13px] font-semibold text-[var(--ui-ink)]">{place.name || "Unnamed place"}</p>
+                      <p className="truncate text-[13px] font-semibold text-[var(--ui-text)]">{place.name || "Unnamed place"}</p>
                       <p className="truncate text-[11px] text-[var(--ui-ink-2)]">{place.address}</p>
                       <p className="mt-0.5 text-[10px] text-[var(--ui-ink-2)]">{place.rating != null ? `${place.rating.toFixed(1)}★` : "—"} · {place.review_count ?? "—"} reviews</p>
                     </div>
@@ -135,7 +135,7 @@ export default function CompetitorBench() {
           {searchRes?.nearby.length && searchRes?.other.length ? (
             <div className="flex items-center gap-3 px-4 py-2">
               <div className="h-px flex-1 bg-[var(--ui-line)]" />
-              <span className="text-[10px] font-bold uppercase tracking-wide text-[#7C7392]">
+              <span className="text-[10px] font-bold uppercase tracking-wide text-[#5A5270]">
                 Other locations{searchRes.location?.country ? ` · ${searchRes.location.country}` : ""}
               </span>
               <div className="h-px flex-1 bg-[var(--ui-line)]" />
@@ -146,7 +146,7 @@ export default function CompetitorBench() {
               {searchRes.other.map((place) => (
                 <li key={place.place_id} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[13px] font-semibold text-[var(--ui-ink)]">{place.name || "Unnamed place"}</p>
+                    <p className="truncate text-[13px] font-semibold text-[var(--ui-text)]">{place.name || "Unnamed place"}</p>
                     <p className="truncate text-[11px] text-[var(--ui-ink-2)]">{place.address}</p>
                     <p className="mt-0.5 text-[10px] text-[var(--ui-ink-2)]">{place.rating != null ? `${place.rating.toFixed(1)}★` : "—"} · {place.review_count ?? "—"} reviews</p>
                   </div>
@@ -166,7 +166,7 @@ export default function CompetitorBench() {
       ) : null}
 
       <div className="mt-5 border-t border-[var(--ui-line)] pt-4">
-        <h3 className="text-[12px] font-bold text-[var(--ui-ink)]">Your bench ({saved.length})</h3>
+        <h3 className="text-[12px] font-bold text-[var(--ui-text)]">Your bench ({saved.length})</h3>
         {savedQuery.isPending ? (
           <p className="mt-2 text-[12px] text-[var(--ui-ink-2)]">Loading…</p>
         ) : saved.length === 0 ? (
@@ -181,9 +181,9 @@ export default function CompetitorBench() {
               return (
               <li key={place.id} className="flex items-center gap-3 py-2">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[12px] font-semibold text-[var(--ui-ink)]">{place.label || place.name || "Saved business"}</p>
+                  <p className="truncate text-[12px] font-semibold text-[var(--ui-text)]">{place.label || place.name || "Saved business"}</p>
                   <p className="text-[10px] text-[var(--ui-ink-2)]">{ready ? "Ready to compare" : fetching ? "Fetching details…" : "Details not ready"}</p>
-                  <p className="font-sans text-[11px] text-[var(--ui-ink)]">
+                  <p className="font-sans text-[11px] text-[var(--ui-text)]">
                     {place.rating != null ? place.rating.toFixed(1) : "—"}★ · {place.review_count ?? "—"} reviews
                   </p>
                 </div>

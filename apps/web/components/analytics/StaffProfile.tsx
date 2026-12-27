@@ -150,7 +150,7 @@ function Stars({ rating }: { rating: number }) {
         <span
           key={n}
           aria-hidden
-          className={n <= full ? "text-[var(--ui-ink)]" : "text-[var(--ui-line-strong)]"}
+          className={n <= full ? "text-[var(--ui-text)]" : "text-[var(--ui-line-strong)]"}
         >
           ★
         </span>
@@ -175,7 +175,7 @@ function Avatar({
   const dimension = size === "lg" ? "h-20 w-20 text-[26px]" : "h-9 w-9 text-[13px]";
   return (
     <div
-      className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--ui-sunken)] font-bold text-[var(--ui-ink)] ${dimension}`}
+      className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--ui-sunken)] font-bold text-[var(--ui-text)] ${dimension}`}
     >
       {resolved && !failed ? (
         // eslint-disable-next-line @next/next/no-img-element -- runtime provider/upload URL
@@ -197,7 +197,7 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
   return (
     <div className="ui-panel p-4">
       <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--ui-ink-2)]">{label}</p>
-      <p className="mt-1 font-display text-[22px] font-bold leading-none text-[var(--ui-ink)]">{value}</p>
+      <p className="mt-1 font-display text-[22px] font-bold leading-none text-[var(--ui-text)]">{value}</p>
       {hint && <p className="mt-1.5 text-[11px] text-[var(--ui-ink-2)]">{hint}</p>}
     </div>
   );
@@ -353,7 +353,7 @@ export default function StaffProfile() {
         {lockedFeature ? (
           <PlanRequiredCard feature={lockedFeature} />
         ) : (
-          <p role="alert" className="rounded-[8px] border border-[var(--ui-ink)] bg-[var(--ui-sunken)] px-4 py-3 text-[13px] font-semibold text-[var(--ui-ink)]">
+          <p role="alert" className="rounded-[8px] border border-[var(--ui-ink)] bg-[var(--ui-sunken)] px-4 py-3 text-[13px] font-semibold text-[var(--ui-text)]">
             {error}
           </p>
         )}
@@ -376,26 +376,26 @@ export default function StaffProfile() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Link
             href="/dashboard/analytics?tab=staff"
-            className="text-[12px] font-semibold text-[var(--ui-ink-2)] transition hover:text-[var(--ui-ink)]"
+            className="text-[12px] font-semibold text-[var(--ui-ink-2)] transition hover:text-[var(--ui-text)]"
           >
             ← Back to staff
           </Link>
           <button
             type="button"
             onClick={() => setEditing((v) => !v)}
-            className="ui-btn bg-[var(--ui-surface)] px-4 py-2 text-[12px] font-bold text-[var(--ui-ink)]"
+            className="ui-btn bg-[var(--ui-surface)] px-4 py-2 text-[12px] font-bold text-[var(--ui-text)]"
           >
             {editing ? "Close editor" : "Edit profile"}
           </button>
         </div>
 
         {notice && (
-          <p role="status" className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)] px-3 py-2 text-[12px] font-medium text-[var(--ui-ink)]">
+          <p role="status" className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)] px-3 py-2 text-[12px] font-medium text-[var(--ui-text)]">
             {notice}
           </p>
         )}
         {error && (
-          <p role="alert" className="rounded-[8px] border border-[var(--ui-ink)] bg-[var(--ui-sunken)] px-3 py-2 text-[12px] font-bold text-[var(--ui-ink)]">
+          <p role="alert" className="rounded-[8px] border border-[var(--ui-ink)] bg-[var(--ui-sunken)] px-3 py-2 text-[12px] font-bold text-[var(--ui-text)]">
             {error}
           </p>
         )}
@@ -406,9 +406,9 @@ export default function StaffProfile() {
             <Avatar src={employee.avatar_url} name={employee.name} />
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-[22px] font-bold leading-tight text-[var(--ui-ink)]">{employee.name}</h1>
+                <h1 className="text-[22px] font-bold leading-tight text-[var(--ui-text)]">{employee.name}</h1>
                 {employee.job_title && (
-                  <span className="ui-chip px-2.5 py-1 text-[11px] font-semibold text-[var(--ui-ink)]">
+                  <span className="ui-chip px-2.5 py-1 text-[11px] font-semibold text-[var(--ui-text)]">
                     {employee.job_title}
                   </span>
                 )}
@@ -426,7 +426,7 @@ export default function StaffProfile() {
                   Also known as {employee.aliases.join(", ")}
                 </p>
               )}
-              <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[12px] text-[var(--ui-ink)]">
+              <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[12px] text-[var(--ui-text)]">
                 <span>
                   <span className="text-[var(--ui-ink-2)]">Phone: </span>
                   {employee.phone ? (
@@ -449,13 +449,13 @@ export default function StaffProfile() {
                 </span>
               </div>
               {employee.bio && (
-                <p className="mt-3 max-w-2xl text-[13px] leading-relaxed text-[var(--ui-ink)]">{employee.bio}</p>
+                <p className="mt-3 max-w-2xl text-[13px] leading-relaxed text-[var(--ui-text)]">{employee.bio}</p>
               )}
             </div>
             <div className="flex shrink-0 flex-col items-end gap-2">
               <div className="text-right">
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--ui-ink-2)]">Credit rating</p>
-                <p className="mt-0.5 flex items-center justify-end gap-2 font-display text-[24px] font-bold leading-none text-[var(--ui-ink)]">
+                <p className="mt-0.5 flex items-center justify-end gap-2 font-display text-[24px] font-bold leading-none text-[var(--ui-text)]">
                   {ratingLabel}
                   {stats.avg_rating !== null && <span className="text-[12px] text-[var(--ui-ink-2)]">/ 5</span>}
                 </p>
@@ -465,7 +465,7 @@ export default function StaffProfile() {
                   </div>
                 )}
               </div>
-              <label className="ui-btn cursor-pointer bg-[var(--ui-surface)] px-3 py-1.5 text-center text-[11px] font-bold text-[var(--ui-ink)]">
+              <label className="ui-btn cursor-pointer bg-[var(--ui-surface)] px-3 py-1.5 text-center text-[11px] font-bold text-[var(--ui-text)]">
                 {employee.avatar_url ? "Change photo" : "Add photo"}
                 <input
                   ref={avatarInput}
@@ -492,7 +492,7 @@ export default function StaffProfile() {
 
         {editing && (
           <section className="ui-panel p-5 sm:p-6" aria-label="Edit employee profile">
-            <h2 className="text-[14px] font-bold text-[var(--ui-ink)]">Edit profile</h2>
+            <h2 className="text-[14px] font-bold text-[var(--ui-text)]">Edit profile</h2>
             <p className="mt-0.5 text-[12px] text-[var(--ui-ink-2)]">
               Contact details are only visible to your team. The photo is public to anyone with the link.
             </p>
@@ -502,7 +502,7 @@ export default function StaffProfile() {
                 <input
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  className="ui-input w-full bg-[var(--ui-surface)] px-3 py-2 text-[13px] text-[var(--ui-ink)] outline-none"
+                  className="ui-input w-full bg-[var(--ui-surface)] px-3 py-2 text-[13px] text-[var(--ui-text)] outline-none"
                 />
               </label>
               <label className="block">
@@ -511,7 +511,7 @@ export default function StaffProfile() {
                   value={form.job_title}
                   onChange={(e) => setForm({ ...form, job_title: e.target.value })}
                   placeholder="e.g. Shift lead"
-                  className="ui-input w-full bg-[var(--ui-surface)] px-3 py-2 text-[13px] text-[var(--ui-ink)] outline-none"
+                  className="ui-input w-full bg-[var(--ui-surface)] px-3 py-2 text-[13px] text-[var(--ui-text)] outline-none"
                 />
               </label>
               <label className="block">
@@ -520,7 +520,7 @@ export default function StaffProfile() {
                   value={form.phone}
                   onChange={(e) => setForm({ ...form, phone: e.target.value })}
                   placeholder="+1 555 0100"
-                  className="ui-input w-full bg-[var(--ui-surface)] px-3 py-2 text-[13px] text-[var(--ui-ink)] outline-none"
+                  className="ui-input w-full bg-[var(--ui-surface)] px-3 py-2 text-[13px] text-[var(--ui-text)] outline-none"
                 />
               </label>
               <label className="block">
@@ -530,7 +530,7 @@ export default function StaffProfile() {
                   value={form.email}
                   onChange={(e) => setForm({ ...form, email: e.target.value })}
                   placeholder="name@example.com"
-                  className="ui-input w-full bg-[var(--ui-surface)] px-3 py-2 text-[13px] text-[var(--ui-ink)] outline-none"
+                  className="ui-input w-full bg-[var(--ui-surface)] px-3 py-2 text-[13px] text-[var(--ui-text)] outline-none"
                 />
               </label>
             </div>
@@ -542,7 +542,7 @@ export default function StaffProfile() {
                 rows={3}
                 maxLength={2000}
                 placeholder="What are they known for?"
-                className="ui-input w-full resize-y bg-[var(--ui-surface)] px-3 py-2 text-[13px] text-[var(--ui-ink)] outline-none"
+                className="ui-input w-full resize-y bg-[var(--ui-surface)] px-3 py-2 text-[13px] text-[var(--ui-text)] outline-none"
               />
             </label>
             <div className="mt-4 flex items-center gap-2">
@@ -557,7 +557,7 @@ export default function StaffProfile() {
               <button
                 type="button"
                 onClick={() => setEditing(false)}
-                className="ui-btn bg-[var(--ui-surface)] px-4 py-2 text-[12px] font-semibold text-[var(--ui-ink)]"
+                className="ui-btn bg-[var(--ui-surface)] px-4 py-2 text-[12px] font-semibold text-[var(--ui-text)]"
               >
                 Cancel
               </button>
@@ -588,12 +588,12 @@ export default function StaffProfile() {
         {/* AI analysis */}
         <section className="ui-panel p-5 sm:p-6" aria-label="AI review analysis">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-[15px] font-bold text-[var(--ui-ink)]">AI review analysis</h2>
+            <h2 className="text-[15px] font-bold text-[var(--ui-text)]">AI review analysis</h2>
             <span className="ui-chip px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-[var(--ui-ink-2)]">
               From per-review AI{analysis.meaning_version ? ` · v${analysis.meaning_version}` : ""}
             </span>
           </div>
-          <p className="mt-2 text-[13px] leading-relaxed text-[var(--ui-ink)]">{analysis.summary}</p>
+          <p className="mt-2 text-[13px] leading-relaxed text-[var(--ui-text)]">{analysis.summary}</p>
 
           {stats.mentions > 0 && (
             <div className="mt-4">
@@ -604,7 +604,7 @@ export default function StaffProfile() {
               </div>
               <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-[var(--ui-ink-2)]">
                 <span><span className="font-bold text-emerald-600">{stats.positive}</span> positive</span>
-                <span><span className="font-bold text-[var(--ui-ink)]">{stats.neutral}</span> neutral</span>
+                <span><span className="font-bold text-[var(--ui-text)]">{stats.neutral}</span> neutral</span>
                 <span><span className="font-bold text-red-600">{stats.negative}</span> negative</span>
               </div>
             </div>
@@ -617,7 +617,7 @@ export default function StaffProfile() {
               </h3>
               <ul className="mt-2 flex flex-wrap gap-2">
                 {analysis.top_themes.map((theme) => (
-                  <li key={theme.name} className="ui-chip px-2.5 py-1 text-[11px] text-[var(--ui-ink)]">
+                  <li key={theme.name} className="ui-chip px-2.5 py-1 text-[11px] text-[var(--ui-text)]">
                     <span className="font-semibold">{theme.name}</span>
                     <span className="ml-1.5 text-[var(--ui-ink-2)]">×{theme.mentions}</span>
                     {theme.negative > 0 && <span className="ml-1 text-red-600">−{theme.negative}</span>}
@@ -642,7 +642,7 @@ export default function StaffProfile() {
                 <ul className="mt-2 space-y-2">
                   {analysis.highlights.map((q) => (
                     <li key={q.review_id} className="rounded-[8px] border border-[var(--ui-line)] p-3">
-                      <p className="text-[12px] leading-relaxed text-[var(--ui-ink)]">“{q.quote}”</p>
+                      <p className="text-[12px] leading-relaxed text-[var(--ui-text)]">“{q.quote}”</p>
                       <p className="mt-1.5 text-[10px] text-[var(--ui-ink-2)]">
                         ★{q.rating} · {q.reviewer_name || "Customer"} · {fmtDate(q.review_created_at)}
                       </p>
@@ -659,7 +659,7 @@ export default function StaffProfile() {
                 <ul className="mt-2 space-y-2">
                   {analysis.concerns.map((q) => (
                     <li key={q.review_id} className="rounded-[8px] border border-[var(--ui-line)] p-3">
-                      <p className="text-[12px] leading-relaxed text-[var(--ui-ink)]">“{q.quote}”</p>
+                      <p className="text-[12px] leading-relaxed text-[var(--ui-text)]">“{q.quote}”</p>
                       <p className="mt-1.5 text-[10px] text-[var(--ui-ink-2)]">
                         ★{q.rating} · {q.reviewer_name || "Customer"} · {fmtDate(q.review_created_at)}
                       </p>
@@ -675,7 +675,7 @@ export default function StaffProfile() {
         <section className="space-y-3" aria-label="Reviews that credit this employee">
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div>
-              <h2 className="text-[15px] font-bold text-[var(--ui-ink)]">Reviews that credit {employee.name}</h2>
+              <h2 className="text-[15px] font-bold text-[var(--ui-text)]">Reviews that credit {employee.name}</h2>
               <p className="mt-0.5 text-[12px] text-[var(--ui-ink-2)]">
                 Only reviews where a customer named them. {profile.window_days === null ? "All time" : `Last ${profile.window_days} days`}.
               </p>
@@ -693,7 +693,7 @@ export default function StaffProfile() {
                     className={`rounded-[8px] px-2.5 py-1 text-[11px] font-semibold transition ${
                       active
                         ? "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]"
-                        : "text-[var(--ui-ink-2)] hover:text-[var(--ui-ink)]"
+                        : "text-[var(--ui-ink-2)] hover:text-[var(--ui-text)]"
                     }`}
                   >
                     {w.label}
@@ -715,7 +715,7 @@ export default function StaffProfile() {
                     <Avatar src={review.reviewer_photo_url} name={review.reviewer_name || "Customer"} size="sm" />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <span className="text-[13px] font-bold text-[var(--ui-ink)]">
+                        <span className="text-[13px] font-bold text-[var(--ui-text)]">
                           {review.reviewer_name || "A customer"}
                         </span>
                         <span className="text-[12px]">
@@ -732,14 +732,14 @@ export default function StaffProfile() {
                         )}
                       </div>
                       {review.review_text && (
-                        <p className="mt-2 text-[13px] leading-relaxed text-[var(--ui-ink)]">{review.review_text}</p>
+                        <p className="mt-2 text-[13px] leading-relaxed text-[var(--ui-text)]">{review.review_text}</p>
                       )}
                       {review.ai && (
                         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-[var(--ui-ink-2)]">
-                          {review.ai.intent && <span>AI intent: <span className="font-semibold text-[var(--ui-ink)]">{review.ai.intent}</span></span>}
-                          {review.ai.problem && <span>AI problem: <span className="font-semibold text-[var(--ui-ink)]">{review.ai.problem}</span></span>}
+                          {review.ai.intent && <span>AI intent: <span className="font-semibold text-[var(--ui-text)]">{review.ai.intent}</span></span>}
+                          {review.ai.problem && <span>AI problem: <span className="font-semibold text-[var(--ui-text)]">{review.ai.problem}</span></span>}
                           {review.ai.needs_human && (
-                            <span className="font-semibold text-[var(--ui-ink)]">Needs a human check</span>
+                            <span className="font-semibold text-[var(--ui-text)]">Needs a human check</span>
                           )}
                         </div>
                       )}
@@ -753,7 +753,7 @@ export default function StaffProfile() {
                           href={review.review_url}
                           target="_blank"
                           rel="noreferrer"
-                          className="mt-2 inline-block text-[11px] font-semibold text-[var(--ui-ink)] underline underline-offset-2"
+                          className="mt-2 inline-block text-[11px] font-semibold text-[var(--ui-text)] underline underline-offset-2"
                         >
                           View on Google
                         </a>

@@ -74,7 +74,7 @@ function MessageToast({
         type="button"
         onClick={beginExit}
         aria-label="Dismiss notification"
-        className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full text-[var(--ui-ink-2)] outline-none hover:text-[var(--ui-ink)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
+        className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full text-[var(--ui-ink-2)] outline-none hover:text-[var(--ui-text)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
       >
         <svg viewBox="0 0 14 14" className="h-3 w-3" aria-hidden>
           <path d="M2 2l10 10M12 2L2 12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
@@ -90,7 +90,7 @@ function MessageToast({
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline justify-between gap-2">
-            <p className="truncate text-[13px] font-bold text-[var(--ui-ink)]">{name}</p>
+            <p className="truncate text-[13px] font-bold text-[var(--ui-text)]">{name}</p>
             <time
               dateTime={item.seenAt}
               title={item.seenAt}

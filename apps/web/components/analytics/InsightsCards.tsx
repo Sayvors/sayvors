@@ -17,7 +17,7 @@ function Trend({ value }: { value: number | null }) {
       className={`inline-flex items-center gap-0.5 rounded-[8px] px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
         up
           ? "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]"
-          : "bg-[var(--ui-sunken)] text-[var(--ui-ink)]"
+          : "bg-[var(--ui-sunken)] text-[var(--ui-text)]"
       }`}
     >
       {up ? "+" : ""}
@@ -34,7 +34,7 @@ function ThemeRow({ theme }: { theme: ThemeCard }) {
   return (
     <li className="py-3 first:pt-1 last:pb-1">
       <div className="flex items-center gap-2">
-        <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold capitalize text-[var(--ui-ink)]">
+        <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold capitalize text-[var(--ui-text)]">
           {theme.name}
         </span>
         <span className="shrink-0 text-[11px] tabular-nums text-[var(--ui-ink-2)]">
@@ -110,7 +110,7 @@ export default function InsightsCardsSection({
               aria-label="Top themes"
               className={`ui-card p-5 ${topBoth ? "lg:col-span-2" : ""}`}
             >
-              <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">
+              <h3 className="text-[13px] font-bold text-[var(--ui-text)]">
                 Top themes
               </h3>
               <p className="text-[11px] text-[var(--ui-ink-2)]">
@@ -132,14 +132,14 @@ export default function InsightsCardsSection({
 
           {hasChanged && (
             <section aria-label="What changed this week" className="ui-card p-5">
-              <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">
+              <h3 className="text-[13px] font-bold text-[var(--ui-text)]">
                 What changed this week
               </h3>
               <p className="text-[11px] text-[var(--ui-ink-2)]">
                 Low-star reviews vs the prior 7 days.
               </p>
               <div className="mt-4 flex items-baseline gap-2">
-                <span className="font-display text-[30px] font-black leading-none tabular-nums text-[var(--ui-ink)]">
+                <span className="font-display text-[30px] font-black leading-none tabular-nums text-[var(--ui-text)]">
                   {lowReviews}
                 </span>
                 <span className="text-[12px] font-semibold text-[var(--ui-ink-2)]">
@@ -160,7 +160,7 @@ export default function InsightsCardsSection({
                 prior week: {priorLowReviews}
               </p>
               {changed?.theme && (
-                <p className="mt-3 text-[12px] text-[var(--ui-ink)]">
+                <p className="mt-3 text-[12px] text-[var(--ui-text)]">
                   Main theme:{" "}
                   <strong className="capitalize">
                     {themeLabel(changed.theme)}
@@ -175,7 +175,7 @@ export default function InsightsCardsSection({
               )}
               <Link
                 href="/dashboard/reviews?status=unanswered"
-                className="mt-3 inline-block text-[11px] font-bold text-[var(--ui-ink)] underline underline-offset-2"
+                className="mt-3 inline-block text-[11px] font-bold text-[var(--ui-text)] underline underline-offset-2"
               >
                 Review the low-star reviews
               </Link>
@@ -192,7 +192,7 @@ export default function InsightsCardsSection({
 
       {hasSummary && (
         <section aria-label="Summary with receipts" className="ui-card p-5">
-          <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">
+          <h3 className="text-[13px] font-bold text-[var(--ui-text)]">
             Summary with receipts
           </h3>
           <p className="text-[11px] text-[var(--ui-ink-2)]">
@@ -203,9 +203,9 @@ export default function InsightsCardsSection({
             {bullets.map((bullet, index) => (
               <li
                 key={index}
-                className="flex items-start gap-2 text-[12px] text-[var(--ui-ink)]"
+                className="flex items-start gap-2 text-[12px] text-[var(--ui-text)]"
               >
-                <span className="mt-0.5 shrink-0 rounded-[8px] bg-[var(--ui-sunken)] px-1.5 py-0.5 text-[9px] font-bold tabular-nums text-[var(--ui-ink)]">
+                <span className="mt-0.5 shrink-0 rounded-[8px] bg-[var(--ui-sunken)] px-1.5 py-0.5 text-[9px] font-bold tabular-nums text-[var(--ui-text)]">
                   n={bullet.n}
                 </span>
                 <span>{bullet.text}</span>
@@ -231,7 +231,7 @@ export default function InsightsCardsSection({
         <section aria-label="Action plan" className="ui-card p-5">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">
+              <h3 className="text-[13px] font-bold text-[var(--ui-text)]">
                 Action plan
               </h3>
               <p className="text-[11px] text-[var(--ui-ink-2)]">
@@ -255,12 +255,12 @@ export default function InsightsCardsSection({
                   className={`shrink-0 rounded-[8px] px-1.5 py-0.5 text-[9px] font-bold uppercase ${
                     action.status === "in_progress"
                       ? "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]"
-                      : "bg-[var(--ui-sunken)] text-[var(--ui-ink)]"
+                      : "bg-[var(--ui-sunken)] text-[var(--ui-text)]"
                   }`}
                 >
                   {action.status.replace(/_/g, " ")}
                 </span>
-                <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-[var(--ui-ink)]">
+                <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-[var(--ui-text)]">
                   {action.title || themeLabel(action.subject)}
                 </span>
                 <span className="shrink-0 text-[10px] text-[var(--ui-ink-2)]">

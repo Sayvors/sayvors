@@ -124,7 +124,7 @@ export default function ChannelWorkspace({ slug }: ChannelWorkspaceProps) {
   if (channelsQuery.isPending) {
     return (
       <div className="flex h-full items-center justify-center">
-        <p className="text-[13px] text-ink/40">{t.common.loading}</p>
+        <p className="text-[13px] text-ink/65">{t.common.loading}</p>
       </div>
     );
   }
@@ -133,7 +133,7 @@ export default function ChannelWorkspace({ slug }: ChannelWorkspaceProps) {
   // /dashboard/channels/inbox), pre-filtered to this platform. The other tabs
   // are unchanged.
   return (
-    <div className="flex h-full flex-col bg-[#f3f0ff]">
+    <div className="flex h-full flex-col bg-fog dark:bg-ink">
       <ChannelHeader
         channelName={channel.name}
         channelSlug={slug}

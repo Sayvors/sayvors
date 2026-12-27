@@ -226,10 +226,10 @@ export default function GlanceStrip() {
     >
     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink/[0.06] px-4 py-3 dark:border-fog/[0.06]">
       <div className="min-w-0">
-        <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.18em] text-ink/40 dark:text-fog/40">
+        <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.18em] text-ink/65 dark:text-fog/65">
           {t.dashboard.glance.snapshotTitle}
         </p>
-        <p className="mt-0.5 text-[11.5px] text-ink/45 dark:text-fog/45">{t.dashboard.glance.snapshotHint}</p>
+        <p className="mt-0.5 text-[11.5px] text-ink/65 dark:text-fog/65">{t.dashboard.glance.snapshotHint}</p>
       </div>
       <Link
         href="/dashboard/analytics"
@@ -244,7 +244,7 @@ export default function GlanceStrip() {
       {hasMessaging && (
       <div className="bg-white p-4 dark:bg-[#1d1636]">
         <div className="flex items-center justify-between">
-          <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.18em] text-ink/40 dark:text-fog/40">{t.dashboard.glance.messages}</p>
+          <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.18em] text-ink/65 dark:text-fog/65">{t.dashboard.glance.messages}</p>
           <Image src="/meta.png" alt="Meta" width={32} height={32} />
         </div>
         <p className="mt-1 font-display text-[44px] font-semibold leading-none tracking-[-0.04em] tabular-nums text-ink dark:text-fog sm:text-[52px]">{totalMsgs}</p>
@@ -257,10 +257,10 @@ export default function GlanceStrip() {
                 <div className="flex items-center gap-2">
                   <span className={linked.length ? text : "opacity-40"}><PlatformIcon name={key} /></span>
                   <span className="flex-1 text-[12px] font-medium text-ink/70 dark:text-fog/70">{label}</span>
-                  <span className={`text-[12px] font-bold ${linked.length ? "text-ink dark:text-fog" : "text-ink/35 dark:text-fog/35"}`}>{count}</span>
+                  <span className={`text-[12px] font-bold ${linked.length ? "text-ink dark:text-fog" : "text-ink/65 dark:text-fog/65"}`}>{count}</span>
                 </div>
                 {/* The real state, so a zero is never a guess. */}
-                <p className="mt-0.5 pl-6 text-[11px] leading-snug text-ink/45 dark:text-fog/45">
+                <p className="mt-0.5 pl-6 text-[11px] leading-snug text-ink/65 dark:text-fog/65">
                   {linked.length === 0
                     ? t.dashboard.glance.notConnected
                     : count === 0
@@ -284,30 +284,30 @@ export default function GlanceStrip() {
       <Link href="/dashboard/leads" aria-label="Open leads">
         <div className="h-full bg-white p-4 transition hover:bg-deep-violet/[0.03] dark:bg-[#1d1636] dark:hover:bg-violet-soft/[0.05]">
           <div className="flex items-center justify-between">
-            <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.18em] text-ink/40 dark:text-fog/40">{t.dashboard.glance.leads}</p>
+            <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.18em] text-ink/65 dark:text-fog/65">{t.dashboard.glance.leads}</p>
             <Image src="/leads.png" alt="Leads" width={32} height={32} />
           </div>
           <p className="mt-1 font-display text-[44px] font-semibold leading-none tracking-[-0.04em] tabular-nums text-ink dark:text-fog sm:text-[52px]">{leadStats ? leadStats.total : "-"}</p>
           {leadStats ? (
             <div className="mt-3 space-y-1.5">
               <div className="flex items-center justify-between text-[12px]">
-                <span className="text-ink/55 dark:text-fog/55">{t.dashboard.glance.new}</span>
+                <span className="text-ink/65 dark:text-fog/65">{t.dashboard.glance.new}</span>
                 <span className="font-bold text-ink dark:text-fog">{leadStats.new}</span>
               </div>
               <div className="flex items-center justify-between text-[12px]">
-                <span className="text-ink/55 dark:text-fog/55">{t.dashboard.glance.inFollowUp}</span>
+                <span className="text-ink/65 dark:text-fog/65">{t.dashboard.glance.inFollowUp}</span>
                 <span className="font-bold text-deep-violet dark:text-violet-soft">{leadStats.followUp}</span>
               </div>
               <div className="flex items-center justify-between text-[12px]">
-                <span className="text-ink/55 dark:text-fog/55">{t.dashboard.glance.converted}</span>
+                <span className="text-ink/65 dark:text-fog/65">{t.dashboard.glance.converted}</span>
                 <span className="font-bold text-ink dark:text-fog">{leadStats.converted}</span>
               </div>
             </div>
           ) : (
-            <p className="mt-2 text-[11px] text-ink/40 dark:text-fog/40">{t.dashboard.glance.allChannels}</p>
+            <p className="mt-2 text-[11px] text-ink/65 dark:text-fog/65">{t.dashboard.glance.allChannels}</p>
           )}
           {leadStats && leadStats.total === 0 ? (
-            <p className="mt-2 text-[11px] leading-snug text-ink/45 dark:text-fog/45">
+            <p className="mt-2 text-[11px] leading-snug text-ink/65 dark:text-fog/65">
               {t.dashboard.glance.capturedFromMessages}
             </p>
           ) : null}
@@ -318,11 +318,11 @@ export default function GlanceStrip() {
       <Link href="/dashboard/reviews" aria-label="Open reviews">
         <div className="h-full bg-white p-4 transition hover:bg-deep-violet/[0.03] dark:bg-[#1d1636] dark:hover:bg-violet-soft/[0.05]">
           <div className="flex items-center justify-between">
-            <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.18em] text-ink/40 dark:text-fog/40">{t.dashboard.glance.reviews}</p>
+            <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.18em] text-ink/65 dark:text-fog/65">{t.dashboard.glance.reviews}</p>
             <Image src="/google-review.png" alt="Google Reviews" width={32} height={32} />
           </div>
           <p className="mt-1 font-display text-[44px] font-semibold leading-none tracking-[-0.04em] tabular-nums text-ink dark:text-fog sm:text-[52px]">{totalReviews ?? "-"}</p>
-          <p className="mt-2 text-[11px] text-ink/45 dark:text-fog/45">
+          <p className="mt-2 text-[11px] text-ink/65 dark:text-fog/65">
             {t.dashboard.glance.branches.replace("{count}", String(biz.length))}
           </p>
         </div>
@@ -330,11 +330,11 @@ export default function GlanceStrip() {
 
       <div className="bg-white p-4 dark:bg-[#1d1636]">
         <div className="flex items-center justify-between">
-          <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.18em] text-ink/40 dark:text-fog/40">{t.dashboard.glance.avgRating}</p>
+          <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.18em] text-ink/65 dark:text-fog/65">{t.dashboard.glance.avgRating}</p>
           <Image src="/google-business.png" alt="Google Business" width={32} height={32} />
         </div>
         <p className="mt-1 font-display text-[44px] font-semibold leading-none tracking-[-0.04em] tabular-nums text-amber-500 sm:text-[52px]">{avgRating != null ? avgRating.toFixed(1) : "-"}</p>
-        <p className="mt-2 text-[11px] text-ink/45 dark:text-fog/45">
+        <p className="mt-2 text-[11px] text-ink/65 dark:text-fog/65">
           {t.dashboard.glance.branches.replace("{count}", String(biz.length))} · {t.dashboard.glance.last30days}
         </p>
       </div>
@@ -343,7 +343,7 @@ export default function GlanceStrip() {
       <Link href="/dashboard/posts-media" aria-label="Open posts and media">
         <div className="h-full bg-white p-4 transition hover:bg-deep-violet/[0.03] dark:bg-[#1d1636] dark:hover:bg-violet-soft/[0.05]">
           <div className="flex items-center justify-between">
-            <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.18em] text-ink/40 dark:text-fog/40">{t.dashboard.glance.posts}</p>
+            <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.18em] text-ink/65 dark:text-fog/65">{t.dashboard.glance.posts}</p>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-5 w-5 text-deep-violet/70 dark:text-violet-soft/70" aria-hidden>
               <rect x="3" y="4" width="18" height="17" rx="2" />
               <path d="M3 9h18M8 2v4M16 2v4" />
@@ -353,20 +353,20 @@ export default function GlanceStrip() {
           {postStats ? (
             <div className="mt-3 space-y-1.5">
               <div className="flex items-center justify-between text-[12px]">
-                <span className="text-ink/55 dark:text-fog/55">{t.dashboard.glance.published}</span>
+                <span className="text-ink/65 dark:text-fog/65">{t.dashboard.glance.published}</span>
                 <span className="font-bold text-ink dark:text-fog">{postStats.published}</span>
               </div>
               <div className="flex items-center justify-between text-[12px]">
-                <span className="text-ink/55 dark:text-fog/55">{t.dashboard.glance.scheduled}</span>
+                <span className="text-ink/65 dark:text-fog/65">{t.dashboard.glance.scheduled}</span>
                 <span className="font-bold text-deep-violet dark:text-violet-soft">{postStats.scheduled}</span>
               </div>
               <div className="flex items-center justify-between text-[12px]">
-                <span className="text-ink/55 dark:text-fog/55">{t.dashboard.glance.draft}</span>
+                <span className="text-ink/65 dark:text-fog/65">{t.dashboard.glance.draft}</span>
                 <span className="font-bold text-ink/60 dark:text-fog/60">{postStats.draft}</span>
               </div>
             </div>
           ) : (
-            <p className="mt-2 text-[11px] text-ink/40 dark:text-fog/40">Loading…</p>
+            <p className="mt-2 text-[11px] text-ink/65 dark:text-fog/65">Loading…</p>
           )}
         </div>
       </Link>
@@ -389,11 +389,11 @@ export default function GlanceStrip() {
     >
       <div className="bg-white p-4 dark:bg-[#1d1636]">
         <div className="flex items-center justify-between">
-          <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.18em] text-ink/40 dark:text-fog/40">
+          <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.18em] text-ink/65 dark:text-fog/65">
             {t.dashboard.glance.reviews}
           </p>
           <div className="flex items-center gap-2">
-            <span className="text-[11px] text-ink/40 dark:text-fog/40">{t.dashboard.glance.last30days}</span>
+            <span className="text-[11px] text-ink/65 dark:text-fog/65">{t.dashboard.glance.last30days}</span>
             <ExpandChartButton
               label={t.dashboard.glance.expandChart}
               onClick={() => setActiveChart("reviews")}
@@ -413,7 +413,7 @@ export default function GlanceStrip() {
 
       <div className="bg-white p-4 dark:bg-[#1d1636]">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.18em] text-ink/40 dark:text-fog/40">
+          <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.18em] text-ink/65 dark:text-fog/65">
             {t.dashboard.glance.locationShare}
             {chartMetric === "rating" ? ` · ${t.dashboard.glance.last30days}` : ""}
           </p>
@@ -428,7 +428,7 @@ export default function GlanceStrip() {
                   className={`rounded-full px-2 py-1 text-[10px] font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-deep-violet ${
                     chartMetric === metric
                       ? "bg-deep-violet text-white"
-                      : "bg-ink/[0.05] text-ink/55 dark:bg-fog/[0.08] dark:text-fog/55"
+                      : "bg-ink/[0.05] text-ink/65 dark:bg-fog/[0.08] dark:text-fog/65"
                   }`}
                 >
                   {metric === "rating" ? t.dashboard.glance.byRating : t.dashboard.glance.byReviews}
@@ -494,7 +494,7 @@ export default function GlanceStrip() {
               className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-deep-violet ${
                 chartMetric === metric
                   ? "bg-deep-violet text-white"
-                  : "bg-ink/[0.05] text-ink/55 dark:bg-fog/[0.08] dark:text-fog/55"
+                  : "bg-ink/[0.05] text-ink/65 dark:bg-fog/[0.08] dark:text-fog/65"
               }`}
             >
               {metric === "rating" ? t.dashboard.glance.byRating : t.dashboard.glance.byReviews}

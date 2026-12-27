@@ -661,7 +661,7 @@ function ReviewsInner() {
     if (status === "pending_approval") return <span className={`${base} bg-amber-100 text-amber-700`}>{rv.badges.pending}</span>;
     if (status === "failed") return <span className={`${base} bg-red-100 text-red-700`}>{rv.badges.failed}</span>;
     if (status === "approved") return <span className={`${base} bg-sky-100 text-sky-700`}>{rv.badges.approved}</span>;
-    return <span className={`${base} bg-ink/[0.05] text-ink/40`}>{rv.badges.response}</span>;
+    return <span className={`${base} bg-ink/[0.05] text-ink/65`}>{rv.badges.response}</span>;
   }
 
   async function approveDraft(d: ReviewReplyDTO) {
@@ -947,7 +947,7 @@ function ReviewsInner() {
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <div>
             <h1 className="text-[18px] font-bold text-ink dark:text-fog">{rv.header.title}</h1>
-            <p className="text-[12px] text-ink/40 dark:text-fog/40">
+            <p className="text-[12px] text-ink/65 dark:text-fog/65">
               {fill(rv.header.summary, { total: fmt(counts.all), unanswered: fmt(counts.unanswered), replied: fmt(counts.replied) })}
             </p>
           </div>
@@ -966,7 +966,7 @@ function ReviewsInner() {
                   .map((g) => <option key={g.id} value={groupValue(g.id)}>{g.name} ({g.n})</option>)}
                 {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
               </select>
-              <svg className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink/40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+              <svg className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink/65" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
             </div>
             <button onClick={() => fetchReviews(true)} disabled={refreshing} className="btn-secondary flex-1 justify-center disabled:opacity-50 sm:flex-none">
               {refreshing ? <span className="inline-flex items-center gap-1.5"><LogoLoader size={14} /> {rv.header.syncing}</span> : rv.header.reconcile}
@@ -982,7 +982,7 @@ function ReviewsInner() {
       <div className="flex-1 overflow-y-auto px-3 py-4 sm:px-6 sm:py-5">
         <div className="mx-auto max-w-6xl">
           {view.kind === "detail" && (
-            <nav className="mb-3 flex items-center gap-1.5 text-[11px] text-ink/40 dark:text-fog/40 sm:text-[12px]">
+            <nav className="mb-3 flex items-center gap-1.5 text-[11px] text-ink/65 dark:text-fog/65 sm:text-[12px]">
               <button onClick={() => setView({ kind: "list" })} className="font-medium hover:text-deep-violet">{rv.header.title}</button>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3 w-3"><path d="M9 18l6-6-6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
               <span className="font-semibold text-ink dark:text-fog">{rv.header.crumbDetail}</span>
@@ -990,7 +990,7 @@ function ReviewsInner() {
           )}
 
           {view.kind === "star" && (
-            <nav className="flex items-center gap-1.5 text-[12px] text-ink/40 dark:text-fog/40">
+            <nav className="flex items-center gap-1.5 text-[12px] text-ink/65 dark:text-fog/65">
               <button onClick={() => setView({ kind: "list" })} className="font-medium hover:text-deep-violet">{rv.header.title}</button>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3 w-3"><path d="M9 18l6-6-6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
               {view.from === "intelligence" ? (
@@ -1004,7 +1004,7 @@ function ReviewsInner() {
           )}
 
           {view.kind === "intelligence" && (
-            <nav className="flex items-center gap-1.5 text-[12px] text-ink/40 dark:text-fog/40">
+            <nav className="flex items-center gap-1.5 text-[12px] text-ink/65 dark:text-fog/65">
               <button onClick={() => setView({ kind: "list" })} className="font-medium hover:text-deep-violet">{rv.header.title}</button>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3 w-3"><path d="M9 18l6-6-6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
               <span className="font-semibold text-ink dark:text-fog">{rv.header.crumbIntel}</span>
@@ -1099,7 +1099,7 @@ function ReviewsInner() {
                         <div className="flex flex-col items-center rounded-[8px] border-2 border-dashed border-deep-violet/15 bg-white/70 px-6 py-14 text-center backdrop-blur-sm dark:border-fog/[0.12] dark:bg-ink/60">
                           <span aria-hidden className="flex h-12 w-12 items-center justify-center rounded-[8px] bg-emerald/10 text-2xl">✓</span>
                           <p className="mt-3 text-[14px] font-bold text-ink dark:text-fog">{ap.clearTitle}</p>
-                          <p className="mt-1 max-w-xs text-[12px] leading-relaxed text-ink/45">
+                          <p className="mt-1 max-w-xs text-[12px] leading-relaxed text-ink/65">
                             {ap.clearBody}
                           </p>
                         </div>
@@ -1120,7 +1120,7 @@ function ReviewsInner() {
                                     {ap.queueTitle}
                                     <span className="ml-2 rounded-full bg-deep-violet px-2 py-0.5 text-[11px] font-bold tabular-nums text-white">{fmt(pendingReplies.length)}</span>
                                   </h3>
-                                  <p className="text-[12px] text-ink/50 dark:text-fog/50">
+                                  <p className="text-[12px] text-ink/65 dark:text-fog/65">
                                     {pendingReplies.length === 1 ? ap.draftOne : fill(ap.draftN, { n: fmt(pendingReplies.length) })} {ap.draftSuffix}
                                   </p>
                                 </div>
@@ -1171,7 +1171,7 @@ function ReviewsInner() {
                                         <p className="truncate text-[13px] font-bold text-ink dark:text-fog">{d.reviewer_name ?? ap.anonymous}</p>
                                         <GoogleStars rating={d.rating} />
                                       </div>
-                                                                            <p className="mt-0.5 text-[11px] text-ink/40">
+                                                                            <p className="mt-0.5 text-[11px] text-ink/65">
                                         {fill(ap.leftReview, { stars: fmt(d.rating) })} · {when}
                                         {(d as ReviewReplyDTO & { review_url?: string }).review_url && (
                                           <>
@@ -1212,7 +1212,7 @@ function ReviewsInner() {
                                           {ap.aiDraft}
                                         </span>
                                         {(d.generation_attempt ?? 1) > 1 && (
-                                          <span className="text-[10px] font-semibold text-ink/40 dark:text-fog/40">
+                                          <span className="text-[10px] font-semibold text-ink/65 dark:text-fog/65">
                                             {fill(ap.tryN, { n: fmt(d.generation_attempt ?? 1) })}
                                           </span>
                                         )}
@@ -1259,13 +1259,13 @@ function ReviewsInner() {
                                       rows={3}
                                       maxLength={1000}
                                       aria-label={ap.draftAria}
-                                      className="w-full resize-y rounded-lg border border-deep-violet/[0.15] bg-white p-3 text-[13px] leading-6 text-ink outline-none transition placeholder:text-ink/30 focus:border-deep-violet/50 focus:ring-2 focus:ring-deep-violet/[0.12] dark:bg-ink dark:text-fog"
+                                      className="w-full resize-y rounded-lg border border-deep-violet/[0.15] bg-white p-3 text-[13px] leading-6 text-ink outline-none transition placeholder:text-ink/65 focus:border-deep-violet/50 focus:ring-2 focus:ring-deep-violet/[0.12] dark:bg-ink dark:text-fog"
                                     />
                                     <div className="mt-1.5 flex items-center justify-between text-[10px] font-medium">
-                                      <span className={edited ? "text-amber-600" : "text-ink/35"}>
+                                      <span className={edited ? "text-amber-600" : "text-ink/65"}>
                                         {edited ? ap.editedHint : ap.groundedHint}
                                       </span>
-                                      <span className="tabular-nums text-ink/35">{fmt(text.length)}/1000</span>
+                                      <span className="tabular-nums text-ink/65">{fmt(text.length)}/1000</span>
                                     </div>
                                   </div>
 
@@ -1322,7 +1322,7 @@ function ReviewsInner() {
                       )
                     ) : filtered.length === 0 ? (
                       <div className="flex flex-col items-center rounded-[8px] border border-dashed border-ink/[0.12] bg-white py-16 dark:border-fog/[0.12] dark:bg-ink">
-                          <p className="text-[14px] font-medium text-ink/40">
+                          <p className="text-[14px] font-medium text-ink/65">
                             {live.length === 0 && tab === "all"
                               ? rv.list.emptyAll
                               : tab === "flagged"
@@ -1362,12 +1362,12 @@ function ReviewsInner() {
                           ))}
                         </div>
                         <div className="flex items-center justify-between pt-1">
-                          <p className="text-[11px] text-ink/40">{fill(rv.list.pageOf, { page: fmt(safePage), pages: fmt(totalPages), n: fmt(filtered.length) })}</p>
+                          <p className="text-[11px] text-ink/65">{fill(rv.list.pageOf, { page: fmt(safePage), pages: fmt(totalPages), n: fmt(filtered.length) })}</p>
                           <div className="flex gap-1">
                             <button onClick={() => setPage(Math.max(1, safePage - 1))} disabled={safePage <= 1} className="btn-secondary !px-3 !py-1.5 disabled:opacity-40">{rv.list.prev}</button>
                             {Array.from({ length: totalPages }).slice(0, 5).map((_, i) => (
                               <button key={i} onClick={() => setPage(i + 1)}
-                                className={`rounded-lg px-2.5 py-1.5 text-[12px] font-semibold ${safePage === i + 1 ? "bg-deep-violet text-white" : "text-ink/50 hover:bg-ink/[0.04]"}`}>
+                                className={`rounded-lg px-2.5 py-1.5 text-[12px] font-semibold ${safePage === i + 1 ? "bg-deep-violet text-white" : "text-ink/65 hover:bg-ink/[0.04]"}`}>
                                 {fmt(i + 1)}
                               </button>
                             ))}
@@ -1387,18 +1387,18 @@ function ReviewsInner() {
                     <div className="rounded-[8px] border border-ink/[0.06] bg-white p-4 dark:border-fog/[0.06] dark:bg-ink">
                       <button onClick={() => setView({ kind: "intelligence" })} className="block w-full text-left">
                         <h3 className="text-[13px] font-semibold text-ink dark:text-fog">{rv.stats.breakdown}</h3>
-                        <p className="text-[11px] text-ink/35">{rv.stats.breakdownSub}</p>
+                        <p className="text-[11px] text-ink/65">{rv.stats.breakdownSub}</p>
                       </button>
                       <div className="mt-3 space-y-1">
                         {analytics.dist.map((d) => (
                           <button key={d.stars} onClick={() => setView({ kind: "star", stars: d.stars, from: "list" })}
                             className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition hover:bg-deep-violet/[0.05] hover:ring-1 hover:ring-deep-violet/20">
-                            <span className="w-8 text-[11px] font-medium text-ink/50">{fmt(d.stars)} ★</span>
+                            <span className="w-8 text-[11px] font-medium text-ink/65">{fmt(d.stars)} ★</span>
                             <span className="h-2 flex-1 overflow-hidden rounded-full bg-ink/[0.06] dark:bg-fog/[0.06]">
                               <span className="block h-full rounded-full bg-gradient-to-r from-[#FBBC05] to-[#EA4335]" style={{ width: `${analytics.total ? (d.count / analytics.total) * 100 : 0}%` }} />
                             </span>
-                            <span className="w-8 text-right text-[11px] text-ink/50">{fmt(d.count)}</span>
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3 w-3 text-ink/30"><path d="M9 18l6-6-6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                            <span className="w-8 text-right text-[11px] text-ink/65">{fmt(d.count)}</span>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3 w-3 text-ink/65"><path d="M9 18l6-6-6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
                           </button>
                         ))}
                       </div>
@@ -1433,21 +1433,21 @@ function ReviewsInner() {
                         </span>
                         <div className="min-w-0">
                           <h3 className="text-[13px] font-semibold text-ink dark:text-fog">{rv.stats.askTitle}</h3>
-                          <p className="text-[11px] leading-snug text-ink/35">{rv.stats.askBody}</p>
+                          <p className="text-[11px] leading-snug text-ink/65">{rv.stats.askBody}</p>
                         </div>
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="ml-auto h-3.5 w-3.5 shrink-0 text-ink/30"><path d="M9 18l6-6-6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="ml-auto h-3.5 w-3.5 shrink-0 text-ink/65"><path d="M9 18l6-6-6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
                       </div>
                     </button>
                     <div className="rounded-[8px] border border-ink/[0.06] bg-white p-4 dark:border-fog/[0.06] dark:bg-ink">
                       <h3 className="text-[13px] font-semibold text-ink dark:text-fog">{rv.stats.trend}</h3>
-                      <p className="text-[11px] text-ink/35">{fill(rv.stats.trendSub, { this: fmt(analytics.thisMonth), last: fmt(analytics.lastMonth) })}</p>
+                      <p className="text-[11px] text-ink/65">{fill(rv.stats.trendSub, { this: fmt(analytics.thisMonth), last: fmt(analytics.lastMonth) })}</p>
                       <div className="mt-3 flex h-24 items-end gap-2">
                         {analytics.months.map((m) => (
                           <div key={m.label} className="flex flex-1 flex-col items-center gap-1">
                             <div className="flex w-full flex-1 items-end rounded-[8px] bg-ink/[0.04] dark:bg-fog/[0.05]">
                               <div className="w-full rounded-[8px] bg-deep-violet/70" style={{ height: `${Math.max(6, (m.count / analytics.maxMonth) * 100)}%` }} />
                             </div>
-                            <span className="text-[9px] text-ink/40">{m.label}</span>
+                            <span className="text-[9px] text-ink/65">{m.label}</span>
                           </div>
                         ))}
                       </div>
@@ -1856,7 +1856,7 @@ function ReviewsInner() {
                       <span aria-hidden className="mt-0.5 h-2 w-2 shrink-0 rounded-full bg-[#AAAAAA]" />
                       <div>
                         <p className="text-[12px] font-medium text-[#5F6368]">{dt.removedTitle}</p>
-                        <p className="mt-0.5 text-[12px] leading-4 text-[#5F6368]/80">
+                        <p className="mt-0.5 text-[12px] leading-4 text-[#5F6368]">
                           {dt.removedBody}
                         </p>
                       </div>
@@ -1897,7 +1897,7 @@ function ReviewsInner() {
                              rows={4}
                              maxLength={1000}
                              placeholder={dt.liveReplyPh}
-                             className="mt-2 min-h-[96px] w-full resize-y rounded-[8px] border border-[#DADCE0] bg-white px-3 py-2.5 text-[13px] leading-5 text-[#202124] placeholder:text-[#5F6368]/60 outline-none focus:border-[#1A73E8] focus:ring-1 focus:border-[#1A73E8]"
+                             className="mt-2 min-h-[96px] w-full resize-y rounded-[8px] border border-[#DADCE0] bg-white px-3 py-2.5 text-[13px] leading-5 text-[#202124] placeholder:text-[#5F6368] outline-none focus:border-[#1A73E8] focus:ring-1 focus:border-[#1A73E8]"
                            />
                            <div className="mt-2 flex items-center justify-end gap-2">
                              <button
@@ -1926,7 +1926,7 @@ function ReviewsInner() {
                        <span aria-hidden className="mt-0.5 h-2 w-2 shrink-0 rounded-full bg-[#AAAAAA]" />
                        <div>
                          <p className="text-[12px] font-medium text-[#5F6368]">{dt.skippedTitle}</p>
-                         <p className="mt-0.5 text-[12px] leading-4 text-[#5F6368]/80">The reviewer deleted this review or Google removed it. {dt.skippedBody}</p>
+                         <p className="mt-0.5 text-[12px] leading-4 text-[#5F6368]">The reviewer deleted this review or Google removed it. {dt.skippedBody}</p>
                        </div>
                      </div>
                    ) : (
@@ -2000,7 +2000,7 @@ function ReviewsInner() {
                             rows={4}
                             maxLength={1000}
                             placeholder={replyMode === "ai" ? dt.aiPh : dt.manualPh}
-                            className="mt-3 min-h-[96px] w-full resize-y rounded-[8px] border border-[#DADCE0] bg-white px-3 py-2.5 text-[13px] leading-5 text-[#202124] placeholder:text-[#5F6368]/60 outline-none focus:border-[#1A73E8] focus:ring-1 focus:ring-[#1A73E8]"
+                            className="mt-3 min-h-[96px] w-full resize-y rounded-[8px] border border-[#DADCE0] bg-white px-3 py-2.5 text-[13px] leading-5 text-[#202124] placeholder:text-[#5F6368] outline-none focus:border-[#1A73E8] focus:ring-1 focus:ring-[#1A73E8]"
                           />
                           {aiError && (
                             <p className="mt-2 rounded-[8px] border border-[#FAD2CF] bg-[#FCE8E6] px-2.5 py-2 text-[12px] leading-4 text-[#C5221F]">{aiError}</p>
@@ -2146,7 +2146,7 @@ function ReviewsInner() {
 
           {view.kind === "ask" && (
             <>
-              <nav className="mb-4 flex items-center gap-1.5 text-[12px] text-ink/40 dark:text-fog/40">
+              <nav className="mb-4 flex items-center gap-1.5 text-[12px] text-ink/65 dark:text-fog/65">
                 <button onClick={() => setView({ kind: "list" })} className="font-medium hover:text-deep-violet">{rv.header.title}</button>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3 w-3"><path d="M9 18l6-6-6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
                 <span className="font-semibold text-ink dark:text-fog">{rv.stats.askTitle}</span>
@@ -2294,7 +2294,7 @@ function StarInsightPage({ stars, group, total, onBack, onOpen }: { stars: numbe
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h2 className="text-[17px] font-bold text-ink dark:text-fog">{fill(st.title, { stars: fmt(stars) })}</h2>
-          <p className="text-[12px] text-ink/55 dark:text-fog/60">{fill(st.subtitle, { n: fmt(group.length), pct: fmt(share), r: fmt(replied), t: fmt(group.length) })}</p>
+          <p className="text-[12px] text-ink/65 dark:text-fog/60">{fill(st.subtitle, { n: fmt(group.length), pct: fmt(share), r: fmt(replied), t: fmt(group.length) })}</p>
         </div>
         <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${stars >= 4 ? "bg-emerald-100 text-emerald-700" : stars === 3 ? "bg-amber-100 text-amber-700" : "bg-red-100 text-red-700"}`}>
           {band === "high" ? st.high : band === "mid" ? st.mixed : st.low}
@@ -2314,18 +2314,18 @@ function StarInsightPage({ stars, group, total, onBack, onOpen }: { stars: numbe
                 <li key={s} className="rounded-lg bg-ink/[0.04] px-2.5 py-1.5 text-[12px] font-semibold text-ink/70">{s}</li>
               ))}
             </ul>
-          ) : <p className="text-[12px] text-ink/40">{group.length ? st.noSignals : st.noReviews}</p>}
+          ) : <p className="text-[12px] text-ink/65">{group.length ? st.noSignals : st.noReviews}</p>}
         </section>
         <section className="rounded-[8px] border-2 border-white bg-white/80 p-5 backdrop-blur-sm">
           <h3 className="mb-2 text-[14px] font-bold text-ink">{st.recommended}</h3>
           <p className="text-[12px] leading-relaxed text-ink/60">{action}</p>
-          <p className="mt-3 text-[11px] text-ink/40">{st.derived}</p>
+          <p className="mt-3 text-[11px] text-ink/65">{st.derived}</p>
         </section>
       </div>
       <div className="rounded-[8px] border border-ink/[0.06] bg-white p-4 dark:border-fog/[0.06] dark:bg-ink">
         <h3 className="mb-2 text-[13px] font-semibold text-ink dark:text-fog">{st.matching}</h3>
         {group.length === 0 ? (
-          <p className="py-4 text-center text-[12px] text-ink/40">{st.noReviews}</p>
+          <p className="py-4 text-center text-[12px] text-ink/65">{st.noReviews}</p>
         ) : (
           <div className="space-y-1.5">
             {group.map((r) => (
@@ -2336,7 +2336,7 @@ function StarInsightPage({ stars, group, total, onBack, onOpen }: { stars: numbe
           </div>
         )}
       </div>
-      <button onClick={onBack} className="text-[12px] font-medium text-ink/40 hover:text-ink">{st.back}</button>
+      <button onClick={onBack} className="text-[12px] font-medium text-ink/65 hover:text-ink">{st.back}</button>
     </div>
   );
 }
@@ -2625,7 +2625,7 @@ function ThemeBars({ topics }: { topics: { name: string; count: number }[] }) {
   const ih = t.reviews.intel;
   const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   const max = Math.max(1, ...topics.map((t) => t.count));
-  if (!topics.length) return <p className="text-[12px] text-ink/40">{ih.noThemes}</p>;
+  if (!topics.length) return <p className="text-[12px] text-ink/65">{ih.noThemes}</p>;
   return (
     <div className="space-y-1.5">
       {topics.slice(0, 8).map((t) => (
@@ -2634,7 +2634,7 @@ function ThemeBars({ topics }: { topics: { name: string; count: number }[] }) {
           <span className="h-2.5 flex-1 overflow-hidden rounded-full bg-ink/[0.06]">
             <span className="block h-full rounded-full bg-gradient-to-r from-deep-violet to-magenta" style={{ width: `${Math.max(4, (t.count / max) * 100)}%` }} />
           </span>
-          <span className="w-8 text-right text-[11px] tabular-nums text-ink/50">×{fmt(t.count)}</span>
+          <span className="w-8 text-right text-[11px] tabular-nums text-ink/65">×{fmt(t.count)}</span>
         </div>
       ))}
     </div>
@@ -3373,7 +3373,7 @@ function Stars({ rating }: { rating: number }) {
   return (
     <span className="flex shrink-0 gap-0.5" aria-label={fill(t.reviews.star.ariaStars, { n: num })}>
       {[1, 2, 3, 4, 5].map((s) => (
-        <svg key={s} viewBox="0 0 24 24" className={`h-3.5 w-3.5 ${s <= rating ? "text-[#FBBC05]" : "text-ink/15 dark:text-fog/15"}`} fill="currentColor">
+        <svg key={s} viewBox="0 0 24 24" className={`h-3.5 w-3.5 ${s <= rating ? "text-[#FBBC05]" : "text-ink/65 dark:text-fog/65"}`} fill="currentColor">
           <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z" />
         </svg>
       ))}
@@ -3384,7 +3384,7 @@ function Stars({ rating }: { rating: number }) {
 function StatCard({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-[8px] border border-ink/[0.06] bg-white p-3 dark:border-fog/[0.06] dark:bg-ink">
-      <p className="text-[11px] font-medium text-ink/40 dark:text-fog/40">{label}</p>
+      <p className="text-[11px] font-medium text-ink/65 dark:text-fog/65">{label}</p>
       <p className="text-[18px] font-bold text-ink dark:text-fog">{value}</p>
     </div>
   );

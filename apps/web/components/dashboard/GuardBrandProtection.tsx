@@ -154,9 +154,9 @@ const INNER_CARD_CLASS =
 const PRIMARY_BUTTON =
   "inline-flex h-8 items-center justify-center rounded-[8px] bg-deep-violet px-3 text-[11.5px] font-bold text-white transition hover:bg-deep-violet/90 active:translate-y-px disabled:opacity-50";
 const SECONDARY_BUTTON =
-  "inline-flex h-8 items-center justify-center rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-3 text-[11.5px] font-bold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)] active:translate-y-px disabled:opacity-50";
+  "inline-flex h-8 items-center justify-center rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-3 text-[11.5px] font-bold text-[var(--ui-text)] transition hover:bg-[var(--ui-sunken)] active:translate-y-px disabled:opacity-50";
 const FIELD_LABEL =
-  "block text-[11px] font-bold tracking-[0.01em] text-[var(--ui-ink)]";
+  "block text-[11px] font-bold tracking-[0.01em] text-[var(--ui-text)]";
 const FIELD_HINT = "mt-1 block text-[10.5px] font-normal leading-relaxed text-[var(--ui-ink-2)]";
 
 const COPY = {
@@ -973,7 +973,7 @@ function AlertCaseEditor({
     alert.case_id || alert.submitted_at || alert.submission_channel || alert.outcome,
   );
   const inputClass =
-    "mt-1 h-8 w-full rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-2.5 text-[11.5px] text-[var(--ui-ink)] outline-none focus-visible:border-deep-violet";
+    "mt-1 h-8 w-full rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-2.5 text-[11.5px] text-[var(--ui-text)] outline-none focus-visible:border-deep-violet";
   return (
     <div className="mt-3 border-t border-[var(--ui-line)] pt-2.5">
       <div className="flex flex-wrap items-center gap-2 text-[10.5px]">
@@ -983,7 +983,7 @@ function AlertCaseEditor({
               {copy.caseRecorded}
             </span>
             {alert.case_id && (
-              <span className="font-sans text-[var(--ui-ink)]">{alert.case_id}</span>
+              <span className="font-sans text-[var(--ui-text)]">{alert.case_id}</span>
             )}
             {alert.submission_channel && (
               <span className="text-[var(--ui-ink-2)]">
@@ -1095,7 +1095,7 @@ function SectionHeader({
           </span>
         )}
         <div className="min-w-0">
-          <h3 className="text-[14.5px] font-bold tracking-tight text-[var(--ui-ink)]">
+          <h3 className="text-[14.5px] font-bold tracking-tight text-[var(--ui-text)]">
             {title}
           </h3>
           {description && (
@@ -1607,7 +1607,7 @@ export default function GuardBrandProtection() {
               <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--ui-ink-2)]">
                 {c.eyebrow}
               </p>
-              <h2 className="mt-0.5 text-[16px] font-bold tracking-tight text-[var(--ui-ink)] sm:text-[18px]">
+              <h2 className="mt-0.5 text-[16px] font-bold tracking-tight text-[var(--ui-text)] sm:text-[18px]">
                 {c.title}
               </h2>
               <p className="mt-1 max-w-3xl text-[12.5px] leading-relaxed text-[var(--ui-ink-2)]">
@@ -1708,7 +1708,7 @@ export default function GuardBrandProtection() {
                         {initial}
                       </span>
                       <div className="min-w-0">
-                        <p className="truncate text-[12.5px] font-bold text-[var(--ui-ink)]">
+                        <p className="truncate text-[12.5px] font-bold text-[var(--ui-text)]">
                           {displayName}
                         </p>
                         <span
@@ -1768,7 +1768,7 @@ export default function GuardBrandProtection() {
                       <dt className="w-[72px] shrink-0 font-semibold text-[var(--ui-ink-2)]">
                         {c.placeIdShort}
                       </dt>
-                      <dd className="min-w-0 break-all font-sans text-[10.5px] text-[var(--ui-ink)]">
+                      <dd className="min-w-0 break-all font-sans text-[10.5px] text-[var(--ui-text)]">
                         {row.place_id}
                       </dd>
                     </div>
@@ -1777,7 +1777,7 @@ export default function GuardBrandProtection() {
                         <dt className="w-[72px] shrink-0 font-semibold text-[var(--ui-ink-2)]">
                           {c.phone}
                         </dt>
-                        <dd className="min-w-0 break-words text-[var(--ui-ink)]">
+                        <dd className="min-w-0 break-words text-[var(--ui-text)]">
                           {row.official_phone}
                         </dd>
                       </div>
@@ -1787,7 +1787,7 @@ export default function GuardBrandProtection() {
                         <dt className="w-[72px] shrink-0 font-semibold text-[var(--ui-ink-2)]">
                           {c.website}
                         </dt>
-                        <dd className="min-w-0 break-all text-[var(--ui-ink)]">
+                        <dd className="min-w-0 break-all text-[var(--ui-text)]">
                           {row.official_website}
                         </dd>
                       </div>
@@ -1810,7 +1810,7 @@ export default function GuardBrandProtection() {
         )}
 
         <div className={`mt-4 ${INNER_CARD_CLASS}`}>
-          <h4 className="flex items-center gap-2 text-[12.5px] font-bold text-[var(--ui-ink)]">
+          <h4 className="flex items-center gap-2 text-[12.5px] font-bold text-[var(--ui-text)]">
             <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-deep-violet text-[13px] font-bold leading-none text-white">
               +
             </span>
@@ -1895,7 +1895,7 @@ export default function GuardBrandProtection() {
           <div className="mt-4 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3.5">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <h4 className="text-[12.5px] font-bold text-[var(--ui-ink)]">
+                <h4 className="text-[12.5px] font-bold text-[var(--ui-text)]">
                   {c.setupTitle}
                 </h4>
                 <p className="mt-0.5 text-[11px] text-[var(--ui-ink-2)]">
@@ -1927,7 +1927,7 @@ export default function GuardBrandProtection() {
                   >
                     {done ? "✓" : ""}
                   </span>
-                  <span className={done ? "text-[var(--ui-ink-2)]" : "text-[var(--ui-ink)]"}>
+                  <span className={done ? "text-[var(--ui-ink-2)]" : "text-[var(--ui-text)]"}>
                     {label}
                   </span>
                 </li>
@@ -1937,7 +1937,7 @@ export default function GuardBrandProtection() {
               <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--ui-line)] pt-3">
                 <p className="text-[10.5px] text-[var(--ui-ink-2)]">
                   {c.setupDetectedDomains}:{" "}
-                  <span className="font-semibold text-[var(--ui-ink)]">
+                  <span className="font-semibold text-[var(--ui-text)]">
                     {detectedDomains.join(", ")}
                   </span>
                 </p>
@@ -1954,7 +1954,7 @@ export default function GuardBrandProtection() {
         )}
         <div className="mt-4 grid gap-3 lg:grid-cols-5">
           <div className={`${INNER_CARD_CLASS} lg:col-span-3`}>
-            <h4 className="text-[12.5px] font-bold text-[var(--ui-ink)]">{c.settingsTitle}</h4>
+            <h4 className="text-[12.5px] font-bold text-[var(--ui-text)]">{c.settingsTitle}</h4>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <label className={FIELD_LABEL}>
                 {c.brandName}
@@ -1997,7 +1997,7 @@ export default function GuardBrandProtection() {
                 <span className={FIELD_HINT}>{c.approvedDomainsHint}</span>
               </label>
               <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3 sm:col-span-2">
-                <label className="inline-flex items-center gap-2 text-[12px] font-semibold text-[var(--ui-ink)]">
+                <label className="inline-flex items-center gap-2 text-[12px] font-semibold text-[var(--ui-text)]">
                   <input
                     type="checkbox"
                     checked={formWebsiteScan}
@@ -2014,7 +2014,7 @@ export default function GuardBrandProtection() {
                 </p>
               </div>
               <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3 sm:col-span-2">
-                <p className="text-[11.5px] font-bold text-[var(--ui-ink)]">
+                <p className="text-[11.5px] font-bold text-[var(--ui-text)]">
                   {c.searchCountries}
                 </p>
                 <p className="mt-1 text-[10.5px] leading-relaxed text-[var(--ui-ink-2)]">
@@ -2048,7 +2048,7 @@ export default function GuardBrandProtection() {
                         onClick={() =>
                           setRegionCodes(formRegionCodes.filter((item) => item !== code))
                         }
-                        className="text-deep-violet/50 transition hover:text-red-600"
+                        className="text-deep-violet/75 transition hover:text-red-600"
                       >
                         ×
                       </button>
@@ -2097,7 +2097,7 @@ export default function GuardBrandProtection() {
                 </div>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-2.5 sm:col-span-2">
-                <label className="inline-flex items-center gap-2 text-[12px] font-semibold text-[var(--ui-ink)]">
+                <label className="inline-flex items-center gap-2 text-[12px] font-semibold text-[var(--ui-text)]">
                   <input
                     type="checkbox"
                     checked={formScanEnabled}
@@ -2135,7 +2135,7 @@ export default function GuardBrandProtection() {
           </div>
 
           <div className={`${INNER_CARD_CLASS} flex flex-col lg:col-span-2`}>
-            <h4 className="text-[12.5px] font-bold text-[var(--ui-ink)]">{c.keywordsTitle}</h4>
+            <h4 className="text-[12.5px] font-bold text-[var(--ui-text)]">{c.keywordsTitle}</h4>
             <p className="mt-1 text-[11.5px] leading-relaxed text-[var(--ui-ink-2)]">
               {c.keywordsHint}
             </p>
@@ -2149,7 +2149,7 @@ export default function GuardBrandProtection() {
               {keywordRows.map((row) => (
                 <span
                   key={row.id}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ui-ink)]"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ui-text)]"
                 >
                   {row.keyword}
                   <button
@@ -2157,7 +2157,7 @@ export default function GuardBrandProtection() {
                     aria-label={`${c.remove} ${row.keyword}`}
                     onClick={() => void removeKeyword(row.id)}
                     disabled={busy !== null}
-                    className="text-ink/40 transition hover:text-red-600 disabled:opacity-40"
+                    className="text-ink/65 transition hover:text-red-600 disabled:opacity-40"
                   >
                     ×
                   </button>
@@ -2225,7 +2225,7 @@ export default function GuardBrandProtection() {
               <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
                 {c.lastScan}
               </p>
-              <p className="mt-1 text-[12px] font-semibold text-[var(--ui-ink)]">
+              <p className="mt-1 text-[12px] font-semibold text-[var(--ui-text)]">
                 {formatWhen(brand.last_scan_at, c.notScannedYet, locale)}
               </p>
             </div>
@@ -2234,7 +2234,7 @@ export default function GuardBrandProtection() {
                 <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
                   {c.nextScan}
                 </p>
-                <p className="mt-1 text-[12px] font-semibold text-[var(--ui-ink)]">
+                <p className="mt-1 text-[12px] font-semibold text-[var(--ui-text)]">
                   {formatWhen(brand.next_scan_at, c.never, locale)}
                 </p>
               </div>
@@ -2243,7 +2243,7 @@ export default function GuardBrandProtection() {
               <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
                 {c.scanEvery}
               </p>
-              <p className="mt-1 text-[12px] font-semibold text-[var(--ui-ink)]">
+              <p className="mt-1 text-[12px] font-semibold text-[var(--ui-text)]">
                 {brand.scan_enabled
                   ? c.hours.replace("{n}", String(brand.scan_interval_hours))
                   : c.scheduleOffValue}
@@ -2311,13 +2311,13 @@ export default function GuardBrandProtection() {
                             {ok ? c.statusOk : c.statusFailed}
                           </span>
                         </td>
-                        <td className="px-3 py-2.5 align-top font-semibold text-[var(--ui-ink)]">
+                        <td className="px-3 py-2.5 align-top font-semibold text-[var(--ui-text)]">
                           {scan.queries}
                         </td>
-                        <td className="px-3 py-2.5 align-top font-semibold text-[var(--ui-ink)]">
+                        <td className="px-3 py-2.5 align-top font-semibold text-[var(--ui-text)]">
                           {scan.candidates}
                         </td>
-                        <td className="px-3 py-2.5 align-top font-semibold text-[var(--ui-ink)]">
+                        <td className="px-3 py-2.5 align-top font-semibold text-[var(--ui-text)]">
                           {scan.alerts_created}
                         </td>
                         <td className="max-w-[340px] px-3 py-2.5 align-top">
@@ -2351,7 +2351,7 @@ export default function GuardBrandProtection() {
                                     {scan.alerts.slice(0, 5).map((item, idx) => (
                                       <li
                                         key={`${scan.id}-${item.id || idx}`}
-                                        className="text-[10.5px] text-[var(--ui-ink)]"
+                                        className="text-[10.5px] text-[var(--ui-text)]"
                                       >
                                         <strong>
                                           {alertTypeLabel(item.type || "", c)}
@@ -2448,13 +2448,13 @@ export default function GuardBrandProtection() {
         </div>
 
         <div className="mt-3 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3 text-[11px] leading-relaxed text-[var(--ui-ink-2)]">
-          <p className="font-bold text-[var(--ui-ink)]">{c.actionsInfoTitle}</p>
+          <p className="font-bold text-[var(--ui-text)]">{c.actionsInfoTitle}</p>
           <p className="mt-1">{c.actionsInfo}</p>
         </div>
 
         {!alertsQuery.isPending && !alertsQuery.isError && alerts.length > 0 && (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-2.5 shadow-[0_12px_30px_-28px_rgba(26,18,48,0.45)] dark:shadow-none">
-            <label className="inline-flex items-center gap-2 text-[11.5px] font-semibold text-[var(--ui-ink)]">
+            <label className="inline-flex items-center gap-2 text-[11.5px] font-semibold text-[var(--ui-text)]">
               <input
                 type="checkbox"
                 checked={allSelected}
@@ -2735,7 +2735,7 @@ export default function GuardBrandProtection() {
                           </span>
                         )}
                       </div>
-                      <p className="mt-2 text-[13px] font-bold text-[var(--ui-ink)]">
+                      <p className="mt-2 text-[13px] font-bold text-[var(--ui-text)]">
                         {alert.listing_name ||
                           (isWebsite ? websiteDomain : alert.place_id)}
                       </p>
@@ -2798,7 +2798,7 @@ export default function GuardBrandProtection() {
                   {media ? (
                     <div className="mt-3 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3 text-[11.5px]">
                       <div className="flex flex-wrap items-start justify-between gap-2">
-                        <p className="font-bold text-[var(--ui-ink)]">
+                        <p className="font-bold text-[var(--ui-text)]">
                           {c.mediaEvidence}
                         </p>
                         <span className="rounded-full bg-[var(--ui-sunken)] px-2 py-0.5 text-[10px] font-bold text-[var(--ui-ink-2)]">
@@ -2837,7 +2837,7 @@ export default function GuardBrandProtection() {
                             )}
                           </div>
                           {mediaSummary && (
-                            <p className="mt-2 leading-relaxed text-[var(--ui-ink)]">
+                            <p className="mt-2 leading-relaxed text-[var(--ui-text)]">
                               {mediaSummary}
                             </p>
                           )}
@@ -2851,7 +2851,7 @@ export default function GuardBrandProtection() {
                           <dl className="mt-2 grid gap-1.5 sm:grid-cols-2">
                             {mediaConfidence !== null && (
                               <div>
-                                <dt className="font-bold text-[var(--ui-ink)]">
+                                <dt className="font-bold text-[var(--ui-text)]">
                                   {c.mediaConfidence}
                                 </dt>
                                 <dd className="text-[var(--ui-ink-2)]">
@@ -2861,7 +2861,7 @@ export default function GuardBrandProtection() {
                             )}
                             {mediaSha && (
                               <div className="min-w-0">
-                                <dt className="font-bold text-[var(--ui-ink)]">
+                                <dt className="font-bold text-[var(--ui-text)]">
                                   {c.mediaFingerprint}
                                 </dt>
                                 <dd className="break-all font-sans text-[10px] text-[var(--ui-ink-2)]">
@@ -2876,7 +2876,7 @@ export default function GuardBrandProtection() {
                   ) : fake ? (
                     <dl className="mt-3 grid gap-2 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3 text-[11.5px] sm:grid-cols-2">
                       <div>
-                        <dt className="font-bold text-[var(--ui-ink)]">{c.detected}</dt>
+                        <dt className="font-bold text-[var(--ui-text)]">{c.detected}</dt>
                         <dd className="mt-0.5 leading-relaxed text-[var(--ui-ink-2)]">
                           {[
                             detected.phone ? `${c.phone}: ${String(detected.phone)}` : null,
@@ -2887,7 +2887,7 @@ export default function GuardBrandProtection() {
                         </dd>
                       </div>
                       <div>
-                        <dt className="font-bold text-[var(--ui-ink)]">{c.expected}</dt>
+                        <dt className="font-bold text-[var(--ui-text)]">{c.expected}</dt>
                         <dd className="mt-0.5 break-words leading-relaxed text-[var(--ui-ink-2)]">
                           {[
                             Array.isArray(expected.official_phones) && expected.official_phones.length
@@ -2904,7 +2904,7 @@ export default function GuardBrandProtection() {
                     </dl>
                   ) : isWebsite ? (
                     <div className="mt-3 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3 text-[11.5px]">
-                      <p className="font-bold text-[var(--ui-ink)]">{c.websiteEvidence}</p>
+                      <p className="font-bold text-[var(--ui-text)]">{c.websiteEvidence}</p>
                       <div className="mt-1.5 flex flex-wrap gap-1">
                         {websiteSignals.length > 0 ? (
                           websiteSignals.map((signal) => (
@@ -2922,7 +2922,7 @@ export default function GuardBrandProtection() {
                       <dl className="mt-2.5 grid gap-2 sm:grid-cols-2">
                         {websiteUrl && (
                           <div className="min-w-0">
-                            <dt className="font-bold text-[var(--ui-ink)]">{c.websiteUrl}</dt>
+                            <dt className="font-bold text-[var(--ui-text)]">{c.websiteUrl}</dt>
                             <dd className="mt-0.5 break-all leading-relaxed text-[var(--ui-ink-2)]">
                               <a
                                 href={websiteUrl}
@@ -2936,14 +2936,14 @@ export default function GuardBrandProtection() {
                           </div>
                         )}
                         <div className="min-w-0">
-                          <dt className="font-bold text-[var(--ui-ink)]">{c.domain}</dt>
+                          <dt className="font-bold text-[var(--ui-text)]">{c.domain}</dt>
                           <dd className="mt-0.5 break-all leading-relaxed text-[var(--ui-ink-2)]">
                             {websiteDomain || "—"}
                           </dd>
                         </div>
                         {typeof detected.registrar === "string" && detected.registrar && (
                           <div className="min-w-0">
-                            <dt className="font-bold text-[var(--ui-ink)]">{c.registrar}</dt>
+                            <dt className="font-bold text-[var(--ui-text)]">{c.registrar}</dt>
                             <dd className="mt-0.5 break-words leading-relaxed text-[var(--ui-ink-2)]">
                               {detected.registrar}
                             </dd>
@@ -2951,7 +2951,7 @@ export default function GuardBrandProtection() {
                         )}
                         {typeof detected.abuse_email === "string" && detected.abuse_email && (
                           <div className="min-w-0">
-                            <dt className="font-bold text-[var(--ui-ink)]">
+                            <dt className="font-bold text-[var(--ui-text)]">
                               {c.registrarAbuse}
                             </dt>
                             <dd className="mt-0.5 break-all leading-relaxed text-[var(--ui-ink-2)]">
@@ -2962,7 +2962,7 @@ export default function GuardBrandProtection() {
                         {typeof detected.domain_created_at === "string" &&
                           detected.domain_created_at && (
                             <div className="min-w-0">
-                              <dt className="font-bold text-[var(--ui-ink)]">
+                              <dt className="font-bold text-[var(--ui-text)]">
                                 {c.domainCreated}
                               </dt>
                               <dd className="mt-0.5 break-words leading-relaxed text-[var(--ui-ink-2)]">
@@ -2978,7 +2978,7 @@ export default function GuardBrandProtection() {
                           )}
                         {typeof detected.web_risk_flagged === "boolean" && (
                           <div className="min-w-0">
-                            <dt className="font-bold text-[var(--ui-ink)]">
+                            <dt className="font-bold text-[var(--ui-text)]">
                               {c.webRiskStatus}
                             </dt>
                             <dd
@@ -2998,7 +2998,7 @@ export default function GuardBrandProtection() {
                           detected.final_url &&
                           detected.final_url !== websiteUrl && (
                             <div className="min-w-0">
-                              <dt className="font-bold text-[var(--ui-ink)]">
+                              <dt className="font-bold text-[var(--ui-text)]">
                                 {c.finalUrl}
                               </dt>
                               <dd className="mt-0.5 break-all leading-relaxed text-[var(--ui-ink-2)]">
@@ -3008,7 +3008,7 @@ export default function GuardBrandProtection() {
                           )}
                         {typeof detected.http_status === "number" && (
                           <div className="min-w-0">
-                            <dt className="font-bold text-[var(--ui-ink)]">
+                            <dt className="font-bold text-[var(--ui-text)]">
                               {c.httpStatus}
                             </dt>
                             <dd className="mt-0.5 leading-relaxed text-[var(--ui-ink-2)]">
@@ -3018,14 +3018,14 @@ export default function GuardBrandProtection() {
                         )}
                         {typeof detected.title === "string" && detected.title && (
                           <div className="min-w-0">
-                            <dt className="font-bold text-[var(--ui-ink)]">{c.pageTitle}</dt>
+                            <dt className="font-bold text-[var(--ui-text)]">{c.pageTitle}</dt>
                             <dd className="mt-0.5 break-words leading-relaxed text-[var(--ui-ink-2)]">
                               {detected.title}
                             </dd>
                           </div>
                         )}
                         <div className="min-w-0">
-                          <dt className="font-bold text-[var(--ui-ink)]">{c.expectedWebsites}</dt>
+                          <dt className="font-bold text-[var(--ui-text)]">{c.expectedWebsites}</dt>
                           <dd className="mt-0.5 break-words leading-relaxed text-[var(--ui-ink-2)]">
                             {[
                               officialDomains.length
@@ -3046,7 +3046,7 @@ export default function GuardBrandProtection() {
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div>
                           {realChanges.length > 0 && (
-                            <p className="font-bold text-[var(--ui-ink)]">
+                            <p className="font-bold text-[var(--ui-text)]">
                               {realChanges.length === 1
                                 ? c.changesCountOne
                                 : c.changesCountMany.replace(
@@ -3082,7 +3082,7 @@ export default function GuardBrandProtection() {
                                 className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-2.5"
                               >
                                 <div className="flex flex-wrap items-center gap-1.5">
-                                  <strong className="text-[var(--ui-ink)]">
+                                  <strong className="text-[var(--ui-text)]">
                                     {item.label || item.field || "—"}
                                   </strong>
                                   {item.pendingLike && (
@@ -3114,7 +3114,7 @@ export default function GuardBrandProtection() {
                                           {c.afterLabel}
                                         </p>
                                         <p
-                                          className={`mt-0.5 whitespace-pre-line break-words text-[11px] leading-relaxed text-[var(--ui-ink)] ${
+                                          className={`mt-0.5 whitespace-pre-line break-words text-[11px] leading-relaxed text-[var(--ui-text)] ${
                                             expanded ? "" : "line-clamp-3"
                                           }`}
                                           dir="auto"
@@ -3144,7 +3144,7 @@ export default function GuardBrandProtection() {
                                       {item.oldText || "—"}
                                     </span>
                                     {" → "}
-                                    <span className="font-semibold text-[var(--ui-ink)]">
+                                    <span className="font-semibold text-[var(--ui-text)]">
                                       {item.newText || "—"}
                                     </span>
                                   </p>
@@ -3162,7 +3162,7 @@ export default function GuardBrandProtection() {
                               className="flex flex-wrap items-start justify-between gap-2 rounded-[8px] border border-amber-200 bg-amber-50 px-2.5 py-2"
                             >
                               <div className="min-w-0">
-                                <p className="font-bold text-[var(--ui-ink)]">
+                                <p className="font-bold text-[var(--ui-text)]">
                                   {item.label || item.field || "—"}
                                 </p>
                                 <p

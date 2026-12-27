@@ -22,7 +22,7 @@ type Tab = "profile" | "numbers" | "settings" | "catalog" | "templates";
 const WA_CSS = `
 .wa-skin{
   --wa-bg:#eae6df; --wa-panel:#ffffff; --wa-panel-2:#f0f2f5; --wa-hover:#f5f6f6;
-  --wa-text:#111b21; --wa-text-2:#667781; --wa-text-3:#8696a0; --wa-label:#3b4a54;
+  --wa-text:#111b21; --wa-text-2:#5a6670; --wa-text-3:#5f6c75; --wa-label:#3b4a54;
   --wa-border:rgba(11,20,26,0.10); --wa-border-soft:rgba(11,20,26,0.06);
   --wa-header-bg:#008069; --wa-header-text:#ffffff; --wa-header-muted:rgba(255,255,255,0.8);
   --wa-deep:#075e54; --wa-on-deep:#ffffff; --wa-on-deep-muted:rgba(255,255,255,0.8);

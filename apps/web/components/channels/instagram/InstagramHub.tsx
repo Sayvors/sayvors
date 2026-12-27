@@ -33,12 +33,12 @@ import { useI18n } from "@/lib/i18n/I18nProvider";
  * page), hairlines for depth, no gradients and no blur.
  */
 
-const INK = "text-[var(--ui-ink)]";
+const INK = "text-[var(--ui-text)]";
 const INK2 = "text-[var(--ui-ink-2)]";
 
 const PANEL = "ui-panel bg-[var(--ui-surface)] p-6";
 const FIELD_LABEL = "text-[12px] font-semibold text-[var(--ui-ink-2)]";
-const VALUE = "mt-1 text-[13px] text-[var(--ui-ink)]";
+const VALUE = "mt-1 text-[13px] text-[var(--ui-text)]";
 const HAIRLINE = "border-b border-[var(--ui-line)] pb-4";
 
 function fill(s: string, vars: Record<string, string | number>): string {
@@ -123,7 +123,7 @@ function Row({ label, value, href }: { label: string; value: string; href?: stri
           href={href}
           target="_blank"
           rel="noopener noreferrer"
-          className={`mt-1 inline-block text-[13px] text-[var(--ui-ink)] underline underline-offset-2`}
+          className={`mt-1 inline-block text-[13px] text-[var(--ui-text)] underline underline-offset-2`}
         >
           {value}
         </a>
@@ -137,7 +137,7 @@ function Row({ label, value, href }: { label: string; value: string; href?: stri
 function Counter({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)] px-4 py-3">
-      <p className="font-display text-[20px] font-bold tabular-nums text-[var(--ui-ink)]">
+      <p className="font-display text-[20px] font-bold tabular-nums text-[var(--ui-text)]">
         {value}
       </p>
       <p className="mt-0.5 text-[12px] text-[var(--ui-ink-2)]">{label}</p>
@@ -202,7 +202,7 @@ function ProfileTab({ asset }: { asset: MetaAsset }) {
     <div className="space-y-6">
       <section className={PANEL}>
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <h3 className="text-[15px] font-semibold text-[var(--ui-ink)]">{g.account}</h3>
+          <h3 className="text-[15px] font-semibold text-[var(--ui-text)]">{g.account}</h3>
           <div className="flex items-center gap-2">
             {profile?.stale && (
               <span className="rounded-[8px] bg-[var(--ui-ink)] px-3 py-1 text-[12px] font-bold text-[var(--ui-on-ink)]">
@@ -213,7 +213,7 @@ function ProfileTab({ asset }: { asset: MetaAsset }) {
               type="button"
               onClick={refresh}
               disabled={loading}
-              className="ui-btn rounded-lg bg-[var(--ui-surface)] px-4 py-2.5 text-[12px] font-semibold text-[var(--ui-ink)]"
+              className="ui-btn rounded-lg bg-[var(--ui-surface)] px-4 py-2.5 text-[12px] font-semibold text-[var(--ui-text)]"
             >
               {loading ? g.refreshing : g.refresh}
             </button>
@@ -225,11 +225,11 @@ function ProfileTab({ asset }: { asset: MetaAsset }) {
             role="alert"
             className="mt-4 rounded-[8px] border border-[var(--ui-ink)] bg-[var(--ui-sunken)] p-4"
           >
-            <p className="text-[13px] font-bold text-[var(--ui-ink)]">{error}</p>
+            <p className="text-[13px] font-bold text-[var(--ui-text)]">{error}</p>
             <button
               type="button"
               onClick={refresh}
-              className="ui-btn mt-3 rounded-lg bg-[var(--ui-surface)] px-4 py-2.5 text-[12px] font-semibold text-[var(--ui-ink)]"
+              className="ui-btn mt-3 rounded-lg bg-[var(--ui-surface)] px-4 py-2.5 text-[12px] font-semibold text-[var(--ui-text)]"
             >
               {g.retry}
             </button>
@@ -262,7 +262,7 @@ function ProfileTab({ asset }: { asset: MetaAsset }) {
             </span>
           )}
           <div className="min-w-0">
-            <p className="text-[17px] font-bold text-[var(--ui-ink)]">
+            <p className="text-[17px] font-bold text-[var(--ui-text)]">
               {profile?.name || (loading ? g.profileLoading : g.notAvailable)}
             </p>
             <p className="mt-0.5 text-[13px] text-[var(--ui-ink-2)]">
@@ -270,7 +270,7 @@ function ProfileTab({ asset }: { asset: MetaAsset }) {
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               {profile?.status && (
-                <span className="rounded-[8px] bg-[var(--ui-sunken)] px-3 py-1 text-[12px] font-semibold text-[var(--ui-ink)]">
+                <span className="rounded-[8px] bg-[var(--ui-sunken)] px-3 py-1 text-[12px] font-semibold text-[var(--ui-text)]">
                   {profile.status === "connected" ? g.connected : profile.status}
                 </span>
               )}
@@ -290,7 +290,7 @@ function ProfileTab({ asset }: { asset: MetaAsset }) {
       </section>
 
       <section className={PANEL}>
-        <h3 className="text-[15px] font-semibold text-[var(--ui-ink)]">{g.details}</h3>
+        <h3 className="text-[15px] font-semibold text-[var(--ui-text)]">{g.details}</h3>
         <p className="mt-1 text-[12px] text-[var(--ui-ink-2)]">
           {g.detailsBody}
         </p>
@@ -314,7 +314,7 @@ function ProfileTab({ asset }: { asset: MetaAsset }) {
 
       {profile && (
         <section className={PANEL}>
-          <h3 className="text-[15px] font-semibold text-[var(--ui-ink)]">{g.audience}</h3>
+          <h3 className="text-[15px] font-semibold text-[var(--ui-text)]">{g.audience}</h3>
           <div className="mt-4 grid gap-3 sm:grid-cols-3">
             <Counter label={g.followers} value={fmtNum(profile.followers_count)} />
             <Counter label={g.following} value={fmtNum(profile.follows_count)} />
@@ -324,7 +324,7 @@ function ProfileTab({ asset }: { asset: MetaAsset }) {
       )}
 
       <section className={PANEL}>
-        <h3 className="text-[15px] font-semibold text-[var(--ui-ink)]">{g.posts}</h3>
+        <h3 className="text-[15px] font-semibold text-[var(--ui-text)]">{g.posts}</h3>
         <p className="mt-1 text-[12px] text-[var(--ui-ink-2)]">
           {g.postsBody}
         </p>
@@ -372,7 +372,7 @@ function PostsTab({ igId, accountUsername }: { igId: string; accountUsername?: s
 }
 
 const HEADER_BTN =
-  "ui-btn bg-[var(--ui-surface)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ui-ink)]";
+  "ui-btn bg-[var(--ui-surface)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ui-text)]";
 
 export default function InstagramHub() {
   const { t } = useI18n();
@@ -453,11 +453,11 @@ export default function InstagramHub() {
 
             <div className="min-w-0 flex-1">
               <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                <h1 className="truncate text-[17px] font-bold leading-tight text-[var(--ui-ink)]">
+                <h1 className="truncate text-[17px] font-bold leading-tight text-[var(--ui-text)]">
                   {account ? `@${account.username || account.external_asset_id}` : "Instagram"}
                 </h1>
                 {account && (
-                  <span className="ui-chip gap-1.5 px-2 py-0.5 text-[11px] font-semibold text-[var(--ui-ink)]">
+                  <span className="ui-chip gap-1.5 px-2 py-0.5 text-[11px] font-semibold text-[var(--ui-text)]">
                     <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                     {h.chanSettings.connected}
                   </span>
@@ -501,7 +501,7 @@ export default function InstagramHub() {
                   className={`ui-chip shrink-0 px-3 py-1.5 text-[12px] font-semibold transition ${
                     i === selected
                       ? "border-[var(--ui-ink)] bg-[var(--ui-ink)] text-[var(--ui-on-ink)]"
-                      : "bg-[var(--ui-surface)] text-[var(--ui-ink)] hover:bg-[var(--ui-sunken)]"
+                      : "bg-[var(--ui-surface)] text-[var(--ui-text)] hover:bg-[var(--ui-sunken)]"
                   }`}
                 >
                   @{a.username || a.name || a.external_asset_id}
@@ -524,8 +524,8 @@ export default function InstagramHub() {
                       aria-current={tab === tabDef.key ? "page" : undefined}
                       className={`flex items-center gap-1.5 rounded-[6px] px-3 py-2 text-[13px] font-semibold transition ${
                         tab === tabDef.key
-                          ? "bg-[var(--ui-surface)] text-[var(--ui-ink)] shadow-[0_1px_2px_rgba(61,29,110,0.16)]"
-                          : "text-[var(--ui-ink-2)] hover:text-[var(--ui-ink)]"
+                          ? "bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-[0_1px_2px_rgba(61,29,110,0.16)]"
+                          : "text-[var(--ui-ink-2)] hover:text-[var(--ui-text)]"
                       }`}
                     >
                       <TabGlyph tab={tabDef.key} />

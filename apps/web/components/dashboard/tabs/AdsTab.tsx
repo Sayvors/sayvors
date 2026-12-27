@@ -43,7 +43,7 @@ export default function AdsTab({ channelSlug, channelName }: AdsTabProps) {
             <p className="text-[13px] font-semibold text-ink/60">
               No spend data is available for {channelName} yet.
             </p>
-            <p className="mx-auto mt-1 max-w-md text-[12px] text-ink/40">
+            <p className="mx-auto mt-1 max-w-md text-[12px] text-ink/65">
               Meta messaging spend and quota are reported for WhatsApp. Other
               channels publish nothing we can meter here.
             </p>

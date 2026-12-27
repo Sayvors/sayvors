@@ -56,15 +56,15 @@ function rtf(locale: string): Intl.RelativeTimeFormat {
  * to its unified-inbox thread.
  */
 
-const INK = "text-[var(--ui-ink)]";
+const INK = "text-[var(--ui-text)]";
 const INK2 = "text-[var(--ui-ink-2)]";
 const FOCUS = "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]";
 
 const STAGE_CHIP: Record<LeadStage, string> = {
   new: "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]",
-  qualified: "bg-[var(--ui-sunken)] text-[var(--ui-ink)]",
-  follow_up: "border border-[var(--ui-line)] text-[var(--ui-ink)]",
-  converted: "bg-[var(--ui-sunken)] text-[var(--ui-ink)]",
+  qualified: "bg-[var(--ui-sunken)] text-[var(--ui-text)]",
+  follow_up: "border border-[var(--ui-line)] text-[var(--ui-text)]",
+  converted: "bg-[var(--ui-sunken)] text-[var(--ui-text)]",
   lost: "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)]",
 };
 
@@ -231,7 +231,7 @@ function LeadCard({
 
       <div className="mt-3 flex items-start gap-2">
         {categoryLabel && (
-          <span className="shrink-0 rounded-[8px] border border-[var(--ui-line)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[var(--ui-ink)]">
+          <span className="shrink-0 rounded-[8px] border border-[var(--ui-line)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[var(--ui-text)]">
             {categoryLabel}
           </span>
         )}
@@ -464,7 +464,7 @@ export default function LeadsBoard({ platform }: { platform?: string }) {
           onClick={() => {
             void queryClient.invalidateQueries({ queryKey: queryKeys.leads.all() });
           }}
-          className={`ui-btn mt-3 block rounded-lg bg-[var(--ui-surface)] px-4 py-2 text-[12px] font-semibold text-[var(--ui-ink)] ${FOCUS}`}
+          className={`ui-btn mt-3 block rounded-lg bg-[var(--ui-surface)] px-4 py-2 text-[12px] font-semibold text-[var(--ui-text)] ${FOCUS}`}
         >
           {c.retry}
         </button>
@@ -514,7 +514,7 @@ export default function LeadsBoard({ platform }: { platform?: string }) {
               className={`rounded-[8px] border px-3 py-1 text-[12px] font-semibold ${FOCUS} ${
                 priorityFilter === key
                   ? `border-[var(--ui-line)] bg-[var(--ui-surface)] ${INK}`
-                  : `border-transparent ${INK2} hover:text-[var(--ui-ink)]`
+                  : `border-transparent ${INK2} hover:text-[var(--ui-text)]`
               }`}
             >
               {key === "all" ? c.allPriority : c.important}
@@ -531,8 +531,8 @@ export default function LeadsBoard({ platform }: { platform?: string }) {
           aria-pressed={assigneeFilter === "mine"}
           className={`rounded-[8px] border px-3 py-1 text-[12px] font-semibold ${FOCUS} ${
             assigneeFilter === "mine"
-              ? "border-[var(--ui-line)] bg-[var(--ui-surface)] text-[var(--ui-ink)]"
-              : "border-transparent text-[var(--ui-ink-2)] hover:text-[var(--ui-ink)]"
+              ? "border-[var(--ui-line)] bg-[var(--ui-surface)] text-[var(--ui-text)]"
+              : "border-transparent text-[var(--ui-ink-2)] hover:text-[var(--ui-text)]"
           }`}
         >
           {c.mine}
@@ -562,7 +562,7 @@ export default function LeadsBoard({ platform }: { platform?: string }) {
               className={`rounded-[8px] border px-3 py-1 text-[12px] font-semibold ${FOCUS} ${
                 stageFilter === key
                   ? `border-[var(--ui-line)] bg-[var(--ui-surface)] ${INK}`
-                  : `border-transparent ${INK2} hover:text-[var(--ui-ink)]`
+                  : `border-transparent ${INK2} hover:text-[var(--ui-text)]`
               }`}
             >
               {key === "all" ? c.all : c.stages[key]}
@@ -600,7 +600,7 @@ export default function LeadsBoard({ platform }: { platform?: string }) {
               className={`rounded-[8px] border px-3 py-1 text-[12px] font-semibold ${FOCUS} ${
                 channelFilter === "all"
                   ? `border-[var(--ui-line)] bg-[var(--ui-surface)] ${INK}`
-                  : `border-transparent ${INK2} hover:text-[var(--ui-ink)]`
+                  : `border-transparent ${INK2} hover:text-[var(--ui-text)]`
               }`}
             >
               {c.allChannels}
@@ -614,7 +614,7 @@ export default function LeadsBoard({ platform }: { platform?: string }) {
                 className={`flex items-center gap-1.5 rounded-[8px] border px-3 py-1 text-[12px] font-semibold ${FOCUS} ${
                   channelFilter === ch
                     ? `border-[var(--ui-line)] bg-[var(--ui-surface)] ${INK}`
-                    : `border-transparent ${INK2} hover:text-[var(--ui-ink)]`
+                    : `border-transparent ${INK2} hover:text-[var(--ui-text)]`
                 }`}
               >
                 <PlatformMark platform={ch} size={12} />

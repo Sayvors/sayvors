@@ -79,7 +79,7 @@ function ReviewList({ subjects }: { subjects: SubjectReviews[] }) {
             );
           })}
         </div>
-        <p className="text-[10px] text-[#6F6685]" role="status">
+        <p className="text-[10px] text-[#5A5270]" role="status">
           {c.showingReviews(shown.length, rows.length)}
         </p>
       </div>
@@ -101,7 +101,7 @@ function ReviewList({ subjects }: { subjects: SubjectReviews[] }) {
                     <p className="truncate text-[11px] font-bold text-[#14101F]">
                       {review.author || c.reviewer}
                     </p>
-                    <p className="mt-0.5 truncate text-[9px] font-semibold text-[#6F6685]">
+                    <p className="mt-0.5 truncate text-[9px] font-semibold text-[#5A5270]">
                       {subject.name || subject.key}
                     </p>
                   </div>
@@ -112,7 +112,7 @@ function ReviewList({ subjects }: { subjects: SubjectReviews[] }) {
                     {review.time ? (
                       <time
                         dateTime={review.time}
-                        className="font-sans text-[9px] text-[#6F6685]"
+                        className="font-sans text-[9px] text-[#5A5270]"
                       >
                         {dateFormat.format(new Date(review.time))}
                       </time>

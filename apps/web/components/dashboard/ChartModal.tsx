@@ -79,7 +79,7 @@ export default function ChartModal({
             </h2>
             <p
               id="chart-modal-description"
-              className="mt-1 max-w-2xl text-[12px] leading-relaxed text-ink/55 dark:text-fog/55"
+              className="mt-1 max-w-2xl text-[12px] leading-relaxed text-ink/65 dark:text-fog/65"
             >
               {description}
             </p>
@@ -90,7 +90,7 @@ export default function ChartModal({
             onClick={onClose}
             aria-label={closeLabel}
             title={closeLabel}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink/45 outline-none transition hover:bg-ink/[0.06] hover:text-ink focus-visible:ring-2 focus-visible:ring-deep-violet/40 dark:text-fog/45 dark:hover:bg-fog/[0.08]"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink/65 outline-none transition hover:bg-ink/[0.06] hover:text-ink focus-visible:ring-2 focus-visible:ring-deep-violet/40 dark:text-fog/65 dark:hover:bg-fog/[0.08]"
           >
             ×
           </button>

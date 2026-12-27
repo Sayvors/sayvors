@@ -242,11 +242,11 @@ export default function HQNetworkMap({
         <div className="min-w-0">
           <div className="flex flex-wrap items-baseline gap-2">
             <h2 className="text-[14px] font-bold text-ink dark:text-fog">{labels.title}</h2>
-            <span className="rounded-full bg-ink/[0.05] px-2 py-0.5 text-[10px] font-bold tabular-nums text-ink/50 dark:bg-fog/[0.08] dark:text-fog/60">
+            <span className="rounded-full bg-ink/[0.05] px-2 py-0.5 text-[10px] font-bold tabular-nums text-ink/65 dark:bg-fog/[0.08] dark:text-fog/60">
               {nodes.length}
             </span>
           </div>
-          <p className="mt-0.5 text-[11px] text-ink/50 dark:text-fog/50">
+          <p className="mt-0.5 text-[11px] text-ink/65 dark:text-fog/65">
             {nodes.length > 0
               ? labels.subtitle.replace("{count}", String(nodes.length))
               : labels.empty}
@@ -266,7 +266,7 @@ export default function HQNetworkMap({
             </div>
           ) : null}
         </div>
-        <div className="flex flex-wrap items-center gap-3 text-[10px] font-semibold text-ink/55 dark:text-fog/55">
+        <div className="flex flex-wrap items-center gap-3 text-[10px] font-semibold text-ink/65 dark:text-fog/65">
           <div
             className="flex overflow-hidden rounded-[6px] border border-ink/[0.12] dark:border-fog/[0.12]"
             role="group"
@@ -320,7 +320,7 @@ export default function HQNetworkMap({
 
       {nodes.length === 0 ? (
         <div className="flex flex-col items-center gap-2 p-8 text-center">
-          <p className="text-[12px] text-ink/45 dark:text-fog/45">{labels.empty}</p>
+          <p className="text-[12px] text-ink/65 dark:text-fog/65">{labels.empty}</p>
           <Link
             href="/dashboard/locations/new"
             className={`inline-flex h-9 items-center rounded-[8px] bg-deep-violet px-4 text-[11px] font-bold text-white ${FOCUS}`}
@@ -412,7 +412,7 @@ export default function HQNetworkMap({
                     </h3>
                     <p
                       dir="auto"
-                      className="mt-0.5 truncate text-[10px] text-ink/45 dark:text-fog/45"
+                      className="mt-0.5 truncate text-[10px] text-ink/65 dark:text-fog/65"
                     >
                       {selected.loc.address}
                     </p>
@@ -422,7 +422,7 @@ export default function HQNetworkMap({
                     type="button"
                     onClick={closePanel}
                     aria-label="Close"
-                    className={`-mr-1 -mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[15px] text-ink/45 hover:bg-ink/[0.05] dark:text-fog/45 ${FOCUS}`}
+                    className={`-mr-1 -mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[15px] text-ink/65 hover:bg-ink/[0.05] dark:text-fog/65 ${FOCUS}`}
                   >
                     ×
                   </button>
@@ -432,7 +432,7 @@ export default function HQNetworkMap({
                     {selected.loc.rating != null ? selected.loc.rating.toFixed(1) : "—"}
                     <span className="text-[11px] text-[#F5A623]">★</span>
                   </span>
-                  <span className="text-ink/45 dark:text-fog/45">
+                  <span className="text-ink/65 dark:text-fog/65">
                     {(selected.loc.reviews ?? 0).toLocaleString()} {labels.reviewsWord}
                   </span>
                   <span
@@ -446,7 +446,7 @@ export default function HQNetworkMap({
                   </span>
                 </div>
                 {selected.approximate ? (
-                  <p className="mt-1 text-[10px] text-ink/40 dark:text-fog/40">
+                  <p className="mt-1 text-[10px] text-ink/65 dark:text-fog/65">
                     {labels.approximate}
                   </p>
                 ) : null}
@@ -471,7 +471,7 @@ export default function HQNetworkMap({
 
           <details className="border-t border-ink/[0.06] dark:border-fog/[0.06]">
             <summary
-              className={`cursor-pointer px-4 py-3 text-[10px] font-bold uppercase tracking-[0.12em] text-ink/45 dark:text-fog/45 ${FOCUS}`}
+              className={`cursor-pointer px-4 py-3 text-[10px] font-bold uppercase tracking-[0.12em] text-ink/65 dark:text-fog/65 ${FOCUS}`}
             >
               {labels.allLocations.replace("{count}", String(nodes.length))}
             </summary>
@@ -498,7 +498,7 @@ export default function HQNetworkMap({
                   >
                     {node.loc.name}
                   </button>
-                  <span className="text-ink/45 dark:text-fog/45">{node.loc.address}</span>
+                  <span className="text-ink/65 dark:text-fog/65">{node.loc.address}</span>
                   <span
                     className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                       node.loc.is_verified

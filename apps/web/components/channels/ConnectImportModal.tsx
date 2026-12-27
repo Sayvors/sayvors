@@ -123,7 +123,7 @@ function StageSteps({ status }: { status: string }) {
             {i > 0 && <span className="h-px w-4 shrink-0 bg-ink/15" aria-hidden />}
             <span
               className={`flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wide ${
-                reached ? "bg-emerald-100 text-emerald-700" : "bg-ink/[0.06] text-ink/45"
+                reached ? "bg-emerald-100 text-emerald-700" : "bg-ink/[0.06] text-ink/65"
               } ${active ? "ring-2 ring-emerald-400/50" : ""}`}
             >
               <span aria-hidden>{done || i < current ? "✓" : i === current ? "●" : "○"}</span>
@@ -198,7 +198,7 @@ function statusTone(status: string): string {
   if (status === "failed" || status === "publish_failed") {
     return "bg-rose-100 text-rose-700";
   }
-  return "bg-ink/[0.06] text-ink/55";
+  return "bg-ink/[0.06] text-ink/65";
 }
 
 function totalFor(session: ImportSession, filter: Filter): number {
@@ -383,11 +383,11 @@ export default function ConnectImportModal({
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-deep-violet/60">
+                <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-deep-violet/75">
                   Google Business Profile
                 </p>
                 {session && (
-                  <span className="rounded-[8px] border border-ink/[0.08] bg-ink/[0.03] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-ink/45">
+                  <span className="rounded-[8px] border border-ink/[0.08] bg-ink/[0.03] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-ink/65">
                     {sessionLabel(session.status)}
                   </span>
                 )}
@@ -395,7 +395,7 @@ export default function ConnectImportModal({
               <h2 id="connect-import-title" className="mt-1 text-[20px] font-bold text-ink">
                 {session?.status === "completed" ? "Your Google import is complete" : "Importing reviews and drafting replies"}
               </h2>
-              <p className="mt-1 text-[12px] text-ink/50">
+              <p className="mt-1 text-[12px] text-ink/65">
                 {session?.status === "completed"
                   ? "A quick snapshot of what changed. The full detail lives in Analytics."
                   : "Every review is imported. AI drafts wait for your approval before anything is published."}
@@ -404,14 +404,14 @@ export default function ConnectImportModal({
             <button
               type="button"
               onClick={requestClose}
-              className="shrink-0 rounded-[8px] border border-ink/10 bg-white px-3 py-2 text-[12px] font-bold text-ink/55 transition hover:bg-ink/[0.03] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet"
+              className="shrink-0 rounded-[8px] border border-ink/10 bg-white px-3 py-2 text-[12px] font-bold text-ink/65 transition hover:bg-ink/[0.03] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet"
             >
               Close
             </button>
           </div>
           {session && session.status !== "completed" && (
             <div className="mt-4">
-              <div className="flex items-center justify-between text-[11px] font-semibold text-ink/50">
+              <div className="flex items-center justify-between text-[11px] font-semibold text-ink/65">
                 <span>
                   {session.progress.fetched_locations}/{session.progress.total_locations || "?"} locations
                   {" · "}
@@ -444,7 +444,7 @@ export default function ConnectImportModal({
             </div>
           )}
           {!session && query.isPending && (
-            <div className="py-16 text-center text-[13px] text-ink/50">Loading import…</div>
+            <div className="py-16 text-center text-[13px] text-ink/65">Loading import…</div>
           )}
 
           {session && inProgress ? (
@@ -499,7 +499,7 @@ export default function ConnectImportModal({
                 {session.progress.drafts_ready || 0} drafts ready for approval ·{" "}
                 {session.progress.drafts_failed || 0} failed.
               </p>
-              <p className="mt-1 text-[12px] text-ink/45">
+              <p className="mt-1 text-[12px] text-ink/65">
                 New reviews keep flowing in automatically. Drafts appear in Reviews and Outbox.
               </p>
             </div>
@@ -553,7 +553,7 @@ export default function ConnectImportModal({
             ) : session.status === "publishing" ? (
               <span className="text-[12px] font-bold text-deep-violet">Publishing to Google…</span>
             ) : (
-              <span className="text-[12px] text-ink/45">
+              <span className="text-[12px] text-ink/65">
                 {session.status === "awaiting_scope"
                   ? "Choose a range above to start generating drafts."
                   : "Progress continues even if you close this window."}
@@ -620,11 +620,11 @@ function ProgressFeed({ events, status }: { events: ImportEvent[]; status: strin
           className={`h-1.5 w-1.5 rounded-full ${active ? "bg-emerald-500" : "bg-ink/20"}`}
           aria-hidden
         />
-        <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-ink/45">Progress</p>
+        <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-ink/65">Progress</p>
       </div>
       <div ref={boxRef} className="max-h-[190px] overflow-y-auto px-3 py-2.5 lg:max-h-[420px]">
         {events.length === 0 ? (
-          <p className="py-3 text-[11.5px] text-ink/40">
+          <p className="py-3 text-[11.5px] text-ink/65">
             {status === "queued" ? "Getting things ready…" : "Waiting for the first update…"}
           </p>
         ) : (
@@ -663,7 +663,7 @@ function FetchStage({ session }: { session: ImportSession }) {
     <div className="space-y-3">
       <div className="rounded-[8px] border border-ink/[0.08] bg-white p-5">
         <p className="text-[13px] font-bold text-ink">Fetching every review from Google</p>
-        <p className="mt-1 text-[12px] leading-relaxed text-ink/55">
+        <p className="mt-1 text-[12px] leading-relaxed text-ink/65">
           We are reading every location and review first. AI drafts start only after you choose a range.
         </p>
         <div className="mt-4 grid gap-2 sm:grid-cols-3">
@@ -676,7 +676,7 @@ function FetchStage({ session }: { session: ImportSession }) {
         </div>
       </div>
       {session.locations.length === 0 ? (
-        <p className="rounded-[8px] border border-ink/[0.08] bg-white px-4 py-3 text-[12px] text-ink/45">
+        <p className="rounded-[8px] border border-ink/[0.08] bg-white px-4 py-3 text-[12px] text-ink/65">
           Waiting for the first location to return…
         </p>
       ) : (
@@ -685,9 +685,9 @@ function FetchStage({ session }: { session: ImportSession }) {
             <div className="flex items-center justify-between gap-3">
               <div>
                 <p className="text-[13px] font-bold text-ink">{location.name}</p>
-                <p className="text-[11px] text-ink/40">{location.address || "Google location"}</p>
+                <p className="text-[11px] text-ink/65">{location.address || "Google location"}</p>
               </div>
-              <span className="text-[11px] font-semibold text-ink/45">
+              <span className="text-[11px] font-semibold text-ink/65">
                 {location.items.length} reviews
               </span>
             </div>
@@ -718,7 +718,7 @@ function ScopeStage({
         <p className="text-[13px] font-bold text-ink">
           {session.progress.fetched_reviews} reviews imported across {session.progress.fetched_locations} locations
         </p>
-        <p className="mt-1 text-[12px] leading-relaxed text-ink/55">
+        <p className="mt-1 text-[12px] leading-relaxed text-ink/65">
           Choose how far back the AI should automatically generate drafts. Every review is still listed
           and can be handled individually.
         </p>
@@ -736,7 +736,7 @@ function ScopeStage({
             }`}
           >
             <span className="text-[13px] font-bold text-ink">{option.label}</span>
-            <span className="mt-1 block text-[11px] text-ink/45">
+            <span className="mt-1 block text-[11px] text-ink/65">
               {option.days === 0
                 ? "Every unanswered review in the history."
                 : `Reviews updated in the last ${option.days === 180 ? "6 months" : option.days === 365 ? "12 months" : "30 days"}.`}
@@ -794,7 +794,7 @@ function WorkspaceStage({
               className={`rounded border px-2.5 py-1.5 text-[11px] font-bold transition ${
                 filter === option.id
                   ? "border-deep-violet bg-deep-violet text-white"
-                  : "border-ink/[0.08] bg-white text-ink/55 hover:border-ink/20 hover:text-ink/70"
+                  : "border-ink/[0.08] bg-white text-ink/65 hover:border-ink/20 hover:text-ink/70"
               }`}
             >
               {option.label} <span className="tabular-nums opacity-60">{count}</span>
@@ -824,9 +824,9 @@ function WorkspaceStage({
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink/[0.08] px-4 py-3">
               <div>
                 <p className="text-[13px] font-bold text-ink">{location.name}</p>
-                <p className="text-[11px] text-ink/40">{location.address || "Google location"}</p>
+                <p className="text-[11px] text-ink/65">{location.address || "Google location"}</p>
               </div>
-              <span className="rounded-[8px] border border-ink/[0.08] bg-ink/[0.03] px-2 py-0.5 text-[10px] font-bold capitalize text-ink/50">
+              <span className="rounded-[8px] border border-ink/[0.08] bg-ink/[0.03] px-2 py-0.5 text-[10px] font-bold capitalize text-ink/65">
                 {locationLabel(location.status)}
               </span>
             </div>
@@ -864,7 +864,7 @@ function WorkspaceStage({
         );
       })}
       {session.locations.every((location) => !location.items.some((item) => itemMatches(item, filter))) && (
-        <p className="rounded-[8px] border border-ink/[0.08] bg-white px-4 py-8 text-center text-[12px] text-ink/45">
+        <p className="rounded-[8px] border border-ink/[0.08] bg-white px-4 py-8 text-center text-[12px] text-ink/65">
           No reviews match this filter.
         </p>
       )}
@@ -900,13 +900,13 @@ function ReviewRow({
           <span className="text-[12px] font-bold text-ink">{item.reviewer_name || "Google reviewer"}</span>
           <span className="text-[11px] font-bold text-amber-500">
             {"★".repeat(Math.max(0, Math.min(5, item.rating)))}
-            <span className="text-ink/15">{"★".repeat(Math.max(0, 5 - item.rating))}</span>
+            <span className="text-ink/65">{"★".repeat(Math.max(0, 5 - item.rating))}</span>
           </span>
           <span className={`rounded-[8px] px-1.5 py-0.5 text-[10px] font-bold ${statusTone(item.status)}`}>
             {statusLabel(item.status)}
           </span>
           {item.review_time && (
-            <span className="text-[10px] text-ink/35">
+            <span className="text-[10px] text-ink/65">
               {new Date(item.review_time).toLocaleDateString()}
             </span>
           )}
@@ -916,7 +916,7 @@ function ReviewRow({
         )}
         {item.draft_text && (
           <div className="mt-2 rounded border-l-2 border-deep-violet/30 bg-ink/[0.025] px-3 py-2">
-            <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-deep-violet/55">
+            <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-deep-violet/75">
               {item.status === "already_replied"
                 ? "Existing reply"
                 : item.status === "published"
@@ -956,7 +956,7 @@ function CompletionStage({
   return (
     <div className="space-y-4">
       <div className="rounded-[8px] border border-ink/[0.08] bg-white p-5">
-        <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-deep-violet/60">
+        <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-deep-violet/75">
           Import complete
         </p>
         <h3 className="mt-1 text-[18px] font-bold text-ink">
@@ -992,7 +992,7 @@ function CompletionStage({
           Close
         </button>
       </div>
-      <p className="text-[11px] leading-relaxed text-ink/40">
+      <p className="text-[11px] leading-relaxed text-ink/65">
         The import also analyzes reviews to build your insights. That analysis is metered even when no
         reply is needed; the exact calls are listed under Billing → Credit ledger.
       </p>
@@ -1012,7 +1012,7 @@ function SummaryStage({ session, onClose }: { session: ImportSession; onClose: (
       </div>
       <div className="rounded-[8px] border border-ink/[0.08] bg-white p-5">
         <p className="text-[13px] font-bold text-ink">This business on Google</p>
-        <p className="mt-1 text-[12px] text-ink/55">
+        <p className="mt-1 text-[12px] text-ink/65">
           Oldest connected location:{" "}
           <strong className="text-ink/75">{ageLabel(summary.business_age_months)}</strong>.{" "}
           {summary.reviews_total} reviews were imported in this pass.
@@ -1068,7 +1068,7 @@ function SummaryStage({ session, onClose }: { session: ImportSession; onClose: (
           Done
         </button>
       </div>
-      <p className="text-[11px] leading-relaxed text-ink/40">
+      <p className="text-[11px] leading-relaxed text-ink/65">
         This panel disappears after you close it. The reviews, drafts and published replies remain
         available in Reviews, Outbox and Analytics.
       </p>
@@ -1079,7 +1079,7 @@ function SummaryStage({ session, onClose }: { session: ImportSession; onClose: (
 function Metric({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-[8px] border border-ink/[0.08] bg-white p-3">
-      <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/35">{label}</p>
+      <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/65">{label}</p>
       <p className="mt-1.5 text-[16px] font-bold tabular-nums text-ink">{value}</p>
     </div>
   );

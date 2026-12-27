@@ -177,7 +177,7 @@ export default function StaffPanel() {
   return (
     <div className="h-full space-y-5 overflow-y-auto px-4 pb-4 sm:px-6 sm:pb-6">
       {notice && (
-        <p role="status" className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)] px-3 py-2 text-[12px] font-medium text-[var(--ui-ink)]">
+        <p role="status" className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)] px-3 py-2 text-[12px] font-medium text-[var(--ui-text)]">
           {notice}
         </p>
       )}
@@ -200,7 +200,7 @@ export default function StaffPanel() {
             };
             return (
               <section aria-labelledby="staff-chart-h" className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-4">
-                <h3 id="staff-chart-h" className="text-[14px] font-bold text-[var(--ui-ink)]">{sc.title}</h3>
+                <h3 id="staff-chart-h" className="text-[14px] font-bold text-[var(--ui-text)]">{sc.title}</h3>
                 <p className="mt-0.5 text-[12px] text-[var(--ui-ink-2)]">{sc.subtitle}</p>
                 <ul className="mt-4 space-y-3">
                   {ranked.map((row, i) => {
@@ -214,7 +214,7 @@ export default function StaffPanel() {
                           <div className="mb-1 flex items-center justify-between gap-2">
                             <Link
                               href={`/dashboard/analytics/staff/${row.staff_member_id}`}
-                              className="truncate text-[12.5px] font-bold text-[var(--ui-ink)] hover:underline focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
+                              className="truncate text-[12.5px] font-bold text-[var(--ui-text)] hover:underline focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
                             >
                               {row.name}
                             </Link>
@@ -264,8 +264,8 @@ export default function StaffPanel() {
                   className="block rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-4 text-left transition hover:border-[var(--ui-ink)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-[14px] font-bold text-[var(--ui-ink)]">{row.name}</span>
-                    <span className="shrink-0 text-[12px] font-bold text-[var(--ui-ink)]">
+                    <span className="truncate text-[14px] font-bold text-[var(--ui-text)]">{row.name}</span>
+                    <span className="shrink-0 text-[12px] font-bold text-[var(--ui-text)]">
                       {row.avg_rating !== null ? `★${row.avg_rating}` : "—"}
                     </span>
                   </div>
@@ -288,7 +288,7 @@ export default function StaffPanel() {
                           </div>
                         </div>
                         <div className="mt-2 flex items-center gap-2 text-[11px] text-[var(--ui-ink-2)]">
-                          <span className="font-bold text-[var(--ui-ink)]">{row.mentions}</span> mentions
+                          <span className="font-bold text-[var(--ui-text)]">{row.mentions}</span> mentions
                           <span className="text-emerald-600">{row.positive}+</span>
                           <span>{row.neutral}~</span>
                           <span className="text-red-600">{row.negative}−</span>
@@ -321,7 +321,7 @@ export default function StaffPanel() {
 
           {/* Unassigned names */}
           <div>
-            <h3 className="text-[14px] font-bold text-[var(--ui-ink)]">Names we found but you have not added</h3>
+            <h3 className="text-[14px] font-bold text-[var(--ui-text)]">Names we found but you have not added</h3>
             <p className="mt-0.5 text-[12px] text-[var(--ui-ink-2)]">
               Customers mentioned these names. Assign one to an employee, or add them as a new employee — their history links automatically.
             </p>
@@ -333,7 +333,7 @@ export default function StaffPanel() {
               <ul className="mt-2 space-y-2">
                 {unmatched.map((u) => (
                   <li key={u.name_normalized} className="flex flex-wrap items-center gap-2 rounded-[8px] border border-[var(--ui-line)] px-3 py-2.5">
-                    <span className="text-[13px] font-bold text-[var(--ui-ink)]">{u.name_display}</span>
+                    <span className="text-[13px] font-bold text-[var(--ui-text)]">{u.name_display}</span>
                     <span className="text-[11px] text-[var(--ui-ink-2)]">
                       {u.mentions} mention{u.mentions === 1 ? "" : "s"}
                       {u.latest ? ` · ${sc.lastDate} ${new Date(u.latest).toLocaleDateString()}` : ""}
@@ -343,7 +343,7 @@ export default function StaffPanel() {
                         aria-label={sc.assignTo(u.name_display)}
                         defaultValue=""
                         onChange={(e) => { if (e.target.value) void assignName(u.name_normalized, e.target.value); }}
-                        className="rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-2 py-1.5 text-[12px] text-[var(--ui-ink)]"
+                        className="rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-2 py-1.5 text-[12px] text-[var(--ui-text)]"
                       >
                         <option value="">Assign to…</option>
                         {employees.map((emp) => (
@@ -352,7 +352,7 @@ export default function StaffPanel() {
                       </select>
                       <Link
                         href={`/dashboard/team?addName=${encodeURIComponent(u.name_display)}`}
-                        className="rounded-[8px] border border-[var(--ui-line-strong)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)]"
+                        className="rounded-[8px] border border-[var(--ui-line-strong)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ui-text)] transition hover:bg-[var(--ui-sunken)]"
                       >
                         Add as employee
                       </Link>

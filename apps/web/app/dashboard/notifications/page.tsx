@@ -71,7 +71,7 @@ function DetailRows({ n, d, fmt }: { n: BellNotification; d: NotifsDict; fmt: (n
     <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 rounded-lg bg-ink/[0.03] p-2.5 text-[11.5px] dark:bg-fog/[0.04]">
       {rows.map(([k, v]) => (
         <div key={k} className="flex gap-1.5">
-          <dt className="shrink-0 font-semibold text-ink/45 dark:text-fog/45">{k}:</dt>
+          <dt className="shrink-0 font-semibold text-ink/65 dark:text-fog/65">{k}:</dt>
           <dd className="truncate text-ink/80 dark:text-fog/80">{v}</dd>
         </div>
       ))}
@@ -129,7 +129,7 @@ function NotificationPrefs() {
           PREF_META.map((m) => (
             <div key={m.key} className="flex items-center justify-between gap-4">
               <div className="min-w-0">
-                <p className="text-[13px] font-semibold text-[var(--ui-ink)]">{meta[m.key].label}</p>
+                <p className="text-[13px] font-semibold text-[var(--ui-text)]">{meta[m.key].label}</p>
                 <p className="mt-0.5 text-[11.5px] leading-snug text-[var(--ui-ink-2)]">{meta[m.key].hint}</p>
               </div>
               <span className="h-6 w-10 rounded-full border border-[var(--ui-line-strong)] animate-pulse" />
@@ -139,7 +139,7 @@ function NotificationPrefs() {
           PREF_META.map((m) => (
             <div key={m.key} className="flex items-center justify-between gap-4">
               <div className="min-w-0">
-                <p className="text-[13px] font-semibold text-[var(--ui-ink)]">{meta[m.key].label}</p>
+                <p className="text-[13px] font-semibold text-[var(--ui-text)]">{meta[m.key].label}</p>
                 <p className="mt-0.5 text-[11.5px] leading-snug text-[var(--ui-ink-2)]">{meta[m.key].hint}</p>
               </div>
               <Switch
@@ -231,7 +231,7 @@ export default function NotificationsPage() {
           <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
             <div>
               <h1 className="text-[20px] font-bold text-ink dark:text-fog">{nt.title}</h1>
-              <p className="mt-0.5 text-[13px] text-ink/45 dark:text-fog/45">
+              <p className="mt-0.5 text-[13px] text-ink/65 dark:text-fog/65">
                 {total === 0
                   ? nt.subEmpty
                   : <>{fill(nt.subTotal, { n: fmt(total) })}{unread > 0 ? fill(nt.subUnread, { n: fmt(unread) }) : ""}</>}
@@ -246,7 +246,7 @@ export default function NotificationsPage() {
                       key={c}
                       onClick={() => setCategory(c)}
                       className={`relative rounded-[8px] px-3 py-1.5 text-[12px] font-semibold capitalize outline-none transition focus-visible:ring-2 focus-visible:ring-deep-violet/40 ${
-                        category === c ? "bg-white text-ink shadow-sm dark:bg-ink dark:text-fog" : "text-ink/45 dark:text-fog/45"
+                        category === c ? "bg-white text-ink shadow-sm dark:bg-ink dark:text-fog" : "text-ink/65 dark:text-fog/65"
                       }`}
                     >
                       {catLabel(c)}
@@ -265,7 +265,7 @@ export default function NotificationsPage() {
                     key={f}
                     onClick={() => setFilter(f)}
                     className={`rounded-[8px] px-3 py-1.5 text-[12px] font-semibold capitalize outline-none transition focus-visible:ring-2 focus-visible:ring-deep-violet/40 ${
-                      filter === f ? "bg-white text-ink shadow-sm dark:bg-ink dark:text-fog" : "text-ink/45 dark:text-fog/45"
+                      filter === f ? "bg-white text-ink shadow-sm dark:bg-ink dark:text-fog" : "text-ink/65 dark:text-fog/65"
                     }`}
                   >
                     {filterLabel(f)}
@@ -305,7 +305,7 @@ export default function NotificationsPage() {
             <p className="text-[14px] font-semibold text-ink/70 dark:text-fog/70">
               {filter === "unread" ? nt.emptyUnreadTitle : nt.emptyTitle}
             </p>
-            <p className="mt-1 text-[12px] text-ink/45 dark:text-fog/45">
+            <p className="mt-1 text-[12px] text-ink/65 dark:text-fog/65">
               {filter === "unread" ? nt.emptyUnreadBody : nt.emptyBody}
             </p>
           </div>
@@ -314,7 +314,7 @@ export default function NotificationsPage() {
             {items.map((n) => {
               const meta = TYPE_META[n.type];
               const label = meta ? typeLabel(n.type) : n.type;
-              const tint = meta?.tint ?? "bg-ink/[0.05] text-ink/50";
+              const tint = meta?.tint ?? "bg-ink/[0.05] text-ink/65";
               const icon = meta?.icon ?? "•";
               return (
                 <div key={n.id}>
@@ -330,7 +330,7 @@ export default function NotificationsPage() {
                     <span className="min-w-0 flex-1">
                       <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                         <span className="text-[13px] font-bold text-ink dark:text-fog">{n.title}</span>
-                        <span className="rounded-full bg-ink/[0.05] px-1.5 py-px text-[9px] font-bold uppercase tracking-wide text-ink/45 dark:bg-fog/[0.06] dark:text-fog/45">
+                        <span className="rounded-full bg-ink/[0.05] px-1.5 py-px text-[9px] font-bold uppercase tracking-wide text-ink/65 dark:bg-fog/[0.06] dark:text-fog/65">
                           {label}
                         </span>
                         {!n.read_at && <span aria-label={nt.unreadAria} className="h-2 w-2 rounded-full bg-deep-violet" />}
@@ -341,7 +341,7 @@ export default function NotificationsPage() {
                         </span>
                       )}
                       <DetailRows n={n} d={nt} fmt={fmt} />
-                      <span className="mt-1.5 block text-[10.5px] text-ink/35 dark:text-fog/35">
+                      <span className="mt-1.5 block text-[10.5px] text-ink/65 dark:text-fog/65">
                         {fullTime(n.created_at, dateLocale)}
                         {n.href ? nt.tapToOpen : ""}
                       </span>

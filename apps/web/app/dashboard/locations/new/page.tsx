@@ -129,13 +129,13 @@ function Field({
 }) {
   return (
     <label className="block">
-      <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.08em] text-ink/55 dark:text-fog/55">
+      <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.08em] text-ink/65 dark:text-fog/65">
         {label}
         {required ? " *" : ""}
       </span>
       {children}
       {hint && (
-        <span className="mt-1 block text-[10.5px] leading-relaxed text-ink/40 dark:text-fog/40">
+        <span className="mt-1 block text-[10.5px] leading-relaxed text-ink/65 dark:text-fog/65">
           {hint}
         </span>
       )}
@@ -476,7 +476,7 @@ export default function NewLocationPage() {
   if (connection === "no") {
     return (
       <div className="mx-auto w-full max-w-2xl p-4 sm:p-8">
-        <Link href="/dashboard/locations" className="text-[12px] font-semibold text-ink/50 hover:text-ink dark:text-fog/50 dark:hover:text-fog">
+        <Link href="/dashboard/locations" className="text-[12px] font-semibold text-ink/65 hover:text-ink dark:text-fog/65 dark:hover:text-fog">
           ← Locations
         </Link>
         <div className="mt-5 rounded-[8px] border border-ink/[0.06] bg-white p-6 shadow-sm dark:border-fog/[0.08] dark:bg-ink">
@@ -511,14 +511,14 @@ export default function NewLocationPage() {
         <aside className="lg:sticky lg:top-6 lg:self-start">
           <Link
             href="/dashboard/locations"
-            className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-ink/50 transition hover:text-ink dark:text-fog/50 dark:hover:text-fog"
+            className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-ink/65 transition hover:text-ink dark:text-fog/65 dark:hover:text-fog"
           >
             ← Locations
           </Link>
           <h1 className="mt-3 text-[22px] font-bold tracking-tight text-ink dark:text-fog">
             Add a location
           </h1>
-          <p className="mt-1 text-[12px] leading-relaxed text-ink/50 dark:text-fog/50">
+          <p className="mt-1 text-[12px] leading-relaxed text-ink/65 dark:text-fog/65">
             Build a Google Business Profile that customers can find on Search and Maps.
           </p>
 
@@ -534,7 +534,7 @@ export default function NewLocationPage() {
                         ? "bg-emerald-500 text-white"
                         : active
                           ? "bg-deep-violet text-white"
-                          : "bg-ink/[0.06] text-ink/35 dark:bg-fog/[0.08] dark:text-fog/35"
+                          : "bg-ink/[0.06] text-ink/65 dark:bg-fog/[0.08] dark:text-fog/65"
                     }`}
                   >
                     {done ? "✓" : index + 1}
@@ -546,12 +546,12 @@ export default function NewLocationPage() {
                           ? "text-ink dark:text-fog"
                           : done
                             ? "text-ink/65 dark:text-fog/65"
-                            : "text-ink/40 dark:text-fog/40"
+                            : "text-ink/65 dark:text-fog/65"
                       }`}
                     >
                       {item.label}
                     </p>
-                    <p className="text-[10.5px] leading-snug text-ink/35 dark:text-fog/35">
+                    <p className="text-[10.5px] leading-snug text-ink/65 dark:text-fog/65">
                       {item.hint}
                     </p>
                   </div>
@@ -560,7 +560,7 @@ export default function NewLocationPage() {
             })}
           </ol>
 
-          <div className="mt-6 rounded-[8px] border border-ink/[0.06] bg-white p-3 text-[11px] leading-relaxed text-ink/50 dark:border-fog/[0.08] dark:bg-ink dark:text-fog/50">
+          <div className="mt-6 rounded-[8px] border border-ink/[0.06] bg-white p-3 text-[11px] leading-relaxed text-ink/65 dark:border-fog/[0.08] dark:bg-ink dark:text-fog/65">
             <p className="font-bold text-ink/65 dark:text-fog/65">What happens next</p>
             <p className="mt-1">
               Sayvors checks Google for duplicates, creates the location, then hands you to Google
@@ -644,13 +644,13 @@ export default function NewLocationPage() {
                           <span className="block text-[12.5px] font-semibold text-ink dark:text-fog">
                             Create a business with this name
                           </span>
-                          <span className="block text-[10.5px] text-ink/40 dark:text-fog/40">
+                          <span className="block text-[10.5px] text-ink/65 dark:text-fog/65">
                             {draft.name.trim() || "Start typing a name"}
                           </span>
                         </span>
                       </button>
                       {matchLoading && (
-                        <p className="px-3.5 py-2.5 text-[11.5px] text-ink/45 dark:text-fog/45">
+                        <p className="px-3.5 py-2.5 text-[11.5px] text-ink/65 dark:text-fog/65">
                           Checking Google for existing listings...
                         </p>
                       )}
@@ -664,7 +664,7 @@ export default function NewLocationPage() {
                               {match.name}
                             </p>
                             {match.address && (
-                              <p className="mt-0.5 text-[10.5px] leading-relaxed text-ink/45 dark:text-fog/45">
+                              <p className="mt-0.5 text-[10.5px] leading-relaxed text-ink/65 dark:text-fog/65">
                                 {match.address}
                               </p>
                             )}
@@ -713,7 +713,7 @@ export default function NewLocationPage() {
                 </Field>
 
                 <div>
-                  <p className="mb-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-ink/55 dark:text-fog/55">
+                  <p className="mb-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-ink/65 dark:text-fog/65">
                     Business category *
                   </p>
                   <CategoryPicker
@@ -768,7 +768,7 @@ export default function NewLocationPage() {
                       <span className="block text-[13px] font-semibold text-ink dark:text-fog">
                         {option.title}
                       </span>
-                      <span className="mt-0.5 block text-[11.5px] leading-relaxed text-ink/50 dark:text-fog/50">
+                      <span className="mt-0.5 block text-[11.5px] leading-relaxed text-ink/65 dark:text-fog/65">
                         {option.body}
                       </span>
                     </span>
@@ -855,7 +855,7 @@ export default function NewLocationPage() {
                     </div>
 
                     <div>
-                      <p className="mb-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-ink/55 dark:text-fog/55">
+                      <p className="mb-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-ink/65 dark:text-fog/65">
                         Pin the exact location
                       </p>
                       <LocationPinMap
@@ -895,7 +895,7 @@ export default function NewLocationPage() {
                       <span className="block text-[12.5px] font-semibold text-ink dark:text-fog">
                         I also deliver or visit customers
                       </span>
-                      <span className="mt-0.5 block text-[10.5px] text-ink/45 dark:text-fog/45">
+                      <span className="mt-0.5 block text-[10.5px] text-ink/65 dark:text-fog/65">
                         Add the areas you serve. This is optional for a storefront.
                       </span>
                     </span>
@@ -933,7 +933,7 @@ export default function NewLocationPage() {
                                 type="button"
                                 onClick={() => removeArea(area)}
                                 aria-label={`Remove ${area}`}
-                                className="text-ink/35 hover:text-red-600 dark:text-fog/35"
+                                className="text-ink/65 hover:text-red-600 dark:text-fog/65"
                               >
                                 ×
                               </button>
@@ -941,7 +941,7 @@ export default function NewLocationPage() {
                           ))}
                         </div>
                       )}
-                      <p className="mt-1.5 text-[10.5px] text-ink/40 dark:text-fog/40">
+                      <p className="mt-1.5 text-[10.5px] text-ink/65 dark:text-fog/65">
                         We match these names to Google service areas. Up to {MAX_SERVICE_AREAS}.
                       </p>
                     </div>
@@ -989,11 +989,11 @@ export default function NewLocationPage() {
                     placeholder="Tell customers what you do and what makes your business different."
                     className="input-field resize-y"
                   />
-                  <span className="mt-1 block text-right text-[10.5px] text-ink/35 dark:text-fog/35">
+                  <span className="mt-1 block text-right text-[10.5px] text-ink/65 dark:text-fog/65">
                     {draft.description.length}/750
                   </span>
                 </Field>
-                <p className="text-[11px] leading-relaxed text-ink/40 dark:text-fog/40">
+                <p className="text-[11px] leading-relaxed text-ink/65 dark:text-fog/65">
                   Google chat/messaging is managed inside Google Business Profile. Sayvors does not
                   create a messaging number for you.
                 </p>
@@ -1031,7 +1031,7 @@ export default function NewLocationPage() {
                     ],
                   ].map(([label, value]) => (
                     <div key={label}>
-                      <dt className="text-[10px] font-bold uppercase tracking-[0.08em] text-ink/40 dark:text-fog/40">
+                      <dt className="text-[10px] font-bold uppercase tracking-[0.08em] text-ink/65 dark:text-fog/65">
                         {label}
                       </dt>
                       <dd className="mt-0.5 break-words font-semibold text-ink dark:text-fog">
@@ -1046,7 +1046,7 @@ export default function NewLocationPage() {
                     Duplicate check
                   </p>
                   {duplicateLoading && (
-                    <p className="mt-1 text-[11.5px] text-ink/50 dark:text-fog/50">
+                    <p className="mt-1 text-[11.5px] text-ink/65 dark:text-fog/65">
                       Checking Google for existing or claimed listings...
                     </p>
                   )}
@@ -1102,7 +1102,7 @@ export default function NewLocationPage() {
                               {match.name}
                             </p>
                             {match.address && (
-                              <p className="mt-0.5 text-[10.5px] text-ink/45 dark:text-fog/45">
+                              <p className="mt-0.5 text-[10.5px] text-ink/65 dark:text-fog/65">
                                 {match.address}
                               </p>
                             )}
@@ -1190,7 +1190,7 @@ export default function NewLocationPage() {
                     Customize profile
                   </Link>
                 </div>
-                <p className="text-[11.5px] leading-relaxed text-ink/50 dark:text-fog/50">
+                <p className="text-[11.5px] leading-relaxed text-ink/65 dark:text-fog/65">
                   Recommended: start with verification. Your profile is hidden until it passes, and
                   the method Google offers decides how long it takes (phone or email is minutes;
                   video or postcard can take days). Customize meanwhile if you like.
@@ -1198,7 +1198,7 @@ export default function NewLocationPage() {
                 <VerificationGuide verified={false} actionHref={null} />
                 <Link
                   href="/dashboard/locations"
-                  className="inline-flex text-[12px] font-semibold text-ink/50 underline underline-offset-2 hover:text-ink dark:text-fog/50 dark:hover:text-fog"
+                  className="inline-flex text-[12px] font-semibold text-ink/65 underline underline-offset-2 hover:text-ink dark:text-fog/65 dark:hover:text-fog"
                 >
                   Back to locations
                 </Link>

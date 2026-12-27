@@ -43,7 +43,7 @@ function fill(s: string, vars: Record<string, string | number>): string {
 const UI_BTN = "ui-btn rounded-lg text-[12px] font-bold";
 const BTN = `${UI_BTN} px-5 py-3`;
 const BTN_PRIMARY = `${BTN} bg-[var(--ui-ink)] text-[var(--ui-on-ink)]`;
-const BTN_GHOST = `${BTN} bg-[var(--ui-surface)] text-[var(--ui-ink)]`;
+const BTN_GHOST = `${BTN} bg-[var(--ui-surface)] text-[var(--ui-text)]`;
 
 const STATUSES = ["new", "open", "in_progress", "resolved", "closed"] as const;
 const UNRESOLVED = new Set(["new", "open", "in_progress"]);
@@ -53,7 +53,7 @@ const label = (s: string) => s.replace(/_/g, " ");
 function Chip({ strong, children }: { strong?: boolean; children: React.ReactNode }) {
   // Status rides on weight, not hue — the flat theme's three-colour rule.
   return (
-    <span className={`ui-chip px-3 py-1.5 text-[12px] ${strong ? "font-bold text-[var(--ui-ink)]" : "font-medium text-[var(--ui-ink-2)]"}`}>
+    <span className={`ui-chip px-3 py-1.5 text-[12px] ${strong ? "font-bold text-[var(--ui-text)]" : "font-medium text-[var(--ui-ink-2)]"}`}>
       {children}
     </span>
   );
@@ -174,7 +174,7 @@ export default function ReviewTicketsPage() {
         {/* ── header ─────────────────────────────────────────── */}
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 className="text-[20px] font-bold text-[var(--ui-ink)]">{kt.title}</h1>
+            <h1 className="text-[20px] font-bold text-[var(--ui-text)]">{kt.title}</h1>
             <p className="mt-0.5 text-[13px] text-[var(--ui-ink-2)]">
               {kt.body}
             </p>
@@ -185,7 +185,7 @@ export default function ReviewTicketsPage() {
         </div>
 
         {error && (
-          <p role="alert" className="mt-4 border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-4 py-3 text-[13px] font-medium text-[var(--ui-ink)]">
+          <p role="alert" className="mt-4 border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-4 py-3 text-[13px] font-medium text-[var(--ui-text)]">
             {error}
           </p>
         )}
@@ -205,7 +205,7 @@ export default function ReviewTicketsPage() {
               className={`ui-panel px-4 py-3 ${k === kt.queueUrgent && v > 0 ? "border-red-500" : ""}`}
             >
               <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--ui-ink-2)]">{k}</div>
-              <div className={`mt-1 font-display text-[24px] font-bold leading-none tabular-nums ${k === kt.queueUrgent && v > 0 ? "text-red-600" : "text-[var(--ui-ink)]"}`}>{fmt(v)}</div>
+              <div className={`mt-1 font-display text-[24px] font-bold leading-none tabular-nums ${k === kt.queueUrgent && v > 0 ? "text-red-600" : "text-[var(--ui-text)]"}`}>{fmt(v)}</div>
             </div>
           ))}
         </div>
@@ -216,7 +216,7 @@ export default function ReviewTicketsPage() {
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             aria-label={kt.filterStatusAria}
-            className="ui-input w-auto bg-[var(--ui-surface)] px-3 py-2 text-[13px] font-semibold text-[var(--ui-ink)]"
+            className="ui-input w-auto bg-[var(--ui-surface)] px-3 py-2 text-[13px] font-semibold text-[var(--ui-text)]"
           >
             <option value="">{kt.allStatuses}</option>
             {STATUSES.map((s) => (
@@ -234,7 +234,7 @@ export default function ReviewTicketsPage() {
             className={`ui-btn px-3 py-2 text-[13px] font-semibold ${
               assigneeFilter === "mine"
                 ? "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]"
-                : "bg-[var(--ui-surface)] text-[var(--ui-ink)]"
+                : "bg-[var(--ui-surface)] text-[var(--ui-text)]"
             }`}
           >
             {kt.mine}
@@ -245,10 +245,10 @@ export default function ReviewTicketsPage() {
             placeholder={kt.searchPh}
             aria-label={kt.searchAria}
             type="search"
-            className="ui-input w-full max-w-72 bg-[var(--ui-surface)] px-3 py-2 text-[13px] text-[var(--ui-ink)] placeholder:text-[var(--ui-ink-2)]"
+            className="ui-input w-full max-w-72 bg-[var(--ui-surface)] px-3 py-2 text-[13px] text-[var(--ui-text)] placeholder:text-[var(--ui-ink-2)]"
           />
           <span className="text-[12px] text-[var(--ui-ink-2)]">
-            <span className="font-bold tabular-nums text-[var(--ui-ink)]">{fmt(filtered.length)}</span> {kt.shown}
+            <span className="font-bold tabular-nums text-[var(--ui-text)]">{fmt(filtered.length)}</span> {kt.shown}
           </span>
         </div>
 
@@ -259,7 +259,7 @@ export default function ReviewTicketsPage() {
           </div>
         ) : filtered.length === 0 ? (
           <div className="ui-panel mt-4 px-6 py-12 text-center">
-            <p className="text-[14px] font-bold text-[var(--ui-ink)]">
+            <p className="text-[14px] font-bold text-[var(--ui-text)]">
               {issues.length === 0 ? kt.emptyNone : kt.emptyFiltered}
             </p>
             <p className="mx-auto mt-1 max-w-md text-[12px] leading-relaxed text-[var(--ui-ink-2)]">
@@ -293,12 +293,12 @@ export default function ReviewTicketsPage() {
                     style={{ position: "absolute", top: 0, left: 0, width: "100%", transform: `translateY(${vi.start}px)` }}
                   >
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[13px] font-bold tabular-nums text-[var(--ui-ink)]">{i.ticket_number ?? kt.unticketed}</span>
+                      <span className="text-[13px] font-bold tabular-nums text-[var(--ui-text)]">{i.ticket_number ?? kt.unticketed}</span>
                       <Chip strong={i.priority === "urgent" || i.priority === "high"}>{prLabel(i.priority)}</Chip>
                       <Chip strong={UNRESOLVED.has(i.status)}>{stLabel(i.status)}</Chip>
                       <span className="ml-auto text-[12px] text-[var(--ui-ink-2)]">{new Date(i.created_at).toLocaleDateString(dateLocale)}</span>
                     </div>
-                    <p className="mt-1.5 truncate text-[13px] text-[var(--ui-ink)]">
+                    <p className="mt-1.5 truncate text-[13px] text-[var(--ui-text)]">
                       {i.summary || i.review_text || label(i.primary_category)}
                     </p>
                     <p className="mt-0.5 text-[12px] text-[var(--ui-ink-2)]">
@@ -306,14 +306,14 @@ export default function ReviewTicketsPage() {
                       {i.assigned_to ? (
                         <>
                           {" · "}
-                          <span className="font-semibold text-[var(--ui-ink)]">
+                          <span className="font-semibold text-[var(--ui-text)]">
                             {i.assigned_to === user?.id ? kt.you : kt.assigned}
                           </span>
                         </>
                       ) : (
                         <>{" · "}{kt.unassigned}</>
                       )}
-                      {i.handoff_code && <> · {kt.codePrefix} <span className="font-semibold tabular-nums text-[var(--ui-ink)]">#{i.handoff_code}</span></>}
+                      {i.handoff_code && <> · {kt.codePrefix} <span className="font-semibold tabular-nums text-[var(--ui-text)]">#{i.handoff_code}</span></>}
                     </p>
                   </button>
                 );
@@ -474,12 +474,12 @@ function TicketDrawer({
       >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-[18px] font-bold text-[var(--ui-ink)]">{issue.ticket_number ?? kt.unticketed}</h2>
+            <h2 className="text-[18px] font-bold text-[var(--ui-text)]">{issue.ticket_number ?? kt.unticketed}</h2>
             <p className="mt-0.5 text-[12px] text-[var(--ui-ink-2)]">
               {label(issue.primary_category)} · {label(issue.subcategory)} · {fill(kt.found, { when: new Date(issue.created_at).toLocaleString(dateLocale) })}
             </p>
           </div>
-          <button type="button" onClick={onClose} className={`${UI_BTN} bg-[var(--ui-surface)] px-4 py-2 text-[var(--ui-ink)]`}>
+          <button type="button" onClick={onClose} className={`${UI_BTN} bg-[var(--ui-surface)] px-4 py-2 text-[var(--ui-text)]`}>
             {kt.close}
           </button>
         </div>
@@ -493,7 +493,7 @@ function TicketDrawer({
         </div>
 
         {error && (
-          <p role="alert" className="mt-3 border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-4 py-2.5 text-[13px] font-medium text-[var(--ui-ink)]">
+          <p role="alert" className="mt-3 border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-4 py-2.5 text-[13px] font-medium text-[var(--ui-text)]">
             {error}
           </p>
         )}
@@ -501,7 +501,7 @@ function TicketDrawer({
         {issue.review_text && (
           <div className="ui-panel mt-4 px-4 py-3">
             <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--ui-ink-2)]">{kt.reviewTitle}</div>
-            <p className="mt-1.5 whitespace-pre-wrap text-[13px] leading-relaxed text-[var(--ui-ink)]">{issue.review_text}</p>
+            <p className="mt-1.5 whitespace-pre-wrap text-[13px] leading-relaxed text-[var(--ui-text)]">{issue.review_text}</p>
           </div>
         )}
 
@@ -518,7 +518,7 @@ function TicketDrawer({
             ).map(([k, v]) => (
               <div key={k} className="flex gap-3">
                 <dt className="w-28 shrink-0 text-[var(--ui-ink-2)]">{k}</dt>
-                <dd className="min-w-0 break-words text-[var(--ui-ink)]">{v ?? "—"}</dd>
+                <dd className="min-w-0 break-words text-[var(--ui-text)]">{v ?? "—"}</dd>
               </div>
             ))}
           </dl>
@@ -534,7 +534,7 @@ function TicketDrawer({
             disabled={busy !== null}
             onChange={(e) => void setAssignee(e.target.value || null)}
             aria-label={kt.ownerAria}
-            className="ui-input mt-2 w-full bg-[var(--ui-surface)] px-3 py-2 text-[13px] font-semibold text-[var(--ui-ink)] disabled:opacity-40"
+            className="ui-input mt-2 w-full bg-[var(--ui-surface)] px-3 py-2 text-[13px] font-semibold text-[var(--ui-text)] disabled:opacity-40"
           >
             <option value="">{kt.unassignedOpt}</option>
             {assigneeMissing && issue.assigned_to && (
@@ -558,7 +558,7 @@ function TicketDrawer({
                 type="button"
                 disabled={busy !== null}
                 onClick={() => void setStatus(s)}
-                className={`${UI_BTN} border border-[var(--ui-line)] bg-[var(--ui-surface)] px-4 py-2 text-[var(--ui-ink)] disabled:opacity-40`}
+                className={`${UI_BTN} border border-[var(--ui-line)] bg-[var(--ui-surface)] px-4 py-2 text-[var(--ui-text)] disabled:opacity-40`}
               >
                 {busy === s ? kt.saving : stLabel(s)}
               </button>
@@ -573,7 +573,7 @@ function TicketDrawer({
           </p>
           {code ? (
             <>
-              <p className="mt-3 bg-[var(--ui-sunken)] px-4 py-3 text-center text-[18px] font-bold tabular-nums tracking-[0.2em] text-[var(--ui-ink)]">
+              <p className="mt-3 bg-[var(--ui-sunken)] px-4 py-3 text-center text-[18px] font-bold tabular-nums tracking-[0.2em] text-[var(--ui-text)]">
                 #{code}
               </p>
               <p className="mt-1 text-center text-[11px] text-[var(--ui-ink-2)]">
@@ -598,7 +598,7 @@ function TicketDrawer({
                   <button type="button" onClick={() => void copyLink()} className={BTN_PRIMARY}>
                     {copied ? kt.copied : kt.copyLink}
                   </button>
-                  <a href={link} target="_blank" rel="noreferrer" className="text-[12px] font-semibold text-[var(--ui-ink)] underline">
+                  <a href={link} target="_blank" rel="noreferrer" className="text-[12px] font-semibold text-[var(--ui-text)] underline">
                     {kt.openWa}
                   </a>
                 </div>

@@ -90,7 +90,7 @@ export function VerticalBars({
         x={left - 6}
         format={formatChartTick}
         fill="currentColor"
-        className="text-[9px] text-ink/45 dark:text-fog/45"
+        className="text-[9px] text-ink/65 dark:text-fog/65"
       />
       {bars.map((bar, index) => {
         const barHeight = Math.max(1, (bar.value / ceiling) * plotHeight);
@@ -127,7 +127,7 @@ export function VerticalBars({
               textAnchor={rotate ? "end" : "middle"}
               transform={rotate ? `rotate(-30 ${cx} ${height - 14})` : undefined}
               fill="currentColor"
-              className="text-[9px] text-ink/50 dark:text-fog/50"
+              className="text-[9px] text-ink/65 dark:text-fog/65"
             >
               {shortLabel(bar.name)}
             </text>
@@ -203,7 +203,7 @@ export function Donut({
           y={72}
           textAnchor="middle"
           fill="currentColor"
-          className="text-[8px] text-ink/45 dark:text-fog/45"
+          className="text-[8px] text-ink/65 dark:text-fog/65"
         >
           {centerLabel}
         </text>
@@ -224,7 +224,7 @@ export function Donut({
             <span className="font-semibold tabular-nums text-ink/75 dark:text-fog/75">
               {slice.value}
             </span>
-            <span className="w-9 text-end tabular-nums text-ink/40 dark:text-fog/40">
+            <span className="w-9 text-end tabular-nums text-ink/65 dark:text-fog/65">
               {Math.round(slice.share)}%
             </span>
           </li>
@@ -294,7 +294,7 @@ export function LineChart({
         x={left - 6}
         format={formatChartTick}
         fill="currentColor"
-        className="text-[9px] text-ink/45 dark:text-fog/45"
+        className="text-[9px] text-ink/65 dark:text-fog/65"
       />
       <path d={area} fill={color} opacity={0.12} />
       <path d={line} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" />
@@ -311,7 +311,7 @@ export function LineChart({
         x={left}
         y={height - 8}
         fill="currentColor"
-        className="text-[9px] text-ink/45 dark:text-fog/45"
+        className="text-[9px] text-ink/65 dark:text-fog/65"
       >
         {points[0].label}
       </text>
@@ -320,7 +320,7 @@ export function LineChart({
         y={height - 8}
         textAnchor="end"
         fill="currentColor"
-        className="text-[9px] text-ink/45 dark:text-fog/45"
+        className="text-[9px] text-ink/65 dark:text-fog/65"
       >
         {points[points.length - 1].label}
       </text>

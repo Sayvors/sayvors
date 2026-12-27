@@ -49,7 +49,7 @@ function VerticalBars({
                 style={{ height: `${barHeight}px`, background: bar.color }}
               />
             </div>
-            <span className="text-[11px] font-semibold text-[#6F6685]">{bar.label}</span>
+            <span className="text-[11px] font-semibold text-[#5A5270]">{bar.label}</span>
           </div>
         );
       })}

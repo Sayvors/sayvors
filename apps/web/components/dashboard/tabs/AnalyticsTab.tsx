@@ -144,7 +144,7 @@ export default function AnalyticsTab({ channelSlug, channelName }: AnalyticsTabP
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             {stats.map((s) => (
               <div key={s.label} className="rounded-[8px] border-2 border-white bg-white/80 p-4">
-                <p className="text-[11px] font-semibold text-ink/50">{s.label}</p>
+                <p className="text-[11px] font-semibold text-ink/65">{s.label}</p>
                 <div className="mt-1 flex items-baseline gap-2">
                   <span className="font-display text-[22px] font-bold text-ink">{s.value}</span>
                 </div>
@@ -157,19 +157,19 @@ export default function AnalyticsTab({ channelSlug, channelName }: AnalyticsTabP
             <h3 className="mb-3 text-[13px] font-bold text-ink">{tb.respHealth}</h3>
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
               <div>
-                <p className="text-[11px] font-semibold text-ink/50">{tb.medianReply}</p>
+                <p className="text-[11px] font-semibold text-ink/65">{tb.medianReply}</p>
                 <p className="mt-1 text-[18px] font-bold text-ink">{fmtDuration(totals!.median_first_response_seconds, tb, fmt)}</p>
               </div>
               <div>
-                <p className="text-[11px] font-semibold text-ink/50">{tb.p90Reply}</p>
+                <p className="text-[11px] font-semibold text-ink/65">{tb.p90Reply}</p>
                 <p className="mt-1 text-[18px] font-bold text-ink">{fmtDuration(totals!.p90_first_response_seconds, tb, fmt)}</p>
               </div>
               <div>
-                <p className="text-[11px] font-semibold text-ink/50">{tb.unanswered}</p>
+                <p className="text-[11px] font-semibold text-ink/65">{tb.unanswered}</p>
                 <p className="mt-1 text-[18px] font-bold text-ink">{totals!.unanswered_now === null || totals!.unanswered_now === undefined ? "—" : fmt(totals!.unanswered_now)}</p>
               </div>
             </div>
-            <p className="mt-3 text-[10px] text-ink/40">
+            <p className="mt-3 text-[10px] text-ink/65">
               {tb.metaGate}
             </p>
           </div>

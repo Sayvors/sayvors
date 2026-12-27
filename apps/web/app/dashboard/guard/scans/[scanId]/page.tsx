@@ -686,7 +686,7 @@ function DetailBlock({
   );
   return (
     <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3">
-      <h4 className="text-[11.5px] font-bold text-[var(--ui-ink)]">{title}</h4>
+      <h4 className="text-[11.5px] font-bold text-[var(--ui-text)]">{title}</h4>
       {entries.length === 0 ? (
         <p className="mt-1.5 text-[11px] text-[var(--ui-ink-2)]">{copy.noDetails}</p>
       ) : (
@@ -696,7 +696,7 @@ function DetailBlock({
               <dt className="w-[120px] shrink-0 font-semibold text-[var(--ui-ink-2)]">
                 {labelForKey(key, copy)}
               </dt>
-              <dd className="min-w-0 break-words text-[var(--ui-ink)]">
+              <dd className="min-w-0 break-words text-[var(--ui-text)]">
                 {(key === "reasons" || key === "signals") && Array.isArray(value) ? (
                   <span className="flex flex-wrap gap-1">
                     {value.map((item) => (
@@ -861,7 +861,7 @@ function CandidateLogSection({
   return (
     <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-4 shadow-[0_16px_40px_-36px_rgba(26,18,48,0.5)] sm:p-5 dark:shadow-none">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <h2 className="text-[14.5px] font-bold tracking-tight text-[var(--ui-ink)]">
+        <h2 className="text-[14.5px] font-bold tracking-tight text-[var(--ui-text)]">
           {copy.candidateLogTitle}
         </h2>
         <span className="rounded-full bg-[var(--ui-sunken)] px-2.5 py-1 text-[10.5px] font-bold text-[var(--ui-ink-2)]">
@@ -901,7 +901,7 @@ function CandidateLogSection({
             className={`h-7 rounded-full px-2.5 text-[10.5px] font-bold transition ${
               filter === value
                 ? "bg-deep-violet text-white"
-                : "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)] hover:text-[var(--ui-ink)]"
+                : "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)] hover:text-[var(--ui-text)]"
             }`}
           >
             {label}
@@ -912,7 +912,7 @@ function CandidateLogSection({
 
       {locations.length > 0 && (
         <div className="mt-3">
-          <h3 className="text-[11.5px] font-bold text-[var(--ui-ink)]">
+          <h3 className="text-[11.5px] font-bold text-[var(--ui-text)]">
             {copy.candidateLogLocations}
           </h3>
           <div className="mt-1.5 overflow-x-auto rounded-[8px] border border-[var(--ui-line)]">
@@ -931,7 +931,7 @@ function CandidateLogSection({
                     key={`loc-${row.place_id || index}-${row.verdict || ""}`}
                     className="border-b border-[var(--ui-line)]/70 last:border-0"
                   >
-                    <td className="break-all px-3 py-2 align-top text-[var(--ui-ink)]">
+                    <td className="break-all px-3 py-2 align-top text-[var(--ui-text)]">
                       <p className="font-semibold">{row.name || row.place_id || "—"}</p>
                       {row.place_id && row.name && (
                         <p className="text-[10px] text-[var(--ui-ink-2)]">{row.place_id}</p>
@@ -975,7 +975,7 @@ function CandidateLogSection({
 
       {websites.length > 0 && (
         <div className="mt-3">
-          <h3 className="text-[11.5px] font-bold text-[var(--ui-ink)]">
+          <h3 className="text-[11.5px] font-bold text-[var(--ui-text)]">
             {copy.candidateLogWebsites}
           </h3>
           <div className="mt-1.5 overflow-x-auto rounded-[8px] border border-[var(--ui-line)]">
@@ -996,7 +996,7 @@ function CandidateLogSection({
                     key={`web-${row.host || row.domain || index}-${row.verdict || ""}`}
                     className="border-b border-[var(--ui-line)]/70 last:border-0"
                   >
-                    <td className="break-all px-3 py-2 align-top text-[var(--ui-ink)]">
+                    <td className="break-all px-3 py-2 align-top text-[var(--ui-text)]">
                       <p className="font-semibold">{row.host || row.domain || "—"}</p>
                       {row.registrar && (
                         <p className="text-[10px] text-[var(--ui-ink-2)]">{row.registrar}</p>
@@ -1013,7 +1013,7 @@ function CandidateLogSection({
                         </p>
                       )}
                     </td>
-                    <td className="px-3 py-2 align-top font-semibold text-[var(--ui-ink)]">
+                    <td className="px-3 py-2 align-top font-semibold text-[var(--ui-text)]">
                       {row.score ?? 0}
                     </td>
                     <td className="px-3 py-2 align-top text-[var(--ui-ink-2)]">
@@ -1053,7 +1053,7 @@ function CandidateLogSection({
 
       {media.length > 0 && (
         <div className="mt-3">
-          <h3 className="text-[11.5px] font-bold text-[var(--ui-ink)]">
+          <h3 className="text-[11.5px] font-bold text-[var(--ui-text)]">
             {copy.candidateLogMedia}
           </h3>
           <div className="mt-1.5 overflow-x-auto rounded-[8px] border border-[var(--ui-line)]">
@@ -1073,7 +1073,7 @@ function CandidateLogSection({
                     key={`media-${row.media_name || row.place_id || index}-${row.verdict || ""}`}
                     className="border-b border-[var(--ui-line)]/70 last:border-0"
                   >
-                    <td className="break-all px-3 py-2 align-top text-[var(--ui-ink)]">
+                    <td className="break-all px-3 py-2 align-top text-[var(--ui-text)]">
                       <p className="font-semibold">
                         {row.branch || row.place_id || "—"}
                         {row.count ? ` ×${row.count}` : ""}
@@ -1164,7 +1164,7 @@ export default function GuardScanDetailPage() {
             <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--ui-ink-2)]">
               {copy.eyebrow}
             </p>
-            <h1 className="mt-1 text-[20px] font-bold tracking-tight text-[var(--ui-ink)] sm:text-[24px]">
+            <h1 className="mt-1 text-[20px] font-bold tracking-tight text-[var(--ui-text)] sm:text-[24px]">
               {copy.title}
             </h1>
             {scan && (
@@ -1202,7 +1202,7 @@ export default function GuardScanDetailPage() {
                   <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
                     {copy.status}
                   </p>
-                  <p className="mt-1 text-[12.5px] font-bold text-[var(--ui-ink)]">
+                  <p className="mt-1 text-[12.5px] font-bold text-[var(--ui-text)]">
                     {scan.status === "ok" ? copy.statusOk : copy.statusFailed}
                   </p>
                 </div>
@@ -1210,7 +1210,7 @@ export default function GuardScanDetailPage() {
                   <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
                     {copy.trigger}
                   </p>
-                  <p className="mt-1 text-[12.5px] font-bold text-[var(--ui-ink)]">
+                  <p className="mt-1 text-[12.5px] font-bold text-[var(--ui-text)]">
                     {scan.source === "manual"
                       ? copy.sourceManual
                       : scan.source === "mcp"
@@ -1222,7 +1222,7 @@ export default function GuardScanDetailPage() {
                   <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
                     {copy.when}
                   </p>
-                  <p className="mt-1 text-[12px] font-semibold text-[var(--ui-ink)]">
+                  <p className="mt-1 text-[12px] font-semibold text-[var(--ui-text)]">
                     {formatWhen(scan.created_at, locale)}
                   </p>
                 </div>
@@ -1230,7 +1230,7 @@ export default function GuardScanDetailPage() {
                   <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
                     {copy.newAlerts}
                   </p>
-                  <p className="mt-1 text-[16px] font-bold text-[var(--ui-ink)]">
+                  <p className="mt-1 text-[16px] font-bold text-[var(--ui-text)]">
                     {scan.alerts_created}
                   </p>
                 </div>
@@ -1238,7 +1238,7 @@ export default function GuardScanDetailPage() {
                   <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
                     {copy.keywords}
                   </p>
-                  <p className="mt-1 text-[16px] font-bold text-[var(--ui-ink)]">
+                  <p className="mt-1 text-[16px] font-bold text-[var(--ui-text)]">
                     {scan.queries}
                   </p>
                 </div>
@@ -1246,7 +1246,7 @@ export default function GuardScanDetailPage() {
                   <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
                     {copy.candidates}
                   </p>
-                  <p className="mt-1 text-[16px] font-bold text-[var(--ui-ink)]">
+                  <p className="mt-1 text-[16px] font-bold text-[var(--ui-text)]">
                     {scan.candidates}
                   </p>
                 </div>
@@ -1254,7 +1254,7 @@ export default function GuardScanDetailPage() {
                   <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
                     {copy.websiteQueries}
                   </p>
-                  <p className="mt-1 text-[16px] font-bold text-[var(--ui-ink)]">
+                  <p className="mt-1 text-[16px] font-bold text-[var(--ui-text)]">
                     {scan.website_queries ?? 0}
                   </p>
                 </div>
@@ -1262,7 +1262,7 @@ export default function GuardScanDetailPage() {
                   <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
                     {copy.websiteCandidates}
                   </p>
-                  <p className="mt-1 text-[16px] font-bold text-[var(--ui-ink)]">
+                  <p className="mt-1 text-[16px] font-bold text-[var(--ui-text)]">
                     {scan.website_candidates ?? 0}
                   </p>
                 </div>
@@ -1270,7 +1270,7 @@ export default function GuardScanDetailPage() {
                   <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
                     {copy.mediaChecked}
                   </p>
-                  <p className="mt-1 text-[16px] font-bold text-[var(--ui-ink)]">
+                  <p className="mt-1 text-[16px] font-bold text-[var(--ui-text)]">
                     {scan.media_checked ?? 0}
                   </p>
                 </div>
@@ -1278,7 +1278,7 @@ export default function GuardScanDetailPage() {
                   <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
                     {copy.mediaBaselined}
                   </p>
-                  <p className="mt-1 text-[16px] font-bold text-[var(--ui-ink)]">
+                  <p className="mt-1 text-[16px] font-bold text-[var(--ui-text)]">
                     {scan.media_baselined ?? 0}
                   </p>
                 </div>
@@ -1286,7 +1286,7 @@ export default function GuardScanDetailPage() {
                   <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
                     {copy.mediaFlagged}
                   </p>
-                  <p className="mt-1 text-[16px] font-bold text-[var(--ui-ink)]">
+                  <p className="mt-1 text-[16px] font-bold text-[var(--ui-text)]">
                     {scan.media_flagged ?? 0}
                   </p>
                 </div>
@@ -1294,7 +1294,7 @@ export default function GuardScanDetailPage() {
                   <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
                     {copy.brand}
                   </p>
-                  <p className="mt-1 text-[12.5px] font-bold text-[var(--ui-ink)]">
+                  <p className="mt-1 text-[12.5px] font-bold text-[var(--ui-text)]">
                     {scan.brand_name}
                   </p>
                 </div>
@@ -1325,7 +1325,7 @@ export default function GuardScanDetailPage() {
               (scan.website_review?.length ?? 0) > 0 && (
               <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-4 shadow-[0_16px_40px_-36px_rgba(26,18,48,0.5)] sm:p-5 dark:shadow-none">
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <h2 className="text-[14.5px] font-bold tracking-tight text-[var(--ui-ink)]">
+                  <h2 className="text-[14.5px] font-bold tracking-tight text-[var(--ui-text)]">
                     {copy.websiteReviewTitle}
                   </h2>
                   <span className="rounded-full bg-[var(--ui-sunken)] px-2.5 py-1 text-[10.5px] font-bold text-[var(--ui-ink-2)]">
@@ -1351,13 +1351,13 @@ export default function GuardScanDetailPage() {
                           key={`${item.host || item.domain || index}`}
                           className="border-b border-[var(--ui-line)]/70 last:border-0"
                         >
-                          <td className="break-all px-3 py-2 align-top text-[var(--ui-ink)]">
+                          <td className="break-all px-3 py-2 align-top text-[var(--ui-text)]">
                             {item.host || item.domain || "—"}
                           </td>
                           <td className="px-3 py-2 align-top text-[var(--ui-ink-2)]">
                             {item.alert_type || "—"}
                           </td>
-                          <td className="px-3 py-2 align-top font-semibold text-[var(--ui-ink)]">
+                          <td className="px-3 py-2 align-top font-semibold text-[var(--ui-text)]">
                             {item.score ?? 0}
                           </td>
                           <td className="px-3 py-2 align-top text-[var(--ui-ink-2)]">
@@ -1379,7 +1379,7 @@ export default function GuardScanDetailPage() {
 
             <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-4 shadow-[0_16px_40px_-36px_rgba(26,18,48,0.5)] sm:p-5 dark:shadow-none">
               <div className="flex flex-wrap items-start justify-between gap-2">
-                <h2 className="text-[14.5px] font-bold tracking-tight text-[var(--ui-ink)]">
+                <h2 className="text-[14.5px] font-bold tracking-tight text-[var(--ui-text)]">
                   {copy.alertsTitle}
                 </h2>
                 <span className="rounded-full bg-[var(--ui-sunken)] px-2.5 py-1 text-[10.5px] font-bold text-[var(--ui-ink-2)]">
@@ -1389,7 +1389,7 @@ export default function GuardScanDetailPage() {
 
               {scan.alerts.length === 0 ? (
                 <div className="mt-3 rounded-[8px] border border-dashed border-[var(--ui-line-strong)] bg-[var(--ui-sunken)]/25 p-5 text-center">
-                  <p className="text-[12.5px] font-semibold text-[var(--ui-ink)]">
+                  <p className="text-[12.5px] font-semibold text-[var(--ui-text)]">
                     {copy.noAlerts}
                   </p>
                   <p className="mt-1 text-[11.5px] text-[var(--ui-ink-2)]">
@@ -1527,7 +1527,7 @@ export default function GuardScanDetailPage() {
                                 {copy.severity}: {alert.severity}
                               </span>
                             </div>
-                            <p className="mt-2 text-[13.5px] font-bold text-[var(--ui-ink)]">
+                            <p className="mt-2 text-[13.5px] font-bold text-[var(--ui-text)]">
                               {alert.listing_name ||
                                 (isWebsite ? websiteDomain : alert.place_id)}
                             </p>
@@ -1568,7 +1568,7 @@ export default function GuardScanDetailPage() {
                         {isMedia && (
                           <div className="mt-3 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3 text-[11.5px]">
                             <div className="flex flex-wrap items-start justify-between gap-2">
-                              <p className="font-bold text-[var(--ui-ink)]">
+                              <p className="font-bold text-[var(--ui-text)]">
                                 {copy.mediaEvidence}
                               </p>
                               <span className="rounded-full bg-[var(--ui-sunken)] px-2 py-0.5 text-[10px] font-bold text-[var(--ui-ink-2)]">
@@ -1607,7 +1607,7 @@ export default function GuardScanDetailPage() {
                                   )}
                                 </div>
                                 {mediaSummary && (
-                                  <p className="mt-2 leading-relaxed text-[var(--ui-ink)]">
+                                  <p className="mt-2 leading-relaxed text-[var(--ui-text)]">
                                     {mediaSummary}
                                   </p>
                                 )}
@@ -1621,7 +1621,7 @@ export default function GuardScanDetailPage() {
                                 <dl className="mt-2 grid gap-1.5 sm:grid-cols-2">
                                   {mediaConfidence !== null && (
                                     <div>
-                                      <dt className="font-bold text-[var(--ui-ink)]">
+                                      <dt className="font-bold text-[var(--ui-text)]">
                                         {copy.mediaConfidence}
                                       </dt>
                                       <dd className="text-[var(--ui-ink-2)]">
@@ -1631,7 +1631,7 @@ export default function GuardScanDetailPage() {
                                   )}
                                   {mediaSha && (
                                     <div className="min-w-0">
-                                      <dt className="font-bold text-[var(--ui-ink)]">
+                                      <dt className="font-bold text-[var(--ui-text)]">
                                         {copy.mediaFingerprint}
                                       </dt>
                                       <dd className="break-all font-sans text-[10px] text-[var(--ui-ink-2)]">
@@ -1647,12 +1647,12 @@ export default function GuardScanDetailPage() {
 
                         {!isMedia && !fake && !isWebsite && changes.length > 0 && (
                           <div className="mt-3 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3">
-                            <h4 className="text-[11.5px] font-bold text-[var(--ui-ink)]">
+                            <h4 className="text-[11.5px] font-bold text-[var(--ui-text)]">
                               {copy.changesTitle}
                             </h4>
                             <ul className="mt-2 space-y-1.5 text-[11.5px]">
                               {changes.map((item, idx) => (
-                                <li key={`${alert.id}-${idx}`} className="text-[var(--ui-ink)]">
+                                <li key={`${alert.id}-${idx}`} className="text-[var(--ui-text)]">
                                   <strong>{item.label || item.field}:</strong>{" "}
                                   <span className="text-red-700 line-through">
                                     {String(item.old ?? "—")}
@@ -1698,7 +1698,7 @@ export default function GuardScanDetailPage() {
                             <>
                               <Link
                                 href={`/dashboard/guard/alerts/${encodeURIComponent(alert.id)}/report-guide`}
-                                className="inline-flex h-8 items-center justify-center rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-3 text-[11.5px] font-bold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)]"
+                                className="inline-flex h-8 items-center justify-center rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-3 text-[11.5px] font-bold text-[var(--ui-text)] transition hover:bg-[var(--ui-sunken)]"
                               >
                                 {copy.reportGuide}
                               </Link>
@@ -1707,7 +1707,7 @@ export default function GuardScanDetailPage() {
                                   href={websiteUrl}
                                   target="_blank"
                                   rel="noreferrer"
-                                  className="inline-flex h-8 items-center justify-center rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-3 text-[11.5px] font-bold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)]"
+                                  className="inline-flex h-8 items-center justify-center rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-3 text-[11.5px] font-bold text-[var(--ui-text)] transition hover:bg-[var(--ui-sunken)]"
                                 >
                                   {copy.openWebsite}
                                 </a>
@@ -1727,7 +1727,7 @@ export default function GuardScanDetailPage() {
                             <>
                               <Link
                                 href={`/dashboard/guard/alerts/${encodeURIComponent(alert.id)}/report-guide`}
-                                className="inline-flex h-8 items-center justify-center rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-3 text-[11.5px] font-bold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)]"
+                                className="inline-flex h-8 items-center justify-center rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-3 text-[11.5px] font-bold text-[var(--ui-text)] transition hover:bg-[var(--ui-sunken)]"
                               >
                                 {copy.reportGuide}
                               </Link>
@@ -1736,7 +1736,7 @@ export default function GuardScanDetailPage() {
                                   href={maps}
                                   target="_blank"
                                   rel="noreferrer"
-                                  className="inline-flex h-8 items-center justify-center rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-3 text-[11.5px] font-bold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)]"
+                                  className="inline-flex h-8 items-center justify-center rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-3 text-[11.5px] font-bold text-[var(--ui-text)] transition hover:bg-[var(--ui-sunken)]"
                                 >
                                   {copy.googleMaps}
                                 </a>

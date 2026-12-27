@@ -219,12 +219,12 @@ function TicketCard({
               </span>
             </div>
 
-            <h3 className="mt-1.5 text-[14px] font-bold text-[var(--ui-ink)]">
+            <h3 className="mt-1.5 text-[14px] font-bold text-[var(--ui-text)]">
               {ticket.subject || ticket.source_ref}
             </h3>
 
             <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-[var(--ui-ink-2)]">
-              {branchName && <span className="font-semibold text-[var(--ui-ink)]">{branchName}</span>}
+              {branchName && <span className="font-semibold text-[var(--ui-text)]">{branchName}</span>}
               {sla && (
                 <span className={sla.tone}>
                   {ticket.overdue ? copy.lateBy : copy.dueIn} {sla.text}
@@ -250,7 +250,7 @@ function TicketCard({
                     type="button"
                     onClick={() => onPatch({ status: "acknowledged" })}
                     disabled={busy}
-                    className="rounded-lg border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-[10.5px] font-semibold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)] disabled:opacity-40"
+                    className="rounded-lg border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-[10.5px] font-semibold text-[var(--ui-text)] transition hover:bg-[var(--ui-sunken)] disabled:opacity-40"
                   >
                     {copy.acknowledge}
                   </button>
@@ -292,7 +292,7 @@ function TicketCard({
           {ticket.body && (
             <p
               dir="auto"
-              className="whitespace-pre-wrap rounded-[8px] border-s-2 border-deep-violet/50 bg-[var(--ui-sunken)] px-3 py-2.5 text-[12.5px] leading-5 text-[var(--ui-ink)]"
+              className="whitespace-pre-wrap rounded-[8px] border-s-2 border-deep-violet/50 bg-[var(--ui-sunken)] px-3 py-2.5 text-[12.5px] leading-5 text-[var(--ui-text)]"
             >
               {ticket.body}
             </p>
@@ -300,15 +300,15 @@ function TicketCard({
           <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 text-[11px] sm:grid-cols-4">
             <div>
               <dt className="font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)] text-[9px]">{copy.branch}</dt>
-              <dd className="text-[var(--ui-ink)]">{branchName ?? "—"}</dd>
+              <dd className="text-[var(--ui-text)]">{branchName ?? "—"}</dd>
             </div>
             <div>
               <dt className="font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)] text-[9px]">{copy.severity}</dt>
-              <dd className="text-[var(--ui-ink)]">{copy.severityLabel[ticket.severity]}</dd>
+              <dd className="text-[var(--ui-text)]">{copy.severityLabel[ticket.severity]}</dd>
             </div>
             <div>
               <dt className="font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)] text-[9px]">{copy.firstResponse}</dt>
-              <dd className="text-[var(--ui-ink)]">
+              <dd className="text-[var(--ui-text)]">
                 {ticket.first_response_at
                   ? new Date(ticket.first_response_at).toLocaleString(dateLocale, { dateStyle: "medium", timeStyle: "short" })
                   : "—"}
@@ -316,7 +316,7 @@ function TicketCard({
             </div>
             <div>
               <dt className="font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)] text-[9px]">{copy.dueIn}</dt>
-              <dd className="text-[var(--ui-ink)]">
+              <dd className="text-[var(--ui-text)]">
                 {ticket.sla_due_at
                   ? new Date(ticket.sla_due_at).toLocaleString(dateLocale, { dateStyle: "medium", timeStyle: "short" })
                   : "—"}
@@ -334,7 +334,7 @@ function TicketCard({
               rows={2}
               maxLength={2000}
               placeholder={copy.notePh}
-              className="mt-1 w-full resize-y rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-2 text-[12.5px] leading-5 text-[var(--ui-ink)] outline-none transition focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-line-strong)]"
+              className="mt-1 w-full resize-y rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-2 text-[12.5px] leading-5 text-[var(--ui-text)] outline-none transition focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-line-strong)]"
             />
           </label>
           <div className="mt-2">
@@ -417,7 +417,7 @@ export default function TicketsPage() {
             <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--ui-ink-2)]">
               {copy.eyebrow}
             </p>
-            <h1 className="mt-1 text-[20px] font-bold tracking-tight text-[var(--ui-ink)] sm:text-[24px]">
+            <h1 className="mt-1 text-[20px] font-bold tracking-tight text-[var(--ui-text)] sm:text-[24px]">
               {copy.title}
             </h1>
             <p className="mt-1 max-w-2xl text-[12px] leading-relaxed text-[var(--ui-ink-2)] sm:text-[13px]">
@@ -430,7 +430,7 @@ export default function TicketsPage() {
               void queryClient.invalidateQueries({ queryKey: ["tickets"] });
               void queryClient.invalidateQueries({ queryKey: ["ticket-stats"] });
             }}
-            className="h-9 shrink-0 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3.5 text-[11.5px] font-semibold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)]"
+            className="h-9 shrink-0 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3.5 text-[11.5px] font-semibold text-[var(--ui-text)] transition hover:bg-[var(--ui-sunken)]"
           >
             {copy.refresh}
           </button>
@@ -438,7 +438,7 @@ export default function TicketsPage() {
 
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {[
-            { label: copy.open, value: stats?.open ?? 0, tone: "text-[var(--ui-ink)]" },
+            { label: copy.open, value: stats?.open ?? 0, tone: "text-[var(--ui-text)]" },
             { label: copy.overdue, value: stats?.overdue ?? 0, tone: "text-coral" },
             { label: copy.resolvedToday, value: stats?.resolved_today ?? 0, tone: "text-emerald-600" },
             {
@@ -447,7 +447,7 @@ export default function TicketsPage() {
                 stats?.avg_first_response_minutes === null || stats?.avg_first_response_minutes === undefined
                   ? copy.none
                   : `${Math.round(stats.avg_first_response_minutes)}${locale === "ar" ? "د" : "m"}`,
-              tone: "text-[var(--ui-ink)]",
+              tone: "text-[var(--ui-text)]",
             },
           ].map((s) => (
             <div key={s.label} className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-2.5">
@@ -479,7 +479,7 @@ export default function TicketsPage() {
             value={severity}
             onChange={(e) => setSeverity(e.target.value)}
             aria-label={copy.severity}
-            className="h-8 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2 text-[11px] font-semibold text-[var(--ui-ink)] outline-none"
+            className="h-8 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2 text-[11px] font-semibold text-[var(--ui-text)] outline-none"
           >
             <option value="">{copy.severity}: {copy.all}</option>
             {(["critical", "high", "medium", "low"] as const).map((s) => (
@@ -490,7 +490,7 @@ export default function TicketsPage() {
             value={branch}
             onChange={(e) => setBranch(e.target.value)}
             aria-label={copy.branch}
-            className="h-8 max-w-[220px] rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2 text-[11px] font-semibold text-[var(--ui-ink)] outline-none"
+            className="h-8 max-w-[220px] rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2 text-[11px] font-semibold text-[var(--ui-text)] outline-none"
           >
             <option value="">{copy.allBranches}</option>
             {(channelsQuery.data ?? []).map((c) => (
@@ -525,7 +525,7 @@ export default function TicketsPage() {
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[var(--ui-sunken)] text-[18px]" aria-hidden>
               ✓
             </div>
-            <p className="mt-3 text-[14px] font-semibold text-[var(--ui-ink)]">{copy.emptyTitle}</p>
+            <p className="mt-3 text-[14px] font-semibold text-[var(--ui-text)]">{copy.emptyTitle}</p>
             <p className="mx-auto mt-1 max-w-sm text-[12px] leading-5 text-[var(--ui-ink-2)]">{copy.emptyBody}</p>
           </div>
         ) : (

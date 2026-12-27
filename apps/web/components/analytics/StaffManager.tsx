@@ -133,7 +133,7 @@ export default function StaffManager() {
   return (
     <div className="space-y-4">
       {notice && (
-        <p role="status" className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)] px-3 py-2 text-[12px] font-medium text-[var(--ui-ink)]">
+        <p role="status" className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)] px-3 py-2 text-[12px] font-medium text-[var(--ui-text)]">
           {notice}
         </p>
       )}
@@ -144,7 +144,7 @@ export default function StaffManager() {
       )}
 
       <div className="rounded-[8px] border border-[var(--ui-line)] p-4">
-        <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">
+        <h3 className="text-[13px] font-bold text-[var(--ui-text)]">
           {addName ? `Add "${addName}" as an employee` : "Add an employee"}
         </h3>
         <p className="mt-0.5 text-[11.5px] text-[var(--ui-ink-2)]">
@@ -156,13 +156,13 @@ export default function StaffManager() {
             onChange={(e) => setName(e.target.value)}
             placeholder="Name (e.g. Ahmad)"
             aria-label="Employee name"
-            className="rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-3 py-2 text-[13px] text-[var(--ui-ink)] outline-none focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
+            className="rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-3 py-2 text-[13px] text-[var(--ui-text)] outline-none focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
           />
           <select
             value={listingId}
             onChange={(e) => setListingId(e.target.value)}
             aria-label="Branch"
-            className="rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-3 py-2 text-[13px] text-[var(--ui-ink)]"
+            className="rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-3 py-2 text-[13px] text-[var(--ui-text)]"
           >
             {branches.length === 0 && <option value="">No branches connected</option>}
             {branches.map((b) => (
@@ -183,7 +183,7 @@ export default function StaffManager() {
           onChange={(e) => setAliases(e.target.value)}
           placeholder="Aliases, comma-separated (e.g. Ahmed, Ahmad Ali)"
           aria-label="Name aliases"
-          className="mt-2 w-full rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-2 text-[12px] text-[var(--ui-ink)] outline-none focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
+          className="mt-2 w-full rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-2 text-[12px] text-[var(--ui-text)] outline-none focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
         />
       </div>
 
@@ -198,7 +198,7 @@ export default function StaffManager() {
           {employees.map((emp) => (
             <li key={emp.id} className="flex flex-wrap items-center gap-2 rounded-[8px] border border-[var(--ui-line)] px-3 py-2.5">
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[13px] font-bold text-[var(--ui-ink)]">
+                <p className="truncate text-[13px] font-bold text-[var(--ui-text)]">
                   {emp.name}
                   {!emp.active && (
                     <span className="ml-2 rounded-full bg-[var(--ui-sunken)] px-2 py-0.5 text-[10px] font-bold uppercase text-[var(--ui-ink-2)]">Inactive</span>
@@ -211,14 +211,14 @@ export default function StaffManager() {
               </div>
               <Link
                 href={`/dashboard/analytics/staff/${emp.id}`}
-                className="rounded-[8px] border border-[var(--ui-line-strong)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)]"
+                className="rounded-[8px] border border-[var(--ui-line-strong)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ui-text)] transition hover:bg-[var(--ui-sunken)]"
               >
                 View profile
               </Link>
               <button
                 type="button"
                 onClick={() => toggleActive(emp)}
-                className="rounded-[8px] border border-[var(--ui-line-strong)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)]"
+                className="rounded-[8px] border border-[var(--ui-line-strong)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ui-text)] transition hover:bg-[var(--ui-sunken)]"
               >
                 {emp.active ? "Deactivate" : "Activate"}
               </button>

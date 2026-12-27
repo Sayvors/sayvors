@@ -340,7 +340,7 @@ function GenericPreview({
   return (
     <div className="mx-auto overflow-hidden rounded-[8px] border border-[var(--ui-line)] bg-white shadow-sm" style={{ width: PREVIEW_W }}>
       <div className="flex items-center gap-2.5 px-3.5 py-2.5">
-        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--ui-sunken)] text-[12px] font-bold text-[var(--ui-ink)]">
+        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--ui-sunken)] text-[12px] font-bold text-[var(--ui-text)]">
           &#10022;
         </span>
         <span className="text-[13px] font-bold text-[#111]">{label}</span>

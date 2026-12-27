@@ -636,7 +636,7 @@ function AttentionQueue() {
       <div className={`${allClear ? "" : "mb-2 "}flex items-center gap-2`}>
         <span className={`h-2 w-2 rounded-full ${allClear ? "bg-emerald-500" : "bg-coral"}`} aria-hidden />
         <h2 className="text-[13px] font-semibold tracking-tight text-ink dark:text-fog">{allClear ? t.dashboard.attention.allClear : t.dashboard.attention.needsAttention}</h2>
-        {allClear && <span className="text-[12px] text-ink/45 dark:text-fog/45">{t.dashboard.attention.nothingUrgent}</span>}
+        {allClear && <span className="text-[12px] text-ink/65 dark:text-fog/65">{t.dashboard.attention.nothingUrgent}</span>}
       </div>
       {!allClear && (
         <ul className="divide-y divide-ink/[0.05] dark:divide-fog/[0.05]">
@@ -651,9 +651,9 @@ function AttentionQueue() {
                 <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-coral" aria-hidden />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[13px] font-semibold text-ink dark:text-fog">{draftTitle}</span>
-                  <span className="block truncate text-[11px] text-ink/45 dark:text-fog/45">{t.dashboard.attention.checkAndPublish}</span>
+                  <span className="block truncate text-[11px] text-ink/65 dark:text-fog/65">{t.dashboard.attention.checkAndPublish}</span>
                 </span>
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden className={`h-3.5 w-3.5 shrink-0 text-ink/25 dark:text-fog/25 transition group-hover:text-deep-violet dark:group-hover:text-violet-soft ${draftsOpen ? "rotate-180" : ""}`}>
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden className={`h-3.5 w-3.5 shrink-0 text-ink/65 dark:text-fog/65 transition group-hover:text-deep-violet dark:group-hover:text-violet-soft ${draftsOpen ? "rotate-180" : ""}`}>
                   <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </button>
@@ -667,16 +667,16 @@ function AttentionQueue() {
                      const locName = channelNames[d.channel_id] ?? "Location";
                      return (
                        <div key={d.id} className="rounded-[8px] border border-ink/[0.06] dark:border-fog/[0.06] bg-white dark:bg-[#1d1636] p-3">
-                         <div className="flex items-center gap-1.5 text-[11px] text-ink/50 dark:text-fog/50">
+                         <div className="flex items-center gap-1.5 text-[11px] text-ink/65 dark:text-fog/65">
                            <span aria-label={`${d.rating} out of 5 stars`} className="font-bold text-amber-600">{"★".repeat(Math.max(0, Math.min(5, d.rating)))}</span>
                            <span className="truncate font-semibold text-ink dark:text-fog">{d.reviewer_name ?? "Anonymous"}</span>
-                           <span className="rounded-[8px] bg-ink/[0.06] dark:bg-fog/[0.06] px-2 py-0.5 text-[10px] font-medium text-ink/50 dark:text-fog/50">{locName}</span>
+                           <span className="rounded-[8px] bg-ink/[0.06] dark:bg-fog/[0.06] px-2 py-0.5 text-[10px] font-medium text-ink/65 dark:text-fog/65">{locName}</span>
                          </div>
                         {d.review_text && (
                           <p className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-ink/60 dark:text-fog/60">“{d.review_text}”</p>
                         )}
                         <div className="mt-2 rounded-[8px] bg-deep-violet/[0.05] dark:bg-violet-soft/[0.05] p-2.5">
-                          <p className="text-[9px] font-bold uppercase tracking-wide text-deep-violet/60 dark:text-violet-soft/60">
+                          <p className="text-[9px] font-bold uppercase tracking-wide text-deep-violet/75 dark:text-violet-soft/60">
                             {t.dashboard.attention.aiDraftLabel}{(d.generation_attempt ?? 1) > 1 ? ` · ${t.dashboard.attention.tryN(d.generation_attempt ?? 1)}` : ""}
                           </p>
                           {editingDraftId === d.id ? (
@@ -693,7 +693,7 @@ function AttentionQueue() {
                                 <button
                                   onClick={() => setEditingDraftId(null)}
                                   disabled={savingDraftId !== null}
-                                  className="rounded-[8px] px-2.5 py-1 text-[11px] font-semibold text-ink/50 dark:text-fog/50 hover:bg-ink/[0.04] dark:hover:bg-fog/[0.04] disabled:opacity-40"
+                                  className="rounded-[8px] px-2.5 py-1 text-[11px] font-semibold text-ink/65 dark:text-fog/65 hover:bg-ink/[0.04] dark:hover:bg-fog/[0.04] disabled:opacity-40"
                                 >
                                   {t.dashboard.attention.cancel}
                                 </button>
@@ -796,13 +796,13 @@ function AttentionQueue() {
                 <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-sky-500" aria-hidden />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[13px] font-semibold text-ink dark:text-fog">{scheduledTitle}</span>
-                  <span className="block truncate text-[11px] text-ink/45 dark:text-fog/45">
+                  <span className="block truncate text-[11px] text-ink/65 dark:text-fog/65">
                     {scheduled[0]
                       ? `${t.dashboard.attention.next}: ${scheduled[0].title} · ${fmtWhen(scheduled[0].at, locale, { today: t.dashboard.attention.todayWord, tomorrow: t.dashboard.attention.tomorrowWord })}`
                       : t.dashboard.attention.queuedToPublish}
                   </span>
                 </span>
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden className={`h-3.5 w-3.5 shrink-0 text-ink/25 dark:text-fog/25 transition group-hover:text-deep-violet dark:group-hover:text-violet-soft ${scheduledOpen ? "rotate-180" : ""}`}>
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden className={`h-3.5 w-3.5 shrink-0 text-ink/65 dark:text-fog/65 transition group-hover:text-deep-violet dark:group-hover:text-violet-soft ${scheduledOpen ? "rotate-180" : ""}`}>
                   <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </button>
@@ -814,7 +814,7 @@ function AttentionQueue() {
                         <span aria-hidden className="text-[13px]">{s.kind === "post" ? "📝" : "📸"}</span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[12px] font-semibold text-ink dark:text-fog">{s.title}</span>
-                          <span className="block truncate text-[11px] text-ink/45 dark:text-fog/45">{s.location} · {t.dashboard.attention.goesLive} {fmtWhen(s.at, locale, { today: t.dashboard.attention.todayWord, tomorrow: t.dashboard.attention.tomorrowWord })}</span>
+                          <span className="block truncate text-[11px] text-ink/65 dark:text-fog/65">{s.location} · {t.dashboard.attention.goesLive} {fmtWhen(s.at, locale, { today: t.dashboard.attention.todayWord, tomorrow: t.dashboard.attention.tomorrowWord })}</span>
                         </span>
                       </div>
                     </div>
@@ -852,13 +852,13 @@ function AttentionQueue() {
                 <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-coral" aria-hidden />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[13px] font-semibold text-ink dark:text-fog">{failedTitle}</span>
-                  <span className="block truncate text-[11px] text-ink/45 dark:text-fog/45">
+                  <span className="block truncate text-[11px] text-ink/65 dark:text-fog/65">
                     {needsReconnect
                       ? t.dashboard.attention.googleAccessExpired
                       : t.dashboard.attention.publishingFailed}
                   </span>
                 </span>
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden className={`h-3.5 w-3.5 shrink-0 text-ink/25 dark:text-fog/25 transition group-hover:text-deep-violet dark:group-hover:text-violet-soft ${failedOpen ? "rotate-180" : ""}`}>
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden className={`h-3.5 w-3.5 shrink-0 text-ink/65 dark:text-fog/65 transition group-hover:text-deep-violet dark:group-hover:text-violet-soft ${failedOpen ? "rotate-180" : ""}`}>
                   <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </button>
@@ -872,16 +872,16 @@ function AttentionQueue() {
                      const locName = channelNames[d.channel_id] ?? "Location";
                      return (
                        <div key={d.id} className="rounded-[8px] border border-ink/[0.06] dark:border-fog/[0.06] bg-white dark:bg-[#1d1636] p-3">
-                         <div className="flex items-center gap-1.5 text-[11px] text-ink/50 dark:text-fog/50">
+                         <div className="flex items-center gap-1.5 text-[11px] text-ink/65 dark:text-fog/65">
                            <span aria-label={`${d.rating} out of 5 stars`} className="font-bold text-amber-600">{"★".repeat(Math.max(0, Math.min(5, d.rating)))}</span>
                            <span className="truncate font-semibold text-ink dark:text-fog">{d.reviewer_name ?? "Anonymous"}</span>
-                           <span className="rounded-[8px] bg-ink/[0.06] dark:bg-fog/[0.06] px-2 py-0.5 text-[10px] font-medium text-ink/50 dark:text-fog/50">{locName}</span>
+                           <span className="rounded-[8px] bg-ink/[0.06] dark:bg-fog/[0.06] px-2 py-0.5 text-[10px] font-medium text-ink/65 dark:text-fog/65">{locName}</span>
                          </div>
                         {d.review_text && (
                           <p className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-ink/60 dark:text-fog/60">“{d.review_text}”</p>
                         )}
                         <div className="mt-2 rounded-[8px] bg-ink/[0.03] dark:bg-fog/[0.03] p-2.5">
-                          <p className="text-[9px] font-bold uppercase tracking-wide text-ink/40 dark:text-fog/40">
+                          <p className="text-[9px] font-bold uppercase tracking-wide text-ink/65 dark:text-fog/65">
                             {t.dashboard.attention.failedDraftLabel}{(d.generation_attempt ?? 1) > 1 ? ` · ${t.dashboard.attention.tryN(d.generation_attempt ?? 1)}` : ""}
                           </p>
                           <p className="mt-0.5 line-clamp-2 text-[12px] leading-relaxed text-ink/60 dark:text-fog/60">{d.reply_text || "—"}</p>
@@ -943,9 +943,9 @@ function AttentionQueue() {
                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-deep-violet" aria-hidden />
                  <span className="min-w-0 flex-1">
                    <span className="block truncate text-[13px] font-semibold text-ink dark:text-fog">{editedTitle}</span>
-                   <span className="block truncate text-[11px] text-ink/45 dark:text-fog/45">{t.dashboard.attention.seeWhatChanged}</span>
+                   <span className="block truncate text-[11px] text-ink/65 dark:text-fog/65">{t.dashboard.attention.seeWhatChanged}</span>
                  </span>
-                 <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden className={`h-3.5 w-3.5 shrink-0 text-ink/25 dark:text-fog/25 transition group-hover:text-deep-violet dark:group-hover:text-violet-soft ${editedOpen ? "rotate-180" : ""}`}>
+                 <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden className={`h-3.5 w-3.5 shrink-0 text-ink/65 dark:text-fog/65 transition group-hover:text-deep-violet dark:group-hover:text-violet-soft ${editedOpen ? "rotate-180" : ""}`}>
                    <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
                  </svg>
                </button>
@@ -960,20 +960,20 @@ function AttentionQueue() {
                      const busy = draft != null && editedApprovingId === draft.id;
                      return (
                        <div key={d.id} className="rounded-[8px] border border-ink/[0.06] dark:border-fog/[0.06] bg-white dark:bg-[#1d1636] p-3">
-                         <div className="flex items-center gap-1.5 text-[11px] text-ink/50 dark:text-fog/50">
+                         <div className="flex items-center gap-1.5 text-[11px] text-ink/65 dark:text-fog/65">
                            <span aria-label={`${d.rating} out of 5 stars`} className="font-bold text-amber-600">{"★".repeat(Math.max(0, Math.min(5, d.rating)))}</span>
                            {d.previous_rating != null && d.previous_rating !== d.rating && (
-                             <span aria-label={`was ${d.previous_rating} stars`} className="text-[10px] font-medium text-ink/40 dark:text-fog/40 line-through">{d.previous_rating}★</span>
+                             <span aria-label={`was ${d.previous_rating} stars`} className="text-[10px] font-medium text-ink/65 dark:text-fog/65 line-through">{d.previous_rating}★</span>
                            )}
                            <span className="truncate font-semibold text-ink dark:text-fog">{d.reviewer_name ?? "Anonymous"}</span>
-                           <span className="rounded-[8px] bg-ink/[0.06] dark:bg-fog/[0.06] px-2 py-0.5 text-[10px] font-medium text-ink/50 dark:text-fog/50">{locName}</span>
+                           <span className="rounded-[8px] bg-ink/[0.06] dark:bg-fog/[0.06] px-2 py-0.5 text-[10px] font-medium text-ink/65 dark:text-fog/65">{locName}</span>
                          </div>
                          {d.review_text && (
                            <p className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-ink/60 dark:text-fog/60">“{d.review_text}”</p>
                          )}
                          {draft ? (
                            <div className="mt-2 rounded-[8px] bg-deep-violet/[0.05] dark:bg-violet-soft/[0.05] p-2.5">
-                             <p className="text-[9px] font-bold uppercase tracking-wide text-deep-violet/60 dark:text-violet-soft/60">
+                             <p className="text-[9px] font-bold uppercase tracking-wide text-deep-violet/75 dark:text-violet-soft/60">
                                {t.dashboard.attention.aiDraftRefreshed}{(draft.generation_attempt ?? 1) > 1 ? ` · ${t.dashboard.attention.tryN(draft.generation_attempt ?? 1)}` : ""}
                              </p>
                              <p className="mt-0.5 line-clamp-3 text-[12px] leading-relaxed text-ink/80 dark:text-fog/80">{draft.reply_text}</p>
@@ -997,7 +997,7 @@ function AttentionQueue() {
                            </div>
                          ) : (
                            <div className="mt-2 flex items-center justify-between gap-2 rounded-[8px] bg-ink/[0.03] dark:bg-fog/[0.03] px-3 py-2.5">
-                             <p className="text-[11px] leading-4 text-ink/45 dark:text-fog/45">{t.dashboard.attention.noAiDraftYet}</p>
+                             <p className="text-[11px] leading-4 text-ink/65 dark:text-fog/65">{t.dashboard.attention.noAiDraftYet}</p>
                              <button
                                onClick={() => void generateEditedDraft(d)}
                                disabled={editedGeneratingId === d.id}
@@ -1012,7 +1012,7 @@ function AttentionQueue() {
                            </div>
                          )}
                          <div className="mt-2 flex items-center justify-between">
-                           <span className="text-[10px] font-bold uppercase tracking-wide text-deep-violet/60 dark:text-violet-soft/60">{t.dashboard.attention.editedAfterSync}</span>
+                           <span className="text-[10px] font-bold uppercase tracking-wide text-deep-violet/75 dark:text-violet-soft/60">{t.dashboard.attention.editedAfterSync}</span>
                            <Link href="/dashboard/reviews?tab=edited" className="text-[11px] font-bold text-deep-violet dark:text-violet-soft underline underline-offset-2 hover:text-deep-violet/80 dark:hover:text-violet-soft/80">{t.dashboard.attention.seeWhatChangedArrow}</Link>
                          </div>
                        </div>
@@ -1036,9 +1036,9 @@ function AttentionQueue() {
                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden />
                  <span className="min-w-0 flex-1">
                    <span className="block truncate text-[13px] font-semibold text-ink dark:text-fog">{flaggedTitle}</span>
-                   <span className="block truncate text-[11px] text-ink/45 dark:text-fog/45">{t.dashboard.attention.markedUnavailable}</span>
+                   <span className="block truncate text-[11px] text-ink/65 dark:text-fog/65">{t.dashboard.attention.markedUnavailable}</span>
                  </span>
-                 <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden className={`h-3.5 w-3.5 shrink-0 text-ink/25 dark:text-fog/25 transition group-hover:text-deep-violet dark:group-hover:text-violet-soft ${flaggedOpen ? "rotate-180" : ""}`}>
+                 <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden className={`h-3.5 w-3.5 shrink-0 text-ink/65 dark:text-fog/65 transition group-hover:text-deep-violet dark:group-hover:text-violet-soft ${flaggedOpen ? "rotate-180" : ""}`}>
                    <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
                  </svg>
                </button>
@@ -1048,10 +1048,10 @@ function AttentionQueue() {
                      const locName = channelNames[d.channel_id] ?? "Location";
                      return (
                        <div key={d.review_id} className="rounded-[8px] border border-ink/[0.06] dark:border-fog/[0.06] bg-white dark:bg-[#1d1636] p-3">
-                         <div className="flex items-center gap-1.5 text-[11px] text-ink/50 dark:text-fog/50">
+                         <div className="flex items-center gap-1.5 text-[11px] text-ink/65 dark:text-fog/65">
                            <span aria-label={`${d.rating} out of 5 stars`} className="font-bold text-amber-600">{"★".repeat(Math.max(0, Math.min(5, d.rating)))}</span>
                            <span className="truncate font-semibold text-ink dark:text-fog">{d.reviewer_name ?? "Anonymous"}</span>
-                           <span className="rounded-[8px] bg-ink/[0.06] dark:bg-fog/[0.06] px-2 py-0.5 text-[10px] font-medium text-ink/50 dark:text-fog/50">{locName}</span>
+                           <span className="rounded-[8px] bg-ink/[0.06] dark:bg-fog/[0.06] px-2 py-0.5 text-[10px] font-medium text-ink/65 dark:text-fog/65">{locName}</span>
                          </div>
                          {d.review_text && (
                            <p className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-ink/60 dark:text-fog/60">&quot;{d.review_text}&quot;</p>
@@ -1076,9 +1076,9 @@ function AttentionQueue() {
                 <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${item.severity === "high" ? "bg-coral" : "bg-amber-500"}`} aria-hidden />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[13px] font-semibold text-ink dark:text-fog">{item.title}</span>
-                  <span className="block truncate text-[11px] text-ink/45 dark:text-fog/45">{item.detail}</span>
+                  <span className="block truncate text-[11px] text-ink/65 dark:text-fog/65">{item.detail}</span>
                 </span>
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden className="h-3.5 w-3.5 shrink-0 text-ink/25 dark:text-fog/25 transition group-hover:translate-x-0.5 group-hover:text-deep-violet dark:group-hover:text-violet-soft">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden className="h-3.5 w-3.5 shrink-0 text-ink/65 dark:text-fog/65 transition group-hover:translate-x-0.5 group-hover:text-deep-violet dark:group-hover:text-violet-soft">
                   <path d="M6 4l4 4-4 4" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </Link>
@@ -1287,7 +1287,7 @@ export default function DashboardPage() {
   }, []);
 
   return (
-    <div className="h-full overflow-y-auto p-4 sm:p-6 space-y-5 bg-[#f3f0ff] dark:bg-[#14101f]">
+    <div className="h-full overflow-y-auto p-4 sm:p-6 space-y-5 bg-fog dark:bg-ink">
       {brandProtectionAllowed === false ? (
         <PlanRequiredCard feature="brand_protection" compact />
       ) : (
@@ -1330,20 +1330,20 @@ export default function DashboardPage() {
                     {allDone ? t.dashboard.start.allSet : t.dashboard.start.doneOf.replace("{done}", String(completed)).replace("{total}", String(total))}
                   </span>
                 </span>
-                <span className="mt-0.5 block text-[12px] text-ink/55 dark:text-fog/55">
+                <span className="mt-0.5 block text-[12px] text-ink/65 dark:text-fog/65">
                   {allDone
                     ? t.dashboard.start.subtitleDone
                     : t.dashboard.start.subtitleTodo}
                 </span>
               </span>
-              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden className={`h-4 w-4 shrink-0 text-ink/30 dark:text-fog/30 transition-transform ${checklistOpen ? "rotate-180" : ""}`}>
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden className={`h-4 w-4 shrink-0 text-ink/65 dark:text-fog/65 transition-transform ${checklistOpen ? "rotate-180" : ""}`}>
                 <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </button>
             <button
               onClick={dismissChecklist}
               title="Hide this checklist (saved to your account)"
-              className="shrink-0 rounded-[8px] px-2 py-1 text-[12px] font-semibold text-ink/40 dark:text-fog/40 transition hover:bg-ink/[0.04] dark:hover:bg-fog/[0.04] hover:text-ink dark:hover:text-fog"
+              className="shrink-0 rounded-[8px] px-2 py-1 text-[12px] font-semibold text-ink/65 dark:text-fog/65 transition hover:bg-ink/[0.04] dark:hover:bg-fog/[0.04] hover:text-ink dark:hover:text-fog"
             >
               {t.dashboard.start.dismiss}
             </button>
@@ -1384,7 +1384,7 @@ export default function DashboardPage() {
                         ? "bg-deep-violet text-white"
                         : isNext
                           ? "bg-deep-violet text-white ring-4 ring-deep-violet/15 dark:ring-violet-soft/15"
-                          : "bg-ink/[0.06] dark:bg-fog/[0.06] text-ink/45 dark:text-fog/45"
+                          : "bg-ink/[0.06] dark:bg-fog/[0.06] text-ink/65 dark:text-fog/65"
                     }`}
                   >
                     {isDone ? (
@@ -1396,7 +1396,7 @@ export default function DashboardPage() {
                     )}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className={`text-[13px] font-semibold ${isDone ? "text-ink/40 dark:text-fog/40 line-through" : "text-ink dark:text-fog"}`}>
+                    <p className={`text-[13px] font-semibold ${isDone ? "text-ink/65 dark:text-fog/65 line-through" : "text-ink dark:text-fog"}`}>
                       {item.label}
                       {isNext && !isDone && (
                         <span className="ml-2 rounded-[8px] bg-deep-violet px-2 py-0.5 align-middle text-[8px] font-bold uppercase tracking-wide text-white">
@@ -1421,7 +1421,7 @@ export default function DashboardPage() {
                         aria-label={isDone ? t.dashboard.start.reopenStep.replace("{label}", item.label) : t.dashboard.start.markDone.replace("{label}", item.label)}
                         title={isDone ? t.dashboard.start.reopen : t.dashboard.start.skip}
                         className={`rounded-[8px] px-2 py-1 text-[11px] font-semibold outline-none transition focus-visible:ring-2 focus-visible:ring-deep-violet/40 dark:focus-visible:ring-violet-soft/40 ${
-                          isDone ? "text-ink/35 dark:text-fog/35 hover:text-ink/60 dark:hover:text-fog/60" : "text-deep-violet/70 dark:text-violet-soft/70 hover:bg-deep-violet/[0.06] dark:hover:bg-violet-soft/[0.06] hover:text-deep-violet dark:hover:text-violet-soft"
+                          isDone ? "text-ink/65 dark:text-fog/65 hover:text-ink/60 dark:hover:text-fog/60" : "text-deep-violet/70 dark:text-violet-soft/70 hover:bg-deep-violet/[0.06] dark:hover:bg-violet-soft/[0.06] hover:text-deep-violet dark:hover:text-violet-soft"
                         }`}
                       >
                         {isDone ? t.dashboard.start.reopen : t.dashboard.start.skip}
@@ -1430,7 +1430,7 @@ export default function DashboardPage() {
                       <Link
                         href={item.href}
                         aria-label={t.dashboard.start.openStep.replace("{label}", item.label)}
-                        className="flex h-8 w-8 items-center justify-center rounded-[8px] text-ink/30 dark:text-fog/30 outline-none transition hover:bg-deep-violet/[0.06] dark:hover:bg-violet-soft/[0.06] hover:text-deep-violet dark:hover:text-violet-soft focus-visible:ring-2 focus-visible:ring-deep-violet/40 dark:focus-visible:ring-violet-soft/40"
+                        className="flex h-8 w-8 items-center justify-center rounded-[8px] text-ink/65 dark:text-fog/65 outline-none transition hover:bg-deep-violet/[0.06] dark:hover:bg-violet-soft/[0.06] hover:text-deep-violet dark:hover:text-violet-soft focus-visible:ring-2 focus-visible:ring-deep-violet/40 dark:focus-visible:ring-violet-soft/40"
                       >
                         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden className="h-3.5 w-3.5">
                           <path d="M6 4l4 4-4 4" strokeLinecap="round" strokeLinejoin="round" />
@@ -1455,7 +1455,7 @@ export default function DashboardPage() {
             {t.dashboard.subtitle}
           </p>
         </div>
-        <p className="hidden font-sans text-[10px] uppercase tracking-[0.16em] text-ink/35 dark:text-fog/35 sm:block">
+        <p className="hidden font-sans text-[10px] uppercase tracking-[0.16em] text-ink/65 dark:text-fog/65 sm:block">
           {new Date().toLocaleDateString(dateLocaleOf(locale), {
             weekday: "short",
             day: "2-digit",

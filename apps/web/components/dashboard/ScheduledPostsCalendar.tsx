@@ -161,11 +161,11 @@ export default function ScheduledPostsCalendar({ items, onScheduleDate }: Props)
               {scheduled.length === 1 ? c.scheduledOne : fill(c.scheduledN, { n: fmt(scheduled.length) })}
             </p>
             {nextUpcoming ? (
-              <p className="truncate text-[12px] text-ink/50 dark:text-fog/50">
+              <p className="truncate text-[12px] text-ink/65 dark:text-fog/65">
               {fill(c.next, { when: new Date(nextUpcoming.scheduledAt).toLocaleString(dateLocale, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }), name: nextUpcoming.name })}
               </p>
             ) : (
-              <p className="text-[12px] text-ink/40 dark:text-fog/40">{c.empty}</p>
+              <p className="text-[12px] text-ink/65 dark:text-fog/65">{c.empty}</p>
             )}
           </div>
         </div>
@@ -175,7 +175,7 @@ export default function ScheduledPostsCalendar({ items, onScheduleDate }: Props)
               {fmt(scheduled.length)}
             </span>
           )}
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={`shrink-0 text-ink/40 dark:text-fog/40 transition-transform duration-200 ${open ? "rotate-180" : ""}`} aria-hidden>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={`shrink-0 text-ink/65 dark:text-fog/65 transition-transform duration-200 ${open ? "rotate-180" : ""}`} aria-hidden>
             <path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </div>
@@ -185,10 +185,10 @@ export default function ScheduledPostsCalendar({ items, onScheduleDate }: Props)
         <div className="border-t border-ink/[0.06] p-5 dark:border-fog/[0.06]">
           <div className="mb-4 flex items-center justify-between">
             <div className="flex items-center gap-1">
-              <button type="button" onClick={() => setCursor(new Date(year, month - 1, 1))} className="rounded-[8px] p-1.5 text-ink/50 transition duration-200 hover:bg-ink/[0.06] active:scale-95 dark:text-fog/50 dark:hover:bg-fog/[0.06]" aria-label={c.prevMonth}>
+              <button type="button" onClick={() => setCursor(new Date(year, month - 1, 1))} className="rounded-[8px] p-1.5 text-ink/65 transition duration-200 hover:bg-ink/[0.06] active:scale-95 dark:text-fog/65 dark:hover:bg-fog/[0.06]" aria-label={c.prevMonth}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M15 18l-6-6 6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
               </button>
-              <button type="button" onClick={() => setCursor(new Date(year, month + 1, 1))} className="rounded-[8px] p-1.5 text-ink/50 transition duration-200 hover:bg-ink/[0.06] active:scale-95 dark:text-fog/50 dark:hover:bg-fog/[0.06]" aria-label={c.nextMonth}>
+              <button type="button" onClick={() => setCursor(new Date(year, month + 1, 1))} className="rounded-[8px] p-1.5 text-ink/65 transition duration-200 hover:bg-ink/[0.06] active:scale-95 dark:text-fog/65 dark:hover:bg-fog/[0.06]" aria-label={c.nextMonth}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 18l6-6-6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
               </button>
             </div>
@@ -198,7 +198,7 @@ export default function ScheduledPostsCalendar({ items, onScheduleDate }: Props)
 
           <div className="grid grid-cols-7 gap-1 mb-1">
             {weekdays.map((w) => (
-              <div key={w} className="py-1 text-center text-[10px] font-semibold uppercase tracking-wider text-ink/40 dark:text-fog/40">{w}</div>
+              <div key={w} className="py-1 text-center text-[10px] font-semibold uppercase tracking-wider text-ink/65 dark:text-fog/65">{w}</div>
             ))}
           </div>
 
@@ -218,13 +218,13 @@ export default function ScheduledPostsCalendar({ items, onScheduleDate }: Props)
                   disabled={isPast}
                   className={`relative flex flex-col items-start p-1.5 sm:p-2 h-16 sm:h-20 rounded-[8px] text-left transition duration-200 ${
                     isPast
-                      ? "text-ink/30 dark:text-fog/30 cursor-not-allowed"
+                      ? "text-ink/65 dark:text-fog/65 cursor-not-allowed"
                       : has
                         ? "bg-deep-violet/5 hover:bg-deep-violet/10 cursor-pointer"
                         : "text-ink/70 dark:text-fog/70 hover:bg-ink/[0.04] dark:hover:bg-fog/[0.04] cursor-pointer"
                   } ${todayFlag ? "ring-2 ring-deep-violet ring-inset" : ""}`}
                 >
-                  <span className={`text-[12px] font-medium ${todayFlag ? "text-deep-violet font-bold" : isPast ? "text-ink/30 dark:text-fog/30" : "text-ink/70 dark:text-fog/70"}`}>
+                  <span className={`text-[12px] font-medium ${todayFlag ? "text-deep-violet font-bold" : isPast ? "text-ink/65 dark:text-fog/65" : "text-ink/70 dark:text-fog/70"}`}>
                     {day}
                   </span>
                   {has && !isPast && (
@@ -235,7 +235,7 @@ export default function ScheduledPostsCalendar({ items, onScheduleDate }: Props)
                         </div>
                       ))}
                       {list!.length > 2 && (
-                        <span className="text-[9px] text-ink/40 dark:text-fog/40 font-medium">{fill(c.moreN, { n: fmt(list!.length - 2) })}</span>
+                        <span className="text-[9px] text-ink/65 dark:text-fog/65 font-medium">{fill(c.moreN, { n: fmt(list!.length - 2) })}</span>
                       )}
                     </div>
                   )}
@@ -245,7 +245,7 @@ export default function ScheduledPostsCalendar({ items, onScheduleDate }: Props)
           </div>
 
           {scheduled.length === 0 && (
-            <p className="mt-4 text-center text-[13px] text-ink/40 dark:text-fog/40">{c.emptyMonth}</p>
+            <p className="mt-4 text-center text-[13px] text-ink/65 dark:text-fog/65">{c.emptyMonth}</p>
           )}
 
           {scheduled.length > 0 && (
@@ -253,7 +253,7 @@ export default function ScheduledPostsCalendar({ items, onScheduleDate }: Props)
               {Object.entries(PLATFORM_COLORS).filter(([p]) => scheduled.some(s => s.platform === p)).map(([platform, color]) => (
                 <div key={platform} className="flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-[8px]" style={{ backgroundColor: color }} />
-                  <span className="text-[11px] text-ink/50 dark:text-fog/50">{platform}</span>
+                  <span className="text-[11px] text-ink/65 dark:text-fog/65">{platform}</span>
                 </div>
               ))}
             </div>
@@ -269,7 +269,7 @@ export default function ScheduledPostsCalendar({ items, onScheduleDate }: Props)
             className="fixed z-50 w-72 rounded-[8px] border border-ink/[0.08] bg-white p-4 shadow-[0_24px_48px_-24px_rgba(20,16,31,0.55)] dark:border-fog/[0.1] dark:bg-ink"
             style={{ left: Math.min(anchor.x - 144, window.innerWidth - 300), top: anchor.y + 8 }}
           >
-            <p className="text-[10px] font-bold uppercase tracking-widest text-ink/40 dark:text-fog/40 mb-2">
+            <p className="text-[10px] font-bold uppercase tracking-widest text-ink/65 dark:text-fog/65 mb-2">
               {monthName} {fmt(selectedDay)}, {fmt(year)}
             </p>
             {selectedItems.length > 0 && (
@@ -281,23 +281,23 @@ export default function ScheduledPostsCalendar({ items, onScheduleDate }: Props)
                     )}
                     <div className="min-w-0 flex-1">
                       <p className="text-[13px] font-semibold text-ink dark:text-fog truncate">{item.name}</p>
-                      <p className="text-[11px] text-ink/50 dark:text-fog/50">
+                      <p className="text-[11px] text-ink/65 dark:text-fog/65">
                         {new Date(item.scheduledAt).toLocaleString(dateLocale, { hour: "numeric", minute: "2-digit" })}
                         {item.endAt ? ` – ${new Date(item.endAt).toLocaleString(dateLocale, { hour: "numeric", minute: "2-digit" })}` : ""}
                       </p>
                       <div className="mt-1 flex items-center gap-1.5">
                         <span className="h-2 w-2 rounded-full" style={{ backgroundColor: platformColor(item.platform, item.color) }} />
-                        <span className="text-[10px] text-ink/40 dark:text-fog/40">{item.platform ?? c.scheduledFallback}</span>
-                        {item.status && <span className="text-[10px] text-ink/40 dark:text-fog/40">· {item.status}</span>}
+                        <span className="text-[10px] text-ink/65 dark:text-fog/65">{item.platform ?? c.scheduledFallback}</span>
+                        {item.status && <span className="text-[10px] text-ink/65 dark:text-fog/65">· {item.status}</span>}
                       </div>
-                      {item.description && <p className="mt-1 text-[11px] text-ink/50 dark:text-fog/50 line-clamp-2">{item.description}</p>}
+                      {item.description && <p className="mt-1 text-[11px] text-ink/65 dark:text-fog/65 line-clamp-2">{item.description}</p>}
                     </div>
                   </div>
                 ))}
               </div>
             )}
             {selectedItems.length === 0 && (
-              <p className="text-[12px] text-ink/40 dark:text-fog/40 mb-3">{c.emptyDay}</p>
+              <p className="text-[12px] text-ink/65 dark:text-fog/65 mb-3">{c.emptyDay}</p>
             )}
             {onScheduleDate && !selectedIsPast && (
               <button

@@ -111,7 +111,7 @@ function statusPillClass(status: string): string {
   if (status === "pending") return "bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-300";
   if (status === "released") return "bg-sky-50 text-sky-700 dark:bg-sky-900/20 dark:text-sky-300";
   if (status === "expired") return "bg-coral/10 text-coral";
-  return "bg-ink/[0.06] text-ink/50 dark:bg-fog/[0.08] dark:text-fog/50";
+  return "bg-ink/[0.06] text-ink/65 dark:bg-fog/[0.08] dark:text-fog/65";
 }
 
 function amountText(cents: number, locale: string): string {
@@ -121,7 +121,7 @@ function amountText(cents: number, locale: string): string {
 function amountTone(cents: number): string {
   if (cents < 0) return "text-coral";
   if (cents > 0) return "text-emerald-600 dark:text-emerald-400";
-  return "text-ink/30 dark:text-fog/30";
+  return "text-ink/65 dark:text-fog/65";
 }
 
 export default function CreditLedgerPage() {
@@ -174,7 +174,7 @@ export default function CreditLedgerPage() {
       <div className="p-6">
         <div className="rounded-[8px] border border-coral/30 bg-coral/5 p-6 text-center">
           <p className="text-[14px] font-bold text-ink dark:text-fog">{error ?? c.loadFailed}</p>
-          <p className="mt-1 text-[12px] text-ink/45 dark:text-fog/45">{c.couldNot}</p>
+          <p className="mt-1 text-[12px] text-ink/65 dark:text-fog/65">{c.couldNot}</p>
           <button
             type="button"
             onClick={() => setReloadKey((k) => k + 1)}
@@ -198,12 +198,12 @@ export default function CreditLedgerPage() {
     <div className="mx-auto h-full max-w-5xl space-y-6 overflow-y-auto p-4 pb-24 sm:p-6 sm:pb-8">
       {/* Header */}
       <div>
-        <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-ink/40 dark:text-fog/40">{c.eyebrow}</p>
+        <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-ink/65 dark:text-fog/65">{c.eyebrow}</p>
         <h1 className="mt-1 text-[24px] font-bold tracking-tight text-ink dark:text-fog">{c.title}</h1>
         <p className="mt-2 max-w-[640px] text-[13px] font-medium leading-relaxed text-ink/60 dark:text-fog/60">
           {c.subtitle1}
         </p>
-        <p className="mt-2 max-w-[640px] text-[12px] font-medium leading-relaxed text-ink/45 dark:text-fog/45">
+        <p className="mt-2 max-w-[640px] text-[12px] font-medium leading-relaxed text-ink/65 dark:text-fog/65">
           {c.subtitle2}
         </p>
       </div>
@@ -216,9 +216,9 @@ export default function CreditLedgerPage() {
           { label: c.committed, value: fmtMoney(billing?.total_cents ?? 0, locale), note: c.heldNote, tone: "text-ink dark:text-fog" },
         ].map((c) => (
           <div key={c.label} className="rounded-[8px] border border-ink/[0.06] bg-white p-5 shadow-sm dark:border-fog/[0.06] dark:bg-ink">
-            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-ink/40 dark:text-fog/40">{c.label}</p>
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-ink/65 dark:text-fog/65">{c.label}</p>
             <p className={`mt-2 font-display text-[26px] font-bold tabular-nums leading-none ${c.tone}`}>{c.value}</p>
-            <p className="mt-1.5 text-[11px] text-ink/45 dark:text-fog/45">{c.note}</p>
+            <p className="mt-1.5 text-[11px] text-ink/65 dark:text-fog/65">{c.note}</p>
           </div>
         ))}
       </section>
@@ -227,7 +227,7 @@ export default function CreditLedgerPage() {
       <section className="rounded-[8px] border border-ink/[0.06] bg-white p-5 dark:border-fog/[0.06] dark:bg-ink">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-ink/40 dark:text-fog/40">{c.plan}</p>
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-ink/65 dark:text-fog/65">{c.plan}</p>
             <p className="mt-1 text-[18px] font-bold text-ink dark:text-fog">{billing.plan}</p>
           </div>
           {st && (
@@ -250,11 +250,11 @@ export default function CreditLedgerPage() {
       {billing && billing.holds.length > 0 && (
         <section className="rounded-[8px] border border-ink/[0.06] bg-white p-5 dark:border-fog/[0.06] dark:bg-ink">
           <h2 className="text-[15px] font-bold text-ink dark:text-fog">{fill(c.holdsTitle, { count: billing.holds.length })}</h2>
-          <p className="mt-0.5 text-[12px] text-ink/45 dark:text-fog/45">{c.holdsDesc}</p>
+          <p className="mt-0.5 text-[12px] text-ink/65 dark:text-fog/65">{c.holdsDesc}</p>
           <div className="mt-4 overflow-x-auto">
             <table className="w-full text-[12px]">
               <thead>
-                <tr className="border-b border-ink/[0.06] text-left text-[10px] font-bold uppercase tracking-[0.12em] text-ink/40 dark:border-fog/[0.06] dark:text-fog/40">
+                <tr className="border-b border-ink/[0.06] text-left text-[10px] font-bold uppercase tracking-[0.12em] text-ink/65 dark:border-fog/[0.06] dark:text-fog/65">
                   <th className="px-3 py-2">{c.hold}</th>
                   <th className="px-3 py-2 text-right">{c.reserved}</th>
                   <th className="px-3 py-2 text-right">{c.expires}</th>
@@ -263,9 +263,9 @@ export default function CreditLedgerPage() {
               <tbody className="divide-y divide-ink/[0.06] dark:divide-fog/[0.06]">
                 {billing.holds.map((h) => (
                   <tr key={h.id}>
-                    <td className="px-3 py-2 font-sans text-[10px] text-ink/45 dark:text-fog/45">{h.id.slice(0, 8)}…</td>
+                    <td className="px-3 py-2 font-sans text-[10px] text-ink/65 dark:text-fog/65">{h.id.slice(0, 8)}…</td>
                     <td className="px-3 py-2 text-right tabular-nums font-semibold text-deep-violet dark:text-violet-soft">{fmtMoney(h.reserved_cents, locale)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums text-ink/45 dark:text-fog/45">{fmtDate(h.expires_at)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums text-ink/65 dark:text-fog/65">{fmtDate(h.expires_at)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -279,12 +279,12 @@ export default function CreditLedgerPage() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <h2 className="text-[15px] font-bold text-ink dark:text-fog">{c.history}</h2>
-            <p className="mt-0.5 text-[12px] text-ink/45 dark:text-fog/45">
+            <p className="mt-0.5 text-[12px] text-ink/65 dark:text-fog/65">
               {total === 1 ? c.entriesOne : fill(c.entriesMany, { count: total })}. {c.historyDesc}
             </p>
           </div>
           <label className="flex shrink-0 items-center gap-2">
-            <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/40 dark:text-fog/40">
+            <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/65 dark:text-fog/65">
               {c.sort}
             </span>
             <select
@@ -321,7 +321,7 @@ export default function CreditLedgerPage() {
             <p className="text-[13px] font-semibold text-ink/70 dark:text-fog/70">
               {total > 0 ? c.emptyPage : c.emptyAll}
             </p>
-            <p className="mx-auto mt-1 max-w-[360px] text-[12px] leading-relaxed text-ink/45 dark:text-fog/45">
+            <p className="mx-auto mt-1 max-w-[360px] text-[12px] leading-relaxed text-ink/65 dark:text-fog/65">
               {total > 0 ? c.emptyPageHint : c.emptyAllHint}
             </p>
           </div>
@@ -329,7 +329,7 @@ export default function CreditLedgerPage() {
           <div className={`mt-4 hidden overflow-x-auto transition-opacity sm:block ${pageLoading ? "opacity-50" : ""}`}>
             <table className="w-full text-[12px]">
               <thead>
-                <tr className="border-b border-ink/[0.06] text-left text-[10px] font-bold uppercase tracking-[0.12em] text-ink/40 dark:border-fog/[0.06] dark:text-fog/40">
+                <tr className="border-b border-ink/[0.06] text-left text-[10px] font-bold uppercase tracking-[0.12em] text-ink/65 dark:border-fog/[0.06] dark:text-fog/65">
                   <th className="px-3 py-2">{c.when}</th>
                   <th className="px-3 py-2">{c.kind}</th>
                   <th className="px-3 py-2">{c.usedFor}</th>
@@ -342,7 +342,7 @@ export default function CreditLedgerPage() {
               <tbody className="divide-y divide-ink/[0.06] dark:divide-fog/[0.06]">
                 {billing.ledger.map((e: BillingLedgerEntry) => (
                   <tr key={e.id} className="transition hover:bg-ink/[0.02] dark:hover:bg-fog/[0.03]">
-                    <td className="px-3 py-2 tabular-nums text-ink/45 dark:text-fog/45">{fmtDate(e.created_at)}</td>
+                    <td className="px-3 py-2 tabular-nums text-ink/65 dark:text-fog/65">{fmtDate(e.created_at)}</td>
                     <td className="px-3 py-2">
                       <span className="rounded-full bg-ink/[0.06] px-2 py-0.5 text-[10px] font-bold uppercase text-ink/60 dark:bg-fog/[0.08] dark:text-fog/60">{kindLabel(e.kind, c.kinds)}</span>
                     </td>
@@ -357,7 +357,7 @@ export default function CreditLedgerPage() {
                     <td className={`px-3 py-2 text-right tabular-nums font-semibold ${amountTone(e.amount_cents)}`}>
                       {amountText(e.amount_cents, locale)}
                     </td>
-                    <td className="px-3 py-2 text-right tabular-nums text-ink/45 dark:text-fog/45">{e.reserved_cents > 0 ? fmtMoney(e.reserved_cents, locale) : "—"}</td>
+                    <td className="px-3 py-2 text-right tabular-nums text-ink/65 dark:text-fog/65">{e.reserved_cents > 0 ? fmtMoney(e.reserved_cents, locale) : "—"}</td>
                     <td className="px-3 py-2 text-right tabular-nums text-ink/60 dark:text-fog/60">{e.balance_after_cents == null ? "—" : fmtMoney(e.balance_after_cents, locale)}</td>
                   </tr>
                 ))}
@@ -380,7 +380,7 @@ export default function CreditLedgerPage() {
                     <p className="truncate text-[13px] font-semibold text-ink dark:text-fog">
                       {purposeLabel(e.purpose, c.purposes) ?? kindLabel(e.kind, c.kinds)}
                     </p>
-                    <p className="mt-0.5 text-[10px] tabular-nums text-ink/40 dark:text-fog/40">
+                    <p className="mt-0.5 text-[10px] tabular-nums text-ink/65 dark:text-fog/65">
                       {fmtDate(e.created_at)}
                     </p>
                   </div>
@@ -388,7 +388,7 @@ export default function CreditLedgerPage() {
                     {amountText(e.amount_cents, locale)}
                   </p>
                 </div>
-                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-ink/45 dark:text-fog/45">
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-ink/65 dark:text-fog/65">
                   <span className={`rounded-full px-2 py-0.5 font-bold uppercase ${statusPillClass(e.status)}`}>
                     {statusPillLabel(e.status, c.entryStatuses)}
                   </span>
@@ -404,7 +404,7 @@ export default function CreditLedgerPage() {
 
         {total > 0 && (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-ink/[0.06] pt-3 dark:border-fog/[0.06]">
-            <p className="text-[11px] tabular-nums text-ink/45 dark:text-fog/45">
+            <p className="text-[11px] tabular-nums text-ink/65 dark:text-fog/65">
               {fill(c.showing, { first: firstRow, last: lastRow, total })}
             </p>
             <div className="flex items-center gap-2">
@@ -416,7 +416,7 @@ export default function CreditLedgerPage() {
               >
                 {c.previous}
               </button>
-              <span className="text-[11px] font-semibold tabular-nums text-ink/45 dark:text-fog/45">
+              <span className="text-[11px] font-semibold tabular-nums text-ink/65 dark:text-fog/65">
                 {fill(c.pageOf, { page: currentPage, total: pageCount })}
               </span>
               <button
@@ -432,7 +432,7 @@ export default function CreditLedgerPage() {
         )}
       </section>
 
-      <p className="pb-2 text-center text-[11px] text-ink/30 dark:text-fog/30">
+      <p className="pb-2 text-center text-[11px] text-ink/65 dark:text-fog/65">
         {c.footer}
       </p>
     </div>

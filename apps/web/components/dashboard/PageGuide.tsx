@@ -60,16 +60,16 @@ export default function PageGuide() {
   return (
     <div
       data-tour="page-guide"
-      className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-0.5 border-b border-ink/[0.06] bg-white/75 px-4 py-1 text-[10.5px] leading-relaxed text-ink/50 dark:border-fog/[0.06] dark:bg-fog/[0.03] dark:text-fog/50"
+      className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-0.5 border-b border-ink/[0.06] bg-white/75 px-4 py-1 text-[10.5px] leading-relaxed text-ink/65 dark:border-fog/[0.06] dark:bg-fog/[0.03] dark:text-fog/65"
     >
-      <span className="font-bold uppercase tracking-[0.08em] text-ink/35 dark:text-fog/35">
+      <span className="font-bold uppercase tracking-[0.08em] text-ink/65 dark:text-fog/65">
         {ui.label}
       </span>
       <span className="min-w-0">
         <strong className="font-semibold text-ink/70 dark:text-fog/70">
           {copy.title}
         </strong>
-        <span className="mx-1 text-ink/25 dark:text-fog/25">—</span>
+        <span className="mx-1 text-ink/65 dark:text-fog/65">—</span>
         {copy.body}
       </span>
       {hasPageTour && (
@@ -106,7 +106,7 @@ export default function PageGuide() {
         }}
         aria-label={ui.dismiss}
         title={ui.dismiss}
-        className="ms-auto flex h-5 w-5 items-center justify-center rounded-full text-ink/35 transition hover:bg-ink/[0.06] hover:text-ink dark:text-fog/35 dark:hover:bg-fog/[0.08] dark:hover:text-fog"
+        className="ms-auto flex h-5 w-5 items-center justify-center rounded-full text-ink/65 transition hover:bg-ink/[0.06] hover:text-ink dark:text-fog/65 dark:hover:bg-fog/[0.08] dark:hover:text-fog"
       >
         ×
       </button>

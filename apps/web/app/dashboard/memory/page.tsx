@@ -92,7 +92,7 @@ function MemoryCard({
       <div className="flex flex-wrap items-center gap-2">
         <StatusChip status={memory.status} />
         {memory.outcome && (
-          <span className="text-[12px] font-semibold text-[var(--ui-ink)]">
+          <span className="text-[12px] font-semibold text-[var(--ui-text)]">
             {memory.outcome}
           </span>
         )}
@@ -109,7 +109,7 @@ function MemoryCard({
               value={summary}
               onChange={(e) => setSummary(e.target.value)}
               rows={4}
-              className="mt-1 w-full rounded-lg border border-[var(--ui-line)] bg-[var(--ui-page)] px-3 py-2 text-[13px] font-normal text-[var(--ui-ink)]"
+              className="mt-1 w-full rounded-lg border border-[var(--ui-line)] bg-[var(--ui-page)] px-3 py-2 text-[13px] font-normal text-[var(--ui-text)]"
             />
           </label>
           <label className="block text-[11px] font-bold uppercase tracking-wide text-[var(--ui-ink-2)]">
@@ -117,7 +117,7 @@ function MemoryCard({
             <input
               value={outcome}
               onChange={(e) => setOutcome(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-[var(--ui-line)] bg-[var(--ui-page)] px-3 py-2 text-[13px] font-normal text-[var(--ui-ink)]"
+              className="mt-1 w-full rounded-lg border border-[var(--ui-line)] bg-[var(--ui-page)] px-3 py-2 text-[13px] font-normal text-[var(--ui-text)]"
             />
           </label>
           <label className="block text-[11px] font-bold uppercase tracking-wide text-[var(--ui-ink-2)]">
@@ -126,7 +126,7 @@ function MemoryCard({
               value={facts}
               onChange={(e) => setFacts(e.target.value)}
               rows={4}
-              className="mt-1 w-full rounded-lg border border-[var(--ui-line)] bg-[var(--ui-page)] px-3 py-2 text-[13px] font-normal text-[var(--ui-ink)]"
+              className="mt-1 w-full rounded-lg border border-[var(--ui-line)] bg-[var(--ui-page)] px-3 py-2 text-[13px] font-normal text-[var(--ui-text)]"
             />
           </label>
           <div className="flex flex-wrap items-center gap-2">
@@ -141,7 +141,7 @@ function MemoryCard({
             <button
               type="button"
               onClick={() => setEditing(false)}
-              className="rounded-full border border-[var(--ui-line)] px-4 py-1.5 text-[11px] font-semibold text-[var(--ui-ink)]"
+              className="rounded-full border border-[var(--ui-line)] px-4 py-1.5 text-[11px] font-semibold text-[var(--ui-text)]"
             >
               {mm.cancelBtn}
             </button>
@@ -154,7 +154,7 @@ function MemoryCard({
         </div>
       ) : (
         <>
-          <p className="mt-2 whitespace-pre-line text-[13px] leading-relaxed text-[var(--ui-ink)]">
+          <p className="mt-2 whitespace-pre-line text-[13px] leading-relaxed text-[var(--ui-text)]">
             {memory.summary}
           </p>
           {memory.facts.length > 0 && (
@@ -166,7 +166,7 @@ function MemoryCard({
                 {memory.facts.map((fact) => (
                   <li
                     key={fact}
-                    className="flex gap-1.5 text-[12px] leading-snug text-[var(--ui-ink)]"
+                    className="flex gap-1.5 text-[12px] leading-snug text-[var(--ui-text)]"
                   >
                     <span aria-hidden className="text-[var(--ui-ink-2)]">
                       —
@@ -197,7 +197,7 @@ function MemoryCard({
               type="button"
               disabled={busy}
               onClick={() => onAct(memory.id, { status: "rejected" })}
-              className="rounded-full border border-[var(--ui-line)] px-4 py-1.5 text-[11px] font-semibold text-[var(--ui-ink)] disabled:opacity-40"
+              className="rounded-full border border-[var(--ui-line)] px-4 py-1.5 text-[11px] font-semibold text-[var(--ui-text)] disabled:opacity-40"
             >
               {mm.reject}
             </button>
@@ -207,7 +207,7 @@ function MemoryCard({
               type="button"
               disabled={busy}
               onClick={() => onAct(memory.id, { status: "pending" })}
-              className="rounded-full border border-[var(--ui-line)] px-4 py-1.5 text-[11px] font-semibold text-[var(--ui-ink)] disabled:opacity-40"
+              className="rounded-full border border-[var(--ui-line)] px-4 py-1.5 text-[11px] font-semibold text-[var(--ui-text)] disabled:opacity-40"
             >
               {mm.reopen}
             </button>
@@ -216,7 +216,7 @@ function MemoryCard({
             type="button"
             disabled={busy}
             onClick={() => setEditing(true)}
-            className="rounded-full border border-[var(--ui-line)] px-4 py-1.5 text-[11px] font-semibold text-[var(--ui-ink)] disabled:opacity-40"
+            className="rounded-full border border-[var(--ui-line)] px-4 py-1.5 text-[11px] font-semibold text-[var(--ui-text)] disabled:opacity-40"
           >
             {mm.editBtn}
           </button>
@@ -300,12 +300,12 @@ export default function MemoryPage() {
       <div className="mx-auto max-w-4xl">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 className="text-[20px] font-bold text-[var(--ui-ink)]">{mm.title}</h1>
+            <h1 className="text-[20px] font-bold text-[var(--ui-text)]">{mm.title}</h1>
             <p className="mt-1 max-w-2xl text-[13px] leading-relaxed text-[var(--ui-ink-2)]">
               {mm.sub}
             </p>
           </div>
-          <label className="flex cursor-pointer items-center gap-2 rounded-full border border-[var(--ui-line)] bg-[var(--ui-surface)] px-4 py-2 text-[12px] font-semibold text-[var(--ui-ink)]">
+          <label className="flex cursor-pointer items-center gap-2 rounded-full border border-[var(--ui-line)] bg-[var(--ui-surface)] px-4 py-2 text-[12px] font-semibold text-[var(--ui-text)]">
             <input
               type="checkbox"
               checked={enabled}
@@ -335,8 +335,8 @@ export default function MemoryPage() {
               aria-pressed={tab === tb.key}
               className={`rounded-lg px-3 py-1.5 text-[12px] font-semibold ${
                 tab === tb.key
-                  ? "bg-[var(--ui-surface)] text-[var(--ui-ink)]"
-                  : "text-[var(--ui-ink-2)] hover:text-[var(--ui-ink)]"
+                  ? "bg-[var(--ui-surface)] text-[var(--ui-text)]"
+                  : "text-[var(--ui-ink-2)] hover:text-[var(--ui-text)]"
               }`}
             >
               {mm.tabs[tb.key]}
@@ -357,7 +357,7 @@ export default function MemoryPage() {
           </div>
         ) : memories.length === 0 ? (
           <div className="mt-4 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-6 py-12 text-center">
-            <p className="text-[14px] font-bold text-[var(--ui-ink)]">
+            <p className="text-[14px] font-bold text-[var(--ui-text)]">
               {tab === "pending" ? mm.emptyPending : mm.emptyElse}
             </p>
             <p className="mx-auto mt-1 max-w-md text-[12px] leading-relaxed text-[var(--ui-ink-2)]">

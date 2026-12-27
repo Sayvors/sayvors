@@ -49,13 +49,13 @@ export default function FilesTab({
             <p className="text-[13px] font-semibold text-ink">
               Drag & drop files here
             </p>
-            <p className="text-[11px] text-ink/40 mt-1">
+            <p className="text-[11px] text-ink/65 mt-1">
               or <span className="font-semibold text-deep-violet">browse</span> to upload
             </p>
           </div>
           <div className="flex flex-wrap justify-center gap-1.5 mt-1">
             {["PDF", "DOCX", "TXT", "MD", "CSV", "XLSX"].map((ext) => (
-              <span key={ext} className="rounded-[8px] bg-ink/[0.04] px-2 py-0.5 text-[9px] font-semibold text-ink/40">
+              <span key={ext} className="rounded-[8px] bg-ink/[0.04] px-2 py-0.5 text-[9px] font-semibold text-ink/65">
                 {ext}
               </span>
             ))}
@@ -84,18 +84,18 @@ export default function FilesTab({
       <div>
         <div className="flex items-center justify-between mb-3">
           <h3 className="text-[13px] font-bold text-ink">Documents</h3>
-          <span className="text-[11px] text-ink/40">{documents.length} total</span>
+          <span className="text-[11px] text-ink/65">{documents.length} total</span>
         </div>
         {documents.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-10 text-center rounded-[8px] bg-ink/[0.02]">
             <div className="flex h-14 w-14 items-center justify-center rounded-[8px] bg-ink/[0.04]">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6 text-ink/20">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6 text-ink/65">
                 <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
                 <polyline points="14 2 14 8 20 8" />
               </svg>
             </div>
-            <p className="mt-3 text-[13px] font-semibold text-ink/40">No documents yet</p>
-            <p className="text-[11px] text-ink/30">Upload files to get started</p>
+            <p className="mt-3 text-[13px] font-semibold text-ink/65">No documents yet</p>
+            <p className="text-[11px] text-ink/65">Upload files to get started</p>
           </div>
         ) : (
           <div className="space-y-2">
@@ -138,14 +138,14 @@ function DocumentItem({
     completed: "bg-emerald-100 text-emerald-600",
     processing: "bg-deep-violet/10 text-deep-violet",
     failed: "bg-coral/10 text-coral",
-    pending: "bg-ink/[0.04] text-ink/40",
+    pending: "bg-ink/[0.04] text-ink/65",
   };
 
   const badgeColors: Record<string, string> = {
     completed: "bg-emerald-100 text-emerald-700",
     processing: "bg-deep-violet/10 text-deep-violet",
     failed: "bg-coral/10 text-coral",
-    pending: "bg-ink/[0.06] text-ink/50",
+    pending: "bg-ink/[0.06] text-ink/65",
   };
 
   return (
@@ -164,7 +164,7 @@ function DocumentItem({
           </span>
         </div>
         <div className="flex items-center gap-2 mt-0.5">
-          <span className="text-[10px] text-ink/35">{formatBytes(doc.size)}</span>
+          <span className="text-[10px] text-ink/65">{formatBytes(doc.size)}</span>
           {doc.stage && <span className="text-[10px] text-deep-violet">{doc.stage}</span>}
         </div>
         {(doc.status === "processing" || (doc.progress !== undefined && doc.progress > 0)) && (
@@ -188,7 +188,7 @@ function DocumentItem({
         )}
         <button
           onClick={() => onDelete(doc.id)}
-          className="rounded-lg px-2.5 py-1 text-[10px] font-semibold text-ink/30 transition hover:text-coral"
+          className="rounded-lg px-2.5 py-1 text-[10px] font-semibold text-ink/65 transition hover:text-coral"
         >
           Delete
         </button>

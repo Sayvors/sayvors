@@ -130,7 +130,7 @@ function areaLabel(t: ReturnType<typeof useI18n>["t"], category: string): string
 
 function severityStyle(severity: string): string {
   if (severity === "high") return "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]";
-  return "bg-[var(--ui-sunken)] text-[var(--ui-ink)]";
+  return "bg-[var(--ui-sunken)] text-[var(--ui-text)]";
 }
 
 function DeltaChip({ value, suffix = "", noPriorLabel }: { value: number | null; suffix?: string; noPriorLabel: string }) {
@@ -140,7 +140,7 @@ function DeltaChip({ value, suffix = "", noPriorLabel }: { value: number | null;
   const up = value > 0;
   const flat = value === 0;
   return (
-    <span className={`inline-flex items-center gap-0.5 rounded-[8px] px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${flat ? "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)]" : up ? "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]" : "bg-[var(--ui-sunken)] text-[var(--ui-ink)]"}`}>
+    <span className={`inline-flex items-center gap-0.5 rounded-[8px] px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${flat ? "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)]" : up ? "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]" : "bg-[var(--ui-sunken)] text-[var(--ui-text)]"}`}>
       {!flat && (
         <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.8" className={`h-2.5 w-2.5 ${up ? "" : "rotate-180"}`} aria-hidden>
           <path d="M6 10V2M2.5 5.5L6 2l3.5 3.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -155,7 +155,7 @@ function Stat({ label, value, sub }: { label: string; value: string; sub?: strin
   return (
     <div className="min-w-0">
       <p className="text-[10px] font-bold uppercase tracking-wide text-[var(--ui-ink-2)]">{label}</p>
-      <p className="mt-0.5 truncate font-display text-[16px] font-black tabular-nums text-[var(--ui-ink)]">{value}</p>
+      <p className="mt-0.5 truncate font-display text-[16px] font-black tabular-nums text-[var(--ui-text)]">{value}</p>
       {sub && <p className="truncate text-[10px] text-[var(--ui-ink-2)]">{sub}</p>}
     </div>
   );
@@ -240,7 +240,7 @@ export default function PulseCards({
       <section aria-label={p.reputationPulse} className="ui-card p-5">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">{p.reputationPulse}</h3>
+            <h3 className="text-[13px] font-bold text-[var(--ui-text)]">{p.reputationPulse}</h3>
             <p className="text-[11px] text-[var(--ui-ink-2)]">{p.lastVsPrior(days)}</p>
           </div>
           {rep.awaiting_reply > 0 && (
@@ -255,7 +255,7 @@ export default function PulseCards({
 
         <div className="mt-4 flex flex-wrap items-end gap-3">
           <div className="flex items-baseline gap-1">
-            <span className="font-display text-[34px] font-black leading-none tabular-nums text-[var(--ui-ink)]">
+            <span className="font-display text-[34px] font-black leading-none tabular-nums text-[var(--ui-text)]">
               {rep.avg_rating > 0 ? rep.avg_rating.toFixed(1) : "-"}
             </span>
             <span className="text-[16px] font-bold text-[var(--ui-ink-2)]">&#9733;</span>
@@ -289,7 +289,7 @@ export default function PulseCards({
       <section aria-label={p.whosWaiting} className="ui-card p-5">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">{p.whosWaiting}</h3>
+            <h3 className="text-[13px] font-bold text-[var(--ui-text)]">{p.whosWaiting}</h3>
             <p className="text-[11px] text-[var(--ui-ink-2)]">{p.unansweredAcrossChannels}</p>
           </div>
           <Link
@@ -302,7 +302,7 @@ export default function PulseCards({
 
         <div className="mt-4 flex flex-wrap items-end gap-3">
           <div className="flex items-baseline gap-1.5">
-            <span className="font-display text-[34px] font-black leading-none tabular-nums text-[var(--ui-ink)]">
+            <span className="font-display text-[34px] font-black leading-none tabular-nums text-[var(--ui-text)]">
               {waiting.unanswered_texts}
             </span>
             <span className="pb-0.5 text-[12px] font-semibold text-[var(--ui-ink-2)]">
@@ -340,7 +340,7 @@ export default function PulseCards({
         <section aria-label={p.locationLeague} className="ui-card p-5 lg:col-span-2">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">{p.locationLeague}</h3>
+              <h3 className="text-[13px] font-bold text-[var(--ui-text)]">{p.locationLeague}</h3>
               <p className="text-[11px] text-[var(--ui-ink-2)]">{p.worstFirst}</p>
             </div>
             <Link
@@ -356,13 +356,13 @@ export default function PulseCards({
             <ul className="mt-4 divide-y divide-[var(--ui-line)]">
               {locations.slice(0, 6).map((loc) => (
                 <li key={loc.channel_id} className="flex flex-wrap items-center gap-2 py-2.5 first:pt-0 last:pb-0">
-                  <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-[var(--ui-ink)]">{loc.name}</span>
-                  <span className={`shrink-0 rounded-[8px] px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${loc.below_threshold ? "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]" : "bg-[var(--ui-sunken)] text-[var(--ui-ink)]"}`}>
+                  <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-[var(--ui-text)]">{loc.name}</span>
+                  <span className={`shrink-0 rounded-[8px] px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${loc.below_threshold ? "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]" : "bg-[var(--ui-sunken)] text-[var(--ui-text)]"}`}>
                     {loc.avg_rating !== null ? loc.avg_rating.toFixed(1) : "-"}&#9733;
                   </span>
                   <span className="w-16 shrink-0 text-right text-[11px] tabular-nums text-[var(--ui-ink-2)]">{loc.new_reviews} {p.new}</span>
                   <span className="w-16 shrink-0 text-right text-[11px] tabular-nums text-[var(--ui-ink-2)]">{loc.response_rate}%</span>
-                  <span className={`w-20 shrink-0 text-right text-[11px] tabular-nums ${loc.unanswered > 0 ? "font-bold text-[var(--ui-ink)]" : "text-[var(--ui-ink-2)]"}`}>
+                  <span className={`w-20 shrink-0 text-right text-[11px] tabular-nums ${loc.unanswered > 0 ? "font-bold text-[var(--ui-text)]" : "text-[var(--ui-ink-2)]"}`}>
                     {loc.unanswered} {p.waiting}
                   </span>
                 </li>
@@ -385,17 +385,17 @@ export default function PulseCards({
 
         {/* One thing that changed */}
         <section aria-label={p.oneThingChanged} className="ui-card p-5">
-          <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">{p.oneThingChanged}</h3>
+          <h3 className="text-[13px] font-bold text-[var(--ui-text)]">{p.oneThingChanged}</h3>
           <p className="text-[11px] text-[var(--ui-ink-2)]">{p.biggestMove}</p>
           {!oneThing ? (
             <p className="py-6 text-center text-[12px] text-[var(--ui-ink-2)]">{p.noComplaintMovement}</p>
           ) : (
             <>
               <div className="mt-4 flex flex-wrap items-center gap-2">
-                <span className="text-[14px] font-bold text-[var(--ui-ink)]">{areaLabel(t, oneThing.category)}</span>
+                <span className="text-[14px] font-bold text-[var(--ui-text)]">{areaLabel(t, oneThing.category)}</span>
                 <DeltaChip value={oneThing.trend_pct} suffix="%" noPriorLabel={p.noPriorDataShort} />
               </div>
-              <p className="mt-2 text-[12px] text-[var(--ui-ink)]">
+              <p className="mt-2 text-[12px] text-[var(--ui-text)]">
                 {p.mentionsInDays(oneThing.mentions, oneThing.period_days)}
                 {oneThing.serious > 0 ? ` · ${p.serious(oneThing.serious)}` : ""}
                 {oneThing.staff_named > 0 ? ` · ${p.staffNamed(oneThing.staff_named)}` : ""}.
@@ -407,7 +407,7 @@ export default function PulseCards({
               )}
               <Link
                 href="/dashboard/analytics?tab=insights"
-                className="mt-3 inline-block text-[11px] font-bold text-[var(--ui-ink)] underline underline-offset-2"
+                className="mt-3 inline-block text-[11px] font-bold text-[var(--ui-text)] underline underline-offset-2"
               >
                 {p.seeTheReviews}
               </Link>
@@ -426,11 +426,11 @@ export default function PulseCards({
       <section aria-label={p.needsAttention} className="ui-card p-5">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">{p.needsAttention}</h3>
+            <h3 className="text-[13px] font-bold text-[var(--ui-text)]">{p.needsAttention}</h3>
             <p className="text-[11px] text-[var(--ui-ink-2)]">{p.prioritizedByRisk}</p>
           </div>
           {attention.length === 0 && (
-            <span className="rounded-[8px] bg-[var(--ui-sunken)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[var(--ui-ink)]">
+            <span className="rounded-[8px] bg-[var(--ui-sunken)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[var(--ui-text)]">
               {p.allClearBadge}
             </span>
           )}
@@ -444,10 +444,10 @@ export default function PulseCards({
                   <span className={`shrink-0 rounded-[8px] px-1.5 py-0.5 text-[9px] font-bold uppercase ${severityStyle(item.severity)}`}>
                     {severityLabel(item.severity, p)}
                   </span>
-                  <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-[var(--ui-ink)]">{attentionTitle(item, p)}</span>
+                  <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-[var(--ui-text)]">{attentionTitle(item, p)}</span>
                   {detail && <span className="shrink-0 text-[10px] text-[var(--ui-ink-2)]">{detail}</span>}
                   {item.href && (
-                    <Link href={item.href} className="shrink-0 text-[11px] font-bold text-[var(--ui-ink)] underline underline-offset-2">
+                    <Link href={item.href} className="shrink-0 text-[11px] font-bold text-[var(--ui-text)] underline underline-offset-2">
                       {p.open}
                     </Link>
                   )}

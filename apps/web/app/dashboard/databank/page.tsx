@@ -712,7 +712,7 @@ function DatabankPageContent() {
               <h1 className="text-[20px] font-bold leading-none tracking-tight text-ink dark:text-fog sm:text-[22px]">
                 {d.title}
               </h1>
-              <p className="mt-1 text-[12px] text-ink/50 dark:text-fog/50 sm:text-[13px]">
+              <p className="mt-1 text-[12px] text-ink/65 dark:text-fog/65 sm:text-[13px]">
                 {d.subtitle}
               </p>
             </div>
@@ -741,13 +741,13 @@ function DatabankPageContent() {
             },
           ].map((stat) => (
             <div key={stat.label} className="bg-white px-4 py-3 dark:bg-[#1d1636]">
-              <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.16em] text-ink/40 dark:text-fog/40">
+              <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.16em] text-ink/65 dark:text-fog/65">
                 {stat.label}
               </p>
               <p className="mt-1.5 font-display text-[24px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-ink dark:text-fog">
                 {stat.value}
                 {stat.note ? (
-                  <span className="ms-1.5 font-sans text-[10.5px] font-medium tracking-normal text-ink/35 dark:text-fog/35">
+                  <span className="ms-1.5 font-sans text-[10.5px] font-medium tracking-normal text-ink/65 dark:text-fog/65">
                     {stat.note}
                   </span>
                 ) : null}
@@ -756,13 +756,13 @@ function DatabankPageContent() {
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 border-t border-ink/[0.06] px-4 py-2.5 text-[11px] font-medium text-ink/45 dark:border-fog/[0.06] dark:text-fog/45 sm:px-6">
+        <div className="flex flex-wrap items-center gap-2 border-t border-ink/[0.06] px-4 py-2.5 text-[11px] font-medium text-ink/65 dark:border-fog/[0.06] dark:text-fog/65 sm:px-6">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> {d.live.indexing}
           </span>
-          <span className="text-ink/20">•</span>
+          <span className="text-ink/65">•</span>
           <span>{d.live.private}</span>
-          <span className="ml-auto hidden items-center gap-1 text-ink/35 sm:inline-flex">
+          <span className="ml-auto hidden items-center gap-1 text-ink/65 sm:inline-flex">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-3.5 w-3.5" aria-hidden>
               <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
               <path d="M9 12l2 2 4-4" />
@@ -952,7 +952,7 @@ function DatabankPageContent() {
                     className={`rounded-[6px] px-2.5 py-1.5 text-[11px] font-bold transition ${
                       sourceMode === mode
                         ? "bg-deep-violet text-white"
-                        : "bg-ink/[0.04] text-ink/55 hover:bg-ink/[0.07] dark:bg-fog/[0.06] dark:text-fog/55 dark:hover:bg-fog/[0.1]"
+                        : "bg-ink/[0.04] text-ink/65 hover:bg-ink/[0.07] dark:bg-fog/[0.06] dark:text-fog/65 dark:hover:bg-fog/[0.1]"
                     }`}
                   >
                     + {label}
@@ -1003,7 +1003,7 @@ function DatabankPageContent() {
                       {crawlPreviewBusy ? "…" : d.detail.sourcePreview}
                     </button>
                   </div>
-                  <p className="text-[10.5px] text-ink/40 dark:text-fog/40">{d.detail.sourceWebsiteHint}</p>
+                  <p className="text-[10.5px] text-ink/65 dark:text-fog/65">{d.detail.sourceWebsiteHint}</p>
                   {crawlCandidates.length > 0 && (
                     <>
                       <div className="max-h-44 overflow-y-auto rounded-[8px] border border-ink/[0.06] bg-white p-1.5 dark:border-fog/[0.07] dark:bg-[#1d1636]">

@@ -477,7 +477,7 @@ function InfoRow({
       <dt className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
         {label}
       </dt>
-      <dd className="mt-0.5 break-words text-[12px] leading-relaxed text-[var(--ui-ink)]">
+      <dd className="mt-0.5 break-words text-[12px] leading-relaxed text-[var(--ui-text)]">
         {children}
       </dd>
     </div>
@@ -508,7 +508,7 @@ function ChipList({ value, empty }: { value: unknown; empty: string }) {
       {items.map((item, index) => (
         <span
           key={`${item}-${index}`}
-          className="inline-flex max-w-full break-words rounded-full bg-[var(--ui-sunken)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--ui-ink)]"
+          className="inline-flex max-w-full break-words rounded-full bg-[var(--ui-sunken)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--ui-text)]"
         >
           {item}
         </span>
@@ -567,14 +567,14 @@ function HoursView({
             key={day}
             className="flex items-center justify-between gap-3 border-b border-[var(--ui-line)]/70 px-2.5 py-1.5 text-[11.5px] last:border-b-0"
           >
-            <span className="font-semibold text-[var(--ui-ink)]">
+            <span className="font-semibold text-[var(--ui-text)]">
               {dayLabel}
             </span>
             <span
               className={
                 closed
                   ? "text-[var(--ui-ink-2)]"
-                  : "font-semibold text-[var(--ui-ink)]"
+                  : "font-semibold text-[var(--ui-text)]"
               }
             >
               {closed
@@ -619,7 +619,7 @@ function SpecialHoursView({
             key={`${String(row.date ?? index)}-${index}`}
             className="flex flex-wrap items-center gap-1.5 rounded-[8px] bg-[var(--ui-sunken)] px-2.5 py-1.5 text-[11px]"
           >
-            <span className="font-semibold text-[var(--ui-ink)]">
+            <span className="font-semibold text-[var(--ui-text)]">
               {formatDateOnly(row.date, locale)}
             </span>
             <span className="text-[var(--ui-ink-2)]">·</span>
@@ -655,7 +655,7 @@ function MoreHoursView({ value, empty }: { value: unknown; empty: string }) {
               key={`${String(row.type ?? index)}-${index}`}
               className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] bg-[var(--ui-sunken)] px-2.5 py-1.5 text-[11px]"
             >
-              <span className="font-semibold text-[var(--ui-ink)]">
+              <span className="font-semibold text-[var(--ui-text)]">
                 {String(row.type || row.name || "Hours")}
               </span>
               <span>
@@ -700,7 +700,7 @@ function AttributesView({ value, empty }: { value: unknown; empty: string }) {
         return (
           <span
             key={key}
-            className="inline-flex max-w-full break-words rounded-full bg-[var(--ui-sunken)] px-2.5 py-1 text-[10.5px] font-semibold text-[var(--ui-ink)]"
+            className="inline-flex max-w-full break-words rounded-full bg-[var(--ui-sunken)] px-2.5 py-1 text-[10.5px] font-semibold text-[var(--ui-text)]"
           >
             {label}: {text}
           </span>
@@ -1065,7 +1065,7 @@ export default function GuardLocationPage() {
                 invalidate();
               }}
               disabled={locationQuery.isFetching}
-              className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-1.5 text-[11.5px] font-semibold text-[var(--ui-ink)] hover:bg-[var(--ui-sunken)] disabled:opacity-50"
+              className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-1.5 text-[11.5px] font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-sunken)] disabled:opacity-50"
             >
               {copy.refresh}
             </button>
@@ -1084,7 +1084,7 @@ export default function GuardLocationPage() {
               <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--ui-ink-2)]">
                 {copy.eyebrow}
               </p>
-              <h1 className="mt-1 text-[20px] font-bold tracking-tight text-[var(--ui-ink)] sm:text-[24px]">
+              <h1 className="mt-1 text-[20px] font-bold tracking-tight text-[var(--ui-text)] sm:text-[24px]">
                 {location.name}
               </h1>
               <p className="mt-0.5 break-all font-sans text-[11px] text-[var(--ui-ink-2)]">
@@ -1140,7 +1140,7 @@ export default function GuardLocationPage() {
                 type="button"
                 disabled={busy !== null}
                 onClick={() => void toggleMonitoring()}
-                className="rounded-[8px] border border-[var(--ui-line)] px-3 py-1.5 text-[11.5px] font-semibold text-[var(--ui-ink)] disabled:opacity-50"
+                className="rounded-[8px] border border-[var(--ui-line)] px-3 py-1.5 text-[11.5px] font-semibold text-[var(--ui-text)] disabled:opacity-50"
               >
                 {location.monitor_enabled ? copy.pause : copy.resume}
               </button>
@@ -1174,7 +1174,7 @@ export default function GuardLocationPage() {
               <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
                 {copy.openChanges}
               </p>
-              <p className="mt-1 text-[20px] font-bold text-[var(--ui-ink)]">
+              <p className="mt-1 text-[20px] font-bold text-[var(--ui-text)]">
                 {location.open_changes}
               </p>
             </div>
@@ -1182,7 +1182,7 @@ export default function GuardLocationPage() {
               <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
                 {copy.totalChanges}
               </p>
-              <p className="mt-1 text-[20px] font-bold text-[var(--ui-ink)]">
+              <p className="mt-1 text-[20px] font-bold text-[var(--ui-text)]">
                 {changesQuery.data?.total ?? location.change_count}
               </p>
             </div>
@@ -1190,7 +1190,7 @@ export default function GuardLocationPage() {
               <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
                 {copy.lastChecked}
               </p>
-              <p className="mt-1 text-[12px] font-semibold text-[var(--ui-ink)]">
+              <p className="mt-1 text-[12px] font-semibold text-[var(--ui-text)]">
                 {fmtWhen(location.last_checked_at, copy.never, locale)}
               </p>
               <p className="mt-0.5 text-[10.5px] text-[var(--ui-ink-2)]">
@@ -1202,7 +1202,7 @@ export default function GuardLocationPage() {
               <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
                 {copy.lastChanged}
               </p>
-              <p className="mt-1 text-[12px] font-semibold text-[var(--ui-ink)]">
+              <p className="mt-1 text-[12px] font-semibold text-[var(--ui-text)]">
                 {location.last_changed_at
                   ? fmtWhen(location.last_changed_at, copy.noChangesYet, locale)
                   : copy.noChangesYet}
@@ -1219,7 +1219,7 @@ export default function GuardLocationPage() {
         <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5 sm:p-4">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <h2 className="text-[13px] font-bold text-[var(--ui-ink)]">
+              <h2 className="text-[13px] font-bold text-[var(--ui-text)]">
                 {copy.profileTitle}
               </h2>
               <p className="mt-0.5 max-w-2xl text-[11px] leading-relaxed text-[var(--ui-ink-2)]">
@@ -1410,7 +1410,7 @@ export default function GuardLocationPage() {
                     >
                       {hasField("regular_hours") && (
                         <div>
-                          <h4 className="mb-1.5 text-[11px] font-bold text-[var(--ui-ink)]">
+                          <h4 className="mb-1.5 text-[11px] font-bold text-[var(--ui-text)]">
                             {copy.regularHours}
                           </h4>
                           <HoursView
@@ -1424,7 +1424,7 @@ export default function GuardLocationPage() {
                         <div className="space-y-3">
                           {hasField("special_hours") && (
                             <div>
-                              <h4 className="mb-1.5 text-[11px] font-bold text-[var(--ui-ink)]">
+                              <h4 className="mb-1.5 text-[11px] font-bold text-[var(--ui-text)]">
                                 {copy.specialHours}
                               </h4>
                               <SpecialHoursView
@@ -1436,7 +1436,7 @@ export default function GuardLocationPage() {
                           )}
                           {hasField("more_hours") && (
                             <div>
-                              <h4 className="mb-1.5 text-[11px] font-bold text-[var(--ui-ink)]">
+                              <h4 className="mb-1.5 text-[11px] font-bold text-[var(--ui-text)]">
                                 {copy.moreHours}
                               </h4>
                               <MoreHoursView
@@ -1569,7 +1569,7 @@ export default function GuardLocationPage() {
                         <dt className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--ui-ink-2)]">
                           {FIELD_LABELS[key] || humanizeKey(key)}
                         </dt>
-                        <dd className="break-words text-[11.5px] text-[var(--ui-ink)]">
+                        <dd className="break-words text-[11.5px] text-[var(--ui-text)]">
                           {preview(value, copy.noValue)}
                         </dd>
                       </div>
@@ -1584,7 +1584,7 @@ export default function GuardLocationPage() {
         <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5 sm:p-4">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <h2 className="text-[13px] font-bold text-[var(--ui-ink)]">
+              <h2 className="text-[13px] font-bold text-[var(--ui-text)]">
                 {copy.changesTitle}
               </h2>
               <p className="mt-0.5 max-w-2xl text-[11px] leading-relaxed text-[var(--ui-ink-2)]">
@@ -1666,7 +1666,7 @@ export default function GuardLocationPage() {
                                 : copy.sourceScheduled}
                           </span>
                         </td>
-                        <td className="px-2 py-2.5 align-top font-semibold text-[var(--ui-ink)]">
+                        <td className="px-2 py-2.5 align-top font-semibold text-[var(--ui-text)]">
                           {change.label}
                         </td>
                         <td className="max-w-[220px] break-words px-2 py-2.5 align-top text-[var(--ui-ink-2)]" dir="auto">
@@ -1677,7 +1677,7 @@ export default function GuardLocationPage() {
                             { allDay: copy.allDay, closed: copy.closedLabel },
                           ) || copy.noValue}
                         </td>
-                        <td className="max-w-[220px] break-words px-2 py-2.5 align-top text-[var(--ui-ink)]" dir="auto">
+                        <td className="max-w-[220px] break-words px-2 py-2.5 align-top text-[var(--ui-text)]" dir="auto">
                           {formatGuardValue(
                             change.field,
                             change.new_value,
@@ -1696,7 +1696,7 @@ export default function GuardLocationPage() {
                               type="button"
                               disabled={busy !== null}
                               onClick={() => void acknowledge(change.id)}
-                              className="rounded-[8px] border border-[var(--ui-line)] px-2 py-1 text-[10.5px] font-semibold text-[var(--ui-ink)] disabled:opacity-50"
+                              className="rounded-[8px] border border-[var(--ui-line)] px-2 py-1 text-[10.5px] font-semibold text-[var(--ui-text)] disabled:opacity-50"
                             >
                               {copy.acknowledge}
                             </button>
@@ -1718,7 +1718,7 @@ export default function GuardLocationPage() {
           <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5 sm:p-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <h2 className="text-[13px] font-bold text-[var(--ui-ink)]">
+                <h2 className="text-[13px] font-bold text-[var(--ui-text)]">
                   {copy.alertsTitle}
                 </h2>
                 <p className="mt-0.5 max-w-2xl text-[11px] leading-relaxed text-[var(--ui-ink-2)]">
@@ -1751,7 +1751,7 @@ export default function GuardLocationPage() {
                     >
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="text-[12.5px] font-bold text-[var(--ui-ink)]">
+                          <p className="text-[12.5px] font-bold text-[var(--ui-text)]">
                             {ALERT_LABELS[alert.alert_type] || alert.alert_type}
                           </p>
                           <p className="mt-0.5 truncate text-[11px] text-[var(--ui-ink-2)]">
@@ -1779,14 +1779,14 @@ export default function GuardLocationPage() {
                         <ul className="mt-2 space-y-1 rounded-[8px] bg-[var(--ui-sunken)]/50 p-2 text-[11px]">
                           {changesList.map((item, idx) => (
                             <li key={idx} className="break-words">
-                              <span className="font-semibold text-[var(--ui-ink)]">
+                              <span className="font-semibold text-[var(--ui-text)]">
                                 {String(item.label || item.field || "Field")}:
                               </span>{" "}
                               <span className="text-[var(--ui-ink-2)]">
                                 {preview(item.old, copy.noValue)}
                               </span>{" "}
                               →{" "}
-                              <span className="font-semibold text-[var(--ui-ink)]">
+                              <span className="font-semibold text-[var(--ui-text)]">
                                 {preview(item.new, copy.noValue)}
                               </span>
                             </li>
@@ -1818,7 +1818,7 @@ export default function GuardLocationPage() {
           <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5 sm:p-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <h2 className="text-[13px] font-bold text-[var(--ui-ink)]">
+                <h2 className="text-[13px] font-bold text-[var(--ui-text)]">
                   {copy.performanceTitle}
                 </h2>
                 <p className="mt-0.5 max-w-2xl text-[11px] leading-relaxed text-[var(--ui-ink-2)]">
@@ -1892,7 +1892,7 @@ export default function GuardLocationPage() {
                   {metricOptions.map((option) => (
                     <span key={option.key}>
                       {option.label}:{" "}
-                      <strong className="text-[var(--ui-ink)]">
+                      <strong className="text-[var(--ui-text)]">
                         {performance?.totals?.[option.key] ?? 0}
                       </strong>
                     </span>

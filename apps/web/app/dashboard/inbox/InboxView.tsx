@@ -1686,7 +1686,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="text-[18px] font-bold text-ink dark:text-fog sm:text-[20px]">{u.title}</h1>
-            <p className="mt-0.5 text-[12px] text-ink/45 dark:text-fog/45 sm:text-[13px]">
+            <p className="mt-0.5 text-[12px] text-ink/65 dark:text-fog/65 sm:text-[13px]">
               {u.subtitle}
             </p>
           </div>
@@ -1738,7 +1738,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                   onClick={() => setFilter(f.key)}
                   aria-pressed={filter === f.key}
                   className={`rounded-lg px-2 py-1 text-[11px] font-semibold transition ${
-                    filter === f.key ? "bg-deep-violet/10 text-deep-violet" : "text-ink/45 hover:text-ink/70 dark:text-fog/45"
+                    filter === f.key ? "bg-deep-violet/10 text-deep-violet" : "text-ink/65 hover:text-ink/70 dark:text-fog/65"
                   }`}
                 >
                   {f.label}
@@ -1779,7 +1779,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                   className={`shrink-0 rounded-lg border px-2 py-1 text-[10px] font-bold uppercase tracking-wide transition ${
                     platformFilter === "all"
                       ? "border-deep-violet bg-deep-violet/10 text-deep-violet"
-                      : "border-ink/[0.08] bg-white text-ink/45 hover:text-ink dark:border-fog/[0.1] dark:bg-ink dark:text-fog/45"
+                      : "border-ink/[0.08] bg-white text-ink/65 hover:text-ink dark:border-fog/[0.1] dark:bg-ink dark:text-fog/65"
                   }`}
                 >
                   {u.all}
@@ -1798,7 +1798,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                       className={`flex shrink-0 items-center gap-1.5 rounded-lg border px-2 py-1 text-[10px] font-semibold transition ${
                         active
                           ? "border-deep-violet bg-deep-violet/10 text-deep-violet"
-                          : "border-ink/[0.08] bg-white text-ink/50 hover:text-ink dark:border-fog/[0.1] dark:bg-ink dark:text-fog/50"
+                          : "border-ink/[0.08] bg-white text-ink/65 hover:text-ink dark:border-fog/[0.1] dark:bg-ink dark:text-fog/65"
                       }`}
                     >
                       {meta.icon && (
@@ -1822,7 +1822,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
             {loading && threads.length === 0 ? (
               <div className="flex justify-center py-16"><LogoLoader size={28} /></div>
             ) : visible.length === 0 ? (
-              <p className="px-4 py-10 text-center text-[12px] text-ink/40">
+              <p className="px-4 py-10 text-center text-[12px] text-ink/65">
                 {search ? u.emptySearch : u.emptyNone}
               </p>
             ) : (
@@ -1848,7 +1848,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                         className="flex items-center gap-2 px-3.5 py-3"
                       >
                         <span className="h-px flex-1 bg-ink/[0.08] dark:bg-fog/[0.1]" />
-                        <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-ink/35 dark:text-fog/35">
+                        <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-ink/65 dark:text-fog/65">
                           {u.expiredDivider}
                         </span>
                         <span className="h-px flex-1 bg-ink/[0.08] dark:bg-fog/[0.1]" />
@@ -1868,13 +1868,13 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                           <span className="h-2 w-24 rounded-full bg-ink/[0.06] dark:bg-fog/[0.08]" />
                           <span className="h-2 w-16 rounded-full bg-ink/[0.04] dark:bg-fog/[0.06]" />
                         </div>
-                        <p className="max-w-[230px] text-[11.5px] font-medium text-ink/40 dark:text-fog/40">
+                        <p className="max-w-[230px] text-[11.5px] font-medium text-ink/65 dark:text-fog/65">
                           {row.slot === "active"
                             ? u.noActiveThreads
                             : u.noExpiredThreads}
                         </p>
                         {row.slot === "expired" && (
-                          <p className="max-w-[230px] text-[10.5px] text-ink/30 dark:text-fog/30">
+                          <p className="max-w-[230px] text-[10.5px] text-ink/65 dark:text-fog/65">
                             {u.noExpiredHint}
                           </p>
                         )}
@@ -1923,7 +1923,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                                         ? u.assignedToYou
                                         : fill(u.assignedTo, { name: t.assignee_name ?? "" })
                                     }
-                                    className="shrink-0 text-[9px] font-semibold text-ink/40 dark:text-fog/40"
+                                    className="shrink-0 text-[9px] font-semibold text-ink/65 dark:text-fog/65"
                                   >
                                     {t.assigned_to === user?.id
                                       ? u.you
@@ -1939,13 +1939,13 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                                   </span>
                                 )}
                               </span>
-                              <span className="shrink-0 text-[11px] text-ink/35 dark:text-fog/35">
+                              <span className="shrink-0 text-[11px] text-ink/65 dark:text-fog/65">
                                 {relative(t.last_message_at, localeTag, u.time)}
                               </span>
                             </span>
                             {(t.platform === "google_reviews" || t.platform === "google") && (
                               <span
-                                className="mt-0.5 flex min-w-0 items-center gap-1 text-[10.5px] font-medium text-ink/40 dark:text-fog/40"
+                                className="mt-0.5 flex min-w-0 items-center gap-1 text-[10.5px] font-medium text-ink/65 dark:text-fog/65"
                                 title={t.channel_name ?? u.googleReview}
                               >
                                 <svg viewBox="0 0 24 24" fill="none" aria-hidden className="h-3 w-3 shrink-0">
@@ -1958,7 +1958,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                               </span>
                             )}
                             <span className="mt-1 flex items-center gap-1.5">
-                              <span className="truncate text-[12.5px] text-ink/50 dark:text-fog/50">
+                              <span className="truncate text-[12.5px] text-ink/65 dark:text-fog/65">
                                 {t.last_direction === "outbound" ? u.youPrefix : ""}
                                 {t.last_message}
                               </span>
@@ -1973,14 +1973,14 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                         <button
                           onClick={() => togglePin(t)}
                           aria-label={isPinned ? u.unpin : u.pin}
-                          className={`px-2 py-4 text-[13px] ${isPinned ? "text-deep-violet" : "text-ink/20 hover:text-ink/50"}`}
+                          className={`px-2 py-4 text-[13px] ${isPinned ? "text-deep-violet" : "text-ink/65 hover:text-ink/65"}`}
                         >
                           📌
                         </button>
                         <button
                           onClick={() => void handleArchive(t, !t.archived)}
                           aria-label={t.archived ? u.unarchive : u.archive}
-                          className={`px-2 py-4 text-[13px] ${t.archived ? "text-amber-600" : "text-ink/20 hover:text-ink/50"}`}
+                          className={`px-2 py-4 text-[13px] ${t.archived ? "text-amber-600" : "text-ink/65 hover:text-ink/65"}`}
                           title={t.archived ? u.unarchiveTitle : u.archiveTitle}
                         >
                           {t.archived ? "📥" : "📦"}
@@ -1991,7 +1991,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                             setDeleteTarget(t);
                           }}
                           aria-label={u.deleteAria}
-                          className="px-2 py-4 text-[13px] text-ink/20 hover:text-red-600"
+                          className="px-2 py-4 text-[13px] text-ink/65 hover:text-red-600"
                           title={u.deleteTitle}
                         >
                           🗑
@@ -2022,7 +2022,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
         {/* Thread detail */}
         <div className={`${openThread ? "flex" : "hidden lg:flex"} min-h-0 flex-col overflow-hidden rounded-[8px] border border-ink/[0.06] bg-white dark:border-fog/[0.06] dark:bg-ink`}>
           {!target ? (
-            <div className="flex flex-1 items-center justify-center px-6 text-center text-[13px] text-ink/40">
+            <div className="flex flex-1 items-center justify-center px-6 text-center text-[13px] text-ink/65">
               {u.selectConversation}
             </div>
           ) : (
@@ -2057,7 +2057,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                         {target.display_name || u.unknownSender}
                       </span>
                       {(threadState?.lead_category ?? target.lead_category) && (
-                        <span className="shrink-0 rounded-full border border-ink/[0.08] px-1.5 py-0.5 text-[9px] font-semibold text-ink/55 dark:border-fog/[0.12] dark:text-fog/55">
+                        <span className="shrink-0 rounded-full border border-ink/[0.08] px-1.5 py-0.5 text-[9px] font-semibold text-ink/65 dark:border-fog/[0.12] dark:text-fog/65">
                           {leadCategoryLabelKnown(
                             threadState?.lead_category ?? target.lead_category,
                             locale,
@@ -2065,7 +2065,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                         </span>
                       )}
                     </p>
-                    <p className="truncate text-[12px] text-ink/45 dark:text-fog/45">
+                    <p className="truncate text-[12px] text-ink/65 dark:text-fog/65">
                       {/* A Google reviewer has no phone number - show the location. */}
                       {target.platform === "google_reviews" || target.platform === "google"
                         ? target.channel_name ?? u.googleReview
@@ -2078,7 +2078,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                 </button>
                 {!target.is_unknown && (
                   <label className="hidden shrink-0 items-center gap-1.5 md:flex">
-                    <span className="text-[9px] font-bold uppercase tracking-wide text-ink/35 dark:text-fog/35">
+                    <span className="text-[9px] font-bold uppercase tracking-wide text-ink/65 dark:text-fog/65">
                       {u.owner}
                     </span>
                     <select
@@ -2129,7 +2129,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                     className={`flex-1 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide transition disabled:opacity-50 sm:flex-none ${
                       activeMode === "ai"
                         ? "bg-deep-violet text-white"
-                        : "text-ink/45 hover:text-ink/70 dark:text-fog/45 dark:hover:text-fog/70"
+                        : "text-ink/65 hover:text-ink/70 dark:text-fog/65 dark:hover:text-fog/70"
                     }`}
                   >
                     AI
@@ -2143,7 +2143,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                     className={`flex-1 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide transition disabled:opacity-50 sm:flex-none ${
                       activeMode === "human"
                         ? "bg-deep-violet text-white"
-                        : "text-ink/45 hover:text-ink/70 dark:text-fog/45 dark:hover:text-fog/70"
+                        : "text-ink/65 hover:text-ink/70 dark:text-fog/65 dark:hover:text-fog/70"
                     }`}
                   >
                     {u.human}
@@ -2251,7 +2251,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                   open={activeMode === "human"}
                   className="border-b border-ink/[0.04] px-4 py-2 dark:border-fog/[0.04]"
                 >
-                  <summary className="cursor-pointer text-[10px] font-bold uppercase tracking-wide text-ink/40 dark:text-fog/40">
+                  <summary className="cursor-pointer text-[10px] font-bold uppercase tracking-wide text-ink/65 dark:text-fog/65">
                     {u.contextTitle}
                     <span className="ml-1.5 font-medium normal-case tracking-normal">
                       · {contextReasonLabel(threadState.context.reason, u.reasons)} ·{" "}
@@ -2279,7 +2279,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                 {loadedKey !== targetKey ? (
                   <div className="flex justify-center py-16"><LogoLoader size={24} /></div>
                 ) : threadView.length === 0 ? (
-                  <p className="py-10 text-center text-[12px] text-ink/40">
+                  <p className="py-10 text-center text-[12px] text-ink/65">
                     {threadQuery ? u.noMatch : u.noMessages}
                   </p>
                 ) : (
@@ -2290,14 +2290,14 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                           type="button"
                           disabled={loadingEarlier}
                           onClick={() => void loadEarlierMessages()}
-                          className="rounded-full border border-ink/[0.08] bg-white px-3 py-1.5 text-[11px] font-semibold text-ink/55 transition hover:border-deep-violet/30 hover:text-deep-violet disabled:opacity-50 dark:border-fog/[0.12] dark:bg-ink dark:text-fog/55 dark:hover:text-fog"
+                          className="rounded-full border border-ink/[0.08] bg-white px-3 py-1.5 text-[11px] font-semibold text-ink/65 transition hover:border-deep-violet/30 hover:text-deep-violet disabled:opacity-50 dark:border-fog/[0.12] dark:bg-ink dark:text-fog/65 dark:hover:text-fog"
                         >
                           {loadingEarlier ? u.loadingEarlier : u.loadEarlier}
                         </button>
                       </div>
                     )}
                     {!threadQuery && historyLimitReached && (
-                      <p className="mb-3 text-center text-[10px] text-ink/40 dark:text-fog/40">
+                      <p className="mb-3 text-center text-[10px] text-ink/65 dark:text-fog/65">
                         {fill(u.latest, { cap: INBOX_MESSAGE_BUFFER_CAP })}
                       </p>
                     )}
@@ -2368,7 +2368,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                       return (
                         <div key={m.id}>
                           {showDay && (
-                            <p className="my-3 text-center text-[11px] font-semibold text-ink/30 dark:text-fog/30">
+                            <p className="my-3 text-center text-[11px] font-semibold text-ink/65 dark:text-fog/65">
                               {dayLabel(m.created_at, localeTag, u.time)}
                             </p>
                           )}
@@ -2386,7 +2386,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                     return (
                       <div key={m.id} className="group">
                         {showDay && (
-                          <p className="my-3 text-center text-[11px] font-semibold text-ink/30 dark:text-fog/30">
+                          <p className="my-3 text-center text-[11px] font-semibold text-ink/65 dark:text-fog/65">
                             {dayLabel(m.created_at, localeTag, u.time)}
                           </p>
                         )}
@@ -2420,7 +2420,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                                 {m.content_type === "review_reply" && (
                                   <p
                                     className={`mb-1 text-[9.5px] font-bold uppercase tracking-[0.08em] ${
-                                      mine ? "text-white/70" : "text-ink/45 dark:text-fog/45"
+                                      mine ? "text-white/70" : "text-ink/65 dark:text-fog/65"
                                     }`}
                                   >
                                     {u.reviewReply}
@@ -2449,7 +2449,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                                       className={`truncate text-[11px] ${
                                         mine
                                           ? "text-white/70"
-                                          : "text-ink/55 dark:text-fog/55"
+                                          : "text-ink/65 dark:text-fog/65"
                                       }`}
                                     >
                                       {quotedMessage.deleted
@@ -2470,7 +2470,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                                     className={`mb-1 text-[10px] font-bold uppercase tracking-wide ${
                                       mine
                                         ? "text-white/70"
-                                        : "text-ink/45 dark:text-fog/45"
+                                        : "text-ink/65 dark:text-fog/65"
                                     }`}
                                   >
                                     {m.content_type === "location"
@@ -2517,7 +2517,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                                         className={`text-[11px] font-semibold ${
                                           mine
                                             ? "text-white/75"
-                                            : "text-ink/45 dark:text-fog/45"
+                                            : "text-ink/65 dark:text-fog/65"
                                         }`}
                                       >
                                         {u.voiceFail}
@@ -2528,7 +2528,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                                         className={`mt-1 whitespace-pre-wrap break-words text-[11.5px] italic leading-4 ${
                                           mine
                                             ? "text-white/65"
-                                            : "text-ink/45 dark:text-fog/45"
+                                            : "text-ink/65 dark:text-fog/65"
                                         }`}
                                       >
                                         {audioTranscript}
@@ -2555,7 +2555,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                                       </span>
                                       <span
                                         className={`text-[10px] ${
-                                          mine ? "text-white/70" : "text-ink/50 dark:text-fog/50"
+                                          mine ? "text-white/70" : "text-ink/65 dark:text-fog/65"
                                         }`}
                                       >
                                         {u.download}
@@ -2572,7 +2572,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                             )}
                             <p
                               className={`mt-1 flex items-center justify-end gap-1 text-[10.5px] ${
-                                mine ? (m.status === "failed" ? "text-red-500" : "text-white/70") : "text-ink/35 dark:text-fog/35"
+                                mine ? (m.status === "failed" ? "text-red-500" : "text-white/70") : "text-ink/65 dark:text-fog/65"
                               }`}
                             >
                               {clockTime(m.created_at, localeTag)}
@@ -2615,7 +2615,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                               <button
                                 type="button"
                                 onClick={() => setReplyTo(m)}
-                                className="rounded-full px-2 py-0.5 text-[10px] font-semibold text-ink/45 transition hover:bg-ink/[0.05] hover:text-ink dark:text-fog/45 dark:hover:bg-fog/[0.08] dark:hover:text-fog"
+                                className="rounded-full px-2 py-0.5 text-[10px] font-semibold text-ink/65 transition hover:bg-ink/[0.05] hover:text-ink dark:text-fog/65 dark:hover:bg-fog/[0.08] dark:hover:text-fog"
                               >
                                 {u.reply}
                               </button>
@@ -2626,7 +2626,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                                 onClick={() =>
                                   setReactingTo(reactingTo === m.id ? null : m.id)
                                 }
-                                className="rounded-full px-2 py-0.5 text-[10px] font-semibold text-ink/45 transition hover:bg-ink/[0.05] hover:text-ink dark:text-fog/45 dark:hover:bg-fog/[0.08] dark:hover:text-fog"
+                                className="rounded-full px-2 py-0.5 text-[10px] font-semibold text-ink/65 transition hover:bg-ink/[0.05] hover:text-ink dark:text-fog/65 dark:hover:bg-fog/[0.08] dark:hover:text-fog"
                               >
                                 {u.react}
                               </button>
@@ -2636,7 +2636,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                                 type="button"
                                 onClick={() => void removeMessage(m)}
                                 title={u.removeTitle}
-                                className="rounded-full px-2 py-0.5 text-[10px] font-semibold text-ink/45 transition hover:bg-red-50 hover:text-red-600 dark:text-fog/45 dark:hover:bg-red-950/30 dark:hover:text-red-300"
+                                className="rounded-full px-2 py-0.5 text-[10px] font-semibold text-ink/65 transition hover:bg-red-50 hover:text-red-600 dark:text-fog/65 dark:hover:bg-red-950/30 dark:hover:text-red-300"
                               >
                                 {u.remove}
                               </button>
@@ -2695,7 +2695,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                       type="button"
                       onClick={() => setReplyTo(null)}
                       aria-label={u.cancelReply}
-                      className="shrink-0 rounded-full px-1.5 text-[14px] leading-5 text-ink/40 hover:text-ink dark:text-fog/40 dark:hover:text-fog"
+                      className="shrink-0 rounded-full px-1.5 text-[14px] leading-5 text-ink/65 hover:text-ink dark:text-fog/65 dark:hover:text-fog"
                     >
                       ×
                     </button>
@@ -2767,11 +2767,11 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                   </div>
                 )}
                 {target.is_unknown ? (
-                  <p className="text-[12px] text-ink/45 dark:text-fog/45">
+                  <p className="text-[12px] text-ink/65 dark:text-fog/65">
                     {u.unknownNote}
                   </p>
                 ) : target.can_reply === false ? (
-                  <p className="text-[12px] text-ink/45 dark:text-fog/45">
+                  <p className="text-[12px] text-ink/65 dark:text-fog/65">
                     {fill(u.publicNote, { kind: target.platform === "google_reviews" ? u.reviewKind : u.postKind })}
                   </p>
                 ) : (
@@ -2822,11 +2822,11 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                               </p>
                             )}
                             {templates === null ? (
-                              <p className="text-[11px] text-ink/45 dark:text-fog/45">
+                              <p className="text-[11px] text-ink/65 dark:text-fog/65">
                                 {u.loadingTemplates}
                               </p>
                             ) : approvedTemplates.length === 0 ? (
-                              <p className="text-[11px] text-ink/45 dark:text-fog/45">
+                              <p className="text-[11px] text-ink/65 dark:text-fog/65">
                                 {u.noTemplates}
                               </p>
                             ) : (
@@ -2870,7 +2870,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                                   </div>
                                 )}
                                 {selectedTemplate && (
-                                  <p className="mt-2 whitespace-pre-line text-[11px] leading-4 text-ink/50 dark:text-fog/50">
+                                  <p className="mt-2 whitespace-pre-line text-[11px] leading-4 text-ink/65 dark:text-fog/65">
                                     {selectedTemplate.body}
                                   </p>
                                 )}
@@ -2917,7 +2917,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                       </button>
                     </div>
                     {targetHasWindow && (
-                      <p className="mt-1.5 text-[11px] text-ink/35 dark:text-fog/35">
+                      <p className="mt-1.5 text-[11px] text-ink/65 dark:text-fog/65">
                         {!windowClosed && replyWindowExpiresAt(target)
                           ? fill(u.windowOpen, {
                               date: replyWindowExpiresAt(target)!.toLocaleString(localeTag),
@@ -2947,7 +2947,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
             <span className="w-12" aria-hidden />
           </div>
           {!target ? (
-            <p className="text-[12px] text-ink/40">{u.infoEmpty}</p>
+            <p className="text-[12px] text-ink/65">{u.infoEmpty}</p>
           ) : (
             <div className="space-y-4">
               <div className="flex flex-col items-center text-center">
@@ -2983,7 +2983,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                 {target.username && (
                   <p className="text-[12px] font-medium text-deep-violet">@{target.username}</p>
                 )}
-                <p className="text-[12px] text-ink/45 dark:text-fog/45">
+                <p className="text-[12px] text-ink/65 dark:text-fog/65">
                   {target.platform === "google_reviews" || target.platform === "google"
                     ? target.channel_name ?? u.googleReview
                     : target.platform === "instagram"
@@ -2993,7 +2993,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
               </div>
               {!target.is_unknown && (
                 <label className="block md:hidden">
-                  <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-ink/45 dark:text-fog/45">
+                  <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-ink/65 dark:text-fog/65">
                     {u.owner}
                   </span>
                   <select
@@ -3021,29 +3021,29 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
               )}
               <dl className="space-y-2 text-[12px]">
                 <div className="flex justify-between">
-                  <dt className="text-ink/45 dark:text-fog/45">{u.platform}</dt>
+                  <dt className="text-ink/65 dark:text-fog/65">{u.platform}</dt>
                   <dd className="font-semibold text-ink dark:text-fog">{platformLabel(target.platform)}</dd>
                 </div>
                 <div className="flex justify-between">
-                  <dt className="text-ink/45 dark:text-fog/45">{u.channel}</dt>
+                  <dt className="text-ink/65 dark:text-fog/65">{u.channel}</dt>
                   <dd className="truncate font-semibold text-ink dark:text-fog">{target.channel_name ?? "—"}</dd>
                 </div>
                 <div className="flex justify-between">
-                  <dt className="text-ink/45 dark:text-fog/45">{u.messagesStat}</dt>
+                  <dt className="text-ink/65 dark:text-fog/65">{u.messagesStat}</dt>
                   <dd className="font-semibold text-ink dark:text-fog">{target.message_count}</dd>
                 </div>
                 <div className="flex justify-between">
-                  <dt className="text-ink/45 dark:text-fog/45">{u.unreadStat}</dt>
+                  <dt className="text-ink/65 dark:text-fog/65">{u.unreadStat}</dt>
                   <dd className="font-semibold text-ink dark:text-fog">{target.unread}</dd>
                 </div>
                 <div className="flex justify-between">
-                  <dt className="text-ink/45 dark:text-fog/45">{u.lastActivity}</dt>
+                  <dt className="text-ink/65 dark:text-fog/65">{u.lastActivity}</dt>
                   <dd className="font-semibold text-ink dark:text-fog">{relative(target.last_message_at, localeTag, u.time)}</dd>
                 </div>
               </dl>
               {target.platform === "whatsapp" && (
                 <div className="rounded-[8px] border border-ink/[0.08] p-3 dark:border-fog/[0.1]">
-                  <p className="text-[11px] font-bold uppercase tracking-wide text-ink/45 dark:text-fog/45">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-ink/65 dark:text-fog/65">
                     {u.accessTitle}
                   </p>
                   <p className="mt-1 text-[12px] text-ink/60 dark:text-fog/60">
@@ -3161,7 +3161,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                         ? u.rich.audioTitle
                         : u.rich.stickerTitle}
             </h2>
-            <p className="mt-1 text-[12px] text-ink/55 dark:text-fog/55">
+            <p className="mt-1 text-[12px] text-ink/65 dark:text-fog/65">
               {richComposer === "location"
                 ? u.rich.locationDesc
                 : richComposer === "contact"
@@ -3277,7 +3277,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                   />
                 </label>
                 {docFile && (
-                  <p className="text-[11px] text-ink/50 dark:text-fog/50">
+                  <p className="text-[11px] text-ink/65 dark:text-fog/65">
                     {docFile.name} · {(docFile.size / (1024 * 1024)).toFixed(1)} MB
                   </p>
                 )}
@@ -3303,7 +3303,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                   />
                 </label>
                 {imageFile && (
-                  <p className="text-[11px] text-ink/50 dark:text-fog/50">
+                  <p className="text-[11px] text-ink/65 dark:text-fog/65">
                     {imageFile.name} · {(imageFile.size / (1024 * 1024)).toFixed(1)} MB
                   </p>
                 )}
@@ -3337,7 +3337,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                       {u.rich.stop}
                     </button>
                   )}
-                  <span className="text-[11px] text-ink/50 dark:text-fog/50">
+                  <span className="text-[11px] text-ink/65 dark:text-fog/65">
                     {recording ? u.rich.recording : u.rich.recordHint}
                   </span>
                 </div>
@@ -3366,7 +3366,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                   />
                 </label>
                 {audioFile && (
-                  <p className="text-[11px] text-ink/50 dark:text-fog/50">
+                  <p className="text-[11px] text-ink/65 dark:text-fog/65">
                     {audioFile.name} · {(audioFile.size / (1024 * 1024)).toFixed(1)} MB
                   </p>
                 )}
@@ -3392,7 +3392,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                   />
                 </label>
                 {stickerFile && (
-                  <p className="text-[11px] text-ink/50 dark:text-fog/50">
+                  <p className="text-[11px] text-ink/65 dark:text-fog/65">
                     {stickerFile.name} · {(stickerFile.size / 1024).toFixed(0)} KB
                   </p>
                 )}

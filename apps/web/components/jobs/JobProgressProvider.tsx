@@ -31,7 +31,7 @@ function JobRow({ job }: { job: UiJob }) {
     <li className="rounded-[20px] border border-[var(--ui-line)] bg-white p-3">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="truncate text-[13px] font-semibold text-[var(--ui-ink)]">{job.ui_title || job.job_type}</p>
+          <p className="truncate text-[13px] font-semibold text-[var(--ui-text)]">{job.ui_title || job.job_type}</p>
           <p className="mt-0.5 text-[11px] text-[var(--ui-ink-2)]">{statusLabel(job)}</p>
         </div>
         <span className="shrink-0 text-[11px] font-semibold text-[var(--ui-ink-2)]">{value}%</span>
@@ -141,10 +141,10 @@ export default function JobProgressProvider({ children }: { children: React.Reac
           >
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 className="text-[16px] font-bold text-[var(--ui-ink)]">Background operations</h2>
+                <h2 className="text-[16px] font-bold text-[var(--ui-text)]">Background operations</h2>
                 <p className="mt-1 text-[12px] text-[var(--ui-ink-2)]">Work continues while you use the app.</p>
               </div>
-              <button type="button" onClick={() => setOpen(false)} className={`rounded-[20px] border border-[var(--ui-line)] bg-white px-3 py-2 text-[12px] font-semibold text-[var(--ui-ink)] ${FOCUS}`}>Close</button>
+              <button type="button" onClick={() => setOpen(false)} className={`rounded-[20px] border border-[var(--ui-line)] bg-white px-3 py-2 text-[12px] font-semibold text-[var(--ui-text)] ${FOCUS}`}>Close</button>
             </div>
             <ul className="mt-4 space-y-3 overflow-y-auto pb-6" style={{ maxHeight: "calc(100vh - 8rem)" }}>
               {jobs.map((job) => <JobRow key={job.id} job={job} />)}

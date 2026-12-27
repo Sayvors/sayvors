@@ -186,10 +186,10 @@ export default function QRCodeGenerator() {
           </span>
           <div>
             <h2 className="text-[14px] font-bold text-ink">{r.title}</h2>
-            <p className="text-[11px] text-ink/45">{r.sub}</p>
+            <p className="text-[11px] text-ink/65">{r.sub}</p>
           </div>
         </div>
-        <p className="mt-4 text-[12px] text-ink/50">{r.empty}</p>
+        <p className="mt-4 text-[12px] text-ink/65">{r.empty}</p>
       </section>
     );
   }
@@ -207,14 +207,14 @@ export default function QRCodeGenerator() {
         </span>
         <div>
           <h2 className="text-[14px] font-bold text-ink">Review QR Code</h2>
-          <p className="text-[11px] text-ink/45">Generate a QR code for Google reviews</p>
+          <p className="text-[11px] text-ink/65">Generate a QR code for Google reviews</p>
         </div>
       </div>
 
       <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-[1fr_auto]">
         <div className="order-2 space-y-3 sm:order-1">
           <div>
-            <label htmlFor="qr-business-select" className="mb-1 block text-[11px] font-semibold text-ink/55">
+            <label htmlFor="qr-business-select" className="mb-1 block text-[11px] font-semibold text-ink/65">
               {r.businessLabel}
             </label>
             <select
@@ -243,12 +243,12 @@ export default function QRCodeGenerator() {
                 <div className="min-w-0 flex-1">
                   <p className="break-words text-[12px] font-bold leading-snug text-ink">{selected.listing_name}</p>
                   {selected.address && (
-                    <p className="mt-0.5 break-words text-[10px] leading-snug text-ink/45">{selected.address}</p>
+                    <p className="mt-0.5 break-words text-[10px] leading-snug text-ink/65">{selected.address}</p>
                   )}
                 </div>
               </div>
               {selected.total_reviews != null && (
-                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-ink/45">
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-ink/65">
                   <span className="inline-flex items-center gap-1">
                     <span className="font-bold text-amber-600">{"★".repeat(Math.max(0, Math.min(5, Math.round(selected.average_rating ?? 0))))}</span>
                     {selected.average_rating != null ? fmtRating(selected.average_rating) : "—"}
@@ -261,7 +261,7 @@ export default function QRCodeGenerator() {
 
           {selected && (
             <div className="rounded-[8px] border border-ink/[0.06] bg-white px-3 py-2.5">
-              <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-ink/40">
+              <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-ink/65">
                 {r.publicLink}
               </p>
               <div className="flex items-center gap-2">
@@ -303,7 +303,7 @@ export default function QRCodeGenerator() {
                 value={getReviewUrl(selected)}
                 size={180}
                 bgColor="#ffffff"
-                fgColor="#1a1230"
+                fgColor="#14101f"
                 level="H"
                 className="h-auto w-36 sm:w-[180px]"
                 imageSettings={{
@@ -314,7 +314,7 @@ export default function QRCodeGenerator() {
                 }}
               />
             </div>
-            <p className="text-center text-[10px] font-medium text-ink/40">
+            <p className="text-center text-[10px] font-medium text-ink/65">
               {r.scanHint}
             </p>
           </div>

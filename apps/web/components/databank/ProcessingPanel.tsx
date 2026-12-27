@@ -70,13 +70,13 @@ export default function ProcessingPanel({ jobs, isOpen, onToggle, onClose }: Pro
                 <span className="relative inline-flex h-2 w-2 rounded-full bg-deep-violet" />
               </span>
               <span className="text-[13px] font-semibold text-ink dark:text-fog">Jobs</span>
-              <span className="rounded-full bg-ink/[0.04] px-2 py-0.5 text-[10px] font-medium text-ink/40 dark:bg-fog/[0.04] dark:text-fog/40">
+              <span className="rounded-full bg-ink/[0.04] px-2 py-0.5 text-[10px] font-medium text-ink/65 dark:bg-fog/[0.04] dark:text-fog/65">
                 {jobs.length}
               </span>
             </div>
             <button
               onClick={onClose}
-              className="rounded-[8px] p-1 text-ink/30 transition hover:text-ink/60 dark:text-fog/30 dark:hover:text-fog/60"
+              className="rounded-[8px] p-1 text-ink/65 transition hover:text-ink/60 dark:text-fog/65 dark:hover:text-fog/60"
             >
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-3.5 w-3.5">
                 <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
@@ -108,7 +108,7 @@ export default function ProcessingPanel({ jobs, isOpen, onToggle, onClose }: Pro
                           <div className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${
                             isCompleted ? "bg-emerald-500 text-white" :
                             isCurrent ? "bg-deep-violet text-white" :
-                            "bg-ink/[0.06] text-ink/30 dark:bg-fog/[0.06] dark:text-fog/30"
+                            "bg-ink/[0.06] text-ink/65 dark:bg-fog/[0.06] dark:text-fog/65"
                           }`}>
                             {isCompleted ? (
                               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" className="h-2.5 w-2.5">
@@ -121,7 +121,7 @@ export default function ProcessingPanel({ jobs, isOpen, onToggle, onClose }: Pro
                           <span className={`text-[10px] font-medium ${
                             isCompleted ? "text-emerald-600 dark:text-emerald-400" :
                             isCurrent ? "text-ink dark:text-fog" :
-                            "text-ink/30 dark:text-fog/30"
+                            "text-ink/65 dark:text-fog/65"
                           }`}>
                             {step.label}
                           </span>

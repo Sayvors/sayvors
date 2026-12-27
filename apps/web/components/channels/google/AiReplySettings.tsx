@@ -286,7 +286,7 @@ export default function AiReplySettings({
             <h3 className="text-[14px] font-semibold leading-tight text-ink dark:text-fog">
               {copy.title}
             </h3>
-            <p className="mt-0.5 text-[11.5px] leading-relaxed text-ink/45 dark:text-fog/45">
+            <p className="mt-0.5 text-[11.5px] leading-relaxed text-ink/65 dark:text-fog/65">
               {copy.sub}
             </p>
           </div>
@@ -301,7 +301,7 @@ export default function AiReplySettings({
             className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
               enabled
                 ? "bg-emerald-500/10 text-emerald-600"
-                : "bg-ink/[0.05] text-ink/40 dark:bg-fog/[0.06] dark:text-fog/40"
+                : "bg-ink/[0.05] text-ink/65 dark:bg-fog/[0.06] dark:text-fog/65"
             }`}
           >
             {enabled ? copy.on : copy.off}
@@ -337,7 +337,7 @@ export default function AiReplySettings({
         className="mt-4 space-y-4 disabled:opacity-50"
       >
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/40 dark:text-fog/40">
+          <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/65 dark:text-fog/65">
             {copy.approval}
           </p>
           <div className="mt-1.5 grid gap-2 sm:grid-cols-2">
@@ -366,7 +366,7 @@ export default function AiReplySettings({
                     </span>
                     {mode.label}
                   </span>
-                  <span className="mt-0.5 block ps-[22px] text-[10.5px] leading-snug text-ink/45 dark:text-fog/45">
+                  <span className="mt-0.5 block ps-[22px] text-[10.5px] leading-snug text-ink/65 dark:text-fog/65">
                     {mode.hint}
                   </span>
                 </button>
@@ -376,7 +376,7 @@ export default function AiReplySettings({
         </div>
 
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/40 dark:text-fog/40">
+          <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/65 dark:text-fog/65">
             {copy.tone}
           </p>
           <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -389,7 +389,7 @@ export default function AiReplySettings({
                 className={`rounded-full border px-3 py-1 text-[11.5px] font-semibold transition ${
                   tone === key
                     ? "border-deep-violet bg-deep-violet text-white"
-                    : "border-ink/10 text-ink/55 hover:bg-ink/[0.03] dark:border-fog/10 dark:text-fog/55 dark:hover:bg-fog/[0.05]"
+                    : "border-ink/10 text-ink/65 hover:bg-ink/[0.03] dark:border-fog/10 dark:text-fog/65 dark:hover:bg-fog/[0.05]"
                 }`}
               >
                 {copy.tones[key]}
@@ -400,10 +400,10 @@ export default function AiReplySettings({
 
         <label className="block">
           <span className="flex items-baseline justify-between gap-2">
-            <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/40 dark:text-fog/40">
+            <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/65 dark:text-fog/65">
               {copy.voice}
             </span>
-            <span className="text-[10px] tabular-nums text-ink/35 dark:text-fog/35">
+            <span className="text-[10px] tabular-nums text-ink/65 dark:text-fog/65">
               {voice.length}/2000
             </span>
           </span>

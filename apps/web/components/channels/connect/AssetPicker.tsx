@@ -61,7 +61,7 @@ export default function AssetPicker({
       {error && <ErrorNote>{error}</ErrorNote>}
 
       {assets.length === 0 ? (
-        <p className="mt-4 rounded-lg bg-ink/[0.03] px-3 py-2.5 text-[12px] leading-relaxed text-ink/50 dark:bg-fog/[0.04] dark:text-fog/50">
+        <p className="mt-4 rounded-lg bg-ink/[0.03] px-3 py-2.5 text-[12px] leading-relaxed text-ink/65 dark:bg-fog/[0.04] dark:text-fog/65">
           {emptyText}
         </p>
       ) : (
@@ -83,7 +83,7 @@ export default function AssetPicker({
                   <span className="block truncate text-[13px] font-semibold text-ink dark:text-fog">
                     {a.name || a.username || a.phone || a.external_asset_id}
                   </span>
-                  <span className="block truncate text-[11px] text-ink/45 dark:text-fog/45">
+                  <span className="block truncate text-[11px] text-ink/65 dark:text-fog/65">
                     {a.asset_type}
                     {a.status !== "connected" ? ` · ${a.status}` : ""}
                     {a.active ? pk.currentlyActive : ""}

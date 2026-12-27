@@ -11,7 +11,7 @@ import type { ReactNode } from "react";
  * (`./ui`, `../instagram/ui`) keep working unchanged.
  */
 
-export const INK = "text-[var(--ui-ink)]";
+export const INK = "text-[var(--ui-text)]";
 export const INK2 = "text-[var(--ui-ink-2)]";
 
 let rtfAr: Intl.RelativeTimeFormat | null = null;
@@ -58,7 +58,7 @@ export function Avatar({ name }: { name: string }) {
   return (
     <span
       aria-hidden
-      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--ui-line)] bg-[var(--ui-sunken)] text-[12px] font-bold text-[var(--ui-ink)]"
+      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--ui-line)] bg-[var(--ui-sunken)] text-[12px] font-bold text-[var(--ui-text)]"
     >
       {name.charAt(0).toUpperCase()}
     </span>
@@ -114,7 +114,7 @@ export function Section({
     <section className="ui-panel bg-[var(--ui-surface)] p-4 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-[16px] font-bold leading-snug text-[var(--ui-ink)]">
+          <h2 className="text-[16px] font-bold leading-snug text-[var(--ui-text)]">
             {title}
           </h2>
           {description && (
@@ -158,7 +158,7 @@ export function StatTile({ label, value }: { label: string; value: string }) {
       <dt className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ui-ink-2)]">
         {label}
       </dt>
-      <dd className="mt-1 font-display text-[20px] font-bold leading-none tabular-nums text-[var(--ui-ink)]">
+      <dd className="mt-1 font-display text-[20px] font-bold leading-none tabular-nums text-[var(--ui-text)]">
         {value}
       </dd>
     </div>
@@ -190,7 +190,7 @@ export function EmptyState({
           {icon}
         </span>
       )}
-      <p className="mt-3 text-[15px] font-bold text-[var(--ui-ink)]">{title}</p>
+      <p className="mt-3 text-[15px] font-bold text-[var(--ui-text)]">{title}</p>
       <p className={`mx-auto mt-1.5 max-w-md text-[13px] leading-relaxed ${INK2}`}>
         {body}
       </p>
@@ -219,7 +219,7 @@ export function ErrorPanel({
         <button
           type="button"
           onClick={onRetry}
-          className="ui-btn mt-3 bg-[var(--ui-surface)] px-4 py-2 text-[12px] font-semibold text-[var(--ui-ink)]"
+          className="ui-btn mt-3 bg-[var(--ui-surface)] px-4 py-2 text-[12px] font-semibold text-[var(--ui-text)]"
         >
           {retryLabel}
         </button>

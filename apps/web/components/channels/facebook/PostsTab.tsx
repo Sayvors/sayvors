@@ -37,7 +37,7 @@ const FOCUS =
   "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]";
 
 const ROW_ACTION =
-  "rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 py-1 text-[11.5px] font-semibold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)] disabled:opacity-40";
+  "rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 py-1 text-[11.5px] font-semibold text-[var(--ui-text)] transition hover:bg-[var(--ui-sunken)] disabled:opacity-40";
 const ROW_DANGER =
   "rounded-[8px] border border-red-300 bg-[var(--ui-surface)] px-2.5 py-1 text-[11.5px] font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-40 dark:border-red-500/40 dark:hover:bg-red-500/10";
 
@@ -139,11 +139,11 @@ function PostRow({
               <span className="flex items-center gap-3">
                 <span className="flex items-center gap-1.5" title="Likes">
                   <HeartIcon className="h-3.5 w-3.5" />
-                  <span className="tabular-nums font-semibold text-[var(--ui-ink)]">{post.like_count}</span>
+                  <span className="tabular-nums font-semibold text-[var(--ui-text)]">{post.like_count}</span>
                 </span>
                 <span className="flex items-center gap-1.5" title="Comments">
                   <BubbleIcon className="h-3.5 w-3.5" />
-                  <span className="tabular-nums font-semibold text-[var(--ui-ink)]">{post.comments_count}</span>
+                  <span className="tabular-nums font-semibold text-[var(--ui-text)]">{post.comments_count}</span>
                 </span>
               </span>
               <time className="shrink-0 tabular-nums" dateTime={post.created_time ?? undefined}>
@@ -319,7 +319,7 @@ function ModalComment({
                 autoFocus
                 aria-label={m.replyAria}
                 placeholder={m.replyPh}
-                className="min-h-[36px] flex-1 resize-y rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-[12.5px] leading-relaxed text-[var(--ui-ink)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
+                className="min-h-[36px] flex-1 resize-y rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-[12.5px] leading-relaxed text-[var(--ui-text)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
               />
               <button
                 type="button"
@@ -413,7 +413,7 @@ function PostModal({
             type="button"
             onClick={onClose}
             aria-label={p.close}
-            className={`rounded-[8px] border border-[var(--ui-line)] px-2.5 py-1 text-[12px] font-semibold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)] ${FOCUS}`}
+            className={`rounded-[8px] border border-[var(--ui-line)] px-2.5 py-1 text-[12px] font-semibold text-[var(--ui-text)] transition hover:bg-[var(--ui-sunken)] ${FOCUS}`}
           >
             {p.close}
           </button>

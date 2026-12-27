@@ -167,7 +167,7 @@ function TrendPanel({
               </text>
             ))}
           </svg>
-          <div className="mt-1 flex justify-between font-sans text-[9px] text-[#6F6685]">
+          <div className="mt-1 flex justify-between font-sans text-[9px] text-[#5A5270]">
             <span>{dateLabel(domain.start)}</span>
             <span>{dateLabel(domain.end)}</span>
           </div>
@@ -291,7 +291,7 @@ export default function TrendChart({
           <h2 id="trend-title" className="text-[12px] font-bold uppercase tracking-wide text-[#14101F]">
             {title}
           </h2>
-          <p className="mt-1 text-[11px] text-[#6F6685]">
+          <p className="mt-1 text-[11px] text-[#5A5270]">
             {b.trendReviewGrowthLabel}{windowLabel ? ` · ${windowLabel}` : ""}
           </p>
         </div>
@@ -336,13 +336,13 @@ export default function TrendChart({
             />
             <span className="font-semibold">{row.name}</span>
             {row.points.length === 1 && (
-              <span className="text-[#6F6685]">({b.trendCurrentOnly})</span>
+              <span className="text-[#5A5270]">({b.trendCurrentOnly})</span>
             )}
             {row.key === mainKey && <span className="text-[#3D1D6E]">({b.distributionYourBranch})</span>}
           </li>
         ))}
       </ul>
-      <p className="mt-2 text-[9px] leading-relaxed text-[#6F6685]">{b.trendHistoryNote}</p>
+      <p className="mt-2 text-[9px] leading-relaxed text-[#5A5270]">{b.trendHistoryNote}</p>
     </section>
   );
 }

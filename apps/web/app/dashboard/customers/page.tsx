@@ -20,7 +20,7 @@ export default function CustomersPage() {
     <div className="team-ui flex h-full flex-col gap-3 p-3 sm:gap-4 sm:p-6">
       <div className="flex shrink-0 items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-[18px] font-bold text-[var(--ui-ink)] sm:text-[22px]">
+          <h1 className="text-[18px] font-bold text-[var(--ui-text)] sm:text-[22px]">
             {u.title}
           </h1>
           <p className="mt-0.5 text-[11px] leading-relaxed text-[var(--ui-ink-2)] sm:text-[13px]">
@@ -34,7 +34,7 @@ export default function CustomersPage() {
         </div>
         <Link
           href="/dashboard/inbox"
-          className="shrink-0 rounded-lg border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-1.5 text-[11px] font-semibold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)] focus-visible:outline focus-visible:outline-[2px] focus-visible:outline-offset-[-1px] focus-visible:outline-[var(--ui-ink)] sm:text-[12px]"
+          className="shrink-0 rounded-lg border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-1.5 text-[11px] font-semibold text-[var(--ui-text)] transition hover:bg-[var(--ui-sunken)] focus-visible:outline focus-visible:outline-[2px] focus-visible:outline-offset-[-1px] focus-visible:outline-[var(--ui-ink)] sm:text-[12px]"
         >
           {u.openInbox}
         </Link>

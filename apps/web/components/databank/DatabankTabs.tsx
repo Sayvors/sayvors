@@ -61,7 +61,7 @@ export default function DatabankTabs({ activeTab, onTabChange }: DatabankTabsPro
           className={`relative flex items-center gap-1.5 px-4 py-3 text-[12px] font-semibold transition whitespace-nowrap ${
             activeTab === tab.id
               ? "text-deep-violet"
-              : "text-ink/45 hover:text-ink/65"
+              : "text-ink/65 hover:text-ink/65"
           }`}
         >
           {tab.icon}

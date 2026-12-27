@@ -27,7 +27,7 @@ export default function ForgotPasswordPage() {
       <div className="w-full max-w-sm rounded-[8px] border border-ink/[0.06] bg-white p-8 dark:border-fog/[0.06] dark:bg-ink">
         <div className="mb-6 text-center">
           <h1 className="text-[20px] font-bold text-ink dark:text-fog">Forgot Password</h1>
-          <p className="mt-1 text-[13px] text-ink/45 dark:text-fog/45">
+          <p className="mt-1 text-[13px] text-ink/65 dark:text-fog/65">
             Enter your email and we&apos;ll send you a reset link.
           </p>
         </div>
@@ -39,7 +39,7 @@ export default function ForgotPasswordPage() {
                 <path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" />
               </svg>
             </div>
-            <p className="text-[13px] text-ink/50 dark:text-fog/50">
+            <p className="text-[13px] text-ink/65 dark:text-fog/65">
               If <span className="font-medium text-ink dark:text-fog">{email}</span> is registered, you&apos;ll receive a reset link.
             </p>
             <a href="/login" className="mt-2 text-[13px] font-medium text-deep-violet hover:underline">
@@ -55,7 +55,7 @@ export default function ForgotPasswordPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                className="mt-1 h-10 w-full rounded-lg border border-ink/[0.08] bg-fog/30 px-3.5 text-[13px] text-ink outline-none transition placeholder:text-ink/25 focus:border-deep-violet/30 focus:bg-white focus:ring-2 focus:ring-deep-violet/[0.06] dark:border-fog/[0.08] dark:bg-ink/40 dark:text-fog dark:placeholder:text-fog/25 dark:focus:bg-ink"
+                className="mt-1 h-10 w-full rounded-lg border border-ink/[0.08] bg-fog/30 px-3.5 text-[13px] text-ink outline-none transition placeholder:text-ink/65 focus:border-deep-violet/30 focus:bg-white focus:ring-2 focus:ring-deep-violet/[0.06] dark:border-fog/[0.08] dark:bg-ink/40 dark:text-fog dark:placeholder:text-fog/65 dark:focus:bg-ink"
                 placeholder="you@example.com"
               />
             </div>
@@ -72,7 +72,7 @@ export default function ForgotPasswordPage() {
               {status === "loading" ? "Sending..." : "Send Reset Link"}
             </button>
 
-            <p className="text-center text-[12px] text-ink/40 dark:text-fog/40">
+            <p className="text-center text-[12px] text-ink/65 dark:text-fog/65">
               <a href="/login" className="font-medium text-deep-violet hover:underline">
                 Back to Login
               </a>

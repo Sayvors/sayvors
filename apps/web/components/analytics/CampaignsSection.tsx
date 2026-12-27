@@ -106,14 +106,14 @@ export default function CampaignsSection() {
       className="rounded-[8px] border border-ink/[0.06] bg-white p-4 dark:border-fog/[0.06] dark:bg-ink"
     >
       <h3 className="text-[13px] font-semibold text-ink dark:text-fog">{copy.title}</h3>
-      <p className="mt-0.5 text-[11px] text-ink/35 dark:text-fog/40">{copy.subtitle}</p>
+      <p className="mt-0.5 text-[11px] text-ink/65 dark:text-fog/65">{copy.subtitle}</p>
 
       {featureLocked ? (
         <PlanRequiredCard feature={featureLocked} compact className="mt-3" />
       ) : null}
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <label className="text-[10px] font-semibold uppercase tracking-wide text-ink/40 dark:text-fog/40">
+        <label className="text-[10px] font-semibold uppercase tracking-wide text-ink/65 dark:text-fog/65">
           {copy.name}
           <input
             value={name}
@@ -122,12 +122,12 @@ export default function CampaignsSection() {
             className={`${inputClass} normal-case tracking-normal`}
           />
         </label>
-        <label className="text-[10px] font-semibold uppercase tracking-wide text-ink/40 dark:text-fog/40">
+        <label className="text-[10px] font-semibold uppercase tracking-wide text-ink/65 dark:text-fog/65">
           {copy.from}
           <input type="date" value={from} min={today()} onChange={(e) => setFrom(e.target.value)}
             className={`${inputClass} normal-case`} />
         </label>
-        <label className="text-[10px] font-semibold uppercase tracking-wide text-ink/40 dark:text-fog/40">
+        <label className="text-[10px] font-semibold uppercase tracking-wide text-ink/65 dark:text-fog/65">
           {copy.to}
           <input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)}
             className={`${inputClass} normal-case`} />
@@ -139,7 +139,7 @@ export default function CampaignsSection() {
           </button>
         </div>
       </div>
-      <label className="mt-3 block text-[10px] font-semibold uppercase tracking-wide text-ink/40 dark:text-fog/40">
+      <label className="mt-3 block text-[10px] font-semibold uppercase tracking-wide text-ink/65 dark:text-fog/65">
         {copy.template}
         <input value={template} onChange={(e) => setTemplate(e.target.value)} maxLength={8000}
           placeholder="Hi {name} - {link}"
@@ -153,20 +153,20 @@ export default function CampaignsSection() {
 
       <ul className="mt-4 divide-y divide-ink/[0.06] dark:divide-fog/[0.06]">
         {campaigns.length === 0 ? (
-          <li className="py-3 text-[11px] text-ink/40 dark:text-fog/40">{copy.empty}</li>
+          <li className="py-3 text-[11px] text-ink/65 dark:text-fog/65">{copy.empty}</li>
         ) : null}
         {campaigns.map((c) => (
           <li key={c.id} className="flex flex-wrap items-center gap-3 py-2.5">
             <div className="min-w-0 flex-1">
               <p className="truncate text-[12px] font-semibold text-ink dark:text-fog">
                 {c.name}
-                <span className="ml-2 rounded-full bg-ink/[0.06] px-1.5 py-0.5 text-[9px] font-bold uppercase text-ink/50 dark:bg-fog/[0.08] dark:text-fog/60">
+                <span className="ml-2 rounded-full bg-ink/[0.06] px-1.5 py-0.5 text-[9px] font-bold uppercase text-ink/65 dark:bg-fog/[0.08] dark:text-fog/60">
                   {c.status === "cancelled" ? copy.cancelled : c.status}
                 </span>
               </p>
-              <p className="text-[10.5px] text-ink/40 dark:text-fog/40">{c.from_date} → {c.to_date}</p>
+              <p className="text-[10.5px] text-ink/65 dark:text-fog/65">{c.from_date} → {c.to_date}</p>
             </div>
-            <div className="flex gap-3 text-[11px] text-ink/40 dark:text-fog/40">
+            <div className="flex gap-3 text-[11px] text-ink/65 dark:text-fog/65">
               <span>{copy.sent}: <strong className="text-ink dark:text-fog">{c.sent_count}</strong></span>
               <span>{copy.clicked}: <strong className="text-ink dark:text-fog">{c.clicked_count}</strong></span>
               <span>{copy.reviewed}: <strong className="text-ink dark:text-fog">{c.reviewed_count}</strong></span>

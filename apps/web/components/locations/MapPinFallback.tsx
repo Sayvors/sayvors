@@ -51,7 +51,7 @@ export default function MapPinFallback({
       <p className="text-[12px] font-semibold text-ink dark:text-fog">
         Can&apos;t use the map?
       </p>
-      <p className="mt-0.5 text-[10.5px] leading-relaxed text-ink/45 dark:text-fog/45">
+      <p className="mt-0.5 text-[10.5px] leading-relaxed text-ink/65 dark:text-fog/65">
         Paste a Google Maps link (short or full) or coordinates like
         24.7136, 46.6753. We only read the location.
       </p>
@@ -88,7 +88,7 @@ export default function MapPinFallback({
 
       <p
         id="map-pin-fallback-help"
-        className="mt-1.5 text-[10.5px] text-ink/40 dark:text-fog/40"
+        className="mt-1.5 text-[10.5px] text-ink/65 dark:text-fog/65"
       >
         No map key needed. The pin is only used to place this location.
       </p>
@@ -120,7 +120,7 @@ export default function MapPinFallback({
             1. Copy this URL
           </span>
         </div>
-        <p className="mt-2 text-[10.5px] leading-relaxed text-ink/45 dark:text-fog/45">
+        <p className="mt-2 text-[10.5px] leading-relaxed text-ink/65 dark:text-fog/65">
           Open your business on Google Maps, copy the full URL from the address
           bar (highlighted), and paste it above. On mobile, use Share → Copy
           link.

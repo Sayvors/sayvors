@@ -3,13 +3,15 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --background: #f8f6ff;
-  --foreground: #1a1230;
+  --background: #f4f2f7;
+  --foreground: #14101f;
   --sidebar-bg: #1e1547;
   --sidebar-text: #c4b8e8;
   --card-bg: #ffffff;
   --card-border: #e8e0f5;
   --accent-soft: #f0eaff;
+  --ui-page: #f4f2f7;
+  --ui-text: #14101f;
 }
 
 .dark {
@@ -21,6 +23,8 @@
   --card-border: #2a2440;
   --accent-soft: #2a1f45;
   --color-deep-violet: #6b3fb5;
+  --ui-page: #14101f;
+  --ui-text: #f4f2f7;
 }
 
 @theme {
@@ -32,8 +36,8 @@
   --color-amber: #f59e0b;
   --color-emerald: #10b981;
   --color-sky: #0ea5e9;
-  --color-ink: #1a1230;
-  --color-fog: #f8f6ff;
+  --color-ink: #14101f;
+  --color-fog: #f4f2f7;
 }
 
 @theme inline {
@@ -64,8 +68,9 @@ body {
   font-family: var(--font-inter), var(--font-arabic), ui-sans-serif, system-ui, sans-serif;
 }
 
-/* Every page title uses Sora; Arabic glyphs fall through to Plex Arabic. */
+/* Every page title uses Sora in Ink; Arabic glyphs fall through to Plex Arabic. */
 h1 {
+  color: var(--foreground);
   font-family: var(--font-sora), var(--font-arabic), ui-sans-serif, system-ui, sans-serif;
 }
 
@@ -230,7 +235,7 @@ html[lang="ar"] {
   background: white;
   padding: 0.5rem 0.75rem;
   font-size: 13px;
-  color: #1a1230;
+  color: #14101f;
   outline: none;
   transition: border-color 0.15s, box-shadow 0.15s;
 }
@@ -241,7 +246,7 @@ html[lang="ar"] {
 .dark .input-field {
   border-color: rgba(248, 246, 255, 0.1);
   background: #1e1a2e;
-  color: #f8f6ff;
+  color: #f4f2f7;
 }
 .dark .input-field:focus {
   border-color: rgba(139, 92, 246, 0.3);
@@ -274,7 +279,7 @@ html[lang="ar"] {
   padding: 0.5rem 1rem;
   font-size: 13px;
   font-weight: 600;
-  color: #1a1230;
+  color: #14101f;
   transition: background 0.15s;
 }
 .btn-secondary:hover {
@@ -283,7 +288,7 @@ html[lang="ar"] {
 .dark .btn-secondary {
   border-color: rgba(248, 246, 255, 0.1);
   background: transparent;
-  color: #f8f6ff;
+  color: #f4f2f7;
 }
 .dark .btn-secondary:hover {
   background: rgba(248, 246, 255, 0.04);
@@ -302,35 +307,33 @@ html[lang="ar"] {
  * and no tinted shadow stacks - an earlier clay pass was rejected.
  */
 .team-ui {
-  /* --ui-ink: #383838; */
-  /* --ui-ink: #ac334d; */
-    /* --ui-ink: #181818; */
-  /* Values follow the /dashboard design: Deep Violet ink on the lavender
-   * page. Names unchanged — every consumer keeps working. */
-  --ui-ink: #3d1d6e; /* brand Deep Violet — /dashboard's accent */
+  /* Text uses Ink; `--ui-ink` stays the Deep Violet action/accent fill. */
+  --ui-ink: #3d1d6e; /* brand Deep Violet — action fill and active accents */
   --ui-on-ink: #ffffff; /* text on an ink-filled surface */
-  --ui-ink-2: rgba(61, 29, 110, 0.62); /* secondary text on white/#f3f0ff */
+  --ui-text: #14101f; /* primary text on the Fog page */
+  --ui-ink-2: rgba(20, 16, 31, 0.65); /* secondary text: >=4.5:1 on Fog/white */
   --ui-line: rgba(61, 29, 110, 0.14);
   --ui-line-strong: rgba(61, 29, 110, 0.28);
   --ui-surface: #ffffff;
   --ui-sunken: #e7e1f6; /* deep-violet wash over the page */
-  --ui-page: #f3f0ff; /* the /dashboard page */
+  --ui-page: #f4f2f7; /* Fog — the dashboard page */
 
   background: var(--ui-page);
-  color: var(--ui-ink);
+  color: var(--ui-text);
 }
 
-/* Dark mode is the same three colours inverted: white ink on a black page,
- * white surfaces at low alpha so the hue never shifts. */
+/* Dark mode is the same three colours inverted: light ink on Ink, white
+ * surfaces at low alpha so the hue never shifts. */
 .dark .team-ui {
   --ui-ink: #ffffff;
   --ui-on-ink: #000000;
-  --ui-ink-2: rgba(255, 255, 255, 0.66);
+  --ui-text: #f4f2f7;
+  --ui-ink-2: rgba(244, 242, 247, 0.68);
   --ui-line: rgba(255, 255, 255, 0.14);
   --ui-line-strong: rgba(255, 255, 255, 0.26);
   --ui-surface: rgba(255, 255, 255, 0.06);
   --ui-sunken: rgba(255, 255, 255, 0.03);
-  --ui-page: #000000;
+  --ui-page: #14101f;
 
   background: var(--ui-page);
 }
@@ -429,11 +432,11 @@ html[lang="ar"] {
  * active research; semantic green/amber/red appear only as small status marks.
  * No gradients, blur, or translucent panels. */
 .ai-visibility-ui {
-  --ai-page: #f1f2f5;
+  --ai-page: #f4f2f7;
   --ai-surface: #ffffff;
   --ai-ink: #14101f;
   --ai-ink-2: #3b2d5e;
-  --ai-muted: #6f6684;
+  --ai-muted: #5a5270;
   --ai-line: #e5e0ec;
   --ai-line-strong: #cfc6de;
   --ai-accent: #3d1d6e;
@@ -757,7 +760,7 @@ html[lang="ar"] {
   border-radius: 8px;
   border: 1px solid rgba(20, 16, 31, 0.1);
   background: var(--ui-surface);
-  color: var(--ui-ink);
+  color: var(--ui-text);
   transition: background-color 150ms ease;
 }
 .dark .clay-btn-secondary {

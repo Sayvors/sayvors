@@ -177,7 +177,7 @@ export default function LogsTab({ channelSlug, channelName }: LogsTabProps) {
           </div>
 
           {loading ? (
-            <p className="rounded-lg px-3 py-6 text-center text-[12px] text-ink/40">
+            <p className="rounded-lg px-3 py-6 text-center text-[12px] text-ink/65">
               {t.common.loading}
             </p>
           ) : error ? (
@@ -185,7 +185,7 @@ export default function LogsTab({ channelSlug, channelName }: LogsTabProps) {
               {error}
             </p>
           ) : rows.length === 0 ? (
-            <p className="rounded-lg px-3 py-6 text-center text-[12px] text-ink/40">
+            <p className="rounded-lg px-3 py-6 text-center text-[12px] text-ink/65">
               {tb.noData}
             </p>
           ) : (
@@ -210,10 +210,10 @@ export default function LogsTab({ channelSlug, channelName }: LogsTabProps) {
                         {log.status}
                       </span>
                     </div>
-                    <p className="truncate text-[11px] text-ink/50" title={log.detail}>{log.detail}</p>
+                    <p className="truncate text-[11px] text-ink/65" title={log.detail}>{log.detail}</p>
                   </div>
 
-                  <span className="shrink-0 text-[10px] text-ink/35">{log.time}</span>
+                  <span className="shrink-0 text-[10px] text-ink/65">{log.time}</span>
                 </div>
               ))}
             </div>

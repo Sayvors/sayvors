@@ -58,7 +58,7 @@ function KpiCard({
 }) {
   return (
     <div className="min-w-0 rounded-lg bg-ink/[0.035] px-2 py-1.5 dark:bg-fog/[0.06]">
-      <p className="truncate text-[8.5px] font-bold uppercase tracking-[0.08em] text-ink/40 dark:text-fog/40">
+      <p className="truncate text-[8.5px] font-bold uppercase tracking-[0.08em] text-ink/65 dark:text-fog/65">
         {label}
       </p>
       <p className="mt-0.5 truncate text-[14px] font-bold tabular-nums text-ink dark:text-fog">
@@ -97,7 +97,7 @@ function Legend({
             onClick={() => toggle(series.key)}
             aria-pressed={!off}
             className={`inline-flex items-center gap-1.5 text-[9.5px] font-semibold transition ${
-              off ? "text-ink/30 dark:text-fog/30" : "text-ink/60 dark:text-fog/60"
+              off ? "text-ink/65 dark:text-fog/65" : "text-ink/60 dark:text-fog/60"
             }`}
           >
             <span
@@ -790,7 +790,7 @@ function HeatmapChart({ chart }: { chart: ChatChartData }) {
           }),
         )}
       </svg>
-      <div className="mt-1 flex items-center justify-end gap-1 text-[8.5px] text-ink/45 dark:text-fog/45">
+      <div className="mt-1 flex items-center justify-end gap-1 text-[8.5px] text-ink/65 dark:text-fog/65">
         <span>Low</span>
         {[0.15, 0.35, 0.55, 0.75, 1].map((step) => (
           <span
@@ -1097,7 +1097,7 @@ export default function ChatChart({ chart }: { chart: ChatChartData }) {
       <figcaption className="mb-2">
         <p className="text-[12.5px] font-bold leading-snug text-ink dark:text-fog">{chart.title}</p>
         {chart.subtitle && (
-          <p className="mt-0.5 text-[10px] leading-snug text-ink/45 dark:text-fog/45">{chart.subtitle}</p>
+          <p className="mt-0.5 text-[10px] leading-snug text-ink/65 dark:text-fog/65">{chart.subtitle}</p>
         )}
       </figcaption>
 
@@ -1147,17 +1147,17 @@ export default function ChatChart({ chart }: { chart: ChatChartData }) {
           "treemap",
         ].includes(chart.type) && <AxisChart chart={chart} />}
       {!hasChart && chart.type !== "kpi" && (
-        <p className="py-6 text-center text-[11px] text-ink/40 dark:text-fog/40">
+        <p className="py-6 text-center text-[11px] text-ink/65 dark:text-fog/65">
           No data for this period.
         </p>
       )}
       {chart.type === "kpi" && kpis.length === 0 && (
-        <p className="py-3 text-center text-[11px] text-ink/40 dark:text-fog/40">
+        <p className="py-3 text-center text-[11px] text-ink/65 dark:text-fog/65">
           No summary available.
         </p>
       )}
 
-      <p className="mt-2 text-[8.5px] font-semibold uppercase tracking-[0.08em] text-ink/30 dark:text-fog/30">
+      <p className="mt-2 text-[8.5px] font-semibold uppercase tracking-[0.08em] text-ink/65 dark:text-fog/65">
         Your live business data
         {chart.window_days ? ` · last ${chart.window_days} days` : ""}
       </p>

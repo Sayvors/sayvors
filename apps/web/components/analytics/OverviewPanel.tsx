@@ -54,7 +54,7 @@ function ResponseTimeCard({ responseTime }: {
   return (
     <section className="ui-card p-4 sm:p-5" aria-label={k.responseSla}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">{k.responseSla}</h3>
+        <h3 className="text-[13px] font-bold text-[var(--ui-text)]">{k.responseSla}</h3>
         <span className="text-[11px] text-[var(--ui-ink-2)]">
           {k.responseSlaSub.replace("{n}", String(responseTime.sample_size))}
         </span>
@@ -62,13 +62,13 @@ function ResponseTimeCard({ responseTime }: {
       <div className="mt-3 flex flex-wrap gap-6">
         <div>
           <p className="text-[10px] uppercase tracking-wide text-[var(--ui-ink-2)]">{k.responseMedian}</p>
-          <p className="font-display text-[22px] font-bold text-[var(--ui-ink)]">
+          <p className="font-display text-[22px] font-bold text-[var(--ui-text)]">
             {formatDuration(responseTime.median_seconds, k)}
           </p>
         </div>
         <div>
           <p className="text-[10px] uppercase tracking-wide text-[var(--ui-ink-2)]">{k.responseP90}</p>
-          <p className="font-display text-[22px] font-bold text-[var(--ui-ink)]">
+          <p className="font-display text-[22px] font-bold text-[var(--ui-text)]">
             {formatDuration(responseTime.p90_seconds, k)}
           </p>
         </div>
@@ -82,7 +82,7 @@ function ResponseTimeCard({ responseTime }: {
             <span className="h-2 flex-1 overflow-hidden rounded-full bg-[var(--ui-sunken)]">
               <span className="block h-full bg-[var(--ui-ink)]" style={{ width: `${bucket.pct}%` }} />
             </span>
-            <span className="w-12 shrink-0 text-right font-semibold text-[var(--ui-ink)]">{bucket.pct}%</span>
+            <span className="w-12 shrink-0 text-right font-semibold text-[var(--ui-text)]">{bucket.pct}%</span>
           </div>
         ))}
       </div>
@@ -200,7 +200,7 @@ export default function OverviewPanel() {
     `rounded-[8px] px-2.5 py-1 text-[11px] font-semibold outline-none transition focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)] ${
       active
         ? "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]"
-        : "text-[var(--ui-ink-2)] hover:text-[var(--ui-ink)]"
+        : "text-[var(--ui-ink-2)] hover:text-[var(--ui-text)]"
     }`;
 
   return (
@@ -214,7 +214,7 @@ export default function OverviewPanel() {
                 setChannelId(e.target.value || null);
               }}
               aria-label={t.dashboard.glance.filterByLocation}
-              className="h-8 w-full rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-2 text-[12px] text-[var(--ui-ink)] outline-none transition focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)] sm:w-auto"
+              className="h-8 w-full rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-2 text-[12px] text-[var(--ui-text)] outline-none transition focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)] sm:w-auto"
             >
               <option value="">{t.nav.allLocations}</option>
               {channels.map((c) => (
@@ -276,7 +276,7 @@ export default function OverviewPanel() {
               <path d="M7 14l3-3 2 2 4-5" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </div>
-          <p className="text-[14px] font-bold text-[var(--ui-ink)]">No review data yet</p>
+          <p className="text-[14px] font-bold text-[var(--ui-text)]">No review data yet</p>
           <p className="max-w-sm text-[12px] text-[var(--ui-ink-2)]">
             Connect your Google Business Profile and enable auto-reply — insights will appear here as reviews come in.
           </p>
@@ -304,14 +304,14 @@ export default function OverviewPanel() {
             <div className="ui-card p-4 sm:p-5">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">Review edits</h3>
+                  <h3 className="text-[13px] font-bold text-[var(--ui-text)]">Review edits</h3>
                   <p className="mt-0.5 text-[11px] text-[var(--ui-ink-2)]">
                     {edits.length} customer edit{edits.length === 1 ? "" : "s"} changed the rating or text after the first sync.
                   </p>
                 </div>
                 <Link
                   href="/dashboard/reviews?tab=edited"
-                  className="text-[12px] font-semibold text-[var(--ui-ink)] underline underline-offset-2"
+                  className="text-[12px] font-semibold text-[var(--ui-text)] underline underline-offset-2"
                 >
                   Open edits
                 </Link>
@@ -325,7 +325,7 @@ export default function OverviewPanel() {
                   return (
                     <li key={edit.id} className="py-2.5 first:pt-0 last:pb-0">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-[12px] font-semibold text-[var(--ui-ink)]">
+                        <span className="text-[12px] font-semibold text-[var(--ui-text)]">
                           {edit.reviewer_name ?? t.dashboard.glance.googleReviewer}
                         </span>
                         <span
@@ -357,7 +357,7 @@ export default function OverviewPanel() {
           {presence && (
             <section className="ui-card flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
               <div className="min-w-0">
-                <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">{t.analytics.presence.title}</h3>
+                <h3 className="text-[13px] font-bold text-[var(--ui-text)]">{t.analytics.presence.title}</h3>
                 <p className="mt-0.5 text-[11px] text-[var(--ui-ink-2)]">
                   {t.analytics.presence.acquisitionSummary}
                 </p>
@@ -390,7 +390,7 @@ export default function OverviewPanel() {
                   )}
                 </div>
                 <div className="ui-card p-4 sm:p-5">
-                  <h3 className="mb-3 text-[13px] font-bold text-[var(--ui-ink)]">{t.analytics.charts.ratingDistribution}</h3>
+                  <h3 className="mb-3 text-[13px] font-bold text-[var(--ui-text)]">{t.analytics.charts.ratingDistribution}</h3>
                   {loading ? (
                     <div className="flex items-center gap-4" aria-hidden>
                       <div className="h-36 w-36 shrink-0 animate-pulse rounded-full bg-[var(--ui-sunken)]" />

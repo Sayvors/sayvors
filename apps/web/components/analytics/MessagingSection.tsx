@@ -25,7 +25,7 @@ import { useI18n } from "@/lib/i18n/I18nProvider";
  * never by hue (the StatusBadge rule from the team page).
  */
 
-const INK = "text-[var(--ui-ink)]";
+const INK = "text-[var(--ui-text)]";
 const INK2 = "text-[var(--ui-ink-2)]";
 
 function fill(s: string, vars: Record<string, string | number>): string {
@@ -46,7 +46,7 @@ function Delta({ value }: { value: number | null }) {
         down
           ? "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]"
           : up
-            ? "bg-[var(--ui-sunken)] text-[var(--ui-ink)]"
+            ? "bg-[var(--ui-sunken)] text-[var(--ui-text)]"
             : "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)]"
       }`}
     >

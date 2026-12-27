@@ -134,7 +134,7 @@ export default function PostsGrid({
         <button
           type="button"
           onClick={retry}
-          className="ui-btn mt-3 rounded-lg bg-[var(--ui-surface)] px-4 py-2.5 text-[12px] font-semibold text-[var(--ui-ink)]"
+          className="ui-btn mt-3 rounded-lg bg-[var(--ui-surface)] px-4 py-2.5 text-[12px] font-semibold text-[var(--ui-text)]"
         >
           {g.retry}
         </button>

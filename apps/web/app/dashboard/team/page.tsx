@@ -82,11 +82,11 @@ function shortDate(iso: string | null | undefined, dateLocale?: string): string 
 const UI_BTN = "ui-btn rounded-lg text-[12px] font-bold";
 
 const FIELD =
-  "ui-input w-full bg-[var(--ui-surface)] px-4 py-3 text-[13px] font-medium text-[var(--ui-ink)] placeholder:text-[var(--ui-ink-2)]";
+  "ui-input w-full bg-[var(--ui-surface)] px-4 py-3 text-[13px] font-medium text-[var(--ui-text)] placeholder:text-[var(--ui-ink-2)]";
 const BTN = `${UI_BTN} px-5 py-3`;
 const BTN_PRIMARY = `${BTN} bg-[var(--ui-ink)] text-[var(--ui-on-ink)]`;
-const BTN_GHOST = `${BTN} bg-[var(--ui-surface)] text-[var(--ui-ink)]`;
-const BTN_DANGER = `${UI_BTN.replace("ui-btn", "ui-btn-danger")} bg-[var(--ui-sunken)] px-5 py-3 text-[var(--ui-ink)]`;
+const BTN_GHOST = `${BTN} bg-[var(--ui-surface)] text-[var(--ui-text)]`;
+const BTN_DANGER = `${UI_BTN.replace("ui-btn", "ui-btn-danger")} bg-[var(--ui-sunken)] px-5 py-3 text-[var(--ui-text)]`;
 
 function StatusBadge({ status }: { status?: string }) {
   const { t } = useI18n();
@@ -100,7 +100,7 @@ function StatusBadge({ status }: { status?: string }) {
   return (
     <span
       className={`rounded-[8px] px-3 py-1 text-[12px] ${
-        strong ? "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]" : "bg-[var(--ui-sunken)] text-[var(--ui-ink)]"
+        strong ? "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]" : "bg-[var(--ui-sunken)] text-[var(--ui-text)]"
       }`}
     >
       {label}
@@ -130,9 +130,9 @@ function RoleBadge({ name, isOwner }: { name?: string; isOwner?: boolean }) {
   const { t } = useI18n();
   const tm = t.team;
   if (isOwner || name === "Owner") {
-    return <span className="ui-chip shrink-0 px-3 py-1.5 text-[12px] font-semibold text-[var(--ui-ink)]">{tm.roleOwner}</span>;
+    return <span className="ui-chip shrink-0 px-3 py-1.5 text-[12px] font-semibold text-[var(--ui-text)]">{tm.roleOwner}</span>;
   }
-  return <span className="ui-chip shrink-0 px-3 py-1.5 text-[12px] font-semibold text-[var(--ui-ink)]">{name || tm.roleNone}</span>;
+  return <span className="ui-chip shrink-0 px-3 py-1.5 text-[12px] font-semibold text-[var(--ui-text)]">{name || tm.roleNone}</span>;
 }
 
 function Initial({
@@ -153,7 +153,7 @@ function Initial({
       className={`flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full text-[12px] font-bold ${
         owner
           ? "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]"
-          : "bg-[var(--ui-sunken)] text-[var(--ui-ink)]"
+          : "bg-[var(--ui-sunken)] text-[var(--ui-text)]"
       }`}
     >
       {src && !failed ? (
@@ -204,7 +204,7 @@ function RoleSummary({ role, catalog, membersCount, compact }: { role: TeamRoleO
   const hidden = labels.length - shown.length;
   return (
     <p className="mt-1 text-[12px] leading-relaxed text-[var(--ui-ink-2)]">
-      <span className="font-semibold text-[var(--ui-ink)]">
+      <span className="font-semibold text-[var(--ui-text)]">
         {perms.length === 1 ? tm.permOne : fill(tm.permN, { n: fmt(perms.length) })}
       </span>
       {membersCount > 0 && ` · ${membersCount === 1 ? tm.memberOne : fill(tm.memberN, { n: fmt(membersCount) })}`}
@@ -276,7 +276,7 @@ function PermissionMatrix({
               <tr key={r.id} className="border-b border-[var(--ui-line)] last:border-0">
                 <th scope="row" className="py-3 pr-4 align-top font-normal">
                   <span className="flex items-center gap-2 whitespace-nowrap">
-                    <span className="text-[13px] font-semibold text-[var(--ui-ink)]">{r.name}</span>
+                    <span className="text-[13px] font-semibold text-[var(--ui-text)]">{r.name}</span>
                     {r.is_system ? (
                       <span className="ui-chip px-2 py-0.5 text-[11px] font-semibold text-[var(--ui-ink-2)]">{tm.builtIn}</span>
                     ) : (
@@ -304,8 +304,8 @@ function PermissionMatrix({
                           none
                             ? "text-[var(--ui-ink-2)]"
                             : full
-                              ? "font-bold text-[var(--ui-ink)]"
-                              : "text-[var(--ui-ink)]"
+                              ? "font-bold text-[var(--ui-text)]"
+                              : "text-[var(--ui-text)]"
                         }
                       >
                         {none ? "—" : `${fmt(granted.length)}/${fmt(total)}`}
@@ -396,7 +396,7 @@ function ConfirmButton({
 
 function Spinner({ label }: { label: string }) {
   return (
-    <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--ui-ink)]">
+    <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--ui-text)]">
       <span className="h-2.5 w-2.5 animate-spin rounded-full border-2  border-t-[var(--ui-ink)]" aria-hidden />
       {label}
     </span>
@@ -476,7 +476,7 @@ function ChannelAccess({
                 {/* Full name, wrapped: several channels can share a display name and
                     only the provider tells them apart. */}
                 <div className="min-w-0 flex-1">
-                  <p className="text-[13px] leading-snug font-bold break-words text-[var(--ui-ink)]">{name}</p>
+                  <p className="text-[13px] leading-snug font-bold break-words text-[var(--ui-text)]">{name}</p>
                   <p className="mt-0.5 flex items-center gap-1.5 text-[12px] text-[var(--ui-ink-2)]">
                     <span>{label}</span>
                     <StatusDot status={ch.status} />
@@ -490,7 +490,7 @@ function ChannelAccess({
                 className={`ui-input ml-auto w-full bg-[var(--ui-surface)] px-3 py-3 text-[12px] font-bold sm:w-auto ${
                   lvl === FOLLOW
                     ? "text-[var(--ui-ink-2)]"
-                    : "text-[var(--ui-ink)] font-bold"
+                    : "text-[var(--ui-text)] font-bold"
                 }`}
               >
                 <option value={FOLLOW}>{fill(tm.followRole, { level: tm.levels[roleDefault] })}</option>
@@ -501,7 +501,7 @@ function ChannelAccess({
         })}
       </div>
       <div className="mt-2 flex items-center justify-end gap-2">
-        {dirty && <span className="rounded-[8px] bg-[var(--ui-sunken)] px-3 py-1 text-[12px] font-bold text-[var(--ui-ink)]">{tm.unsaved}</span>}
+        {dirty && <span className="rounded-[8px] bg-[var(--ui-sunken)] px-3 py-1 text-[12px] font-bold text-[var(--ui-text)]">{tm.unsaved}</span>}
         <button
           type="button"
           className={BTN_PRIMARY}
@@ -623,7 +623,7 @@ function InviteForm({ roles, catalog, members, channels, membersCount, onInvited
             placeholder="team-member@example.com"
             className={`mt-1 ${FIELD}`}
           />
-          {email && !emailValid && <p className="mt-1 text-[12px] font-semibold text-[var(--ui-ink)]">{tm.invalidEmail}</p>}
+          {email && !emailValid && <p className="mt-1 text-[12px] font-semibold text-[var(--ui-text)]">{tm.invalidEmail}</p>}
           {duplicate && (
             <p className="mt-1 text-[12px] font-medium text-[var(--ui-ink-2)]">
               {duplicate.is_owner || duplicate.status === "active"
@@ -655,7 +655,7 @@ function InviteForm({ roles, catalog, members, channels, membersCount, onInvited
       {(success || error) && (
         <p
           role="status"
-          className={`text-[12px] font-medium ${success ? "text-[var(--ui-ink)]" : "text-[var(--ui-ink)]"}`}
+          className={`text-[12px] font-medium ${success ? "text-[var(--ui-text)]" : "text-[var(--ui-text)]"}`}
         >
           {success || error}
         </p>
@@ -693,12 +693,12 @@ function InviteForm({ roles, catalog, members, channels, membersCount, onInvited
               <div className="space-y-1">
                 {channels.map((ch) => (
                   <div key={ch.id} className="flex items-center justify-between gap-2 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-2 transition hover:bg-[var(--ui-sunken)]">
-                    <span className="truncate text-[11px] text-[var(--ui-ink)]">{ch.name || ch.platform}</span>
+                    <span className="truncate text-[11px] text-[var(--ui-text)]">{ch.name || ch.platform}</span>
                     <select
                       value={channelLevels[ch.id] || "none"}
                       aria-label={fill(tm.accessForShort, { name: ch.name || ch.platform })}
                       onChange={(e) => { setChannelLevels({ ...channelLevels, [ch.id]: e.target.value }); setSuccess(""); }}
-                      className="ui-input shrink-0 px-3 py-3 text-[12px] font-semibold capitalize text-[var(--ui-ink)]"
+                      className="ui-input shrink-0 px-3 py-3 text-[12px] font-semibold capitalize text-[var(--ui-text)]"
                     >
                       {LEVELS.map((lvl) => <option key={lvl} value={lvl}>{tm.levels[lvl]}</option>)}
                     </select>
@@ -822,7 +822,7 @@ function RoleBuilder({ editing, catalog, onDone }: { editing: TeamRoleOption | n
         </div>
       </div>
       {success && <p className="text-[12px] font-medium text-[var(--ui-ink-2)]">{success}</p>}
-      {error && <p className="text-[12px] font-semibold text-[var(--ui-ink)]">{error}</p>}
+      {error && <p className="text-[12px] font-semibold text-[var(--ui-text)]">{error}</p>}
 
       <input
         value={query}
@@ -867,9 +867,9 @@ function RoleBuilder({ editing, catalog, onDone }: { editing: TeamRoleOption | n
                     >
                       <path d="M4.5 2.5 8 6l-3.5 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                     </svg>
-                    <span className="truncate text-[12px] font-semibold text-[var(--ui-ink)]">{area.label}</span>
+                    <span className="truncate text-[12px] font-semibold text-[var(--ui-text)]">{area.label}</span>
                     {count > 0 && (
-                      <span className="ui-chip shrink-0 px-3 py-1.5 text-[12px] font-semibold text-[var(--ui-ink)]">{fmt(count)}</span>
+                      <span className="ui-chip shrink-0 px-3 py-1.5 text-[12px] font-semibold text-[var(--ui-text)]">{fmt(count)}</span>
                     )}
                     <span className="ml-auto text-[12px] tabular-nums text-[var(--ui-ink-2)]">{fmt(count)}/{fmt(area.actions.length)}</span>
                   </button>
@@ -890,7 +890,7 @@ function RoleBuilder({ editing, catalog, onDone }: { editing: TeamRoleOption | n
                               onChange={() => toggle(act.permission)}
                               className="h-3.5 w-3.5 shrink-0 accent-[var(--ui-ink)]"
                             />
-                            <span className="text-[12px] font-medium text-[var(--ui-ink)]">{act.label}</span>
+                            <span className="text-[12px] font-medium text-[var(--ui-text)]">{act.label}</span>
                             <span className="ml-auto font-sans text-[12px] text-[var(--ui-ink-2)]">{act.permission}</span>
                           </label>
                         );
@@ -898,7 +898,7 @@ function RoleBuilder({ editing, catalog, onDone }: { editing: TeamRoleOption | n
                     </div>
                     {!q && (
                       <div className="flex justify-end gap-3 px-2 pb-1 pt-1.5">
-                        <button type="button" onClick={() => setArea(area, true)} className="text-[12px] font-semibold text-[var(--ui-ink)] hover:underline">
+                        <button type="button" onClick={() => setArea(area, true)} className="text-[12px] font-semibold text-[var(--ui-text)] hover:underline">
                           {tm.selectAll}
                         </button>
                         <button type="button" onClick={() => setArea(area, false)} className="text-[12px] font-semibold text-[var(--ui-ink-2)] hover:underline">
@@ -1118,14 +1118,14 @@ export default function TeamPage() {
     <div className="team-ui relative h-full space-y-8 overflow-y-auto p-4 pb-24 sm:p-6">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h1 className="text-[20px] font-bold text-[var(--ui-ink)]">{tm.title}</h1>
+          <h1 className="text-[20px] font-bold text-[var(--ui-text)]">{tm.title}</h1>
           <p className="mt-0.5 text-[13px] text-[var(--ui-ink-2)]">
             {tm.sub}
           </p>
         </div>
         {context && (
           <p className="text-[12px] text-[var(--ui-ink-2)]">
-            {context.business_name || tm.workspaceFallback} · <span className="font-semibold text-[var(--ui-ink)]">{context.role_name || tm.roleFallback}</span>
+            {context.business_name || tm.workspaceFallback} · <span className="font-semibold text-[var(--ui-text)]">{context.role_name || tm.roleFallback}</span>
             {!canManage && <span className="ml-2 text-[var(--ui-ink-2)]">{tm.readOnly}</span>}
           </p>
         )}
@@ -1143,8 +1143,8 @@ export default function TeamPage() {
               // text rather than a red tint.
               className={`rounded-[8px] border px-4 py-3 text-[12px] ${
                 notice.kind === "ok"
-                  ? "border-[var(--ui-line-strong)] bg-[var(--ui-sunken)] text-[var(--ui-ink)]"
-                  : "border-[var(--ui-ink)] bg-[var(--ui-sunken)] font-bold text-[var(--ui-ink)]"
+                  ? "border-[var(--ui-line-strong)] bg-[var(--ui-sunken)] text-[var(--ui-text)]"
+                  : "border-[var(--ui-ink)] bg-[var(--ui-sunken)] font-bold text-[var(--ui-text)]"
               }`}
             >
               {notice.text}
@@ -1153,7 +1153,7 @@ export default function TeamPage() {
 
           {/* Employees (review recognition) */}
           <section className={`ui-panel bg-[var(--ui-surface)] p-8`}>
-            <h2 className="text-[16px] font-bold text-[var(--ui-ink)]">Employees</h2>
+            <h2 className="text-[16px] font-bold text-[var(--ui-text)]">Employees</h2>
             <p className="mt-0.5 text-[12px] text-[var(--ui-ink-2)]">
               Reviews that name an employee are counted for them — see who is working hard under Analytics &rarr; Staff.
             </p>
@@ -1167,9 +1167,9 @@ export default function TeamPage() {
           {/* Members */}
           <section className={`ui-panel bg-[var(--ui-surface)] p-8`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-[15px] font-semibold text-[var(--ui-ink)]">{tm.membersTitle}</h2>
+              <h2 className="text-[15px] font-semibold text-[var(--ui-text)]">{tm.membersTitle}</h2>
               <div className="flex items-center gap-2">
-                <span className="ui-chip shrink-0 px-3 py-1.5 text-[12px] font-semibold text-[var(--ui-ink)]">
+                <span className="ui-chip shrink-0 px-3 py-1.5 text-[12px] font-semibold text-[var(--ui-text)]">
                   {fmt(members.length)}
                 </span>
                 {members.some((m) => m.status === "invited") && (
@@ -1185,7 +1185,7 @@ export default function TeamPage() {
                   // A failed load must not look like an empty team: say what
                   // happened and offer the one action that fixes it.
                   <div className="col-span-full rounded-[8px] border border-[var(--ui-ink)] bg-[var(--ui-sunken)] p-4" role="alert">
-                    <p className="text-[13px] font-bold text-[var(--ui-ink)]">{error}</p>
+                    <p className="text-[13px] font-bold text-[var(--ui-text)]">{error}</p>
                     <button
                       type="button"
                       onClick={() => void Promise.all([loadMembers(), loadRoles()])}
@@ -1228,7 +1228,7 @@ export default function TeamPage() {
                       <div className="flex min-w-0 items-center gap-3">
                         <Initial label={m.name || m.email} owner={isOwner} avatarUrl={m.avatar_url} />
                         <div className="min-w-0">
-                          <p className="truncate text-[13px] font-semibold text-[var(--ui-ink)]">{m.email}</p>
+                          <p className="truncate text-[13px] font-semibold text-[var(--ui-text)]">{m.email}</p>
                           <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] text-[var(--ui-ink-2)]">
                             <StatusBadge status={m.status} />
                             {m.status === "invited" && m.invited_at && <span>{fill(tm.sent, { date: shortDate(m.invited_at, dateLocale) })}</span>}
@@ -1314,7 +1314,7 @@ export default function TeamPage() {
 
           {/* Invite member */}
           <section className={`ui-panel bg-[var(--ui-surface)] p-8`}>
-            <h2 className="text-[15px] font-semibold text-[var(--ui-ink)]">{tm.inviteTitle}</h2>
+            <h2 className="text-[15px] font-semibold text-[var(--ui-text)]">{tm.inviteTitle}</h2>
             <p className="mt-0.5 text-[11px] text-[var(--ui-ink-2)]">
               {tm.inviteSub}
             </p>
@@ -1334,13 +1334,13 @@ export default function TeamPage() {
 
           {/* Roles */}
           <section className={`ui-panel bg-[var(--ui-surface)] p-8`}>
-            <h2 className="text-[15px] font-semibold text-[var(--ui-ink)]">{tm.rolesTitle}</h2>
+            <h2 className="text-[15px] font-semibold text-[var(--ui-text)]">{tm.rolesTitle}</h2>
             <p className="mt-0.5 text-[11px] text-[var(--ui-ink-2)]">
               {tm.rolesSub}
             </p>
             {roles.length === 0 ? (
               error ? (
-                <p className="mt-4 text-[13px] font-bold text-[var(--ui-ink)]" role="alert">
+                <p className="mt-4 text-[13px] font-bold text-[var(--ui-text)]" role="alert">
                   {error}
                 </p>
               ) : (
@@ -1361,7 +1361,7 @@ export default function TeamPage() {
 
           {/* Role builder */}
           <section className={`ui-panel bg-[var(--ui-surface)] p-8`}>
-            <h2 className="text-[15px] font-semibold text-[var(--ui-ink)]">
+            <h2 className="text-[15px] font-semibold text-[var(--ui-text)]">
               {editingRole ? fill(tm.builderEditing, { name: editingRole.name }) : tm.builderTitle}
             </h2>
             <p className="mt-0.5 text-[11px] text-[var(--ui-ink-2)]">

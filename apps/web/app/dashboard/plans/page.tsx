@@ -196,7 +196,7 @@ function PlanCard({
           {presentation?.tagline ?? plan.description}
         </p>
         {presentation?.tagline && plan.description && (
-          <p className="mt-0.5 text-[11.5px] text-ink/45 dark:text-fog/45">{plan.description}</p>
+          <p className="mt-0.5 text-[11.5px] text-ink/65 dark:text-fog/65">{plan.description}</p>
         )}
       </div>
 
@@ -205,13 +205,13 @@ function PlanCard({
           {isEnterprise ? t.dashboard.plans.custom : plan.price_cents === 0 ? t.dashboard.plans.free : fmtCents(plan.price_cents, locale)}
         </span>
         {!isEnterprise && plan.price_cents > 0 && (
-          <span className="text-[13px] text-ink/45 dark:text-fog/45">{t.dashboard.plans.perMonth}</span>
+          <span className="text-[13px] text-ink/65 dark:text-fog/65">{t.dashboard.plans.perMonth}</span>
         )}
       </div>
 
       <div className="mb-5 grid grid-cols-2 gap-2 text-[11px]">
         <div className="rounded-[8px] bg-ink/[0.03] px-3 py-2 dark:bg-fog/[0.04]">
-          <div className="text-ink/45 dark:text-fog/45">{t.dashboard.plans.aiCredit}</div>
+          <div className="text-ink/65 dark:text-fog/65">{t.dashboard.plans.aiCredit}</div>
           <div className="font-semibold text-ink dark:text-fog">
             {isEnterprise
               ? t.dashboard.plans.custom
@@ -219,13 +219,13 @@ function PlanCard({
           </div>
         </div>
         <div className="rounded-[8px] bg-ink/[0.03] px-3 py-2 dark:bg-fog/[0.04]">
-          <div className="text-ink/45 dark:text-fog/45">{t.dashboard.plans.channels}</div>
+          <div className="text-ink/65 dark:text-fog/65">{t.dashboard.plans.channels}</div>
           <div className="font-semibold text-ink dark:text-fog">
             {isEnterprise ? t.dashboard.plans.custom : plan.max_channels == null ? t.dashboard.plans.unlimited : plan.max_channels}
           </div>
         </div>
         <div className="col-span-2 rounded-[8px] bg-ink/[0.03] px-3 py-2 dark:bg-fog/[0.04]">
-          <div className="text-ink/45 dark:text-fog/45">{t.dashboard.plans.whatsappMonthly}</div>
+          <div className="text-ink/65 dark:text-fog/65">{t.dashboard.plans.whatsappMonthly}</div>
           <div className="font-semibold text-ink dark:text-fog">
             {isEnterprise
               ? t.dashboard.plans.custom
@@ -235,7 +235,7 @@ function PlanCard({
           </div>
         </div>
         <div className="col-span-2 rounded-[8px] bg-ink/[0.03] px-3 py-2 dark:bg-fog/[0.04]">
-          <div className="text-ink/45 dark:text-fog/45">{t.dashboard.plans.locations}</div>
+          <div className="text-ink/65 dark:text-fog/65">{t.dashboard.plans.locations}</div>
           <div className="font-semibold text-ink dark:text-fog">
             {isEnterprise
               ? t.dashboard.plans.custom
@@ -245,7 +245,7 @@ function PlanCard({
           </div>
         </div>
         <div className="col-span-2 rounded-[8px] bg-ink/[0.03] px-3 py-2 dark:bg-fog/[0.04]">
-          <div className="text-ink/45 dark:text-fog/45">{t.dashboard.plans.teamMembers}</div>
+          <div className="text-ink/65 dark:text-fog/65">{t.dashboard.plans.teamMembers}</div>
           <div className="font-semibold text-ink dark:text-fog">
             {isEnterprise
               ? t.dashboard.plans.custom
@@ -255,7 +255,7 @@ function PlanCard({
           </div>
         </div>
         <div className="col-span-2 rounded-[8px] bg-ink/[0.03] px-3 py-2 dark:bg-fog/[0.04]">
-          <div className="text-ink/45 dark:text-fog/45">{t.dashboard.plans.regenerations}</div>
+          <div className="text-ink/65 dark:text-fog/65">{t.dashboard.plans.regenerations}</div>
           <div className="font-semibold text-ink dark:text-fog">
             {isEnterprise
               ? t.dashboard.plans.custom
@@ -278,7 +278,7 @@ function PlanCard({
           </li>
         ))}
         {!presentation && enabledFeatures.length > fallbackHighlights.length && (
-          <li className="text-[11px] text-ink/40 dark:text-fog/40">
+          <li className="text-[11px] text-ink/65 dark:text-fog/65">
             +{enabledFeatures.length - fallbackHighlights.length} {t.dashboard.plans.feature.toLowerCase()}
           </li>
         )}
@@ -382,17 +382,17 @@ export default function PlansPage() {
             <h1 className="mt-3 text-[30px] font-extrabold tracking-tight text-ink dark:text-fog">
               {t.dashboard.plans.title}
             </h1>
-            <p className="mt-1 max-w-2xl text-[14px] text-ink/55 dark:text-fog/55">
+            <p className="mt-1 max-w-2xl text-[14px] text-ink/65 dark:text-fog/65">
               {t.dashboard.plans.subtitle}
             </p>
           </div>
           {entitlements && (
             <div className="rounded-[8px] border border-ink/[0.08] bg-white px-4 py-3 dark:border-fog/[0.08] dark:bg-ink/60">
-              <div className="text-[10px] uppercase tracking-wider text-ink/45 dark:text-fog/45">{t.dashboard.plans.currentPlan}</div>
+              <div className="text-[10px] uppercase tracking-wider text-ink/65 dark:text-fog/65">{t.dashboard.plans.currentPlan}</div>
               <div className="mt-0.5 text-[16px] font-bold text-ink dark:text-fog">
                 {planLabel(currentSlug, t.dashboard.plans.planNames, entitlements.plan_name)}
               </div>
-              <div className="text-[11px] text-ink/50 dark:text-fog/50">
+              <div className="text-[11px] text-ink/65 dark:text-fog/65">
                 {entitlements.promo_active ? t.dashboard.plans.promoActive : entitlements.status}
               </div>
             </div>
@@ -485,7 +485,7 @@ export default function PlansPage() {
                     <tr className="bg-ink/[0.02] dark:bg-fog/[0.03]">
                       <td
                         colSpan={sortedPlans.length + 1}
-                        className="px-4 py-2 text-[11px] font-bold uppercase tracking-wide text-ink/55 dark:text-fog/55"
+                        className="px-4 py-2 text-[11px] font-bold uppercase tracking-wide text-ink/65 dark:text-fog/65"
                       >
                         {locale === "ar" ? group.ar : group.en}
                       </td>
@@ -518,7 +518,7 @@ export default function PlansPage() {
           </div>
         </div>
 
-        <p className="mt-8 text-center text-[11px] text-ink/40 dark:text-fog/40">
+        <p className="mt-8 text-center text-[11px] text-ink/65 dark:text-fog/65">
           {t.dashboard.plans.footer}
         </p>
       </div>
@@ -545,7 +545,7 @@ function UsageMeter({
   return (
     <div className="rounded-[8px] border border-ink/[0.08] bg-white p-4 dark:border-fog/[0.08] dark:bg-ink/60">
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-medium text-ink/55 dark:text-fog/55">{label}</span>
+        <span className="text-[11px] font-medium text-ink/65 dark:text-fog/65">{label}</span>
         <span className="text-[12px] font-bold text-ink dark:text-fog">
           {display ?? `${used}${suffix ? suffix : ""}${max != null ? ` / ${max}` : ""}`}
         </span>

@@ -306,7 +306,7 @@ export default function BenchmarkPage() {
               {searchRes?.nearby.length && searchRes?.other.length ? (
                 <div className="flex items-center gap-3 px-4 py-2">
                   <div className="h-px flex-1 bg-[var(--ui-line)]" />
-                  <span className="text-[10px] font-bold uppercase tracking-wide text-[#7C7392]">
+                  <span className="text-[10px] font-bold uppercase tracking-wide text-[#5A5270]">
                     {b.otherLocations}{searchRes.location?.country ? ` · ${searchRes.location.country}` : ""}
                   </span>
                   <div className="h-px flex-1 bg-[var(--ui-line)]" />
@@ -351,7 +351,7 @@ export default function BenchmarkPage() {
 
       {/* 4 — Saved business cards */}
       <section aria-label={b.savedBusinesses.replace("{n}", String(saved.length))}>
-        <h2 className="mb-1 text-[14px] font-bold text-[var(--ui-ink)]">
+        <h2 className="mb-1 text-[14px] font-bold text-[var(--ui-text)]">
           {b.savedBusinesses.replace("{n}", String(saved.length))}
         </h2>
 
@@ -448,7 +448,7 @@ export default function BenchmarkPage() {
                     ? "bg-[#FDE8EC] text-[#B3123A]"
                     : stage === "details" || stage === "sentiment"
                       ? "bg-[#EDE6F7] text-[#3D1D6E]"
-                      : "bg-white text-[#7C7392]";
+                      : "bg-white text-[#5A5270]";
               const statusDot = fetching
                 ? "bg-[#3D1D6E]"
                 : stage === "ready"
@@ -528,7 +528,7 @@ export default function BenchmarkPage() {
                         {place.rating != null ? place.rating.toFixed(1) : "—"}
                       </span>
                       <span className="text-[14px] text-[#F5A623]">★</span>
-                      <span className="text-[11px] text-[#7C7392]">{reviewCount} {b.reviews}</span>
+                      <span className="text-[11px] text-[#5A5270]">{reviewCount} {b.reviews}</span>
                     </div>
                     <div className="mt-2" aria-live="polite">
                       <span
@@ -554,7 +554,7 @@ export default function BenchmarkPage() {
                               />
                             ))}
                           </div>
-                          <span className="shrink-0 text-[9px] font-semibold text-[#7C7392]">
+                          <span className="shrink-0 text-[9px] font-semibold text-[#5A5270]">
                             {b.stageProgress.replace("{current}", String(stageStep)).replace("{total}", "3")}
                           </span>
                         </div>
@@ -592,7 +592,7 @@ export default function BenchmarkPage() {
                             {b.compareAction}
                           </Link>
                         ) : (
-                          <button type="button" disabled className="w-full rounded-[8px] px-2.5 py-2 text-left text-[11px] font-semibold text-[#7C7392]">{b.notReadyForBenchmarking}</button>
+                          <button type="button" disabled className="w-full rounded-[8px] px-2.5 py-2 text-left text-[11px] font-semibold text-[#5A5270]">{b.notReadyForBenchmarking}</button>
                         )}
                         <button
                           type="button"

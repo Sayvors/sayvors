@@ -77,8 +77,8 @@ export default function LocationMultiSelect({
         aria-label={t.chooseLocations}
         className="input-field flex w-full items-center justify-between gap-2 text-left"
       >
-        <span className={`truncate ${selectedIds.length === 0 ? "text-ink/30" : ""}`}>{label}</span>
-        <svg className={`h-4 w-4 shrink-0 text-ink/40 transition ${open ? "rotate-180" : ""}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+        <span className={`truncate ${selectedIds.length === 0 ? "text-ink/65" : ""}`}>{label}</span>
+        <svg className={`h-4 w-4 shrink-0 text-ink/65 transition ${open ? "rotate-180" : ""}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
           <path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>
@@ -109,7 +109,7 @@ export default function LocationMultiSelect({
             <div className="mx-2 my-1 border-t border-ink/[0.06] dark:border-fog/[0.08]" aria-hidden />
             {groups && groups.length > 0 && onSelectGroup && (
               <>
-                <p className="px-2.5 pt-1.5 text-[10px] font-bold uppercase tracking-wide text-ink/35 dark:text-fog/35">
+                <p className="px-2.5 pt-1.5 text-[10px] font-bold uppercase tracking-wide text-ink/65 dark:text-fog/65">
                   {groupsLabel}
                 </p>
                 {groups.map((g) => {
@@ -125,7 +125,7 @@ export default function LocationMultiSelect({
                         className="h-4 w-4 shrink-0 accent-deep-violet"
                       />
                       <span className="truncate text-[13px] font-semibold text-ink dark:text-fog">
-                        {g.name} <span className="font-normal text-ink/40">({members.length})</span>
+                        {g.name} <span className="font-normal text-ink/65">({members.length})</span>
                       </span>
                     </label>
                   );
@@ -145,7 +145,7 @@ export default function LocationMultiSelect({
               </label>
             ))}
             {locations.length === 0 && (
-              <p className="px-2.5 py-2 text-[12px] text-ink/40">{t.noneConnected}</p>
+              <p className="px-2.5 py-2 text-[12px] text-ink/65">{t.noneConnected}</p>
             )}
           </div>
         </>

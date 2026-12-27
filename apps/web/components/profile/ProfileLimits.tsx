@@ -40,7 +40,7 @@ export default function ProfileLimits({
           <h2 id="usage-title" className="text-[17px] font-black tracking-tight text-ink dark:text-fog">
             {pf.usageTitle}
           </h2>
-          <p className="mt-0.5 text-[11.5px] text-ink/50 dark:text-fog/50">
+          <p className="mt-0.5 text-[11.5px] text-ink/65 dark:text-fog/65">
             {fill(pf.usageSub, { cached: cached ? pf.cachedSuffix : "" })}
           </p>
         </div>
@@ -68,7 +68,7 @@ export default function ProfileLimits({
               <div key={item.label}>
                 <div className="mb-1.5 flex items-baseline justify-between gap-2">
                   <span className="text-[12px] font-bold text-ink dark:text-fog">{item.label}</span>
-                  <span className="text-[10.5px] tabular-nums text-ink/45 dark:text-fog/45">
+                  <span className="text-[10.5px] tabular-nums text-ink/65 dark:text-fog/65">
                     {fmt(item.used)} / {fmt(item.total)} {item.unit}
                   </span>
                 </div>
@@ -86,14 +86,14 @@ export default function ProfileLimits({
                     style={{ width: `${percent}%` }}
                   />
                 </div>
-                <p className="mt-1 text-[10px] tabular-nums text-ink/35 dark:text-fog/35">
+                <p className="mt-1 text-[10px] tabular-nums text-ink/65 dark:text-fog/65">
                   {fill(pf.percentUsed, { n: fmt(Math.round(item.percent)) })}
                 </p>
               </div>
             );
           })}
           {items.length === 0 && !loading && (
-            <p className="text-[12px] text-ink/45 dark:text-fog/45">{pf.usageEmpty}</p>
+            <p className="text-[12px] text-ink/65 dark:text-fog/65">{pf.usageEmpty}</p>
           )}
         </div>
       )}

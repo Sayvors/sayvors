@@ -122,7 +122,7 @@ export default function OwnScorecards({
                   <h3 className="truncate text-[13px] font-bold text-[#14101F]" title={subject.name ?? undefined}>
                     {subject.name ?? subject.key}
                   </h3>
-                  <p className="mt-0.5 font-sans text-[10px] text-[#6F6685]">n={ratingCount}</p>
+                  <p className="mt-0.5 font-sans text-[10px] text-[#5A5270]">n={ratingCount}</p>
                 </div>
                 <div className="flex flex-wrap justify-end gap-1">
                   {selected && (

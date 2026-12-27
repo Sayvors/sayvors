@@ -107,7 +107,7 @@ export default function ChannelHeader({
         </div>
         <Link
           href={`/dashboard/channels/${channelSlug}/settings`}
-          className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-semibold text-ink/50 transition hover:bg-deep-violet/[0.04] hover:text-deep-violet"
+          className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-semibold text-ink/65 transition hover:bg-deep-violet/[0.04] hover:text-deep-violet"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5">
             <circle cx="12" cy="12" r="3" />
@@ -126,7 +126,7 @@ export default function ChannelHeader({
             className={`relative flex items-center gap-1.5 px-4 py-2.5 text-[12px] font-semibold transition whitespace-nowrap ${
               activeTab === tab.id
                 ? "text-deep-violet"
-                : "text-ink/45 hover:text-ink/65"
+                : "text-ink/65 hover:text-ink/65"
             }`}
           >
             {tab.icon}

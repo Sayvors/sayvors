@@ -282,20 +282,20 @@ export default function BenchmarkMap({
                         </p>
                       ) : null}
                       {place.address ? (
-                        <p className="mt-1 text-[10px] leading-snug text-[#6F6685]">
+                        <p className="mt-1 text-[10px] leading-snug text-[#5A5270]">
                           {place.address}
                         </p>
                       ) : null}
 
                       <div className="mt-3 grid grid-cols-2 gap-2">
                         <div className="rounded-[8px] border border-[var(--ui-line)] bg-[#F4F2F7] p-2">
-                          <p className="text-[9px] uppercase tracking-wide text-[#6F6685]">
+                          <p className="text-[9px] uppercase tracking-wide text-[#5A5270]">
                             {b.rating ?? "Rating"}
                           </p>
                           <p className="text-[16px] font-bold">{ratingLabel(place)}</p>
                         </div>
                         <div className="rounded-[8px] border border-[var(--ui-line)] bg-[#F4F2F7] p-2">
-                          <p className="text-[9px] uppercase tracking-wide text-[#6F6685]">
+                          <p className="text-[9px] uppercase tracking-wide text-[#5A5270]">
                             {b.totalReviews ?? "Total reviews"}
                           </p>
                           <p className="text-[16px] font-bold">
@@ -305,7 +305,7 @@ export default function BenchmarkMap({
                       </div>
 
                       <div className="mt-3 border-t border-[var(--ui-line)] pt-3">
-                        <p className="text-[9px] uppercase tracking-wide text-[#6F6685]">
+                        <p className="text-[9px] uppercase tracking-wide text-[#5A5270]">
                           {sentimentMixTitle}
                         </p>
                         <div className="mt-1 grid grid-cols-2 gap-2">
@@ -335,7 +335,7 @@ export default function BenchmarkMap({
                           ) : (
                             <div className="col-span-2 flex animate-pulse items-center gap-2 rounded-[8px] border border-[var(--ui-line)] bg-[#F1F2F5] p-2">
                               <span className="h-3 w-3 rounded-full bg-[#3B2D5E]" aria-hidden />
-                              <p className="text-[10px] text-[#6F6685]">
+                              <p className="text-[10px] text-[#5A5270]">
                                 {bAny.heatmapSentimentPending ??
                                   "Waiting for sentiment computation…"}
                               </p>
@@ -393,7 +393,7 @@ export default function BenchmarkMap({
                   <span key={color} className="flex-1" style={{ backgroundColor: color }} />
                 ))}
               </div>
-              <div className="mt-1 flex justify-between text-[9px] font-semibold text-[#6F6685]">
+              <div className="mt-1 flex justify-between text-[9px] font-semibold text-[#5A5270]">
                 <span>{bAny.heatmapLow ?? "Low"}</span>
                 <span>{bAny.heatmapHigh ?? "High"}</span>
               </div>

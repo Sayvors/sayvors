@@ -68,7 +68,7 @@ function VerifyOtpInner() {
           <svg viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6"><path d="M4.5 12.75l6 6 9-13.5" /></svg>
         </div>
         <h2 className="mt-4 text-lg font-semibold text-ink">Email verified!</h2>
-        <p className="mt-1.5 text-[13px] text-ink/55">Taking you to your dashboard...</p>
+        <p className="mt-1.5 text-[13px] text-ink/65">Taking you to your dashboard...</p>
       </div>
     );
   }
@@ -77,7 +77,7 @@ function VerifyOtpInner() {
     <>
       <div className="mb-8">
         <h1 className="text-[22px] font-semibold tracking-tight text-ink">Check your email</h1>
-        <p className="mt-1.5 text-[14px] text-ink/55">
+        <p className="mt-1.5 text-[14px] text-ink/65">
           We sent a 6-digit code to <span className="font-medium text-ink">{email || "your email"}</span>.
           Enter it below to verify your account.
         </p>
@@ -89,7 +89,7 @@ function VerifyOtpInner() {
           <input
             id="otp-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)}
             placeholder="you@company.com" autoComplete="email"
-            className="h-11 w-full rounded-lg border border-ink/[0.12] bg-white px-3.5 text-[14px] text-ink outline-none transition placeholder:text-ink/35 focus:border-deep-violet/40 focus:ring-[3px] focus:ring-deep-violet/[0.08]"
+            className="h-11 w-full rounded-lg border border-ink/[0.12] bg-white px-3.5 text-[14px] text-ink outline-none transition placeholder:text-ink/65 focus:border-deep-violet/40 focus:ring-[3px] focus:ring-deep-violet/[0.08]"
           />
         </div>
         <div className="space-y-1.5">
@@ -98,7 +98,7 @@ function VerifyOtpInner() {
             id="otp-code" type="text" inputMode="numeric" value={code}
             onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
             placeholder="000000" autoComplete="one-time-code" autoFocus
-            className="h-12 w-full rounded-lg border border-ink/[0.12] bg-white px-3.5 text-center font-sans text-[20px] tracking-[0.3em] text-ink outline-none transition placeholder:text-ink/25 focus:border-deep-violet/40 focus:ring-[3px] focus:ring-deep-violet/[0.08]"
+            className="h-12 w-full rounded-lg border border-ink/[0.12] bg-white px-3.5 text-center font-sans text-[20px] tracking-[0.3em] text-ink outline-none transition placeholder:text-ink/65 focus:border-deep-violet/40 focus:ring-[3px] focus:ring-deep-violet/[0.08]"
           />
         </div>
         <button type="submit" disabled={busy}
@@ -108,14 +108,14 @@ function VerifyOtpInner() {
         {error && <p className="text-center text-[12px] font-medium text-coral">{error}</p>}
       </form>
 
-      <p className="mt-5 text-center text-[13px] text-ink/50">
+      <p className="mt-5 text-center text-[13px] text-ink/65">
         Didn{"\u2019"}t get a code?{" "}
         <button type="button" onClick={resend} disabled={resending || cooldown > 0 || !email.trim()}
           className="font-medium text-ink/70 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40">
           {resending ? "Sending..." : cooldown > 0 ? `Resend in ${cooldown}s` : "Resend code"}
         </button>
       </p>
-      <p className="mt-4 text-center text-[13px] text-ink/50">
+      <p className="mt-4 text-center text-[13px] text-ink/65">
         <Link href="/login" className="font-medium text-ink/70 hover:text-ink">Back to sign in</Link>
       </p>
     </>

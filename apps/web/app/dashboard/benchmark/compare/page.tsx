@@ -305,7 +305,7 @@ export default function ComparePage() {
         <ComparePicker selection={selection} onChange={update} saved={saved} own={own} />
       </section>
 
-      <div className="mt-4 flex items-start gap-2 rounded-[8px] border border-[#3D1D6E]/20 bg-[#F3EEFB] px-3 py-2 md:hidden">
+      <div className="mt-4 flex items-start gap-2 rounded-[8px] border border-[#3D1D6E]/20 bg-fog px-3 py-2 md:hidden">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="mt-0.5 shrink-0 text-[#3D1D6E]">
           <path d="M12 2 1 21h22L12 2zm1 14h-2v2h2v-2zm0-7h-2v5h2V9z" fill="currentColor" />
         </svg>
@@ -319,7 +319,7 @@ export default function ComparePage() {
       ) : compareQuery.isPending ? (
         <div className="mt-8 flex flex-col items-center justify-center gap-3 rounded-[8px] border border-[var(--ui-line)] bg-white px-5 py-14">
           <LogoLoader size={44} label={c.loadingComparison} showText />
-          <p className="text-[11px] text-[#7C7392]">{c.pullingLatest}</p>
+          <p className="text-[11px] text-[#5A5270]">{c.pullingLatest}</p>
         </div>
       ) : compareQuery.isError ? (
         <div className="mt-5 rounded-[8px] border border-[#FF4F6E]/25 bg-white px-5 py-6">
@@ -353,7 +353,7 @@ export default function ComparePage() {
               </div>
             ) : null;
           })()}
-          <p className="text-[11px] text-[#7C7392]">
+          <p className="text-[11px] text-[#5A5270]">
             Topic sentiment is being computed. Comparison cards will appear when ready.
           </p>
           {reviewTopicsQuery.isError ? (

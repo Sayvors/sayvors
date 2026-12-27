@@ -269,7 +269,7 @@ export default function GuardReportGuidePage() {
             <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--ui-ink-2)]">
               {copy.eyebrow}
             </p>
-            <h1 className="mt-1 text-[20px] font-bold tracking-tight text-[var(--ui-ink)] sm:text-[24px]">
+            <h1 className="mt-1 text-[20px] font-bold tracking-tight text-[var(--ui-text)] sm:text-[24px]">
               {copy.title}
             </h1>
             <p className="mt-1 max-w-2xl text-[12px] leading-relaxed text-[var(--ui-ink-2)]">
@@ -355,7 +355,7 @@ export default function GuardReportGuidePage() {
                       href={guide.maps_url}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex h-8 items-center justify-center rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-3 text-[11.5px] font-bold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)] active:translate-y-px"
+                      className="inline-flex h-8 items-center justify-center rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-3 text-[11.5px] font-bold text-[var(--ui-text)] transition hover:bg-[var(--ui-sunken)] active:translate-y-px"
                     >
                       {copy.mapsCta} ↗
                     </a>
@@ -365,7 +365,7 @@ export default function GuardReportGuidePage() {
             </section>
 
             <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-4 shadow-[0_16px_40px_-36px_rgba(26,18,48,0.5)] sm:p-5 dark:shadow-none">
-              <h2 className="text-[14.5px] font-bold tracking-tight text-[var(--ui-ink)]">
+              <h2 className="text-[14.5px] font-bold tracking-tight text-[var(--ui-text)]">
                 {copy.fieldsTitle}
               </h2>
               <p className="mt-1 text-[11.5px] text-[var(--ui-ink-2)]">
@@ -379,7 +379,7 @@ export default function GuardReportGuidePage() {
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <h3 className="text-[12px] font-bold text-[var(--ui-ink)]">
+                        <h3 className="text-[12px] font-bold text-[var(--ui-text)]">
                           {field.label}
                         </h3>
                         {field.hint && (
@@ -400,7 +400,7 @@ export default function GuardReportGuidePage() {
                     </div>
                     {field.value ? (
                       <div
-                        className={`mt-2.5 whitespace-pre-wrap break-words rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3 text-[12px] leading-relaxed text-[var(--ui-ink)] ${
+                        className={`mt-2.5 whitespace-pre-wrap break-words rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3 text-[12px] leading-relaxed text-[var(--ui-text)] ${
                           field.multiline ? "" : "font-sans text-[11.5px]"
                         }`}
                       >
@@ -419,7 +419,7 @@ export default function GuardReportGuidePage() {
             <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-4 shadow-[0_16px_40px_-36px_rgba(26,18,48,0.5)] sm:p-5 dark:shadow-none">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <h2 className="text-[14.5px] font-bold tracking-tight text-[var(--ui-ink)]">
+                  <h2 className="text-[14.5px] font-bold tracking-tight text-[var(--ui-text)]">
                     {copy.packetTitle}
                   </h2>
                   <p className="mt-1 text-[11.5px] text-[var(--ui-ink-2)]">
@@ -431,7 +431,7 @@ export default function GuardReportGuidePage() {
                     type="button"
                     onClick={() => void loadPacket()}
                     disabled={packetBusy}
-                    className="inline-flex h-8 shrink-0 items-center justify-center rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-3 text-[11.5px] font-bold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)] active:translate-y-px disabled:opacity-50"
+                    className="inline-flex h-8 shrink-0 items-center justify-center rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-3 text-[11.5px] font-bold text-[var(--ui-text)] transition hover:bg-[var(--ui-sunken)] active:translate-y-px disabled:opacity-50"
                   >
                     {packetBusy ? copy.packetBuilding : copy.packetBuild}
                   </button>
@@ -446,7 +446,7 @@ export default function GuardReportGuidePage() {
                 <div className="mt-4 space-y-3">
                   <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3.5">
                     <div className="flex flex-wrap items-start justify-between gap-2">
-                      <h3 className="text-[12px] font-bold text-[var(--ui-ink)]">
+                      <h3 className="text-[12px] font-bold text-[var(--ui-text)]">
                         {copy.packetComplaint}
                       </h3>
                       <button
@@ -459,14 +459,14 @@ export default function GuardReportGuidePage() {
                         {copiedKey === "packet-complaint" ? copy.copied : copy.copy}
                       </button>
                     </div>
-                    <p className="mt-2 whitespace-pre-wrap break-words text-[12px] leading-relaxed text-[var(--ui-ink)]">
+                    <p className="mt-2 whitespace-pre-wrap break-words text-[12px] leading-relaxed text-[var(--ui-text)]">
                       {packet.complaint_text}
                     </p>
                   </div>
 
                   <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3.5">
                     <div className="flex flex-wrap items-start justify-between gap-2">
-                      <h3 className="text-[12px] font-bold text-[var(--ui-ink)]">
+                      <h3 className="text-[12px] font-bold text-[var(--ui-text)]">
                         {copy.packetCsv}
                       </h3>
                       <div className="flex gap-1.5">
@@ -488,14 +488,14 @@ export default function GuardReportGuidePage() {
                         </button>
                       </div>
                     </div>
-                    <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3 font-sans text-[10.5px] leading-relaxed text-[var(--ui-ink)]">
+                    <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3 font-sans text-[10.5px] leading-relaxed text-[var(--ui-text)]">
                       {packet.maps_urls_csv}
                     </pre>
                   </div>
 
                   <div className="grid gap-3 md:grid-cols-2">
                     <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3.5">
-                      <h3 className="text-[12px] font-bold text-[var(--ui-ink)]">
+                      <h3 className="text-[12px] font-bold text-[var(--ui-text)]">
                         {copy.packetManifest}
                       </h3>
                       <dl className="mt-2 space-y-1 text-[11px]">
@@ -504,7 +504,7 @@ export default function GuardReportGuidePage() {
                             <dt className="w-[150px] shrink-0 font-semibold text-[var(--ui-ink-2)]">
                               {key}
                             </dt>
-                            <dd className="min-w-0 break-all text-[var(--ui-ink)]">
+                            <dd className="min-w-0 break-all text-[var(--ui-text)]">
                               {String(value)}
                             </dd>
                           </div>
@@ -512,10 +512,10 @@ export default function GuardReportGuidePage() {
                       </dl>
                     </div>
                     <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3.5">
-                      <h3 className="text-[12px] font-bold text-[var(--ui-ink)]">
+                      <h3 className="text-[12px] font-bold text-[var(--ui-text)]">
                         {copy.packetSubmission}
                       </h3>
-                      <ul className="mt-2 space-y-1 text-[11px] text-[var(--ui-ink)]">
+                      <ul className="mt-2 space-y-1 text-[11px] text-[var(--ui-text)]">
                         {Object.entries(packet.submission_log).filter(
                           ([, value]) =>
                             value !== null && value !== undefined && value !== "",
@@ -547,10 +547,10 @@ export default function GuardReportGuidePage() {
                   </div>
 
                   <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3.5">
-                    <h3 className="text-[12px] font-bold text-[var(--ui-ink)]">
+                    <h3 className="text-[12px] font-bold text-[var(--ui-text)]">
                       {copy.packetReminders}
                     </h3>
-                    <ul className="mt-2 space-y-1 text-[11px] text-[var(--ui-ink)]">
+                    <ul className="mt-2 space-y-1 text-[11px] text-[var(--ui-text)]">
                       {packet.recheck_reminders.map((item) => (
                         <li key={item.weeks} className="flex flex-wrap gap-2">
                           <span className="font-semibold text-[var(--ui-ink-2)]">
@@ -570,7 +570,7 @@ export default function GuardReportGuidePage() {
 
             <div className="grid gap-3 md:grid-cols-2">
               <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-4 sm:p-5">
-                <h2 className="text-[13.5px] font-bold tracking-tight text-[var(--ui-ink)]">
+                <h2 className="text-[13.5px] font-bold tracking-tight text-[var(--ui-text)]">
                   {copy.checklistTitle}
                 </h2>
                 <ol className="mt-3 space-y-2">
@@ -585,7 +585,7 @@ export default function GuardReportGuidePage() {
                 </ol>
               </section>
               <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-4 sm:p-5">
-                <h2 className="text-[13.5px] font-bold tracking-tight text-[var(--ui-ink)]">
+                <h2 className="text-[13.5px] font-bold tracking-tight text-[var(--ui-text)]">
                   {copy.notesTitle}
                 </h2>
                 <ul className="mt-3 space-y-2">

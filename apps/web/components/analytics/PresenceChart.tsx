@@ -247,7 +247,7 @@ export default function PresenceChart({
       className="ui-card p-3.5 sm:p-4"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">
+        <h3 className="text-[13px] font-bold text-[var(--ui-text)]">
           {group === "discovery" ? labels.discovery : labels.actions}
         </h3>
         {branchSeries.length > 1 && (
@@ -261,7 +261,7 @@ export default function PresenceChart({
                 onClick={() => setByBranch(s.key)}
                 aria-pressed={byBranch === s.key}
                 className={`rounded-[8px] px-2 py-0.5 text-[10px] font-semibold transition focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)] ${
-                  byBranch === s.key ? "border border-[var(--ui-line)] bg-[var(--ui-surface)] text-[var(--ui-ink)]" : "text-[var(--ui-ink-2)] hover:text-[var(--ui-ink)]"
+                  byBranch === s.key ? "border border-[var(--ui-line)] bg-[var(--ui-surface)] text-[var(--ui-text)]" : "text-[var(--ui-ink-2)] hover:text-[var(--ui-text)]"
                 }`}
               >
                 {s.label}
@@ -284,7 +284,7 @@ export default function PresenceChart({
               className={`shrink-0 whitespace-nowrap rounded-[8px] px-2 py-1 text-[10px] font-semibold transition focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)] ${
                 activeKey === m.key
                   ? "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]"
-                  : "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)] hover:text-[var(--ui-ink)]"
+                  : "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)] hover:text-[var(--ui-text)]"
               }`}
             >
               {localized || m.label}
@@ -295,16 +295,16 @@ export default function PresenceChart({
 
       {/* Headline numbers for the selected metric */}
       <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-        <p className="font-display text-[20px] font-bold leading-none text-[var(--ui-ink)] sm:text-[22px]">
+        <p className="font-display text-[20px] font-bold leading-none text-[var(--ui-text)] sm:text-[22px]">
           {fmtNum(totals.sum, locale)}
         </p>
         <p className="text-[10px] text-[var(--ui-ink-2)]">
           {byBranch ? labels.perBranchDay : labels.totalLabel} ·{" "}
-          <span className="font-semibold text-[var(--ui-ink)]">{fmtNum(totals.avg, locale)}</span> {labels.dailyAvg}
+          <span className="font-semibold text-[var(--ui-text)]">{fmtNum(totals.avg, locale)}</span> {labels.dailyAvg}
           {totals.best.value > 0 && totals.best.date && (
             <>
               {" · "}
-              {labels.peak} <span className="font-semibold text-[var(--ui-ink)]">{fmtNum(totals.best.value, locale)}</span>{" "}
+              {labels.peak} <span className="font-semibold text-[var(--ui-text)]">{fmtNum(totals.best.value, locale)}</span>{" "}
               {labels.on} {fmtDay(totals.best.date, locale)}
             </>
           )}

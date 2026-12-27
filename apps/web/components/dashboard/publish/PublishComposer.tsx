@@ -93,7 +93,7 @@ const CTA_VALUES: CtaValue[] = [
  */
 
 const FIELD =
-  "clay-input px-3.5 py-2.5 text-[13px] text-[var(--ui-ink)] outline-none transition focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-line-strong)]";
+  "clay-input px-3.5 py-2.5 text-[13px] text-[var(--ui-text)] outline-none transition focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-line-strong)]";
 
 // ── AI video creator (UI-only, HTML-based, no backend) ─────────────────
 function sanitizeName(s: string): string {
@@ -173,7 +173,7 @@ function AiVideoCreator({ googleTargets }: { googleTargets: PublishTarget[] }) {
         <select
           value={business}
           onChange={(e) => setBusiness(e.target.value)}
-          className="w-full clay-input px-3 py-2 text-[13px] text-[var(--ui-ink)] outline-none focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-line-strong)]"
+          className="w-full clay-input px-3 py-2 text-[13px] text-[var(--ui-text)] outline-none focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-line-strong)]"
         >
           {businessOptions.map((b) => (
             <option key={b} value={b}>{b}</option>
@@ -185,7 +185,7 @@ function AiVideoCreator({ googleTargets }: { googleTargets: PublishTarget[] }) {
             value={business}
             onChange={(e) => setBusiness(e.target.value)}
             placeholder={pc.aiBusinessPh}
-            className="mt-2 w-full clay-input px-3 py-2 text-[13px] text-[var(--ui-ink)] outline-none focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-line-strong)]"
+            className="mt-2 w-full clay-input px-3 py-2 text-[13px] text-[var(--ui-text)] outline-none focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-line-strong)]"
           />
         )}
       </div>
@@ -1494,7 +1494,7 @@ export default function PublishComposer({
           <button
             type="button"
             onClick={onCancel}
-            className="mb-3 inline-flex items-center gap-1.5 rounded-[8px] border border-[var(--ui-line)] px-3 py-1.5 text-[12px] font-bold text-[var(--ui-ink-2)] transition duration-200 hover:bg-[var(--ui-sunken)] hover:text-[var(--ui-ink)] active:scale-[0.98] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
+            className="mb-3 inline-flex items-center gap-1.5 rounded-[8px] border border-[var(--ui-line)] px-3 py-1.5 text-[12px] font-bold text-[var(--ui-ink-2)] transition duration-200 hover:bg-[var(--ui-sunken)] hover:text-[var(--ui-text)] active:scale-[0.98] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
           >
             <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
               <path d="M15 18l-6-6 6-6" strokeLinecap="round" strokeLinejoin="round" />
@@ -1524,7 +1524,7 @@ export default function PublishComposer({
                   aria-current={active ? "step" : undefined}
                   className={`flex min-w-0 items-center gap-1.5 rounded-[8px] px-1 py-1 ${dir === "rtl" ? "pe-1.5 sm:pe-2.5" : "pr-1.5 sm:pr-2.5"} transition duration-200 active:scale-[0.98] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)] sm:gap-2 ${
                     active
-                      ? "bg-[var(--ui-surface)] text-[var(--ui-ink)] shadow-[0_8px_18px_-12px_rgba(61,29,110,0.55)]"
+                      ? "bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-[0_8px_18px_-12px_rgba(61,29,110,0.55)]"
                       : done ? "text-[var(--ui-ink-2)]" : "text-[var(--ui-ink-2)] opacity-70"
                   }`}
                 >
@@ -1532,7 +1532,7 @@ export default function PublishComposer({
                     active
                       ? "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]"
                       : done
-                        ? "bg-[var(--ui-ink)]/10 text-[var(--ui-ink)]"
+                        ? "bg-[var(--ui-ink)]/10 text-[var(--ui-text)]"
                         : "border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] text-[var(--ui-ink-2)]"
                   }`}>
                     {done ? "✓" : position.number}
@@ -1817,7 +1817,7 @@ export default function PublishComposer({
                       title={hasFormat ? fill(pc.reviewRow, { name: target.name }) : fill(pc.noFormatRow, { name: target.name })}
                       className={`inline-flex max-w-full items-center gap-1.5 rounded-[8px] border px-2.5 py-1.5 text-[11px] font-bold transition duration-200 hover:bg-[var(--ui-sunken)] active:scale-[0.97] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)] ${
                         hasFormat
-                          ? "border-[var(--ui-line)] bg-[var(--ui-surface)] text-[var(--ui-ink)]"
+                          ? "border-[var(--ui-line)] bg-[var(--ui-surface)] text-[var(--ui-text)]"
                           : "border-amber-500/60 bg-amber-500/10 text-amber-700 dark:text-amber-400"
                       }`}
                     >
@@ -1846,7 +1846,7 @@ export default function PublishComposer({
                     {pc.formatsSub}
                   </p>
                 </div>
-                <span className="rounded-[8px] bg-[var(--ui-sunken)] px-3 py-1 text-[11px] font-bold text-[var(--ui-ink)]">
+                <span className="rounded-[8px] bg-[var(--ui-sunken)] px-3 py-1 text-[11px] font-bold text-[var(--ui-text)]">
                   {fmt(formatCount)} selected
                 </span>
               </div>
@@ -2047,7 +2047,7 @@ export default function PublishComposer({
                   <button
                     type="button"
                     onClick={() => setPostStep(nav.previous!)}
-                    className="clay-btn-secondary px-5 py-2.5 text-[13px] font-bold text-[var(--ui-ink)] transition duration-200 hover:bg-[var(--ui-sunken)] active:translate-y-0.5 active:scale-[0.98] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
+                    className="clay-btn-secondary px-5 py-2.5 text-[13px] font-bold text-[var(--ui-text)] transition duration-200 hover:bg-[var(--ui-sunken)] active:translate-y-0.5 active:scale-[0.98] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
                   >
                     {pc.wizard.back}
                   </button>
@@ -2161,7 +2161,7 @@ export default function PublishComposer({
           <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[var(--ui-surface)] sm:h-auto sm:max-h-[90dvh] sm:max-w-5xl sm:rounded-[8px] sm:border sm:border-[var(--ui-line)] sm:shadow-2xl">
             <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--ui-line)] p-4 sm:border-0 sm:p-5 sm:pb-0">
               <div>
-                <h2 className="text-[15px] font-bold text-[var(--ui-ink)] sm:text-[16px]">
+                <h2 className="text-[15px] font-bold text-[var(--ui-text)] sm:text-[16px]">
                   {fill(pc.modalTitle, { name: modalTarget.name, method: methodLabel(modalCtx.method, modalTarget.platform) })}
                 </h2>
                 <p className="mt-0.5 text-[12px] text-[var(--ui-ink-2)]">
@@ -2174,7 +2174,7 @@ export default function PublishComposer({
                 type="button"
                 onClick={cancelConfig}
                 aria-label={pc.close}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[15px] font-bold text-[var(--ui-ink-2)] transition hover:bg-[var(--ui-sunken)] hover:text-[var(--ui-ink)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[15px] font-bold text-[var(--ui-ink-2)] transition hover:bg-[var(--ui-sunken)] hover:text-[var(--ui-text)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
               >
                 ×
               </button>
@@ -2195,11 +2195,11 @@ export default function PublishComposer({
                 <div className="w-full max-w-[320px] shrink-0 space-y-3">
                   {modalCtx.method === "gallery" && (
                     <div>
-                      <label className="mb-1 block text-[12px] font-semibold text-[var(--ui-ink)]">{tr.publish.photoCheck.galleryCategory}</label>
+                      <label className="mb-1 block text-[12px] font-semibold text-[var(--ui-text)]">{tr.publish.photoCheck.galleryCategory}</label>
                       <select
                         value={draftGalleryCategory}
                         onChange={(e) => setDraftGalleryCategory(e.target.value)}
-                        className="w-full clay-input px-3 py-2 text-[13px] text-[var(--ui-ink)] outline-none focus:border-deep-violet/40"
+                        className="w-full clay-input px-3 py-2 text-[13px] text-[var(--ui-text)] outline-none focus:border-deep-violet/40"
                       >
                         {GALLERY_CATEGORIES.map((c) => (
                           <option key={c} value={c}>{c.replace(/_/g, " ")}</option>
@@ -2211,7 +2211,7 @@ export default function PublishComposer({
                   )}
                   {modalCtx.method === "banner" && media?.type === "image" && (
                     <div>
-                      <p className="text-[12px] font-bold text-[var(--ui-ink)]">{tr.publish.photoCheck.title}</p>
+                      <p className="text-[12px] font-bold text-[var(--ui-text)]">{tr.publish.photoCheck.title}</p>
                       <p className="mt-0.5 text-[11px] leading-relaxed text-[var(--ui-ink-2)]">
                         {tr.publish.photoCheck.requiredBeforePublishing}
                       </p>
@@ -2245,7 +2245,7 @@ export default function PublishComposer({
               <button
                 type="button"
                 onClick={cancelConfig}
-                className="clay-input px-4 py-2.5 text-[13px] font-semibold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)] sm:py-2"
+                className="clay-input px-4 py-2.5 text-[13px] font-semibold text-[var(--ui-text)] transition hover:bg-[var(--ui-sunken)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)] sm:py-2"
               >
                 {pc.cancel}
               </button>

@@ -222,7 +222,7 @@ export default function GoogleLiveGallery() {
       <div className="rounded-[8px] border border-dashed border-ink/15 bg-white p-10 text-center shadow-[0_18px_44px_-30px_rgba(61,29,110,0.45)]">
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-deep-violet/10 text-[24px]">📍</div>
         <h3 className="mt-4 text-[17px] font-bold text-ink">No Google locations connected</h3>
-        <p className="mt-1 text-[13px] text-ink/55">Connect a Google Business Profile location to see live photos.</p>
+        <p className="mt-1 text-[13px] text-ink/65">Connect a Google Business Profile location to see live photos.</p>
         <Link href="/dashboard/channels" className="mt-5 inline-flex rounded-[8px] bg-deep-violet px-5 py-2.5 text-[13px] font-bold text-white shadow-[0_10px_20px_-12px_rgba(61,29,110,0.9)] transition hover:bg-deep-violet/90">Connect Google</Link>
       </div>
     );
@@ -235,9 +235,9 @@ export default function GoogleLiveGallery() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-[20px] font-bold text-ink dark:text-fog">Live on Google</h2>
-          <p className="mt-0.5 text-[13px] text-ink/55 dark:text-fog/55">
+          <p className="mt-0.5 text-[13px] text-ink/65 dark:text-fog/65">
             Photos currently on your Google Business Profile. Filter by category to find what you need.
-            {lastRefresh && <span className="ml-2 text-[11.5px] text-ink/40">· Updated {lastRefresh.toLocaleTimeString()}</span>}
+            {lastRefresh && <span className="ml-2 text-[11.5px] text-ink/65">· Updated {lastRefresh.toLocaleTimeString()}</span>}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -318,7 +318,7 @@ export default function GoogleLiveGallery() {
               <option key={l.channelId} value={l.channelId}>{l.name}</option>
             ))}
           </select>
-          <svg className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink/40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          <svg className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink/65" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
         </div>
         <div className="-mx-1 flex max-w-full gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {CATEGORY_FILTERS.map((c) => {
@@ -359,7 +359,7 @@ export default function GoogleLiveGallery() {
         <div className="flex flex-col items-center rounded-[8px] border border-dashed border-ink/15 bg-white p-12 text-center shadow-[0_18px_44px_-30px_rgba(61,29,110,0.45)]">
           <div className="flex h-14 w-14 items-center justify-center rounded-full bg-deep-violet/10 text-[24px]">📷</div>
           <h3 className="mt-4 text-[17px] font-bold text-ink">No live media found</h3>
-          <p className="mt-1 max-w-sm text-[13px] text-ink/55">
+          <p className="mt-1 max-w-sm text-[13px] text-ink/65">
             {category ? "No photos in this category for the selected location." : "Publish a photo to the gallery, profile or cover to see it here."}
           </p>
         </div>
@@ -384,7 +384,7 @@ export default function GoogleLiveGallery() {
                     // eslint-disable-next-line @next/next/no-img-element -- Google-hosted media URLs vary
                     <img src={m.thumbnailUrl || m.googleUrl || ""} alt="" className="h-full w-full object-cover" loading="lazy" />
                   ) : (
-                    <div className="flex h-full w-full items-center justify-center text-[32px] text-ink/20">🖼</div>
+                    <div className="flex h-full w-full items-center justify-center text-[32px] text-ink/65">🖼</div>
                   )}
                   {m.category && (
                     <span className="absolute left-2 top-2 rounded-full bg-black/60 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white">
@@ -411,7 +411,7 @@ export default function GoogleLiveGallery() {
                   <p className="truncate text-[12.5px] font-bold text-ink dark:text-fog">
                     {m.category === "COVER" ? "Banner (Cover)" : m.category === "PROFILE" ? "Profile picture" : (m.category || "Media").replace(/_/g, " ")}
                   </p>
-                  <p className="truncate text-[11px] text-ink/50 dark:text-fog/50">
+                  <p className="truncate text-[11px] text-ink/65 dark:text-fog/65">
                     {showLocation
                       ? m.locationName
                       : isProfile

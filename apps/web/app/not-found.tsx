@@ -82,7 +82,7 @@ export default function NotFound() {
               stroke="currentColor"
               strokeWidth="2"
               strokeLinecap="round"
-              className={`h-5 w-5 text-ink/30 dark:text-fog/30 ${rtl ? "-scale-x-100" : ""}`}
+              className={`h-5 w-5 text-ink/65 dark:text-fog/65 ${rtl ? "-scale-x-100" : ""}`}
             >
               <path d="M5 12h14M13 6l6 6-6 6" />
             </svg>
@@ -102,7 +102,7 @@ export default function NotFound() {
         <h1 className="mt-8 text-[20px] font-bold tracking-tight text-ink dark:text-fog">
           {t.title}
         </h1>
-        <p className="mx-auto mt-2 max-w-[36ch] text-[13px] leading-relaxed text-ink/50 dark:text-fog/50">
+        <p className="mx-auto mt-2 max-w-[36ch] text-[13px] leading-relaxed text-ink/65 dark:text-fog/65">
           {t.body}
         </p>
 
@@ -121,7 +121,7 @@ export default function NotFound() {
           </Link>
         </div>
 
-        <p className="mt-8 text-[11px] font-medium uppercase tracking-[0.18em] text-ink/30 dark:text-fog/30">
+        <p className="mt-8 text-[11px] font-medium uppercase tracking-[0.18em] text-ink/65 dark:text-fog/65">
           {t.code}
         </p>
       </div>

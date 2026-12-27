@@ -245,7 +245,7 @@ export default function RatingMovementSection({
     `rounded-[6px] px-2 py-1 text-[10.5px] font-semibold outline-none transition focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)] ${
       active
         ? "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]"
-        : "text-[var(--ui-ink-2)] hover:text-[var(--ui-ink)]"
+        : "text-[var(--ui-ink-2)] hover:text-[var(--ui-text)]"
     }`;
 
   return (
@@ -258,7 +258,7 @@ export default function RatingMovementSection({
         <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--ui-ink-2)]">
           {m.eyebrow}
         </p>
-        <h3 className="mt-0.5 text-[14px] font-bold text-[var(--ui-ink)]">
+        <h3 className="mt-0.5 text-[14px] font-bold text-[var(--ui-text)]">
           {m.title}
         </h3>
         <p className="mt-0.5 max-w-3xl text-[11.5px] leading-relaxed text-[var(--ui-ink-2)]">
@@ -281,7 +281,7 @@ export default function RatingMovementSection({
           <div className="flex flex-wrap gap-2">
             <Link
               href="/dashboard/reviews"
-              className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ui-ink)]"
+              className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ui-text)]"
             >
               {m.openReviews}
             </Link>
@@ -299,7 +299,7 @@ export default function RatingMovementSection({
         <div className="rounded-[8px] border border-[var(--ui-line)] p-3">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <h4 className="text-[12px] font-bold text-[var(--ui-ink)]">
+              <h4 className="text-[12px] font-bold text-[var(--ui-text)]">
                 {m.title}
               </h4>
               <p className="mt-0.5 text-[10.5px] leading-relaxed text-[var(--ui-ink-2)]">
@@ -380,7 +380,7 @@ export default function RatingMovementSection({
         <div className="rounded-[8px] border border-[var(--ui-line)] p-3">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <h4 className="text-[12px] font-bold text-[var(--ui-ink)]">
+              <h4 className="text-[12px] font-bold text-[var(--ui-text)]">
                 {m.guardTitle}
               </h4>
               <p className="mt-0.5 text-[10.5px] leading-relaxed text-[var(--ui-ink-2)]">
@@ -429,7 +429,7 @@ export default function RatingMovementSection({
             </div>
           ) : (
             <div className="mt-3">
-              <p className="mb-2 text-[11px] font-semibold text-[var(--ui-ink)]">
+              <p className="mb-2 text-[11px] font-semibold text-[var(--ui-text)]">
                 {m.guardTotal(guardTotal)}
               </p>
               {guardTotal === 0 ? (
@@ -446,7 +446,7 @@ export default function RatingMovementSection({
               )}
               <Link
                 href="/dashboard/guard"
-                className="mt-3 inline-block text-[11px] font-semibold text-[var(--ui-ink)] underline underline-offset-2"
+                className="mt-3 inline-block text-[11px] font-semibold text-[var(--ui-text)] underline underline-offset-2"
               >
                 {m.openGuard}
               </Link>

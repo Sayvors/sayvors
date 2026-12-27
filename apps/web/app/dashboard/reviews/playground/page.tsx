@@ -199,13 +199,13 @@ export default function ReviewPlaygroundPage() {
   );
 
   return (
-    <div className="h-full overflow-y-auto bg-[#f3f0ff]">
+    <div className="h-full overflow-y-auto bg-fog dark:bg-ink">
       <div className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6">
         {/* Header */}
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="flex items-center gap-2">
-              <Link href="/dashboard/reviews" className="text-[12px] font-medium text-ink/40 hover:text-ink/70">
+              <Link href="/dashboard/reviews" className="text-[12px] font-medium text-ink/65 hover:text-ink/70">
                 {pl.back}
               </Link>
             </div>
@@ -245,7 +245,7 @@ export default function ReviewPlaygroundPage() {
             ))}
           </div>
 
-          <label className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink/45">
+          <label className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink/65">
             {pl.reviewTextLabel}
           </label>
           <textarea
@@ -258,7 +258,7 @@ export default function ReviewPlaygroundPage() {
 
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <div>
-              <label className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink/45">
+              <label className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink/65">
                 {pl.locationLabel}
               </label>
               <select
@@ -274,7 +274,7 @@ export default function ReviewPlaygroundPage() {
                   </option>
                 ))}
               </select>
-              <p className="mt-1 text-[11px] text-ink/40">
+              <p className="mt-1 text-[11px] text-ink/65">
                 {pl.engineHint}
               </p>
             </div>
@@ -282,7 +282,7 @@ export default function ReviewPlaygroundPage() {
 
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <div>
-              <label className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink/45">
+              <label className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink/65">
                 {pl.modelLabel}
               </label>
               <select
@@ -300,12 +300,12 @@ export default function ReviewPlaygroundPage() {
                   </option>
                 ))}
               </select>
-              <p className="mt-1 text-[11px] text-ink/40">
+              <p className="mt-1 text-[11px] text-ink/65">
                 {pl.modelsHint}
               </p>
             </div>
             <div>
-              <label className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink/45">
+              <label className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink/65">
                 {pl.bankLabel}
               </label>
               <select
@@ -323,7 +323,7 @@ export default function ReviewPlaygroundPage() {
                   </option>
                 ))}
               </select>
-              <p className="mt-1 text-[11px] text-ink/40">
+              <p className="mt-1 text-[11px] text-ink/65">
                 {pl.bankHint}
               </p>
             </div>
@@ -331,7 +331,7 @@ export default function ReviewPlaygroundPage() {
 
           <div className="mt-3 grid gap-3 sm:grid-cols-3">
             <div>
-              <label className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink/45">{pl.ratingLabel}</label>
+              <label className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink/65">{pl.ratingLabel}</label>
               <div className="mt-1.5 flex gap-1">
                 {[1, 2, 3, 4, 5].map((r) => (
                   <button
@@ -341,7 +341,7 @@ export default function ReviewPlaygroundPage() {
                     onClick={() => setRating(r)}
                     className={[
                       "h-9 w-9 rounded-lg text-[14px] font-bold transition",
-                      rating === r ? "bg-deep-violet text-white" : "bg-ink/[0.04] text-ink/50 hover:bg-ink/[0.08]",
+                      rating === r ? "bg-deep-violet text-white" : "bg-ink/[0.04] text-ink/65 hover:bg-ink/[0.08]",
                     ].join(" ")}
                   >
                     {fmt(r)}
@@ -350,7 +350,7 @@ export default function ReviewPlaygroundPage() {
               </div>
             </div>
             <div>
-              <label className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink/45">{pl.reviewerLabel}</label>
+              <label className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink/65">{pl.reviewerLabel}</label>
               <input
                 value={reviewerName}
                 onChange={(e) => setReviewerName(e.target.value)}
@@ -360,7 +360,7 @@ export default function ReviewPlaygroundPage() {
               />
             </div>
             <div>
-              <label className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink/45">{pl.channelLabel}</label>
+              <label className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink/65">{pl.channelLabel}</label>
               <select
                 value={channel}
                 onChange={(e) => setChannel(e.target.value)}
@@ -400,7 +400,7 @@ export default function ReviewPlaygroundPage() {
               <h2 className="text-[14px] font-bold text-ink">{pl.liveTrace}</h2>
             </div>
             {(analyzingEvent?.model || retrievalEvent) && (
-              <p className="mt-1 text-[11px] text-ink/45">
+              <p className="mt-1 text-[11px] text-ink/65">
                 {analyzingEvent?.model && (
                   <span>
                     {pl.modelIs} <span className="font-sans font-semibold text-ink/70">{analyzingEvent.model}</span>
@@ -424,9 +424,9 @@ export default function ReviewPlaygroundPage() {
                   <StepDot active={i === progressEvents.length - 1 && !doneEvent} done={!!doneEvent || i < progressEvents.length - 1} />
                   <div>
                     <span className="text-[12px] font-semibold capitalize text-ink/80">{e.step}</span>
-                    {e.message && <span className="ml-2 text-[12px] text-ink/50">{e.message}</span>}
+                    {e.message && <span className="ml-2 text-[12px] text-ink/65">{e.message}</span>}
                     {typeof e.progress === "number" && (
-                      <span className="ml-2 text-[11px] text-ink/30">{e.progress}%</span>
+                      <span className="ml-2 text-[11px] text-ink/65">{e.progress}%</span>
                     )}
                   </div>
                 </div>
@@ -444,23 +444,23 @@ export default function ReviewPlaygroundPage() {
                     : "bg-emerald-50/60",
                 ].join(" ")}
               >
-                <h3 className="text-[12px] font-bold uppercase tracking-[0.1em] text-ink/45">
+                <h3 className="text-[12px] font-bold uppercase tracking-[0.1em] text-ink/65">
                   {fill(pl.relevanceTitle, { v: relevanceEvent.relevance.verdict === "off_topic" ? pl.relevanceOff : pl.relevanceOn })}
                 </h3>
                 <p className="mt-1 text-[12px] text-ink/65">{relevanceEvent.relevance.reason}</p>
                 {relevanceEvent.relevance.evidence && (
-                  <p className="mt-0.5 font-sans text-[11px] text-ink/40">{relevanceEvent.relevance.evidence}</p>
+                  <p className="mt-0.5 font-sans text-[11px] text-ink/65">{relevanceEvent.relevance.evidence}</p>
                 )}
               </div>
             )}
 
             {analysisEvent?.analysis && (
               <div className="mt-4 rounded-[8px] bg-ink/[0.02] p-4">
-                <h3 className="text-[12px] font-bold uppercase tracking-[0.1em] text-ink/45">{pl.analysis}</h3>
+                <h3 className="text-[12px] font-bold uppercase tracking-[0.1em] text-ink/65">{pl.analysis}</h3>
                 <div className="mt-2 flex flex-wrap gap-2 text-[12px]">
                   {Object.entries(analysisEvent.analysis).map(([k, v]) => (
                     <span key={k} className="rounded-lg bg-white px-2.5 py-1 shadow-sm">
-                      <span className="font-semibold text-ink/50">{k}:</span>{" "}
+                      <span className="font-semibold text-ink/65">{k}:</span>{" "}
                       <span className="font-medium text-ink">{Array.isArray(v) ? v.join(", ") : String(v ?? "—")}</span>
                     </span>
                   ))}
@@ -471,7 +471,7 @@ export default function ReviewPlaygroundPage() {
             {/* Issues extracted */}
             {issuesEvent?.issues && issuesEvent.issues.length > 0 && (
               <div className="mt-4 rounded-[8px] bg-ink/[0.02] p-4">
-                <h3 className="text-[12px] font-bold uppercase tracking-[0.1em] text-ink/45">
+                <h3 className="text-[12px] font-bold uppercase tracking-[0.1em] text-ink/65">
                   {fill(pl.issuesTitle, { n: fmt(issuesEvent.issues.length) })}
                 </h3>
                 <div className="mt-2 space-y-1.5">
@@ -481,7 +481,7 @@ export default function ReviewPlaygroundPage() {
                       <span className="ml-2 text-ink/60">{iss.detail}</span>
                       <div className="mt-1 flex flex-wrap gap-1">
                         {iss.keywords.slice(0, 6).map((k, ki) => (
-                          <span key={`${k}-${ki}`} className="rounded bg-ink/[0.05] px-1.5 py-0.5 font-sans text-[10px] text-ink/50">
+                          <span key={`${k}-${ki}`} className="rounded bg-ink/[0.05] px-1.5 py-0.5 font-sans text-[10px] text-ink/65">
                             {k}
                           </span>
                         ))}
@@ -495,7 +495,7 @@ export default function ReviewPlaygroundPage() {
             {/* Strategies */}
             {strategies.length > 0 && (
               <div className="mt-4 rounded-[8px] bg-ink/[0.02] p-4">
-                <h3 className="text-[12px] font-bold uppercase tracking-[0.1em] text-ink/45">
+                <h3 className="text-[12px] font-bold uppercase tracking-[0.1em] text-ink/65">
                   {fill(pl.stratTitle, { n: fmt(strategies.length) })}
                 </h3>
                 <div className="mt-2 space-y-1.5">
@@ -507,7 +507,7 @@ export default function ReviewPlaygroundPage() {
                           {pl.conditional}
                         </span>
                       )}
-                      <span className="ml-2 text-ink/50">{e.strategy?.reason}</span>
+                      <span className="ml-2 text-ink/65">{e.strategy?.reason}</span>
                       {e.strategy?.condition_note && (
                         <p className="mt-0.5 text-[11px] italic text-amber-700">{e.strategy.condition_note}</p>
                       )}
@@ -526,8 +526,8 @@ export default function ReviewPlaygroundPage() {
                 <div className="mt-2 space-y-1.5">
                   {suppressedEvents.map((e, i) => (
                     <div key={i} className="rounded-[8px] bg-white px-3 py-2 text-[12px] shadow-sm">
-                      <span className="font-bold text-ink/40 line-through">{e.strategy?.name}</span>
-                      <p className="mt-0.5 text-[11px] text-ink/50">{e.strategy?.reason}</p>
+                      <span className="font-bold text-ink/65 line-through">{e.strategy?.name}</span>
+                      <p className="mt-0.5 text-[11px] text-ink/65">{e.strategy?.reason}</p>
                     </div>
                   ))}
                 </div>
@@ -544,7 +544,7 @@ export default function ReviewPlaygroundPage() {
                   {deferredEvents.map((e, i) => (
                     <div key={i} className="rounded-[8px] bg-white px-3 py-2 text-[12px] shadow-sm">
                       <span className="font-bold text-ink/60">{e.strategy?.name}</span>
-                      <p className="mt-0.5 text-[11px] text-ink/50">{e.strategy?.reason}</p>
+                      <p className="mt-0.5 text-[11px] text-ink/65">{e.strategy?.reason}</p>
                     </div>
                   ))}
                 </div>
@@ -555,7 +555,7 @@ export default function ReviewPlaygroundPage() {
             {requirementsEvent?.requirements && requirementsEvent.requirements.length > 0 && (
               <div className="mt-4 rounded-[8px] bg-ink/[0.02] p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-[12px] font-bold uppercase tracking-[0.1em] text-ink/45">
+                  <h3 className="text-[12px] font-bold uppercase tracking-[0.1em] text-ink/65">
                     {fill(pl.reqTitle, { n: fmt(requirementsEvent.requirements.length) })}
                   </h3>
                   {tier && (
@@ -575,7 +575,7 @@ export default function ReviewPlaygroundPage() {
             {/* Tool calls */}
             {(toolCalls.length > 0 || toolResults.length > 0) && (
               <div className="mt-4 rounded-[8px] bg-ink/[0.02] p-4">
-                <h3 className="text-[12px] font-bold uppercase tracking-[0.1em] text-ink/45">
+                <h3 className="text-[12px] font-bold uppercase tracking-[0.1em] text-ink/65">
                   {fill(pl.toolsTitle, { n: fmt(toolCalls.length) })}
                 </h3>
                 <div className="mt-2 space-y-1.5">
@@ -598,10 +598,10 @@ export default function ReviewPlaygroundPage() {
                           🔧 {e.tool ?? (e.need ? `evidence:${e.need}` : "evidence")}
                         </span>
                         {e.args && Object.keys(e.args).length > 0 && (
-                          <span className="ml-2 font-sans text-[11px] text-ink/45">{JSON.stringify(e.args)}</span>
+                          <span className="ml-2 font-sans text-[11px] text-ink/65">{JSON.stringify(e.args)}</span>
                         )}
                         {e.query && (
-                          <span className="ml-2 font-sans text-[11px] text-ink/45">“{e.query}”</span>
+                          <span className="ml-2 font-sans text-[11px] text-ink/65">“{e.query}”</span>
                         )}
                         {(toolResults[i]?.result || countLabel) && (
                           <p className="mt-1 line-clamp-2 text-ink/60">
@@ -612,7 +612,7 @@ export default function ReviewPlaygroundPage() {
                     );
                   })}
                   {toolCalls.length === 0 && (
-                    <p className="text-[12px] text-ink/40">{pl.noLookup}</p>
+                    <p className="text-[12px] text-ink/65">{pl.noLookup}</p>
                   )}
                 </div>
               </div>
@@ -621,12 +621,12 @@ export default function ReviewPlaygroundPage() {
             {/* Fulfillment attempts */}
             {fulfillmentEvents.length > 0 && (
               <div className="mt-4 rounded-[8px] bg-ink/[0.02] p-4">
-                <h3 className="text-[12px] font-bold uppercase tracking-[0.1em] text-ink/45">
+                <h3 className="text-[12px] font-bold uppercase tracking-[0.1em] text-ink/65">
                   {fulfillmentEvents.length === 1 ? pl.fulfilOne : fill(pl.fulfilN, { n: fmt(fulfillmentEvents.length) })}
                 </h3>
                 {fulfillmentEvents.map((e, ai) => (
                   <div key={ai} className="mt-2">
-                    <p className="text-[11px] font-semibold text-ink/50">{fill(pl.attemptN, { n: fmt(ai + 1) })}</p>
+                    <p className="text-[11px] font-semibold text-ink/65">{fill(pl.attemptN, { n: fmt(ai + 1) })}</p>
                     <div className="mt-1 space-y-1.5">
                       {(e.fulfillment ?? []).map((f, i) => (
                         <div key={i} className="rounded-[8px] bg-white px-3 py-2 text-[12px] shadow-sm">
@@ -641,7 +641,7 @@ export default function ReviewPlaygroundPage() {
                           <span className="font-semibold text-ink/80">{f.strategy}</span>
                           <p className="mt-0.5 text-ink/60">{f.reason}</p>
                           {f.evidence && (
-                            <p className="mt-0.5 font-sans text-[11px] text-ink/40">“{f.evidence}”</p>
+                            <p className="mt-0.5 font-sans text-[11px] text-ink/65">“{f.evidence}”</p>
                           )}
                         </div>
                       ))}
@@ -665,9 +665,9 @@ export default function ReviewPlaygroundPage() {
                                 {c.status}
                               </span>
                               <span className="text-ink/70">“{c.claim}”</span>
-                              <span className="ml-1.5 text-ink/40">[{c.kind}]</span>
+                              <span className="ml-1.5 text-ink/65">[{c.kind}]</span>
                               {c.source !== "NONE" && (
-                                <p className="mt-0.5 font-sans text-[10px] text-ink/45">src: {c.source}</p>
+                                <p className="mt-0.5 font-sans text-[10px] text-ink/65">src: {c.source}</p>
                               )}
                             </div>
                           ))}
@@ -683,7 +683,7 @@ export default function ReviewPlaygroundPage() {
             {doneEvent?.response && (
               <div className="mt-4 rounded-[8px] border-2 border-deep-violet/20 bg-deep-violet/[0.03] p-4">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-[12px] font-bold uppercase tracking-[0.1em] text-ink/45">{pl.finalTitle}</h3>
+                  <h3 className="text-[12px] font-bold uppercase tracking-[0.1em] text-ink/65">{pl.finalTitle}</h3>
                   <span
                     className={[
                       "rounded-full px-2 py-0.5 text-[10px] font-bold",
@@ -698,12 +698,12 @@ export default function ReviewPlaygroundPage() {
                 <p className="mt-2 text-[14px] leading-relaxed text-ink">
                   {doneEvent.response.response_text}
                 </p>
-                <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-ink/45">
+                <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-ink/65">
                   <span>{pl.latency} <b>{fmt(doneEvent.response.latency_ms)}ms</b></span>
                   <span>
                     {pl.length} <b>{fmt(countWords(doneEvent.response.response_text))} {pl.words} / {fmt(countSentences(doneEvent.response.response_text))} {pl.sentences}</b>
                     {tier && (
-                      <span className="text-ink/35"> {fill(pl.tierNote, { w: fmt(tier.max_words), s: fmt(tier.max_sentences) })}</span>
+                      <span className="text-ink/65"> {fill(pl.tierNote, { w: fmt(tier.max_words), s: fmt(tier.max_sentences) })}</span>
                     )}
                   </span>
                   <span>{pl.strategies} <b>{doneEvent.response.strategies_used.join(", ") || "—"}</b></span>
@@ -742,7 +742,7 @@ export default function ReviewPlaygroundPage() {
                     <span className="text-[12px] font-semibold text-ink">
                       {l.reviewer_name || pl.anonFallback} · {"★".repeat(l.rating ?? 0)}
                     </span>
-                    <span className="text-[10px] text-ink/40">{l.model} · {fmt(l.latency_ms ?? 0)}ms · {l.status}</span>
+                    <span className="text-[10px] text-ink/65">{l.model} · {fmt(l.latency_ms ?? 0)}ms · {l.status}</span>
                   </div>
                   <p className="mt-1 line-clamp-2 text-[12px] text-ink/60">{l.generated_response}</p>
                 </div>

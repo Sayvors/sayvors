@@ -379,7 +379,7 @@ export default function Sidebar() {
                       className={`shrink-0 transition-colors ${
                         active || open
                           ? "text-ink dark:text-fog"
-                          : "text-ink/50 group-hover:text-ink/80 dark:text-fog/45 dark:group-hover:text-fog/80"
+                          : "text-ink/65 group-hover:text-ink/80 dark:text-fog/65 dark:group-hover:text-fog/80"
                       }`}
                     >
                       {group.icon}
@@ -495,7 +495,7 @@ function NavRow({
       <span
         aria-hidden
         className={`shrink-0 transition-colors ${
-          active ? "text-ink" : "text-ink/50 group-hover:text-ink/80 dark:text-fog/45 dark:group-hover:text-fog/80"
+          active ? "text-ink" : "text-ink/65 group-hover:text-ink/80 dark:text-fog/65 dark:group-hover:text-fog/80"
         }`}
       >
         {item.icon}
@@ -508,7 +508,7 @@ function NavRow({
           className={rail ? "absolute end-0.5 top-0.5" : "shrink-0"}
           title={rail ? undefined : roleHint}
         >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-3.5 w-3.5 text-ink/45 dark:text-fog/45" aria-hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-3.5 w-3.5 text-ink/65 dark:text-fog/65" aria-hidden>
             <rect x="5" y="10" width="14" height="10" rx="2" />
             <path d="M8 10V7a4 4 0 0 1 8 0v3" strokeLinecap="round" />
           </svg>
@@ -539,7 +539,7 @@ function ChannelLogo({ channel }: { channel: string }) {
   const src = CHANNEL_LOGOS[channel];
   if (!src) {
     return (
-      <span className="flex h-4 w-4 shrink-0 items-center justify-center text-ink/40 dark:text-fog/40">
+      <span className="flex h-4 w-4 shrink-0 items-center justify-center text-ink/65 dark:text-fog/65">
         <UserIcon />
       </span>
     );
@@ -619,7 +619,7 @@ function ChannelsNav({
           <span
             aria-hidden
             className={`shrink-0 transition-colors ${
-              activeParent ? "text-ink" : "text-ink/50 group-hover:text-ink/80 dark:text-fog/45 dark:group-hover:text-fog/80"
+              activeParent ? "text-ink" : "text-ink/65 group-hover:text-ink/80 dark:text-fog/65 dark:group-hover:text-fog/80"
             }`}
           >
             <ChannelsIcon />
@@ -644,7 +644,7 @@ function ChannelsNav({
           {/* Publish lives on /dashboard/posts-media (one hub: compose,
               published posts, Google library) — it is a top-level page, not
               a channel, so it is not repeated under Channels. */}
-          {(!rows || rows.length === 0) && <p className="px-2.5 py-1.5 text-[11px] text-ink/55 dark:text-fog/50">{loadingLabel}</p>}
+          {(!rows || rows.length === 0) && <p className="px-2.5 py-1.5 text-[11px] text-ink/65 dark:text-fog/65">{loadingLabel}</p>}
           {rows?.map((r) =>
             r.key === "overview" ? (
               <Link
@@ -684,7 +684,7 @@ function ChannelsNav({
             )
           )}
           {rows && rows.some((r) => r.key !== "connect" && r.key !== "inbox" && r.key !== "overview") && (
-            <p className="px-2.5 pt-1.5 text-[10px] font-medium text-ink/55 dark:text-fog/50">{labels.manage ?? "Manage"}</p>
+            <p className="px-2.5 pt-1.5 text-[10px] font-medium text-ink/65 dark:text-fog/65">{labels.manage ?? "Manage"}</p>
           )}
         </div>
       )}

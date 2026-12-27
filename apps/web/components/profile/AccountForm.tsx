@@ -35,7 +35,7 @@ const CARD =
   "rounded-[8px] bg-white p-5 shadow-[0_18px_44px_-30px_rgba(61,29,110,0.45)] ring-1 ring-ink/[0.06] dark:bg-[#1b1530] dark:ring-white/[0.08] sm:p-7";
 
 const INPUT =
-  "w-full rounded-[8px] border bg-white px-4 py-3 text-[13.5px] text-ink outline-none transition placeholder:text-ink/30 focus:border-deep-violet/50 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-deep-violet/25 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-white/[0.04] dark:text-fog dark:placeholder:text-fog/30";
+  "w-full rounded-[8px] border bg-white px-4 py-3 text-[13.5px] text-ink outline-none transition placeholder:text-ink/65 focus:border-deep-violet/50 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-deep-violet/25 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-white/[0.04] dark:text-fog dark:placeholder:text-fog/65";
 
 function valuesFrom(profile: Profile): AccountFormPatch {
   return {
@@ -127,7 +127,7 @@ function Field({
         {label}
       </label>
       {hint && (
-        <p id={`${id}-hint`} className="mt-0.5 text-[10.5px] text-ink/45 dark:text-fog/45">
+        <p id={`${id}-hint`} className="mt-0.5 text-[10.5px] text-ink/65 dark:text-fog/65">
           {hint}
         </p>
       )}
@@ -223,7 +223,7 @@ export default function AccountForm({
           <h2 id="account-form-title" className="text-[17px] font-black tracking-tight text-ink dark:text-fog">
             {pf.formTitle}
           </h2>
-          <p className="mt-0.5 text-[11.5px] text-ink/50 dark:text-fog/50">
+          <p className="mt-0.5 text-[11.5px] text-ink/65 dark:text-fog/65">
             {pf.formSub}
           </p>
         </div>
@@ -337,7 +337,7 @@ export default function AccountForm({
 
       <div>
         <h3 className="text-[14px] font-black text-ink dark:text-fog">{pf.bizTitle}</h3>
-        <p className="mt-0.5 text-[11.5px] text-ink/50 dark:text-fog/50">
+        <p className="mt-0.5 text-[11.5px] text-ink/65 dark:text-fog/65">
           {pf.bizSub}
         </p>
       </div>
@@ -407,7 +407,7 @@ export default function AccountForm({
           role="status"
           aria-live="polite"
           className={`text-[11.5px] font-semibold ${
-            serverError ? "text-coral" : "text-ink/45 dark:text-fog/45"
+            serverError ? "text-coral" : "text-ink/65 dark:text-fog/65"
           }`}
         >
           {serverError ??
@@ -422,7 +422,7 @@ export default function AccountForm({
             type="button"
             onClick={discard}
             disabled={!dirty || submitting}
-            className="rounded-[8px] px-4 py-2.5 text-[12px] font-bold text-ink/55 transition hover:bg-ink/[0.05] focus:outline-none focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-deep-violet active:translate-y-0.5 active:scale-[0.98] disabled:opacity-40 dark:text-fog/55 dark:hover:bg-white/[0.06]"
+            className="rounded-[8px] px-4 py-2.5 text-[12px] font-bold text-ink/65 transition hover:bg-ink/[0.05] focus:outline-none focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-deep-violet active:translate-y-0.5 active:scale-[0.98] disabled:opacity-40 dark:text-fog/65 dark:hover:bg-white/[0.06]"
           >
             {pf.discard}
           </button>

@@ -126,7 +126,7 @@ export default function NewFeatureBanner({
         type="button"
         onClick={dismiss}
         aria-label={t.common.dismiss}
-        className={`flex shrink-0 items-center justify-center rounded-full text-deep-violet/60 outline-none transition hover:bg-deep-violet/10 hover:text-deep-violet focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet/40 dark:text-violet-soft/60 dark:hover:bg-violet-soft/10 dark:hover:text-violet-soft ${
+        className={`flex shrink-0 items-center justify-center rounded-full text-deep-violet/75 outline-none transition hover:bg-deep-violet/10 hover:text-deep-violet focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet/40 dark:text-violet-soft/60 dark:hover:bg-violet-soft/10 dark:hover:text-violet-soft ${
           compact ? "h-5 w-5" : "h-6 w-6"
         }`}
       >

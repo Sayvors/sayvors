@@ -38,7 +38,7 @@ export default function CustomerAvatar({
 }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const show = !!url && failedUrl !== url;
-  const box = `shrink-0 rounded-full bg-[var(--ui-sunken)] text-[var(--ui-ink)] ring-1 ring-[var(--ui-line)] ${SIZES[size]} ${className}`;
+  const box = `shrink-0 rounded-full bg-[var(--ui-sunken)] text-[var(--ui-text)] ring-1 ring-[var(--ui-line)] ${SIZES[size]} ${className}`;
 
   if (show) {
     return (

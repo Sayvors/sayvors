@@ -36,7 +36,7 @@ function Detail({
       <dt className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ui-ink-2)]">
         {label}
       </dt>
-      <dd className="mt-1 break-words text-[13.5px] leading-relaxed text-[var(--ui-ink)]">
+      <dd className="mt-1 break-words text-[13.5px] leading-relaxed text-[var(--ui-text)]">
         {href ? (
           <a
             href={href}
@@ -113,7 +113,7 @@ export default function ProfileTab({ asset }: { asset: MetaAsset }) {
             type="button"
             onClick={refresh}
             disabled={loading}
-            className="ui-btn bg-[var(--ui-surface)] px-3.5 py-2 text-[12px] font-semibold text-[var(--ui-ink)] disabled:opacity-50"
+            className="ui-btn bg-[var(--ui-surface)] px-3.5 py-2 text-[12px] font-semibold text-[var(--ui-text)] disabled:opacity-50"
           >
             {loading ? f.refreshing : f.refresh}
           </button>
@@ -140,7 +140,7 @@ export default function ProfileTab({ asset }: { asset: MetaAsset }) {
 
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="break-words text-[18px] font-bold leading-tight text-[var(--ui-ink)]">
+              <h3 className="break-words text-[18px] font-bold leading-tight text-[var(--ui-text)]">
                 {name}
               </h3>
               <Chip>{f.pageBadge}</Chip>
@@ -153,7 +153,7 @@ export default function ProfileTab({ asset }: { asset: MetaAsset }) {
                 href={profile.link}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="ui-btn mt-3 inline-block bg-[var(--ui-surface)] px-3.5 py-2 text-[12px] font-semibold text-[var(--ui-ink)]"
+                className="ui-btn mt-3 inline-block bg-[var(--ui-surface)] px-3.5 py-2 text-[12px] font-semibold text-[var(--ui-text)]"
               >
                 {f.openOn} ↗
               </a>

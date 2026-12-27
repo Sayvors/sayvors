@@ -132,7 +132,7 @@ function Input({
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           onChange={(e) => onChange(e.target.value)}
-          className={`h-11 w-full rounded-lg border bg-white px-3.5 text-[14px] text-ink outline-none transition-all duration-200 placeholder:text-ink/35 ${
+          className={`h-11 w-full rounded-lg border bg-white px-3.5 text-[14px] text-ink outline-none transition-all duration-200 placeholder:text-ink/65 ${
             error
               ? "border-coral/50 focus:border-coral focus:ring-[3px] focus:ring-coral/10"
               : focused
@@ -143,7 +143,7 @@ function Input({
         {toggle && (
           <button type="button" tabIndex={-1} onClick={onToggle}
             aria-label={toggleVisible ? "Hide" : "Show"}
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-ink/35 transition-colors duration-150 hover:text-ink/60">
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-ink/65 transition-colors duration-150 hover:text-ink/60">
             <Eye open={toggleVisible ?? false} />
           </button>
         )}
@@ -410,7 +410,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
           <h1 className="text-[22px] font-semibold tracking-tight text-ink">
             {isLogin ? "Sign in" : stepTitle[step]}
           </h1>
-          <p className="mt-1.5 text-[14px] text-ink/55">
+          <p className="mt-1.5 text-[14px] text-ink/65">
             {isLogin ? "Welcome back — enter your email to continue." : stepSub[step]}
           </p>
         </div>
@@ -442,7 +442,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
           <div ref={googleBtnRef} className="min-h-11 w-full [&>div]:!w-full" />
         )}
         {fbStatus === "loading" && (
-          <div aria-hidden className="flex h-11 w-full items-center justify-center gap-2.5 rounded-lg border border-ink/[0.12] text-[14px] font-medium text-ink/40">
+          <div aria-hidden className="flex h-11 w-full items-center justify-center gap-2.5 rounded-lg border border-ink/[0.12] text-[14px] font-medium text-ink/65">
             <span className="h-4 w-4 animate-spin rounded-full border-2 border-ink/20 border-t-ink/60" />
             Loading Facebook...
           </div>
@@ -455,7 +455,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
           </button>
         )}
         {fbStatus === "blocked" && (
-          <p className="rounded-lg border border-ink/[0.12] px-3 py-2.5 text-center text-[12px] text-ink/55 animate-in fade-in duration-200">Facebook couldn{"\u2019"}t load — check your ad-blocker, or continue with password below.</p>
+          <p className="rounded-lg border border-ink/[0.12] px-3 py-2.5 text-center text-[12px] text-ink/65 animate-in fade-in duration-200">Facebook couldn{"\u2019"}t load — check your ad-blocker, or continue with password below.</p>
         )}
       </div>
       {note && (
@@ -465,7 +465,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
       {/* divider */}
       <div className="my-5 flex items-center gap-3">
         <span className="h-px flex-1 bg-ink/[0.07]" />
-        <span className="text-[11px] font-medium uppercase tracking-widest text-ink/35">or</span>
+        <span className="text-[11px] font-medium uppercase tracking-widest text-ink/65">or</span>
         <span className="h-px flex-1 bg-ink/[0.07]" />
       </div>
 
@@ -536,7 +536,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
                 placeholder="Your password" autoComplete="current-password" toggle
                 toggleVisible={pwVisible} onToggle={() => setPwVisible((p) => !p)} onChange={set("password")} />
               <div className="mt-2 flex justify-end">
-                <a href="/forgot-password" className="text-[12px] font-medium text-ink/45 transition-colors duration-150 hover:text-ink/60">Forgot password?</a>
+                <a href="/forgot-password" className="text-[12px] font-medium text-ink/65 transition-colors duration-150 hover:text-ink/60">Forgot password?</a>
               </div>
             </div>
           </>
@@ -546,7 +546,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
         <div className="flex gap-2.5 pt-1.5">
           {!isLogin && step > 0 && (
             <button type="button" onClick={back}
-              className="h-11 px-4 rounded-lg border border-ink/[0.12] text-[13px] font-medium text-ink/55 transition-all duration-200 hover:border-ink/20 hover:text-ink/70 active:scale-[0.98]">
+              className="h-11 px-4 rounded-lg border border-ink/[0.12] text-[13px] font-medium text-ink/65 transition-all duration-200 hover:border-ink/20 hover:text-ink/70 active:scale-[0.98]">
               Back
             </button>
           )}
@@ -559,7 +559,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
         </div>
         {error && <p className="mt-3 text-center text-[12px] font-medium text-coral animate-in fade-in duration-200">{error}</p>}
         {isLogin && loginFailed && (
-          <p className="mt-2 text-center text-[12px] text-ink/55 animate-in fade-in duration-200">
+          <p className="mt-2 text-center text-[12px] text-ink/65 animate-in fade-in duration-200">
             New here?{" "}
             <Link href="/signup" className="font-medium text-ink/70 underline underline-offset-2 transition-colors duration-150 hover:text-ink">Create an account</Link>
             {" "}— you can Continue with Google.
@@ -569,22 +569,22 @@ export default function AuthForm({ mode }: { mode: Mode }) {
 
       {/* footer links */}
       {isLogin && (
-        <p className="mt-6 text-center text-[13px] text-ink/50">
+        <p className="mt-6 text-center text-[13px] text-ink/65">
           Don{"\u2019"}t have an account?{" "}
           <Link href="/signup" className="font-medium text-ink/70 transition-colors duration-150 hover:text-ink">Sign up</Link>
         </p>
       )}
       {!isLogin && step === 0 && (
-        <p className="mt-5 text-center text-[13px] text-ink/50">
+        <p className="mt-5 text-center text-[13px] text-ink/65">
           Already have an account?{" "}
           <Link href="/login" className="font-medium text-ink/70 transition-colors duration-150 hover:text-ink">Sign in</Link>
         </p>
       )}
       {!isLogin && step === 2 && (
-        <p className="mt-5 text-center text-[11px] text-ink/40">
+        <p className="mt-5 text-center text-[11px] text-ink/65">
           By continuing you agree to our{" "}
-          <a href="#" className="underline underline-offset-2 hover:text-ink/55">Terms</a> and{" "}
-          <a href="#" className="underline underline-offset-2 hover:text-ink/55">Privacy Policy</a>.
+          <a href="#" className="underline underline-offset-2 hover:text-ink/65">Terms</a> and{" "}
+          <a href="#" className="underline underline-offset-2 hover:text-ink/65">Privacy Policy</a>.
         </p>
       )}
     </>

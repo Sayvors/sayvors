@@ -242,7 +242,7 @@ export default function FoodicsBranches() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="text-[14px] font-semibold text-ink dark:text-fog">{copy.title}</h3>
-          <p className="mt-0.5 max-w-2xl text-[11.5px] leading-relaxed text-ink/45 dark:text-fog/45">
+          <p className="mt-0.5 max-w-2xl text-[11.5px] leading-relaxed text-ink/65 dark:text-fog/65">
             {copy.sub}
           </p>
         </div>
@@ -268,7 +268,7 @@ export default function FoodicsBranches() {
         </div>
       )}
       {connected === false && (
-        <p className="mt-4 rounded-[8px] bg-ink/[0.03] px-3 py-4 text-center text-[12px] text-ink/45 dark:bg-fog/[0.05] dark:text-fog/45">
+        <p className="mt-4 rounded-[8px] bg-ink/[0.03] px-3 py-4 text-center text-[12px] text-ink/65 dark:bg-fog/[0.05] dark:text-fog/65">
           {copy.notConnected}
         </p>
       )}
@@ -283,7 +283,7 @@ export default function FoodicsBranches() {
               aria-label={copy.search}
               className="h-9 w-full max-w-xs rounded-[8px] border border-ink/10 bg-white px-3 text-[12.5px] text-ink outline-none focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-ink/20 dark:border-fog/10 dark:bg-ink dark:text-fog"
             />
-            <span className="text-[11px] text-ink/35 dark:text-fog/35">
+            <span className="text-[11px] text-ink/65 dark:text-fog/65">
               {copy.channels.replace("{n}", String(channels.length))} · {copy.filterHint}
             </span>
           </div>
@@ -294,11 +294,11 @@ export default function FoodicsBranches() {
           )}
 
           {branches.length === 0 ? (
-            <p className="mt-4 rounded-[8px] bg-ink/[0.03] px-3 py-4 text-center text-[12px] text-ink/45 dark:bg-fog/[0.05] dark:text-fog/45">
+            <p className="mt-4 rounded-[8px] bg-ink/[0.03] px-3 py-4 text-center text-[12px] text-ink/65 dark:bg-fog/[0.05] dark:text-fog/65">
               {copy.empty}
             </p>
           ) : visible.length === 0 ? (
-            <p className="mt-4 rounded-[8px] bg-ink/[0.03] px-3 py-4 text-center text-[12px] text-ink/45 dark:bg-fog/[0.05] dark:text-fog/45">
+            <p className="mt-4 rounded-[8px] bg-ink/[0.03] px-3 py-4 text-center text-[12px] text-ink/65 dark:bg-fog/[0.05] dark:text-fog/65">
               {copy.noMatch}
             </p>
           ) : (
@@ -312,7 +312,7 @@ export default function FoodicsBranches() {
                       <p className="truncate text-[12.5px] font-semibold text-ink dark:text-fog">
                         {branch.name || branch.id}
                       </p>
-                      <p className="truncate text-[11px] text-ink/40 dark:text-fog/40">
+                      <p className="truncate text-[11px] text-ink/65 dark:text-fog/65">
                         {branch.reference ? copy.reference.replace("{ref}", branch.reference) : ""}
                         {branch.phone ? ` · ${branch.phone}` : ""}
                       </p>
@@ -323,7 +323,7 @@ export default function FoodicsBranches() {
                           ? "bg-emerald-500/10 text-emerald-600"
                           : isSuggested
                             ? "bg-deep-violet/10 text-deep-violet"
-                            : "bg-ink/[0.05] text-ink/40 dark:bg-fog/[0.06] dark:text-fog/40"
+                            : "bg-ink/[0.05] text-ink/65 dark:bg-fog/[0.06] dark:text-fog/65"
                       }`}
                     >
                       {mapped ? copy.mapped : isSuggested ? copy.suggested : copy.unmapped}

@@ -42,7 +42,7 @@ function FunnelStep({ label, value, sub }: { label: string; value: string; sub?:
   return (
     <div className="min-w-0 flex-1 rounded-[8px] bg-[var(--ui-sunken)] px-3 py-2.5">
       <p className="text-[10px] font-bold uppercase tracking-wide text-[var(--ui-ink-2)]">{label}</p>
-      <p className="mt-0.5 font-display text-[20px] font-black leading-none tabular-nums text-[var(--ui-ink)]">{value}</p>
+      <p className="mt-0.5 font-display text-[20px] font-black leading-none tabular-nums text-[var(--ui-text)]">{value}</p>
       {sub && <p className="mt-1 truncate text-[10px] text-[var(--ui-ink-2)]">{sub}</p>}
     </div>
   );
@@ -87,7 +87,7 @@ export default function GrowthCardsSection({
       <section aria-label={gc.funnelAria} className="ui-card p-5">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">{gc.funnelTitle}</h3>
+            <h3 className="text-[13px] font-bold text-[var(--ui-text)]">{gc.funnelTitle}</h3>
             <p className="text-[11px] text-[var(--ui-ink-2)]">
               {fill(gc.funnelSub, { n: fmt(cards.days) })}
             </p>
@@ -138,7 +138,7 @@ export default function GrowthCardsSection({
               <ul className="mt-1 space-y-1">
                 {byChannel.map((b) => (
                   <li key={b.channel} className="flex items-center justify-between text-[11px]">
-                    <span className="text-[var(--ui-ink)]">{platformLabel(b.channel)}</span>
+                    <span className="text-[var(--ui-text)]">{platformLabel(b.channel)}</span>
                     <span className="tabular-nums text-[var(--ui-ink-2)]">{fmt(b.requests)}</span>
                   </li>
                 ))}
@@ -155,7 +155,7 @@ export default function GrowthCardsSection({
                   const pct = f.requests_sent ? Math.round((b.requests / f.requests_sent) * 100) : 0;
                   return (
                     <li key={b.trigger} className="flex items-center gap-2 text-[11px]">
-                      <span className="w-24 shrink-0 text-[var(--ui-ink)]">{triggerLabel(b.trigger, gc)}</span>
+                      <span className="w-24 shrink-0 text-[var(--ui-text)]">{triggerLabel(b.trigger, gc)}</span>
                       <span className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--ui-sunken)]">
                         <span className="absolute inset-y-0 left-0 rounded-full bg-[var(--ui-ink)]" style={{ width: `${Math.max(3, pct)}%` }} />
                       </span>
@@ -189,13 +189,13 @@ export default function GrowthCardsSection({
       {/* Contacts + retention */}
       <div className="grid gap-4 sm:gap-5 lg:grid-cols-2">
         <section aria-label={gc.contactsAria} className="ui-card p-5">
-          <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">{gc.contactsTitle}</h3>
+          <h3 className="text-[13px] font-bold text-[var(--ui-text)]">{gc.contactsTitle}</h3>
           <p className="text-[11px] text-[var(--ui-ink-2)]">{gc.contactsSub}</p>
           <div className="mt-3 flex items-baseline gap-2">
-            <span className="font-display text-[30px] font-black leading-none tabular-nums text-[var(--ui-ink)]">{fmt(c.new_contacts)}</span>
+            <span className="font-display text-[30px] font-black leading-none tabular-nums text-[var(--ui-text)]">{fmt(c.new_contacts)}</span>
             <span className="text-[12px] font-semibold text-[var(--ui-ink-2)]">{gc.newWord}</span>
             {c.delta_pct !== null && (
-              <span className={`rounded-[8px] px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${c.delta_pct > 0 ? "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]" : "bg-[var(--ui-sunken)] text-[var(--ui-ink)]"}`}>
+              <span className={`rounded-[8px] px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${c.delta_pct > 0 ? "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]" : "bg-[var(--ui-sunken)] text-[var(--ui-text)]"}`}>
                 {c.delta_pct > 0 ? "+" : ""}{fmt(Math.round(c.delta_pct * 10) / 10)}%
               </span>
             )}
@@ -204,7 +204,7 @@ export default function GrowthCardsSection({
             <ul className="mt-3 space-y-1">
               {contactPlatforms.map((p) => (
                 <li key={p.platform} className="flex items-center justify-between text-[11px]">
-                  <span className="text-[var(--ui-ink)]">{platformLabel(p.platform)}</span>
+                  <span className="text-[var(--ui-text)]">{platformLabel(p.platform)}</span>
                   <span className="tabular-nums text-[var(--ui-ink-2)]">{fmt(p.contacts)}</span>
                 </li>
               ))}
@@ -222,12 +222,12 @@ export default function GrowthCardsSection({
         </section>
 
         <section aria-label={gc.retentionAria} className="ui-card p-5">
-          <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">{gc.retentionTitle}</h3>
+          <h3 className="text-[13px] font-bold text-[var(--ui-text)]">{gc.retentionTitle}</h3>
           {cards.retention.available ? (
-            <p className="mt-3 text-[12px] text-[var(--ui-ink)]">{gc.cohortOk}</p>
+            <p className="mt-3 text-[12px] text-[var(--ui-text)]">{gc.cohortOk}</p>
           ) : (
             <>
-              <p className="mt-3 text-[12px] font-semibold text-[var(--ui-ink)]">{gc.notConnected}</p>
+              <p className="mt-3 text-[12px] font-semibold text-[var(--ui-text)]">{gc.notConnected}</p>
               <p className="mt-1 text-[11px] text-[var(--ui-ink-2)]">
                 {cards.retention.reason}
               </p>
@@ -243,7 +243,7 @@ export default function GrowthCardsSection({
       <section aria-label={gc.actionsAria} className="ui-card p-5">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">{gc.actionsTitle}</h3>
+            <h3 className="text-[13px] font-bold text-[var(--ui-text)]">{gc.actionsTitle}</h3>
             <p className="text-[11px] text-[var(--ui-ink-2)]">{gc.actionsSub}</p>
           </div>
         </div>
@@ -254,12 +254,12 @@ export default function GrowthCardsSection({
             {actions.map((a, i) => (
               <li key={`${a.kind}-${i}`} className="rounded-[8px] border border-[var(--ui-line)] p-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-[8px] bg-[var(--ui-sunken)] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[var(--ui-ink)]">
+                  <span className="rounded-[8px] bg-[var(--ui-sunken)] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[var(--ui-text)]">
                     {a.kind.replace(/_/g, " ")}
                   </span>
-                  <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-[var(--ui-ink)]">{a.title}</span>
+                  <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-[var(--ui-text)]">{a.title}</span>
                   {a.href && (
-                    <Link href={a.href} className="shrink-0 text-[11px] font-bold text-[var(--ui-ink)] underline underline-offset-2">
+                    <Link href={a.href} className="shrink-0 text-[11px] font-bold text-[var(--ui-text)] underline underline-offset-2">
                       {gc.startAction}
                     </Link>
                   )}

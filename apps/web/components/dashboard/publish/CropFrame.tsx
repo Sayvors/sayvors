@@ -116,7 +116,7 @@ export default function CropFrame({
             className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)] ${
               cropKey === k
                 ? "border-[var(--ui-ink)] bg-[var(--ui-ink)] text-[var(--ui-on-ink)]"
-                : `border-[var(--ui-line)] bg-[var(--ui-surface)] text-[var(--ui-ink)] hover:bg-[var(--ui-line)]`
+                : `border-[var(--ui-line)] bg-[var(--ui-surface)] text-[var(--ui-text)] hover:bg-[var(--ui-line)]`
             }`}
           >
             {cropLabel(k, cs)}

@@ -68,7 +68,7 @@ export default function ReviewFeedbackPanel({
             <h3 className="text-[14px] font-bold text-[#3d1d6e] dark:text-fog">
               {l.feedbackTitle}
             </h3>
-            <p className="mt-0.5 text-[11px] text-[#3d1d6e]/50 dark:text-fog/50">
+            <p className="mt-0.5 text-[11px] text-[#3d1d6e]/80 dark:text-fog/65">
               {l.feedbackBody}
             </p>
           </div>
@@ -95,8 +95,8 @@ export default function ReviewFeedbackPanel({
 
       {summary ? (
         <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <div className="rounded-[8px] bg-[#f3f0ff] px-3 py-2.5 dark:bg-fog/[0.05]">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-[#3d1d6e]/45 dark:text-fog/45">
+          <div className="rounded-[8px] bg-fog px-3 py-2.5 dark:bg-fog/[0.05]">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[#3d1d6e]/80 dark:text-fog/65">
               {l.feedbackAvg}
             </p>
             <p className="mt-1 font-display text-[20px] font-bold leading-none text-[#3d1d6e] dark:text-fog">
@@ -105,24 +105,24 @@ export default function ReviewFeedbackPanel({
                 : "—"}
             </p>
           </div>
-          <div className="rounded-[8px] bg-[#f3f0ff] px-3 py-2.5 dark:bg-fog/[0.05]">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-[#3d1d6e]/45 dark:text-fog/45">
+          <div className="rounded-[8px] bg-fog px-3 py-2.5 dark:bg-fog/[0.05]">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[#3d1d6e]/80 dark:text-fog/65">
               {l.feedbackResponses}
             </p>
             <p className="mt-1 font-display text-[20px] font-bold leading-none text-[#3d1d6e] dark:text-fog">
               {fmt(summary.total_responses)}
             </p>
           </div>
-          <div className="rounded-[8px] bg-[#f3f0ff] px-3 py-2.5 dark:bg-fog/[0.05]">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-[#3d1d6e]/45 dark:text-fog/45">
+          <div className="rounded-[8px] bg-fog px-3 py-2.5 dark:bg-fog/[0.05]">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[#3d1d6e]/80 dark:text-fog/65">
               {l.feedbackPrivate}
             </p>
             <p className="mt-1 font-display text-[20px] font-bold leading-none text-[#3d1d6e] dark:text-fog">
               {fmt(summary.feedback_count)}
             </p>
           </div>
-          <div className="rounded-[8px] bg-[#f3f0ff] px-3 py-2.5 dark:bg-fog/[0.05]">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-[#3d1d6e]/45 dark:text-fog/45">
+          <div className="rounded-[8px] bg-fog px-3 py-2.5 dark:bg-fog/[0.05]">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[#3d1d6e]/80 dark:text-fog/65">
               {l.feedbackGoogle}
             </p>
             <p className="mt-1 font-display text-[20px] font-bold leading-none text-[#3d1d6e] dark:text-fog">
@@ -147,7 +147,7 @@ export default function ReviewFeedbackPanel({
 
       <ul className="mt-4 divide-y divide-[#3d1d6e]/10 dark:divide-fog/[0.07]">
         {!data || data.items.length === 0 ? (
-          <li className="py-6 text-center text-[12px] text-[#3d1d6e]/45 dark:text-fog/45">
+          <li className="py-6 text-center text-[12px] text-[#3d1d6e]/80 dark:text-fog/65">
             {busy ? l.loading : l.feedbackEmpty}
           </li>
         ) : (
@@ -161,20 +161,20 @@ export default function ReviewFeedbackPanel({
                   {item.contact_name || item.contact || l.feedbackContactUnknown}
                 </span>
                 {item.location_name ? (
-                  <span className="text-[11px] text-[#3d1d6e]/45 dark:text-fog/45">
+                  <span className="text-[11px] text-[#3d1d6e]/80 dark:text-fog/65">
                     · {item.location_name}
                   </span>
                 ) : null}
-                <span className="ml-auto text-[10px] text-[#3d1d6e]/40 dark:text-fog/40">
+                <span className="ml-auto text-[10px] text-[#3d1d6e]/80 dark:text-fog/65">
                   {new Date(item.created_at).toLocaleDateString(dateLocale)}
                 </span>
               </div>
               {item.feedback ? (
-                <p className="mt-1.5 whitespace-pre-wrap break-words rounded-[8px] bg-[#f3f0ff] px-3 py-2 text-[12px] leading-5 text-[#3d1d6e]/75 dark:bg-fog/[0.05] dark:text-fog/75">
+                <p className="mt-1.5 whitespace-pre-wrap break-words rounded-[8px] bg-fog px-3 py-2 text-[12px] leading-5 text-[#3d1d6e]/75 dark:bg-fog/[0.05] dark:text-fog/75">
                   {item.feedback}
                 </p>
               ) : null}
-              <div className="mt-1 flex flex-wrap gap-x-3 text-[10px] text-[#3d1d6e]/40 dark:text-fog/40">
+              <div className="mt-1 flex flex-wrap gap-x-3 text-[10px] text-[#3d1d6e]/80 dark:text-fog/65">
                 {item.feedback_submitted_at ? <span>{l.feedbackPrivateNote}</span> : null}
                 {item.google_clicked_at ? <span>{l.feedbackGoogleClick}</span> : null}
               </div>
@@ -184,7 +184,7 @@ export default function ReviewFeedbackPanel({
       </ul>
 
       {(showPrev || showNext) && (
-        <div className="mt-3 flex items-center justify-between border-t border-[#3d1d6e]/10 pt-2 text-[10px] text-[#3d1d6e]/50 dark:border-fog/[0.08] dark:text-fog/50">
+        <div className="mt-3 flex items-center justify-between border-t border-[#3d1d6e]/10 pt-2 text-[10px] text-[#3d1d6e]/80 dark:border-fog/[0.08] dark:text-fog/65">
           <button
             type="button"
             onClick={() => setOffset(Math.max(0, offset - PAGE))}

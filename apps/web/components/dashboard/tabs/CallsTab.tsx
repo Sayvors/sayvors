@@ -34,7 +34,7 @@ export default function CallsTab({ channelName }: CallsTabProps) {
 
           <div className="rounded-[8px] border-2 border-white bg-white/80 p-6 text-center">
             <p className="text-[13px] font-semibold text-ink/60">No calls recorded yet.</p>
-            <p className="mx-auto mt-1 max-w-md text-[12px] text-ink/40">
+            <p className="mx-auto mt-1 max-w-md text-[12px] text-ink/65">
               Call history appears here once voice calling is connected for this channel.
             </p>
           </div>

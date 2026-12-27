@@ -186,7 +186,7 @@ function statusClass(status: string): string {
   if (status === "rejected" || status === "failed") {
     return "bg-red-500/15 text-red-700 dark:text-red-300";
   }
-  return "bg-ink/[0.06] text-ink/55 dark:bg-fog/[0.08] dark:text-fog/55";
+  return "bg-ink/[0.06] text-ink/65 dark:bg-fog/[0.08] dark:text-fog/65";
 }
 
 function formatWhen(value: string | null, locale: string): string {
@@ -419,7 +419,7 @@ export default function ApprovalsPage() {
         <h1 className="text-[22px] font-bold tracking-tight text-ink dark:text-fog">
           {copy.title}
         </h1>
-        <p className="mt-1 max-w-2xl text-[12.5px] leading-relaxed text-ink/55 dark:text-fog/55">
+        <p className="mt-1 max-w-2xl text-[12.5px] leading-relaxed text-ink/65 dark:text-fog/65">
           {copy.subtitle}
         </p>
       </header>
@@ -497,7 +497,7 @@ export default function ApprovalsPage() {
           ))}
         </div>
       ) : items && items.length === 0 ? (
-        <p className="mt-4 rounded-[12px] border border-ink/[0.07] bg-white px-4 py-8 text-center text-[12.5px] text-ink/50 dark:border-fog/[0.08] dark:bg-ink dark:text-fog/50">
+        <p className="mt-4 rounded-[12px] border border-ink/[0.07] bg-white px-4 py-8 text-center text-[12.5px] text-ink/65 dark:border-fog/[0.08] dark:bg-ink dark:text-fog/65">
           {copy.empty}
         </p>
       ) : (
@@ -529,7 +529,7 @@ export default function ApprovalsPage() {
                     <h2 className="mt-1.5 text-[14px] font-bold text-ink dark:text-fog">
                       {item.title}
                     </h2>
-                    <p className="mt-0.5 text-[11px] text-ink/45 dark:text-fog/45">
+                    <p className="mt-0.5 text-[11px] text-ink/65 dark:text-fog/65">
                       {copy.created}: {formatWhen(item.created_at, localeKey)}
                       {(() => {
                         const t = targetSummary(item.target, localeKey);
@@ -562,7 +562,7 @@ export default function ApprovalsPage() {
                   <div className="mt-3">
                     <label
                       htmlFor={`draft-${item.id}`}
-                      className="block text-[10.5px] font-bold uppercase tracking-wide text-ink/50 dark:text-fog/50"
+                      className="block text-[10.5px] font-bold uppercase tracking-wide text-ink/65 dark:text-fog/65"
                     >
                       {item.executable ? copy.proposedChanges : copy.draftText}
                     </label>
@@ -580,7 +580,7 @@ export default function ApprovalsPage() {
                           rows={4}
                           className="mt-1 w-full rounded-[10px] border border-ink/[0.12] bg-white px-3 py-2 text-[12.5px] leading-relaxed text-ink focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet/40 dark:border-fog/[0.14] dark:bg-ink dark:text-fog"
                         />
-                        <p className="mt-0.5 text-[10.5px] text-ink/45 dark:text-fog/45">
+                        <p className="mt-0.5 text-[10.5px] text-ink/65 dark:text-fog/65">
                           {copy.editHint}
                         </p>
                       </>
@@ -597,7 +597,7 @@ export default function ApprovalsPage() {
 
                 {item.sections.length > 0 && (
                   <div className="mt-3 space-y-2">
-                    <p className="text-[10.5px] font-bold uppercase tracking-wide text-ink/50 dark:text-fog/50">
+                    <p className="text-[10.5px] font-bold uppercase tracking-wide text-ink/65 dark:text-fog/65">
                       {copy.sections}
                     </p>
                     {item.sections.map((section, index) => (
@@ -614,7 +614,7 @@ export default function ApprovalsPage() {
                       </div>
                     ))}
                     {!item.editable && item.status === "pending" && item.can_decide && (
-                      <p className="text-[10.5px] text-ink/45 dark:text-fog/45">
+                      <p className="text-[10.5px] text-ink/65 dark:text-fog/65">
                         {copy.notEditable}
                       </p>
                     )}
@@ -684,7 +684,7 @@ export default function ApprovalsPage() {
                   <div className="mt-4 border-t border-ink/[0.07] pt-3 dark:border-fog/[0.08]">
                     <label
                       htmlFor={`note-${item.id}`}
-                      className="block text-[10.5px] font-bold uppercase tracking-wide text-ink/50 dark:text-fog/50"
+                      className="block text-[10.5px] font-bold uppercase tracking-wide text-ink/65 dark:text-fog/65"
                     >
                       {copy.decisionNote}
                     </label>
@@ -727,13 +727,13 @@ export default function ApprovalsPage() {
                 )}
 
                 {item.status === "pending" && !item.can_decide && (
-                  <p className="mt-3 rounded-[8px] bg-[var(--ui-sunken)] px-3 py-2 text-[11.5px] text-ink/55 dark:bg-fog/[0.05] dark:text-fog/55">
+                  <p className="mt-3 rounded-[8px] bg-[var(--ui-sunken)] px-3 py-2 text-[11.5px] text-ink/65 dark:bg-fog/[0.05] dark:text-fog/65">
                     {copy.noPermission}
                   </p>
                 )}
 
                 {item.status !== "pending" && (
-                  <p className="mt-3 text-[11.5px] text-ink/55 dark:text-fog/55">
+                  <p className="mt-3 text-[11.5px] text-ink/65 dark:text-fog/65">
                     <strong>{copy.decided}:</strong>{" "}
                     {formatWhen(item.decided_at, localeKey)}
                     {item.decision_note ? ` · ${item.decision_note}` : ""}

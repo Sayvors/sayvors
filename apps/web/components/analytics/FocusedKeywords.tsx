@@ -75,7 +75,7 @@ function KeywordRow({
       <div className="flex items-center justify-between gap-2">
         <span
           dir="auto"
-          className="min-w-0 flex-1 truncate text-[12px] font-semibold text-[var(--ui-ink)]"
+          className="min-w-0 flex-1 truncate text-[12px] font-semibold text-[var(--ui-text)]"
           title={label}
         >
           {label}
@@ -91,7 +91,7 @@ function KeywordRow({
             onClick={onRemove}
             disabled={busy}
             aria-label={copy.remove.replace("{keyword}", keyword)}
-            className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[14px] leading-none text-[var(--ui-ink-2)] transition hover:bg-[var(--ui-sunken)] hover:text-[var(--ui-ink)] disabled:opacity-40 ${FOCUS}`}
+            className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[14px] leading-none text-[var(--ui-ink-2)] transition hover:bg-[var(--ui-sunken)] hover:text-[var(--ui-text)] disabled:opacity-40 ${FOCUS}`}
           >
             ×
           </button>
@@ -296,7 +296,7 @@ export default function FocusedKeywords({ readOnly = false }: { readOnly?: boole
         <button
           type="button"
           onClick={() => void keywordsQuery.refetch()}
-          className={`mt-3 inline-flex min-h-11 items-center rounded-[8px] border border-[var(--ui-line)] bg-white px-3 text-[11px] font-bold text-[var(--ui-ink)] ${FOCUS}`}
+          className={`mt-3 inline-flex min-h-11 items-center rounded-[8px] border border-[var(--ui-line)] bg-white px-3 text-[11px] font-bold text-[var(--ui-text)] ${FOCUS}`}
         >
           {copy.retry}
         </button>
@@ -310,7 +310,7 @@ export default function FocusedKeywords({ readOnly = false }: { readOnly?: boole
         <div className="min-w-0">
           <h2
             id="focused-keywords-title"
-            className="text-[14px] font-bold text-[var(--ui-ink)]"
+            className="text-[14px] font-bold text-[var(--ui-text)]"
           >
             {copy.title}
           </h2>
@@ -336,7 +336,7 @@ export default function FocusedKeywords({ readOnly = false }: { readOnly?: boole
           >
             <label
               htmlFor="focused-keyword-input"
-              className="text-[11px] font-semibold text-[var(--ui-ink)]"
+              className="text-[11px] font-semibold text-[var(--ui-text)]"
             >
               {copy.inputLabel}
             </label>
@@ -349,7 +349,7 @@ export default function FocusedKeywords({ readOnly = false }: { readOnly?: boole
                 dir="auto"
                 autoComplete="off"
                 disabled={full || busy !== null}
-                className={`ui-input h-10 min-w-0 flex-1 rounded-[8px] bg-white px-3 text-[12px] text-[var(--ui-ink)] ${FOCUS}`}
+                className={`ui-input h-10 min-w-0 flex-1 rounded-[8px] bg-white px-3 text-[12px] text-[var(--ui-text)] ${FOCUS}`}
               />
               <button
                 type="submit"
@@ -378,7 +378,7 @@ export default function FocusedKeywords({ readOnly = false }: { readOnly?: boole
                   type="button"
                   onClick={() => void add(item.keyword)}
                   disabled={busy !== null || full}
-                  className={`rounded-full bg-[var(--ui-sunken)] px-2.5 py-1 text-[10.5px] font-semibold text-[var(--ui-ink)] transition hover:brightness-95 disabled:opacity-40 ${FOCUS}`}
+                  className={`rounded-full bg-[var(--ui-sunken)] px-2.5 py-1 text-[10.5px] font-semibold text-[var(--ui-text)] transition hover:brightness-95 disabled:opacity-40 ${FOCUS}`}
                 >
                   {item.keyword}
                 </button>
@@ -402,7 +402,7 @@ export default function FocusedKeywords({ readOnly = false }: { readOnly?: boole
 
       {keywords.length === 0 ? (
         <div className="mt-5 rounded-[8px] bg-[var(--ui-sunken)] px-4 py-6 text-center">
-          <p className="text-[12px] font-semibold text-[var(--ui-ink)]">
+          <p className="text-[12px] font-semibold text-[var(--ui-text)]">
             {copy.emptyTitle}
           </p>
           <p className="mx-auto mt-1 max-w-sm text-[11px] leading-relaxed text-[var(--ui-ink-2)]">

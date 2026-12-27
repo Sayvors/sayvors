@@ -30,7 +30,7 @@ function fill(s: string, vars: Record<string, string | number>): string {
  * (missing insights scope, or under 100 followers) rather than showing blanks.
  */
 
-const INK = "text-[var(--ui-ink)]";
+const INK = "text-[var(--ui-text)]";
 const INK2 = "text-[var(--ui-ink-2)]";
 const PANEL = "ui-panel bg-[var(--ui-surface)] p-6";
 
@@ -134,7 +134,7 @@ function PersonRow({ person }: { person: InstagramPerson }) {
     <li className="flex flex-wrap items-start gap-3 border-b border-[var(--ui-line)] py-3 last:border-0">
       <span
         aria-hidden
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--ui-line)] bg-[var(--ui-sunken)] text-[12px] font-bold text-[var(--ui-ink)]"
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--ui-line)] bg-[var(--ui-sunken)] text-[12px] font-bold text-[var(--ui-text)]"
       >
         {(person.name || person.username || "?").trim().charAt(0).toUpperCase()}
       </span>

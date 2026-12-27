@@ -151,7 +151,7 @@ export function MetricChart({
   return (
     <div className="ui-card p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-[14px] font-bold text-[var(--ui-ink)]">{chartLabels.activityOverTime}</h3>
+        <h3 className="text-[14px] font-bold text-[var(--ui-text)]">{chartLabels.activityOverTime}</h3>
         <div className="flex rounded-[8px] bg-[var(--ui-sunken)] p-0.5" role="group" aria-label={chartLabels.metric}>
           {METRICS.map((m) => (
             <button
@@ -159,7 +159,7 @@ export function MetricChart({
               onClick={() => setMetric(m.key)}
               aria-pressed={metric === m.key}
               className={`rounded-[8px] px-2.5 py-1 text-[11px] font-semibold transition focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)] ${
-                metric === m.key ? "border border-[var(--ui-line)] bg-[var(--ui-surface)] text-[var(--ui-ink)]" : "text-[var(--ui-ink-2)] hover:text-[var(--ui-ink)]"
+                metric === m.key ? "border border-[var(--ui-line)] bg-[var(--ui-surface)] text-[var(--ui-text)]" : "text-[var(--ui-ink-2)] hover:text-[var(--ui-text)]"
               }`}
             >
               {metricLabels[m.key]}

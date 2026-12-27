@@ -86,7 +86,7 @@ export default function ConfirmModal({
       <div className="clay-panel w-full max-w-[420px] p-5">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-[16px] font-bold text-[var(--ui-ink)]">{cf.title}</h2>
+            <h2 className="text-[16px] font-bold text-[var(--ui-text)]">{cf.title}</h2>
             <p className="mt-0.5 text-[12px] text-[var(--ui-ink-2)]">
               {scheduled
                 ? fill(cf.scheduledSub, { date: new Date(scheduled).toLocaleString(dateLocale, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) })
@@ -99,7 +99,7 @@ export default function ConfirmModal({
             onClick={onClose}
             disabled={busy}
             aria-label={cf.closeAria}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[15px] font-bold text-[var(--ui-ink-2)] transition hover:bg-[var(--ui-sunken)] hover:text-[var(--ui-ink)] disabled:opacity-50 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[15px] font-bold text-[var(--ui-ink-2)] transition hover:bg-[var(--ui-sunken)] hover:text-[var(--ui-text)] disabled:opacity-50 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
           >
             ×
           </button>
@@ -107,7 +107,7 @@ export default function ConfirmModal({
 
         <div className="mt-3 flex flex-wrap items-center gap-2 rounded-[8px] bg-[var(--ui-sunken)] px-3 py-2.5">
           {media.type && (
-            <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[var(--ui-ink)]">
+            <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[var(--ui-text)]">
               {media.type === "video" ? cf.mediaVideo : cf.mediaImage}
             </span>
           )}
@@ -115,7 +115,7 @@ export default function ConfirmModal({
             {fill(cf.captionLen, { n: fmt(captionLen), m: fmt(descriptionLen) })}
           </span>
           {removes && (
-            <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[var(--ui-ink)]">
+            <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[var(--ui-text)]">
               {fill(cf.removedOn, { date: new Date(removes).toLocaleString(dateLocale) })}
             </span>
           )}
@@ -128,7 +128,7 @@ export default function ConfirmModal({
           {items.map(({ target: t, methods }) => (
             <li key={t.id} className="flex items-center gap-2.5 rounded-[8px] border border-[var(--ui-line)] px-3 py-2">
               <PlatformMark platform={t.platform} size={16} />
-              <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-[var(--ui-ink)]">{t.name}</span>
+              <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-[var(--ui-text)]">{t.name}</span>
               <span className="shrink-0 text-right text-[10px] font-bold uppercase tracking-wide text-[var(--ui-ink-2)]">
                 {methods.map((m) => ml[m].label).join(" · ")}
               </span>

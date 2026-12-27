@@ -271,7 +271,7 @@ function VerificationPageContent() {
                 {vf.eyebrow}
               </span>
             </div>
-            <h1 className="mt-1 text-[20px] font-bold tracking-tight text-[var(--ui-ink)] sm:text-[24px]">
+            <h1 className="mt-1 text-[20px] font-bold tracking-tight text-[var(--ui-text)] sm:text-[24px]">
               {vf.title}
             </h1>
             <p className="mt-1 max-w-2xl text-[12px] leading-relaxed text-[var(--ui-ink-2)] sm:text-[13px]">
@@ -292,7 +292,7 @@ function VerificationPageContent() {
               type="button"
               onClick={() => void refresh()}
               disabled={!selectedId || verificationQuery.isFetching}
-              className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3.5 py-2 text-[12px] font-bold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)] active:translate-y-px disabled:opacity-40"
+              className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3.5 py-2 text-[12px] font-bold text-[var(--ui-text)] transition hover:bg-[var(--ui-sunken)] active:translate-y-px disabled:opacity-40"
             >
               {verificationQuery.isFetching ? vf.refreshing : vf.refresh}
             </button>
@@ -312,7 +312,7 @@ function VerificationPageContent() {
             <div className="flex items-center gap-3">
               <GoogleBusinessLogo size={32} />
               <div>
-                <h2 className="text-[16px] font-bold text-[var(--ui-ink)]">{vf.noConnectTitle}</h2>
+                <h2 className="text-[16px] font-bold text-[var(--ui-text)]">{vf.noConnectTitle}</h2>
                 <p className="mt-1 text-[12px] text-[var(--ui-ink-2)]">{vf.noConnectBody}</p>
               </div>
             </div>
@@ -331,7 +331,7 @@ function VerificationPageContent() {
               ].map((item) => (
                 <div key={item.label} className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-2.5">
                   <p className="text-[9px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">{item.label}</p>
-                  <p className="mt-1 truncate text-[13px] font-bold capitalize text-[var(--ui-ink)]">{item.value}</p>
+                  <p className="mt-1 truncate text-[13px] font-bold capitalize text-[var(--ui-text)]">{item.value}</p>
                 </div>
               ))}
             </div>
@@ -347,7 +347,7 @@ function VerificationPageContent() {
                 id="verification-location"
                 value={selectedId}
                 onChange={(event) => setSelectedId(event.target.value)}
-                className="mt-2 h-10 w-full rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 text-[12px] font-semibold text-[var(--ui-ink)] outline-none focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-line-strong)]"
+                className="mt-2 h-10 w-full rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 text-[12px] font-semibold text-[var(--ui-text)] outline-none focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-line-strong)]"
               >
                 <option value="">{vf.noSelection}</option>
                 {channels.map((channel) => (
@@ -366,7 +366,7 @@ function VerificationPageContent() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="text-[16px] font-bold text-ink">{vf.statusTitle}</h2>
-                  <p className="mt-1 text-[11px] text-ink/45">
+                  <p className="mt-1 text-[11px] text-ink/65">
                     {selected?.display_name || vf.noData}
                   </p>
                 </div>
@@ -382,12 +382,12 @@ function VerificationPageContent() {
                       className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[9px] font-bold ${
                         index <= brandStep
                           ? "bg-deep-violet text-white"
-                          : "bg-ink/[0.06] text-ink/35 dark:bg-fog/[0.08] dark:text-fog/35"
+                          : "bg-ink/[0.06] text-ink/65 dark:bg-fog/[0.08] dark:text-fog/65"
                       }`}
                     >
                       {index < brandStep ? "✓" : index + 1}
                     </span>
-                    <span className={`hidden text-[9px] font-bold uppercase tracking-wide sm:block ${index <= brandStep ? "text-[var(--ui-ink)] dark:text-fog/70" : "text-ink/35 dark:text-fog/35"}`}>
+                    <span className={`hidden text-[9px] font-bold uppercase tracking-wide sm:block ${index <= brandStep ? "text-[var(--ui-text)] dark:text-fog/70" : "text-ink/65 dark:text-fog/65"}`}>
                       {label}
                     </span>
                     {index < brandSteps.length - 1 && (
@@ -482,7 +482,7 @@ function VerificationPageContent() {
               <section>
                 <div className="mb-3">
                   <h2 className="text-[16px] font-bold text-ink">{vf.methodTitle}</h2>
-                  <p className="mt-1 text-[12px] text-ink/45">
+                  <p className="mt-1 text-[12px] text-ink/65">
                     {vf.methodSub}
                   </p>
                 </div>
@@ -507,7 +507,7 @@ function VerificationPageContent() {
             {!verified && options.length === 0 && (
               <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-5 sm:p-6">
                 <h2 className="text-[16px] font-bold text-ink">{vf.needGbpTitle}</h2>
-                <p className="mt-2 max-w-2xl text-[12.5px] leading-relaxed text-ink/55">
+                <p className="mt-2 max-w-2xl text-[12.5px] leading-relaxed text-ink/65">
                   {providerError ?? vf.needGbpBody}
                 </p>
                 <a
@@ -524,7 +524,7 @@ function VerificationPageContent() {
             {!verified && options.length > 0 && (
               <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-4 sm:p-5">
                 <h2 className="text-[16px] font-bold text-ink">{vf.reqTitle}</h2>
-                <p className="mt-1 text-[12px] text-ink/45">
+                <p className="mt-1 text-[12px] text-ink/65">
                   {activeMethod ? labelFor(activeMethod, vf.methods).description : vf.selectMethod}
                 </p>
 
@@ -561,7 +561,7 @@ function VerificationPageContent() {
 
                 {activeMethod === "ADDRESS" &&
                 selectedOption?.addressData?.expectedDeliveryDaysRegion ? (
-                  <p className="mt-3 text-[11px] leading-relaxed text-ink/45">
+                  <p className="mt-3 text-[11px] leading-relaxed text-ink/65">
                     {fill(vf.postcardEta, {
                       days: selectedOption.addressData.expectedDeliveryDaysRegion,
                     })}
@@ -582,7 +582,7 @@ function VerificationPageContent() {
             {pending && (
               <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-4 sm:p-5">
                 <h2 className="text-[16px] font-bold text-ink">{vf.pinTitle}</h2>
-                <p className="mt-1 text-[12px] text-ink/45">
+                <p className="mt-1 text-[12px] text-ink/65">
                   {fill(vf.pinSub, { method: labelFor(verification?.method ?? undefined, vf.methods).title.toLowerCase() })}
                 </p>
                 <div className="mt-4 grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
@@ -608,7 +608,7 @@ function VerificationPageContent() {
                       <span className="font-semibold text-ink/75">
                         {labelFor(item.method, vf.methods).title}
                       </span>
-                      <span className="text-ink/45">
+                      <span className="text-ink/65">
                         {item.createTime ? new Date(item.createTime).toLocaleDateString(dateLocale) : ""}
                       </span>
                       <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${statusTone(String(item.state).toLowerCase() === "completed" ? "verified" : String(item.state).toLowerCase())}`}>
@@ -655,11 +655,11 @@ function MethodCard({
       <div className="flex items-start justify-between gap-3">
         <div>
           <div className="text-[13px] font-bold text-ink">{label.title}</div>
-          <div className="mt-1 text-[11px] leading-relaxed text-ink/50">{label.description}</div>
-          {target && <div className="mt-2 text-[10.5px] font-semibold text-ink/45">{target}</div>}
+          <div className="mt-1 text-[11px] leading-relaxed text-ink/65">{label.description}</div>
+          {target && <div className="mt-2 text-[10.5px] font-semibold text-ink/65">{target}</div>}
         </div>
         {label.timing && (
-          <span className="rounded-full bg-ink/[0.05] px-2 py-1 text-[9px] font-bold text-ink/45">
+          <span className="rounded-full bg-ink/[0.05] px-2 py-1 text-[9px] font-bold text-ink/65">
             {label.timing}
           </span>
         )}
@@ -681,7 +681,7 @@ function Field({
   placeholder: string;
 }) {
   return (
-    <label className="text-[11px] font-bold text-ink/55">
+    <label className="text-[11px] font-bold text-ink/65">
       {label}
       <input
         value={value}
@@ -697,7 +697,7 @@ function Info({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)] p-3">
       <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--ui-ink-2)]">{label}</div>
-      <div className="mt-2 min-h-4 text-[12px] font-medium text-[var(--ui-ink)]">{value || " "}</div>
+      <div className="mt-2 min-h-4 text-[12px] font-medium text-[var(--ui-text)]">{value || " "}</div>
     </div>
   );
 }

@@ -266,7 +266,7 @@ export default function ReportsPage() {
             className="rounded-[8px]"
           />
           <div className="min-w-0">
-            <h1 className="text-[20px] font-bold text-[var(--ui-ink)]">{copy.title}</h1>
+            <h1 className="text-[20px] font-bold text-[var(--ui-text)]">{copy.title}</h1>
             <p className="mt-0.5 max-w-2xl text-[12.5px] leading-relaxed text-[var(--ui-ink-2)]">
               {copy.sub}
             </p>
@@ -281,7 +281,7 @@ export default function ReportsPage() {
             <select
               value={channelId}
               onChange={(e) => setChannelId(e.target.value)}
-              className="h-9 min-w-[220px] rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 text-[12px] font-semibold text-[var(--ui-ink)] outline-none"
+              className="h-9 min-w-[220px] rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 text-[12px] font-semibold text-[var(--ui-text)] outline-none"
             >
               {locations.length === 0 && <option value="">{copy.allLocations}</option>}
               {locations.map((l) => (
@@ -299,7 +299,7 @@ export default function ReportsPage() {
               type="month"
               value={month}
               onChange={(e) => setMonth(e.target.value)}
-              className="h-9 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 text-[12px] font-semibold text-[var(--ui-ink)] outline-none"
+              className="h-9 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 text-[12px] font-semibold text-[var(--ui-text)] outline-none"
             />
           </label>
           <label className="block">
@@ -309,7 +309,7 @@ export default function ReportsPage() {
             <select
               value={language}
               onChange={(e) => setLanguage(e.target.value as "en" | "ar")}
-              className="h-9 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 text-[12px] font-semibold text-[var(--ui-ink)] outline-none"
+              className="h-9 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 text-[12px] font-semibold text-[var(--ui-text)] outline-none"
             >
               <option value="en">English</option>
               <option value="ar">العربية</option>
@@ -411,13 +411,13 @@ export default function ReportsPage() {
                   <span className="absolute start-2 top-2 rounded-full bg-[var(--ui-ink)] px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-[var(--ui-on-ink)]">
                     {copy.version.replace("{n}", String(r.version))}
                   </span>
-                  <span className="absolute end-2 top-2 flex items-center gap-1 rounded-full bg-white/95 px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-[var(--ui-ink)] dark:bg-ink/95 dark:text-fog">
+                  <span className="absolute end-2 top-2 flex items-center gap-1 rounded-full bg-white/95 px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-[var(--ui-text)] dark:bg-ink/95 dark:text-fog">
                     <GoogleBusinessLogo size={11} /> Google
                   </span>
                 </button>
 
                 <div className="flex flex-1 flex-col p-3">
-                  <p className="truncate text-[13px] font-bold text-[var(--ui-ink)]">
+                  <p className="truncate text-[13px] font-bold text-[var(--ui-text)]">
                     {nameOf(r.channel_id)} · {r.month}
                   </p>
                   <p className="mt-0.5 text-[10.5px] text-[var(--ui-ink-2)]">
@@ -432,7 +432,7 @@ export default function ReportsPage() {
                         </span>
                       )}
                       {r.overview.reviews != null && (
-                        <span className="rounded-full bg-ink/[0.05] px-2 py-0.5 text-[9.5px] font-semibold text-ink/55 dark:bg-fog/[0.06] dark:text-fog/55">
+                        <span className="rounded-full bg-ink/[0.05] px-2 py-0.5 text-[9.5px] font-semibold text-ink/65 dark:bg-fog/[0.06] dark:text-fog/65">
                           ★ {r.overview.avg_rating ?? "—"} · {r.overview.reviews}
                         </span>
                       )}
@@ -447,7 +447,7 @@ export default function ReportsPage() {
                     <button
                       type="button"
                       onClick={() => setViewing(r)}
-                      className={`rounded-[8px] border border-[var(--ui-line)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)] ${FOCUS}`}
+                      className={`rounded-[8px] border border-[var(--ui-line)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ui-text)] transition hover:bg-[var(--ui-sunken)] ${FOCUS}`}
                     >
                       {copy.preview}
                     </button>
@@ -491,7 +491,7 @@ export default function ReportsPage() {
           >
             <div className="flex flex-wrap items-center gap-2 border-b border-[var(--ui-line)] px-4 py-2.5">
               <GoogleBusinessLogo size={15} />
-              <p className="min-w-0 flex-1 truncate text-[12.5px] font-bold text-[var(--ui-ink)]">
+              <p className="min-w-0 flex-1 truncate text-[12.5px] font-bold text-[var(--ui-text)]">
                 {nameOf(viewing.channel_id)} · {viewing.month} ·{" "}
                 {copy.version.replace("{n}", String(viewing.version))}
               </p>
@@ -505,7 +505,7 @@ export default function ReportsPage() {
                 type="button"
                 onClick={() => setViewing(null)}
                 aria-label={copy.close}
-                className={`rounded-[8px] border border-[var(--ui-line)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ui-ink)] ${FOCUS}`}
+                className={`rounded-[8px] border border-[var(--ui-line)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ui-text)] ${FOCUS}`}
               >
                 {copy.close}
               </button>

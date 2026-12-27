@@ -340,7 +340,7 @@ export default function CropEditor({
         <button
           type="button"
           onClick={onCancel}
-          className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-4 py-2 text-[12px] font-semibold text-[var(--ui-ink)]"
+          className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-4 py-2 text-[12px] font-semibold text-[var(--ui-text)]"
         >
           {c.cancel}
         </button>

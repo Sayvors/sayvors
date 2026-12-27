@@ -47,7 +47,7 @@ function TrendChip({ trend, copy }: { trend: number | null; copy: InsightsCopy }
           ? "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)]"
           : up
             ? "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]"
-            : "bg-[var(--ui-sunken)] text-[var(--ui-ink)]"
+            : "bg-[var(--ui-sunken)] text-[var(--ui-text)]"
       }`}
     >
       {!flat && (
@@ -100,7 +100,7 @@ function HeroStat({
         {label}
       </p>
       <p
-        className="mt-0.5 truncate text-[15px] font-bold capitalize text-[var(--ui-ink)]"
+        className="mt-0.5 truncate text-[15px] font-bold capitalize text-[var(--ui-text)]"
         title={value}
       >
         {value}
@@ -157,7 +157,7 @@ function ComplaintsByArea({
     <section aria-label={t.analytics.complaintsByArea} className="ui-card p-5">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h3 className="text-[14px] font-bold text-[var(--ui-ink)]">
+          <h3 className="text-[14px] font-bold text-[var(--ui-text)]">
             {t.analytics.complaintsByArea}
           </h3>
           <p className="text-[11px] text-[var(--ui-ink-2)]">
@@ -167,7 +167,7 @@ function ComplaintsByArea({
         </div>
         <div className="flex items-center gap-2">
           {top && (
-            <span className="rounded-[8px] bg-[var(--ui-sunken)] px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-[var(--ui-ink)]">
+            <span className="rounded-[8px] bg-[var(--ui-sunken)] px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-[var(--ui-text)]">
               Main complaint: {areaLabel(t, top.category)}
             </span>
           )}
@@ -185,7 +185,7 @@ function ComplaintsByArea({
           return (
             <li key={a.category}>
               <div className="flex items-center gap-2">
-                <span className="w-36 shrink-0 truncate text-[12px] font-semibold text-[var(--ui-ink)]">
+                <span className="w-36 shrink-0 truncate text-[12px] font-semibold text-[var(--ui-text)]">
                   {areaLabel(t, a.category)}
                 </span>
                 <span className="relative h-2 flex-1 overflow-hidden rounded-full bg-[var(--ui-sunken)]">
@@ -194,19 +194,19 @@ function ComplaintsByArea({
                     style={{ width: `${Math.max(3, (a.mentions / max) * 100)}%` }}
                   />
                 </span>
-                <span className="w-8 shrink-0 text-right text-[12px] font-bold tabular-nums text-[var(--ui-ink)]">
+                <span className="w-8 shrink-0 text-right text-[12px] font-bold tabular-nums text-[var(--ui-text)]">
                   {a.mentions}
                 </span>
                 <TrendChip trend={a.trend_pct} copy={copy} />
               </div>
               <div className="mt-1 flex flex-wrap items-center gap-1.5 pl-[152px] text-[10px] text-[var(--ui-ink-2)]">
                 {a.staff_named > 0 && (
-                  <span className="rounded-[8px] bg-[var(--ui-sunken)] px-1.5 py-px font-semibold text-[var(--ui-ink)]">
+                  <span className="rounded-[8px] bg-[var(--ui-sunken)] px-1.5 py-px font-semibold text-[var(--ui-text)]">
                     {a.staff_named} staff named
                   </span>
                 )}
                 {a.serious > 0 && (
-                  <span className="rounded-[8px] border border-[var(--ui-line-strong)] px-1.5 py-px font-bold text-[var(--ui-ink)]">
+                  <span className="rounded-[8px] border border-[var(--ui-line-strong)] px-1.5 py-px font-bold text-[var(--ui-text)]">
                     {a.serious} serious
                   </span>
                 )}
@@ -457,7 +457,7 @@ export default function InsightsPanel({ embedded = false }: { embedded?: boolean
 
           {hasConversation ? (
             <div className="ui-card mb-6 p-5">
-              <h2 className="text-[14px] font-bold text-[var(--ui-ink)]">
+              <h2 className="text-[14px] font-bold text-[var(--ui-text)]">
                 What customers ask
               </h2>
               <p className="mt-1 text-[11px] text-[var(--ui-ink-2)]">
@@ -484,10 +484,10 @@ export default function InsightsPanel({ embedded = false }: { embedded?: boolean
                         key={index}
                         className="flex items-center justify-between gap-2"
                       >
-                        <span className="min-w-0 flex-1 truncate text-[12.5px] text-[var(--ui-ink)]">
+                        <span className="min-w-0 flex-1 truncate text-[12.5px] text-[var(--ui-text)]">
                           {question.question}
                         </span>
-                        <span className="shrink-0 rounded-[8px] bg-[var(--ui-sunken)] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[var(--ui-ink)]">
+                        <span className="shrink-0 rounded-[8px] bg-[var(--ui-sunken)] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[var(--ui-text)]">
                           {question.count}
                         </span>
                       </li>
@@ -511,7 +511,7 @@ export default function InsightsPanel({ embedded = false }: { embedded?: boolean
                       .map((intent, index) => (
                         <span
                           key={index}
-                          className="rounded-[8px] bg-[var(--ui-sunken)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ui-ink)]"
+                          className="rounded-[8px] bg-[var(--ui-sunken)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ui-text)]"
                         >
                           {intent.intent}{" "}
                           <span className="text-[var(--ui-ink-2)]">
@@ -537,7 +537,7 @@ export default function InsightsPanel({ embedded = false }: { embedded?: boolean
 
           {!hasAny ? (
             <div className="ui-card flex flex-col items-center gap-3 px-6 py-12 text-center">
-              <p className="text-[14px] font-bold text-[var(--ui-ink)]">
+              <p className="text-[14px] font-bold text-[var(--ui-text)]">
                 {copy.emptyTitle}
               </p>
               <p className="max-w-md text-[12px] leading-relaxed text-[var(--ui-ink-2)]">

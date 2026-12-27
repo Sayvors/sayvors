@@ -76,7 +76,7 @@ export function ReplyComposer({
 
   if (phase === "done") {
     return (
-      <p className="mt-2 flex items-center gap-1.5 text-[11px] font-semibold text-[var(--ui-ink)]">
+      <p className="mt-2 flex items-center gap-1.5 text-[11px] font-semibold text-[var(--ui-text)]">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3 w-3" aria-hidden>
           <polyline points="20 6 9 17 4 12" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
@@ -116,12 +116,12 @@ export function ReplyComposer({
               setPhase("manual");
             }}
             disabled={busy}
-            className={`${btn} text-[var(--ui-ink)]`}
+            className={`${btn} text-[var(--ui-text)]`}
           >
             I&apos;ll type it
           </button>
         </div>
-        {error && <p className="mt-1 text-[10px] font-semibold text-[var(--ui-ink)]">{error}</p>}
+        {error && <p className="mt-1 text-[10px] font-semibold text-[var(--ui-text)]">{error}</p>}
       </div>
     );
   }
@@ -139,9 +139,9 @@ export function ReplyComposer({
           placeholder="Thank you so much for visiting us…"
           aria-label="Type your reply"
           autoFocus
-          className="ui-input w-full resize-y bg-[var(--ui-surface)] p-2.5 text-[12px] leading-relaxed text-[var(--ui-ink)] placeholder:text-[var(--ui-ink-2)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
+          className="ui-input w-full resize-y bg-[var(--ui-surface)] p-2.5 text-[12px] leading-relaxed text-[var(--ui-text)] placeholder:text-[var(--ui-ink-2)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
         />
-        {error && <p className="mt-1 text-[10px] font-semibold text-[var(--ui-ink)]">{error}</p>}
+        {error && <p className="mt-1 text-[10px] font-semibold text-[var(--ui-text)]">{error}</p>}
         <div className="mt-1.5 flex flex-wrap gap-1.5">
           <button
             onClick={() => {
@@ -179,7 +179,7 @@ export function ReplyComposer({
   return (
     <div className="mt-3 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)] p-3">
       <div className="mb-2 flex items-center justify-between">
-        <p className="text-[11px] font-semibold text-[var(--ui-ink)]">AI draft — review before publishing</p>
+        <p className="text-[11px] font-semibold text-[var(--ui-text)]">AI draft — review before publishing</p>
         {dirty && <span className="text-[10px] font-medium text-[var(--ui-ink-2)]">unsaved edits</span>}
       </div>
       <textarea
@@ -190,9 +190,9 @@ export function ReplyComposer({
         }}
         rows={4}
         aria-label="Reply draft"
-        className="ui-input w-full resize-y bg-[var(--ui-surface)] p-2.5 text-[12px] leading-relaxed text-[var(--ui-ink)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
+        className="ui-input w-full resize-y bg-[var(--ui-surface)] p-2.5 text-[12px] leading-relaxed text-[var(--ui-text)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
       />
-      {error && <p className="mt-1 text-[10px] font-semibold text-[var(--ui-ink)]">{error}</p>}
+      {error && <p className="mt-1 text-[10px] font-semibold text-[var(--ui-text)]">{error}</p>}
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         <button
           onClick={() => {
@@ -214,7 +214,7 @@ export function ReplyComposer({
             run(() => editReply(channelId, replyId, draft));
           }}
           disabled={busy || !dirty}
-          className={`${btn} bg-[var(--ui-surface)] text-[var(--ui-ink)]`}
+          className={`${btn} bg-[var(--ui-surface)] text-[var(--ui-text)]`}
         >
           Save edits
         </button>
@@ -225,7 +225,7 @@ export function ReplyComposer({
             run(() => regenerateReply(channelId, replyId));
           }}
           disabled={busy}
-          className={`${btn} bg-[var(--ui-surface)] text-[var(--ui-ink)]`}
+          className={`${btn} bg-[var(--ui-surface)] text-[var(--ui-text)]`}
         >
           Regenerate
         </button>

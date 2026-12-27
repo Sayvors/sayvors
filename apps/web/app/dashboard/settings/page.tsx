@@ -116,7 +116,7 @@ function Section({
         {eyebrow && (
           <p
             className={`text-[10px] font-bold uppercase tracking-[0.1em] ${
-              danger ? "text-red-500" : "text-ink/35 dark:text-fog/35"
+              danger ? "text-red-500" : "text-ink/65 dark:text-fog/65"
             }`}
           >
             {eyebrow}
@@ -129,7 +129,7 @@ function Section({
         >
           {title}
         </h2>
-        <p className="mt-1 max-w-3xl text-[12px] leading-relaxed text-ink/50 dark:text-fog/50">
+        <p className="mt-1 max-w-3xl text-[12px] leading-relaxed text-ink/65 dark:text-fog/65">
           {subtitle}
         </p>
       </header>
@@ -153,7 +153,7 @@ function Field({
     <div>
       <label className="mb-1.5 flex items-baseline gap-1.5 text-[12px] font-medium text-ink/70 dark:text-fog/70">
         <span>{label}</span>
-        {hint && <span className="font-normal text-ink/40 dark:text-fog/40">{hint}</span>}
+        {hint && <span className="font-normal text-ink/65 dark:text-fog/65">{hint}</span>}
         {varies ? <VariesBadge /> : null}
       </label>
       {children}
@@ -653,7 +653,7 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
         <Breadcrumbs items={[{ label: st.crumbs }]} />
         <div className="mt-2">
           <h1 className="text-[20px] font-bold text-ink dark:text-fog">{st.title}</h1>
-          <p className="mt-0.5 text-[13px] text-ink/50 dark:text-fog/50">
+          <p className="mt-0.5 text-[13px] text-ink/65 dark:text-fog/65">
             {st.sub}
           </p>
         </div>
@@ -690,7 +690,7 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
                 className={`rounded-[8px] border px-3 py-1.5 text-[12px] font-semibold transition focus-visible:outline focus-visible:outline-[2px] focus-visible:outline-offset-[-1px] focus-visible:outline-[var(--ui-ink)] ${
                   tab === tb.key
                     ? "border-ink/15 bg-ink/[0.06] text-ink dark:border-fog/20 dark:bg-fog/[0.08] dark:text-fog"
-                    : "border-transparent text-ink/55 hover:bg-ink/[0.04] dark:text-fog/55 dark:hover:bg-fog/[0.06]"
+                    : "border-transparent text-ink/65 hover:bg-ink/[0.04] dark:text-fog/65 dark:hover:bg-fog/[0.06]"
                 }`}
               >
                 {tb.label}
@@ -766,7 +766,7 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
             <h2 className="text-[15px] font-bold text-ink dark:text-fog">
               {confirmBulk.title}
             </h2>
-            <p className="mt-1 text-[12px] text-ink/50 dark:text-fog/50">
+            <p className="mt-1 text-[12px] text-ink/65 dark:text-fog/65">
               {fill(st.confirmApplies, { n: fmt(confirmBulk.branches.length), names: confirmBulk.branches.map((b) => b.name).join(", ") })}
             </p>
             <ul className="mt-3 max-h-48 space-y-1.5 overflow-y-auto rounded-[8px] bg-ink/[0.03] p-3 text-[12.5px] text-ink/70 dark:bg-fog/[0.04] dark:text-fog/70">
@@ -906,7 +906,7 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
                   top implied it governed everything. */}
               <div className="flex flex-wrap items-end justify-between gap-3 rounded-[8px] border border-ink/[0.08] bg-white px-5 py-4 dark:border-fog/[0.08] dark:bg-ink">
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-ink/35 dark:text-fog/35">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-ink/65 dark:text-fog/65">
                     {st.configuring}
                   </p>
                   <p className="mt-1 text-[13px] font-semibold text-ink dark:text-fog">
@@ -914,7 +914,7 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
                   </p>
                 </div>
                 {channels.length > 0 && (
-                  <label className="block text-[11px] font-bold text-ink/55 dark:text-fog/55">
+                  <label className="block text-[11px] font-bold text-ink/65 dark:text-fog/65">
                     {st.location}
                     <select
                       value={selectedId ?? ""}
@@ -970,7 +970,7 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
                         />
                         <span>
                           <span className="block text-[13px] font-semibold text-ink dark:text-fog">{l.label}</span>
-                          <span className="block text-[11px] text-ink/45 dark:text-fog/45">{l.hint}</span>
+                          <span className="block text-[11px] text-ink/65 dark:text-fog/65">{l.hint}</span>
                         </span>
                       </label>
                     ))}
@@ -1075,7 +1075,7 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
                           {label}
                           {bulk?.varies.has(varyKey) ? <VariesBadge /> : null}
                         </span>
-                        <span className="block text-[11px] text-ink/45 dark:text-fog/45">{hint}</span>
+                        <span className="block text-[11px] text-ink/65 dark:text-fog/65">{hint}</span>
                       </span>
                     </label>
                   );
@@ -1141,7 +1141,7 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
                       {st.edited.label}
                       {bulk?.varies.has("editedAutopost") ? <VariesBadge /> : null}
                     </span>
-                    <span className="block text-[11px] text-ink/45 dark:text-fog/45">
+                    <span className="block text-[11px] text-ink/65 dark:text-fog/65">
                       {st.edited.hint}
                     </span>
                   </span>
@@ -1186,7 +1186,7 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
                       {st.handoff.label}
                       {bulk?.varies.has("handoffLink") ? <VariesBadge /> : null}
                     </span>
-                    <span className="block text-[11px] text-ink/45 dark:text-fog/45">
+                    <span className="block text-[11px] text-ink/65 dark:text-fog/65">
                       {st.handoff.hint}
                     </span>
                   </span>
@@ -1231,7 +1231,7 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
                         ))}
                     </select>
                   </label>
-                  <p className="mt-1 text-[11px] leading-relaxed text-ink/45 dark:text-fog/45">
+                  <p className="mt-1 text-[11px] leading-relaxed text-ink/65 dark:text-fog/65">
                     {st.handoff.ttlBody}
                   </p>
                   <button
@@ -1257,7 +1257,7 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
                 </div>
               </Section>
 
-              <p className="rounded-[8px] border border-ink/[0.06] bg-white/60 px-4 py-3 text-[12px] text-ink/55 dark:border-fog/[0.06] dark:bg-ink/60 dark:text-fog/55">
+              <p className="rounded-[8px] border border-ink/[0.06] bg-white/60 px-4 py-3 text-[12px] text-ink/65 dark:border-fog/[0.06] dark:bg-ink/60 dark:text-fog/65">
                 {st.recap.repliesIn} <strong>{langName}</strong>
                 {langName !== st.recap.langEn && <> ({dialectName(dialect)})</>} · {st.recap.tone} <strong className="capitalize">{tone}</strong> · {st.recap.country}{" "}
                 <strong>{countryName}</strong> {st.recap.promo}{" "}
@@ -1271,7 +1271,7 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
               <p className="text-[14px] font-semibold text-ink/70 dark:text-fog/70">
                 {st.emptyGoogleTitle}
               </p>
-              <p className="mx-auto mt-1 max-w-md text-[12px] leading-relaxed text-ink/45 dark:text-fog/45">
+              <p className="mx-auto mt-1 max-w-md text-[12px] leading-relaxed text-ink/65 dark:text-fog/65">
                 {st.emptyGoogleBody}
               </p>
             </div>
@@ -1287,7 +1287,7 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
               subtitle={st.social.sub}
             >
               {metaConnections.length === 0 ? (
-                <p className="text-[12px] text-ink/45 dark:text-fog/45">
+                <p className="text-[12px] text-ink/65 dark:text-fog/65">
                   {st.social.empty}
                 </p>
               ) : (
@@ -1298,7 +1298,7 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
                         <p className="text-[13px] font-semibold text-ink dark:text-fog">
                           {PROVIDER_LABELS[c.provider] ?? c.provider}
                         </p>
-                        <p className="text-[11px] text-ink/40 dark:text-fog/40">
+                        <p className="text-[11px] text-ink/65 dark:text-fog/65">
                           {fill(st.social.connectedOn, { date: new Date(c.created_at).toLocaleDateString(dateLocale) })} · {c.status}
                         </p>
                       </div>
@@ -1329,7 +1329,7 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
       >
         <div className="space-y-2">
           {metaConnections.length === 0 ? (
-            <p className="text-[12px] text-ink/40 dark:text-fog/40">{st.danger.empty}</p>
+            <p className="text-[12px] text-ink/65 dark:text-fog/65">{st.danger.empty}</p>
           ) : (
             metaConnections.map((c) => (
               <div
@@ -1339,11 +1339,11 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
                 <div className="min-w-0">
                   <p className="text-[13px] font-semibold text-ink dark:text-fog">
                     {PROVIDER_LABELS[c.provider] ?? c.provider}
-                    <span className="ml-2 rounded bg-ink/[0.06] px-1.5 py-0.5 text-[10px] font-bold uppercase text-ink/45 dark:bg-fog/[0.08] dark:text-fog/45">
+                    <span className="ml-2 rounded bg-ink/[0.06] px-1.5 py-0.5 text-[10px] font-bold uppercase text-ink/65 dark:bg-fog/[0.08] dark:text-fog/65">
                       {c.status}
                     </span>
                   </p>
-                  <p className="text-[11px] text-ink/40 dark:text-fog/40">
+                  <p className="text-[11px] text-ink/65 dark:text-fog/65">
                     Connected {new Date(c.created_at).toLocaleDateString(dateLocale)}
                   </p>
                 </div>
@@ -1375,7 +1375,7 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-ink/[0.06] bg-white px-4 py-3 dark:border-fog/[0.08] dark:bg-ink">
             <div className="min-w-0">
               <p className="text-[13px] font-semibold text-ink dark:text-fog">{st.privacy.exportTitle}</p>
-              <p className="text-[11px] text-ink/40 dark:text-fog/40">
+              <p className="text-[11px] text-ink/65 dark:text-fog/65">
                 {st.privacy.exportBody}
               </p>
             </div>
@@ -1398,7 +1398,7 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
               <p className="text-[13px] font-semibold text-amber-800 dark:text-amber-300">
                 {st.privacy.delScheduled}
               </p>
-              <p className="mt-1 text-[11px] text-ink/55 dark:text-fog/55">
+              <p className="mt-1 text-[11px] text-ink/65 dark:text-fog/65">
                 {st.privacy.delBodyPre}{" "}
                 <strong>
                   {deletion.scheduled_for
@@ -1433,7 +1433,7 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
                 <p className="text-[13px] font-semibold text-red-600 dark:text-red-400">
                   {st.privacy.delTitle}
                 </p>
-                <p className="text-[11px] text-ink/40 dark:text-fog/40">
+                <p className="text-[11px] text-ink/65 dark:text-fog/65">
                   {st.privacy.delBody}
                 </p>
               </div>
@@ -1475,7 +1475,7 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
               <summary className="cursor-pointer text-[11px] font-semibold text-ink/60 dark:text-fog/60">
                 {st.privacy.modalDetails}
               </summary>
-              <p className="mt-2 text-[11px] leading-relaxed text-ink/55 dark:text-fog/55">
+              <p className="mt-2 text-[11px] leading-relaxed text-ink/65 dark:text-fog/65">
                 {st.privacy.modalDetailsBody}
               </p>
             </details>
@@ -1543,7 +1543,7 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
               {st.dangerModal.bodyPre}{" "}
               <strong>{st.dangerModal.bodyPost}</strong>
             </p>
-            <label className="mt-3 block text-[11px] font-semibold text-ink/55 dark:text-fog/55">
+            <label className="mt-3 block text-[11px] font-semibold text-ink/65 dark:text-fog/65">
               {st.dangerModal.typePre} <span className="font-sans text-red-600 dark:text-red-400">DELETE MY DATA</span> {st.dangerModal.typePost}
               <input
                 autoFocus
@@ -1561,7 +1561,7 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
                   setDangerPhrase("");
                 }}
                 disabled={dangerBusy !== null}
-                className="rounded-[8px] px-3 py-1.5 text-[12px] font-semibold text-ink/50 transition hover:bg-ink/[0.04] disabled:opacity-50 dark:text-fog/50"
+                className="rounded-[8px] px-3 py-1.5 text-[12px] font-semibold text-ink/65 transition hover:bg-ink/[0.04] disabled:opacity-50 dark:text-fog/65"
               >
                 {st.dangerModal.cancel}
               </button>

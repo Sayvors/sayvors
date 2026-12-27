@@ -19,7 +19,7 @@ const RESPONSE_TONE_CLASS: Record<ResponseTone, string> = {
   good: "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400",
   watch: "bg-amber-50 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300",
   weak: "bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-400",
-  unknown: "text-[#6F6685]",
+  unknown: "text-[#5A5270]",
 };
 
 /** Response coverage per business, using only reviews inside the admin
@@ -125,13 +125,13 @@ export default function ReviewResponseTable({
                   key={subject.key}
                   scope="col"
                   className={`min-w-[150px] border-b border-r border-[var(--ui-line)] px-3 py-2 text-[10px] font-bold uppercase tracking-wide text-[#3B2D5E] last:border-r-0 ${
-                    subject.key.startsWith("own:") ? "bg-[#F3EEFB]" : "bg-[#FAFAFB]"
+                    subject.key.startsWith("own:") ? "bg-fog" : "bg-[#FAFAFB]"
                   }`}
                 >
                   <span className="block truncate" title={subject.name ?? undefined}>
                     {subject.name || "—"}
                   </span>
-                  <span className="mt-0.5 block text-[8px] font-semibold normal-case tracking-normal text-[#6F6685]">
+                  <span className="mt-0.5 block text-[8px] font-semibold normal-case tracking-normal text-[#5A5270]">
                     {subject.key.startsWith("own:") ? c.yourLocation : c.googleListing}
                   </span>
                 </th>

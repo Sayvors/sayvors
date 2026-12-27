@@ -40,7 +40,7 @@ export default function ProfileStrength({ profile }: { profile: Profile }) {
           <h2 id="strength-title" className="text-[17px] font-black tracking-tight text-ink dark:text-fog">
           {pf.strengthTitle}
           </h2>
-          <p className="mt-0.5 text-[11.5px] text-ink/50 dark:text-fog/50">
+          <p className="mt-0.5 text-[11.5px] text-ink/65 dark:text-fog/65">
             {fill(pf.strengthSub, { done: fmt(done), total: fmt(checks.length) })}
           </p>
         </div>
@@ -71,10 +71,10 @@ export default function ProfileStrength({ profile }: { profile: Profile }) {
       ) : (
         <ul className="mt-4 space-y-2">
           {missing.slice(0, 4).map((check) => (
-            <li key={check.label} className="flex items-center gap-2 text-[11.5px] text-ink/55 dark:text-fog/55">
+            <li key={check.label} className="flex items-center gap-2 text-[11.5px] text-ink/65 dark:text-fog/65">
               <span
                 aria-hidden
-                className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-ink/20 text-[9px] font-bold text-ink/40 dark:border-white/25 dark:text-fog/40"
+                className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-ink/20 text-[9px] font-bold text-ink/65 dark:border-white/25 dark:text-fog/65"
               >
                 +
               </span>

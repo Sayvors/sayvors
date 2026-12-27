@@ -10,7 +10,7 @@ export default function ProfileSupport({
   return (
     <section aria-label="Security and support" className="rounded-[8px] border border-ink/10 bg-white p-5 shadow-sm">
       <h3 className="text-[14px] font-bold text-ink">Security & support</h3>
-      <p className="mb-4 text-[11px] text-ink/45">Sessions, version, and help in one place.</p>
+      <p className="mb-4 text-[11px] text-ink/65">Sessions, version, and help in one place.</p>
 
       <div className="space-y-3">
         <div className="rounded-[8px] bg-fog/60 px-4 py-3">
@@ -21,7 +21,7 @@ export default function ProfileSupport({
             </span>
           </div>
           {sessions.length === 0 ? (
-            <p className="mt-1 text-[11px] text-ink/45">No other active sessions.</p>
+            <p className="mt-1 text-[11px] text-ink/65">No other active sessions.</p>
           ) : (
             <ul className="mt-2 max-h-32 space-y-1.5 overflow-y-auto">
               {sessions.slice(0, 5).map((s) => (
@@ -37,7 +37,7 @@ export default function ProfileSupport({
         <div className="flex items-center justify-between rounded-[8px] bg-fog/60 px-4 py-3">
           <div>
             <p className="text-[12px] font-semibold text-ink">App version</p>
-            <p className="text-[10px] text-ink/40">Latest stable release</p>
+            <p className="text-[10px] text-ink/65">Latest stable release</p>
           </div>
           <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-[10px] font-bold text-emerald-700">
             v2.4.1
@@ -47,7 +47,7 @@ export default function ProfileSupport({
         <div className="flex items-center justify-between rounded-[8px] bg-fog/60 px-4 py-3">
           <div>
             <p className="text-[12px] font-semibold text-ink">System status</p>
-            <p className="text-[10px] text-ink/40">All systems operational</p>
+            <p className="text-[10px] text-ink/65">All systems operational</p>
           </div>
           <span className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700">
             <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden />

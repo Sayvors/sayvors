@@ -223,7 +223,7 @@ const CELL_TONE: Record<string, string> = {
   top3: "bg-emerald-500 text-white",
   mid: "bg-amber-400 text-ink",
   low: "bg-coral text-white",
-  missing: "bg-ink/[0.06] text-ink/35 dark:bg-fog/[0.08] dark:text-fog/35",
+  missing: "bg-ink/[0.06] text-ink/65 dark:bg-fog/[0.08] dark:text-fog/65",
 };
 
 function toneFor(point: RankPoint): keyof typeof CELL_TONE {
@@ -245,7 +245,7 @@ function RankGridGuide({ copy }: { copy: Copy }) {
       </p>
       <h2
         id="rank-grid-info-title"
-        className="mt-1 text-[15px] font-bold tracking-tight text-[var(--ui-ink)] sm:text-[16px]"
+        className="mt-1 text-[15px] font-bold tracking-tight text-[var(--ui-text)] sm:text-[16px]"
       >
         {copy.infoTitle}
       </h2>
@@ -256,7 +256,7 @@ function RankGridGuide({ copy }: { copy: Copy }) {
         {copy.infoOrientation}
       </p>
 
-      <h3 className="mt-4 text-[12.5px] font-bold text-[var(--ui-ink)]">
+      <h3 className="mt-4 text-[12.5px] font-bold text-[var(--ui-text)]">
         {copy.areaTitle}
       </h3>
       <div className="mt-2 grid gap-2.5 sm:grid-cols-3">
@@ -266,7 +266,7 @@ function RankGridGuide({ copy }: { copy: Copy }) {
             className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3"
           >
             <div className="flex items-baseline justify-between gap-2">
-              <span className="text-[15px] font-bold text-[var(--ui-ink)]">
+              <span className="text-[15px] font-bold text-[var(--ui-text)]">
                 {item.size}
               </span>
               <span className="text-[10.5px] font-semibold text-[var(--ui-ink-2)]">
@@ -280,19 +280,19 @@ function RankGridGuide({ copy }: { copy: Copy }) {
             <dl className="mt-2 space-y-1 text-[11px]">
               <div className="flex items-center justify-between gap-2">
                 <dt className="text-[var(--ui-ink-2)]">{copy.points}</dt>
-                <dd className="font-bold tabular-nums text-[var(--ui-ink)]">
+                <dd className="font-bold tabular-nums text-[var(--ui-text)]">
                   {item.points}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-2">
                 <dt className="text-[var(--ui-ink-2)]">{copy.spacing}</dt>
-                <dd className="font-bold tabular-nums text-[var(--ui-ink)]">
+                <dd className="font-bold tabular-nums text-[var(--ui-text)]">
                   {item.spacing} {copy.kmUnit}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-2">
                 <dt className="text-[var(--ui-ink-2)]">{copy.cost}</dt>
-                <dd className="font-bold tabular-nums text-[var(--ui-ink)]">
+                <dd className="font-bold tabular-nums text-[var(--ui-text)]">
                   {item.points}
                 </dd>
               </div>
@@ -306,7 +306,7 @@ function RankGridGuide({ copy }: { copy: Copy }) {
 
       <div className="mt-4 grid gap-3 lg:grid-cols-2">
         <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-4">
-          <h3 className="text-[12.5px] font-bold text-[var(--ui-ink)]">
+          <h3 className="text-[12.5px] font-bold text-[var(--ui-text)]">
             {copy.infoHowTitle}
           </h3>
           <ol className="mt-2 space-y-2">
@@ -322,13 +322,13 @@ function RankGridGuide({ copy }: { copy: Copy }) {
         </div>
 
         <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-4">
-          <h3 className="text-[12.5px] font-bold text-[var(--ui-ink)]">
+          <h3 className="text-[12.5px] font-bold text-[var(--ui-text)]">
             {copy.infoMetricsTitle}
           </h3>
           <dl className="mt-2 space-y-2 text-[11.5px] leading-relaxed">
             {copy.infoMetrics.map((item) => (
               <div key={item.label}>
-                <dt className="font-bold text-[var(--ui-ink)]">{item.label}</dt>
+                <dt className="font-bold text-[var(--ui-text)]">{item.label}</dt>
                 <dd className="mt-0.5 text-[var(--ui-ink-2)]">{item.text}</dd>
               </div>
             ))}
@@ -426,7 +426,7 @@ function Heatmap({
       >
         {copy.compassSouth}
       </div>
-      <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-[10.5px] font-semibold text-ink/55 dark:text-fog/55">
+      <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-[10.5px] font-semibold text-ink/65 dark:text-fog/65">
         {[
           { tone: "top3", label: copy.legendTop3 },
           { tone: "mid", label: copy.legendMid },
@@ -525,7 +525,7 @@ export default function LocalRankPage() {
           <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--ui-ink-2)]">
             {copy.eyebrow}
           </p>
-          <h1 className="mt-1 text-[20px] font-bold tracking-tight text-[var(--ui-ink)] sm:text-[24px]">
+          <h1 className="mt-1 text-[20px] font-bold tracking-tight text-[var(--ui-text)] sm:text-[24px]">
             {copy.title}
           </h1>
           <p className="mt-1 max-w-2xl text-[12px] leading-relaxed text-[var(--ui-ink-2)] sm:text-[13px]">
@@ -535,7 +535,7 @@ export default function LocalRankPage() {
 
         {channelsQuery.isPending ? null : channels.length === 0 ? (
           <div className="rounded-[8px] border border-dashed border-[var(--ui-line-strong)] bg-[var(--ui-surface)] p-8 text-center">
-            <p className="text-[14px] font-semibold text-[var(--ui-ink)]">{copy.noChannels}</p>
+            <p className="text-[14px] font-semibold text-[var(--ui-text)]">{copy.noChannels}</p>
             <Link
               href="/dashboard/channels"
               className="mt-3 inline-block rounded-[8px] bg-deep-violet px-4 py-2 text-[12px] font-semibold text-white"
@@ -558,7 +558,7 @@ export default function LocalRankPage() {
                       setChannelId(e.target.value);
                       setSelectedRunId(null);
                     }}
-                    className="h-9 w-full rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 text-[12px] font-semibold text-[var(--ui-ink)] outline-none"
+                    className="h-9 w-full rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 text-[12px] font-semibold text-[var(--ui-text)] outline-none"
                   >
                     {channels.map((c) => (
                       <option key={c.id} value={c.id}>
@@ -579,7 +579,7 @@ export default function LocalRankPage() {
                     }}
                     placeholder={copy.keywordPh}
                     maxLength={120}
-                    className="h-9 w-full rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 text-[12px] text-[var(--ui-ink)] outline-none focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-line-strong)]"
+                    className="h-9 w-full rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 text-[12px] text-[var(--ui-text)] outline-none focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-line-strong)]"
                   />
                 </label>
                 <div role="group" aria-label={copy.grid} className="flex h-9 items-center gap-0.5 rounded-[8px] border border-[var(--ui-line)] p-0.5">
@@ -645,7 +645,7 @@ export default function LocalRankPage() {
               </div>
             ) : runs.length === 0 ? (
               <div className="rounded-[8px] border border-dashed border-[var(--ui-line-strong)] bg-[var(--ui-surface)] p-8 text-center">
-                <p className="text-[14px] font-semibold text-[var(--ui-ink)]">{copy.emptyTitle}</p>
+                <p className="text-[14px] font-semibold text-[var(--ui-text)]">{copy.emptyTitle}</p>
                 <p className="mx-auto mt-1 max-w-sm text-[12px] leading-5 text-[var(--ui-ink-2)]">
                   {copy.emptyBody}
                 </p>
@@ -656,7 +656,7 @@ export default function LocalRankPage() {
                 <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5 sm:p-4">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="truncate text-[14px] font-bold text-[var(--ui-ink)]">
+                      <p className="truncate text-[14px] font-bold text-[var(--ui-text)]">
                         {run.keyword}
                       </p>
                       <p className="text-[11px] text-[var(--ui-ink-2)]">
@@ -698,7 +698,7 @@ export default function LocalRankPage() {
                         <dt className="text-[9px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
                           {s.label}
                         </dt>
-                        <dd className="mt-0.5 text-[16px] font-bold tabular-nums text-[var(--ui-ink)]">
+                        <dd className="mt-0.5 text-[16px] font-bold tabular-nums text-[var(--ui-text)]">
                           {s.value}
                         </dd>
                       </div>
@@ -775,7 +775,7 @@ export default function LocalRankPage() {
                           }`}
                         >
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate text-[12px] font-semibold text-[var(--ui-ink)]">
+                            <span className="block truncate text-[12px] font-semibold text-[var(--ui-text)]">
                               {r.keyword}
                             </span>
                             <span className="block text-[10.5px] text-[var(--ui-ink-2)]">
@@ -786,7 +786,7 @@ export default function LocalRankPage() {
                             </span>
                           </span>
                           <span className="shrink-0 text-end">
-                            <span className="block text-[12px] font-bold tabular-nums text-[var(--ui-ink)]">
+                            <span className="block text-[12px] font-bold tabular-nums text-[var(--ui-text)]">
                               {r.avg_rank === null ? copy.none : `#${r.avg_rank}`}
                             </span>
                             <span className="block text-[10px] text-[var(--ui-ink-2)]">

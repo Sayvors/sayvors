@@ -104,7 +104,7 @@ export default function FoodicsProducts() {
 
   return (
     <section className="rounded-[8px] border border-ink/[0.06] bg-white p-4 dark:border-fog/[0.07] dark:bg-ink sm:p-5">
-      <h2 className="text-[15px] font-semibold text-[var(--ui-ink)]">{copy.title}</h2>
+      <h2 className="text-[15px] font-semibold text-[var(--ui-text)]">{copy.title}</h2>
       <p className="mt-0.5 text-[11.5px] text-[var(--ui-ink-2)]">{copy.sub}</p>
 
       <input
@@ -128,7 +128,7 @@ export default function FoodicsProducts() {
           ))}
         </div>
       ) : items.length === 0 ? (
-        <p className="mt-4 rounded-[8px] bg-ink/[0.03] px-3 py-4 text-center text-[12px] text-ink/45 dark:bg-fog/[0.05] dark:text-fog/45">
+        <p className="mt-4 rounded-[8px] bg-ink/[0.03] px-3 py-4 text-center text-[12px] text-ink/65 dark:bg-fog/[0.05] dark:text-fog/65">
           {query.trim() ? copy.noMatch : copy.empty}
         </p>
       ) : (
@@ -140,7 +140,7 @@ export default function FoodicsProducts() {
                   {product.name}
                 </span>
                 {product.category && (
-                  <span className="block truncate text-[10.5px] uppercase tracking-wide text-ink/35 dark:text-fog/35">
+                  <span className="block truncate text-[10.5px] uppercase tracking-wide text-ink/65 dark:text-fog/65">
                     {product.category}
                   </span>
                 )}
@@ -158,7 +158,7 @@ export default function FoodicsProducts() {
                 {product.in_stock ? copy.inStock : copy.soldOut}
               </span>
               {!product.active && (
-                <span className="shrink-0 rounded-full bg-ink/[0.05] px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-ink/40 dark:bg-fog/[0.06] dark:text-fog/40">
+                <span className="shrink-0 rounded-full bg-ink/[0.05] px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-ink/65 dark:bg-fog/[0.06] dark:text-fog/65">
                   {copy.hidden}
                 </span>
               )}

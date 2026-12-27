@@ -63,7 +63,7 @@ export function RangeChannelControls({
   const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   const rangeBtn = (active: boolean) =>
     `rounded-[8px] px-2.5 py-1 text-[11px] font-semibold transition focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)] ${
-      active ? "border border-[var(--ui-line)] bg-[var(--ui-surface)] text-[var(--ui-ink)]" : "text-[var(--ui-ink-2)] hover:text-[var(--ui-ink)]"
+      active ? "border border-[var(--ui-line)] bg-[var(--ui-surface)] text-[var(--ui-text)]" : "text-[var(--ui-ink-2)] hover:text-[var(--ui-text)]"
     }`;
   return (
     <div className="flex items-center gap-2">
@@ -72,7 +72,7 @@ export function RangeChannelControls({
           value={channelId ?? ""}
           onChange={(e) => setChannelId(e.target.value || null)}
           aria-label={cc.filterAria}
-          className="ui-input h-8 bg-[var(--ui-surface)] px-2 text-[12px] text-[var(--ui-ink)] transition focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
+          className="ui-input h-8 bg-[var(--ui-surface)] px-2 text-[12px] text-[var(--ui-text)] transition focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
         >
           <option value="">{cc.all}</option>
           {channels.map((c) => (

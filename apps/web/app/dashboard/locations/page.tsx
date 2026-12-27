@@ -190,9 +190,9 @@ const BADGE_STYLES: Record<BadgeStatus, string> = {
   pending: "bg-amber-100 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300",
   rejected: "bg-red-100 text-red-700 dark:bg-red-500/10 dark:text-red-300",
   google_updated: "bg-sky-100 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300",
-  draft: "bg-ink/[0.05] text-ink/45 dark:bg-fog/[0.06] dark:text-fog/45",
-  pushed: "bg-ink/[0.05] text-ink/55 dark:bg-fog/[0.06] dark:text-fog/55",
-  unspecified: "bg-ink/[0.05] text-ink/45 dark:bg-fog/[0.06] dark:text-fog/45",
+  draft: "bg-ink/[0.05] text-ink/65 dark:bg-fog/[0.06] dark:text-fog/65",
+  pushed: "bg-ink/[0.05] text-ink/65 dark:bg-fog/[0.06] dark:text-fog/65",
+  unspecified: "bg-ink/[0.05] text-ink/65 dark:bg-fog/[0.06] dark:text-fog/65",
 };
 
 function resolveSectionStatus(
@@ -241,7 +241,7 @@ function TemplatePicker({
   return (
     <div className="flex flex-wrap items-end gap-2 rounded-[10px] border border-ink/[0.06] bg-ink/[0.02] p-3 dark:border-fog/[0.06] dark:bg-fog/[0.03]">
       <label className="min-w-[200px] flex-1">
-        <span className="mb-1 block text-[10px] font-bold uppercase tracking-[0.12em] text-ink/45 dark:text-fog/45">
+        <span className="mb-1 block text-[10px] font-bold uppercase tracking-[0.12em] text-ink/65 dark:text-fog/65">
           {copy.templatesLabel}
         </span>
         <select
@@ -264,7 +264,7 @@ function TemplatePicker({
       {range ? (
         <>
           <label>
-            <span className="mb-1 block text-[10px] font-bold uppercase tracking-[0.12em] text-ink/45 dark:text-fog/45">
+            <span className="mb-1 block text-[10px] font-bold uppercase tracking-[0.12em] text-ink/65 dark:text-fog/65">
               {copy.templateStartDate}
             </span>
             <input
@@ -275,7 +275,7 @@ function TemplatePicker({
             />
           </label>
           <label>
-            <span className="mb-1 block text-[10px] font-bold uppercase tracking-[0.12em] text-ink/45 dark:text-fog/45">
+            <span className="mb-1 block text-[10px] font-bold uppercase tracking-[0.12em] text-ink/65 dark:text-fog/65">
               {copy.templateDays}
             </span>
             <input
@@ -362,7 +362,7 @@ function BulkGoogleCurrentPanel({
         {rows.map((row) => (
           <li key={row.id}>
             <span className="font-semibold text-ink dark:text-fog">{row.name}</span>
-            <span className="text-ink/55 dark:text-fog/55">: {row.lines.join(", ")}</span>
+            <span className="text-ink/65 dark:text-fog/65">: {row.lines.join(", ")}</span>
           </li>
         ))}
       </ul>
@@ -539,7 +539,7 @@ function GoogleStatusBar({
         <span className="font-semibold text-ink dark:text-fog">
           {copy.googleStatusTitle}
         </span>
-        <span className="text-ink/50 dark:text-fog/50">{checked}</span>
+        <span className="text-ink/65 dark:text-fog/65">{checked}</span>
         {stale && (
           <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
             {copy.googleStatusStale}
@@ -720,7 +720,7 @@ function PendingDiff({
       </span>
       {before != null && (
         <>
-          <span className="line-through text-ink/35 dark:text-fog/35">{before}</span>
+          <span className="line-through text-ink/65 dark:text-fog/65">{before}</span>
           <span aria-hidden className="font-bold text-amber-500">&rarr;</span>
         </>
       )}
@@ -840,7 +840,7 @@ function CompletenessCard({ profile }: { profile: LocationSnapshot }) {
   if (query.isPending) {
     return (
       <div className={card} aria-busy="true">
-        <p className="text-[12px] text-ink/40 dark:text-fog/40">{hc.loading}</p>
+        <p className="text-[12px] text-ink/65 dark:text-fog/65">{hc.loading}</p>
       </div>
     );
   }
@@ -878,12 +878,12 @@ function CompletenessCard({ profile }: { profile: LocationSnapshot }) {
           {hc.grades[data.grade]}
         </span>
       </div>
-      <p className="mt-0.5 text-[11px] leading-relaxed text-ink/45 dark:text-fog/45">{hc.sub}</p>
+      <p className="mt-0.5 text-[11px] leading-relaxed text-ink/65 dark:text-fog/65">{hc.sub}</p>
 
       <div className="mt-3 flex items-center gap-3">
         <p className={`font-display text-[30px] font-bold leading-none tabular-nums ${tone}`}>
           {data.score}
-          <span className="text-[13px] font-semibold text-ink/35 dark:text-fog/35">/100</span>
+          <span className="text-[13px] font-semibold text-ink/65 dark:text-fog/65">/100</span>
         </p>
         <div
           className="h-2 flex-1 overflow-hidden rounded-full bg-ink/[0.06] dark:bg-fog/[0.08]"
@@ -899,7 +899,7 @@ function CompletenessCard({ profile }: { profile: LocationSnapshot }) {
 
       {notOk.length > 0 ? (
         <section className="mt-3">
-          <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/40 dark:text-fog/40">
+          <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/65 dark:text-fog/65">
             {hc.fixNext}
           </p>
           <ul className="mt-1.5 space-y-1.5">
@@ -917,12 +917,12 @@ function CompletenessCard({ profile }: { profile: LocationSnapshot }) {
                 </span>
                 <span className="min-w-0">
                   <span className="font-semibold text-ink/80 dark:text-fog/80">{label(c)}</span>
-                  <span className="text-ink/45 dark:text-fog/45"> · {fix(c)}</span>
+                  <span className="text-ink/65 dark:text-fog/65"> · {fix(c)}</span>
                   {c.detail && (
-                    <span className="block text-[10.5px] text-ink/35 dark:text-fog/35">{c.detail}</span>
+                    <span className="block text-[10.5px] text-ink/65 dark:text-fog/65">{c.detail}</span>
                   )}
                 </span>
-                <span className="ml-auto shrink-0 text-[10px] tabular-nums text-ink/35 dark:text-fog/35">
+                <span className="ml-auto shrink-0 text-[10px] tabular-nums text-ink/65 dark:text-fog/65">
                   {hc.points(c.points, c.max_points)}
                 </span>
               </li>
@@ -939,7 +939,7 @@ function CompletenessCard({ profile }: { profile: LocationSnapshot }) {
             type="button"
             onClick={() => setShowPassing((v) => !v)}
             aria-expanded={showPassing}
-            className="text-[11px] font-semibold text-ink/45 transition hover:text-ink/70 dark:text-fog/45 dark:hover:text-fog/70"
+            className="text-[11px] font-semibold text-ink/65 transition hover:text-ink/70 dark:text-fog/65 dark:hover:text-fog/70"
           >
             {hc.passing} ({ok.length}) {showPassing ? "▾" : "▸"}
           </button>
@@ -948,7 +948,7 @@ function CompletenessCard({ profile }: { profile: LocationSnapshot }) {
               {ok.map((c) => (
                 <li
                   key={c.key}
-                  className="flex items-center gap-2 text-[11.5px] text-ink/55 dark:text-fog/55"
+                  className="flex items-center gap-2 text-[11.5px] text-ink/65 dark:text-fog/65"
                 >
                   <span
                     aria-hidden
@@ -1826,7 +1826,7 @@ const bulk: BulkScope | null = isBulk
               {hasExpired ? copy.googleExpired : locations.length ? copy.googleConnected : copy.googleNotConnected}
             </span>
           </div>
-          <p className="text-[13px] text-ink/45 dark:text-fog/45">{copy.subtitle}</p>
+          <p className="text-[13px] text-ink/65 dark:text-fog/65">{copy.subtitle}</p>
           <Link
             href="/dashboard/help#verification"
             className="inline-flex text-[11px] font-semibold text-deep-violet underline underline-offset-2"
@@ -1870,7 +1870,7 @@ const bulk: BulkScope | null = isBulk
                   ))}
                   {locations.length === 0 && <option value="">{copy.noLocations}</option>}
                 </select>
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden className="pointer-events-none absolute end-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink/35 dark:text-fog/35">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden className="pointer-events-none absolute end-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink/65 dark:text-fog/65">
                   <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </div>
@@ -1932,7 +1932,7 @@ const bulk: BulkScope | null = isBulk
 
       {/* Multi-location hint */}
       {locations.length > 0 && !isBulk && (
-        <p className="rounded-[8px] border border-ink/[0.06] bg-white/60 p-3 text-[12px] text-ink/50 dark:border-fog/[0.06] dark:bg-ink/60 dark:text-fog/50">
+        <p className="rounded-[8px] border border-ink/[0.06] bg-white/60 p-3 text-[12px] text-ink/65 dark:border-fog/[0.06] dark:bg-ink/60 dark:text-fog/65">
           {copy.multiLocationHint}
         </p>
       )}
@@ -1997,7 +1997,7 @@ const bulk: BulkScope | null = isBulk
             <h2 className="text-[15px] font-bold text-ink dark:text-fog">
               {confirmBulk.title}
             </h2>
-            <p className="mt-1 text-[12px] text-ink/50 dark:text-fog/50">
+            <p className="mt-1 text-[12px] text-ink/65 dark:text-fog/65">
               Applies to {confirmBulk.branches.length} branches:{" "}
               {confirmBulk.branches.map((b) => b.name).join(", ")}
             </p>
@@ -2105,7 +2105,7 @@ const bulk: BulkScope | null = isBulk
                         className={`min-h-9 whitespace-nowrap rounded-[6px] px-3 py-1.5 text-[12px] font-semibold outline-none transition focus-visible:ring-2 focus-visible:ring-deep-violet/40 ${
                           activeTab === tab.key
                             ? "bg-white text-deep-violet shadow-sm dark:bg-ink dark:text-fog"
-                            : "text-ink/45 hover:bg-white/60 hover:text-ink/70 dark:text-fog/45 dark:hover:bg-ink/40"
+                            : "text-ink/65 hover:bg-white/60 hover:text-ink/70 dark:text-fog/65 dark:hover:bg-ink/40"
                         }`}
                       >
                         {tab.label}
@@ -2123,7 +2123,7 @@ const bulk: BulkScope | null = isBulk
             </div>
           </div>
           {!isBulk && locations.length > 1 && (
-            <p className="rounded-[8px] border border-deep-violet/15 bg-deep-violet/[0.04] px-3.5 py-2 text-[12px] text-ink/55 dark:text-fog/55">
+            <p className="rounded-[8px] border border-deep-violet/15 bg-deep-violet/[0.04] px-3.5 py-2 text-[12px] text-ink/65 dark:text-fog/65">
               ?? {copy.bulkTipBefore}{" "}
               <button
                 onClick={() => setSelectedId(ALL)}
@@ -2353,7 +2353,7 @@ const bulk: BulkScope | null = isBulk
                       reason={fullProfile.google_status.services.rejection_reason ?? null}
                       copy={copy}
                     />
-                    <span className="text-[11px] text-ink/45 dark:text-fog/45">
+                    <span className="text-[11px] text-ink/65 dark:text-fog/65">
                       {copy.servicesStatusHint}
                     </span>
                   </div>
@@ -2561,7 +2561,7 @@ function DetailsTab({
       {open && (
       <>
       {profile && (
-        <p className="-mt-2 text-[11px] text-ink/45 dark:text-fog/45">
+        <p className="-mt-2 text-[11px] text-ink/65 dark:text-fog/65">
           {copy.syncedViaGoogle}
           {profile.maps_url && (
             <> � <a href={profile.maps_url} target="_blank" rel="noreferrer" className="font-semibold text-deep-violet underline underline-offset-2">{copy.viewOnMaps}</a></>
@@ -2584,7 +2584,7 @@ function DetailsTab({
             />
           </Field>
           {profile && (
-            <p className="-mt-2 text-[11px] leading-relaxed text-ink/40 dark:text-fog/40">
+            <p className="-mt-2 text-[11px] leading-relaxed text-ink/65 dark:text-fog/65">
               Address and country are managed by Google. Open{" "}
               <a
                 href="https://business.google.com/"
@@ -2627,7 +2627,7 @@ function DetailsTab({
       {!bulk && (
         <Field label={copy.fieldStatus}>
           <div className="flex items-center gap-2">
-            <span className={`inline-flex h-5 w-5 items-center justify-center rounded-full ${location?.status === "active" ? "bg-emerald-100 text-emerald-600" : "bg-ink/10 text-ink/40"}`}>
+            <span className={`inline-flex h-5 w-5 items-center justify-center rounded-full ${location?.status === "active" ? "bg-emerald-100 text-emerald-600" : "bg-ink/10 text-ink/65"}`}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="h-3 w-3"><path d="M20 6L9 17l-5-5" strokeLinecap="round" strokeLinejoin="round" /></svg>
             </span>
             <span className="text-[13px] text-ink dark:text-fog">
@@ -2714,17 +2714,17 @@ function CategoriesTab({ initial, onSave, bulk, copy, synced, status, reason, cu
       )}
       <Field label={copy.primaryCategory} varies={bulk?.varies.has("primary") ?? false}>
         <CategoryPicker value={primary} region={region} onChange={setPrimary} />
-        <p className="mt-1 text-[11px] text-ink/40 dark:text-fog/40">{copy.primaryCategoryHint}</p>
+        <p className="mt-1 text-[11px] text-ink/65 dark:text-fog/65">{copy.primaryCategoryHint}</p>
         {pendingPrimary() && <PendingDiff {...pendingPrimary()!} copy={copy} />}
       </Field>
       <Field label={copy.additionalCategories} varies={bulk?.varies.has("additional") ?? false}>
-        <p className="mb-2 text-[11px] text-ink/40 dark:text-fog/40">{copy.additionalCategoriesHint}</p>
+        <p className="mb-2 text-[11px] text-ink/65 dark:text-fog/65">{copy.additionalCategoriesHint}</p>
         {additional.length > 0 && (
           <div className="mb-2 flex flex-wrap gap-2">
             {additional.map((cat) => (
               <span key={cat} className="inline-flex items-center gap-1 rounded-full bg-deep-violet/10 px-2.5 py-1 text-[12px] font-medium text-deep-violet">
                 {cat}
-                <button onClick={() => removeCategory(cat)} className="ml-0.5 text-deep-violet/50 hover:text-deep-violet" aria-label={`Remove ${cat}`}>
+                <button onClick={() => removeCategory(cat)} className="ml-0.5 text-deep-violet/75 hover:text-deep-violet" aria-label={`Remove ${cat}`}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3 w-3"><path d="M18 6L6 18M6 6l12 12" strokeLinecap="round" /></svg>
                 </button>
               </span>
@@ -2867,7 +2867,7 @@ function HoursTab({ initial, onSave, bulk, copy, synced, status, reason, current
         )}
         </div>
       </div>
-      <p className="-mt-2 text-[11px] text-ink/40 dark:text-fog/40">{copy.hoursHint}</p>
+      <p className="-mt-2 text-[11px] text-ink/65 dark:text-fog/65">{copy.hoursHint}</p>
       {prefilledFromGoogle ? (
         <p className="-mt-2 text-[11px] font-medium text-sky-700 dark:text-sky-300">{copy.hoursPrefilledFromGoogle}</p>
       ) : null}
@@ -2893,7 +2893,7 @@ function HoursTab({ initial, onSave, bulk, copy, synced, status, reason, current
                 onChange={(e) => updateDay(day, "closed", !e.target.checked)}
                 className="h-4 w-4 rounded border-ink/20 text-deep-violet focus:ring-deep-violet/40"
               />
-              <span className="text-[12px] text-ink/50 dark:text-fog/50">{copy.openLabel}</span>
+              <span className="text-[12px] text-ink/65 dark:text-fog/65">{copy.openLabel}</span>
             </label>
             {!hours[day].closed ? (
               <div className="flex items-center gap-2">
@@ -2901,7 +2901,7 @@ function HoursTab({ initial, onSave, bulk, copy, synced, status, reason, current
                   type="button"
                   onClick={() => toggleAllDay(day)}
                   aria-pressed={!!hours[day].all_day}
-                  className={`rounded-full border px-2 py-0.5 text-[10px] font-bold transition ${hours[day].all_day ? "border-deep-violet/30 bg-deep-violet/10 text-deep-violet" : "border-ink/10 text-ink/45 dark:border-fog/10 dark:text-fog/45"}`}
+                  className={`rounded-full border px-2 py-0.5 text-[10px] font-bold transition ${hours[day].all_day ? "border-deep-violet/30 bg-deep-violet/10 text-deep-violet" : "border-ink/10 text-ink/65 dark:border-fog/10 dark:text-fog/65"}`}
                 >
                   24h
                 </button>
@@ -2910,13 +2910,13 @@ function HoursTab({ initial, onSave, bulk, copy, synced, status, reason, current
                 ) : (
                   <>
                     <input type="time" value={hours[day].open} onChange={(e) => updateDay(day, "open", e.target.value)} className="input-field w-28" />
-                    <span className="text-[12px] text-ink/40">{copy.toLabel}</span>
+                    <span className="text-[12px] text-ink/65">{copy.toLabel}</span>
                     <input type="time" value={hours[day].close} onChange={(e) => updateDay(day, "close", e.target.value)} className="input-field w-28" />
                   </>
                 )}
               </div>
             ) : (
-              <span className="text-[12px] font-medium text-ink/30 dark:text-fog/30">{copy.closedLabel}</span>
+              <span className="text-[12px] font-medium text-ink/65 dark:text-fog/65">{copy.closedLabel}</span>
             )}
             {pendingDay(day) && <PendingDiff {...pendingDay(day)!} copy={copy} />}
           </div>
@@ -3010,7 +3010,7 @@ function SpecialHoursTab({ initial, onSave, bulk, copy, synced, status, reason, 
         )}
         </div>
       </div>
-      <p className="-mt-2 text-[11px] text-ink/40 dark:text-fog/40">{copy.specialHoursHint}</p>
+      <p className="-mt-2 text-[11px] text-ink/65 dark:text-fog/65">{copy.specialHoursHint}</p>
       <TemplatePicker
         templates={SPECIAL_HOURS_TEMPLATES}
         copy={copy}
@@ -3035,7 +3035,7 @@ function SpecialHoursTab({ initial, onSave, bulk, copy, synced, status, reason, 
           {/* "09:00 - 17:00" / "closed" are Google wire values � not translated. */}
           <input value={entry.hours} onChange={(e) => updateEntry(i, "hours", e.target.value)} placeholder="09:00 - 17:00" className="input-field" />
           <input value={entry.reason} onChange={(e) => updateEntry(i, "reason", e.target.value)} placeholder={copy.reasonPlaceholder} className="input-field" />
-          <button onClick={() => removeEntry(i)} className="mt-1 text-ink/30 transition hover:text-red-500 dark:text-fog/30">
+          <button onClick={() => removeEntry(i)} className="mt-1 text-ink/65 transition hover:text-red-500 dark:text-fog/65">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4"><path d="M18 6L6 18M6 6l12 12" strokeLinecap="round" /></svg>
           </button>
           {pendingEntry(entry, i) && (
@@ -3142,7 +3142,7 @@ function MoreHoursTab({ initial, onSave, bulk, copy, synced, status, reason, cur
         )}
         </div>
       </div>
-      <p className="-mt-2 text-[11px] text-ink/40 dark:text-fog/40">{copy.moreHoursHint}</p>
+      <p className="-mt-2 text-[11px] text-ink/65 dark:text-fog/65">{copy.moreHoursHint}</p>
       <TemplatePicker
         templates={MORE_HOURS_TEMPLATES}
         copy={copy}
@@ -3155,7 +3155,7 @@ function MoreHoursTab({ initial, onSave, bulk, copy, synced, status, reason, cur
         <CurrentPanel section="hours.more" current={current} bulkRows={bulkCurrent} copy={copy} />
       )}
       {entries.length === 0 && (
-        <p className="text-[12px] text-ink/35 dark:text-fog/35">{copy.moreHoursEmpty}</p>
+        <p className="text-[12px] text-ink/65 dark:text-fog/65">{copy.moreHoursEmpty}</p>
       )}
       {entries.map((entry, i) => (
         <div key={i} className={`grid grid-cols-1 items-center gap-3 rounded-[10px] border border-ink/[0.06] bg-ink/[0.02] p-3 sm:grid-cols-[150px_120px_auto_120px_auto] dark:border-fog/[0.06] dark:bg-fog/[0.02] ${pendingEntry(entry, i) ? PENDING_ROW_CLASS : ""}`}>
@@ -3166,9 +3166,9 @@ function MoreHoursTab({ initial, onSave, bulk, copy, synced, status, reason, cur
             ))}
           </select>
           <input type="time" value={entry.open} onChange={(e) => updateEntry(i, "open", e.target.value)} className="input-field" />
-          <span className="text-[12px] text-ink/40">{copy.toLabel}</span>
+          <span className="text-[12px] text-ink/65">{copy.toLabel}</span>
           <input type="time" value={entry.close} onChange={(e) => updateEntry(i, "close", e.target.value)} className="input-field" />
-          <button onClick={() => removeEntry(i)} className="text-ink/30 transition hover:text-red-500 dark:text-fog/30">
+          <button onClick={() => removeEntry(i)} className="text-ink/65 transition hover:text-red-500 dark:text-fog/65">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4"><path d="M18 6L6 18M6 6l12 12" strokeLinecap="round" /></svg>
           </button>
           {pendingEntry(entry, i) && (
@@ -3249,7 +3249,7 @@ function ServiceAreaTab({ initial, onSave, bulk, copy, synced, status, reason, c
         )}
         </div>
       </div>
-      <p className="-mt-2 text-[11px] text-ink/40 dark:text-fog/40">{copy.serviceAreaHint}</p>
+      <p className="-mt-2 text-[11px] text-ink/65 dark:text-fog/65">{copy.serviceAreaHint}</p>
       {(bulk || current) && (
         <CurrentPanel section="service_area" current={current} bulkRows={bulkCurrent} copy={copy} />
       )}
@@ -3407,7 +3407,7 @@ function AttributeValueEditor({
               className={`rounded-full px-2 py-1 text-[10.5px] font-semibold transition ${
                 active
                   ? "bg-deep-violet text-white"
-                  : "bg-ink/[0.05] text-ink/55 hover:bg-deep-violet/10 dark:bg-fog/[0.07] dark:text-fog/55"
+                  : "bg-ink/[0.05] text-ink/65 hover:bg-deep-violet/10 dark:bg-fog/[0.07] dark:text-fog/65"
               }`}
             >
               {option.label}
@@ -3569,13 +3569,13 @@ function AttributesTab({ initial, onSave, bulk, copy, synced, status, reason, cu
         )}
         </div>
       </div>
-      <p className="-mt-2 text-[11px] text-ink/40 dark:text-fog/40">{copy.attributesHint}</p>
+      <p className="-mt-2 text-[11px] text-ink/65 dark:text-fog/65">{copy.attributesHint}</p>
       {(bulk || current) && (
         <CurrentPanel section="attributes" current={displayCurrent} bulkRows={bulkCurrent} copy={copy} />
       )}
       <div className="space-y-3">
         {Object.entries(attrs).length === 0 && (
-          <p className="text-[12px] text-ink/35 dark:text-fog/35">
+          <p className="text-[12px] text-ink/65 dark:text-fog/65">
             {copy.attributesEmpty}
           </p>
         )}
@@ -3620,7 +3620,7 @@ function AttributesTab({ initial, onSave, bulk, copy, synced, status, reason, cu
                   "{name}",
                   item?.display_name ?? key,
                 )}
-                className="text-ink/30 transition hover:text-red-500 dark:text-fog/30"
+                className="text-ink/65 transition hover:text-red-500 dark:text-fog/65"
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
                   <path d="M18 6L6 18M6 6l12 12" strokeLinecap="round" />
@@ -3636,7 +3636,7 @@ function AttributesTab({ initial, onSave, bulk, copy, synced, status, reason, cu
         })}
       </div>
       {metadataLoading && (
-        <p className="text-[11px] text-ink/40 dark:text-fog/40">
+        <p className="text-[11px] text-ink/65 dark:text-fog/65">
           {copy.attributesLoading}
         </p>
       )}
@@ -3776,16 +3776,16 @@ function DescriptionTab({ initial, initialOpeningDate, onSave, bulk, copy, synce
         rows={6}
         maxLength={750}
         placeholder={copy.descriptionPlaceholder}
-        className={`w-full resize-y rounded-[8px] border bg-white p-3 text-[13px] text-ink outline-none transition placeholder:text-ink/25 focus:ring-2 dark:bg-ink dark:text-fog ${pendingDesc() ? "border-amber-400 focus:border-amber-400 focus:ring-amber-500/20 dark:border-amber-500/50" : "border-ink/[0.08] focus:border-deep-violet/30 focus:ring-deep-violet/[0.1] dark:border-fog/[0.1]"}`}
+        className={`w-full resize-y rounded-[8px] border bg-white p-3 text-[13px] text-ink outline-none transition placeholder:text-ink/65 focus:ring-2 dark:bg-ink dark:text-fog ${pendingDesc() ? "border-amber-400 focus:border-amber-400 focus:ring-amber-500/20 dark:border-amber-500/50" : "border-ink/[0.08] focus:border-deep-violet/30 focus:ring-deep-violet/[0.1] dark:border-fog/[0.1]"}`}
       />
       {pendingDesc() && <PendingDiff {...pendingDesc()!} copy={copy} />}
-      <p className="text-right text-[11px] text-ink/30 dark:text-fog/30">
+      <p className="text-right text-[11px] text-ink/65 dark:text-fog/65">
         {copy.descriptionCounter.replace("{count}", String(desc.length))}
       </p>
       <div>
         <label className="mb-1 block text-[12px] font-medium text-ink/60 dark:text-fog/60">
           {copy.openingDateLabel}
-          <span className="ml-1.5 font-normal text-ink/40 dark:text-fog/40">{copy.openingDateHint}</span>
+          <span className="ml-1.5 font-normal text-ink/65 dark:text-fog/65">{copy.openingDateHint}</span>
         </label>
         <input
           type="date"
@@ -3921,7 +3921,7 @@ function GroupsModal({
       >
         <div className="flex items-start justify-between gap-3">
           <SectionTitle title={copy.manageGroupsTitle} subtitle={copy.manageGroupsSubtitle} />
-          <button onClick={onClose} aria-label="Close" className="rounded-lg px-2 py-1 text-[16px] font-bold text-ink/40 transition hover:bg-ink/[0.04] dark:text-fog/40">
+          <button onClick={onClose} aria-label="Close" className="rounded-lg px-2 py-1 text-[16px] font-bold text-ink/65 transition hover:bg-ink/[0.04] dark:text-fog/65">
             �
           </button>
         </div>
@@ -3934,11 +3934,11 @@ function GroupsModal({
                 <li key={g.id} className="flex items-center gap-2 rounded-[8px] border border-ink/[0.06] px-3 py-2 dark:border-fog/[0.06]">
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[13px] font-semibold text-ink dark:text-fog">{g.name}</p>
-                    <p className="text-[11px] text-ink/45 dark:text-fog/45">
+                    <p className="text-[11px] text-ink/65 dark:text-fog/65">
                       {live.length === 0 ? copy.groupEmpty : `${live.length} � ${live.map((id) => locations.find((l) => l.id === id)?.name ?? id).join(", ")}`}
                     </p>
                   </div>
-                  <button onClick={() => startEdit(g)} className="rounded-lg px-2 py-1 text-[12px] font-semibold text-ink/55 transition hover:bg-ink/[0.04] dark:text-fog/55">
+                  <button onClick={() => startEdit(g)} className="rounded-lg px-2 py-1 text-[12px] font-semibold text-ink/65 transition hover:bg-ink/[0.04] dark:text-fog/65">
                     {copy.groupEdit}
                   </button>
                   <button onClick={() => remove(g)} disabled={busy} className="rounded-lg px-2 py-1 text-[12px] font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-40 dark:text-red-400">
@@ -3964,7 +3964,7 @@ function GroupsModal({
           <div>
             <p className="mb-1.5 text-[12px] font-medium text-ink/60 dark:text-fog/60">{copy.groupLocations}</p>
             {locations.length === 0 ? (
-              <p className="text-[12px] text-ink/45 dark:text-fog/45">{copy.groupNoLocationsYet}</p>
+              <p className="text-[12px] text-ink/65 dark:text-fog/65">{copy.groupNoLocationsYet}</p>
             ) : (
               <ul className="max-h-56 space-y-1 overflow-y-auto rounded-[8px] border border-ink/[0.06] p-2 dark:border-fog/[0.06]">
                 {locations.map((l) => (
@@ -3997,7 +3997,7 @@ function GroupsModal({
               {editing ? copy.groupSave : copy.newGroup}
             </button>
             {editing && (
-              <button onClick={reset} className="rounded-[8px] px-3 py-2 text-[12px] font-semibold text-ink/55 transition hover:bg-ink/[0.04] dark:text-fog/55">
+              <button onClick={reset} className="rounded-[8px] px-3 py-2 text-[12px] font-semibold text-ink/65 transition hover:bg-ink/[0.04] dark:text-fog/65">
                 {copy.groupCancel}
               </button>
             )}
@@ -4014,7 +4014,7 @@ function SectionTitle({ title, subtitle }: { title: string; subtitle: string }) 
       <h3 className="text-[16px] font-bold tracking-tight text-ink dark:text-fog">
         {title}
       </h3>
-      <p className="mt-0.5 max-w-2xl text-[11.5px] leading-relaxed text-ink/45 dark:text-fog/45">
+      <p className="mt-0.5 max-w-2xl text-[11.5px] leading-relaxed text-ink/65 dark:text-fog/65">
         {subtitle}
       </p>
     </div>
@@ -4066,11 +4066,11 @@ function BranchValues({
         const v = (values[b.id] ?? "").trim();
         return (
           <li key={b.id} className="flex items-baseline gap-2 text-[11px] leading-snug">
-            <span className="min-w-0 flex-1 truncate text-ink/50 dark:text-fog/50">
+            <span className="min-w-0 flex-1 truncate text-ink/65 dark:text-fog/65">
               {b.name}
             </span>
             <span
-              className={`shrink-0 tabular-nums ${v ? "font-medium text-ink/70 dark:text-fog/70" : "italic text-ink/30 dark:text-fog/30"}`}
+              className={`shrink-0 tabular-nums ${v ? "font-medium text-ink/70 dark:text-fog/70" : "italic text-ink/65 dark:text-fog/65"}`}
               dir="ltr"
             >
               {v || missingLabel}
@@ -4097,7 +4097,7 @@ function describeHours(
 function EmptyState() {
   return (
     <div className="flex flex-col items-center py-10">
-      <p className="text-[13px] text-ink/40 dark:text-fog/40">Select a location to manage.</p>
+      <p className="text-[13px] text-ink/65 dark:text-fog/65">Select a location to manage.</p>
     </div>
   );
 }

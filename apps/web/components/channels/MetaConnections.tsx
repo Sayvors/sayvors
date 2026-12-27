@@ -286,7 +286,7 @@ export default function MetaConnections({
                   <p className="text-[13.5px] font-semibold text-ink dark:text-fog">{p.name}</p>
                   <StatusPill conn={conn} />
                 </div>
-                <p className="mt-0.5 truncate text-[11.5px] text-ink/45 dark:text-fog/45" title={label}>
+                <p className="mt-0.5 truncate text-[11.5px] text-ink/65 dark:text-fog/65" title={label}>
                   {label}
                 </p>
                 {p.key === "whatsapp" && (
@@ -323,7 +323,7 @@ export default function MetaConnections({
                     {requiresReconnect ? m.reconnect : m.connect}
                   </Link>
                 ) : (
-                  <span className="inline-flex min-h-8 items-center rounded-lg bg-ink/[0.05] px-3 text-[12px] font-semibold text-ink/45 dark:bg-fog/[0.07] dark:text-fog/45">
+                  <span className="inline-flex min-h-8 items-center rounded-lg bg-ink/[0.05] px-3 text-[12px] font-semibold text-ink/65 dark:bg-fog/[0.07] dark:text-fog/65">
                     {m.comingSoon}
                   </span>
                 )
@@ -398,14 +398,14 @@ export default function MetaConnections({
                     ? m.chooseNumbers
                     : fill(m.chooseAssets, { provider: picking })}
                 </h2>
-                <p className="mt-0.5 text-[11.5px] leading-relaxed text-ink/45 dark:text-fog/45">
+                <p className="mt-0.5 text-[11.5px] leading-relaxed text-ink/65 dark:text-fog/65">
                   {picking === "whatsapp" ? m.pickNumbers : m.pickAssets}
                 </p>
               </div>
               <button
                 onClick={() => setPicking(null)}
                 aria-label={m.close}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-ink/40 outline-none transition hover:bg-ink/[0.05] focus-visible:ring-2 focus-visible:ring-deep-violet/40 dark:text-fog/40 dark:hover:bg-fog/[0.06]"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-ink/65 outline-none transition hover:bg-ink/[0.05] focus-visible:ring-2 focus-visible:ring-deep-violet/40 dark:text-fog/65 dark:hover:bg-fog/[0.06]"
               >
                 <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4" aria-hidden>
                   <path d="M4 4l8 8M12 4l-8 8" strokeLinecap="round" />
@@ -424,7 +424,7 @@ export default function MetaConnections({
                 </button>
               )}
               {pickerAssets.length === 0 && (
-                <p className="rounded-lg bg-ink/[0.03] px-3 py-2.5 text-[12px] text-ink/45 dark:bg-fog/[0.04] dark:text-fog/45">
+                <p className="rounded-lg bg-ink/[0.03] px-3 py-2.5 text-[12px] text-ink/65 dark:bg-fog/[0.04] dark:text-fog/65">
                   {m.noAssets}
                 </p>
               )}
@@ -455,7 +455,7 @@ export default function MetaConnections({
                       <span className="block truncate text-[12.5px] font-semibold text-ink dark:text-fog">
                         {assetLabel(a)}
                       </span>
-                      <span className="block truncate text-[10.5px] text-ink/45 dark:text-fog/45">
+                      <span className="block truncate text-[10.5px] text-ink/65 dark:text-fog/65">
                         {a.asset_type}
                         {a.status !== "connected" ? ` · ${a.status}` : ""}
                         {a.active ? ` · ${m.activeTag}` : ""}
@@ -469,7 +469,7 @@ export default function MetaConnections({
             <div className="mt-4 flex flex-col-reverse gap-2 border-t border-ink/[0.05] pt-3 dark:border-fog/[0.06] sm:flex-row sm:justify-end">
               <button
                 onClick={() => setPicking(null)}
-                className="min-h-9 rounded-lg px-3 text-[12px] font-semibold text-ink/55 transition hover:bg-ink/[0.04] dark:text-fog/55 dark:hover:bg-fog/[0.05]"
+                className="min-h-9 rounded-lg px-3 text-[12px] font-semibold text-ink/65 transition hover:bg-ink/[0.04] dark:text-fog/65 dark:hover:bg-fog/[0.05]"
               >
                 {t.common.cancel}
               </button>
@@ -508,7 +508,7 @@ export default function MetaConnections({
             <p className="mt-2 text-[12px] leading-relaxed text-ink/60 dark:text-fog/60">
               {m.confirmDesc}
             </p>
-            <p className="mt-2 text-[11px] leading-relaxed text-ink/40 dark:text-fog/40">
+            <p className="mt-2 text-[11px] leading-relaxed text-ink/65 dark:text-fog/65">
               {m.wipe}{" "}
               <Link href="/dashboard/settings" className="font-semibold text-red-600 underline underline-offset-2 dark:text-red-400">
                 Settings → Danger zone
@@ -519,7 +519,7 @@ export default function MetaConnections({
               <button
                 onClick={() => setConfirmOff(null)}
                 disabled={busy === `${confirmOff}-off`}
-                className="min-h-9 rounded-lg px-3 text-[12px] font-semibold text-ink/55 transition hover:bg-ink/[0.04] dark:text-fog/55 dark:hover:bg-fog/[0.05]"
+                className="min-h-9 rounded-lg px-3 text-[12px] font-semibold text-ink/65 transition hover:bg-ink/[0.04] dark:text-fog/65 dark:hover:bg-fog/[0.05]"
               >
                 {t.common.cancel}
               </button>
@@ -544,7 +544,7 @@ function StatusPill({ conn }: { conn: MetaConnection | undefined }) {
   const m = t.dashboard.channels.meta;
   if (!conn || conn.status === "revoked") {
     return (
-      <span className="rounded-full bg-ink/[0.05] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-ink/45 dark:bg-fog/[0.07] dark:text-fog/45">
+      <span className="rounded-full bg-ink/[0.05] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-ink/65 dark:bg-fog/[0.07] dark:text-fog/65">
         {m.notConnected}
       </span>
     );

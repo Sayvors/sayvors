@@ -279,7 +279,7 @@ export default function NotificationsBell() {
         aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
         aria-expanded={open}
         title="Notifications"
-        className="relative flex h-10 w-10 items-center justify-center rounded-[8px] text-ink/55 outline-none transition hover:bg-deep-violet/[0.05] hover:text-ink focus-visible:ring-2 focus-visible:ring-deep-violet/40 md:h-9 md:w-9 dark:text-fog/55 dark:hover:bg-fog/[0.06] dark:hover:text-fog"
+        className="relative flex h-10 w-10 items-center justify-center rounded-[8px] text-ink/65 outline-none transition hover:bg-deep-violet/[0.05] hover:text-ink focus-visible:ring-2 focus-visible:ring-deep-violet/40 md:h-9 md:w-9 dark:text-fog/65 dark:hover:bg-fog/[0.06] dark:hover:text-fog"
       >
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-[18px] w-[18px]" aria-hidden>
           <path d="M10 2.5a5 5 0 00-5 5v2.6L3.6 12a.6.6 0 00.5.9h11.8a.6.6 0 00.5-.9L15 10.1V7.5a5 5 0 00-5-5Z" strokeLinejoin="round" />
@@ -315,7 +315,7 @@ export default function NotificationsBell() {
                 }}
                 aria-label={soundOn ? "Mute notification sound" : "Unmute notification sound"}
                 title={soundOn ? "Mute notification sound" : "Unmute notification sound"}
-                className="flex h-6 w-6 items-center justify-center rounded-full text-ink/45 outline-none transition hover:bg-ink/[0.06] hover:text-ink focus-visible:ring-2 focus-visible:ring-deep-violet/40 dark:text-fog/45 dark:hover:bg-fog/[0.08] dark:hover:text-fog"
+                className="flex h-6 w-6 items-center justify-center rounded-full text-ink/65 outline-none transition hover:bg-ink/[0.06] hover:text-ink focus-visible:ring-2 focus-visible:ring-deep-violet/40 dark:text-fog/65 dark:hover:bg-fog/[0.08] dark:hover:text-fog"
               >
                 <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-3.5 w-3.5" aria-hidden>
                   <path d="M4 7.5v5h3l3.5 3V4.5L7 7.5H4Z" strokeLinejoin="round" />
@@ -340,7 +340,7 @@ export default function NotificationsBell() {
               <Link
                 href="/dashboard/notifications"
                 onClick={() => setOpen(false)}
-                className="text-[11px] font-semibold text-ink/50 outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-deep-violet/40 dark:text-fog/50 dark:hover:text-fog"
+                className="text-[11px] font-semibold text-ink/65 outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-deep-violet/40 dark:text-fog/65 dark:hover:text-fog"
               >
                 View all
               </Link>
@@ -348,14 +348,14 @@ export default function NotificationsBell() {
           </div>
           <div className="max-h-[52vh] overflow-y-auto">
             {loading ? (
-              <p className="px-3.5 py-6 text-center text-[12px] text-ink/40 dark:text-fog/40">Loading…</p>
+              <p className="px-3.5 py-6 text-center text-[12px] text-ink/65 dark:text-fog/65">Loading…</p>
             ) : items.length === 0 ? (
-              <p className="px-3.5 py-6 text-center text-[12px] text-ink/40 dark:text-fog/40">
+              <p className="px-3.5 py-6 text-center text-[12px] text-ink/65 dark:text-fog/65">
                 Nothing yet — new reviews, syncs, replies, posts and photos will show up here.
               </p>
             ) : (
               items.map((n) => {
-                const meta = TYPE_META[n.type] ?? { icon: "•", tint: "bg-ink/[0.05] text-ink/50" };
+                const meta = TYPE_META[n.type] ?? { icon: "•", tint: "bg-ink/[0.05] text-ink/65" };
                 return (
                   <button
                     key={n.id}
@@ -370,11 +370,11 @@ export default function NotificationsBell() {
                         {n.title}
                       </span>
                       {n.body && (
-                        <span className="mt-0.5 line-clamp-2 block text-[11.5px] leading-snug text-ink/55 dark:text-fog/55">
+                        <span className="mt-0.5 line-clamp-2 block text-[11.5px] leading-snug text-ink/65 dark:text-fog/65">
                           {n.body}
                         </span>
                       )}
-                      <span className="mt-0.5 block text-[10px] text-ink/35 dark:text-fog/35">
+                      <span className="mt-0.5 block text-[10px] text-ink/65 dark:text-fog/65">
                         {timeAgo(n.created_at)} ago
                       </span>
                     </span>

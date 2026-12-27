@@ -274,7 +274,7 @@ export function RatingTrend({
         aria-label={`${ariaLabel}: ${summary}`}
       >
         <SvgGridLines ticks={axis} x1={16} x2={294} stroke={CHART_COLORS.grid} />
-        <SvgYAxis ticks={axis} x={14} format={(value) => String(Math.round(value))} fill="#6F6685" fontSize={8} />
+        <SvgYAxis ticks={axis} x={14} format={(value) => String(Math.round(value))} fill="#5A5270" fontSize={8} />
         <line
           data-average-line
           x1="16"

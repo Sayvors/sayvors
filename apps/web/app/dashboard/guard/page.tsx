@@ -689,7 +689,7 @@ export default function GuardPage() {
             <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--ui-ink-2)]">
               {copy.eyebrow}
             </p>
-            <h1 className="mt-1 text-[20px] font-bold tracking-tight text-[var(--ui-ink)] sm:text-[24px]">
+            <h1 className="mt-1 text-[20px] font-bold tracking-tight text-[var(--ui-text)] sm:text-[24px]">
               {copy.title}
             </h1>
             <p className="mt-1 max-w-3xl text-[12px] leading-relaxed text-[var(--ui-ink-2)] sm:text-[13px]">
@@ -700,7 +700,7 @@ export default function GuardPage() {
             type="button"
             onClick={reload}
             disabled={locationsQuery.isFetching || changesQuery.isFetching}
-            className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ui-ink)] hover:bg-[var(--ui-sunken)] disabled:opacity-50"
+            className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-sunken)] disabled:opacity-50"
           >
             {copy.refresh}
           </button>
@@ -768,7 +768,7 @@ export default function GuardPage() {
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-[15px] font-bold text-[var(--ui-ink)]">
+                <h2 className="text-[15px] font-bold text-[var(--ui-text)]">
                   {copy.guardMode}
                 </h2>
                 <p className="mt-0.5 text-[11.5px] text-[var(--ui-ink-2)]">
@@ -865,7 +865,7 @@ export default function GuardPage() {
           </div>
         ) : locations.length === 0 ? (
           <div className="rounded-[8px] border border-dashed border-[var(--ui-line-strong)] bg-[var(--ui-surface)] p-8 text-center">
-            <p className="text-[14px] font-semibold text-[var(--ui-ink)]">{copy.noLocations}</p>
+            <p className="text-[14px] font-semibold text-[var(--ui-text)]">{copy.noLocations}</p>
             <Link href="/dashboard/locations" className="mt-3 inline-block rounded-[8px] bg-deep-violet px-4 py-2 text-[12px] font-semibold text-white">
               {copy.connect}
             </Link>
@@ -873,7 +873,7 @@ export default function GuardPage() {
         ) : (
           <>
             <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5 sm:p-4">
-              <h2 className="text-[13px] font-bold text-[var(--ui-ink)]">{copy.locations}</h2>
+              <h2 className="text-[13px] font-bold text-[var(--ui-text)]">{copy.locations}</h2>
               <div className="mt-2 grid gap-2.5 md:grid-cols-2">
                 {locations.map((loc) => {
                   const active = loc.channel_id === selectedChannel;
@@ -893,7 +893,7 @@ export default function GuardPage() {
                           aria-pressed={active}
                           className="min-w-0 text-start"
                         >
-                          <p className="flex flex-wrap items-center gap-1.5 text-[13px] font-bold text-[var(--ui-ink)]">
+                          <p className="flex flex-wrap items-center gap-1.5 text-[13px] font-bold text-[var(--ui-text)]">
                             <span className="truncate">{loc.name}</span>
                             {active && (
                               <span className="shrink-0 rounded-full bg-deep-violet px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-white">
@@ -920,7 +920,7 @@ export default function GuardPage() {
                           {copy.lastChecked}: {fmtWhen(loc.last_checked_at, copy.never, locale)}
                         </span>
                         <span>
-                          {copy.openChanges}: <strong className="text-[var(--ui-ink)]">{loc.open_changes}</strong>
+                          {copy.openChanges}: <strong className="text-[var(--ui-text)]">{loc.open_changes}</strong>
                         </span>
                       </div>
                       {loc.last_error && (
@@ -941,7 +941,7 @@ export default function GuardPage() {
                           type="button"
                           disabled={busy !== null}
                           onClick={() => void toggleMonitoring(loc)}
-                          className="rounded-[8px] border border-[var(--ui-line)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ui-ink)] disabled:opacity-50"
+                          className="rounded-[8px] border border-[var(--ui-line)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ui-text)] disabled:opacity-50"
                         >
                           {loc.monitor_enabled ? copy.pause : copy.resume}
                         </button>
@@ -985,7 +985,7 @@ export default function GuardPage() {
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h2 className="text-[13px] font-bold text-[var(--ui-ink)]">
+                  <h2 className="text-[13px] font-bold text-[var(--ui-text)]">
                     {copy.performanceTrend}
                   </h2>
                   <p className="mt-0.5 max-w-2xl text-[11px] leading-relaxed text-[var(--ui-ink-2)]">
@@ -1088,7 +1088,7 @@ export default function GuardPage() {
             <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5 sm:p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <h2 className="text-[13px] font-bold text-[var(--ui-ink)]">
+                  <h2 className="text-[13px] font-bold text-[var(--ui-text)]">
                     {selectedLocation
                       ? copy.changesFor.replace("{name}", selectedLocation.name)
                       : copy.changes}
@@ -1133,7 +1133,7 @@ export default function GuardPage() {
                   <p>{copy.noChanges}</p>
                   {otherOpenLocations.length > 0 && (
                     <div className="mt-3 rounded-[8px] border border-deep-violet/25 bg-[var(--ui-surface)] p-3 text-start">
-                      <p className="text-[11.5px] font-bold text-[var(--ui-ink)]">
+                      <p className="text-[11.5px] font-bold text-[var(--ui-text)]">
                         {copy.otherOpenTitle}
                       </p>
                       <p className="mt-0.5 text-[11px] text-[var(--ui-ink-2)]">
@@ -1209,7 +1209,7 @@ export default function GuardPage() {
                                     : copy.sourceScheduled}
                               </span>
                             </td>
-                            <td className="px-2 py-2.5 align-top font-semibold text-[var(--ui-ink)]">
+                            <td className="px-2 py-2.5 align-top font-semibold text-[var(--ui-text)]">
                               {change.label}
                             </td>
                             <td className="max-w-[220px] break-words px-2 py-2.5 align-top text-[var(--ui-ink-2)]" dir="auto">
@@ -1219,7 +1219,7 @@ export default function GuardPage() {
                                 locale,
                               ) || copy.noValue}
                             </td>
-                            <td className="max-w-[220px] break-words px-2 py-2.5 align-top text-[var(--ui-ink)]" dir="auto">
+                            <td className="max-w-[220px] break-words px-2 py-2.5 align-top text-[var(--ui-text)]" dir="auto">
                               {formatGuardValue(
                                 change.field,
                                 change.new_value,
@@ -1237,7 +1237,7 @@ export default function GuardPage() {
                                   type="button"
                                   disabled={busy !== null}
                                   onClick={() => void acknowledge(change.id)}
-                                  className="rounded-[8px] border border-[var(--ui-line)] px-2 py-1 text-[10.5px] font-semibold text-[var(--ui-ink)] disabled:opacity-50"
+                                  className="rounded-[8px] border border-[var(--ui-line)] px-2 py-1 text-[10.5px] font-semibold text-[var(--ui-text)] disabled:opacity-50"
                                 >
                                   {copy.acknowledge}
                                 </button>
@@ -1258,7 +1258,7 @@ export default function GuardPage() {
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h2 className="text-[13px] font-bold text-[var(--ui-ink)]">
+                  <h2 className="text-[13px] font-bold text-[var(--ui-text)]">
                     {copy.competitorChanges}
                   </h2>
                   <p className="mt-0.5 max-w-2xl text-[11px] leading-relaxed text-[var(--ui-ink-2)]">
@@ -1269,7 +1269,7 @@ export default function GuardPage() {
                   type="button"
                   disabled={busy !== null}
                   onClick={() => void refreshCompetitors()}
-                  className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ui-ink)] hover:bg-[var(--ui-sunken)] disabled:opacity-50"
+                  className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-sunken)] disabled:opacity-50"
                 >
                   {busy === "refresh-competitors"
                     ? copy.refreshingCompetitors
@@ -1316,16 +1316,16 @@ export default function GuardPage() {
                           <td className="whitespace-nowrap px-2 py-2.5 align-top text-[var(--ui-ink-2)]">
                             {fmtWhen(row.detected_at, copy.never, locale)}
                           </td>
-                          <td className="px-2 py-2.5 align-top font-semibold text-[var(--ui-ink)]">
+                          <td className="px-2 py-2.5 align-top font-semibold text-[var(--ui-text)]">
                             {row.competitor_name}
                           </td>
-                          <td className="px-2 py-2.5 align-top text-[var(--ui-ink)]">
+                          <td className="px-2 py-2.5 align-top text-[var(--ui-text)]">
                             {row.label}
                           </td>
                           <td className="max-w-[200px] break-words px-2 py-2.5 align-top text-[var(--ui-ink-2)]">
                             {preview(row.old_value, copy.noValue)}
                           </td>
-                          <td className="max-w-[200px] break-words px-2 py-2.5 align-top text-[var(--ui-ink)]">
+                          <td className="max-w-[200px] break-words px-2 py-2.5 align-top text-[var(--ui-text)]">
                             {preview(row.new_value, copy.noValue)}
                           </td>
                         </tr>
@@ -1347,7 +1347,7 @@ export default function GuardPage() {
           </p>
           <h2
             id="guard-guide-title"
-            className="mt-1 text-[15px] font-bold tracking-tight text-[var(--ui-ink)] sm:text-[16px]"
+            className="mt-1 text-[15px] font-bold tracking-tight text-[var(--ui-text)] sm:text-[16px]"
           >
             {copy.guideTitle}
           </h2>
@@ -1365,7 +1365,7 @@ export default function GuardPage() {
                   <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-deep-violet text-[10.5px] font-bold text-white">
                     {index + 1}
                   </span>
-                  <h3 className="text-[12.5px] font-bold text-[var(--ui-ink)]">
+                  <h3 className="text-[12.5px] font-bold text-[var(--ui-text)]">
                     {useCase.title}
                   </h3>
                 </div>
@@ -1378,13 +1378,13 @@ export default function GuardPage() {
 
           <div className="mt-3 grid gap-2.5 lg:grid-cols-2">
             <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3">
-              <h3 className="text-[12.5px] font-bold text-[var(--ui-ink)]">
+              <h3 className="text-[12.5px] font-bold text-[var(--ui-text)]">
                 {copy.stepsTitle}
               </h3>
               <ol className="mt-2 space-y-2">
                 {copy.steps.map((step, index) => (
                   <li key={step} className="flex gap-2 text-[11.5px] leading-relaxed">
-                    <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[var(--ui-line)] bg-[var(--ui-sunken)]/40 text-[10.5px] font-bold text-[var(--ui-ink)]">
+                    <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[var(--ui-line)] bg-[var(--ui-sunken)]/40 text-[10.5px] font-bold text-[var(--ui-text)]">
                       {index + 1}
                     </span>
                     <span className="text-[var(--ui-ink-2)]">{step}</span>
@@ -1395,12 +1395,12 @@ export default function GuardPage() {
 
             <div className="space-y-2.5">
               <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3">
-                <h3 className="text-[12.5px] font-bold text-[var(--ui-ink)]">
+                <h3 className="text-[12.5px] font-bold text-[var(--ui-text)]">
                   {copy.fieldsTitle}
                 </h3>
                 <dl className="mt-2 space-y-2 text-[11.5px] leading-relaxed">
                   <div>
-                    <dt className="font-semibold text-[var(--ui-ink)]">
+                    <dt className="font-semibold text-[var(--ui-text)]">
                       {copy.fieldsRestorableLabel}
                     </dt>
                     <dd className="mt-0.5 text-[var(--ui-ink-2)]">
@@ -1408,7 +1408,7 @@ export default function GuardPage() {
                     </dd>
                   </div>
                   <div>
-                    <dt className="font-semibold text-[var(--ui-ink)]">
+                    <dt className="font-semibold text-[var(--ui-text)]">
                       {copy.fieldsHistoryLabel}
                     </dt>
                     <dd className="mt-0.5 text-[var(--ui-ink-2)]">
@@ -1416,7 +1416,7 @@ export default function GuardPage() {
                     </dd>
                   </div>
                   <div>
-                    <dt className="font-semibold text-[var(--ui-ink)]">
+                    <dt className="font-semibold text-[var(--ui-text)]">
                       {copy.fieldsPerfLabel}
                     </dt>
                     <dd className="mt-0.5 text-[var(--ui-ink-2)]">
@@ -1427,7 +1427,7 @@ export default function GuardPage() {
               </div>
 
               <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3">
-                <h3 className="text-[12.5px] font-bold text-[var(--ui-ink)]">
+                <h3 className="text-[12.5px] font-bold text-[var(--ui-text)]">
                   {copy.safetyTitle}
                 </h3>
                 <ul className="mt-2 space-y-1.5 text-[11.5px] leading-relaxed">

@@ -379,7 +379,7 @@ export default function AccountHero({
                 {profile.email_verified ? pf.verified : pf.unverified}
               </span>
             </div>
-            <p className="mt-1 truncate text-[13px] text-ink/55 dark:text-fog/55">{profile.email}</p>
+            <p className="mt-1 truncate text-[13px] text-ink/65 dark:text-fog/65">{profile.email}</p>
             <div className="mt-3 flex flex-wrap items-center gap-2">
               {memberYear && (
                 <span className="inline-flex items-center rounded-full bg-ink/[0.045] px-2.5 py-1 text-[10.5px] font-semibold text-ink/60 dark:bg-white/[0.06] dark:text-fog/60">
@@ -397,7 +397,7 @@ export default function AccountHero({
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="min-w-0">
               <p className="text-[13px] font-bold text-ink dark:text-fog">{pf.photoTitle}</p>
-              <p className="mt-0.5 text-[11.5px] leading-relaxed text-ink/50 dark:text-fog/50">
+              <p className="mt-0.5 text-[11.5px] leading-relaxed text-ink/65 dark:text-fog/65">
                 {pf.photoSub}
               </p>
             </div>
@@ -433,7 +433,7 @@ export default function AccountHero({
           </div>
 
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[10.5px] text-ink/40 dark:text-fog/40">
+            <p className="text-[10.5px] text-ink/65 dark:text-fog/65">
               {pf.imgHint}
             </p>
             {profile.avatar_url && (
@@ -444,7 +444,7 @@ export default function AccountHero({
                 className={`text-[10.5px] font-bold transition focus:outline-none focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-deep-violet disabled:opacity-50 ${
                   confirmRemove === "avatar"
                     ? "text-coral"
-                    : "text-ink/45 hover:text-coral dark:text-fog/45"
+                    : "text-ink/65 hover:text-coral dark:text-fog/65"
                 }`}
               >
                 {confirmRemove === "avatar" ? pf.clickAgain : pf.removePhoto}
@@ -453,7 +453,7 @@ export default function AccountHero({
           </div>
 
           {profile.avatar_source === "none" && !error && (
-            <p className="mt-2 text-[10.5px] font-semibold text-ink/45 dark:text-fog/45">
+            <p className="mt-2 text-[10.5px] font-semibold text-ink/65 dark:text-fog/65">
               {pf.noPhoto}
             </p>
           )}

@@ -93,7 +93,7 @@ export default function DestinationSelector({
           <span className="text-[10px] font-bold uppercase tracking-widest text-[var(--ui-ink-2)]">
             {d.emptyTitle}
           </span>
-          <p className="text-[13px] font-semibold text-[var(--ui-ink)]">
+          <p className="text-[13px] font-semibold text-[var(--ui-text)]">
             {d.emptyBody}
           </p>
         </div>
@@ -148,7 +148,7 @@ export default function DestinationSelector({
                     <div className="flex min-w-0 items-center gap-2">
                       <PlatformMark platform={t.platform} size={16} />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[13px] font-semibold text-[var(--ui-ink)]">{t.name}</span>
+                        <span className="block truncate text-[13px] font-semibold text-[var(--ui-text)]">{t.name}</span>
                         {t.handle && (
                           <span className="block truncate text-[11px] text-[var(--ui-ink-2)]">{t.handle}</span>
                         )}
@@ -199,7 +199,7 @@ export default function DestinationSelector({
                     <div className="flex min-w-0 items-center gap-2">
                       <GoogleBusinessLogo size={16} />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[13px] font-semibold text-[var(--ui-ink)]">{t.name}</span>
+                        <span className="block truncate text-[13px] font-semibold text-[var(--ui-text)]">{t.name}</span>
                       </span>
                     </div>
                     <span className="ml-auto shrink-0 rounded-full bg-[#eef3ff] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#1a0dab]">

@@ -341,7 +341,7 @@ export default function PostModal({
                 type="button"
                 onClick={dismiss}
                 aria-label={m.close}
-                className="hidden h-11 w-11 items-center justify-center rounded-full text-[16px] font-bold text-[var(--ui-ink)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)] md:flex"
+                className="hidden h-11 w-11 items-center justify-center rounded-full text-[16px] font-bold text-[var(--ui-text)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)] md:flex"
               >
                 ✕
               </button>

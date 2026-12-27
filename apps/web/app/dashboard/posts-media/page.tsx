@@ -126,7 +126,7 @@ function PostsMediaInner() {
                 className={`flex items-center gap-2 rounded-[8px] px-5 py-2 text-[13px] font-bold transition duration-200 active:translate-y-0.5 active:scale-[0.98] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-deep-violet/40 ${
                   tab === t.key
                     ? "bg-white text-deep-violet shadow-[0_8px_18px_-12px_rgba(61,29,110,0.55)] dark:bg-fog/10 dark:text-fog"
-                    : "text-ink/45 hover:bg-ink/[0.03] hover:text-ink dark:text-fog/45"
+                    : "text-ink/65 hover:bg-ink/[0.03] hover:text-ink dark:text-fog/65"
                 }`}
               >
                 {t.icon}

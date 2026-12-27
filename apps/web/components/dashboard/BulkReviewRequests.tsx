@@ -150,7 +150,7 @@ export default function BulkReviewRequests({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h3 className="text-[14px] font-bold text-ink dark:text-fog">{b.title}</h3>
-          <p className="mt-0.5 text-[11px] text-ink/50 dark:text-fog/50">
+          <p className="mt-0.5 text-[11px] text-ink/65 dark:text-fog/65">
             {b.body}
           </p>
         </div>
@@ -169,15 +169,15 @@ export default function BulkReviewRequests({
           onChange={(e) => void onFile(e.target.files?.[0] ?? null)}
           className="block w-full max-w-xs rounded-[8px] border border-ink/[0.08] bg-white px-3 py-2 text-[12px] text-ink file:mr-3 file:rounded-lg file:border-0 file:bg-deep-violet/10 file:px-2.5 file:py-1 file:text-[11px] file:font-bold file:text-deep-violet dark:border-fog/[0.1] dark:bg-ink dark:text-fog"
         />
-        {fileName && <span className="text-[11px] text-ink/50 dark:text-fog/50">{fileName}</span>}
+        {fileName && <span className="text-[11px] text-ink/65 dark:text-fog/65">{fileName}</span>}
       </div>
 
       {parsed && (
         <div className="mt-3 rounded-[8px] border border-ink/[0.06] p-3 dark:border-fog/[0.08]">
-          <p className="text-[10px] font-bold uppercase tracking-wide text-ink/45 dark:text-fog/45">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-ink/65 dark:text-fog/65">
             {fill(b.mappingTitle, { n: fmt(parsed.headers.length) })}
           </p>
-          <p className="mt-0.5 text-[10px] text-ink/45 dark:text-fog/45">
+          <p className="mt-0.5 text-[10px] text-ink/65 dark:text-fog/65">
             {b.mappingBody}
           </p>
           <div className="mt-2 grid gap-2 sm:grid-cols-3">
@@ -196,7 +196,7 @@ export default function BulkReviewRequests({
                 <option value="">{b.notMapped}</option>
                 {parsed.headers.map((h, i) => <option key={i} value={i}>{h || fill(b.colN, { n: fmt(i + 1) })}</option>)}
               </select>
-              <p className="mt-0.5 truncate text-[9px] text-ink/40 dark:text-fog/40">
+              <p className="mt-0.5 truncate text-[9px] text-ink/65 dark:text-fog/65">
                 {sampleFor(channel === "email" ? mapping.email : mapping.phone) ?? b.noSample}
               </p>
             </label>
@@ -210,7 +210,7 @@ export default function BulkReviewRequests({
                 <option value="">{b.notMapped}</option>
                 {parsed.headers.map((h, i) => <option key={i} value={i}>{h || fill(b.colN, { n: fmt(i + 1) })}</option>)}
               </select>
-              <p className="mt-0.5 truncate text-[9px] text-ink/40 dark:text-fog/40">
+              <p className="mt-0.5 truncate text-[9px] text-ink/65 dark:text-fog/65">
                 {sampleFor(mapping.name) ?? b.noSample}
               </p>
             </label>
@@ -224,7 +224,7 @@ export default function BulkReviewRequests({
                 <option value="">{b.notMapped}</option>
                 {parsed.headers.map((h, i) => <option key={i} value={i}>{h || fill(b.colN, { n: fmt(i + 1) })}</option>)}
               </select>
-              <p className="mt-0.5 truncate text-[9px] text-ink/40 dark:text-fog/40">
+              <p className="mt-0.5 truncate text-[9px] text-ink/65 dark:text-fog/65">
                 {sampleFor(mapping.lastName) ?? b.noSample}
               </p>
             </label>
@@ -245,7 +245,7 @@ export default function BulkReviewRequests({
       {valid.length > 0 && (
         <div className="mt-3 max-h-28 overflow-y-auto rounded-[8px] border border-ink/[0.06] dark:border-fog/[0.08]">
           <table className="w-full text-left text-[11px]">
-            <thead className="bg-ink/[0.03] text-[10px] uppercase tracking-wide text-ink/50 dark:bg-fog/[0.04] dark:text-fog/50">
+            <thead className="bg-ink/[0.03] text-[10px] uppercase tracking-wide text-ink/65 dark:bg-fog/[0.04] dark:text-fog/65">
               <tr>
                 <th className="px-2 py-1.5">{b.tableContact}</th>
                 <th className="px-2 py-1.5">{b.tableName}</th>
@@ -255,12 +255,12 @@ export default function BulkReviewRequests({
               {valid.slice(0, 5).map((r, i) => (
                 <tr key={i} className="border-t border-ink/[0.04] dark:border-fog/[0.06]">
                   <td className="px-2 py-1.5 text-ink dark:text-fog">{channel === "email" ? r.email : r.phone}</td>
-                  <td className="px-2 py-1.5 text-ink/50 dark:text-fog/50">{r.name ?? "-"}</td>
+                  <td className="px-2 py-1.5 text-ink/65 dark:text-fog/65">{r.name ?? "-"}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-          {valid.length > 5 && <p className="px-2 py-1 text-[10px] text-ink/40 dark:text-fog/40">{fill(b.moreRows, { n: fmt(valid.length - 5) })}</p>}
+          {valid.length > 5 && <p className="px-2 py-1 text-[10px] text-ink/65 dark:text-fog/65">{fill(b.moreRows, { n: fmt(valid.length - 5) })}</p>}
         </div>
       )}
 
@@ -332,7 +332,7 @@ export default function BulkReviewRequests({
           <p className="text-[11px] font-semibold text-ink dark:text-fog">
             {valid.length === 1 ? fill(b.quotaOne, { n: fmt(valid.length) }) : fill(b.quotaN, { n: fmt(valid.length) })}
           </p>
-          <p className="mt-0.5 text-[10px] text-ink/50 dark:text-fog/50">
+          <p className="mt-0.5 text-[10px] text-ink/65 dark:text-fog/65">
             {maxMessages === null
               ? b.unlimited
               : fill(b.usedLine, { used: fmt(usedMessages), rem: fmt(remaining ?? 0), plan: entitlements.plan_name })}
@@ -348,7 +348,7 @@ export default function BulkReviewRequests({
       <div className="mt-3">
         <div className="mb-1 flex items-center justify-between gap-2">
           <span className="text-[11px] font-semibold text-ink/60 dark:text-fog/60">
-            {b.templateLabel} <span className="font-normal text-ink/35 dark:text-fog/35">{b.varsHint}</span>
+            {b.templateLabel} <span className="font-normal text-ink/65 dark:text-fog/65">{b.varsHint}</span>
           </span>
           <button
             onClick={() => void writeWithAi()}
@@ -385,7 +385,7 @@ export default function BulkReviewRequests({
         {message && <p className="text-[11px] text-ink/60 dark:text-fog/60">{message}</p>}
       </div>
 
-      <p className="mt-3 text-[10px] text-ink/40 dark:text-fog/40">
+      <p className="mt-3 text-[10px] text-ink/65 dark:text-fog/65">
         {b.footer}
       </p>
     </section>

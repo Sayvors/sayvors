@@ -88,7 +88,7 @@ export default function FoodicsChannelCard() {
     <section className="space-y-3">
       <div>
         <h2 className="text-[15px] font-semibold text-ink dark:text-fog">{copy.title}</h2>
-        <p className="text-[11px] text-ink/35 dark:text-fog/35">{copy.sub}</p>
+        <p className="text-[11px] text-ink/65 dark:text-fog/65">{copy.sub}</p>
       </div>
 
       {lockedFeature ? (
@@ -108,7 +108,7 @@ export default function FoodicsChannelCard() {
           <span className="block truncate text-[13.5px] font-semibold text-ink dark:text-fog">
             {copy.foodics}
           </span>
-          <span className="block truncate text-[11.5px] text-ink/45 dark:text-fog/45">
+          <span className="block truncate text-[11.5px] text-ink/65 dark:text-fog/65">
             {connection?.business_name || copy.body}
           </span>
         </span>
@@ -116,12 +116,12 @@ export default function FoodicsChannelCard() {
           className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
             live
               ? "bg-emerald-500/10 text-emerald-600"
-              : "bg-ink/[0.05] text-ink/40 dark:bg-fog/[0.06] dark:text-fog/40"
+              : "bg-ink/[0.05] text-ink/65 dark:bg-fog/[0.06] dark:text-fog/65"
           }`}
         >
           {status}
         </span>
-        <span aria-hidden className="shrink-0 text-ink/30 dark:text-fog/30">
+        <span aria-hidden className="shrink-0 text-ink/65 dark:text-fog/65">
           →
         </span>
       </Link>

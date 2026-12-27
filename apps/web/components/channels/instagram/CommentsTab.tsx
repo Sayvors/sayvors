@@ -108,7 +108,7 @@ function ReplyBox({
           aria-label={fill(g.replyAria, { name: authorLabel })}
           placeholder={g.replyPh}
           autoFocus
-          className="min-h-[38px] flex-1 resize-y rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-2 text-[13px] text-[var(--ui-ink)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
+          className="min-h-[38px] flex-1 resize-y rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-2 text-[13px] text-[var(--ui-text)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
         />
         <button
           type="button"
@@ -465,7 +465,7 @@ export default function CommentsTab({
         <button
           type="button"
           onClick={refresh}
-          className="ui-btn mt-3 rounded-lg bg-[var(--ui-surface)] px-4 py-2.5 text-[12px] font-semibold text-[var(--ui-ink)]"
+          className="ui-btn mt-3 rounded-lg bg-[var(--ui-surface)] px-4 py-2.5 text-[12px] font-semibold text-[var(--ui-text)]"
         >
           {m.retry}
         </button>
@@ -511,7 +511,7 @@ export default function CommentsTab({
   const summaryStrip = summary && summary.total > 0 && (
     <div className="mb-3 space-y-2.5 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3">
       <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-[var(--ui-ink-2)]">
-        <span className="text-[var(--ui-ink)]">
+        <span className="text-[var(--ui-text)]">
           {fill(m.last30, { count: fmt(summary.total) })}
         </span>
         {summary.needs_reply > 0 && (
@@ -549,7 +549,7 @@ export default function CommentsTab({
             {m.topWords}
           </span>
           {summary.top_words.slice(0, 8).map((w) => (
-            <span key={w.word} className="rounded-full bg-[var(--ui-sunken)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--ui-ink)]">
+            <span key={w.word} className="rounded-full bg-[var(--ui-sunken)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--ui-text)]">
               {w.word} <span className="tabular-nums opacity-60">{fmt(w.count)}</span>
             </span>
           ))}
@@ -563,7 +563,7 @@ export default function CommentsTab({
           </p>
           <ul className="mt-1 space-y-0.5">
             {summary.top_questions.slice(0, 3).map((q) => (
-              <li key={q.text} className="flex gap-2 text-[11.5px] text-[var(--ui-ink)]">
+              <li key={q.text} className="flex gap-2 text-[11.5px] text-[var(--ui-text)]">
                 <span className="tabular-nums text-[var(--ui-ink-2)]">{fmt(q.count)}×</span>
                 <span className="truncate">{q.text}</span>
               </li>

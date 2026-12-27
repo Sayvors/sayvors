@@ -90,7 +90,7 @@ export default function FeedbackPanel({ onClose }: { onClose: () => void }) {
           <div className="flex flex-col items-center gap-2 py-8 text-center">
             <span className="text-[32px]">{"\u{1F44D}"}</span>
             <p className="text-[14px] font-semibold text-ink dark:text-fog">Thank you for your feedback!</p>
-            <p className="text-[11px] text-ink/45 dark:text-fog/45">It helps us make Sayvors better.</p>
+            <p className="text-[11px] text-ink/65 dark:text-fog/65">It helps us make Sayvors better.</p>
             <button
               onClick={onClose}
               className="mt-1 rounded-lg bg-deep-violet px-3.5 py-2 text-[12px] font-semibold text-white transition hover:bg-deep-violet/90"
@@ -102,7 +102,7 @@ export default function FeedbackPanel({ onClose }: { onClose: () => void }) {
           <div className="flex flex-col items-center gap-2 py-8 text-center">
             <span className="text-[28px]">{"\u{1F4DD}"}</span>
             <p className="text-[13px] font-semibold text-ink dark:text-fog">Thanks — you already shared feedback</p>
-            <p className="max-w-[16rem] text-[11px] leading-relaxed text-ink/45 dark:text-fog/45">
+            <p className="max-w-[16rem] text-[11px] leading-relaxed text-ink/65 dark:text-fog/65">
               You can send another response in {cooldownHours} hours. We read every one.
             </p>
             <button
@@ -124,14 +124,14 @@ export default function FeedbackPanel({ onClose }: { onClose: () => void }) {
               rows={5}
               maxLength={2000}
               placeholder="What did you like? What could be better?"
-              className="w-full resize-y rounded-lg border border-ink/10 bg-white p-2.5 text-[12px] leading-relaxed text-ink outline-none transition placeholder:text-ink/30 focus:border-deep-violet/30 focus:ring-2 focus:ring-deep-violet/[0.1] dark:border-fog/[0.1] dark:bg-ink dark:text-fog"
+              className="w-full resize-y rounded-lg border border-ink/10 bg-white p-2.5 text-[12px] leading-relaxed text-ink outline-none transition placeholder:text-ink/65 focus:border-deep-violet/30 focus:ring-2 focus:ring-deep-violet/[0.1] dark:border-fog/[0.1] dark:bg-ink dark:text-fog"
             />
             {error && <p className="mt-1.5 text-[11px] text-coral">{error}</p>}
             <div className="mt-3 flex gap-2">
               <button
                 onClick={() => setPhase("rate")}
                 disabled={busy}
-                className="flex-1 rounded-lg border border-ink/10 px-3 py-2.5 text-[12px] font-semibold text-ink/50 transition hover:bg-ink/[0.04] disabled:opacity-50 dark:border-fog/10 dark:text-fog/50"
+                className="flex-1 rounded-lg border border-ink/10 px-3 py-2.5 text-[12px] font-semibold text-ink/65 transition hover:bg-ink/[0.04] disabled:opacity-50 dark:border-fog/10 dark:text-fog/65"
               >
                 Back
               </button>
@@ -147,7 +147,7 @@ export default function FeedbackPanel({ onClose }: { onClose: () => void }) {
         ) : (
           <>
             <p className="mb-1 text-[13px] font-bold text-ink dark:text-fog">How is your experience?</p>
-            <p className="mb-4 text-[11px] text-ink/45 dark:text-fog/45">One tap — it takes a second.</p>
+            <p className="mb-4 text-[11px] text-ink/65 dark:text-fog/65">One tap — it takes a second.</p>
             <div className="grid grid-cols-5 gap-1">
               {EMOJIS.map((e) => (
                 <button
@@ -160,7 +160,7 @@ export default function FeedbackPanel({ onClose }: { onClose: () => void }) {
                   className="flex flex-col items-center gap-1 rounded-[8px] p-2 transition hover:bg-deep-violet/[0.06] focus-visible:ring-2 focus-visible:ring-deep-violet/40"
                 >
                   <span className="text-[26px] transition hover:scale-110">{e.emoji}</span>
-                  <span className="text-center text-[8px] font-medium leading-tight text-ink/40 dark:text-fog/40">
+                  <span className="text-center text-[8px] font-medium leading-tight text-ink/65 dark:text-fog/65">
                     {e.label}
                   </span>
                 </button>
@@ -168,7 +168,7 @@ export default function FeedbackPanel({ onClose }: { onClose: () => void }) {
             </div>
             <button
               onClick={onClose}
-              className="mt-5 w-full rounded-lg px-3 py-2 text-[12px] font-semibold text-ink/40 transition hover:bg-ink/[0.04] hover:text-ink/60 dark:text-fog/40"
+              className="mt-5 w-full rounded-lg px-3 py-2 text-[12px] font-semibold text-ink/65 transition hover:bg-ink/[0.04] hover:text-ink/60 dark:text-fog/65"
             >
               Maybe later
             </button>

@@ -310,7 +310,7 @@ export default function HelpPage() {
             <h1 className="text-[24px] font-bold tracking-tight text-ink">
               {copy.title}
             </h1>
-            <p className="mt-1 max-w-2xl text-[12.5px] leading-relaxed text-ink/50">
+            <p className="mt-1 max-w-2xl text-[12.5px] leading-relaxed text-ink/65">
               {copy.subtitle}
             </p>
           </div>
@@ -326,7 +326,7 @@ export default function HelpPage() {
         <section aria-labelledby="quick-actions">
           <h2
             id="quick-actions"
-            className="text-[11px] font-bold uppercase tracking-[0.1em] text-ink/40"
+            className="text-[11px] font-bold uppercase tracking-[0.1em] text-ink/65"
           >
             {copy.quickTitle}
           </h2>
@@ -340,7 +340,7 @@ export default function HelpPage() {
                 <p className="text-[13px] font-bold text-ink group-hover:text-deep-violet">
                   {action.title}
                 </p>
-                <p className="mt-1 text-[11.5px] leading-relaxed text-ink/50">
+                <p className="mt-1 text-[11.5px] leading-relaxed text-ink/65">
                   {action.body}
                 </p>
                 <p className="mt-3 text-[11px] font-bold text-deep-violet">
@@ -366,7 +366,7 @@ export default function HelpPage() {
                   {guide.body.map((line) => (
                     <li
                       key={line}
-                      className="flex gap-2 text-[12px] leading-relaxed text-ink/55"
+                      className="flex gap-2 text-[12px] leading-relaxed text-ink/65"
                     >
                       <span aria-hidden className="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-deep-violet/45" />
                       <span>{line}</span>
@@ -389,7 +389,7 @@ export default function HelpPage() {
             <h2 className="text-[16px] font-bold text-ink">
               {copy.pagesTitle}
             </h2>
-            <p className="mt-1 max-w-2xl text-[12px] leading-relaxed text-ink/55">
+            <p className="mt-1 max-w-2xl text-[12px] leading-relaxed text-ink/65">
               {copy.pagesSubtitle}
             </p>
           </div>
@@ -405,7 +405,7 @@ export default function HelpPage() {
                   <h3 className="text-[12.5px] font-bold text-ink">
                     {guide.title}
                   </h3>
-                  <p className="mt-0.5 text-[11.5px] leading-relaxed text-ink/50">
+                  <p className="mt-0.5 text-[11.5px] leading-relaxed text-ink/65">
                     {guide.body}
                   </p>
                   <Link
@@ -425,7 +425,7 @@ export default function HelpPage() {
           className="scroll-mt-24 rounded-[8px] border border-ink/[0.08] bg-white p-4 shadow-sm"
         >
           <h2 className="text-[14px] font-bold text-ink">{copy.askTitle}</h2>
-          <p className="mt-1 max-w-2xl text-[12px] leading-relaxed text-ink/55">
+          <p className="mt-1 max-w-2xl text-[12px] leading-relaxed text-ink/65">
             {copy.askBody}
           </p>
           <ul className="mt-3 grid gap-1.5 sm:grid-cols-2">
@@ -449,7 +449,7 @@ export default function HelpPage() {
 
         <section className="rounded-[8px] border border-ink/[0.08] bg-white p-4 shadow-sm">
           <h2 className="text-[14px] font-bold text-ink">{copy.stillTitle}</h2>
-          <p className="mt-1 max-w-2xl text-[12px] leading-relaxed text-ink/55">
+          <p className="mt-1 max-w-2xl text-[12px] leading-relaxed text-ink/65">
             {copy.stillBody}
           </p>
         </section>
