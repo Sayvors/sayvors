@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiFetch } from "@/lib/api-rag";
+import { useI18n } from "@/lib/i18n/I18nProvider";
 import { useUpdateChannelConfig } from "@/lib/mutation-hooks";
 import {
   fetchXPostAnalytics,
@@ -72,6 +73,7 @@ function Card({ children }: { children: React.ReactNode }) {
 }
 
 function FollowerTrend({ history }: { history: { date: string; followers: number }[] }) {
+  const { locale } = useI18n();
   if (history.length < 2) return null;
   const values = history.map((p) => p.followers);
   const min = Math.min(...values);
@@ -92,7 +94,7 @@ function FollowerTrend({ history }: { history: { date: string; followers: number
     <div className="mt-4 border-t border-ink/[0.06] pt-3 dark:border-fog/[0.08]">
       <div className="flex items-baseline justify-between gap-2">
         <p className="text-[11px] font-semibold uppercase tracking-wide text-ink/65 dark:text-fog/65">
-          Followers · last 30 days
+          {locale === "ar" ? "المتابعون · آخر 30 يوم" : "Followers · last 30 days"}
         </p>
         <p
           className={`text-[11px] font-semibold tabular-nums ${
@@ -107,7 +109,7 @@ function FollowerTrend({ history }: { history: { date: string; followers: number
         viewBox={`0 0 ${W} ${H}`}
         className="mt-1 h-11 w-full"
         role="img"
-        aria-label={`Follower trend: ${values[0].toLocaleString()} to ${values[values.length - 1].toLocaleString()} followers over ${history.length} days`}
+        aria-label={locale === "ar" ? `اتجاه المتابعين: من ${values[0].toLocaleString()} إلى ${values[values.length - 1].toLocaleString()} متابع خلال ${history.length} يوم` : `Follower trend: ${values[0].toLocaleString()} to ${values[values.length - 1].toLocaleString()} followers over ${history.length} days`}
       >
         <polyline points={points} fill="none" stroke="#3D1D6E" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
       </svg>

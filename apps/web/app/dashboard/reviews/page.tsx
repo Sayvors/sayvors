@@ -3161,11 +3161,11 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
             {i.opportunities.map((o) => (
               <div key={o.title} className="rounded-lg border border-[#E8EAED] bg-[#F8F9FA] p-3">
                 <p className="text-[13px] font-medium text-[#202124]">
-                  <span className={`mr-2 rounded px-1.5 py-0.5 text-[10px] font-medium ${o.level === "HIGH" ? "bg-[#FDEDEB] text-[#B42318] border border-[#F3B3AC]" : o.level === "MEDIUM" ? "bg-[#FCF5E8] text-[#EA8600] border border-[#F0D5A1]" : "bg-[#E8F4EE] text-[#0B6B47] border border-[#D1E9DE]"}`}>{o.level}</span>
+                  <span className={`mr-2 rounded px-1.5 py-0.5 text-[10px] font-medium ${o.level === "HIGH" ? "bg-[#FDEDEB] text-[#B42318] border border-[#F3B3AC]" : o.level === "MEDIUM" ? "bg-[#FCF5E8] text-[#EA8600] border border-[#F0D5A1]" : "bg-[#E8F4EE] text-[#0B6B47] border border-[#D1E9DE]"}`}>{o.level === "HIGH" ? ih.levelHigh : o.level === "MEDIUM" ? ih.levelMedium : ih.levelMaintain}</span>
                   {o.title}
                 </p>
                 <p className="mt-1 text-[12px] leading-5 text-[#5F6368]">{o.detail}</p>
-                <p className="mt-1 text-[11px] font-medium text-[#1A73E8]">{fill(ih.impactLine, { impact: o.impact })}</p>
+                <p className="mt-1 text-[11px] font-medium text-[#1A73E8]">{fill(ih.impactLine, { impact: o.impact === "HIGH" ? ih.impactHigh : o.impact === "MEDIUM" ? ih.impactMedium : o.impact === "GUARD" ? ih.impactGuard : o.impact })}</p>
               </div>
             ))}
             {i.opportunities.length === 0 && <p className="text-[13px] text-[#5F6368]">{ih.oppEmpty}</p>}

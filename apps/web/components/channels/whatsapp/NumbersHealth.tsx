@@ -34,6 +34,15 @@ export default function NumbersHealth({
 }) {
   const { t } = useI18n();
   const ns = t.dashboard.whatsapp.numbers;
+  const hub = t.dashboard.whatsapp.hub;
+  const statusText = (status: string | null | undefined): string => {
+    const key = String(status || "connected").toLowerCase();
+    if (key === "connected") return hub.statusConnected;
+    if (key === "disconnected") return hub.statusDisconnected;
+    if (key === "pending") return hub.statusPending;
+    if (key === "unknown") return hub.statusUnknown;
+    return status || hub.statusUnknown;
+  };
   const [busy, setBusy] = useState<string | null>(null);
   const [pin, setPin] = useState<Record<string, string>>({});
   const [reg, setReg] = useState<Record<string, RegState>>({});
@@ -173,7 +182,7 @@ export default function NumbersHealth({
               <span className={`h-2.5 w-2.5 rounded-full ${n.active ? "bg-emerald-500" : "bg-amber-500"}`} />
               <div className="min-w-0 flex-1">
                 <p className="text-[14px] font-bold text-[var(--wa-text)]">{n.phone || n.name || n.external_asset_id}</p>
-                <p className="truncate text-[11px] text-[var(--wa-text-2)]">{n.name || "WhatsApp number"} · {n.status}</p>
+                <p className="truncate text-[11px] text-[var(--wa-text-2)]">{n.name || hub.waNumber} · {statusText(n.status)}</p>
               </div>
               <button onClick={revalidate} disabled={busy !== null} className="min-h-11 rounded-[8px] border border-[var(--wa-border)] px-3 text-[12px] font-semibold text-[var(--wa-text)] disabled:opacity-50">
                 {busy === "all" ? ns.checking : ns.refresh}

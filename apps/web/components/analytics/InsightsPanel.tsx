@@ -26,6 +26,7 @@ import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
 import { isEntitlementError } from "@/lib/entitlements";
 import { GBP_DASHBOARD_URL } from "@/lib/google-links";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import { reviewTermLabel } from "@/lib/review-terms";
 
 type InsightsCopy = ReturnType<typeof useI18n>["t"]["analytics"]["insights"];
 type ConversationInsights = Awaited<ReturnType<typeof fetchConversationInsights>>;
@@ -145,6 +146,7 @@ function ComplaintsByArea({
   t: ReturnType<typeof useI18n>["t"];
   googleConnected: boolean;
 }) {
+  const { locale } = useI18n();
   if (loading) {
     return (
       <section aria-label={t.analytics.complaintsByArea} className="ui-card p-5">
@@ -161,14 +163,13 @@ function ComplaintsByArea({
             {t.analytics.complaintsByArea}
           </h3>
           <p className="text-[11px] text-[var(--ui-ink-2)]">
-            {t.analytics.lastDaysVsPrior(days)}. Ranked by serious incidents,
-            then volume.
+            {t.analytics.lastDaysVsPrior(days)} {copy.rankedBySerious}
           </p>
         </div>
         <div className="flex items-center gap-2">
           {top && (
             <span className="rounded-[8px] bg-[var(--ui-sunken)] px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-[var(--ui-text)]">
-              Main complaint: {areaLabel(t, top.category)}
+              {copy.mainComplaintLabel.replace("{area}", areaLabel(t, top.category))}
             </span>
           )}
           <Link
@@ -202,17 +203,17 @@ function ComplaintsByArea({
               <div className="mt-1 flex flex-wrap items-center gap-1.5 pl-[152px] text-[10px] text-[var(--ui-ink-2)]">
                 {a.staff_named > 0 && (
                   <span className="rounded-[8px] bg-[var(--ui-sunken)] px-1.5 py-px font-semibold text-[var(--ui-text)]">
-                    {a.staff_named} staff named
+                    {copy.staffNamed(a.staff_named)}
                   </span>
                 )}
                 {a.serious > 0 && (
                   <span className="rounded-[8px] border border-[var(--ui-line-strong)] px-1.5 py-px font-bold text-[var(--ui-text)]">
-                    {a.serious} serious
+                    {copy.serious(a.serious)}
                   </span>
                 )}
                 {a.top_terms.length > 0 && (
                   <span className="truncate">
-                    {a.top_terms.map((t) => t.name).join(" · ")}
+                    {a.top_terms.map((term) => reviewTermLabel(term.name, locale)).join(" · ")}
                   </span>
                 )}
               </div>
@@ -221,7 +222,7 @@ function ComplaintsByArea({
         })}
       </ul>
       <FactSource
-        source="Connected review text"
+        source={copy.connectedReviewText}
         detail={t.analytics.lastDaysVsPrior(days)}
         href={googleConnected ? GBP_DASHBOARD_URL : null}
         linkLabel={t.analytics.pulse.openGbpDashboard}
@@ -253,7 +254,7 @@ export default function InsightsPanel({ embedded = false }: { embedded?: boolean
         const first = results.find((result) => result.status === "rejected");
         throw first?.status === "rejected"
           ? first.reason
-          : new Error("Insights are unavailable.");
+          : new Error(t.analytics.insights.unavailable);
       }
       const pick = <T,>(index: number): T | null => {
         const result = results[index];
@@ -400,8 +401,7 @@ export default function InsightsPanel({ embedded = false }: { embedded?: boolean
         <>
           {insightsQuery.data?.failed ? (
             <p className="mb-3 rounded-[8px] bg-[var(--ui-sunken)] px-3 py-2 text-[10.5px] leading-relaxed text-[var(--ui-ink-2)]">
-              Some intelligence panels could not load just now. Showing what is
-              available.
+              {copy.somePanelsFailed}
             </p>
           ) : null}
 
@@ -413,7 +413,7 @@ export default function InsightsPanel({ embedded = false }: { embedded?: boolean
                 ))}
               </div>
               <FactSource
-                source="Connected review text"
+                source={copy.connectedReviewText}
                 detail={t.analytics.pulse.lastDays(days)}
                 href={channels.length > 0 ? GBP_DASHBOARD_URL : null}
                 linkLabel={t.analytics.pulse.openGbpDashboard}
@@ -458,15 +458,20 @@ export default function InsightsPanel({ embedded = false }: { embedded?: boolean
           {hasConversation ? (
             <div className="ui-card mb-6 p-5">
               <h2 className="text-[14px] font-bold text-[var(--ui-text)]">
-                What customers ask
+                {copy.whatCustomersAsk}
               </h2>
               <p className="mt-1 text-[11px] text-[var(--ui-ink-2)]">
-                Mined from {conversationInsights!.message_count} recent inbound
-                messages across all connected channels
+                {copy.minedFrom.replace(
+                  "{n}",
+                  String(conversationInsights!.message_count),
+                )}
                 {conversationInsights!.computed_at
-                  ? ` · updated ${new Date(
-                      conversationInsights!.computed_at,
-                    ).toLocaleDateString()}`
+                  ? ` · ${copy.updatedOn.replace(
+                      "{when}",
+                      new Date(
+                        conversationInsights!.computed_at,
+                      ).toLocaleDateString(),
+                    )}`
                   : ""}
               </p>
               {Array.isArray(
@@ -500,7 +505,7 @@ export default function InsightsPanel({ embedded = false }: { embedded?: boolean
               ) && (
                 <div className="mt-4 border-t border-[var(--ui-line)] pt-3">
                   <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-[var(--ui-ink-2)]">
-                    Intents
+                    {copy.intents}
                   </p>
                   <div className="flex flex-wrap gap-2">
                     {(
@@ -523,13 +528,19 @@ export default function InsightsPanel({ embedded = false }: { embedded?: boolean
                 </div>
               )}
               <FactSource
-                source="Sayvors conversation insights"
+                source={copy.conversationSource}
                 detail={
                   conversationInsights!.computed_at
-                    ? `computed ${new Date(
-                        conversationInsights!.computed_at,
-                      ).toLocaleDateString()}`
-                    : `${conversationInsights!.message_count} inbound messages`
+                    ? copy.computedOn.replace(
+                        "{when}",
+                        new Date(
+                          conversationInsights!.computed_at,
+                        ).toLocaleDateString(),
+                      )
+                    : copy.inboundMessages.replace(
+                        "{n}",
+                        String(conversationInsights!.message_count),
+                      )
                 }
               />
             </div>

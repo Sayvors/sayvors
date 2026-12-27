@@ -180,7 +180,7 @@ export default function OverviewPanel() {
         (channels.length > 1
           ? t.analytics.allBusinesses(channels.length)
           : channels[0]?.label ?? "Google Business"),
-      windowLabel: `last ${days} days`,
+      windowLabel: t.analytics.pulse.lastDays(days),
       searchViews: sum(points.map((p) => p.impressions_search)),
       mapViews: sum(points.map((p) => p.impressions_maps)),
       websiteClicks: sum(points.map((p) => p.website_clicks)),
@@ -192,7 +192,7 @@ export default function OverviewPanel() {
       placeId: selected?.placeId ?? null,
       branchCount,
     };
-  }, [channels, channelId, days, overview, points]);
+  }, [channels, channelId, days, overview, points, t]);
 
   const hasData = !!overview && overview.total_reviews > 0;
   const hasPresence = !!presence;
@@ -232,7 +232,7 @@ export default function OverviewPanel() {
                 aria-pressed={days === r}
                 className={rangeBtn(days === r)}
               >
-                {r}d
+                {t.analytics.rangeDaysShort(r)}
               </button>
             ))}
           </div>
@@ -254,8 +254,8 @@ export default function OverviewPanel() {
           </div>
         ) : (
           <div className="ui-card flex flex-col items-center gap-3 py-16 text-center">
-            <p className="text-[13px] font-semibold text-[var(--ui-ink-2)]">Couldn&apos;t load your analytics.</p>
-            <p className="text-[11px] text-[var(--ui-ink-2)]">Check that the API is running, then try again.</p>
+            <p className="text-[13px] font-semibold text-[var(--ui-ink-2)]">{t.analytics.overviewLoadError}</p>
+            <p className="text-[11px] text-[var(--ui-ink-2)]">{t.analytics.overviewLoadHint}</p>
             <button
               onClick={() => {
                 void queryClient.invalidateQueries({ queryKey: ["analytics"] });
@@ -263,7 +263,7 @@ export default function OverviewPanel() {
               }}
               className="ui-btn bg-[#3D1D6E] px-4 py-2 text-[12px] font-semibold text-[var(--ui-on-ink)]"
             >
-              Retry
+              {t.common.retry}
             </button>
           </div>
         )
@@ -276,15 +276,15 @@ export default function OverviewPanel() {
               <path d="M7 14l3-3 2 2 4-5" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </div>
-          <p className="text-[14px] font-bold text-[var(--ui-text)]">No review data yet</p>
+          <p className="text-[14px] font-bold text-[var(--ui-text)]">{t.analytics.noReviewDataTitle}</p>
           <p className="max-w-sm text-[12px] text-[var(--ui-ink-2)]">
-            Connect your Google Business Profile and enable auto-reply — insights will appear here as reviews come in.
+            {t.analytics.noReviewDataHint}
           </p>
           <Link
             href="/dashboard/channels"
             className="ui-btn mt-1 bg-[#3D1D6E] px-4 py-2 text-[12px] font-semibold text-[var(--ui-on-ink)]"
           >
-            Connect a channel
+            {t.nav.connectChannel}
           </Link>
         </div>
       ) : (
@@ -304,16 +304,16 @@ export default function OverviewPanel() {
             <div className="ui-card p-4 sm:p-5">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <h3 className="text-[13px] font-bold text-[var(--ui-text)]">Review edits</h3>
+                  <h3 className="text-[13px] font-bold text-[var(--ui-text)]">{t.analytics.reviewEditsTitle}</h3>
                   <p className="mt-0.5 text-[11px] text-[var(--ui-ink-2)]">
-                    {edits.length} customer edit{edits.length === 1 ? "" : "s"} changed the rating or text after the first sync.
+                    {t.analytics.reviewEditsLine(edits.length)}
                   </p>
                 </div>
                 <Link
                   href="/dashboard/reviews?tab=edited"
                   className="text-[12px] font-semibold text-[var(--ui-text)] underline underline-offset-2"
                 >
-                  Open edits
+                  {t.analytics.openEdits}
                 </Link>
               </div>
               <ul className="mt-3 divide-y divide-[var(--ui-line)]">
@@ -382,8 +382,8 @@ export default function OverviewPanel() {
                   ) : (
                     <MetricChart
                       points={points}
-                      source="Connected review channels"
-                      sourceDetail={`last ${days} days`}
+                      source={t.analytics.pulse.connectedReviewChannels}
+                      sourceDetail={t.analytics.pulse.lastDays(days)}
                       sourceHref={channels.length > 0 ? GBP_DASHBOARD_URL : undefined}
                       sourceLinkLabel={t.analytics.pulse.openGbpDashboard}
                     />

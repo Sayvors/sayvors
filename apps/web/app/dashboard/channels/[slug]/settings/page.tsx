@@ -49,7 +49,7 @@ function Toggle({
 }
 
 export default function ChannelSettingsPage() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const cs = t.channelHub.chanSettings;
   const params = useParams();
   const slug = params.slug as string;
@@ -356,11 +356,11 @@ export default function ChannelSettingsPage() {
           href={`/dashboard/channels/${slug}`}
           className="rounded-[8px] border-2 border-ink/10 px-4 sm:px-5 py-2 sm:py-2.5 text-[12px] sm:text-[13px] font-semibold text-ink/60 transition hover:bg-ink/[0.03] hover:text-ink"
         >
-          Back
+          {t.common.back}
         </Link>
         {/* Every setting on this page saves as you change it. */}
         <span className="text-[11.5px] font-medium text-ink/65">
-          Changes save automatically
+          {locale === "ar" ? "تُحفظ التغييرات تلقائياً" : "Changes save automatically"}
         </span>
       </div>
     </div>

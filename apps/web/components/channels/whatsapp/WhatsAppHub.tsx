@@ -74,6 +74,14 @@ function fill(s: string, vars: Record<string, string | number>): string {
 export default function WhatsAppHub() {
   const { t } = useI18n();
   const w = t.dashboard.whatsapp;
+  const hubStatus = (status: string | null | undefined): string => {
+    const key = String(status || "connected").toLowerCase();
+    if (key === "connected") return w.hub.statusConnected;
+    if (key === "disconnected") return w.hub.statusDisconnected;
+    if (key === "pending") return w.hub.statusPending;
+    if (key === "unknown") return w.hub.statusUnknown;
+    return status || w.hub.statusUnknown;
+  };
   const TAB_LABEL: Record<Tab, string> = {
     profile: w.tabs.profile,
     numbers: w.tabs.numbers,
@@ -236,7 +244,7 @@ export default function WhatsAppHub() {
                 ? w.hub.loading
                 : active
                   ? active.active
-                    ? fill(w.hub.online, { status: active.status || "connected" })
+                    ? fill(w.hub.online, { status: hubStatus(active.status) })
                     : w.hub.needsAttention
                   : w.hub.notConnected}
             </p>

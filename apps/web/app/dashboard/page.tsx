@@ -669,7 +669,7 @@ function AttentionQueue() {
                        <div key={d.id} className="rounded-[8px] border border-ink/[0.06] dark:border-fog/[0.06] bg-white dark:bg-[#1d1636] p-3">
                          <div className="flex items-center gap-1.5 text-[11px] text-ink/65 dark:text-fog/65">
                            <span aria-label={`${d.rating} out of 5 stars`} className="font-bold text-amber-600">{"★".repeat(Math.max(0, Math.min(5, d.rating)))}</span>
-                           <span className="truncate font-semibold text-ink dark:text-fog">{d.reviewer_name ?? "Anonymous"}</span>
+                           <span className="truncate font-semibold text-ink dark:text-fog">{d.reviewer_name ?? t.dashboard.attention.anonymous}</span>
                            <span className="rounded-[8px] bg-ink/[0.06] dark:bg-fog/[0.06] px-2 py-0.5 text-[10px] font-medium text-ink/65 dark:text-fog/65">{locName}</span>
                          </div>
                         {d.review_text && (
@@ -874,7 +874,7 @@ function AttentionQueue() {
                        <div key={d.id} className="rounded-[8px] border border-ink/[0.06] dark:border-fog/[0.06] bg-white dark:bg-[#1d1636] p-3">
                          <div className="flex items-center gap-1.5 text-[11px] text-ink/65 dark:text-fog/65">
                            <span aria-label={`${d.rating} out of 5 stars`} className="font-bold text-amber-600">{"★".repeat(Math.max(0, Math.min(5, d.rating)))}</span>
-                           <span className="truncate font-semibold text-ink dark:text-fog">{d.reviewer_name ?? "Anonymous"}</span>
+                           <span className="truncate font-semibold text-ink dark:text-fog">{d.reviewer_name ?? t.dashboard.attention.anonymous}</span>
                            <span className="rounded-[8px] bg-ink/[0.06] dark:bg-fog/[0.06] px-2 py-0.5 text-[10px] font-medium text-ink/65 dark:text-fog/65">{locName}</span>
                          </div>
                         {d.review_text && (
@@ -965,7 +965,7 @@ function AttentionQueue() {
                            {d.previous_rating != null && d.previous_rating !== d.rating && (
                              <span aria-label={`was ${d.previous_rating} stars`} className="text-[10px] font-medium text-ink/65 dark:text-fog/65 line-through">{d.previous_rating}★</span>
                            )}
-                           <span className="truncate font-semibold text-ink dark:text-fog">{d.reviewer_name ?? "Anonymous"}</span>
+                           <span className="truncate font-semibold text-ink dark:text-fog">{d.reviewer_name ?? t.dashboard.attention.anonymous}</span>
                            <span className="rounded-[8px] bg-ink/[0.06] dark:bg-fog/[0.06] px-2 py-0.5 text-[10px] font-medium text-ink/65 dark:text-fog/65">{locName}</span>
                          </div>
                          {d.review_text && (
@@ -1050,21 +1050,21 @@ function AttentionQueue() {
                        <div key={d.review_id} className="rounded-[8px] border border-ink/[0.06] dark:border-fog/[0.06] bg-white dark:bg-[#1d1636] p-3">
                          <div className="flex items-center gap-1.5 text-[11px] text-ink/65 dark:text-fog/65">
                            <span aria-label={`${d.rating} out of 5 stars`} className="font-bold text-amber-600">{"★".repeat(Math.max(0, Math.min(5, d.rating)))}</span>
-                           <span className="truncate font-semibold text-ink dark:text-fog">{d.reviewer_name ?? "Anonymous"}</span>
+                           <span className="truncate font-semibold text-ink dark:text-fog">{d.reviewer_name ?? t.dashboard.attention.anonymous}</span>
                            <span className="rounded-[8px] bg-ink/[0.06] dark:bg-fog/[0.06] px-2 py-0.5 text-[10px] font-medium text-ink/65 dark:text-fog/65">{locName}</span>
                          </div>
                          {d.review_text && (
                            <p className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-ink/60 dark:text-fog/60">&quot;{d.review_text}&quot;</p>
                          )}
                          <div className="mt-2 flex items-center justify-between">
-                           <span className="text-[10px] font-bold uppercase tracking-wide text-amber-600/60">Unavailable on Google</span>
-                           <Link href="/dashboard/reviews?tab=flagged" className="text-[11px] font-bold text-deep-violet dark:text-violet-soft underline underline-offset-2 hover:text-deep-violet/80 dark:hover:text-violet-soft/80">View all flagged →</Link>
+                           <span className="text-[10px] font-bold uppercase tracking-wide text-amber-600/60">{t.dashboard.attention.unavailableOnGoogle}</span>
+                           <Link href="/dashboard/reviews?tab=flagged" className="text-[11px] font-bold text-deep-violet dark:text-violet-soft underline underline-offset-2 hover:text-deep-violet/80 dark:hover:text-violet-soft/80">{t.dashboard.attention.viewAllFlagged} →</Link>
                          </div>
                        </div>
                      );
                    })}
                    <Link href="/dashboard/reviews?tab=flagged" className="flex items-center justify-center gap-1 rounded-[8px] bg-ink/[0.04] dark:bg-fog/[0.04] px-3 py-2.5 text-[12px] font-bold text-ink/60 dark:text-fog/60 outline-none transition hover:bg-ink/[0.07] dark:hover:bg-fog/[0.07] focus-visible:ring-2 focus-visible:ring-deep-violet/40 dark:focus-visible:ring-violet-soft/40">
-                     See all {flaggedTotal} flagged reviews <span aria-hidden> →</span>
+                     {t.dashboard.attention.seeAllFlagged(flaggedTotal)} <span aria-hidden> →</span>
                    </Link>
                  </div>
                )}

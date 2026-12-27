@@ -435,6 +435,28 @@ type GuardTab = "monitoring" | "brand";
 export default function GuardPage() {
   const { locale } = useI18n();
   const copy = COPY[locale === "ar" ? "ar" : "en"];
+  const changeFieldLabel = (field: string | undefined, fallback: string): string => {
+    const labels: Record<string, string> = locale === "ar"
+      ? {
+          title: "اسم النشاط",
+          primary_category: "الفئة الأساسية",
+          additional_categories: "فئات إضافية",
+          phone_primary: "الهاتف الأساسي",
+          phone_additional: "هاتف إضافي",
+          website: "الموقع الإلكتروني",
+          open_status: "حالة الفتح/الإغلاق",
+          description: "الوصف",
+          regular_hours: "ساعات العمل العادية",
+          special_hours: "ساعات خاصة",
+          more_hours: "ساعات إضافية",
+          services: "الخدمات",
+          attributes: "الخصائص",
+          address_lines: "العنوان",
+          labels: "التسميات",
+        }
+      : {};
+    return labels[field || ""] || fallback;
+  };
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<GuardTab>("monitoring");
   const [selectedChannel, setSelectedChannel] = useState<string>("");
@@ -1025,7 +1047,7 @@ export default function GuardPage() {
                           : "border-[var(--ui-line)] text-[var(--ui-ink-2)] hover:bg-[var(--ui-sunken)]"
                       }`}
                     >
-                      {days}d
+                      {locale === "ar" ? `${days} يوم` : `${days}d`}
                     </button>
                   ))}
                 </div>
@@ -1205,7 +1227,7 @@ export default function GuardPage() {
                             <td className="px-2 py-2.5 align-top">
                               <input
                                 type="checkbox"
-                                aria-label={`${copy.select} ${change.label} ${change.id}`}
+                                aria-label={`${copy.select} ${changeFieldLabel(change.field, change.label)} ${change.id}`}
                                 checked={selectedChanges.has(change.id)}
                                 disabled={!canRestore}
                                 onChange={() => toggleChange(change.id)}
@@ -1225,7 +1247,7 @@ export default function GuardPage() {
                               </span>
                             </td>
                             <td className="px-2 py-2.5 align-top font-semibold text-[var(--ui-text)]">
-                              {change.label}
+                              {changeFieldLabel(change.field, change.label)}
                             </td>
                             <td className="max-w-[220px] break-words px-2 py-2.5 align-top text-[var(--ui-ink-2)]" dir="auto">
                               {formatGuardValue(

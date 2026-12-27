@@ -390,6 +390,9 @@ const COPY = {
     mediaReasons: "Reasons",
     previewWithheld: "Preview withheld: sensitive category",
     branchLabel: "Branch",
+    severityHigh: "High",
+    severityMedium: "Medium",
+    severityLow: "Low",
     ignoreMedia: "Ignore photo",
     tipIgnoreMedia:
       "Ignore this photo and suppress future alerts for identical content",
@@ -741,6 +744,9 @@ const COPY = {
     mediaReasons: "الأسباب",
     previewWithheld: "تم حجب المعاينة: تصنيف حساس",
     branchLabel: "الفرع",
+    severityHigh: "عالٍ",
+    severityMedium: "متوسط",
+    severityLow: "منخفض",
     ignoreMedia: "تجاهل الصورة",
     tipIgnoreMedia:
       "تجاهل هذه الصورة ومنع تنبيهات مماثلة لنفس المحتوى مستقبلاً",
@@ -1499,6 +1505,13 @@ export default function GuardBrandProtection() {
       default:
         return value;
     }
+  };
+
+  const severityLabel = (value: string): string => {
+    const key = value.toLowerCase();
+    if (key === "high") return c.severityHigh;
+    if (key === "low") return c.severityLow;
+    return c.severityMedium;
   };
 
   const sourceLabel = (value: string): string =>
@@ -2724,7 +2737,7 @@ export default function GuardBrandProtection() {
                           {statusLabel(alert.status)}
                         </span>
                         <span className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--ui-ink-2)]">
-                          {alert.severity}
+                          {severityLabel(alert.severity)}
                         </span>
                         {alert.source && (
                           <span

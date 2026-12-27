@@ -158,6 +158,15 @@ const COPY = {
     primaryCategory: "Primary category",
     additionalCategories: "Additional categories",
     openStatus: "Open / closed status",
+    openStatusOpen: "Open",
+    openStatusClosed: "Closed",
+    openStatusClosedTemporarily: "Temporarily closed",
+    severityHigh: "High",
+    severityMedium: "Medium",
+    severityLow: "Low",
+    alertReported: "Reported",
+    alertResolved: "Resolved",
+    alertIgnored: "Ignored",
     openingDate: "Opening date",
     description: "Description",
     showMore: "Show more",
@@ -292,6 +301,15 @@ const COPY = {
     primaryCategory: "الفئة الأساسية",
     additionalCategories: "فئات إضافية",
     openStatus: "حالة الفتح/الإغلاق",
+    openStatusOpen: "مفتوح",
+    openStatusClosed: "مغلق",
+    openStatusClosedTemporarily: "مغلق مؤقتاً",
+    severityHigh: "عالٍ",
+    severityMedium: "متوسط",
+    severityLow: "منخفض",
+    alertReported: "تم الإبلاغ",
+    alertResolved: "تم الحل",
+    alertIgnored: "تم التجاهل",
     openingDate: "تاريخ الافتتاح",
     description: "الوصف",
     showMore: "عرض المزيد",
@@ -739,6 +757,39 @@ export default function GuardLocationPage() {
   const channelRef = decodeURIComponent(Array.isArray(rawId) ? rawId[0] : rawId || "");
   const { locale } = useI18n();
   const copy = COPY[locale === "ar" ? "ar" : "en"];
+  const localizedOpenStatus = (value: string): string => {
+    const key = value.trim().toUpperCase();
+    if (key === "OPEN") return copy.openStatusOpen;
+    if (key === "CLOSED_TEMPORARILY") return copy.openStatusClosedTemporarily;
+    if (key === "CLOSED" || key === "CLOSED_PERMANENTLY") return copy.openStatusClosed;
+    return value;
+  };
+  const localizedSeverity = (value: string): string => {
+    const key = value.toLowerCase();
+    if (key === "high") return copy.severityHigh;
+    if (key === "low") return copy.severityLow;
+    return copy.severityMedium;
+  };
+  const localizedAlertStatus = (value: string): string => {
+    switch (value.toUpperCase()) {
+      case "OPEN": return copy.open;
+      case "REPORTED": return copy.alertReported;
+      case "RESOLVED": return copy.alertResolved;
+      case "IGNORED": return copy.alertIgnored;
+      default: return value;
+    }
+  };
+  const localizedField = (field?: string | null, fallback?: string | null): string => {
+    switch (field || "") {
+      case "title": return copy.businessName;
+      case "primary_category": return copy.primaryCategory;
+      case "phone_primary": return copy.primaryPhone;
+      case "phone_additional": return copy.additionalPhone;
+      case "website": return copy.websiteLabel;
+      case "open_status": return copy.openStatus;
+      default: return fallback || copy.field;
+    }
+  };
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -1277,7 +1328,7 @@ export default function GuardLocationPage() {
                                 : "bg-red-100 text-red-700"
                             }`}
                           >
-                            {textField("open_status")}
+                            {localizedOpenStatus(textField("open_status"))}
                           </span>
                         </InfoRow>
                       )}
@@ -1647,7 +1698,7 @@ export default function GuardLocationPage() {
                         <td className="px-2 py-2.5 align-top">
                           <input
                             type="checkbox"
-                            aria-label={`${copy.select} ${change.label} ${change.id}`}
+                            aria-label={`${copy.select} ${localizedField(change.field, change.label)} ${change.id}`}
                             checked={selectedChanges.has(change.id)}
                             disabled={!canRestore}
                             onChange={() => toggleChange(change.id)}
@@ -1667,7 +1718,7 @@ export default function GuardLocationPage() {
                           </span>
                         </td>
                         <td className="px-2 py-2.5 align-top font-semibold text-[var(--ui-text)]">
-                          {change.label}
+                          {localizedField(change.field, change.label)}
                         </td>
                         <td className="max-w-[220px] break-words px-2 py-2.5 align-top text-[var(--ui-ink-2)]" dir="auto">
                           {formatGuardValue(
@@ -1768,10 +1819,10 @@ export default function GuardLocationPage() {
                                   : "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)]"
                             }`}
                           >
-                            {copy.severity}: {alert.severity}
+                            {copy.severity}: {localizedSeverity(alert.severity)}
                           </span>
                           <span className="rounded-full bg-[var(--ui-sunken)] px-2 py-0.5 text-[10px] font-bold text-[var(--ui-ink-2)]">
-                            {alert.status}
+                            {localizedAlertStatus(alert.status)}
                           </span>
                         </div>
                       </div>
@@ -1780,7 +1831,7 @@ export default function GuardLocationPage() {
                           {changesList.map((item, idx) => (
                             <li key={idx} className="break-words">
                               <span className="font-semibold text-[var(--ui-text)]">
-                                {String(item.label || item.field || "Field")}:
+                                {localizedField(String(item.field || ""), String(item.label || ""))}:
                               </span>{" "}
                               <span className="text-[var(--ui-ink-2)]">
                                 {preview(item.old, copy.noValue)}
@@ -1838,7 +1889,7 @@ export default function GuardLocationPage() {
                         : "border-[var(--ui-line)] text-[var(--ui-ink-2)] hover:bg-[var(--ui-sunken)]"
                     }`}
                   >
-                    {days}d
+                    {locale === "ar" ? `${days} يوم` : `${days}d`}
                   </button>
                 ))}
               </div>

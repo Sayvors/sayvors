@@ -6,10 +6,11 @@ import { FactSource } from "@/components/analytics/FactSource";
 import { GBP_DASHBOARD_URL } from "@/lib/google-links";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { timeAgo } from "@/lib/relative-time";
+import { reviewTermLabel } from "@/lib/review-terms";
 
-function Trend({ value }: { value: number | null }) {
+function Trend({ value, newLabel }: { value: number | null; newLabel: string }) {
   if (value === null) {
-    return <span className="text-[10px] text-[var(--ui-ink-2)]">new</span>;
+    return <span className="text-[10px] text-[var(--ui-ink-2)]">{newLabel}</span>;
   }
   const up = value > 0;
   return (
@@ -26,25 +27,27 @@ function Trend({ value }: { value: number | null }) {
   );
 }
 
-function themeLabel(name: string): string {
-  return name.replace(/_/g, " ");
+function themeLabel(name: string, locale: string): string {
+  return reviewTermLabel(name.replace(/_/g, " "), locale);
 }
 
 function ThemeRow({ theme }: { theme: ThemeCard }) {
+  const { t, locale } = useI18n();
+  const copy = t.analytics.insights;
   return (
     <li className="py-3 first:pt-1 last:pb-1">
       <div className="flex items-center gap-2">
         <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold capitalize text-[var(--ui-text)]">
-          {theme.name}
+          {themeLabel(theme.name, locale)}
         </span>
         <span className="shrink-0 text-[11px] tabular-nums text-[var(--ui-ink-2)]">
           {theme.mentions}
         </span>
-        <Trend value={theme.trend_pct} />
+        <Trend value={theme.trend_pct} newLabel={copy.badgeNew} />
       </div>
       <p className="mt-0.5 text-[10px] text-[var(--ui-ink-2)]">
-        {theme.negative_pct}% negative
-        {theme.top_location ? ` · mostly ${theme.top_location}` : ""}
+        {copy.negativePct.replace("{n}", String(theme.negative_pct))}
+        {theme.top_location ? ` · ${copy.mostlyLocation.replace("{location}", theme.top_location)}` : ""}
       </p>
       {theme.quote && (
         <p className="mt-1 truncate text-[11px] italic text-[var(--ui-ink-2)]">
@@ -65,7 +68,8 @@ export default function InsightsCardsSection({
   /** Whether a Google Business Profile is connected; gates the GBP link. */
   googleConnected?: boolean;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const copy = t.analytics.insights;
   if (loading && !cards) {
     return <div className="ui-card h-40 animate-pulse" aria-hidden />;
   }
@@ -76,7 +80,7 @@ export default function InsightsCardsSection({
   const themes = cards.top_themes ?? [];
   const actions = cards.action_plan ?? [];
   const bullets = summary?.bullets ?? [];
-  const analyzedAgo = timeAgo(summary?.analyzed_at);
+  const analyzedAgo = timeAgo(summary?.analyzed_at, locale);
 
   const lowReviews = changed?.low_reviews ?? 0;
   const priorLowReviews = changed?.prior_low_reviews ?? 0;
@@ -107,14 +111,14 @@ export default function InsightsCardsSection({
         >
           {hasThemes && (
             <section
-              aria-label="Top themes"
+              aria-label={copy.topThemes}
               className={`ui-card p-5 ${topBoth ? "lg:col-span-2" : ""}`}
             >
               <h3 className="text-[13px] font-bold text-[var(--ui-text)]">
-                Top themes
+                {copy.topThemes}
               </h3>
               <p className="text-[11px] text-[var(--ui-ink-2)]">
-                What customers talk about, with the count and a verbatim quote.
+                {copy.topThemesBody}
               </p>
               <ul className="mt-2 divide-y divide-[var(--ui-line)]">
                 {themes.map((theme) => (
@@ -122,8 +126,8 @@ export default function InsightsCardsSection({
                 ))}
               </ul>
               <FactSource
-                source="Connected review text"
-                detail={`last ${cards.days} days`}
+                source={copy.connectedReviewText}
+                detail={copy.lastNDays(cards.days)}
                 href={googleConnected ? GBP_DASHBOARD_URL : null}
                 linkLabel={t.analytics.pulse.openGbpDashboard}
               />
@@ -131,21 +135,22 @@ export default function InsightsCardsSection({
           )}
 
           {hasChanged && (
-            <section aria-label="What changed this week" className="ui-card p-5">
+            <section aria-label={copy.whatChangedThisWeek} className="ui-card p-5">
               <h3 className="text-[13px] font-bold text-[var(--ui-text)]">
-                What changed this week
+                {copy.whatChangedThisWeek}
               </h3>
               <p className="text-[11px] text-[var(--ui-ink-2)]">
-                Low-star reviews vs the prior 7 days.
+                {copy.lowStarVsPrior}
               </p>
               <div className="mt-4 flex items-baseline gap-2">
                 <span className="font-display text-[30px] font-black leading-none tabular-nums text-[var(--ui-text)]">
                   {lowReviews}
                 </span>
                 <span className="text-[12px] font-semibold text-[var(--ui-ink-2)]">
-                  low-star
+                  {copy.lowStar}
                 </span>
                 <Trend
+                  newLabel={copy.badgeNew}
                   value={
                     priorLowReviews === 0
                       ? null
@@ -157,13 +162,13 @@ export default function InsightsCardsSection({
                 />
               </div>
               <p className="mt-1 text-[10px] text-[var(--ui-ink-2)]">
-                prior week: {priorLowReviews}
+                {copy.priorWeek.replace("{n}", String(priorLowReviews))}
               </p>
               {changed?.theme && (
                 <p className="mt-3 text-[12px] text-[var(--ui-text)]">
-                  Main theme:{" "}
+                  {copy.mainTheme}{" "}
                   <strong className="capitalize">
-                    {themeLabel(changed.theme)}
+                    {themeLabel(changed.theme, locale)}
                   </strong>
                   {changed.location ? ` · ${changed.location}` : ""}
                 </p>
@@ -177,11 +182,11 @@ export default function InsightsCardsSection({
                 href="/dashboard/reviews?status=unanswered"
                 className="mt-3 inline-block text-[11px] font-bold text-[var(--ui-text)] underline underline-offset-2"
               >
-                Review the low-star reviews
+                {copy.reviewLowStar}
               </Link>
               <FactSource
-                source="Connected review ratings"
-                detail="last 7 days vs the prior 7"
+                source={copy.connectedReviewRatings}
+                detail={copy.last7VsPrior7}
                 href={googleConnected ? GBP_DASHBOARD_URL : null}
                 linkLabel={t.analytics.pulse.openGbpDashboard}
               />
@@ -191,13 +196,14 @@ export default function InsightsCardsSection({
       )}
 
       {hasSummary && (
-        <section aria-label="Summary with receipts" className="ui-card p-5">
+        <section aria-label={copy.summaryTitle} className="ui-card p-5">
           <h3 className="text-[13px] font-bold text-[var(--ui-text)]">
-            Summary with receipts
+            {copy.summaryTitle}
           </h3>
           <p className="text-[11px] text-[var(--ui-ink-2)]">
-            Generated from {summary.review_count} reviews · confidence:{" "}
-            {summary.confidence}. Per-location response and rating health lives in Overview.
+            {copy.summaryGenerated
+              .replace("{n}", String(summary.review_count))
+              .replace("{c}", String(summary.confidence))}
           </p>
           <ul className="mt-3 space-y-2">
             {bullets.map((bullet, index) => (
@@ -213,13 +219,12 @@ export default function InsightsCardsSection({
             ))}
           </ul>
           <p className="mt-3 text-[10px] text-[var(--ui-ink-2)]">
-            Data-derived, not a model narrative. Every bullet shows its
-            count.
+            {copy.dataDerived}
           </p>
           <FactSource
-            source="Connected review text"
-            detail={`${summary.review_count} reviews${
-              analyzedAgo ? ` · computed ${analyzedAgo}` : ""
+            source={copy.connectedReviewText}
+            detail={`${copy.reviewsCount.replace("{n}", String(summary.review_count))}${
+              analyzedAgo ? ` · ${copy.computedAt.replace("{when}", analyzedAgo)}` : ""
             }`}
             href={googleConnected ? GBP_DASHBOARD_URL : null}
             linkLabel={t.analytics.pulse.openGbpDashboard}
@@ -228,21 +233,21 @@ export default function InsightsCardsSection({
       )}
 
       {hasActions && (
-        <section aria-label="Action plan" className="ui-card p-5">
+        <section aria-label={copy.actionPlan} className="ui-card p-5">
           <div className="flex items-start justify-between gap-2">
             <div>
               <h3 className="text-[13px] font-bold text-[var(--ui-text)]">
-                Action plan
+                {copy.actionPlan}
               </h3>
               <p className="text-[11px] text-[var(--ui-ink-2)]">
-                Tracked issues and their fixes, worst first.
+                {copy.actionPlanBody}
               </p>
             </div>
             <Link
               href="/dashboard/reviews/issues"
               className="ui-btn shrink-0 rounded-[8px] bg-[var(--ui-ink)] px-2.5 py-1.5 text-[10px] font-bold text-[var(--ui-on-ink)]"
             >
-              All issues
+              {copy.allIssues}
             </Link>
           </div>
           <ul className="mt-3 divide-y divide-[var(--ui-line)]">
@@ -258,20 +263,26 @@ export default function InsightsCardsSection({
                       : "bg-[var(--ui-sunken)] text-[var(--ui-text)]"
                   }`}
                 >
-                  {action.status.replace(/_/g, " ")}
+                  {action.status === "in_progress"
+                    ? copy.statusInProgress
+                    : action.status === "resolved"
+                      ? copy.statusResolved
+                      : action.status === "open"
+                        ? copy.statusOpen
+                        : action.status.replace(/_/g, " ")}
                 </span>
                 <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-[var(--ui-text)]">
-                  {action.title || themeLabel(action.subject)}
+                  {action.title || themeLabel(action.subject, locale)}
                 </span>
                 <span className="shrink-0 text-[10px] text-[var(--ui-ink-2)]">
-                  {action.negative_count} complaints
+                  {copy.complaintsCount.replace("{n}", String(action.negative_count))}
                 </span>
               </li>
             ))}
           </ul>
           <FactSource
-            source="Sayvors issue tracker"
-            detail="stored review issues, not a model score"
+            source={copy.sayvorsIssueTracker}
+            detail={copy.storedReviewIssues}
           />
         </section>
       )}

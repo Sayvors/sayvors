@@ -265,6 +265,42 @@ const TARGET_KEY_LABELS: Record<"en" | "ar", Record<string, string>> = {
 // target fields (e.g. a thread or location name) are surfaced.
 const ID_TARGET_KEYS = new Set(["id", "channel_id", "thread_id", "reply_id", "place_id", "alert_id", "location_id", "campaign_id", "change_ids"]);
 
+const AR_APPROVAL_TITLES: Array<[RegExp, string]> = [
+  [/^Publish reply to (.+?) review at (.+)$/u, "نشر الرد على تقييم $1 في $2"],
+  [/^Edit reply to (.+?) review at (.+)$/u, "تعديل الرد على تقييم $1 في $2"],
+  [/^Delete Google reply to (.+?) review at (.+)$/u, "حذف رد Google على تقييم $1 في $2"],
+  [/^Publish (\d+) review replies - (.+)$/u, "نشر $1 ردود على التقييمات - $2"],
+  [/^Send review request via (.+)$/u, "إرسال طلب تقييم عبر $1"],
+];
+
+const AR_APPROVAL_WARNINGS: Record<string, string> = {
+  "Publishing sends the public reply to Google; approval re-checks that the reply is still pending.":
+    "ينشر الرد العلني على Google؛ ويعيد الاعتماد التحقق من أن الرد لا يزال بانتظار الموافقة.",
+  "Nothing is posted until you approve in Sayvors.":
+    "لا يُنشر أي شيء حتى توافق في Sayvors.",
+  "Approving updates the public reply on Google (or publishes the edited draft).":
+    "الموافقة تحدّث الرد العلني على Google (أو تنشر المسودة المعدّلة).",
+  "Google moderates review replies; a rejected update is reported visibly and the reply row is marked failed.":
+    "تراجع Google الردود على التقييمات؛ يُعرض الرفض بوضوح وتُعلَّم صف الرد كفاشل.",
+  "Nothing is changed until you approve in Sayvors.":
+    "لا يتغيّر شيء حتى توافق في Sayvors.",
+  "Approving publishes {count} replies sequentially to Google.":
+    "الموافقة تنشر {count} رداً بالتتابع على Google.",
+};
+
+function localizeApprovalTitle(title: string, localeKey: "en" | "ar"): string {
+  if (localeKey !== "ar") return title;
+  for (const [pattern, replacement] of AR_APPROVAL_TITLES) {
+    if (pattern.test(title)) return title.replace(pattern, replacement);
+  }
+  return title;
+}
+
+function localizeApprovalWarning(warning: string, localeKey: "en" | "ar"): string {
+  if (localeKey !== "ar") return warning;
+  return AR_APPROVAL_WARNINGS[warning] ?? warning;
+}
+
 function targetSummary(target: Record<string, unknown>, localeKey: "en" | "ar"): string {
   const parts: string[] = [];
   const labels = TARGET_KEY_LABELS[localeKey];
@@ -527,7 +563,7 @@ export default function ApprovalsPage() {
                       </span>
                     </div>
                     <h2 className="mt-1.5 text-[14px] font-bold text-ink dark:text-fog">
-                      {item.title}
+                      {localizeApprovalTitle(item.title, localeKey)}
                     </h2>
                     <p className="mt-0.5 text-[11px] text-ink/65 dark:text-fog/65">
                       {copy.created}: {formatWhen(item.created_at, localeKey)}
@@ -552,7 +588,7 @@ export default function ApprovalsPage() {
                     </p>
                     <ul className="mt-1 list-inside list-disc space-y-0.5 text-[11.5px] leading-relaxed text-amber-900/80 dark:text-amber-200/80">
                       {item.warnings.map((warning) => (
-                        <li key={warning}>{warning}</li>
+                        <li key={warning}>{localizeApprovalWarning(warning, localeKey)}</li>
                       ))}
                     </ul>
                   </div>

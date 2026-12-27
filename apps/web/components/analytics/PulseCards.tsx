@@ -9,6 +9,7 @@ import { isEntitlementError } from "@/lib/entitlements";
 import { FactSource } from "@/components/analytics/FactSource";
 import { GBP_DASHBOARD_URL } from "@/lib/google-links";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import { reviewTermLabel } from "@/lib/review-terms";
 
 type PulseCopy = ReturnType<typeof useI18n>["t"]["analytics"]["pulse"];
 
@@ -180,7 +181,7 @@ export default function PulseCards({
   days: number;
   channelId: string | null;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const p = t.analytics.pulse;
   const query = useQuery({
     queryKey: queryKeys.analytics.pulse(days, channelId),
@@ -402,7 +403,7 @@ export default function PulseCards({
               </p>
               {oneThing.top_terms.length > 0 && (
                 <p className="mt-2 truncate text-[10px] text-[var(--ui-ink-2)]">
-                  {oneThing.top_terms.map((t) => t.name).join(" · ")}
+                  {oneThing.top_terms.map((term) => reviewTermLabel(term.name, locale)).join(" · ")}
                 </p>
               )}
               <Link

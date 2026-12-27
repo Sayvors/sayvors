@@ -110,6 +110,9 @@ describe("PlanGate", () => {
 
     const dialog = await screen.findByRole("dialog", { name: "Benchmarking is on Pro" });
     expect(dialog).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: "A cat uses a coin to unlock a feature" }),
+    ).toHaveAttribute("src", "/sayvors-credits-cat.svg");
     expect(screen.getByText(/Your Free Trial plan/)).toBeInTheDocument();
     // The gated page must not mount behind the overlay.
     expect(screen.queryByText("secret content")).not.toBeInTheDocument();

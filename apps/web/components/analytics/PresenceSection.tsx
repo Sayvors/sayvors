@@ -53,7 +53,7 @@ export default function PresenceSection({
   // pretending a search result is the tenant's listing.
   const mapsHref = listingMapsUrl({ mapsUrl: p.mapsUrl, placeId: p.placeId });
   const verifyHref = mapsHref ?? GBP_DASHBOARD_URL;
-  const synced = timeAgo(p.syncedAt);
+  const synced = timeAgo(p.syncedAt, locale);
   const branchNote =
     p.branchCount && p.branchCount > 1 ? t.analytics.branchesCount(p.branchCount) : null;
   const fmtNum = (value: number) => new Intl.NumberFormat(locale).format(value);
