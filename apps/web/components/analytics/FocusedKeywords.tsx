@@ -24,9 +24,9 @@ const FOCUS =
 const MAX_FOCUSED = 10;
 
 const SENTIMENT = {
-  positive: "#8FC9A9",
-  neutral: "#C7C2D0",
-  negative: "#E2A1B2",
+  positive: "#3D1D6E",
+  neutral: "#B0338A",
+  negative: "#FF4F6E",
 } as const;
 
 const ZERO: FocusedKeywordInsight = {

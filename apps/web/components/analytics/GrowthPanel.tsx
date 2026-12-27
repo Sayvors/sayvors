@@ -154,14 +154,14 @@ function TrendChart({ points, metric, granularity }: {
         />
         <svg viewBox={`0 0 ${W} ${H}`} className="h-36 w-full" role="img" aria-label={fill(pg.trendAria, { metric: metricLabel })}>
           <SvgGridLines ticks={axis} x1={PAD} x2={W - PAD} />
-          <path d={path} fill="none" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" className="stroke-[var(--ui-ink)]" />
+          <path d={path} fill="none" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" className="stroke-[#3D1D6E]" />
           {buckets.map((b, i) => (
             <circle
               key={i}
               cx={PAD + i * step}
               cy={H - PAD - (b.value / max) * (H - PAD * 2)}
               r="3"
-              className="fill-[var(--ui-ink)]"
+              className="fill-[#3D1D6E]"
             >
               <title>{`${b.label}: ${fmt(b.value)}`}</title>
             </circle>
@@ -540,7 +540,7 @@ export default function GrowthPanel() {
                       const pct = (w.new_contacts / max) * 100;
                       return (
                         <div key={w.week} className="flex flex-1 flex-col items-center justify-end gap-1" title={fill(pg.weekTitle, { week: w.week, n: fmt(w.new_contacts) })}>
-                          <div className="w-full rounded-t-[8px] bg-[var(--ui-ink)] transition-all" style={{ height: `${Math.max(2, pct)}%` }} />
+                          <div className="w-full rounded-t-[8px] bg-[#3D1D6E] transition-all" style={{ height: `${Math.max(2, pct)}%` }} />
                           <span className="text-[9px] tabular-nums text-[var(--ui-ink-2)]">{w.week.split("-W")[1]}</span>
                         </div>
                       );

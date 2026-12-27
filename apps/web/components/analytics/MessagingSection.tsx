@@ -185,7 +185,7 @@ export default function MessagingSection({
                     title={fill(copy.messagesTooltip, { hour, count })}
                   >
                     <div
-                      className="w-full rounded-t-[8px] bg-[var(--ui-ink)] transition-all"
+                      className="w-full rounded-t-[8px] bg-[#3D1D6E] transition-all"
                       style={{ height: `${Math.max(2, pct)}%`, opacity: count > 0 ? 1 : 0.15 }}
                     />
                   </div>
@@ -223,22 +223,22 @@ export default function MessagingSection({
                 role="img"
                 aria-label={`${copy.aiHandled} ${ai}, ${copy.humanHandled} ${human}${legacy > 0 ? `, ${copy.legacy} ${legacy}` : ""}`}
               >
-                {ai > 0 && <div className="h-full bg-[var(--ui-ink)]" style={{ width: `${pct(ai)}%` }} title={`${copy.aiHandled} ${ai}`} />}
-                {human > 0 && <div className="h-full bg-[var(--ui-ink-2)]" style={{ width: `${pct(human)}%` }} title={`${copy.humanHandled} ${human}`} />}
-                {legacy > 0 && <div className="h-full bg-[var(--ui-line-strong)]" style={{ width: `${pct(legacy)}%` }} title={`${copy.legacy} ${legacy}`} />}
+                {ai > 0 && <div className="h-full bg-[#3D1D6E]" style={{ width: `${pct(ai)}%` }} title={`${copy.aiHandled} ${ai}`} />}
+                {human > 0 && <div className="h-full bg-[#B0338A]" style={{ width: `${pct(human)}%` }} title={`${copy.humanHandled} ${human}`} />}
+                {legacy > 0 && <div className="h-full bg-[#FF4F6E]" style={{ width: `${pct(legacy)}%` }} title={`${copy.legacy} ${legacy}`} />}
               </div>
               <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
                 <span className={`inline-flex items-center gap-1.5 ${INK2}`}>
-                  <span className="h-2 w-2 rounded-full bg-[var(--ui-ink)]" aria-hidden />
+                  <span className="h-2 w-2 rounded-full bg-[#3D1D6E]" aria-hidden />
                   <span className={`font-semibold ${INK}`}>{ai}</span> {copy.aiHandled}
                 </span>
                 <span className={`inline-flex items-center gap-1.5 ${INK2}`}>
-                  <span className="h-2 w-2 rounded-full bg-[var(--ui-ink-2)]" aria-hidden />
+                  <span className="h-2 w-2 rounded-full bg-[#B0338A]" aria-hidden />
                   <span className={`font-semibold ${INK}`}>{human}</span> {copy.humanHandled}
                 </span>
                 {legacy > 0 && (
                   <span className={`inline-flex items-center gap-1.5 ${INK2}`}>
-                    <span className="h-2 w-2 rounded-full bg-[var(--ui-line-strong)]" aria-hidden />
+                    <span className="h-2 w-2 rounded-full bg-[#FF4F6E]" aria-hidden />
                     <span className={`font-semibold ${INK}`}>{legacy}</span> {copy.legacy}
                   </span>
                 )}

@@ -220,9 +220,9 @@ function fill(s: string, vars: Record<string, string | number>): string {
 }
 
 const CELL_TONE: Record<string, string> = {
-  top3: "bg-emerald-500 text-white",
-  mid: "bg-amber-400 text-ink",
-  low: "bg-red-500 text-white",
+  top3: "bg-[#3D1D6E] text-white",
+  mid: "bg-[#B0338A] text-white",
+  low: "bg-[#FF4F6E] text-[#14101F]",
   missing: "bg-ink/[0.06] text-ink/65 dark:bg-fog/[0.08] dark:text-fog/65",
 };
 

@@ -126,9 +126,9 @@ export function MetricChart({
       return [{ key: "reviews_count", label: chartLabels.reviews, color: CHART_COLORS.violet, values: seriesPoints.map((p) => p.reviews_count) }];
     }
     return [
-      { key: "pos", label: chartLabels.positive, color: CHART_COLORS.green, values: seriesPoints.map((p) => p.positive_count) },
-      { key: "neu", label: chartLabels.neutral, color: CHART_COLORS.amber, values: seriesPoints.map((p) => p.neutral_count) },
-      { key: "neg", label: chartLabels.negative, color: CHART_COLORS.red, values: seriesPoints.map((p) => p.negative_count) },
+      { key: "pos", label: chartLabels.positive, color: CHART_COLORS.violet, values: seriesPoints.map((p) => p.positive_count) },
+      { key: "neu", label: chartLabels.neutral, color: CHART_COLORS.magenta, values: seriesPoints.map((p) => p.neutral_count) },
+      { key: "neg", label: chartLabels.negative, color: CHART_COLORS.coral, values: seriesPoints.map((p) => p.negative_count) },
     ];
   }, [chartLabels, metric, seriesPoints]);
 
@@ -231,9 +231,9 @@ export function MetricChart({
                   const x = index * slot + (slot - barWidth) / 2;
                   let yBase = H - PAD;
                   const stack = [
-                    { key: "negative", value: point.negative_count, color: CHART_COLORS.red },
-                    { key: "neutral", value: point.neutral_count, color: CHART_COLORS.amber },
-                    { key: "positive", value: point.positive_count, color: CHART_COLORS.green },
+                    { key: "negative", value: point.negative_count, color: CHART_COLORS.coral },
+                    { key: "neutral", value: point.neutral_count, color: CHART_COLORS.magenta },
+                    { key: "positive", value: point.positive_count, color: CHART_COLORS.violet },
                   ];
                   return (
                     <g key={`${point.date}-${index}`}>
@@ -307,7 +307,7 @@ export function MetricChart({
 
 export function Sparkline({
   values,
-  color = "var(--ui-ink)",
+  color = "#3D1D6E",
   width = 96,
   height = 28,
 }: {
@@ -337,11 +337,11 @@ export function Sparkline({
 
 // Star colors are ordered from healthy to critical, not decorative hues.
 const STAR_COLORS: Record<number, string> = {
-  5: CHART_COLORS.green,
-  4: CHART_COLORS.teal,
-  3: CHART_COLORS.amber,
-  2: CHART_COLORS.orange,
-  1: CHART_COLORS.red,
+  5: CHART_COLORS.violet,
+  4: CHART_COLORS.magenta,
+  3: CHART_COLORS.magenta,
+  2: CHART_COLORS.coral,
+  1: CHART_COLORS.coral,
 };
 
 export function RatingDistribution({
@@ -427,9 +427,9 @@ export function SentimentSplitBar({
   const total = Math.max(0, positive) + Math.max(0, neutral) + Math.max(0, negative);
   const positivePct = total ? Math.round((Math.max(0, positive) / total) * 100) : 0;
   const segments = [
-    { label: c.positive, value: Math.max(0, positive), color: CHART_COLORS.green },
-    { label: c.neutral, value: Math.max(0, neutral), color: CHART_COLORS.amber },
-    { label: c.negative, value: Math.max(0, negative), color: CHART_COLORS.red },
+    { label: c.positive, value: Math.max(0, positive), color: CHART_COLORS.violet },
+    { label: c.neutral, value: Math.max(0, neutral), color: CHART_COLORS.magenta },
+    { label: c.negative, value: Math.max(0, negative), color: CHART_COLORS.coral },
   ];
   return (
     <div className="space-y-3">

@@ -16,11 +16,11 @@ type StatusFilter = "all" | "replied" | "unanswered";
 const SENTIMENT_STYLES: Record<string, string> = {
   positive: "bg-[var(--ui-sunken)] text-[var(--ui-text)]",
   neutral: "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)]",
-  negative: "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]",
+  negative: "bg-[#3D1D6E] text-[var(--ui-on-ink)]",
 };
 
 const SEVERITY_STYLES: Record<string, string> = {
-  high: "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]",
+  high: "bg-[#3D1D6E] text-[var(--ui-on-ink)]",
   medium: "bg-[var(--ui-sunken)] text-[var(--ui-text)]",
   low: "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)]",
 };
@@ -114,12 +114,12 @@ function ReviewCard({ review, onReplied }: { review: ReviewInsight; onReplied: (
       <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--ui-line)] px-4 py-3">
         {review.replied ? (
           <span className="inline-flex items-center gap-1.5 text-[12px] font-medium leading-4 text-[var(--ui-ink-2)]">
-            <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[var(--ui-ink-2)]" />
+            <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[#3D1D6E]" />
             Replied
           </span>
         ) : (
           <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold leading-4 text-[var(--ui-text)]">
-            <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[var(--ui-ink)]" />
+            <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[#3D1D6E]" />
             Needs reply
           </span>
         )}
@@ -205,7 +205,7 @@ export function ReviewInbox({ channelId, refreshToken }: { channelId: string | n
   const filterBtn = (active: boolean) =>
     `rounded-[8px] px-2.5 py-1 text-[11px] font-semibold transition focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)] ${
       active
-        ? "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]"
+        ? "bg-[#3D1D6E] text-[var(--ui-on-ink)]"
         : "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)] hover:bg-[var(--ui-line)]"
     }`;
 
@@ -271,7 +271,7 @@ export function ReviewInbox({ channelId, refreshToken }: { channelId: string | n
       ) : error ? (
         <div className="flex flex-col items-center gap-2 py-8 text-center">
           <p className="text-[12px] text-[var(--ui-ink-2)]">Couldn&apos;t load reviews.</p>
-          <button onClick={() => { setError(false); setLoading(true); setRetryCount((c) => c + 1); }} className="ui-btn bg-[var(--ui-ink)] px-3 py-1.5 text-[11px] font-semibold text-[var(--ui-on-ink)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]">
+          <button onClick={() => { setError(false); setLoading(true); setRetryCount((c) => c + 1); }} className="ui-btn bg-[#3D1D6E] px-3 py-1.5 text-[11px] font-semibold text-[var(--ui-on-ink)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]">
             Try again
           </button>
         </div>

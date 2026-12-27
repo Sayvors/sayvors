@@ -69,23 +69,23 @@ export interface PresenceChartLabels {
 }
 
 const METRICS: MetricDef[] = [
-  { key: "impressions", label: "Impressions", color: "var(--ui-ink)", group: "discovery", value: (p) => (p.impressions_maps || 0) + (p.impressions_search || 0) },
-  { key: "impressions_search", label: "Search views", color: "var(--ui-ink)", group: "discovery", value: (p) => p.impressions_search || 0 },
-  { key: "impressions_maps", label: "Map views", color: "var(--ui-ink)", group: "discovery", value: (p) => p.impressions_maps || 0 },
-  { key: "website_clicks", label: "Website", color: "var(--ui-ink)", group: "actions", value: (p) => p.website_clicks || 0 },
-  { key: "direction_requests", label: "Directions", color: "var(--ui-ink)", group: "actions", value: (p) => p.direction_requests || 0 },
-  { key: "call_clicks", label: "Calls", color: "var(--ui-ink)", group: "actions", value: (p) => p.call_clicks || 0 },
-  { key: "messages", label: "Messages", color: "var(--ui-ink)", group: "actions", value: (p) => p.messages || 0 },
-  { key: "bookings", label: "Bookings", color: "var(--ui-ink)", group: "actions", value: (p) => p.bookings || 0 },
-  { key: "reviews_count", label: "Reviews", color: "var(--ui-ink)", group: "actions", value: (p) => p.reviews_count || 0 },
-  { key: "replies_count", label: "Replies", color: "var(--ui-ink)", group: "actions", value: (p) => p.replies_count || 0 },
-  { key: "customer_actions", label: "Actions", color: "var(--ui-ink)", group: "actions", value: (p) => p.customer_actions || 0 },
+  { key: "impressions", label: "Impressions", color: "#3D1D6E", group: "discovery", value: (p) => (p.impressions_maps || 0) + (p.impressions_search || 0) },
+  { key: "impressions_search", label: "Search views", color: "#3D1D6E", group: "discovery", value: (p) => p.impressions_search || 0 },
+  { key: "impressions_maps", label: "Map views", color: "#3D1D6E", group: "discovery", value: (p) => p.impressions_maps || 0 },
+  { key: "website_clicks", label: "Website", color: "#3D1D6E", group: "actions", value: (p) => p.website_clicks || 0 },
+  { key: "direction_requests", label: "Directions", color: "#3D1D6E", group: "actions", value: (p) => p.direction_requests || 0 },
+  { key: "call_clicks", label: "Calls", color: "#3D1D6E", group: "actions", value: (p) => p.call_clicks || 0 },
+  { key: "messages", label: "Messages", color: "#3D1D6E", group: "actions", value: (p) => p.messages || 0 },
+  { key: "bookings", label: "Bookings", color: "#3D1D6E", group: "actions", value: (p) => p.bookings || 0 },
+  { key: "reviews_count", label: "Reviews", color: "#3D1D6E", group: "actions", value: (p) => p.reviews_count || 0 },
+  { key: "replies_count", label: "Replies", color: "#3D1D6E", group: "actions", value: (p) => p.replies_count || 0 },
+  { key: "customer_actions", label: "Actions", color: "#3D1D6E", group: "actions", value: (p) => p.customer_actions || 0 },
 ];
 
 // One metric shows at a time, so every series is the primary ink. Branch
 // comparison rides a weight ramp instead of hues; cycled when a tenant has
 // more locations than steps.
-const BRANCH_COLORS = ["var(--ui-ink)", "var(--ui-ink-2)", "var(--ui-line-strong)"];
+const BRANCH_COLORS = ["#3D1D6E", "#B0338A", "#FF4F6E"];
 
 const CHART_H = 190;
 const PAD = { top: 10, right: 6, bottom: 22, left: 32 };

@@ -1620,7 +1620,7 @@ export default function GuardBrandProtection() {
               <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-red-700/85">
                 {c.openFake}
               </p>
-              <p className="mt-1 font-display text-[22px] font-bold leading-none text-red-700">
+              <p className="mt-1 font-display text-[22px] font-bold leading-none text-[var(--ui-text)]">
                 {summary?.open_fake ?? 0}
               </p>
             </div>
@@ -1628,7 +1628,7 @@ export default function GuardBrandProtection() {
               <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-amber-800/85">
                 {c.openTampered}
               </p>
-              <p className="mt-1 font-display text-[22px] font-bold leading-none text-amber-800">
+              <p className="mt-1 font-display text-[22px] font-bold leading-none text-[var(--ui-text)]">
                 {summary?.open_tampered ?? 0}
               </p>
             </div>
@@ -1636,7 +1636,7 @@ export default function GuardBrandProtection() {
               <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-orange-800/85">
                 {c.openWebsiteRisks}
               </p>
-              <p className="mt-1 font-display text-[22px] font-bold leading-none text-orange-800">
+              <p className="mt-1 font-display text-[22px] font-bold leading-none text-[var(--ui-text)]">
                 {summary?.open_website ?? 0}
               </p>
             </div>

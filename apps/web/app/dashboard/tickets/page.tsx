@@ -439,8 +439,8 @@ export default function TicketsPage() {
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {[
             { label: copy.open, value: stats?.open ?? 0, tone: "text-[var(--ui-text)]" },
-            { label: copy.overdue, value: stats?.overdue ?? 0, tone: "text-red-600" },
-            { label: copy.resolvedToday, value: stats?.resolved_today ?? 0, tone: "text-emerald-600" },
+            { label: copy.overdue, value: stats?.overdue ?? 0, tone: "text-[var(--ui-text)]" },
+            { label: copy.resolvedToday, value: stats?.resolved_today ?? 0, tone: "text-[var(--ui-text)]" },
             {
               label: copy.avgResponse,
               value:

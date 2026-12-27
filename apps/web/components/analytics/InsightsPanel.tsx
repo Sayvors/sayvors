@@ -46,7 +46,7 @@ function TrendChip({ trend, copy }: { trend: number | null; copy: InsightsCopy }
         flat
           ? "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)]"
           : up
-            ? "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]"
+            ? "bg-[#3D1D6E] text-[var(--ui-on-ink)]"
             : "bg-[var(--ui-sunken)] text-[var(--ui-text)]"
       }`}
     >
@@ -173,7 +173,7 @@ function ComplaintsByArea({
           )}
           <Link
             href="/dashboard/reviews"
-            className="ui-btn rounded-[8px] bg-[var(--ui-ink)] px-3 py-1.5 text-[11px] font-bold text-[var(--ui-on-ink)]"
+            className="ui-btn rounded-[8px] bg-[#3D1D6E] px-3 py-1.5 text-[11px] font-bold text-[var(--ui-on-ink)]"
           >
             {t.analytics.readReviews}
           </Link>
@@ -190,7 +190,7 @@ function ComplaintsByArea({
                 </span>
                 <span className="relative h-2 flex-1 overflow-hidden rounded-full bg-[var(--ui-sunken)]">
                   <span
-                    className="absolute inset-y-0 left-0 rounded-full bg-[var(--ui-ink)]"
+                    className="absolute inset-y-0 left-0 rounded-full bg-[#3D1D6E]"
                     style={{ width: `${Math.max(3, (a.mentions / max) * 100)}%` }}
                   />
                 </span>
@@ -381,7 +381,7 @@ export default function InsightsPanel({ embedded = false }: { embedded?: boolean
             </p>
             <button
               onClick={retry}
-              className="ui-btn rounded-[8px] bg-[var(--ui-ink)] px-4 py-2 text-[12px] font-semibold text-[var(--ui-on-ink)]"
+              className="ui-btn rounded-[8px] bg-[#3D1D6E] px-4 py-2 text-[12px] font-semibold text-[var(--ui-on-ink)]"
             >
               {copy.retry}
             </button>
@@ -545,7 +545,7 @@ export default function InsightsPanel({ embedded = false }: { embedded?: boolean
               </p>
               <Link
                 href="/dashboard/reviews"
-                className="ui-btn rounded-[8px] bg-[var(--ui-ink)] px-4 py-2 text-[12px] font-semibold text-[var(--ui-on-ink)]"
+                className="ui-btn rounded-[8px] bg-[#3D1D6E] px-4 py-2 text-[12px] font-semibold text-[var(--ui-on-ink)]"
               >
                 {copy.readReviews}
               </Link>

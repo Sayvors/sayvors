@@ -80,7 +80,7 @@ function ResponseTimeCard({ responseTime }: {
               {k[`bucket_${bucket.key}` as keyof typeof k] as string}
             </span>
             <span className="h-2 flex-1 overflow-hidden rounded-full bg-[var(--ui-sunken)]">
-              <span className="block h-full bg-[var(--ui-ink)]" style={{ width: `${bucket.pct}%` }} />
+              <span className="block h-full bg-[#3D1D6E]" style={{ width: `${bucket.pct}%` }} />
             </span>
             <span className="w-12 shrink-0 text-right font-semibold text-[var(--ui-text)]">{bucket.pct}%</span>
           </div>
@@ -199,7 +199,7 @@ export default function OverviewPanel() {
   const rangeBtn = (active: boolean) =>
     `rounded-[8px] px-2.5 py-1 text-[11px] font-semibold outline-none transition focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)] ${
       active
-        ? "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]"
+        ? "bg-[#3D1D6E] text-[var(--ui-on-ink)]"
         : "text-[var(--ui-ink-2)] hover:text-[var(--ui-text)]"
     }`;
 
@@ -261,7 +261,7 @@ export default function OverviewPanel() {
                 void queryClient.invalidateQueries({ queryKey: ["analytics"] });
                 setRefreshToken((t) => t + 1);
               }}
-              className="ui-btn bg-[var(--ui-ink)] px-4 py-2 text-[12px] font-semibold text-[var(--ui-on-ink)]"
+              className="ui-btn bg-[#3D1D6E] px-4 py-2 text-[12px] font-semibold text-[var(--ui-on-ink)]"
             >
               Retry
             </button>
@@ -270,7 +270,7 @@ export default function OverviewPanel() {
       ) : !hasData && !hasPresence && messagingHasData === false && !loading ? (
         /* Empty state — no reviews and no connected listing */
         <div className="ui-card flex flex-col items-center gap-3 py-16 text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-[8px] bg-[var(--ui-ink)] text-[var(--ui-on-ink)]">
+          <div className="flex h-12 w-12 items-center justify-center rounded-[8px] bg-[#3D1D6E] text-[var(--ui-on-ink)]">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-6 w-6" aria-hidden>
               <path d="M21 21H5a2 2 0 01-2-2V5a2 2 0 012-2h14a2 2 0 012 2v16z" strokeLinecap="round" strokeLinejoin="round" />
               <path d="M7 14l3-3 2 2 4-5" strokeLinecap="round" strokeLinejoin="round" />
@@ -282,7 +282,7 @@ export default function OverviewPanel() {
           </p>
           <Link
             href="/dashboard/channels"
-            className="ui-btn mt-1 bg-[var(--ui-ink)] px-4 py-2 text-[12px] font-semibold text-[var(--ui-on-ink)]"
+            className="ui-btn mt-1 bg-[#3D1D6E] px-4 py-2 text-[12px] font-semibold text-[var(--ui-on-ink)]"
           >
             Connect a channel
           </Link>
@@ -367,7 +367,7 @@ export default function OverviewPanel() {
               </div>
               <Link
                 href="/dashboard/analytics?tab=growth"
-                className="ui-btn shrink-0 rounded-[8px] bg-[var(--ui-ink)] px-3 py-2 text-[11px] font-bold text-[var(--ui-on-ink)]"
+                className="ui-btn shrink-0 rounded-[8px] bg-[#3D1D6E] px-3 py-2 text-[11px] font-bold text-[var(--ui-on-ink)]"
               >
                 {t.analytics.presence.viewGrowthDetails}
               </Link>

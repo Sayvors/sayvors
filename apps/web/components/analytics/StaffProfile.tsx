@@ -598,14 +598,14 @@ export default function StaffProfile() {
           {stats.mentions > 0 && (
             <div className="mt-4">
               <div className="flex h-2 w-full overflow-hidden rounded-[8px] bg-[var(--ui-sunken)]" aria-hidden>
-                <div className="bg-emerald-500" style={{ width: `${(stats.positive / stats.mentions) * 100}%` }} />
-                <div className="bg-[var(--ui-line-strong)]" style={{ width: `${(stats.neutral / stats.mentions) * 100}%` }} />
-                <div className="bg-red-500" style={{ width: `${(stats.negative / stats.mentions) * 100}%` }} />
+                <div className="bg-[#3D1D6E]" style={{ width: `${(stats.positive / stats.mentions) * 100}%` }} />
+                <div className="bg-[#B0338A]" style={{ width: `${(stats.neutral / stats.mentions) * 100}%` }} />
+                <div className="bg-[#FF4F6E]" style={{ width: `${(stats.negative / stats.mentions) * 100}%` }} />
               </div>
               <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-[var(--ui-ink-2)]">
-                <span><span className="font-bold text-emerald-600">{stats.positive}</span> positive</span>
+                <span><span className="font-bold text-[var(--ui-text)]">{stats.positive}</span> positive</span>
                 <span><span className="font-bold text-[var(--ui-text)]">{stats.neutral}</span> neutral</span>
-                <span><span className="font-bold text-red-600">{stats.negative}</span> negative</span>
+                <span><span className="font-bold text-[var(--ui-text)]">{stats.negative}</span> negative</span>
               </div>
             </div>
           )}

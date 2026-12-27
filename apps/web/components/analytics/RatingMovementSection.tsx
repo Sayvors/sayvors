@@ -98,10 +98,10 @@ function RatingMovementChart({
             delta === null
               ? "#9CA3AF"
               : delta > 0
-                ? "#0B6B47"
+                ? "#3D1D6E"
                 : delta < 0
-                  ? "#B42318"
-                  : "#6B7280";
+                  ? "#FF4F6E"
+                  : "#B0338A";
           const valueText =
             delta === null ? "–" : `${delta > 0 ? "+" : ""}${delta.toFixed(2)}`;
           const valueY =
@@ -188,7 +188,7 @@ function GuardDailyChart({
               <span
                 className={`block w-full rounded-t-[2px] ${
                   item.count > 0
-                    ? "bg-[#3D1D6E] dark:bg-[#B89BE8]"
+                    ? "bg-[#3D1D6E] dark:bg-[#6B3FB5]"
                     : "bg-[var(--ui-sunken)]"
                 }`}
                 style={{ height: `${heightPct}%` }}
@@ -267,7 +267,7 @@ export default function RatingMovementSection({
       </div>
 
       {typeof periodDelta === "number" && periodDelta < 0 && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[#B42318]/25 bg-[#B42318]/[0.06] px-3 py-2.5">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[#B42318]/25 bg-[#FF4F6E]/[0.06] px-3 py-2.5">
           <div>
             <p className="text-[12.5px] font-bold text-[#B42318]">
               {(days === 30 ? m.dippedTitle : m.dippedTitlePeriod)(
@@ -361,15 +361,15 @@ export default function RatingMovementSection({
               />
               <div className="mt-1 flex flex-wrap items-center gap-3 text-[10px] font-semibold text-[var(--ui-ink-2)]">
                 <span className="inline-flex items-center gap-1.5">
-                  <span aria-hidden className="h-2 w-2 rounded-[2px] bg-[#0B6B47]" />
+                  <span aria-hidden className="h-2 w-2 rounded-[2px] bg-[#3D1D6E]" />
                   {m.legendUp}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span aria-hidden className="h-2 w-2 rounded-[2px] bg-[#B42318]" />
+                  <span aria-hidden className="h-2 w-2 rounded-[2px] bg-[#FF4F6E]" />
                   {m.legendDown}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span aria-hidden className="h-2 w-2 rounded-[2px] bg-[#6B7280]" />
+                  <span aria-hidden className="h-2 w-2 rounded-[2px] bg-[#B0338A]" />
                   {m.legendFlat}
                 </span>
               </div>

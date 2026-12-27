@@ -23,9 +23,6 @@ export const CHART_COLORS = [
   "#3D1D6E", // Deep Violet
   "#B0338A", // Magenta
   "#FF4F6E", // Coral
-  "#D97706", // Amber
-  "#059669", // Emerald
-  "#0284C7", // Sky
 ] as const;
 
 export function metricValue(row: LocationDatum, metric: ChartMetric): number {

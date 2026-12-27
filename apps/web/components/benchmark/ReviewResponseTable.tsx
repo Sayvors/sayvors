@@ -180,7 +180,7 @@ export default function ReviewResponseTable({
                       {(row.kind === "answered" || row.kind === "unanswered") && sampled > 0 ? (
                         <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#EFEDF2]" aria-hidden>
                           <div
-                            className={`h-full rounded-full ${row.kind === "answered" ? "bg-emerald-500/70" : "bg-amber-500/70"}`}
+                            className={`h-full rounded-full ${row.kind === "answered" ? "bg-[#3D1D6E]" : "bg-[#FF4F6E]"}`}
                             style={{ width: `${Math.max(0, Math.min(100, row.kind === "answered" ? answeredPct : unansweredPct))}%` }}
                           />
                         </div>

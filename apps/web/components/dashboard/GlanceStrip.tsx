@@ -333,7 +333,7 @@ export default function GlanceStrip() {
           <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.18em] text-ink/65 dark:text-fog/65">{t.dashboard.glance.avgRating}</p>
           <Image src="/google-business.png" alt="Google Business" width={32} height={32} />
         </div>
-        <p className="mt-1 font-display text-[44px] font-semibold leading-none tracking-[-0.04em] tabular-nums text-amber-500 sm:text-[52px]">{avgRating != null ? avgRating.toFixed(1) : "-"}</p>
+        <p className="mt-1 font-display text-[44px] font-semibold leading-none tracking-[-0.04em] tabular-nums text-ink dark:text-fog sm:text-[52px]">{avgRating != null ? avgRating.toFixed(1) : "-"}</p>
         <p className="mt-2 text-[11px] text-ink/65 dark:text-fog/65">
           {t.dashboard.glance.branches.replace("{count}", String(biz.length))} · {t.dashboard.glance.last30days}
         </p>
@@ -407,7 +407,7 @@ export default function GlanceStrip() {
           }))}
           title={t.dashboard.glance.reviews}
           emptyLabel={t.dashboard.glance.noData}
-          color="#0B6B47"
+          color="#3D1D6E"
         />
       </div>
 
@@ -471,7 +471,7 @@ export default function GlanceStrip() {
           }))}
           title={t.dashboard.glance.reviews}
           emptyLabel={t.dashboard.glance.noData}
-          color="#0B6B47"
+          color="#3D1D6E"
           large
         />
       </ChartModal>

@@ -17,7 +17,7 @@ const H = 260;
 const PAD = 28;
 const LABEL_W = 160;
 const PLOT_RIGHT = W - LABEL_W;
-const COLORS = ["#3D1D6E", "#B0338A", "#FF4F6E", "#0B6B47", "#855800", "#0B5CAD"];
+const COLORS = ["#3D1D6E", "#B0338A", "#FF4F6E"];
 const FOCUS = "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[#3D1D6E]";
 
 function fill(template: string, vars: Record<string, string>): string {

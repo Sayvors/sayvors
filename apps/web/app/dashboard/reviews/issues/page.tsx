@@ -205,7 +205,7 @@ export default function ReviewTicketsPage() {
               className={`ui-panel px-4 py-3 ${k === kt.queueUrgent && v > 0 ? "border-red-500" : ""}`}
             >
               <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--ui-ink-2)]">{k}</div>
-              <div className={`mt-1 font-display text-[24px] font-bold leading-none tabular-nums ${k === kt.queueUrgent && v > 0 ? "text-red-600" : "text-[var(--ui-text)]"}`}>{fmt(v)}</div>
+              <div className="mt-1 font-display text-[24px] font-bold leading-none tabular-nums text-[var(--ui-text)]">{fmt(v)}</div>
             </div>
           ))}
         </div>

@@ -107,15 +107,15 @@ export default function SentimentVelocityBars({
             <h3 className="text-[12px] font-bold text-[#14101F]">{b.reputationMixTitle}</h3>
             <div className="flex flex-wrap gap-2 text-[9px] font-semibold text-[#3B2D5E]">
               <span className="inline-flex items-center gap-1">
-                <span aria-hidden className="h-2 w-2 rounded-full bg-[#0B6B47]" />
+                <span aria-hidden className="h-2 w-2 rounded-full bg-[#3D1D6E]" />
                 {b.sentimentPositive}
               </span>
               <span className="inline-flex items-center gap-1">
-                <span aria-hidden className="h-2 w-2 rounded-full bg-[#D8D8DC]" />
+                <span aria-hidden className="h-2 w-2 rounded-full bg-[#B0338A]" />
                 {b.sentimentNeutral}
               </span>
               <span className="inline-flex items-center gap-1">
-                <span aria-hidden className="h-2 w-2 rounded-full bg-[#B42318]" />
+                <span aria-hidden className="h-2 w-2 rounded-full bg-[#FF4F6E]" />
                 {b.sentimentNegative}
               </span>
             </div>
@@ -159,9 +159,9 @@ export default function SentimentVelocityBars({
                         aria-label={`${name}: ${Math.round(row.positive)}% ${b.sentimentPositive}, ${Math.round(row.neutral)}% ${b.sentimentNeutral}, ${Math.round(row.negative)}% ${b.sentimentNegative}`}
                         className="mt-1.5 flex h-3 overflow-hidden rounded-full bg-[#F1F2F5]"
                       >
-                        <span className="h-full bg-[#0B6B47]" style={{ width: `${row.positive}%` }} />
-                        <span className="h-full bg-[#D8D8DC]" style={{ width: `${row.neutral}%` }} />
-                        <span className="h-full bg-[#B42318]" style={{ width: `${row.negative}%` }} />
+                        <span className="h-full bg-[#3D1D6E]" style={{ width: `${row.positive}%` }} />
+                        <span className="h-full bg-[#B0338A]" style={{ width: `${row.neutral}%` }} />
+                        <span className="h-full bg-[#FF4F6E]" style={{ width: `${row.negative}%` }} />
                       </div>
                       <p className="mt-1 font-sans text-[9px] text-[#3B2D5E]">
                         {Math.round(row.positive)}% {b.sentimentPositive} · {Math.round(row.neutral)}% {b.sentimentNeutral} · {Math.round(row.negative)}% {b.sentimentNegative}
@@ -237,7 +237,7 @@ export default function SentimentVelocityBars({
                         />
                       </div>
                     </div>
-                    <span className="min-w-8 text-end font-sans text-[12px] font-bold text-[#3D1D6E]">
+                    <span className="min-w-8 text-end font-sans text-[12px] font-bold text-[#14101F]">
                       {formatHeadlineValue("reviews_per_month", row.velocity)}
                       <span className="ml-1 text-[9px] font-semibold text-[#5A5270]">
                         {b.metricVelocityShort}

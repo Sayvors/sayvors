@@ -34,10 +34,10 @@ interface SummaryRow extends StaffSummaryLike {
 }
 
 const VERDICT_STYLE: Record<string, string> = {
-  great: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
-  good: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+  great: "bg-[#3D1D6E]/15 text-emerald-700 dark:text-emerald-400",
+  good: "bg-[#3D1D6E]/10 text-emerald-700 dark:text-emerald-400",
   mixed: "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)]",
-  watch: "bg-red-500/15 text-red-700 dark:text-red-400",
+  watch: "bg-[#FF4F6E]/15 text-red-700 dark:text-red-400",
   new: "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)]",
 };
 
@@ -53,9 +53,9 @@ function MiniSentimentBar({ positive, neutral, negative, aria }: {
   const seg = (n: number) => (total ? (n / total) * 100 : 0);
   return (
     <div className="flex h-2 w-full overflow-hidden rounded-full bg-[var(--ui-sunken)]" role="img" aria-label={aria}>
-      <div className="h-full bg-emerald-500" style={{ width: `${seg(positive)}%` }} />
-      <div className="h-full bg-[var(--ui-line-strong)]" style={{ width: `${seg(neutral)}%` }} />
-      <div className="h-full bg-red-500" style={{ width: `${seg(negative)}%` }} />
+      <div className="h-full bg-[#3D1D6E]" style={{ width: `${seg(positive)}%` }} />
+      <div className="h-full bg-[#B0338A]" style={{ width: `${seg(neutral)}%` }} />
+      <div className="h-full bg-[#FF4F6E]" style={{ width: `${seg(negative)}%` }} />
     </div>
   );
 }
@@ -182,7 +182,7 @@ export default function StaffPanel() {
         </p>
       )}
       {error && (
-        <p role="alert" className="rounded-[8px] border border-red-500/40 bg-red-500/10 px-3 py-2 text-[12px] font-medium text-red-700 dark:text-red-400">
+        <p role="alert" className="rounded-[8px] border border-red-500/40 bg-[#FF4F6E]/10 px-3 py-2 text-[12px] font-medium text-red-700 dark:text-red-400">
           {error}
         </p>
       )}

@@ -75,7 +75,7 @@ export default function BenchmarkGapBars({
                     <div key={r.key} className="grid grid-cols-[minmax(0,140px)_minmax(0,1fr)_auto] items-center gap-2">
                       <span className={`truncate text-[10px] ${isOwn ? "font-bold text-[#14101F]" : "text-[#3B2D5E]"}`} title={r.name}>{r.name}</span>
                       <div className="relative h-2.5 rounded-full bg-[#F1F2F5]">
-                        <div className={`h-full rounded-full ${isOwn ? "bg-[#3D1D6E]" : "bg-[#A9A3B2]"}`} style={{ width: `${width}%` }} />
+                        <div className={`h-full rounded-full ${isOwn ? "bg-[#3D1D6E]" : "bg-[#B0338A]"}`} style={{ width: `${width}%` }} />
                         {!isOwn && mine ? (
                           <div className="absolute top-[-2px] h-3.5 w-px bg-[#3D1D6E]" style={{ left: `${Math.max(0, Math.min(100, (mine.value / Math.max(max, 0.0001)) * 100))}%` }} aria-hidden />
                         ) : null}

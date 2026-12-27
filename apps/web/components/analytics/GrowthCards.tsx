@@ -94,7 +94,7 @@ export default function GrowthCardsSection({
           </div>
           <Link
             href="/dashboard/reviews?ask=1"
-            className="ui-btn shrink-0 rounded-[8px] bg-[var(--ui-ink)] px-2.5 py-1.5 text-[10px] font-bold text-[var(--ui-on-ink)]"
+            className="ui-btn shrink-0 rounded-[8px] bg-[#3D1D6E] px-2.5 py-1.5 text-[10px] font-bold text-[var(--ui-on-ink)]"
           >
             {gc.askReviews}
           </Link>
@@ -157,7 +157,7 @@ export default function GrowthCardsSection({
                     <li key={b.trigger} className="flex items-center gap-2 text-[11px]">
                       <span className="w-24 shrink-0 text-[var(--ui-text)]">{triggerLabel(b.trigger, gc)}</span>
                       <span className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--ui-sunken)]">
-                        <span className="absolute inset-y-0 left-0 rounded-full bg-[var(--ui-ink)]" style={{ width: `${Math.max(3, pct)}%` }} />
+                        <span className="absolute inset-y-0 left-0 rounded-full bg-[#3D1D6E]" style={{ width: `${Math.max(3, pct)}%` }} />
                       </span>
                       <span className="w-8 shrink-0 text-right tabular-nums text-[var(--ui-ink-2)]">{fmt(b.requests)}</span>
                     </li>
@@ -195,7 +195,7 @@ export default function GrowthCardsSection({
             <span className="font-display text-[30px] font-black leading-none tabular-nums text-[var(--ui-text)]">{fmt(c.new_contacts)}</span>
             <span className="text-[12px] font-semibold text-[var(--ui-ink-2)]">{gc.newWord}</span>
             {c.delta_pct !== null && (
-              <span className={`rounded-[8px] px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${c.delta_pct > 0 ? "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]" : "bg-[var(--ui-sunken)] text-[var(--ui-text)]"}`}>
+              <span className={`rounded-[8px] px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${c.delta_pct > 0 ? "bg-[#3D1D6E] text-[var(--ui-on-ink)]" : "bg-[var(--ui-sunken)] text-[var(--ui-text)]"}`}>
                 {c.delta_pct > 0 ? "+" : ""}{fmt(Math.round(c.delta_pct * 10) / 10)}%
               </span>
             )}

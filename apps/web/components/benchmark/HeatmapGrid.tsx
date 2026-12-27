@@ -197,11 +197,11 @@ export default function HeatmapGrid() {
 
       <div className="mt-4 flex flex-wrap items-center gap-2" aria-label={b.marketHeatmap}>
         {[
-          { color: "#B42318", label: "< 3.0" },
-          { color: "#F2B95E", label: "3.0–3.9" },
-          { color: "#F7DFA5", label: "4.0–4.4" },
-          { color: "#0F7A52", label: "4.5–4.9" },
-          { color: "#08583A", label: "5.0" },
+          { color: "#FF4F6E", label: "< 3.0" },
+          { color: "rgba(255, 79, 110, 0.55)", label: "3.0–3.9" },
+          { color: "#B0338A", label: "4.0–4.4" },
+          { color: "rgba(61, 29, 110, 0.72)", label: "4.5–4.9" },
+          { color: "#3D1D6E", label: "5.0" },
           { color: "#F1F2F5", label: b.heatmapNoRating ?? "No rating" },
         ].map(({ color, label }) => (
           <span key={label} className="flex items-center gap-1.5">

@@ -1377,7 +1377,7 @@ function PostForm(props: {
             <span className="block text-[11px] text-ink/65">Auto-delete this post at that time (Google copy stays).</span>
           </span>
           <span onClick={() => p.setDeleteEnabled(!p.deleteEnabled)}
-            className={`h-5 w-9 shrink-0 rounded-full transition ${p.deleteEnabled ? "bg-red-500" : "bg-ink/15 dark:bg-fog/15"}`}>
+            className={`h-5 w-9 shrink-0 rounded-full transition ${p.deleteEnabled ? "bg-deep-violet" : "bg-ink/15 dark:bg-fog/15"}`}>
             <span className={`block h-4 w-4 rounded-full bg-white shadow transition-transform ${p.deleteEnabled ? "translate-x-[18px]" : "translate-x-0.5"}`} />
           </span>
         </label>

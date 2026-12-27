@@ -99,7 +99,7 @@ export default function ReviewFeedbackPanel({
             <p className="text-[10px] font-semibold uppercase tracking-wide text-[#3d1d6e]/80 dark:text-fog/65">
               {l.feedbackAvg}
             </p>
-            <p className="mt-1 font-display text-[20px] font-bold leading-none text-[#3d1d6e] dark:text-fog">
+            <p className="mt-1 font-display text-[20px] font-bold leading-none text-[var(--ui-text)]">
               {summary.average_rating !== null
                 ? `${summary.average_rating.toFixed(1)}★`
                 : "—"}
@@ -109,7 +109,7 @@ export default function ReviewFeedbackPanel({
             <p className="text-[10px] font-semibold uppercase tracking-wide text-[#3d1d6e]/80 dark:text-fog/65">
               {l.feedbackResponses}
             </p>
-            <p className="mt-1 font-display text-[20px] font-bold leading-none text-[#3d1d6e] dark:text-fog">
+            <p className="mt-1 font-display text-[20px] font-bold leading-none text-[var(--ui-text)]">
               {fmt(summary.total_responses)}
             </p>
           </div>
@@ -117,7 +117,7 @@ export default function ReviewFeedbackPanel({
             <p className="text-[10px] font-semibold uppercase tracking-wide text-[#3d1d6e]/80 dark:text-fog/65">
               {l.feedbackPrivate}
             </p>
-            <p className="mt-1 font-display text-[20px] font-bold leading-none text-[#3d1d6e] dark:text-fog">
+            <p className="mt-1 font-display text-[20px] font-bold leading-none text-[var(--ui-text)]">
               {fmt(summary.feedback_count)}
             </p>
           </div>
@@ -125,7 +125,7 @@ export default function ReviewFeedbackPanel({
             <p className="text-[10px] font-semibold uppercase tracking-wide text-[#3d1d6e]/80 dark:text-fog/65">
               {l.feedbackGoogle}
             </p>
-            <p className="mt-1 font-display text-[20px] font-bold leading-none text-[#3d1d6e] dark:text-fog">
+            <p className="mt-1 font-display text-[20px] font-bold leading-none text-[var(--ui-text)]">
               {fmt(summary.google_click_count)}
             </p>
           </div>

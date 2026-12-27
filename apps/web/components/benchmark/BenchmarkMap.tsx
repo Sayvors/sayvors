@@ -46,11 +46,10 @@ type Variant = "heatmap" | "markers";
  */
 const HEAT_GRADIENT: Record<number, string> = {
   0.0: "rgba(0,0,0,0)",
-  0.15: "#3b4cc0",
-  0.35: "#00b4d8",
-  0.55: "#38e54d",
-  0.75: "#ffd60a",
-  1.0: "#ff2400",
+  0.2: "rgba(61, 29, 110, 0.35)",
+  0.45: "#3D1D6E",
+  0.7: "#B0338A",
+  1.0: "#FF4F6E",
 };
 
 function radiusForZoom(z: number): number {
@@ -311,7 +310,7 @@ export default function BenchmarkMap({
                         <div className="mt-1 grid grid-cols-2 gap-2">
                           {place.sentiment_ready ? (
                             <>
-                              <div className="rounded-[8px] border border-[#8FC9A9]/30 bg-[#8FC9A9]/10 p-2">
+                              <div className="rounded-[8px] border border-[#0F7A52]/30 bg-[#E8F4EE] p-2">
                                 <p className="text-[9px] uppercase tracking-wide text-[#0B6B47]">
                                   {sentimentPositiveLabel}
                                 </p>
@@ -321,7 +320,7 @@ export default function BenchmarkMap({
                                     : "—"}
                                 </p>
                               </div>
-                              <div className="rounded-[8px] border border-[#E2A1B2]/30 bg-[#E2A1B2]/10 p-2">
+                              <div className="rounded-[8px] border border-[#FF4F6E]/30 bg-[#FDEDEB] p-2">
                                 <p className="text-[9px] uppercase tracking-wide text-[#B42318]">
                                   {sentimentNegativeLabel}
                                 </p>
@@ -389,7 +388,7 @@ export default function BenchmarkMap({
           {variant === "heatmap" ? (
             <>
               <div className="mt-1 flex h-2 w-36 overflow-hidden rounded-full" aria-hidden>
-                {["#8FD3FF", "#7AE7A7", "#FFE082", "#FF9F6E", "#FF4F6E"].map((color) => (
+                {["rgba(61, 29, 110, 0.35)", "#3D1D6E", "#B0338A", "#FF4F6E"].map((color) => (
                   <span key={color} className="flex-1" style={{ backgroundColor: color }} />
                 ))}
               </div>
@@ -401,10 +400,10 @@ export default function BenchmarkMap({
           ) : (
             <div className="mt-1 flex flex-col gap-1 text-[9px] font-semibold text-[#3B2D5E]">
               {[
-                { color: "#08583A", label: "5★" },
-                { color: "#0F7A52", label: "4★" },
-                { color: "#F2B95E", label: "3★" },
-                { color: "#B42318", label: "<3★" },
+                { color: "#3D1D6E", label: "5★" },
+                { color: "#B0338A", label: "4★" },
+                { color: "rgba(255, 79, 110, 0.55)", label: "3★" },
+                { color: "#FF4F6E", label: "<3★" },
                 { color: "#F1F2F5", label: bAny.heatmapNoRating ?? "No rating" },
               ].map((band) => (
                 <span key={band.label} className="flex items-center gap-1.5">

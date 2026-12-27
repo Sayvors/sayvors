@@ -102,9 +102,9 @@ export function positionFor(place: NetworkPlace, index: number): { point: Point;
  * Shared by the flat map pins and the globe points so both views agree. */
 export function ratingRim(rating: number | null | undefined): string {
   if (rating == null) return "#9C94AE";
-  if (rating >= 4.5) return "#10A96B";
-  if (rating >= 3.5) return "#F2B95E";
-  return "#C0392B";
+  if (rating >= 4.5) return "#3D1D6E";
+  if (rating >= 3.5) return "#B0338A";
+  return "#FF4F6E";
 }
 
 /**

@@ -32,11 +32,11 @@ export interface MapBounds {
 /** Solid, rating-driven fill. No gradients. */
 export function toneForRating(rating: number | null): Tone {
   if (rating === null) return { bg: "#F1F2F5", fg: "#3B2D5E" };
-  if (rating >= 5) return { bg: "#176A45", fg: "#FFFFFF" };
-  if (rating >= 4.5) return { bg: "#10A96B", fg: "#FFFFFF" };
-  if (rating >= 4.0) return { bg: "#F7DFA5", fg: "#14101F" };
-  if (rating >= 3.0) return { bg: "#F2B95E", fg: "#14101F" };
-  return { bg: "#C0392B", fg: "#FFFFFF" };
+  if (rating >= 5) return { bg: "#3D1D6E", fg: "#FFFFFF" };
+  if (rating >= 4.5) return { bg: "rgba(61, 29, 110, 0.72)", fg: "#FFFFFF" };
+  if (rating >= 4.0) return { bg: "#B0338A", fg: "#FFFFFF" };
+  if (rating >= 3.0) return { bg: "rgba(255, 79, 110, 0.55)", fg: "#14101F" };
+  return { bg: "#FF4F6E", fg: "#14101F" };
 }
 
 function cmpNum(a: number | null, b: number | null, desc: boolean): number {

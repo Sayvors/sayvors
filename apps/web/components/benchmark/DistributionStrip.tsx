@@ -142,7 +142,7 @@ export default function DistributionStrip({
                   </p>
                 </div>
                 <div className="text-end">
-                  <p className="font-display text-[20px] font-bold leading-none text-[#3D1D6E]">
+                  <p className="font-display text-[20px] font-bold leading-none text-[#14101F]">
                     {row.own ? formatHeadlineValue(row.metric.key, row.own.value) : "—"}
                   </p>
                   <p className="mt-1 text-[10px] font-semibold text-[#3B2D5E]">{row.gap}</p>
@@ -182,7 +182,7 @@ export default function DistributionStrip({
                         >
                           <span
                             className={`block h-full rounded-full ${
-                              own ? "bg-[#3D1D6E]" : "bg-[#D8D0E8]"
+                              own ? "bg-[#3D1D6E]" : "bg-[#B0338A]"
                             }`}
                             style={{ width: `${width}%` }}
                           />

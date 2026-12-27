@@ -24,7 +24,7 @@ export default function DatabankStats({ totalDatabanks, totalDocs, totalSize, pr
       </div>
       <div className="rounded-[8px] border-2 border-white bg-white/80 p-4">
         <p className="text-[10px] text-ink/65">Processed</p>
-        <p className="text-[22px] font-bold text-emerald-600">{processedCount}</p>
+        <p className="text-[22px] font-bold text-ink dark:text-fog">{processedCount}</p>
       </div>
     </div>
   );

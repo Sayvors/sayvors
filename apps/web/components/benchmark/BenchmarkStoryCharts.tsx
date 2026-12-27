@@ -50,8 +50,8 @@ export default function BenchmarkStoryCharts({ subjects, mainKey, reviewSubjects
           <p className="text-[10px] font-bold uppercase tracking-wide text-[#3B2D5E]">{s.sentimentMix}</p>
           <p className="mt-1 font-display text-[22px] font-bold text-[#14101F]">{own.facts.positive_pct == null ? "—" : `${Math.round(own.facts.positive_pct)}%`}</p>
           <p className="text-[10px] text-[#3B2D5E]">{s.positive}</p>
-          <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-[#F1F2F5]" aria-hidden><div className="bg-[#0B6B47]" style={{ width: `${Math.max(0, own.facts.positive_pct ?? 0)}%` }} /><div className="bg-[#D8D8DC]" style={{ width: `${Math.max(0, neutralPct ?? 0)}%` }} /><div className="bg-[#B42318]" style={{ width: `${Math.max(0, own.facts.negative_pct ?? 0)}%` }} /></div>
-          <div className="mt-1 flex gap-2 text-[9px] text-[#3B2D5E]"><span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-[#0B6B47]" />{s.pos}</span><span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-[#D8D8DC]" />{s.neu}</span><span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-[#B42318]" />{s.neg}</span></div>
+          <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-[#F1F2F5]" aria-hidden><div className="bg-[#3D1D6E]" style={{ width: `${Math.max(0, own.facts.positive_pct ?? 0)}%` }} /><div className="bg-[#B0338A]" style={{ width: `${Math.max(0, neutralPct ?? 0)}%` }} /><div className="bg-[#FF4F6E]" style={{ width: `${Math.max(0, own.facts.negative_pct ?? 0)}%` }} /></div>
+          <div className="mt-1 flex gap-2 text-[9px] text-[#3B2D5E]"><span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-[#3D1D6E]" />{s.pos}</span><span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-[#B0338A]" />{s.neu}</span><span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-[#FF4F6E]" />{s.neg}</span></div>
         </article>
         <article className="rounded-[8px] border border-[var(--ui-line)] bg-white p-3">
           <p className="text-[10px] font-bold uppercase tracking-wide text-[#3B2D5E]">{s.ratingMomentum}</p>
@@ -68,7 +68,7 @@ export default function BenchmarkStoryCharts({ subjects, mainKey, reviewSubjects
             return (
               <div key={x.key} className="grid grid-cols-[minmax(0,140px)_minmax(0,1fr)_auto] items-center gap-2">
                 <span className={`truncate text-[10px] ${x.key === own.key ? "font-bold text-[#14101F]" : "text-[#3B2D5E]"}`} title={x.name ?? undefined}>{x.name || "—"}</span>
-                <div className="flex h-2.5 overflow-hidden rounded-full bg-[#F1F2F5]" aria-hidden>{has ? <><div className="bg-[#0B6B47]" style={{ width: `${pos}%` }} /><div className="bg-[#D8D8DC]" style={{ width: `${neu}%` }} /><div className="bg-[#B42318]" style={{ width: `${neg}%` }} /></> : null}</div>
+                <div className="flex h-2.5 overflow-hidden rounded-full bg-[#F1F2F5]" aria-hidden>{has ? <><div className="bg-[#3D1D6E]" style={{ width: `${pos}%` }} /><div className="bg-[#B0338A]" style={{ width: `${neu}%` }} /><div className="bg-[#FF4F6E]" style={{ width: `${neg}%` }} /></> : null}</div>
                 <span className="font-sans text-[10px] text-[#3B2D5E]">{has ? `${Math.round(pos)}%` : "—"}</span>
               </div>
             );

@@ -137,8 +137,8 @@ describe("RatingTrend", () => {
     expect(screen.getByRole("img", { name: /Rating over time/i })).toBeInTheDocument();
     const points = container.querySelectorAll("[data-rating-point]");
     expect(points).toHaveLength(2);
-    expect(points[0]).toHaveAttribute("fill", "#116631");
-    expect(points[1]).toHaveAttribute("fill", "#C2410C");
+    expect(points[0]).toHaveAttribute("fill", "#3D1D6E");
+    expect(points[1]).toHaveAttribute("fill", "#FF4F6E");
     expect(container.querySelector("[data-average-line]")).toBeInTheDocument();
   });
 

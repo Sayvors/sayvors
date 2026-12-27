@@ -1395,7 +1395,7 @@ function ReviewsInner() {
                             className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition hover:bg-deep-violet/[0.05] hover:ring-1 hover:ring-deep-violet/20">
                             <span className="w-8 text-[11px] font-medium text-ink/65">{fmt(d.stars)} ★</span>
                             <span className="h-2 flex-1 overflow-hidden rounded-full bg-ink/[0.06] dark:bg-fog/[0.06]">
-                              <span className="block h-full rounded-full bg-gradient-to-r from-[#FBBC05] to-[#EA4335]" style={{ width: `${analytics.total ? (d.count / analytics.total) * 100 : 0}%` }} />
+                              <span className="block h-full rounded-full" style={{ width: `${analytics.total ? (d.count / analytics.total) * 100 : 0}%`, backgroundColor: d.stars >= 4 ? "#3D1D6E" : d.stars === 3 ? "#B0338A" : "#FF4F6E" }} />
                             </span>
                             <span className="w-8 text-right text-[11px] text-ink/65">{fmt(d.count)}</span>
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3 w-3 text-ink/65"><path d="M9 18l6-6-6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -1506,7 +1506,7 @@ function ReviewsInner() {
                   <span aria-hidden className="text-[#DADCE0]">•</span>
                   {active.replied ? (
                     <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#0B6B47]">
-                      <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[#0B6B47]" /> {dt.replied}
+                      <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[#3D1D6E]" /> {dt.replied}
                     </span>
                   ) : active.skipped ? (
                     <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#5F6368]">
@@ -1864,7 +1864,7 @@ function ReviewsInner() {
                   ) : active.replied ? (
                      <>
                        <div className="mt-2 flex items-start gap-2 rounded-[8px] border border-[#D1E9DE] bg-[#E8F4EE] px-3 py-2.5">
-                         <span aria-hidden className="mt-0.5 h-2 w-2 shrink-0 rounded-full bg-[#0B6B47]" />
+                         <span aria-hidden className="mt-0.5 h-2 w-2 shrink-0 rounded-full bg-[#3D1D6E]" />
                          <div>
                            <p className="text-[12px] font-medium text-[#0B6B47]">{dt.repliedTitle}</p>
                            <p className="mt-0.5 text-[12px] leading-4 text-[#0B6B47]/80">
@@ -2632,7 +2632,7 @@ function ThemeBars({ topics }: { topics: { name: string; count: number }[] }) {
         <div key={t.name} className="flex items-center gap-2">
           <span className="w-32 truncate text-[11px] font-semibold capitalize text-ink/70">{t.name}</span>
           <span className="h-2.5 flex-1 overflow-hidden rounded-full bg-ink/[0.06]">
-            <span className="block h-full rounded-full bg-gradient-to-r from-deep-violet to-magenta" style={{ width: `${Math.max(4, (t.count / max) * 100)}%` }} />
+            <span className="block h-full rounded-full bg-[#3D1D6E]" style={{ width: `${Math.max(4, (t.count / max) * 100)}%` }} />
           </span>
           <span className="w-8 text-right text-[11px] tabular-nums text-ink/65">×{fmt(t.count)}</span>
         </div>
@@ -2655,10 +2655,10 @@ const PERIOD_PRESETS = [
  */
 const HEAT_STEPS = [
   { label: "0", sample: "0", cls: "bg-[#F8F9FA] text-[#5F6368] ring-1 ring-[#E8EAED]" },
-  { label: "few", sample: "1", cls: "bg-[#E8F4EE] text-[#0B6B47]" },
-  { label: "some", sample: "3", cls: "bg-[#A8DAB5] text-[#0B3D1E]" },
-  { label: "many", sample: "6", cls: "bg-[#5BB974] text-[#062A14]" },
-  { label: "most", sample: "9+", cls: "bg-[#0B6B47] text-white" },
+  { label: "few", sample: "1", cls: "bg-[#3D1D6E]/10 text-[#3D1D6E]" },
+  { label: "some", sample: "3", cls: "bg-[#3D1D6E]/30 text-[#14101F]" },
+  { label: "many", sample: "6", cls: "bg-[#B0338A] text-white" },
+  { label: "most", sample: "9+", cls: "bg-[#3D1D6E] text-white" },
 ];
 
 function heatCell(value: number, max: number): { cls: string } {
@@ -2731,7 +2731,7 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
               </span>
               {isAI && !isLoading && (
                 <span className="hidden sm:inline-flex items-center gap-1 rounded-full bg-white px-2 py-1 text-[11px] text-[#5F6368] ring-1 ring-[#DADCE0]">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#0B6B47]" /> {ih.verified}
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#3D1D6E]" /> {ih.verified}
                 </span>
               )}
         </div>
@@ -2810,7 +2810,7 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
         {/* Source transparency — facts first, AI used for interpretation */}
         <div className="mt-3 flex flex-wrap gap-2 border-t border-[#E8EAED] pt-3 text-[12px]">
           <span className="inline-flex items-center gap-1.5 text-[#0B6B47]">
-            <span className="h-2 w-2 rounded-full bg-[#0B6B47]" /> {ih.srcFacts}
+            <span className="h-2 w-2 rounded-full bg-[#3D1D6E]" /> {ih.srcFacts}
           </span>
           <span className="text-[#DADCE0]">•</span>
           <span className="text-[#5F6368]">{isAI ? (aiMeta?.ragUsed ? ih.ragYes : ih.ragReviewsOnly) : ih.ragNo}</span>
@@ -2823,29 +2823,29 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-lg border border-[#DADCE0] bg-white p-4">
           <p className="text-[11px] font-medium uppercase tracking-wide text-[#5F6368]">{ih.kpiAvg}</p>
-          <p className="mt-1 text-[22px] font-normal leading-7 text-[#202124]">{fmtRating(i.avg)} <span className="text-[#FBBC05]">★</span></p>
+          <p className="mt-1 text-[22px] font-normal leading-7 text-[#14101F]">{fmtRating(i.avg)} <span className="text-[#FBBC05]">★</span></p>
           <p className="mt-1 text-[12px] text-[#5F6368]">{i.sentimentLabel} • {fill(ih.kpiReviews, { n: fmt(total) })}</p>
         </div>
         <div className="rounded-lg border border-[#DADCE0] bg-white p-4">
           <p className="text-[11px] font-medium uppercase tracking-wide text-[#5F6368]">{ih.kpiSentiment}</p>
           <div className="mt-1 flex items-baseline gap-2">
-            <p className="text-[22px] font-normal leading-7 text-[#202124]">{fmtRating(i.sentimentScore)}</p>
+            <p className="text-[22px] font-normal leading-7 text-[#14101F]">{fmtRating(i.sentimentScore)}</p>
             <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${i.sentimentScore >= 3.5 ? "bg-[#E8F4EE] text-[#0B6B47]" : i.sentimentScore >= 2.5 ? "bg-[#FCF5E8] text-[#EA8600]" : "bg-[#FDEDEB] text-[#B42318]"}`}>
               {sentimentDelta}
             </span>
           </div>
           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#E8EAED]">
-            <div className="h-full rounded-full bg-[#1A73E8]" style={{ width: `${Math.min(100, (i.sentimentScore / 5) * 100)}%` }} />
+            <div className="h-full rounded-full bg-[#3D1D6E]" style={{ width: `${Math.min(100, (i.sentimentScore / 5) * 100)}%` }} />
           </div>
         </div>
         <div className="rounded-lg border border-[#DADCE0] bg-white p-4">
           <p className="text-[11px] font-medium uppercase tracking-wide text-[#5F6368]">{ih.kpiResponse}</p>
-          <p className="mt-1 text-[22px] font-normal leading-7 text-[#202124]">{fmt(i.responseRate)}%</p>
+          <p className="mt-1 text-[22px] font-normal leading-7 text-[#14101F]">{fmt(i.responseRate)}%</p>
           <p className="mt-1 text-[12px] text-[#5F6368]">{fill(ih.responseMeta, { r: fmt(i.responded), t: fmt(total) })}</p>
         </div>
         <div className="rounded-lg border border-[#DADCE0] bg-white p-4">
           <p className="text-[11px] font-medium uppercase tracking-wide text-[#5F6368]">{ih.kpiUnanswered}</p>
-          <p className={`mt-1 text-[22px] font-normal leading-7 ${i.unanswered > 0 ? "text-[#B42318]" : "text-[#0B6B47]"}`}>{fmt(i.unanswered)}</p>
+          <p className={`mt-1 text-[22px] font-normal leading-7 text-[#14101F]`}>{fmt(i.unanswered)}</p>
           <p className="mt-1 text-[12px] text-[#5F6368]">{i.unanswered > 0 ? ih.replyCta : ih.replyAllDone}</p>
         </div>
       </div>
@@ -2858,7 +2858,7 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
           <div className="mt-3 space-y-2">
             {i.ratingDistribution.map((d) => {
               const pct = total ? Math.round((d.count / total) * 100) : 0;
-              const color = d.star >= 4 ? "#0B6B47" : d.star === 3 ? "#FBBC05" : "#EA4335";
+              const color = d.star >= 4 ? "#3D1D6E" : d.star === 3 ? "#B0338A" : "#FF4F6E";
               return (
                 <div key={d.star} className="flex items-center gap-2 text-[12px]">
                   <span className="w-8 shrink-0 font-medium text-[#202124]">{fmt(d.star)}★</span>
@@ -2883,7 +2883,7 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
                   const maxC = Math.max(1, ...i.monthlyVolume.map((m) => m.count));
                   return i.monthlyVolume.map((m) => {
                     const h = Math.max(6, Math.round((m.count / maxC) * 100));
-                    const color = m.avg >= 4 ? "#0B6B47" : m.avg >= 3 ? "#FBBC05" : "#EA4335";
+                    const color = m.avg >= 4 ? "#3D1D6E" : m.avg >= 3 ? "#B0338A" : "#FF4F6E";
                     return (
                       <div key={m.label} className="flex flex-1 flex-col items-center gap-1" title={`${m.label}: ${m.count} reviews, ${m.avg}★ avg`}>
                         <span className="text-[10px] tabular-nums text-[#5F6368]">{fmt(m.count)}</span>
@@ -2919,10 +2919,10 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
             {i.dimensions.map((d) => {
               const tone =
                 d.signal === "strong"
-                  ? { chip: "bg-[#E8F4EE] text-[#0B6B47]", bar: "#0B6B47", word: ih.strong }
+                  ? { chip: "bg-[#E8F4EE] text-[#0B6B47]", bar: "#3D1D6E", word: ih.strong }
                   : d.signal === "weak"
-                    ? { chip: "bg-[#FDEDEB] text-[#B42318]", bar: "#EA4335", word: ih.weak }
-                    : { chip: "bg-[#FCF5E8] text-[#EA8600]", bar: "#FBBC05", word: ih.mixed };
+                    ? { chip: "bg-[#FDEDEB] text-[#B42318]", bar: "#FF4F6E", word: ih.weak }
+                    : { chip: "bg-[#FCF5E8] text-[#EA8600]", bar: "#B0338A", word: ih.mixed };
               return (
                 <div key={d.key} className="rounded-lg border border-[#E8EAED] p-3.5">
                   <div className="flex items-start justify-between gap-2">
@@ -3045,7 +3045,7 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
       <div className="grid gap-3 lg:grid-cols-2">
         <section className="rounded-lg border border-[#DADCE0] bg-white p-5">
           <h3 className="flex items-center gap-2 text-[14px] font-medium text-[#202124]">
-            <span className="h-2 w-2 rounded-full bg-[#0B6B47]" /> {ih.loveTitle}
+            <span className="h-2 w-2 rounded-full bg-[#3D1D6E]" /> {ih.loveTitle}
             <span className="ml-auto text-[11px] font-normal text-[#5F6368]">{i.love.length ? fill(ih.loveCount, { n: fmt(i.love.length) }) : ""}</span>
           </h3>
           {i.love.length === 0 ? <p className="mt-3 text-[13px] text-[#5F6368]">{ih.loveEmpty}</p> : (
@@ -3054,9 +3054,9 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
                 <div key={t.name}>
                   <div className="flex justify-between text-[13px]">
                     <span className="font-medium text-[#202124]">{t.name}</span>
-                    <span className="font-medium text-[#0B6B47]">{fill(ih.pctPositive, { n: fmt(t.positivePct) })}</span>
+                    <span className="font-medium text-[#14101F]">{fill(ih.pctPositive, { n: fmt(t.positivePct) })}</span>
                   </div>
-                  <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[#E8EAED]"><div className="h-full rounded-full bg-[#0B6B47]" style={{ width: `${t.positivePct}%` }} /></div>
+                  <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[#E8EAED]"><div className="h-full rounded-full bg-[#3D1D6E]" style={{ width: `${t.positivePct}%` }} /></div>
                   <p className="mt-1 text-[12px] text-[#5F6368]">{fill(ih.mentionsAvg, { n: fmt(t.mentions), a: fmtRating(t.avgRating), quote: t.phrases[0] ? fill(ih.quoteSuffix, { q: t.phrases[0].slice(0, 60) }) : "" })}</p>
                 </div>
               ))}
@@ -3066,7 +3066,7 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
         </section>
         <section className="rounded-lg border border-[#DADCE0] bg-white p-5">
           <h3 className="flex items-center gap-2 text-[14px] font-medium text-[#202124]">
-            <span className="h-2 w-2 rounded-full bg-[#EA4335]" /> {ih.hurtTitle}
+            <span className="h-2 w-2 rounded-full bg-[#FF4F6E]" /> {ih.hurtTitle}
             <span className="ml-auto text-[11px] font-normal text-[#5F6368]">{i.dislike.length ? fill(ih.loveCount, { n: fmt(i.dislike.length) }) : ih.hurtNone}</span>
           </h3>
           {i.dislike.length === 0 ? <p className="mt-3 rounded-[8px] bg-[#E8F4EE] px-3 py-2 text-[13px] text-[#0B6B47]">{ih.hurtEmpty}</p> : (
@@ -3074,7 +3074,7 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
               {i.dislike.map((t) => (
                 <div key={t.name}>
                   <div className="flex justify-between text-[13px]"><span className="font-medium text-[#202124]">{t.name}</span><span className="text-[#5F6368]">{fill(ih.mentionsOnly, { n: fmt(t.mentions) })}</span></div>
-                  <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[#E8EAED]"><div className="h-full rounded-full bg-[#EA4335]" style={{ width: `${Math.min(100, t.mentions * 12)}%` }} /></div>
+                  <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[#E8EAED]"><div className="h-full rounded-full bg-[#FF4F6E]" style={{ width: `${Math.min(100, t.mentions * 12)}%` }} /></div>
                   <p className="mt-1 text-[12px] text-[#5F6368]">{fill(ih.hurtLine, { a: fmtRating(t.avgRating), p: fmt(t.positivePct) })}</p>
                 </div>
               ))}
@@ -3110,7 +3110,7 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
                     const cls =
                       idx === 3 && v > 0
                         ? v > 0
-                          ? ["bg-[#F3B3AC] text-[#841810]", "bg-[#EA4335] text-white", "bg-[#B42318] text-white"][
+                          ? ["bg-[#FF4F6E]/35 text-[#14101F]", "bg-[#FF4F6E] text-[#14101F]", "bg-[#B0338A] text-white"][
                               Math.min(2, Math.max(0, Math.ceil((v / Math.max(1, driverMax)) * 3) - 1))
                             ]
                           : base.cls
@@ -3219,14 +3219,14 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
       <div className="rounded-lg border border-[#DADCE0] bg-white p-5">
         <h3 className="text-[14px] font-medium text-[#202124]">{ih.sentTitle}</h3>
         <div className="mt-3 flex h-3 overflow-hidden rounded-full">
-          <div className="bg-[#0B6B47]" style={{ width: `${total ? (i.sentimentSplit.positive / total) * 100 : 0}%` }} title={fill(ih.sentPos, { n: fmt(i.sentimentSplit.positive) })} />
-          <div className="bg-[#FBBC05]" style={{ width: `${total ? (i.sentimentSplit.neutral / total) * 100 : 0}%` }} title={fill(ih.sentNeu, { n: fmt(i.sentimentSplit.neutral) })} />
-          <div className="bg-[#EA4335]" style={{ width: `${total ? (i.sentimentSplit.negative / total) * 100 : 0}%` }} title={fill(ih.sentNeg, { n: fmt(i.sentimentSplit.negative) })} />
+          <div className="bg-[#3D1D6E]" style={{ width: `${total ? (i.sentimentSplit.positive / total) * 100 : 0}%` }} title={fill(ih.sentPos, { n: fmt(i.sentimentSplit.positive) })} />
+          <div className="bg-[#B0338A]" style={{ width: `${total ? (i.sentimentSplit.neutral / total) * 100 : 0}%` }} title={fill(ih.sentNeu, { n: fmt(i.sentimentSplit.neutral) })} />
+          <div className="bg-[#FF4F6E]" style={{ width: `${total ? (i.sentimentSplit.negative / total) * 100 : 0}%` }} title={fill(ih.sentNeg, { n: fmt(i.sentimentSplit.negative) })} />
         </div>
         <div className="mt-2 flex flex-wrap gap-4 text-[12px]">
-          <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#0B6B47]" /> {ih.sentPos} {fmt(i.sentimentSplit.positive)}</span>
-          <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#FBBC05]" /> {ih.sentNeu} {fmt(i.sentimentSplit.neutral)}</span>
-          <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#EA4335]" /> {ih.sentNeg} {fmt(i.sentimentSplit.negative)}</span>
+          <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#3D1D6E]" /> {ih.sentPos} {fmt(i.sentimentSplit.positive)}</span>
+          <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#B0338A]" /> {ih.sentNeu} {fmt(i.sentimentSplit.neutral)}</span>
+          <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#FF4F6E]" /> {ih.sentNeg} {fmt(i.sentimentSplit.negative)}</span>
         </div>
       </div>
 
@@ -3279,7 +3279,7 @@ function InsightCard({ review }: { review: ReviewItem }) {
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <div className="rounded-lg border border-[#E8EAED] bg-[#F8F9FA] p-3">
           <p className="flex items-center gap-1 text-[11px] font-medium uppercase tracking-wide text-[#0B6B47]">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#0B6B47]" /> {ix.lifted}
+            <span className="h-1.5 w-1.5 rounded-full bg-[#3D1D6E]" /> {ix.lifted}
           </p>
           {insight.positives.length ? (
             <ul className="mt-2 space-y-1">
@@ -3295,7 +3295,7 @@ function InsightCard({ review }: { review: ReviewItem }) {
         </div>
         <div className="rounded-lg border border-[#E8EAED] bg-[#F8F9FA] p-3">
           <p className="flex items-center gap-1 text-[11px] font-medium uppercase tracking-wide text-[#B42318]">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#EA4335]" /> {ix.dragged}
+            <span className="h-1.5 w-1.5 rounded-full bg-[#FF4F6E]" /> {ix.dragged}
           </p>
           {insight.negatives.length ? (
             <ul className="mt-2 space-y-1">
