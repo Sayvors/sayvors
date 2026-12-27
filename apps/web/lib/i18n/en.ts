@@ -604,7 +604,7 @@ const en = {
       oldestWaiting: (d: string) => `oldest waiting ${d}`,
       nothingWaiting: "nothing waiting",
       locationLeague: "Location league",
-      worstFirst: "Worst first, so the location that needs a conversation leads.",
+      worstFirst: "Needs support first, so you know where to act.",
       viewInsights: "View insights",
       noLocationData: "No location data in this period.",
       new: "new",

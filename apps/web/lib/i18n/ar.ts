@@ -604,7 +604,7 @@ const ar: Dict = {
       oldestWaiting: (d: string) => `الأقدم انتظارًا ${d}`,
       nothingWaiting: "لا شيء ينتظر",
       locationLeague: "ترتيب المواقع",
-      worstFirst: "الأسوأ أولاً، حتى يقود الموقع الذي يحتاج إلى محادثة.",
+      worstFirst: "الأحوج إلى الدعم أولًا، لتعرف من أين تبدأ.",
       viewInsights: "عرض الرؤى",
       noLocationData: "لا توجد بيانات موقع في هذه الفترة.",
       new: "جديد",

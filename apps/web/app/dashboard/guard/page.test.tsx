@@ -318,7 +318,7 @@ describe("Guard dashboard page", () => {
 
   it("toggles workspace Guard mode and explains what on/off do", async () => {
     render(<GuardPage />);
-    expect(await screen.findByText("Guard is ON — what happens")).toBeInTheDocument();
+    expect(await screen.findByText("Guard is on. Your profiles are protected.")).toBeInTheDocument();
     const toggle = screen.getByRole("switch", { name: "Guard mode" });
     expect(toggle).toHaveAttribute("aria-checked", "true");
 
@@ -406,7 +406,7 @@ describe("Guard dashboard page", () => {
       name: "Monitoring & edits",
     });
     expect(monitoringTab).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByText("Guard is ON — what happens")).toBeInTheDocument();
+    expect(screen.getByText("Guard is on. Your profiles are protected.")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("tab", { name: "Brand protection" }));
 
@@ -416,11 +416,11 @@ describe("Guard dashboard page", () => {
     expect(
       screen.getByText("Official branches under your brand"),
     ).toBeInTheDocument();
-    expect(screen.queryByText("Guard is ON — what happens")).not.toBeInTheDocument();
+    expect(screen.queryByText("Guard is on. Your profiles are protected.")).not.toBeInTheDocument();
     expect(window.location.hash).toBe("#brand-protection");
 
     fireEvent.click(screen.getByRole("tab", { name: "Monitoring & edits" }));
-    expect(await screen.findByText("Guard is ON — what happens")).toBeInTheDocument();
+    expect(await screen.findByText("Guard is on. Your profiles are protected.")).toBeInTheDocument();
     expect(window.location.hash).toBe("");
   });
 

@@ -115,9 +115,11 @@ const COPY = {
     guardModeOn: "ON",
     guardModeOff: "OFF",
     guardModePartial: "{on} of {total} locations monitored",
-    guardModeOnTitle: "Guard is ON — what happens",
+    guardModeOnTitle: "Guard is on. Your profiles are protected.",
     guardModeOnBody:
-      "Every monitored Google location is checked twice a day (about every 12 hours) for changes across 28 profile fields. Changes are recorded in Change history and you get an alert. You can request an approval-gated restore; nothing changes on Google without approval.",
+      "Every change is recorded and you get an alert. Nothing changes on Google without your approval.",
+    guardModeOnTip:
+      "Every monitored location is checked twice a day (about every 12 hours) across 28 profile fields.",
     guardModeOnPaused:
       "Locations you paused individually stay paused; resume them below if needed.",
     guardModeOffTitle: "Guard is OFF — what happens",
@@ -264,9 +266,11 @@ const COPY = {
     guardModeOn: "مفعّل",
     guardModeOff: "متوقف",
     guardModePartial: "{on} من {total} مواقع مراقبة",
-    guardModeOnTitle: "الحارس مفعّل — ماذا يحدث",
+    guardModeOnTitle: "الحارس مفعّل. ملفاتك محمية.",
     guardModeOnBody:
-      "يتم فحص كل موقع Google مراقب مرتين يومياً (كل 12 ساعة تقريباً) بحثاً عن تغييرات في 28 حقلاً من حقول الملف. تُسجّل التغييرات في سجل التغييرات ويصلك تنبيه. يمكنك طلب استعادة تتطلب موافقة؛ ولا يتغير شيء على Google دون موافقة.",
+      "كل تغيير يُسجَّل ويصلك تنبيه. ولا يتغير شيء على Google دون موافقتك.",
+    guardModeOnTip:
+      "يُفحص كل موقع مُراقَب مرتين يوميًا (كل 12 ساعة تقريبًا) عبر 28 حقلًا من حقول الملف.",
     guardModeOnPaused:
       "المواقع التي أوقفتها بشكل فردي تبقى متوقفة؛ استأنفها من الأسفل عند الحاجة.",
     guardModeOffTitle: "الحارس متوقف — ماذا يحدث",
@@ -815,11 +819,22 @@ export default function GuardPage() {
               }`}
             >
               <p
-                className={`text-[12px] font-bold ${
+                className={`flex items-center gap-1.5 text-[12px] font-bold ${
                   modeEnabled ? "text-emerald-800" : "text-amber-900"
                 }`}
               >
                 {modeEnabled ? copy.guardModeOnTitle : copy.guardModeOffTitle}
+                {modeEnabled && (
+                  <span
+                    role="note"
+                    tabIndex={0}
+                    title={copy.guardModeOnTip}
+                    aria-label={copy.guardModeOnTip}
+                    className="inline-flex h-4 w-4 shrink-0 cursor-help items-center justify-center rounded-full border border-current/40 text-[9px] font-bold"
+                  >
+                    i
+                  </span>
+                )}
               </p>
               <p className="mt-0.5 text-[11.5px] leading-relaxed text-[var(--ui-ink-2)]">
                 {modeEnabled ? copy.guardModeOnBody : copy.guardModeOffBody}
