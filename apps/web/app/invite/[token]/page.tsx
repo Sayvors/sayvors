@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
-
-const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+import { API_BASE as API } from "@/lib/api-base";
+import { ensureCsrfToken } from "@/lib/csrf";
 
 interface InvitePreview {
   email: string;
@@ -65,10 +65,12 @@ export default function InvitePage() {
   const accept = async (extra: Record<string, unknown>): Promise<boolean> => {
     setBusy(true); setMsg("");
     try {
+      const csrf = await ensureCsrfToken();
       const res = await fetch(`${API}/api/v1/team/invites/accept`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          ...(csrf ? { "X-CSRF-Token": csrf } : {}),
         },
         credentials: "include",
         body: JSON.stringify({ token, ...extra }),

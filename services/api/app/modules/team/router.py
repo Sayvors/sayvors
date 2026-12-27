@@ -44,13 +44,32 @@ async def _optional_user(
     db: AsyncSession = Depends(get_db),
 ) -> User | None:
     """The accept endpoint works pre-auth (new account) and post-auth
-    (existing account joins). Resolve a bearer token when one is presented;
-    never raise for its absence."""
+    (existing account joins).
+
+    The browser app keeps its access token in the httpOnly login cookie, not
+    an Authorization header, so both sources must be read here or a signed-in
+    member always looks anonymous. Cookie-authenticated calls are on a
+    CSRF-exempt route (the invite token alone is the proof for signup), so
+    they must also present the double-submit CSRF pair before we trust the
+    cookie. A missing/invalid token degrades to None so the endpoint can
+    answer login_required; it never raises for absence.
+    """
+    token: str | None = None
     auth = request.headers.get("authorization", "")
-    if not auth.lower().startswith("bearer "):
+    if auth.lower().startswith("bearer "):
+        token = auth[7:].strip()
+    else:
+        cookie_token = request.cookies.get(settings.ACCESS_COOKIE_NAME)
+        if cookie_token:
+            csrf_header = request.headers.get("x-csrf-token")
+            csrf_cookie = request.cookies.get(settings.CSRF_COOKIE_NAME)
+            if not csrf_header or not csrf_cookie or csrf_header != csrf_cookie:
+                return None
+            token = cookie_token
+    if not token:
         return None
     try:
-        return await get_current_user_token(auth[7:].strip(), db)
+        return await get_current_user_token(token, db)
     except HTTPException:
         return None
 
